@@ -1,8 +1,13 @@
 #include "ogc/AssetSourceConfig.h"
 #include "ogc/BaseObjectRecords.h"
+#include "ogc/CollisionAuthoringInventory.h"
+#include "ogc/EnableStateGraph.h"
 #include "ogc/GrassSettings.h"
+#include "ogc/Json.h"
 #include "ogc/NifCollisionAssetSelector.h"
+#include "ogc/PhysicalReferenceIndex.h"
 #include "ogc/PlacedReferenceRecords.h"
+#include "ogc/PrivateOutput.h"
 #include "ogc/PluginScanner.h"
 #include "ogc/RecordReader.h"
 
@@ -17,6 +22,7 @@
 #include <new>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -36,40 +42,21 @@ namespace
         ogc::PluginHeader header;
     };
 
+    // Both private-manifest options require caller-controlled target
+    // directories that untrusted concurrent actors cannot write or namespace-
+    // mutate. The path-based writer deliberately does not claim to prove this
+    // trust or defend against post-create namespace races.
     struct Arguments
     {
         std::vector<std::string> assetSourceInputs;
         std::optional<std::filesystem::path> privateManifest;
+        std::optional<std::filesystem::path> privateReferenceManifest;
         std::vector<std::filesystem::path> plugins;
     };
 
     [[nodiscard]] std::string JsonString(std::string_view value)
     {
-        std::string result;
-        result.reserve(value.size() + 2u);
-        result.push_back('"');
-        for (const auto character : value) {
-            const auto byte = static_cast<unsigned char>(character);
-            switch (character) {
-            case '"': result += "\\\""; break;
-            case '\\': result += "\\\\"; break;
-            case '\n': result += "\\n"; break;
-            case '\r': result += "\\r"; break;
-            case '\t': result += "\\t"; break;
-            default:
-                if (byte < 0x20u) {
-                    result += "\\u00";
-                    constexpr char hex[] = "0123456789abcdef";
-                    result.push_back(hex[(byte >> 4u) & 0x0Fu]);
-                    result.push_back(hex[byte & 0x0Fu]);
-                } else {
-                    result.push_back(character);
-                }
-                break;
-            }
-        }
-        result.push_back('"');
-        return result;
+        return ogc::EscapeJsonString(value);
     }
 
     [[nodiscard]] bool ReadFile(
@@ -156,6 +143,46 @@ namespace
         return "unknown";
     }
 
+    [[nodiscard]] std::string_view LocalGeometryStatusName(
+        ogc::CollisionAuthoringLocalGeometryStatus status) noexcept
+    {
+        using Status = ogc::CollisionAuthoringLocalGeometryStatus;
+        switch (status) {
+        case Status::notAttempted: return "not-attempted";
+        case Status::ready: return "ready";
+        case Status::catalogUnavailable: return "catalog-unavailable";
+        case Status::zeroCollisionOwners: return "zero-collision-owners";
+        case Status::multipleCollisionOwners: return "multiple-collision-owners";
+        case Status::ownerNotReady: return "owner-not-ready";
+        case Status::invalidInput: return "invalid-input";
+        case Status::malformedInput: return "malformed-input";
+        case Status::invalidIndex: return "invalid-index";
+        case Status::unsupportedTransform: return "unsupported-transform";
+        case Status::unsupportedReference: return "unsupported-reference";
+        case Status::nonFiniteCoordinate: return "non-finite-coordinate";
+        case Status::degenerateTriangle: return "degenerate-triangle";
+        case Status::arithmeticOverflow: return "arithmetic-overflow";
+        case Status::resourceLimit: return "resource-limit";
+        case Status::allocationFailure: return "allocation-failure";
+        }
+        return "unknown";
+    }
+
+    [[nodiscard]] std::string_view MembershipStatusName(
+        ogc::CollisionAuthoringMembershipStatus status) noexcept
+    {
+        using Status = ogc::CollisionAuthoringMembershipStatus;
+        switch (status) {
+        case Status::directCellCandidate: return "direct-cell-candidate";
+        case Status::blockedCell: return "blocked-cell";
+        case Status::unsupportedActorCollision: return "unsupported-actor-collision";
+        case Status::persistentAttachmentUnknown: return "persistent-attachment-unknown";
+        case Status::visibleDistantAttachmentUnknown: return "visible-distant-attachment-unknown";
+        case Status::unsupportedGroup: return "unsupported-group";
+        }
+        return "unknown";
+    }
+
     [[nodiscard]] std::string_view SourceKindName(
         ogc::AssetSourceKind kind) noexcept
     {
@@ -198,6 +225,17 @@ namespace
             } else if (value.starts_with("--private-manifest=")) {
                 result.privateManifest = std::filesystem::path(
                     value.substr(std::string_view("--private-manifest=").size()));
+            } else if (value == "--private-reference-manifest") {
+                if (++argument >= argc) {
+                    error = "--private-reference-manifest requires an output path";
+                    return false;
+                }
+                result.privateReferenceManifest =
+                    std::filesystem::path(argv[argument]);
+            } else if (value.starts_with("--private-reference-manifest=")) {
+                result.privateReferenceManifest = std::filesystem::path(
+                    value.substr(std::string_view(
+                        "--private-reference-manifest=").size()));
             } else if (!value.empty() && value.front() == '-') {
                 error = "unknown option before plugin inputs: " + std::string(value);
                 return false;
@@ -310,10 +348,7 @@ namespace
         const ogc::NifCollisionAssetCatalog& catalog,
         const ogc::WinningRecordIndex& winningIndex)
     {
-        std::ofstream output(path, std::ios::binary | std::ios::trunc);
-        if (!output) {
-            throw std::runtime_error("private manifest could not be opened");
-        }
+        std::ostringstream output;
         const auto bindings = catalog.Bindings();
         for (const auto& binding : bindings) {
             const auto* asset = catalog.Asset(binding.assetIndex);
@@ -363,8 +398,111 @@ namespace
             }
             output << ",\"error\":" << JsonString(asset->error) << "}\n";
         }
-        if (!output) {
-            throw std::runtime_error("private manifest write failed");
+        std::string error;
+        const auto bytes = output.str();
+        if (!ogc::WriteAtomicPrivateFile(path, bytes, error)) {
+            throw std::runtime_error(error);
+        }
+    }
+
+    void WritePrivateReferenceManifest(
+        const std::filesystem::path& path,
+        const ogc::CollisionAuthoringInventory& inventory)
+    {
+        std::ostringstream output;
+        const auto cells = inventory.Cells();
+        for (std::size_t cellIndex = 0u; cellIndex < cells.size(); ++cellIndex) {
+            const auto& cell = cells[cellIndex];
+            output << "{\"event\":\"collision-authoring-cell\",\"cell_id\":"
+                   << cell.cell.value << ",\"worldspace_id\":";
+            if (cell.worldspace) output << cell.worldspace->value;
+            else output << "null";
+            output << ",\"coordinates\":";
+            if (cell.coordinates) {
+                output << '[' << (*cell.coordinates)[0] << ','
+                       << (*cell.coordinates)[1] << ']';
+            } else {
+                output << "null";
+            }
+            output << ",\"raw_blockers\":"
+                   << static_cast<std::uint32_t>(cell.rawBlockers)
+                   << ",\"effective_blockers\":"
+                   << static_cast<std::uint32_t>(cell.effectiveBlockers)
+                   << ",\"references\":[";
+            const auto references = inventory.ReferencesForCell(cellIndex);
+            for (std::size_t referenceIndex = 0u;
+                 referenceIndex < references.size(); ++referenceIndex) {
+                if (referenceIndex != 0u) output << ',';
+                const auto& reference = references[referenceIndex];
+                output << "{\"reference_id\":" << reference.reference.value
+                       << ",\"base_id\":" << reference.base.value
+                       << ",\"group\":"
+                       << static_cast<unsigned>(reference.childGroupType)
+                       << ",\"kind\":"
+                       << JsonString(reference.kind ==
+                                ogc::PhysicalReferenceKind::npc ?
+                            "npc" : "object")
+                       << ",\"membership\":"
+                       << JsonString(MembershipStatusName(reference.membership))
+                       << ",\"has_enable_parent\":"
+                       << (reference.hasEnableParent ? "true" : "false")
+                       << ",\"initially_disabled\":"
+                       << (reference.initiallyDisabled ? "true" : "false")
+                       << ",\"raw_blockers\":"
+                       << static_cast<std::uint32_t>(reference.rawBlockers)
+                       << ",\"effective_blockers\":"
+                       << static_cast<std::uint32_t>(reference.effectiveBlockers)
+                       << ",\"asset_index\":";
+                if (reference.assetIndex) output << *reference.assetIndex;
+                else output << "null";
+                output << ",\"local_geometry_status\":"
+                       << JsonString(LocalGeometryStatusName(
+                              reference.localGeometryStatus));
+                if (reference.assetIndex) {
+                    const auto* asset = inventory.Asset(*reference.assetIndex);
+                    if (asset == nullptr) {
+                        throw std::runtime_error(
+                            "reference manifest asset index is invalid");
+                    }
+                    output << ",\"model_path\":"
+                           << JsonString(asset->normalizedModelPath)
+                           << ",\"catalog_status\":"
+                           << JsonString(AssetStatusName(asset->catalogStatus))
+                           << ",\"decoder_status\":"
+                           << static_cast<unsigned>(asset->decoderStatus)
+                           << ",\"local_geometry_error\":"
+                           << JsonString(asset->localGeometryError)
+                           << ",\"semantic_blockers\":"
+                           << static_cast<std::uint32_t>(asset->semanticBlockers)
+                           << ",\"owners\":[";
+                    for (std::size_t ownerIndex = 0u;
+                         ownerIndex < asset->owners.size(); ++ownerIndex) {
+                        if (ownerIndex != 0u) output << ',';
+                        const auto& owner = asset->owners[ownerIndex];
+                        output << "{\"owner_block\":"
+                               << owner.ownerBlockIndex
+                               << ",\"chain_status\":"
+                               << JsonString(ChainStatusName(owner.chainStatus))
+                               << ",\"has_chain\":"
+                               << (owner.hasChain ? "true" : "false")
+                               << ",\"semantic_blockers\":"
+                               << static_cast<std::uint32_t>(
+                                      owner.semanticBlockers)
+                               << ",\"error\":"
+                               << JsonString(owner.error) << '}';
+                    }
+                    output << ']'
+                           << ",\"triangle_count\":"
+                           << asset->triangles.size();
+                }
+                output << '}';
+            }
+            output << "]}\n";
+        }
+        std::string error;
+        const auto bytes = output.str();
+        if (!ogc::WriteAtomicPrivateFile(path, bytes, error)) {
+            throw std::runtime_error(error);
         }
     }
 }
@@ -503,15 +641,57 @@ int main(int argc, char** argv)
                       << catalog.requestIndex << ": " << catalog.error << '\n';
             return EXIT_FAILURE;
         }
+        const auto enableState = ogc::EnableStateAuthoringGraph::Create(
+            references.value,
+            winningIndex.value);
+        if (!enableState) {
+            std::cerr << "enable-state authoring graph failed: "
+                      << enableState.error << '\n';
+            return EXIT_FAILURE;
+        }
+        const auto physicalReferences = ogc::PhysicalReferenceIndex::Create(
+            pluginViews,
+            indexes,
+            resolver.value,
+            winningIndex.value,
+            references.value,
+            &enableState.value);
+        if (!physicalReferences) {
+            std::cerr << "physical-reference index failed: "
+                      << physicalReferences.error << '\n';
+            return EXIT_FAILURE;
+        }
+        const auto authoring = ogc::BuildCollisionAuthoringInventory(
+            physicalReferences.value,
+            catalog.catalog);
+        if (!authoring) {
+            std::cerr << "collision authoring inventory failed: "
+                      << authoring.error << '\n';
+            return EXIT_FAILURE;
+        }
+        if (!ogc::ValidatePrivateOutputPaths(
+                arguments.privateManifest,
+                arguments.privateReferenceManifest,
+                error)) {
+            std::cerr << "private manifest output validation failed: "
+                      << error << '\n';
+            return EXIT_FAILURE;
+        }
         if (arguments.privateManifest) {
             WritePrivateManifest(
                 *arguments.privateManifest,
                 catalog.catalog,
                 winningIndex.value);
         }
+        if (arguments.privateReferenceManifest) {
+            WritePrivateReferenceManifest(
+                *arguments.privateReferenceManifest,
+                authoring.inventory);
+        }
 
         const auto& counts = catalog.catalog.Counters();
-        std::cout << "{\"diagnostic_schema\":1,\"event\":\"collision-asset-selection\""
+        const auto& authoringCounts = authoring.inventory.Counters();
+        std::cout << "{\"diagnostic_schema\":2,\"event\":\"collision-asset-selection\""
                   << ",\"plugin_count\":" << inputs.size()
                   << ",\"winning_records\":" << winners.value.size()
                   << ",\"placed_reference_entries\":"
@@ -535,7 +715,63 @@ int main(int argc, char** argv)
                   << ",\"serialized_ready_owners\":"
                   << counts.serializedReadyOwners
                   << ",\"catalog_owned_bytes\":"
-                  << catalog.catalog.Storage().estimatedOwnedBytes << "}\n";
+                  << catalog.catalog.Storage().estimatedOwnedBytes
+                  << ",\"authoring_assets\":" << authoringCounts.assets
+                  << ",\"authoring_assets_ready\":"
+                  << authoringCounts.assetsReady
+                  << ",\"authoring_assets_catalog_unavailable\":"
+                  << authoringCounts.assetsCatalogUnavailable
+                  << ",\"authoring_assets_zero_owners\":"
+                  << authoringCounts.assetsZeroOwners
+                  << ",\"authoring_assets_multiple_owners\":"
+                  << authoringCounts.assetsMultipleOwners
+                  << ",\"authoring_assets_owner_not_ready\":"
+                  << authoringCounts.assetsOwnerNotReady
+                  << ",\"authoring_assets_geometry_failed\":"
+                  << authoringCounts.assetsGeometryFailed
+                  << ",\"authoring_assets_unsupported_transforms\":"
+                  << authoringCounts.assetsUnsupportedTransforms
+                  << ",\"authoring_assets_unsupported_references\":"
+                  << authoringCounts.assetsUnsupportedReferences
+                  << ",\"authoring_assets_malformed_geometry\":"
+                  << authoringCounts.assetsMalformedGeometry
+                  << ",\"authoring_assets_invalid_geometry_indices\":"
+                  << authoringCounts.assetsInvalidGeometryIndices
+                  << ",\"authoring_assets_non_finite_geometry\":"
+                  << authoringCounts.assetsNonFiniteGeometry
+                  << ",\"authoring_assets_degenerate_geometry\":"
+                  << authoringCounts.assetsDegenerateGeometry
+                  << ",\"authoring_assets_geometry_arithmetic_overflows\":"
+                  << authoringCounts.assetsGeometryArithmeticOverflows
+                  << ",\"authoring_cells\":" << authoringCounts.cells
+                  << ",\"authoring_references\":"
+                  << authoringCounts.references
+                  << ",\"authoring_direct_cell_candidates\":"
+                  << authoringCounts.directCellCandidates
+                  << ",\"authoring_blocked_cells\":"
+                  << authoringCounts.blockedCells
+                  << ",\"authoring_unsupported_actors\":"
+                  << authoringCounts.unsupportedActors
+                  << ",\"authoring_persistent_attachments_unknown\":"
+                  << authoringCounts.persistentAttachmentsUnknown
+                  << ",\"authoring_visible_distant_attachments_unknown\":"
+                  << authoringCounts.visibleDistantAttachmentsUnknown
+                  << ",\"authoring_unsupported_groups\":"
+                  << authoringCounts.unsupportedGroups
+                  << ",\"authoring_missing_asset_bindings\":"
+                  << authoringCounts.referencesMissingAssetBinding
+                  << ",\"authoring_unavailable_assets\":"
+                  << authoringCounts.referencesUnavailableAsset
+                  << ",\"authoring_ambiguous_assets\":"
+                  << authoringCounts.referencesAmbiguousAsset
+                  << ",\"authoring_triangles\":"
+                  << authoringCounts.triangles
+                  << ",\"authoring_input_elements\":"
+                  << authoringCounts.inputElements
+                  << ",\"authoring_input_bytes\":"
+                  << authoringCounts.inputBytes
+                  << ",\"authoring_owned_bytes\":"
+                  << authoring.inventory.Storage().estimatedOwnedBytes << "}\n";
         return EXIT_SUCCESS;
     } catch (const std::bad_alloc&) {
         std::cerr << "offline_nif_collision_asset_select: allocation failure\n";

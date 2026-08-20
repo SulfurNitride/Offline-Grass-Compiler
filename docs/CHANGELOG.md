@@ -798,3 +798,35 @@ yet a release-version changelog.
 - Resolved and target-type-checked 257,630 grass-relevant payload links across
   the base game, Update, three DLC masters, and an official light plugin with
   zero type mismatches; documented the 101 malformed vanilla `000844` links.
+
+## 2026-08-20
+
+- Added the bounded `CollisionAuthoringInventory` join between physical placed
+  references and the NIF collision-asset catalog. It evaluates each distinct
+  asset once, preserves CMSD-local geometry/semantic blockers, and classifies
+  direct-reference membership fail-closed with raw/effective blocker bits.
+- Added caller-narrowable asset, cell, reference, input-work, triangle, and
+  retained-byte caps with transactional failure behavior and synthetic focused
+  tests. `offline_nif_collision_asset_select` now reports aggregate authoring
+  diagnostics (schema 2) and supports opt-in
+  `--private-reference-manifest` JSONL output; no private inventory is emitted
+  by default.
+- Added ADR-0021, the inventory research boundary, and the unverified native
+  collision-authoring experiment.
+- Hardened the inventory correction boundary: aggregate triangle, CMSD input,
+  and retained-byte budgets are narrowed before every decoder allocation;
+  shared JSON escaping now preserves valid UTF-8 and byte-escapes malformed
+  sequences; and both opt-in private manifests use alias rejection plus
+  flush/close-checked sibling temporary files and atomic replacement. Expanded
+  synthetic tests cover two-ready-asset aggregate failures, the required local
+  decoder statuses, global/raw blocker propagation, JSON malformed UTF-8, and
+  lexical/symlink/hardlink/output-failure cases.
+- Completed the follow-up storage-delivery hardening: private temporary names
+  are created atomically with exclusive handles (POSIX no-follow mode 0600;
+  Windows process-default/inherited DACL), actual retained vector/string
+  capacities are measured before inventory success, the CMSD decoder rejects
+  overallocated retained capacity, and a genuinely empty later asset succeeds
+  with zero remaining triangle/retained budget. The path-based writer requires
+  a caller-controlled trusted target directory and does not claim protection
+  against post-create namespace races. Standard and pinned-LZ4 matrices remain
+  23/23.

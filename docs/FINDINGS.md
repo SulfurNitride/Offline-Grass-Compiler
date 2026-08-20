@@ -2508,8 +2508,8 @@ all-or-nothing preflight before allocation. Focused tests cover direct big
 triangles, quantized chunks, alternating strips, flat remainders, multiple
 chunks and stable keys, malformed indices/accounting, non-finite and
 degenerate values, unsupported transforms/references, aggregate limits, and
-later-failure rollback (`offline/src/NifCompressedMeshGeometry.cpp:13-714`,
-`offline/tests/NifCompressedMeshGeometryTests.cpp:1-419`).
+later-failure rollback (`offline/src/NifCompressedMeshGeometry.cpp:13-724`,
+`offline/tests/NifCompressedMeshGeometryTests.cpp:1-423`).
 
 **Consequence:** `ready` means only CMSD-local normalized geometry. This does
 not establish Skyrim's scaling or rigid-body units, serialized transform
@@ -2544,3 +2544,40 @@ intentionally single-query-at-a-time. The source
 and implementation boundary is recorded in
 [`docs/research/normalized-collision-scene-provider.md`](research/normalized-collision-scene-provider.md)
 and [ADR-0020](decisions/0020-normalized-collision-scene-provider.md).
+
+## F-103 - Collision authoring/local geometry remains separate from scene membership
+
+**Status:** The bounded join and its classifications are **Confirmed** by
+project-authored synthetic tests. Native collision attachment, transforms,
+MOPP/Havok behavior, and query readiness remain **Unknown**.
+
+`CollisionAuthoringInventory` evaluates each distinct catalog asset once in
+catalog order. CMSD-local readiness requires a decoded catalog graph, exactly
+one owner, a serialized-ready owner chain, and successful local decoding. The
+inventory preserves owner block/chain statuses, decoder errors, semantic
+blockers, and local triangles while assigning only a diagnostic body identity.
+Physical membership remains independent: group 9 is a direct-cell candidate
+only with no effective physical blockers; NPC/ACHR, groups 8/10, unknown groups,
+and blocked cells remain explicit unsupported/unknown statuses. Raw bucket and
+effective bucket-plus-global blocker bits are retained.
+
+Hard caller caps bound assets, cells, references, input work, triangles, and
+retained bytes. Successful retained-byte diagnostics use actual vector and
+string capacities after construction, including the local decoder's actual
+post-`reserve` triangle capacity; a later genuinely empty asset can succeed
+when no triangle/retained budget remains. Catalog binding/index accounting is
+validated before output; invalid, overflow, resource, and allocation failures
+return no partial inventory. The CLI exposes aggregate counters in diagnostic
+schema 2 and an explicit private JSONL reference manifest. Local triangles are
+not wired into `NormalizedCollisionSceneProvider`, and no REFR/NIF/body/CMSD
+transform or unit conversion is performed.
+
+Private manifests use per-target exclusive temporary handles and checked
+flush/close plus same-directory replacement. This requires caller-controlled
+target directories that untrusted concurrent actors cannot write or namespace-
+mutate; the writer does not claim post-create attacker-race resistance or
+crash-time directory durability. Windows uses its process default/inherited
+DACL; the explicit mode 0600 guarantee applies only to POSIX.
+
+See [ADR-0021](decisions/0021-collision-authoring-inventory-boundary.md) and
+[the focused research note](research/collision-authoring-inventory.md).

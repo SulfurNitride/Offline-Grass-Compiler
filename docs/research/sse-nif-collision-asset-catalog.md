@@ -68,7 +68,7 @@ The selector contract is declared in
 project-authored synthetic winning indexes and inventories in
 `offline/tests/NifCollisionAssetSelectorTests.cpp:29-394`. The explicit
 aggregate/private-manifest diagnostic is
-`offline/tools/NifCollisionAssetSelect.cpp:28-548`; it accepts only ordered
+`offline/tools/NifCollisionAssetSelect.cpp:28-784`; it accepts only ordered
 `--asset-source` specifications and explicit plugin paths.
 
 The pinned-LZ4 stock run used two explicit masters and Meshes1 before Meshes0.
@@ -91,6 +91,25 @@ opaque MOPP bytes with SHA-256
 transforms, three chunks, and chunk transform indices `0,1,2`. The pair has
 zero serialized material-width arrays, named materials, and convex pieces;
 these summaries do not establish runtime conversion.
+
+## Collision authoring inventory and CLI schema 2
+
+`BuildCollisionAuthoringInventory` is the next bounded, parser-neutral join.
+It consumes the physical placed-reference index and this catalog, evaluates
+each distinct catalog asset once, and keeps local CMSD geometry readiness
+separate from direct-reference membership. The focused synthetic contract is
+in `offline/include/ogc/CollisionAuthoringInventory.h` and
+`offline/tests/CollisionAuthoringInventoryTests.cpp`.
+
+`offline_nif_collision_asset_select` now emits diagnostic schema `2`, retaining
+all prior catalog counters and adding `authoring_*` aggregate counts for local
+asset statuses, membership classifications, CMSD triangles/input work, and
+the inventory retained-byte estimate. The opt-in
+`--private-reference-manifest <path>` writes deterministic JSONL, one line per
+physical cell in index order, with raw/effective blockers and direct-reference
+membership plus asset-local status details. No reference inventory is emitted
+without that option; the existing `--private-manifest` asset output is
+unchanged. Neither output claims native scene or query readiness.
 
 ## Explicit non-claims
 

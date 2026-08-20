@@ -657,6 +657,16 @@ namespace ogc
 
             std::vector<CollisionTriangle> triangles;
             triangles.reserve(triangleCount);
+            std::size_t retainedBytes{};
+            if (!CheckedMultiply(
+                    triangles.capacity(), sizeof(CollisionTriangle),
+                    retainedBytes) ||
+                retainedBytes > kMaximumNifCompressedMeshGeometryBytes ||
+                retainedBytes > limits.maximumRetainedBytes) {
+                return Failure(
+                    NifCompressedMeshGeometryStatus::resourceLimit,
+                    "CMSD retained triangle capacity exceeds its bounded cap");
+            }
             ordinal = 0u;
             for (const auto& source : data.bigTriangles) {
                 triangles.push_back(MakeTriangle(

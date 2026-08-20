@@ -495,8 +495,13 @@ namespace ogc
                 ++result.counters_.visibleDistantChildReferences;
                 break;
             default:
-                rejectDecoded();
-                continue;
+                // Keep the direct declaration so downstream authoring
+                // inventories can report unknown group provenance explicitly.
+                // It is blocked by the index rather than silently omitted.
+                bucket.blockers |=
+                    PhysicalReferenceBlocker::unsupportedChildGroup;
+                ++result.counters_.unsupportedChildGroupReferences;
+                break;
             }
             if (record->enableParent) {
                 bucket.blockers |=
@@ -664,6 +669,7 @@ namespace ogc
             bucket.coordinates,
             bucket.cellFlags,
             bucket.blockers | globalBlockers_,
+            bucket.blockers,
             std::span<const PhysicalReferenceRow>(references_).subspan(
                 first, bucket.referenceCount),
         };

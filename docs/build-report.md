@@ -1,5 +1,74 @@
 # Reproducible build report
 
+## 2026-08-20 - Collision authoring hardening correction
+
+- Standard focused targets passed after the exclusive temporary-file and
+  actual-capacity correction:
+
+  ```text
+  cmake --build build/offline --target offline_collision_authoring_inventory_tests offline_json_tests offline_nif_compressed_mesh_geometry_tests offline_private_output_tests offline_nif_collision_asset_select --parallel 4  # passed
+  build/offline/offline_collision_authoring_inventory_tests  # passed
+  build/offline/offline_json_tests                         # passed
+  build/offline/offline_private_output_tests               # passed
+  ```
+
+  The geometry target also exited successfully without test output. The
+  inventory tests cover two-ready-asset remaining budgets, actual vector/string
+  capacities, and residual empty CMSD output; private-output tests cover
+  exclusive existing-file/symlink collisions, replacement, alias rejection,
+  and failed replacement cleanup.
+- Private-output validation assumes each requested target is in a
+  caller-controlled directory that untrusted concurrent actors cannot write or
+  namespace-mutate. POSIX temporary files use mode 0600; Windows uses the
+  process default/inherited DACL. The path-based writer intentionally does not
+  claim post-create race resistance or directory-entry crash durability.
+- Full matrices passed in both configured trees:
+
+  ```text
+  cmake --build build/offline --parallel 4       # passed
+  ctest --test-dir build/offline --output-on-failure --parallel 4       # 23/23 passed
+  cmake --build build/offline-lz4 --parallel 4   # passed
+  ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4   # 23/23 passed
+  ```
+- CLI process smoke accepted both `--private-reference-manifest` and legacy
+  `--private-manifest` in each tree before rejecting a deliberately missing
+  plugin; no private output was created. `git diff --check` passed.
+- This hardening confirms file-delivery and serializer properties only under
+  that directory-trust precondition. It does not establish native path,
+  attachment, transform, MOPP/Havok, or scene/query semantics.
+
+## 2026-08-20 - Collision authoring/local-geometry inventory
+
+- Scope: project-authored synthetic inventory and CLI diagnostics only. No
+  proprietary assets, runtime captures, Skyrim process, world transforms, or
+  native scene/query claims were introduced.
+- Standard tree:
+
+  ```text
+  cmake --build build/offline --parallel 4                         # passed
+  ctest --test-dir build/offline --output-on-failure                # 23/23 passed
+  ```
+
+- Focused inventory target:
+
+  ```text
+  build/offline/offline_collision_authoring_inventory_tests          # passed
+  ```
+
+- Pinned-LZ4 tree:
+
+  ```text
+  cmake --build build/offline-lz4 --parallel 4                      # passed
+  ctest --test-dir build/offline-lz4 --output-on-failure             # 23/23 passed
+  ```
+
+- `git diff --check` passed. Focused JSON and private-output targets passed in
+  both trees. Process smokes accepted both `--private-reference-manifest` and
+  legacy `--private-manifest` before rejecting a deliberately missing plugin;
+  neither path created output. The CLI schema-2 aggregate diagnostic and the
+  opt-in private reference JSONL path were compiled in both trees; private
+  inventory output is not produced by default.
+
 ## 2026-08-20 - CMSD-local compressed-mesh geometry decoder
 
 - Scope: synthetic/project-authored only. This change adds a parser-neutral

@@ -97,6 +97,10 @@ namespace
             ogc::DecodeNifCompressedMeshLocalGeometry(data, 0x1234u);
         Require(static_cast<bool>(result), "big triangles decode");
         Require(result.triangles.size() == 2u, "big triangle count");
+        Require(
+            result.triangles.capacity() * sizeof(ogc::CollisionTriangle) <=
+                ogc::kMaximumNifCompressedMeshGeometryBytes,
+            "successful geometry retains capacity within byte policy");
         Require(static_cast<bool>(ogc::ValidateCollisionGeometry(result.triangles)),
             "decoded big geometry passes normalized geometry validation");
         Require(result.triangles[0].key == (ogc::CollisionTriangleKey{ 0x1234u, 0u }),

@@ -23,6 +23,7 @@ namespace ogc
         visibleDistantAttachmentUnknown = 1u << 4u,
         enableStateRuntimeUnknown = 1u << 5u,
         largeReferenceMergeUnknown = 1u << 6u,
+        unsupportedChildGroup = 1u << 7u,
     };
 
     [[nodiscard]] constexpr PhysicalReferenceBlocker operator|(
@@ -85,6 +86,12 @@ namespace ogc
         std::optional<std::array<std::int32_t, 2>> coordinates;
         std::optional<std::uint16_t> cellFlags;
         PhysicalReferenceBlocker blockers{ PhysicalReferenceBlocker::none };
+        // Blockers authored by this CELL bucket before the index-wide blocker
+        // set is applied. `blockers` remains the effective view for existing
+        // callers; this field makes the distinction auditable to downstream
+        // authoring inventories.
+        PhysicalReferenceBlocker rawBlockers{
+            PhysicalReferenceBlocker::none };
         std::span<const PhysicalReferenceRow> directReferences;
     };
 
@@ -120,6 +127,7 @@ namespace ogc
         std::size_t enableParentReferences{};
         std::size_t initiallyDisabledReferences{};
         std::size_t largeReferenceUnknownCells{};
+        std::size_t unsupportedChildGroupReferences{};
     };
 
     struct PhysicalReferenceIndexStorage

@@ -1,0 +1,802 @@
+#include "ogc/CollisionAuthoringInventory.h"
+#include "ogc/EnableStateGraph.h"
+#include "ogc/GrassSettings.h"
+#include "ogc/LandscapeRecords.h"
+
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstdio>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace
+{
+    constexpr std::uint32_t Type(std::string_view value) noexcept
+    {
+        return static_cast<std::uint32_t>(value[0]) |
+            (static_cast<std::uint32_t>(value[1]) << 8u) |
+            (static_cast<std::uint32_t>(value[2]) << 16u) |
+            (static_cast<std::uint32_t>(value[3]) << 24u);
+    }
+
+    void Require(bool condition, const char* message)
+    {
+        if (!condition) {
+            std::fprintf(stderr, "FAILED: %s\n", message);
+            std::exit(EXIT_FAILURE);
+        }
+    }
+
+    template <class T>
+    void Append(std::vector<std::byte>& bytes, T value)
+    {
+        for (std::size_t index = 0u; index < sizeof(T); ++index) {
+            bytes.push_back(static_cast<std::byte>(
+                (static_cast<std::uint64_t>(value) >> (index * 8u)) & 0xFFu));
+        }
+    }
+
+    void AppendFloat(std::vector<std::byte>& bytes, float value)
+    {
+        Append(bytes, std::bit_cast<std::uint32_t>(value));
+    }
+
+    void AppendText(std::vector<std::byte>& bytes, std::string_view value)
+    {
+        for (const auto character : value)
+            bytes.push_back(static_cast<std::byte>(character));
+    }
+
+    void AppendSizedText(
+        std::vector<std::byte>& bytes,
+        std::string_view value)
+    {
+        Append(bytes, static_cast<std::uint32_t>(value.size()));
+        AppendText(bytes, value);
+    }
+
+    std::vector<std::byte> Node(
+        std::uint32_t collision,
+        std::vector<std::uint32_t> children = {})
+    {
+        std::vector<std::byte> bytes;
+        Append(bytes, ogc::kNifNoReference);
+        Append(bytes, std::uint32_t{ 0u });
+        Append(bytes, ogc::kNifNoReference);
+        Append(bytes, std::uint32_t{ 0u });
+        for (std::uint32_t value = 0u; value < 3u; ++value)
+            AppendFloat(bytes, static_cast<float>(value));
+        constexpr std::array rotation{
+            1.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 1.0F };
+        for (const auto value : rotation) AppendFloat(bytes, value);
+        AppendFloat(bytes, 1.0F);
+        Append(bytes, collision);
+        Append(bytes, static_cast<std::uint32_t>(children.size()));
+        for (const auto child : children) Append(bytes, child);
+        Append(bytes, std::uint32_t{ 0u });
+        return bytes;
+    }
+
+    std::vector<std::byte> CollisionObject(std::uint32_t body = 3u)
+    {
+        std::vector<std::byte> bytes;
+        Append(bytes, ogc::kNifNoReference);
+        Append(bytes, std::uint16_t{ 1u });
+        Append(bytes, body);
+        return bytes;
+    }
+
+    std::vector<std::byte> Rigid(std::uint32_t shape = 4u)
+    {
+        std::vector<std::byte> bytes(250u, std::byte{ 0 });
+        for (std::size_t index = 0u; index < sizeof(shape); ++index) {
+            bytes[index] = static_cast<std::byte>(
+                (shape >> (index * 8u)) & 0xFFu);
+        }
+        return bytes;
+    }
+
+    std::vector<std::byte> Mopp(std::uint32_t shape = 5u)
+    {
+        std::vector<std::byte> bytes;
+        Append(bytes, shape);
+        Append(bytes, std::uint32_t{ 0u });
+        Append(bytes, std::uint32_t{ 0u });
+        Append(bytes, std::uint32_t{ 0u });
+        AppendFloat(bytes, 1.0F);
+        Append(bytes, std::uint32_t{ 0u });
+        for (std::uint32_t index = 0u; index < 4u; ++index)
+            AppendFloat(bytes, 0.0F);
+        Append(bytes, std::uint8_t{ 2u });
+        return bytes;
+    }
+
+    std::vector<std::byte> Shape(std::uint32_t data = 6u)
+    {
+        std::vector<std::byte> bytes;
+        Append(bytes, ogc::kNifNoReference);
+        Append(bytes, std::uint32_t{ 0u });
+        AppendFloat(bytes, 0.1F);
+        Append(bytes, std::uint32_t{ 0xFFFFFFFFu });
+        for (std::uint32_t index = 0u; index < 4u; ++index)
+            AppendFloat(bytes, 1.0F);
+        AppendFloat(bytes, 0.1F);
+        for (std::uint32_t index = 0u; index < 4u; ++index)
+            AppendFloat(bytes, 1.0F);
+        Append(bytes, data);
+        return bytes;
+    }
+
+    enum class DataKind
+    {
+        empty,
+        triangle,
+        unsupportedTransform,
+        unsupportedReference,
+        malformed,
+        invalidIndex,
+        degenerate,
+    };
+
+    std::vector<std::byte> Data(DataKind kind = DataKind::empty)
+    {
+        std::vector<std::byte> bytes;
+        for (std::uint32_t index = 0u; index < 4u; ++index)
+            Append(bytes, index);
+        AppendFloat(bytes, 0.0F);
+        for (std::uint32_t index = 0u; index < 8u; ++index)
+            AppendFloat(bytes, 0.0F);
+        Append(bytes, std::uint8_t{ 0u });
+        Append(bytes, std::uint8_t{ 0u });
+        for (std::uint32_t index = 0u; index < 4u; ++index)
+            Append(bytes, std::uint32_t{ 0u });
+        Append(bytes, std::uint32_t{ 0u });
+        Append(bytes, std::uint32_t{ 0u }); // transforms
+        if (kind == DataKind::triangle || kind == DataKind::invalidIndex ||
+            kind == DataKind::degenerate) {
+            Append(bytes, std::uint32_t{ 3u }); // big vertices
+            AppendFloat(bytes, 0.0F);
+            AppendFloat(bytes, 0.0F);
+            AppendFloat(bytes, 0.0F);
+            AppendFloat(bytes, 0.0F);
+            AppendFloat(bytes, 1.0F);
+            AppendFloat(bytes, 0.0F);
+            AppendFloat(bytes, 0.0F);
+            AppendFloat(bytes, 0.0F);
+            AppendFloat(bytes, 0.0F);
+            AppendFloat(bytes, 1.0F);
+            AppendFloat(bytes, 0.0F);
+            AppendFloat(bytes, 0.0F);
+            Append(bytes, std::uint32_t{ 1u }); // big triangles
+            Append(bytes, std::uint16_t{ 0u });
+            Append(bytes, std::uint16_t{ 1u });
+            Append(bytes, static_cast<std::uint16_t>(
+                kind == DataKind::invalidIndex ? 3u :
+                    kind == DataKind::degenerate ? 0u : 2u));
+            Append(bytes, std::uint32_t{ 0u });
+            Append(bytes, std::uint16_t{ 0u });
+        } else {
+            Append(bytes, std::uint32_t{ 0u }); // big vertices
+            Append(bytes, std::uint32_t{ 0u }); // big triangles
+        }
+        if (kind == DataKind::unsupportedTransform ||
+            kind == DataKind::unsupportedReference ||
+            kind == DataKind::malformed) {
+            Append(bytes, std::uint32_t{ 1u }); // chunks
+            for (std::uint32_t index = 0u; index < 4u; ++index)
+                AppendFloat(bytes, 0.0F);
+            Append(bytes, std::uint32_t{ 0u });
+            Append(bytes, static_cast<std::uint16_t>(
+                kind == DataKind::unsupportedReference ? 0u :
+                    ogc::kNifCompressedMeshNoReference));
+            Append(bytes, static_cast<std::uint16_t>(
+                kind == DataKind::unsupportedTransform ? 0u :
+                    ogc::kNifCompressedMeshNoTransform));
+            Append(bytes, static_cast<std::uint32_t>(
+                kind == DataKind::malformed ? 4u : 3u));
+            Append(bytes, std::uint16_t{ 0u });
+            Append(bytes, std::uint16_t{ 0u });
+            Append(bytes, std::uint16_t{ 0u });
+            if (kind == DataKind::malformed) Append(bytes, std::uint16_t{ 0u });
+            Append(bytes, std::uint32_t{ 3u });
+            Append(bytes, std::uint16_t{ 0u });
+            Append(bytes, std::uint16_t{ 1u });
+            Append(bytes, std::uint16_t{ 2u });
+            Append(bytes, std::uint32_t{ 0u }); // strips
+            Append(bytes, std::uint32_t{ 0u }); // welding information
+        } else {
+            Append(bytes, std::uint32_t{ 0u }); // chunks
+        }
+        Append(bytes, std::uint32_t{ 0u }); // convex pieces
+        return bytes;
+    }
+
+    std::vector<std::byte> Nif(
+        bool attachment,
+        DataKind dataKind = DataKind::empty,
+        bool secondOwner = false,
+        bool wrongChain = false)
+    {
+        const std::vector<std::string_view> types{
+            "NiNode", "bhkCollisionObject", "bhkRigidBody",
+            "bhkMoppBvTreeShape", "bhkCompressedMeshShape",
+            "bhkCompressedMeshShapeData" };
+        std::vector<std::vector<std::byte>> blocks{
+            Node(ogc::kNifNoReference, secondOwner ?
+                std::vector<std::uint32_t>{ 1u, 7u } :
+                std::vector<std::uint32_t>{ 1u }),
+            Node(attachment ? (wrongChain ? 3u : 2u) :
+                ogc::kNifNoReference),
+            CollisionObject(), Rigid(), Mopp(), Shape(), Data(dataKind) };
+        std::vector<std::uint16_t> typeIndices{
+            0u, 0u, 1u, 2u, 3u, 4u, 5u };
+        if (secondOwner) {
+            blocks.push_back(Node(attachment ? 8u : ogc::kNifNoReference));
+            blocks.push_back(CollisionObject(9u));
+            blocks.push_back(Rigid(10u));
+            blocks.push_back(Mopp(11u));
+            blocks.push_back(Shape(12u));
+            blocks.push_back(Data(dataKind));
+            typeIndices.insert(typeIndices.end(), { 0u, 1u, 2u, 3u, 4u, 5u });
+        }
+        std::vector<std::byte> bytes;
+        AppendText(bytes, "Gamebryo File Format, Version 20.2.0.7\n");
+        Append(bytes, std::uint32_t{ 0x14020007u });
+        Append(bytes, std::uint8_t{ 1u });
+        Append(bytes, std::uint32_t{ 12u });
+        Append(bytes, static_cast<std::uint32_t>(blocks.size()));
+        Append(bytes, std::uint32_t{ 100u });
+        Append(bytes, std::uint8_t{ 0u });
+        Append(bytes, std::uint8_t{ 0u });
+        Append(bytes, std::uint8_t{ 0u });
+        Append(bytes, static_cast<std::uint16_t>(types.size()));
+        for (const auto type : types) AppendSizedText(bytes, type);
+        for (const auto type : typeIndices) Append(bytes, type);
+        for (const auto& block : blocks)
+            Append(bytes, static_cast<std::uint32_t>(block.size()));
+        Append(bytes, std::uint32_t{ 0u });
+        Append(bytes, std::uint32_t{ 0u });
+        Append(bytes, std::uint32_t{ 0u });
+        for (const auto& block : blocks)
+            bytes.insert(bytes.end(), block.begin(), block.end());
+        Append(bytes, std::uint32_t{ 1u });
+        Append(bytes, std::uint32_t{ 0u });
+        return bytes;
+    }
+
+    std::vector<std::byte> ExteriorCell()
+    {
+        std::vector<std::byte> bytes;
+        Append(bytes, Type("DATA"));
+        Append(bytes, std::uint16_t{ 0u });
+        Append(bytes, Type("XCLC"));
+        Append(bytes, std::uint16_t{ 8u });
+        Append(bytes, std::int32_t{ 1 });
+        Append(bytes, std::int32_t{ 2 });
+        return bytes;
+    }
+
+    std::vector<std::byte> InteriorCell()
+    {
+        std::vector<std::byte> bytes;
+        Append(bytes, Type("DATA"));
+        Append(bytes, std::uint16_t{ 2u });
+        Append(bytes, std::uint16_t{ ogc::kCellIsInterior });
+        return bytes;
+    }
+
+    class Source final : public ogc::AssetSource
+    {
+    public:
+        std::map<std::string, std::vector<std::byte>> entries;
+
+        [[nodiscard]] ogc::AssetReadResult Read(
+            std::string_view path) const override
+        {
+            const auto found = entries.find(std::string(path));
+            if (found == entries.end()) {
+                return { ogc::AssetReadStatus::notFound, std::string(path),
+                    {}, {}, {} };
+            }
+            return { ogc::AssetReadStatus::found, std::string(path),
+                found->second,
+                { ogc::AssetSourceKind::inMemory, "synthetic", "synthetic" },
+                {} };
+        }
+    };
+
+    struct Fixture
+    {
+        std::vector<std::byte> plugin;
+        ogc::PluginIndex index;
+        ogc::FormIdResolver resolver;
+        ogc::WinningRecordIndex winners;
+
+        void Add(
+            std::uint32_t type,
+            std::uint32_t formId,
+            std::uint32_t worldspace = 0u,
+            std::uint32_t cell = 0u,
+            std::uint32_t group = 0u,
+            std::vector<std::byte> payload = {})
+        {
+            const auto offset = plugin.size();
+            plugin.insert(plugin.end(), payload.begin(), payload.end());
+            index.records.push_back({
+                type, formId, 0u, static_cast<std::uint32_t>(offset),
+                static_cast<std::uint32_t>(payload.size()),
+                worldspace, cell, group });
+        }
+
+        void Finalize()
+        {
+            const std::array headers{ ogc::PluginHeader{
+                "synthetic.esm", ogc::PluginStyle::full, {} } };
+            auto resolverResult = ogc::FormIdResolver::Create(headers);
+            Require(static_cast<bool>(resolverResult), "fixture resolver");
+            resolver = std::move(resolverResult.value);
+            std::vector<ogc::ResolvedRecord> resolved;
+            for (std::size_t indexValue = 0u;
+                 indexValue < index.records.size(); ++indexValue) {
+                resolved.push_back({
+                    { "synthetic.esm", index.records[indexValue].formId },
+                    0u,
+                    indexValue,
+                    false });
+            }
+            std::array indexes{ index };
+            auto winningResult = ogc::WinningRecordIndex::Create(
+                resolved, indexes, resolver);
+            Require(static_cast<bool>(winningResult), "fixture winning index");
+            winners = std::move(winningResult.value);
+        }
+
+        ogc::WinningRecordId Id(std::uint32_t localId) const
+        {
+            const auto found = winners.Lookup("synthetic.esm", localId);
+            Require(found.record.has_value(), "fixture ID");
+            return found.record->id;
+        }
+    };
+
+    ogc::PlacedReferenceInventoryEntry Reference(
+        const Fixture& fixture,
+        std::uint32_t id,
+        std::uint32_t base,
+        std::uint32_t cell,
+        std::uint32_t group,
+        bool npc = false,
+        bool parent = false)
+    {
+        ogc::PlacedReferenceRecord record{};
+        record.kind = npc ? ogc::PlacedReferenceKind::npc :
+            ogc::PlacedReferenceKind::object;
+        record.formId = id;
+        record.worldspaceFormId = 0u;
+        record.cellFormId = cell;
+        record.cellChildGroupType = group;
+        record.baseFormId = base;
+        record.transform = ogc::PlacedReferenceTransform{};
+        record.declaredScale = 1.0F;
+        if (parent) record.enableParent = ogc::PlacedReferenceEnableParent{};
+        ogc::PlacedReferenceInventoryEntry entry{};
+        entry.id = fixture.Id(id);
+        entry.key = { "synthetic.esm", id };
+        entry.pluginIndex = 0u;
+        entry.recordIndex = fixture.winners.EntryAt(entry.id)->recordIndex;
+        entry.record = record;
+        entry.base = ogc::FormKey{ "synthetic.esm", base };
+        entry.baseType = Type(npc ? "NPC_" : "STAT");
+        entry.cell = ogc::FormKey{ "synthetic.esm", cell };
+        if (parent) entry.enableParent = ogc::FormKey{ "synthetic.esm", id };
+        return entry;
+    }
+}
+
+int main()
+{
+    Fixture fixture;
+    fixture.Add(Type("WRLD"), 0x3Cu);
+    fixture.Add(Type("CELL"), 0x100u, 0u, 0u, 0u, InteriorCell());
+    fixture.Add(Type("CELL"), 0x101u, 0u, 0u, 0u, InteriorCell());
+    fixture.Add(Type("STAT"), 0x200u);
+    fixture.Add(Type("STAT"), 0x201u);
+    fixture.Add(Type("NPC_"), 0x202u);
+    fixture.Add(Type("STAT"), 0x203u);
+    fixture.Add(Type("STAT"), 0x204u);
+    fixture.Add(Type("STAT"), 0x205u);
+    fixture.Add(Type("STAT"), 0x206u);
+    fixture.Add(Type("STAT"), 0x207u);
+    fixture.Add(Type("STAT"), 0x208u);
+    fixture.Add(Type("STAT"), 0x209u);
+    fixture.Add(Type("STAT"), 0x20Au);
+    fixture.Add(Type("STAT"), 0x20Bu);
+    fixture.Add(Type("STAT"), 0x20Cu);
+    fixture.Add(Type("STAT"), 0x20Eu);
+    fixture.Add(Type("REFR"), 0x300u, 0u, 0x100u, 8u);
+    fixture.Add(Type("REFR"), 0x301u, 0u, 0x100u, 9u);
+    fixture.Add(Type("REFR"), 0x302u, 0u, 0x100u, 10u);
+    fixture.Add(Type("REFR"), 0x303u, 0u, 0x100u, 7u);
+    fixture.Add(Type("ACHR"), 0x304u, 0u, 0x100u, 9u);
+    fixture.Add(Type("REFR"), 0x305u, 0u, 0x101u, 9u);
+    fixture.Finalize();
+
+    ogc::PlacedReferenceInventory references;
+    references.entries.push_back(Reference(fixture, 0x304u, 0x202u, 0x100u, 9u, true));
+    references.entries.push_back(Reference(fixture, 0x303u, 0x200u, 0x100u, 7u));
+    references.entries.push_back(Reference(fixture, 0x302u, 0x200u, 0x100u, 10u));
+    references.entries.push_back(Reference(fixture, 0x301u, 0x201u, 0x100u, 9u, false, true));
+    references.entries.push_back(Reference(fixture, 0x300u, 0x200u, 0x100u, 8u));
+    references.entries.push_back(Reference(fixture, 0x305u, 0x203u, 0x101u, 9u));
+
+    const auto pluginViews = std::array<std::span<const std::byte>, 1>{
+        std::span<const std::byte>(fixture.plugin) };
+    const auto graph = ogc::EnableStateAuthoringGraph::Create(
+        references, fixture.winners);
+    Require(static_cast<bool>(graph), "enable graph");
+    const auto physical = ogc::PhysicalReferenceIndex::Create(
+        pluginViews,
+        std::array<ogc::PluginIndex, 1>{ fixture.index },
+        fixture.resolver,
+        fixture.winners,
+        references,
+        &graph.value);
+    Require(static_cast<bool>(physical), "physical index");
+
+    Require(
+        physical.value.Counters().unsupportedChildGroupReferences == 1u,
+        "physical index counts unknown direct groups");
+    const auto physicalCell = physical.value.CellAt(0u);
+    Require(
+        physicalCell &&
+            ogc::HasPhysicalReferenceBlocker(
+                physicalCell->rawBlockers,
+                ogc::PhysicalReferenceBlocker::unsupportedChildGroup),
+        "physical index preserves unknown-group raw blocker");
+
+    auto source = std::make_shared<Source>();
+    source->entries.emplace(
+        "meshes/ready.nif", Nif(true, DataKind::triangle));
+    source->entries.emplace("meshes/zero.nif", Nif(false));
+    source->entries.emplace("meshes/wrong-chain.nif", Nif(true, DataKind::empty, false, true));
+    source->entries.emplace(
+        "meshes/transform.nif", Nif(true, DataKind::unsupportedTransform));
+    source->entries.emplace(
+        "meshes/reference.nif", Nif(true, DataKind::unsupportedReference));
+    source->entries.emplace(
+        "meshes/malformed.nif", Nif(true, DataKind::malformed));
+    source->entries.emplace(
+        "meshes/invalid-index.nif", Nif(true, DataKind::invalidIndex));
+    source->entries.emplace(
+        "meshes/multiple-owners.nif",
+        Nif(true, DataKind::triangle, true));
+    source->entries.emplace(
+        "meshes/degenerate.nif", Nif(true, DataKind::degenerate));
+    source->entries.emplace(
+        "meshes/triangle-a.nif", Nif(true, DataKind::triangle));
+    source->entries.emplace(
+        "meshes/triangle-b.nif", Nif(true, DataKind::triangle));
+    source->entries.emplace(
+        "meshes/empty-owner.nif", Nif(true, DataKind::empty));
+    const std::array<ogc::AssetSourcePtr, 1> sources{ source };
+    const std::array requests{
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x200u), "ready.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x201u), "zero.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x202u), "missing.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x204u), "wrong-chain.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x205u), "transform.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x206u), "reference.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x207u), "malformed.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x208u), "invalid-index.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x209u), "multiple-owners.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x20Cu), "degenerate.nif" },
+    };
+    const auto catalog = ogc::BuildNifCollisionAssetCatalog(requests, sources);
+    Require(static_cast<bool>(catalog), "collision catalog");
+    const auto inventory = ogc::BuildCollisionAuthoringInventory(
+        physical.value, catalog.catalog);
+    Require(static_cast<bool>(inventory), "collision authoring inventory");
+    std::size_t expectedOwnerBytes = 0u;
+    std::size_t expectedStringBytes = 0u;
+    std::size_t expectedTriangleBytes = 0u;
+    for (const auto& asset : inventory.inventory.Assets()) {
+        expectedOwnerBytes +=
+            asset.owners.capacity() * sizeof(ogc::CollisionAuthoringOwner);
+        expectedStringBytes += asset.normalizedModelPath.capacity();
+        expectedStringBytes += asset.catalogError.capacity();
+        expectedStringBytes += asset.assetSha256.capacity();
+        expectedStringBytes += asset.localGeometryError.capacity();
+        expectedTriangleBytes +=
+            asset.triangles.capacity() * sizeof(ogc::CollisionTriangle);
+        for (const auto& owner : asset.owners)
+            expectedStringBytes += owner.error.capacity();
+    }
+    const auto& storage = inventory.inventory.Storage();
+    Require(
+        storage.assetEntryBytes ==
+                inventory.inventory.Assets().size() *
+                    sizeof(ogc::CollisionAuthoringAsset) &&
+            storage.cellEntryBytes ==
+                inventory.inventory.Cells().size() *
+                    sizeof(ogc::CollisionAuthoringCell) &&
+            storage.referenceEntryBytes ==
+                inventory.inventory.Counters().references *
+                    sizeof(ogc::CollisionAuthoringReference) &&
+            storage.ownerEntryBytes == expectedOwnerBytes &&
+            storage.stringBytes == expectedStringBytes &&
+            storage.triangleBytes == expectedTriangleBytes &&
+            storage.estimatedOwnedBytes == storage.assetEntryBytes +
+                storage.ownerEntryBytes + storage.cellEntryBytes +
+                storage.referenceEntryBytes + storage.stringBytes +
+                storage.triangleBytes,
+        "storage categories equal retained vector/string capacities");
+    Require(
+        inventory.inventory.Assets().size() == requests.size() &&
+            inventory.inventory.Assets()[0].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::ready &&
+            inventory.inventory.Assets()[1].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::zeroCollisionOwners &&
+            inventory.inventory.Assets()[2].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::catalogUnavailable &&
+            inventory.inventory.Assets()[3].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::ownerNotReady &&
+            inventory.inventory.Assets()[4].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::unsupportedTransform &&
+            inventory.inventory.Assets()[5].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::unsupportedReference &&
+            inventory.inventory.Assets()[6].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::malformedInput &&
+            inventory.inventory.Assets()[7].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::invalidIndex &&
+            inventory.inventory.Assets()[8].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::multipleCollisionOwners &&
+            inventory.inventory.Assets()[9].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::degenerateTriangle,
+        "local asset statuses preserve all conservative failure classes");
+    Require(
+        inventory.inventory.Assets()[0].triangles.size() == 1u &&
+            inventory.inventory.Assets()[0].semanticBlockers !=
+                ogc::NifCollisionSemanticBlocker::none &&
+            inventory.inventory.Assets()[0].owners[0].semanticBlockers !=
+                ogc::NifCollisionSemanticBlocker::none &&
+            inventory.inventory.Assets()[4].decoderStatus ==
+                ogc::NifCompressedMeshGeometryStatus::unsupportedTransform &&
+            inventory.inventory.Assets()[5].decoderStatus ==
+                ogc::NifCompressedMeshGeometryStatus::unsupportedReference &&
+            inventory.inventory.Assets()[6].decoderStatus ==
+                ogc::NifCompressedMeshGeometryStatus::malformedInput &&
+            inventory.inventory.Assets()[7].decoderStatus ==
+                ogc::NifCompressedMeshGeometryStatus::invalidIndex &&
+            inventory.inventory.Assets()[8].owners.size() == 2u &&
+            inventory.inventory.Assets()[9].decoderStatus ==
+                ogc::NifCompressedMeshGeometryStatus::degenerateTriangle &&
+            !inventory.inventory.Assets()[3].owners[0].hasChain &&
+            inventory.inventory.Assets()[3].owners[0].chainStatus ==
+                ogc::NifCollisionChainStatus::wrongBlockType,
+        "decoder status, triangle output, and owner multiplicity are retained");
+    const auto rows = inventory.inventory.ReferencesForCell(0u);
+    Require(rows.size() == 5u, "all direct rows including unknown groups are retained");
+    Require(
+        rows[0].reference == fixture.Id(0x300u) &&
+            rows[0].membership ==
+                ogc::CollisionAuthoringMembershipStatus::persistentAttachmentUnknown &&
+            rows[1].membership ==
+                ogc::CollisionAuthoringMembershipStatus::blockedCell &&
+            rows[2].membership ==
+                ogc::CollisionAuthoringMembershipStatus::visibleDistantAttachmentUnknown &&
+            rows[3].membership ==
+                ogc::CollisionAuthoringMembershipStatus::unsupportedGroup &&
+            rows[4].membership ==
+                ogc::CollisionAuthoringMembershipStatus::unsupportedActorCollision &&
+            inventory.inventory.ReferencesForCell(1u).size() == 1u &&
+            inventory.inventory.ReferencesForCell(1u)[0].membership ==
+                ogc::CollisionAuthoringMembershipStatus::directCellCandidate,
+        "membership classification is conservative and deterministic");
+    Require(
+        inventory.inventory.Counters().referencesMissingAssetBinding == 1u &&
+            inventory.inventory.Counters().referencesUnavailableAsset == 1u &&
+            inventory.inventory.Counters().directCellCandidates == 1u &&
+            inventory.inventory.Counters().unsupportedGroups == 1u &&
+            inventory.inventory.Counters().assetsUnsupportedTransforms == 1u &&
+            inventory.inventory.Counters().assetsUnsupportedReferences == 1u &&
+            inventory.inventory.Counters().assetsMalformedGeometry == 1u &&
+            inventory.inventory.Counters().assetsInvalidGeometryIndices == 1u &&
+            inventory.inventory.Counters().assetsDegenerateGeometry == 1u,
+        "binding and membership diagnostics are explicit");
+
+    auto limits = ogc::CollisionAuthoringInventoryLimits{};
+    limits.maximumReferences = 1u;
+    const auto limited = ogc::BuildCollisionAuthoringInventory(
+        physical.value, catalog.catalog, limits);
+    Require(
+        !limited && limited.status ==
+            ogc::CollisionAuthoringInventoryStatus::resourceLimit,
+        "caller reference cap fails closed without partial output");
+    auto byteLimits = ogc::CollisionAuthoringInventoryLimits{};
+    byteLimits.maximumRetainedBytes =
+        inventory.inventory.Storage().estimatedOwnedBytes - 1u;
+    const auto byteLimited = ogc::BuildCollisionAuthoringInventory(
+        physical.value, catalog.catalog, byteLimits);
+    Require(
+        !byteLimited && byteLimited.status ==
+            ogc::CollisionAuthoringInventoryStatus::resourceLimit,
+        "caller aggregate retained-byte cap fails closed");
+    auto cellLimits = ogc::CollisionAuthoringInventoryLimits{};
+    cellLimits.maximumCells = 1u;
+    const auto cellLimited = ogc::BuildCollisionAuthoringInventory(
+        physical.value, catalog.catalog, cellLimits);
+    Require(
+        !cellLimited && cellLimited.status ==
+            ogc::CollisionAuthoringInventoryStatus::resourceLimit,
+        "caller cell cap fails closed");
+
+    auto assetLimits = ogc::CollisionAuthoringInventoryLimits{};
+    assetLimits.maximumAssets = 2u;
+    const auto assetLimited = ogc::BuildCollisionAuthoringInventory(
+        physical.value, catalog.catalog, assetLimits);
+    Require(
+        !assetLimited && assetLimited.status ==
+            ogc::CollisionAuthoringInventoryStatus::resourceLimit,
+        "caller asset cap fails closed");
+
+    const std::array twoTriangleRequests{
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x20Au), "triangle-a.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x20Bu), "triangle-b.nif" },
+    };
+    const auto twoTriangleCatalog = BuildNifCollisionAssetCatalog(
+        twoTriangleRequests, sources);
+    Require(static_cast<bool>(twoTriangleCatalog), "two-ready-asset catalog");
+    const auto twoReady = BuildCollisionAuthoringInventory(
+        physical.value, twoTriangleCatalog.catalog);
+    Require(static_cast<bool>(twoReady), "two-ready-asset inventory");
+    Require(twoReady.inventory.Counters().triangles == 2u,
+        "two-ready-asset inventory retains both triangles");
+
+    auto aggregateTriangleLimits = ogc::CollisionAuthoringInventoryLimits{};
+    aggregateTriangleLimits.maximumTriangles = 1u;
+    const auto aggregateTriangleLimited = BuildCollisionAuthoringInventory(
+        physical.value, twoTriangleCatalog.catalog, aggregateTriangleLimits);
+    Require(
+        !aggregateTriangleLimited && aggregateTriangleLimited.status ==
+            ogc::CollisionAuthoringInventoryStatus::resourceLimit &&
+            aggregateTriangleLimited.assetIndex == 1u,
+        "second asset receives only the remaining aggregate triangle budget");
+
+    auto aggregateInputLimits = ogc::CollisionAuthoringInventoryLimits{};
+    aggregateInputLimits.maximumInputElements = 4u;
+    const auto aggregateInputLimited = BuildCollisionAuthoringInventory(
+        physical.value, twoTriangleCatalog.catalog, aggregateInputLimits);
+    Require(
+        !aggregateInputLimited && aggregateInputLimited.status ==
+            ogc::CollisionAuthoringInventoryStatus::resourceLimit &&
+            aggregateInputLimited.assetIndex == 1u,
+        "aggregate input-element cap fails before the second decode");
+
+    auto aggregateInputBytesLimits = ogc::CollisionAuthoringInventoryLimits{};
+    aggregateInputBytesLimits.maximumInputBytes = 64u;
+    const auto aggregateInputBytesLimited = BuildCollisionAuthoringInventory(
+        physical.value, twoTriangleCatalog.catalog,
+        aggregateInputBytesLimits);
+    Require(
+        !aggregateInputBytesLimited && aggregateInputBytesLimited.status ==
+            ogc::CollisionAuthoringInventoryStatus::resourceLimit &&
+            aggregateInputBytesLimited.assetIndex == 1u,
+        "aggregate input-byte cap fails before the second decode");
+
+    auto aggregateRetainedLimits = ogc::CollisionAuthoringInventoryLimits{};
+    aggregateRetainedLimits.maximumRetainedBytes =
+        twoReady.inventory.Storage().estimatedOwnedBytes -
+        sizeof(ogc::CollisionTriangle);
+    const auto aggregateRetainedLimited = BuildCollisionAuthoringInventory(
+        physical.value, twoTriangleCatalog.catalog, aggregateRetainedLimits);
+    Require(
+        !aggregateRetainedLimited && aggregateRetainedLimited.status ==
+            ogc::CollisionAuthoringInventoryStatus::resourceLimit &&
+            aggregateRetainedLimited.assetIndex == 1u,
+        "second asset receives only the remaining aggregate retained bytes");
+
+    const std::array triangleThenEmptyRequests{
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x20Au), "triangle-a.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x20Eu), "empty-owner.nif" },
+    };
+    const auto triangleThenEmptyCatalog = BuildNifCollisionAssetCatalog(
+        triangleThenEmptyRequests, sources);
+    Require(
+        static_cast<bool>(triangleThenEmptyCatalog),
+        "triangle-then-empty catalog");
+    const auto triangleThenEmptyDefault = BuildCollisionAuthoringInventory(
+        physical.value, triangleThenEmptyCatalog.catalog);
+    Require(
+        static_cast<bool>(triangleThenEmptyDefault),
+        "triangle-then-empty default inventory");
+    auto triangleThenEmptyLimits = ogc::CollisionAuthoringInventoryLimits{};
+    triangleThenEmptyLimits.maximumTriangles = 1u;
+    triangleThenEmptyLimits.maximumRetainedBytes =
+        triangleThenEmptyDefault.inventory.Storage().estimatedOwnedBytes;
+    const auto triangleThenEmpty = BuildCollisionAuthoringInventory(
+        physical.value, triangleThenEmptyCatalog.catalog,
+        triangleThenEmptyLimits);
+    Require(
+        static_cast<bool>(triangleThenEmpty) &&
+            triangleThenEmpty.inventory.Counters().triangles == 1u &&
+            triangleThenEmpty.inventory.Assets()[0].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::ready &&
+            triangleThenEmpty.inventory.Assets()[1].localGeometryStatus ==
+                ogc::CollisionAuthoringLocalGeometryStatus::ready &&
+            triangleThenEmpty.inventory.Assets()[1].triangles.empty(),
+        "empty CMSD succeeds with zero remaining triangle and retained budgets");
+
+    Fixture emptyFixture;
+    emptyFixture.Add(Type("WRLD"), 0x3Cu);
+    emptyFixture.Finalize();
+    ogc::PlacedReferenceInventory emptyReferences;
+    const auto emptyGraph = ogc::EnableStateAuthoringGraph::Create(
+        emptyReferences, emptyFixture.winners);
+    Require(static_cast<bool>(emptyGraph), "empty enable graph");
+    const auto emptyPhysical = ogc::PhysicalReferenceIndex::Create(
+        std::array<std::span<const std::byte>, 1>{
+            std::span<const std::byte>(emptyFixture.plugin) },
+        std::array<ogc::PluginIndex, 1>{ emptyFixture.index },
+        emptyFixture.resolver,
+        emptyFixture.winners,
+        emptyReferences,
+        &emptyGraph.value);
+    Require(static_cast<bool>(emptyPhysical), "empty physical index");
+    const std::array<ogc::NifCollisionAssetRequest, 0> noRequests{};
+    const auto emptyCatalog = BuildNifCollisionAssetCatalog(
+        noRequests, sources);
+    Require(static_cast<bool>(emptyCatalog), "empty collision catalog");
+    const auto emptyInventory = BuildCollisionAuthoringInventory(
+        emptyPhysical.value, emptyCatalog.catalog);
+    Require(
+        static_cast<bool>(emptyInventory) &&
+            emptyInventory.inventory.Assets().empty() &&
+            emptyInventory.inventory.Cells().empty() &&
+            emptyInventory.inventory.Counters().references == 0u,
+        "empty physical and catalog inputs produce an empty inventory");
+
+    Fixture globalFixture = fixture;
+    globalFixture.Add(Type("REFR"), 0x306u, 0u, 0u, 9u);
+    globalFixture.Finalize();
+    auto globalReferences = references;
+    auto globalEntry = Reference(globalFixture, 0x306u, 0x200u, 0u, 9u);
+    globalEntry.status = ogc::PlacedReferenceInventoryStatus::malformedPayload;
+    globalEntry.record.reset();
+    globalEntry.cell.reset();
+    globalReferences.entries.push_back(std::move(globalEntry));
+    const auto globalGraph = ogc::EnableStateAuthoringGraph::Create(
+        globalReferences, globalFixture.winners);
+    Require(static_cast<bool>(globalGraph), "global blocker enable graph");
+    const auto globalPhysical = ogc::PhysicalReferenceIndex::Create(
+        std::array<std::span<const std::byte>, 1>{
+            std::span<const std::byte>(globalFixture.plugin) },
+        std::array<ogc::PluginIndex, 1>{ globalFixture.index },
+        globalFixture.resolver,
+        globalFixture.winners,
+        globalReferences,
+        &globalGraph.value);
+    Require(static_cast<bool>(globalPhysical), "global blocker physical index");
+    const auto globalInventory = BuildCollisionAuthoringInventory(
+        globalPhysical.value, catalog.catalog);
+    Require(static_cast<bool>(globalInventory), "global blocker inventory");
+    const auto globalCell = globalInventory.inventory.CellAt(1u);
+    Require(
+        globalCell && !ogc::HasPhysicalReferenceBlocker(
+            globalCell->rawBlockers,
+            ogc::PhysicalReferenceBlocker::incompleteDirectInventory) &&
+            ogc::HasPhysicalReferenceBlocker(
+                globalCell->effectiveBlockers,
+                ogc::PhysicalReferenceBlocker::incompleteDirectInventory) &&
+            globalInventory.inventory.ReferencesForCell(1u)[0].membership ==
+                ogc::CollisionAuthoringMembershipStatus::blockedCell,
+        "global blockers remain separate from raw bucket blockers");
+    std::cout << "CollisionAuthoringInventoryTests: all tests passed\n";
+}

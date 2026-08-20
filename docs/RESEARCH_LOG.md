@@ -3055,3 +3055,79 @@ follow-up full matrices are closed by the 2026-08-20 F-088 validation with
 **Conclusion:** the relational prerequisite and serialized chain now both have
 aggregate memory bounds. These are defensive implementation policies, not
 serialized-format or runtime-engine limits.
+
+## 2026-08-20 - Conservative collision authoring/local inventory
+
+**Question:** Can the offline pipeline join placed-reference membership
+provenance to decoded NIF collision assets without implying native scene
+readiness?
+
+**Evidence and implementation:** Project-authored synthetic tests establish a
+transactional, bounded `CollisionAuthoringInventory` join. Distinct catalog
+assets are evaluated once in catalog order; local readiness requires exactly
+one serialized-ready owner chain and successful CMSD-local decoding. Group 9
+direct-cell candidacy is independent of local geometry and requires an empty
+effective physical blocker set. NPC/ACHR, group 8, group 10, unknown groups,
+missing bindings, unavailable assets, and blockers remain explicit diagnostics.
+
+**Conclusion:** The join is a confirmed authoring/local-geometry boundary.
+World transforms, attachment, MOPP/Havok conversion, runtime enable state,
+scene membership, and query equivalence remain **Unknown** and are not wired.
+See ADR-0021 and `docs/research/collision-authoring-inventory.md`.
+
+## 2026-08-20 - Collision-authoring correction hardening
+
+**Evidence:** Review of the first implementation found that the decoder was
+given a full aggregate input budget before each asset and that the CLI JSON
+helper copied arbitrary high bytes into strings. The corrected implementation
+passes the pre-asset remaining triangle/input/retained-byte budgets at
+`offline/src/CollisionAuthoringInventory.cpp:718-740`, then accounts measured
+input at `:741-747`; project-authored two-ready-asset tests at
+`offline/tests/CollisionAuthoringInventoryTests.cpp:650-704` prove the second
+asset fails closed at the remaining triangle, input-element, input-byte, and
+retained-byte budgets. The exact JSON policy and malformed UTF-8 coverage are
+at `offline/src/Json.cpp:9-88` and `offline/tests/JsonTests.cpp:17-47`.
+
+**Evidence:** Both opt-in private manifests now share
+`offline/src/PrivateOutput.cpp:18-380`: lexical and weak-canonical aliases,
+existing symlink/hardlink equivalence, exclusive sibling temporary creation,
+write/flush/close checks, and atomic replacement. Synthetic coverage is at
+`offline/tests/PrivateOutputTests.cpp:39-160`. These are filesystem and
+serializer guarantees under a caller-controlled target-directory trust
+precondition, not defenses against concurrent untrusted namespace mutation.
+
+**Conclusion:** The correction is **Confirmed** for the bounded offline
+diagnostic boundary. Native collision attachment, world transforms, MOPP/
+Havok behavior, and query readiness remain **Unknown**; no approximation or
+scene-provider wiring was added.
+
+## 2026-08-20 - Collision-authoring storage and exclusive-delivery hardening
+
+**Evidence:** The inventory now measures actual retained capacities after
+construction: top-level, owner, and triangle vectors use `.capacity()` and
+strings use their resulting byte capacities. The storage categories and
+all-or-nothing cap check are implemented at
+`offline/src/CollisionAuthoringInventory.cpp:261-329` and `:948-960`, with
+synthetic category assertions at
+`offline/tests/CollisionAuthoringInventoryTests.cpp:507-540`. The CMSD decoder
+checks the actual post-`reserve` triangle capacity before filling it at
+`offline/src/NifCompressedMeshGeometry.cpp:658-669`; the residual empty-CMSD
+case is at `offline/tests/CollisionAuthoringInventoryTests.cpp:706-735`.
+
+**Evidence:** Private output temporary files are created with an exclusive
+retained descriptor/handle, checked partial writes, file flush, close, and
+same-directory atomic replacement. POSIX uses `O_EXCL|O_NOFOLLOW`, mode 0600,
+and `fsync`; Windows uses `CREATE_NEW`, the process default/inherited DACL,
+`FlushFileBuffers`, and `MOVEFILE_WRITE_THROUGH`. Under the caller-controlled
+target-directory trust precondition, pre-existing candidate collisions and
+symlinks are not opened. The implementation and durability/race non-claims
+are documented at `offline/include/ogc/PrivateOutput.h:18-29` and implemented
+at `offline/src/PrivateOutput.cpp:324-380`. Deterministic existing-file and
+symlink collision tests leave colliding targets unchanged at
+`offline/tests/PrivateOutputTests.cpp:93-145`; the tests do not simulate an
+attacker race.
+
+**Conclusion:** These are **Confirmed** local storage and file-delivery
+properties. They do not establish filesystem directory-entry durability on a
+crash, native collision attachment, transforms, MOPP/Havok behavior, or
+scene/query readiness.

@@ -70,8 +70,8 @@ native omission rule has been established.
 
 The project adapter is at
 `offline/include/ogc/NifCompressedMeshGeometry.h:1-83` and
-`offline/src/NifCompressedMeshGeometry.cpp:13-714`; focused synthetic coverage
-is at `offline/tests/NifCompressedMeshGeometryTests.cpp:1-419`. The parser
+`offline/src/NifCompressedMeshGeometry.cpp:13-724`; focused synthetic coverage
+is at `offline/tests/NifCompressedMeshGeometryTests.cpp:1-423`. The parser
 record fields and serialized order are pinned to Nifly commit
 `965a1da1be7bff145b7b3435def5c04d6e8c8cce`,
 `include/bhk.hpp:288-338,1113-1145` and `src/bhk.cpp:629-655`.

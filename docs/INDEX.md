@@ -28,6 +28,7 @@
 - [CMSD-local compressed-mesh geometry](research/nif-compressed-mesh-local-geometry.md)
 - [Serialized SSE compressed-MOPP chain core](research/sse-nif-collision-chain-core.md)
 - [Bounded SSE NIF collision-asset catalog](research/sse-nif-collision-asset-catalog.md)
+- [Collision authoring/local-geometry inventory](research/collision-authoring-inventory.md)
 - [Enable-parent scene boundary](research/enable-parent-scene-boundary.md)
 - [WRLD RNAM large-reference definitions](research/wrld-rnam-large-references.md)
 - [Skyrim 1.6.1170 runtime targets](research/runtime-1.6.1170-targets.md)
@@ -62,6 +63,7 @@
 - [SSE NIF collision loader conversion](experiments/sse-nif-collision-loader-conversion.md)
 - [SSE NIF node runtime semantics](experiments/sse-nif-node-runtime-semantics.md)
 - [Native existing-CGID resume behavior](experiments/offline-resume-native-behavior.md)
+- [Collision authoring/local boundary](experiments/collision-authoring-local-boundary.md)
 
 ## Decisions
 
@@ -85,6 +87,7 @@
 - [ADR-0018: Normalized NGIO scene-provider state machine](decisions/0018-normalized-ngio-scene-provider.md)
 - [ADR-0019: CMSD-local geometry/native collision boundary](decisions/0019-cmsd-local-geometry-native-boundary.md)
 - [ADR-0020: Normalized collision scene-provider lifetime and ray policy](decisions/0020-normalized-collision-scene-provider.md)
+- [ADR-0021: Conservative collision authoring inventory boundary](decisions/0021-collision-authoring-inventory-boundary.md)
 
 ## Evidence policy
 

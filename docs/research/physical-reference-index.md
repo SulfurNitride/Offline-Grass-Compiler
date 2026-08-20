@@ -96,11 +96,13 @@ Blockers are status, not inferred scene decisions:
 | `visibleDistantAttachmentUnknown` | Group 10 is preserved, but visible-distant attachment is not proven. |
 | `enableStateRuntimeUnknown` | XESP or initial-disable authoring state requires runtime evaluation. |
 | `largeReferenceMergeUnknown` | No proven runtime-equivalent RNAM merge was supplied. |
+| `unsupportedChildGroup` | A direct declaration has group provenance outside the known 8/9/10 groups; the row is retained for downstream explicit classification. |
 
 A nondecoded or rejected reference with a trustworthy live CELL owner adds
 `incompleteDirectInventory` only to that bucket. If no owner can be established,
 the same blocker becomes global and is ORed into every returned bucket view.
-Group-8 and group-10 declarations remain rows but block their CELL; XESP and
+Group-8, group-10, and previously unknown child-group declarations remain rows
+but block their CELL; XESP and
 initial-disable declarations likewise remain rows without an enable-state
 decision.
 
@@ -114,13 +116,13 @@ runtime-equivalent large-reference merge may remove that blocker.
 The public layout and blocker API are in
 `offline/include/ogc/PhysicalReferenceIndex.h:16-174`. Snapshot, CELL,
 inventory, link, base-type, blocker, deterministic compaction, and exact lookup
-logic are in `offline/src/PhysicalReferenceIndex.cpp:64-628`. The centralized
+logic are in `offline/src/PhysicalReferenceIndex.cpp:64-677`. The centralized
 base-type predicate is declared at
 `offline/include/ogc/PlacedReferenceRecords.h:132-136` and implemented at
 `offline/src/PlacedReferenceRecords.cpp:136-143`.
 
 Project-authored tests in
-`offline/tests/PhysicalReferenceIndexTests.cpp:195-501` cover direct rows,
+`offline/tests/PhysicalReferenceIndexTests.cpp:195-512` cover direct rows,
 permuted input order, exact lookup identities, storage reporting, malformed and
 duplicate-coordinate CELLs, local/global failures, deleted tombstones, optional
 graph mismatch, omitted and duplicate inventory IDs, nonfinite transforms, and

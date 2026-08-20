@@ -4,12 +4,12 @@
 
 - `offline/include/ogc/NifCompressedMeshGeometry.h:1-83` defines the bounded
   parser-neutral result/status contract and the explicit `0xFFFF` transform /
-  chunk-reference tool-convention policy. `offline/src/NifCompressedMeshGeometry.cpp:13-714`
+  chunk-reference tool-convention policy. `offline/src/NifCompressedMeshGeometry.cpp:13-724`
   performs checked aggregate input preflight, chunk/global-index validation,
   binary32 local quantization,
   alternating strip expansion, normalized triangle validation, and
   all-or-nothing bounded output without allocating an error string on
-  allocation failure. `offline/tests/NifCompressedMeshGeometryTests.cpp:1-419`
+  allocation failure. `offline/tests/NifCompressedMeshGeometryTests.cpp:1-423`
   covers direct big triangles, chunk quantization, strips/remainders, source
   order, malformed input, unsupported transforms/references, aggregate limits,
   deterministic keys, and no-partial-output failures.
@@ -481,9 +481,36 @@ attachment, MOPP execution, collision filtering, or query order.
   skipped statuses, empty input, limits, duplicate bases, missing winners,
   malformed model/provenance metadata, reference invariants, and snapshot
   disagreement.
-- `offline/tools/NifCollisionAssetSelect.cpp:28-548` is the explicit plugin /
+- `offline/tools/NifCollisionAssetSelect.cpp:28-784` is the explicit plugin /
   ordered-provider diagnostic. Its public output is aggregate-only; its
-  private manifest is opt-in and ignored.
+  legacy catalog manifest and separate collision-authoring reference manifest
+  are opt-in and ignored. `offline/include/ogc/Json.h:1-13` and
+  `offline/src/Json.cpp:1-91` provide the shared valid-UTF-8 JSON string
+  serializer; `offline/include/ogc/PrivateOutput.h:1-46` and
+  `offline/src/PrivateOutput.cpp:1-420` provide alias checks, exclusive
+  sibling temporary-file creation, flush/close checks, and atomic replacement
+  for both private outputs under a caller-trusted target-directory precondition.
+
+- `offline/include/ogc/CollisionAuthoringInventory.h:1-267` defines the
+  separate CMSD-local geometry and physical-cell membership views, explicit
+  statuses/counters, raw/effective blockers, and caller-narrowable limits.
+  `offline/src/CollisionAuthoringInventory.cpp:1-978` implements catalog-order
+  one-pass local decoding, exact-one-owner gating, aggregate input/output/
+  retained-byte budgeting, fail-closed binding validation, deterministic cell /
+  reference joins, and transactional failure. Its decoder body identity is a
+  diagnostic ordinal only; no native transform or scene membership is inferred.
+  `offline/tests/CollisionAuthoringInventoryTests.cpp:1-802` uses only
+  project-authored synthetic NIF/plugin bytes to cover the required local
+  status classes,
+  unknown groups, raw/effective global blockers, deterministic ordering,
+  missing bindings, empty inputs, caller caps, and two-ready-asset aggregate
+  caps, actual retained capacities, and residual empty geometry.
+  `offline/tests/JsonTests.cpp:1-49` covers valid and malformed UTF-8,
+  controls, and JSON punctuation. `offline/tests/PrivateOutputTests.cpp:1-160`
+  covers lexical/symlink/hardlink aliases, exclusive existing-file/symlink
+  collisions, normal replacement, and failed replacement cleanup. These tests
+  establish only the project-authored diagnostic boundary;
+  native Havok/MOPP/query behavior remains Unknown.
 
 These selector citations establish reproducible request construction and
 diagnostic catalog binding only. The controlled stock aggregate is recorded in
@@ -640,14 +667,14 @@ handles.
 - `offline/include/ogc/PhysicalReferenceIndex.h:16-174` defines the immutable
   blocker/status API, exact 44-byte direct-reference row, counters, storage
   report, and identity-verifying lookup.
-- `offline/src/PhysicalReferenceIndex.cpp:64-628` implements bound-snapshot and
+- `offline/src/PhysicalReferenceIndex.cpp:64-677` implements bound-snapshot and
   complete-inventory validation, strict CELL identities, ambiguity detection,
   normalized link/source/base validation, local/global blockers, unconditional
   exterior RNAM uncertainty, and deterministic compaction.
 - `offline/include/ogc/PlacedReferenceRecords.h:132-136` and
   `offline/src/PlacedReferenceRecords.cpp:136-143` expose the shared
   `IsValidPlacedReferenceBaseType` predicate from the pinned xEdit schema set.
-- `offline/tests/PhysicalReferenceIndexTests.cpp:195-501` provides only
+- `offline/tests/PhysicalReferenceIndexTests.cpp:195-512` provides only
   project-authored synthetic coverage for these implementation claims.
 
 These citations confirm standalone implementation behavior, not Skyrim runtime

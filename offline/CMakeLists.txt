@@ -21,12 +21,14 @@ add_library(
     src/CgidFile.cpp
     src/CgidOutputRun.cpp
     src/CollisionBvh.cpp
+    src/CollisionAuthoringInventory.cpp
     src/CollisionGeometry.cpp
     src/CompilePlanCli.cpp
     src/EnableStateGraph.cpp
     src/Half.cpp
     src/PackedInstance.cpp
     src/PhysicalReferenceIndex.cpp
+    src/PrivateOutput.cpp
     src/PlacedReferenceRecords.cpp
     src/PluginScanner.cpp
     src/RecordReader.cpp
@@ -42,6 +44,7 @@ add_library(
     src/GrassRandom.cpp
     src/LoadOrder.cpp
     src/LogicalCgidAssembler.cpp
+    src/Json.cpp
     src/NifGeometry.cpp
     src/NifBlockDirectory.cpp
     src/NifCollisionAssetCatalog.cpp
@@ -222,6 +225,42 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_nif_collision_asset_selector_tests
         COMMAND offline_nif_collision_asset_selector_tests
+    )
+
+    add_executable(
+        offline_collision_authoring_inventory_tests
+        tests/CollisionAuthoringInventoryTests.cpp
+    )
+    target_link_libraries(
+        offline_collision_authoring_inventory_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_collision_authoring_inventory_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_collision_authoring_inventory_tests
+        COMMAND offline_collision_authoring_inventory_tests
+    )
+
+    add_executable(
+        offline_json_tests
+        tests/JsonTests.cpp
+    )
+    target_link_libraries(offline_json_tests PRIVATE OfflineGrass::Core)
+    target_compile_features(offline_json_tests PRIVATE cxx_std_20)
+    add_test(NAME offline_json_tests COMMAND offline_json_tests)
+
+    add_executable(
+        offline_private_output_tests
+        tests/PrivateOutputTests.cpp
+    )
+    target_link_libraries(offline_private_output_tests PRIVATE OfflineGrass::Core)
+    target_compile_features(offline_private_output_tests PRIVATE cxx_std_20)
+    add_test(
+        NAME offline_private_output_tests
+        COMMAND offline_private_output_tests
     )
 
     add_executable(
