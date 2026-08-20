@@ -163,6 +163,18 @@ diagnostic resolves `Skyrim.esm` plus `Update.esm` winners and inventories
 713,023 placed records in about 0.93 seconds at 725,080 KiB peak RSS; it is a
 research diagnostic, not the compact scene-index representation planned for
 generation.
+
+The pinned-LZ4 `offline_nif_collision_asset_select` diagnostic accepts only
+explicit plugin paths and ordered `--asset-source` values. It joins the
+winning generic-model inventory to the bounded serialized collision catalog
+without profile discovery or generation integration. Its stdout is aggregate
+NDJSON; detailed model paths, source provenance, hashes, and serialized field
+summaries require an explicitly named ignored private manifest. The controlled
+two-master stock pass selected 12,185 model requests across 8,141 distinct
+assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
+results. This is a serialized catalog prerequisite only: native loader
+conversion, triangles, Havok semantics, scene membership, attachment, MOPP
+execution, filters, queries, and query order remain unverified.
 The CLI-first `offline_compile_plan` turns those winners into 34 worldspace and
 15,648 exterior-cell jobs for the same stock pair while emitting NDJSON progress
 and ETA inputs. Its CELL events now report raw and effective water levels,

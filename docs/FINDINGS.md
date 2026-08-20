@@ -2053,3 +2053,57 @@ canonical bytes under ADR-0013's ordinary path revalidation boundary. This does
 not claim native Skyrim cache reuse, hash-only identity, overwrite-on-mismatch,
 stale cleanup, rollback, transaction journaling, hostile-race-proof handles,
 collision-aware generation, scene membership, or GUI behavior.
+
+## F-091 - Winning-base collision asset selection is reproducible; the native loader seam is not established
+
+**Status:** Selector/catalog prerequisite **Confirmed** by project-authored
+tests and a pinned-LZ4 read-only stock pass; the native loader seam remains
+**Unknown** in the audited evidence
+
+`BuildNifCollisionAssetRequests` consumes the existing first-reference-ordered
+winning generic-base inventory and the same immutable `WinningRecordIndex`. It
+selects only decoded generic models with live winners, preserves opaque dense
+winning IDs and inventory order, rejects duplicate base entries, and fails
+closed on missing winners, missing decoded model data, incomplete provenance,
+or plugin/record/type snapshot disagreement. It also requires every supplied
+entry to have a positive reference count and strictly increasing first-
+reference ordinals. Checked inventory, request, per-path, and aggregate
+model-path-byte limits plus explicit allocation-failure handling bound the
+retained request set. It neither canonicalizes or reads assets nor infers
+collision membership; the existing catalog owns those later boundaries.
+
+The explicit `offline_nif_collision_asset_select` diagnostic reuses the
+load-order, placed-reference, base-inventory, ordered-provider, catalog, graph,
+and serialized-chain APIs. Its public output contains aggregate diagnostic
+counts only; an explicit ignored private manifest retains proprietary paths,
+provenance, hashes, and serialized field summaries. The controlled
+Skyrim.esm-plus-Update.esm run, with Meshes1 before Meshes0, produced 12,185
+selected requests, 8,141 distinct assets, 8,135 decoded assets, six missing
+assets, 49,175 reachable AV objects, 7,917 collision owners, and 5,722
+serialized-ready owner results. Two private serialized-ready dominant-chain
+inputs had distinguishing rigid-body names, MOPP sizes/hashes/offsets, and
+compressed transform/chunk counts; their raw bytes were not retained publicly.
+
+The pinned CommonLib runtime declarations establish useful types, links, and
+runtime field layouts, including `bhkCollisionObject::GetRigidBody`, the
+compressed-shape `data` link, and the MOPP data/code fields
+(`include/RE/B/bhkCollisionObject.h:30-37`,
+`include/RE/B/bhkCompressedMeshShape.h:35-38`, and
+`include/RE/H/hkMoppBvTreeShapeBase.h:28-35` at commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`). They do not by themselves
+establish the exact loader call site, link-complete timing, owner lifetime, or
+pre-attachment capture seam. CommonLib's `NiAVObject::GetCollisionObject`
+(`src/RE/N/NiAVObject.cpp:54-59`) and NGIO's query-body `GetAVObject`
+(`src/Util.cpp:54-58` at commit
+`cae68b63291b221dc79d36dc2751da35735c3ed6`) are post-construction/accessor
+paths, not evidence of that seam. The existing GrassOracle contains no
+collision-loader hook. Therefore no native probe was installed, no controlled
+runtime process was launched, and no loader field mapping is promoted.
+
+**Consequence:** the ordered winning-base/model-to-serialized-collision-chain
+join is now a reproducible, diagnosable prerequisite. It does not establish
+native loader conversion, triangles, runtime Havok semantics, scene membership,
+physical attachment, MOPP execution, filters, queries, or query order. The
+smallest next experiment requires an exact production loader seam or direct
+loader call path tied to actual runtime links/types; a guessed RVA or vtable
+hook remains prohibited.

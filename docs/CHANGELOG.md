@@ -5,6 +5,24 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Added the explicit `offline_nif_collision_asset_select` diagnostic and
+  parser-neutral `BuildNifCollisionAssetRequests` boundary. It joins the
+  first-reference-ordered winning generic-model inventory to live winning
+  records with duplicate/provenance checks and bounded request storage, then
+  feeds the existing ordered NIF collision catalog. Public output is aggregate
+  NDJSON; detailed paths, provenance, hashes, and serialized field summaries
+  are emitted only to an explicitly requested ignored private manifest. The
+  selector now fails closed on missing decoded model data or provenance and
+  requires positive reference counts with strictly increasing first-reference
+  ordinals. Project-authored selector tests cover ordering, status filtering,
+  empty and aggregate limits, duplicate bases, missing winners, malformed
+  snapshots, reference invariants, and provenance/type disagreement. A
+  read-only pinned-LZ4 stock pass found 12,185 model requests,
+  8,141 distinct assets, 8,135 decoded assets, six missing assets, 7,917
+  collision owners, and 5,722 serialized-ready owner chains. No native loader
+  seam was established or runtime launched; conversion, triangles, Havok,
+  scene membership, attachment, MOPP execution, and query behavior remain
+  unknown.
 - Completed a controlled pinned-LZ4 stock two-master end-to-end validation of
   `--resume-identical` using only explicit `Skyrim.esm`, `Update.esm`,
   `Skyrim - Meshes1.bsa`, and `Skyrim - Meshes0.bsa` inputs. Create-new produced

@@ -1,10 +1,12 @@
 # Bounded SSE NIF collision-asset catalog
 
-- Finding: **F-088**
-- Status: **Confirmed** by project-authored synthetic fixtures and the
-  warning-as-error Release matrix
+- Findings: **F-088** and **F-091**
+- Status: Catalog and selector **Confirmed** by project-authored synthetic
+  fixtures, the warning-as-error Release matrices, and a read-only pinned-LZ4
+  stock diagnostic; native loader conversion remains **Unknown**
 - Runtime launch: none
-- Proprietary asset access: none
+- Proprietary asset access: controlled stock inputs only; selected paths and
+  detailed fields remain in ignored private captures
 
 ## Boundary
 
@@ -23,6 +25,16 @@ caller's source precedence. Found entries retain source provenance, byte count,
 SHA-256, directory status, graph status, root/reachable counts, and one owned
 owner result for every root-reachable AV object with a serialized collision
 reference.
+
+`BuildNifCollisionAssetRequests` is the preceding parser-neutral selector. It
+consumes the caller's first-reference-ordered `BaseObjectInventoryEntry` rows
+and the same immutable `WinningRecordIndex`; only decoded generic models with
+live winners become requests. Every entry must have a positive `referenceCount`
+and strictly increasing `firstReferenceEntry` values. It preserves dense
+winning IDs and order, rejects duplicate bases, missing decoded model data,
+incomplete provenance, and inventory/index provenance or type disagreement,
+and bounds inventory, request, per-path, and aggregate retained path bytes. It
+does not canonicalize or read paths and does not infer collision membership.
 
 ## Confirmed result behavior
 
@@ -50,6 +62,36 @@ unsafe input, empty providers, canonical path limits, counters, storage, and
 aggregate limits are in
 `offline/tests/NifCollisionAssetCatalogTests.cpp:20-536`.
 
+The selector contract is declared in
+`offline/include/ogc/NifCollisionAssetSelector.h:14-67`, implemented in
+`offline/src/NifCollisionAssetSelector.cpp:13-226`, and exercised with
+project-authored synthetic winning indexes and inventories in
+`offline/tests/NifCollisionAssetSelectorTests.cpp:29-394`. The explicit
+aggregate/private-manifest diagnostic is
+`offline/tools/NifCollisionAssetSelect.cpp:28-548`; it accepts only ordered
+`--asset-source` specifications and explicit plugin paths.
+
+The pinned-LZ4 stock run used two explicit masters and Meshes1 before Meshes0.
+It reported 12,185 decoded model requests, 8,141 distinct assets, 8,135
+decoded assets, six missing assets, 49,175 reachable AV objects, 7,917
+collision owners, and 5,722 serialized-ready owners. A private ignored
+manifest records two serialized-ready dominant-chain inputs with distinct
+rigid wrapper names, MOPP opaque sizes/hashes/offset bits, and compressed
+transform/chunk counts. Public evidence retains only aggregate/property
+summaries and non-sensitive hashes. Selected A is 616,411 asset bytes with
+SHA-256
+`f0530c8f64bb68dd75a70f95d16cc7b7302ed170ac39e72e5f59b9d51bdb711c`, 66,558
+opaque MOPP bytes with SHA-256
+`6ba76089edcda953a4d746c404a29957646bfa1e841fce075d5d8a7e6ec13baf`, one
+transform, 44 chunks, 1,271 big vertices, and 1,901 big triangles. Selected B
+is 77,543 asset bytes with SHA-256
+`d7cbb1c68a8a5a4d04611f5b3d35451838dc84633d9ad41f1e95337dfbeeed99`, 6,049
+opaque MOPP bytes with SHA-256
+`62845621d7867ea6a7efa8da1258b775ab8db33328f66018169c0a5f513590b5`, three
+transforms, three chunks, and chunk transform indices `0,1,2`. The pair has
+zero serialized material-width arrays, named materials, and convex pieces;
+these summaries do not establish runtime conversion.
+
 ## Explicit non-claims
 
 This catalog does not decode triangles, execute MOPP data, convert serialized
@@ -63,7 +105,17 @@ attachment, RNAM merging, or the GUI.
 ## Evidence and next step
 
 The serialized inputs consumed here are bounded by the pinned Nifly evidence
-and the existing directory/graph/chain notes. The new evidence is limited to
-project-authored bytes and Release CTest results. The next useful work is a
-separate loader-conversion experiment using explicitly isolated inputs; this
-catalog does not close that experiment's unknowns.
+and the existing directory/graph/chain notes. The new implementation evidence
+is project-authored tests plus the explicit pinned-LZ4 stock selector run. The
+next useful work is a separate loader-conversion experiment using explicitly
+isolated inputs. The current audit did not establish a proven post-load/link-
+complete, pre-attachment native seam: CommonLib's declared
+`LoadBinary`/`LinkObject` methods and runtime links are not a call-site proof
+(`include/RE/B/bhkCollisionObject.h:15-37`,
+`include/RE/B/bhkCompressedMeshShape.h:18-38`, and
+`include/RE/B/bhkCompressedMeshShapeData.h:15-51` at commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`), `NiAVObject::GetCollisionObject`
+is an accessor (`src/RE/N/NiAVObject.cpp:54-59`), and NGIO's `GetAVObject` is a
+query-body helper (`src/Util.cpp:54-58` at commit
+`cae68b63291b221dc79d36dc2751da35735c3ed6`). No runtime hook or loader mapping
+was attempted.

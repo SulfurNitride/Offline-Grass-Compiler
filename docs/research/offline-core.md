@@ -52,6 +52,10 @@ The `offline/` library currently provides:
 - exact owned decoding of the dominant collision-object/rigid-body/MOPP/
   compressed-mesh serialized chain under mandatory association, conversion,
   transform, and execution blockers rather than a collision-ready claim;
+- parser-neutral first-reference-ordered winning generic-model selection for
+  the collision catalog, with resolver/provenance/type validation, duplicate
+  rejection, bounded request/path storage, and the explicit
+  `offline_nif_collision_asset_select` aggregate/private-manifest diagnostic;
 - ordered winning-GRAS geometry catalog resolution across caller-prioritized
   asset sources, with normalized paths and archive/root/child provenance;
 - bounded explicit `loose=<Data>`/`bsa=<SSE v105 archive>` source parsing and
@@ -177,6 +181,15 @@ visible-distant unknown, 935 enable-state unknown, and all 17,061 exterior
 unknown-RNAM. It also retained 68 coordinate-ambiguous CELLs and 17 deleted
 RNAM targets. This is diagnostic integration only; CompilePlan and the
 generator do not consume any of these indexes.
+
+The separate `offline_nif_collision_asset_select` diagnostic consumes the same
+explicit plugin order and ordered asset providers, converts the winning
+generic-model inventory into catalog requests, and reports aggregate
+serialized-collision ownership. It does not discover profiles, expose
+proprietary paths publicly, build scenes, or feed generation. Its pinned-LZ4
+two-master stock pass selected 12,185 requests over 8,141 distinct assets and
+retained 5,722 serialized-ready owner results; native loader conversion remains
+an unrun experiment prerequisite.
 
 WRLD decoding retains the editor ID, paired raw parent FormID/flags, ordinary
 and LOD water FormIDs, LOD-water height, and DNAM's land/water floats. Effective

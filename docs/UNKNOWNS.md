@@ -38,7 +38,11 @@
    runtime chunks, filters, and body links? How are MOPP instructions,
    compounds, nested transforms, nonuniform or negative scaling, and native
    query ordering then interpreted? The bounded loader-conversion experiment
-   separates field mapping from those later Havok questions.
+   separates field mapping from those later Havok questions. F-091 now supplies
+   two private serialized-ready dominant-chain inputs with differing rigid,
+   MOPP, transform, and chunk summaries, but no exact native post-load/link-
+   complete, pre-attachment seam has been established; the experiment remains
+   unrun rather than permitting a guessed hook.
 4. Which sex/race/equipment/template state selects ARMO and NPC_ world models,
    and which resulting bodies are present in the owning and active CELL scenes?
 5. Which winning placed-reference types and enable/deletion states enter a

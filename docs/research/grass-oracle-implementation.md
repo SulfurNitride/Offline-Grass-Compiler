@@ -156,3 +156,17 @@ run `20260817T080647Z` retained the canonical digest. Temporary `0.3.44` added
 only exact ID `18774` and ID `77298` leaf ranges; private run
 `20260817T080922Z` also retained it. Both temporary range sets were removed.
 The rebuilt `0.3.37` run `20260817T081009Z` is the restored canonical state.
+
+## Collision-loader boundary audit
+
+The 2026-08-20 offline selector/catalog milestone did not modify or version
+`GrassOracle`. `offline_nif_collision_asset_select` now supplies a reproducible
+private-input prerequisite, but the existing oracle still installs only the
+grass-placement ranges and the direct cell-load fixture described above. No
+collision-loader hook or passive post-load/link-complete callback has been
+proven from the pinned runtime evidence. CommonLib's collision accessors and
+declared virtual load/link methods are useful type/layout references, not a
+safe hook target; NGIO's AV-object helper is a query path. Therefore no
+collision probe version, native launch, or loader-conversion mapping is claimed
+here. The next oracle change requires an exact production loader seam and must
+retain the existing bounded, read-only, hash-verified isolation protocol.

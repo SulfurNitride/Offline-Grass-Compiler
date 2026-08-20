@@ -44,6 +44,7 @@ add_library(
     src/NifBlockDirectory.cpp
     src/NifCollisionAssetCatalog.cpp
     src/NifCollisionChain.cpp
+    src/NifCollisionAssetSelector.cpp
     src/NifSceneGraph.cpp
     src/WorldspaceRecords.cpp
     src/WinningRecordIndex.cpp
@@ -182,6 +183,23 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_nif_collision_asset_catalog_tests
         COMMAND offline_nif_collision_asset_catalog_tests
+    )
+
+    add_executable(
+        offline_nif_collision_asset_selector_tests
+        tests/NifCollisionAssetSelectorTests.cpp
+    )
+    target_link_libraries(
+        offline_nif_collision_asset_selector_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_nif_collision_asset_selector_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_nif_collision_asset_selector_tests
+        COMMAND offline_nif_collision_asset_selector_tests
     )
 
     add_executable(
@@ -343,6 +361,16 @@ add_executable(
 )
 target_link_libraries(offline_load_order_scan PRIVATE OfflineGrass::Core)
 target_compile_features(offline_load_order_scan PRIVATE cxx_std_20)
+
+add_executable(
+    offline_nif_collision_asset_select
+    tools/NifCollisionAssetSelect.cpp
+)
+target_link_libraries(
+    offline_nif_collision_asset_select
+    PRIVATE OfflineGrass::Core
+)
+target_compile_features(offline_nif_collision_asset_select PRIVATE cxx_std_20)
 
 add_executable(
     offline_compile_plan

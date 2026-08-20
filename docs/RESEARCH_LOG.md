@@ -1,5 +1,75 @@
 # Research log
 
+## 2026-08-20 - Explicit collision asset selector and native seam audit
+
+**Question:** Can the bounded collision catalog consume a reproducible winning
+generic-base/model inventory from the explicit Skyrim.esm-plus-Update.esm
+corpus, and is an exact native post-link collision-loader seam established
+well enough to begin a passive runtime probe?
+
+**Implementation:** Added `BuildNifCollisionAssetRequests` as a parser-neutral,
+immutable selector boundary and `offline_nif_collision_asset_select` as an
+explicit-input diagnostic. The selector preserves first-reference inventory
+order, requires positive reference counts and strictly increasing first-
+reference ordinals, selects only decoded generic models with live winning
+records, rejects duplicate bases, malformed decoded rows, and
+snapshot/provenance/type disagreement, and applies checked per-path, aggregate
+path-byte, request-count, and inventory-count limits. The
+diagnostic reuses the existing winning-record, placed-reference, base-object,
+ordered-source, catalog, directory, graph, and serialized-chain boundaries.
+Its stdout is aggregate diagnostic NDJSON; model paths, source locations, hashes,
+and field summaries require an explicit private manifest path.
+
+**Controlled stock result:** Using only explicit `Skyrim.esm`, `Update.esm`,
+`Skyrim - Meshes1.bsa`, and `Skyrim - Meshes0.bsa` inputs, with the archives in
+highest-to-lowest order, the pinned-LZ4 selector reported 880,125 winning
+records, 713,023 placed-reference entries, 15,970 base entries, 12,185 decoded
+models/requests, 8,141 distinct assets, 8,135 decoded assets, six missing
+assets, zero provider read failures, 49,175 reachable AV objects, 7,917
+collision owners, and 5,722 serialized-ready owner results. A private,
+ignored manifest records two distinguishing serialized-ready dominant-chain
+inputs: their asset sizes/hashes, MOPP opaque sizes/hashes/offset bits, rigid
+wrapper names, compressed counts, and source provenance. The selected pair
+differs in rigid wrapper (`bhkRigidBodyT` versus `bhkRigidBody`), MOPP opaque
+size/hash, and compressed transform/chunk counts; one selected chain also
+contains 1,271 big vertices and 1,901 big triangles. No raw bytes were
+published. The public non-sensitive summaries for the pair are: selected A,
+616,411 asset bytes
+(`f0530c8f64bb68dd75a70f95d16cc7b7302ed170ac39e72e5f59b9d51bdb711c`),
+66,558 opaque MOPP bytes
+(`6ba76089edcda953a4d746c404a29957646bfa1e841fce075d5d8a7e6ec13baf`), one
+transform, 44 chunks, 1,271 big vertices, and 1,901 big triangles; selected B,
+77,543 asset bytes
+(`d7cbb1c68a8a5a4d04611f5b3d35451838dc84633d9ad41f1e95337dfbeeed99`),
+6,049 opaque MOPP bytes
+(`62845621d7867ea6a7efa8da1258b775ab8db33328f66018169c0a5f513590b5`), three
+transforms, three chunks, and chunk transform indices `0,1,2`. Both have zero
+serialized material-width arrays, zero named/convex pieces, and the canonical
+serialized-ready blocker mask.
+
+**Seam audit:** **Unknown:** no exact runtime call site or passive
+post-load/link, pre-attachment ownership seam was established. CommonLib's
+pinned declarations expose virtual `LoadBinary`/`LinkObject` methods and
+runtime links/fields, but do not identify a proven loader capture callback in
+the audited loaded image (`include/RE/B/bhkCollisionObject.h:15-37`,
+`include/RE/B/bhkCompressedMeshShape.h:18-38`, and
+`include/RE/B/bhkCompressedMeshShapeData.h:15-51` at CommonLib commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`). `NiAVObject::GetCollisionObject`
+is a post-load accessor (`src/RE/N/NiAVObject.cpp:54-59`), and NGIO's
+`GetAVObject` helper resolves a query body to an AV object
+(`src/Util.cpp:54-58` at NGIO commit
+`cae68b63291b221dc79d36dc2751da35735c3ed6`); neither is a loader seam.
+Existing GrassOracle ranges cover grass placement and the direct cell fixture
+only. No collision hook, probe version, runtime launch, Address Library file
+read, or native mapping claim was made.
+
+**Conclusion:** **Confirmed** for the selector/catalog prerequisite and the
+bounded stock inventory result. The smallest decisive next step is an exact
+runtime link-complete loader seam (or a direct production loader call path)
+with type/ownership evidence. Until that exists, the loader-conversion
+experiment remains unrun and all runtime conversion, triangles, Havok,
+attachment, MOPP, filters, and query-order questions remain Unknown.
+
 ## 2026-08-20 - Controlled stock CLI validation of exact resume
 
 **Question:** Does the pinned-LZ4 `offline_compile_plan` preserve the exact

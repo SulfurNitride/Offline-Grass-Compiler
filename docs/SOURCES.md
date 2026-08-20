@@ -32,6 +32,9 @@
     rules, persistent fit-to-slope mutation, and four support rays.
   - `src/Util.cpp:54-100,103-252` for collision-body/base-form recovery and
     rendered nearest-vertex shape selection.
+  - `src/Util.cpp:54-58` for Address Library IDs `76160/77988` mapping a
+    Havok query body back to `NiAVObject`; this is query evidence, not a NIF
+    loader ownership or link-complete callback.
   - `src/ObjectHandler.cpp:5-134` for `_NGIO.ini` steep/allowed/blocked shape
     parsing.
   - `src/Config.cpp:60-73` and `include/GrassControl/Config.h:17-30` for collision
@@ -91,6 +94,14 @@ checkout is an exact source match for that binary.
     `include/RE/H/hkpMeshMaterial.h:5-11`, and
     `include/RE/B/bhkMeshMaterial.h:8-14` for the loaded scaled transform and
     material/filter layouts that differ from canonical serialized records.
+  - `include/RE/B/bhkCollisionObject.h:15-37`,
+    `include/RE/B/bhkCompressedMeshShape.h:18-38`, and
+    `include/RE/B/bhkCompressedMeshShapeData.h:15-51` for the declared
+    virtual load/link methods, rigid-body accessor, compressed-shape data link,
+    and narrowed runtime arrays/fields.
+  - `src/RE/N/NiAVObject.cpp:54-59` for `GetCollisionObject` relocation IDs
+    `25482/26022`, an accessor after object construction rather than a proven
+    NIF loader seam.
   - `src/RE/T/TESWorldSpace.cpp:17-24` and
     `include/RE/T/TESWorldSpace.h:136-146` for the exact parent
     `kUseLandData` loop and flag values.
@@ -278,6 +289,26 @@ fields nor its bytes supply runtime value `0x029D029C`.
 These citations establish a bounded serialized catalog only. They do not prove
 native loader conversion, triangle reconstruction, scene membership, physical
 attachment, MOPP execution, collision filtering, or query order.
+
+- `offline/include/ogc/NifCollisionAssetSelector.h:14-67` defines the bounded
+  parser-neutral winning generic-model selector, explicit result statuses, and
+  positive-reference/strict-first-reference contract.
+- `offline/src/NifCollisionAssetSelector.cpp:13-226` implements deterministic
+  first-reference selection, duplicate/provenance/type validation, malformed
+  decoded-entry rejection, checked request/path limits, and allocation-failure
+  translation.
+- `offline/tests/NifCollisionAssetSelectorTests.cpp:29-394` contains only
+  project-authored synthetic winning indexes/inventories covering order,
+  skipped statuses, empty input, limits, duplicate bases, missing winners,
+  malformed model/provenance metadata, reference invariants, and snapshot
+  disagreement.
+- `offline/tools/NifCollisionAssetSelect.cpp:28-548` is the explicit plugin /
+  ordered-provider diagnostic. Its public output is aggregate-only; its
+  private manifest is opt-in and ignored.
+
+These selector citations establish reproducible request construction and
+diagnostic catalog binding only. The controlled stock aggregate is recorded in
+the 2026-08-20 research log; no proprietary paths or bytes are published.
 
 - `offline/include/ogc/CompilePlanCli.h:10-60` defines the parser-only CLI
   status, typed options, plugin-boundary result, and no-I/O control contract.

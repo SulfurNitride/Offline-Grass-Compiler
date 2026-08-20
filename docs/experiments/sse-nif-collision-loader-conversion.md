@@ -1,7 +1,8 @@
 # SSE NIF collision loader-conversion experiment
 
-- Status: **Designed, not run**
-- Evidence basis: **F-084, F-085, F-086, F-087, F-088**
+- Status: **Phase A selector/catalog complete; Phase B seam blocked and
+  runtime experiment not run**
+- Evidence basis: **F-084, F-085, F-086, F-087, F-088, F-091**
 - Runtime target: Skyrim SE `1.6.1170.0`
 
 ## Objective
@@ -52,6 +53,57 @@ The experiment itself still requires:
    construction; and
 4. all capture structures must be fixed-width, count-bounded, and copied before
    the source objects can be released.
+
+## Phase-A selector result
+
+**Confirmed:** `BuildNifCollisionAssetRequests` now joins the exact
+first-reference-ordered winning generic-model inventory to the resolver-bound
+live `WinningRecordIndex`, with duplicate/provenance/type validation and
+bounded request storage. The explicit
+`offline_nif_collision_asset_select` diagnostic then passes those requests to
+the ordered asset providers and existing directory/graph/chain catalog. Its
+public output is aggregate diagnostic NDJSON; an explicit ignored private
+manifest is required for model paths, source locations, hashes, and serialized
+field summaries. The diagnostic stream is separate from the compile-plan
+schema-1 execution event contract.
+
+The pinned-LZ4 read-only Skyrim.esm-plus-Update.esm run, with Meshes1 before
+Meshes0, produced 12,185 selected model requests, 8,141 distinct assets, 8,135
+decoded assets, six missing assets, 49,175 reachable AV objects, 7,917
+collision owners, and 5,722 serialized-ready owner results. Two private
+serialized-ready dominant-chain inputs were retained only as path/FormKey,
+hash, and bounded field summaries. They differ in rigid wrapper name, MOPP
+opaque size/hash/offset bits, and compressed transform/chunk counts. No raw
+asset bytes enter public documentation. One selected chain has 1,271 big
+vertices and 1,901 big triangles; the other has three chunk transform indices
+(`0,1,2`). Both expose zero serialized material-width arrays, named materials,
+and convex pieces, so those mappings remain unresolved rather than inferred.
+
+## Phase-B seam audit
+
+**Unknown:** this milestone did not establish an exact native
+post-load/link-complete, pre-attachment capture seam, so no probe was installed
+and no runtime process was launched. The pinned CommonLib declarations expose
+the relevant virtual `LoadBinary`/`LinkObject` methods and runtime chain fields,
+but the audited sources do not identify a proven loader call site or callback
+(`include/RE/B/bhkCollisionObject.h:15-37`,
+`include/RE/B/bhkCompressedMeshShape.h:18-38`, and
+`include/RE/B/bhkCompressedMeshShapeData.h:15-51` at CommonLib commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`). `NiAVObject::GetCollisionObject`
+is a post-construction accessor (`src/RE/N/NiAVObject.cpp:54-59`), while
+NGIO's `GetAVObject` maps a Havok query body back to an AV object
+(`src/Util.cpp:54-58` at NGIO commit
+`cae68b63291b221dc79d36dc2751da35735c3ed6`); neither establishes loader
+ownership or timing. Existing GrassOracle ranges cover grass placement and a
+direct cell-load fixture only. A guessed RVA, vtable hook, or allocation
+adjacency inference is not evidence and was not attempted.
+
+The smallest decisive next step is an exact production loader call path (or a
+passive callback) tied to actual runtime types and owner links. Until that is
+established, the required three-fresh-process repetition and field-mapping
+table remain unrun; serialized/runtime conversion, triangle reconstruction,
+Havok semantics, scene membership, attachment, MOPP execution, filters, and
+query order remain Unknown.
 
 Do not infer object identity from allocation adjacency or vtable similarity.
 Resolve the native chain through the loaded collision object's actual links and

@@ -1,5 +1,64 @@
 # Reproducible build report
 
+## Offline collision asset selector/catalog prerequisite
+
+- Date: 2026-08-20
+- Result: Successful selector build, synthetic target, full standard matrix,
+  full pinned-LZ4 matrix, and read-only controlled stock diagnostic
+- Standard commands:
+
+  ```text
+  ./scripts/build-offline.sh
+  ```
+
+  Release CTest result: **16/16 passed**. The dedicated
+  `offline_nif_collision_asset_selector_tests` target passed 1/1.
+- Pinned-LZ4 commands:
+
+  ```text
+  cmake --build build/offline-lz4 --parallel 4
+  ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4
+  ```
+
+  Release CTest result: **16/16 passed**. The configured tree was reused with
+  its existing pinned `lz4_DIR`; it was re-generated only to include the new
+  target and then built with four jobs.
+- Focused commands:
+
+  ```text
+  cmake --build build/offline --parallel 4 --target \
+    offline_nif_collision_asset_selector_tests offline_nif_collision_asset_select
+  ctest --test-dir build/offline --output-on-failure \
+    -R offline_nif_collision_asset_selector_tests
+  ```
+
+  Result: target build succeeded and 1/1 focused test passed in both configured
+  trees. `git diff --check` passed.
+- Controlled stock selector command (private output only):
+
+  ```text
+  build/offline-lz4/offline_nif_collision_asset_select \
+    --private-manifest captures/private/20260820-nif-collision-selector/selector-manifest.ndjson \
+    --asset-source="bsa=$(pwd)/Skyrim Special Edition/Data/Skyrim - Meshes1.bsa" \
+    --asset-source="bsa=$(pwd)/Skyrim Special Edition/Data/Skyrim - Meshes0.bsa" \
+    "Skyrim Special Edition/Data/Skyrim.esm" \
+    "Skyrim Special Edition/Data/Update.esm"
+  ```
+
+  Exit: **0**. The aggregate NDJSON was validated with `jq`. It reported
+  880,125 winning records, 713,023 placed-reference entries, 15,970 base
+  inventory entries, 12,185 decoded models/selected requests, 8,141 distinct
+  assets, 8,135 decoded assets, six missing assets, zero read failures, 49,175
+  reachable AV objects, 7,917 collision owners, 5,722 serialized-ready owner
+  results, and 59,214,738 estimated retained catalog bytes. The private
+  `20260820-nif-collision-selector` capture contains the full ignored manifest
+  and a two-line selected-input summary; no raw asset bytes are present in the
+  repository or public docs.
+- Runtime/probe: not run. No exact native post-load/link-complete,
+  pre-attachment loader seam was established, so no GrassOracle version or
+  collision hook was changed. No Address Library file was read for this
+  milestone, and no Skyrim/NGIO process was launched.
+
 ## GrassOracle 0.1.0
 
 - Date: 2026-08-16
