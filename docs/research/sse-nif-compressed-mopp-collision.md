@@ -254,6 +254,12 @@ Use project-authored canonical-SSE fixtures only:
 11. nonzero constraints, named-material count, and convex-piece count returning
     precise unsupported rather than guessed results.
 
-This decoder closes serialization only. No API in this slice should return
-triangles, world-space bounds, ray hits, normals, materials as runtime filters,
-or a scene-ready claim.
+The serialized chain decoder closes serialization only. A separate F-101 API
+now returns bounded normalized local triangles for the already parsed CMSD
+arrays when every chunk uses the `0xFFFF` transform and unlinked-reference tool
+conventions. That local result
+does not return world-space bounds, ray hits, native normals, runtime
+materials/filters, or a scene-ready claim. Native scaling, transforms, MOPP,
+shape keys, attachment, and query semantics remain blocked; see the
+[CMSD-local geometry note](nif-compressed-mesh-local-geometry.md) and
+ADR-0019.

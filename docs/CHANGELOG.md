@@ -5,6 +5,16 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Added the bounded clean-room CMSD-local geometry decoder. It deterministically
+  expands parsed `bigTriangles`, quantized chunk vertices, alternating strips,
+  and flat remainder triples into normalized local-space triangles with stable
+  caller-supplied body identities. Checked counts/indices/finite values,
+  non-degenerate validation, aggregate input-element/byte caps before deep
+  scans, all-or-nothing preflight, explicit non-sentinel transform/reference
+  rejection, and allocation/resource failures are covered by a new focused C++
+  target. This is not native Havok/MOPP/world/query readiness and
+  is not wired to the CLI or asset providers; see F-101, the local-geometry
+  research note, and ADR-0019.
 - Added the explicit metadata-only `--diagnose-process-ownership` runner mode
   and bounded `tools/diagnose_process_ownership.py` census. It verifies the
   held/hash-checked overlay image, exact device/inode and offset-zero mapping,

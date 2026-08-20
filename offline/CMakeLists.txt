@@ -46,6 +46,7 @@ add_library(
     src/NifBlockDirectory.cpp
     src/NifCollisionAssetCatalog.cpp
     src/NifCollisionChain.cpp
+    src/NifCompressedMeshGeometry.cpp
     src/NifCollisionAssetSelector.cpp
     src/NifSceneGraph.cpp
     src/NgioCollisionSceneQuery.cpp
@@ -169,6 +170,23 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_nif_collision_chain_tests
         COMMAND offline_nif_collision_chain_tests
+    )
+
+    add_executable(
+        offline_nif_compressed_mesh_geometry_tests
+        tests/NifCompressedMeshGeometryTests.cpp
+    )
+    target_link_libraries(
+        offline_nif_compressed_mesh_geometry_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_nif_compressed_mesh_geometry_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_nif_compressed_mesh_geometry_tests
+        COMMAND offline_nif_compressed_mesh_geometry_tests
     )
 
     add_executable(

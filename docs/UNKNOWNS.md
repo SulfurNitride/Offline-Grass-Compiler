@@ -82,6 +82,14 @@
    intermittent-stability hardening is synthetic-test validated but was not used
    for the recorded 173-sample result; that result remains historical diagnostic
    evidence only.
+   F-101 separately closes only the parser-neutral CMSD-local geometry formula
+   boundary: a bounded decoder can produce normalized local triangles for
+   chunks using the explicit `0xFFFF` transform/reference tool conventions from
+   already parsed arrays; non-sentinel chunk linkage is rejected. Native scaling, rigid-body
+   and world transforms, materials/filters, shape keys, MOPP execution and
+   ordering, scene membership, native triangle order, and query equivalence are
+   still Unknown; `compressedMeshReconstructionUnknown` remains appropriate
+   for those runtime semantics.
 4. Which sex/race/equipment/template state selects ARMO and NPC_ world models,
    and which resulting bodies are present in the owning and active CELL scenes?
 5. Which winning placed-reference types and enable/deletion states enter a

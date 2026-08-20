@@ -1,5 +1,32 @@
 # Research log
 
+## 2026-08-20 - CMSD-local compressed-mesh geometry boundary
+
+The pinned Nifly, OpenMW, and PyNifly sources establish a clean-room local
+decoder fact set: big triangles use big-vertex XYZ values; chunk vertices use
+`translation.xyz + float(u16) / 1000.0f`; strip lengths consume their full
+index runs with alternating winding; remaining indices are flat triples; and
+chunk vertex bases advance by prior vertex-triplet counts. **Inference (tool
+convention):** PyNifly's pinned writer uses `65535` for an untransformed and
+unlinked chunk; NifXML confirms the `u16` transform-index/reference fields but
+does not prove native no-transform or linkage semantics. These facts are cited
+line-by-line in `docs/SOURCES.md` and the focused note
+`docs/research/nif-compressed-mesh-local-geometry.md`.
+
+The new `DecodeNifCompressedMeshLocalGeometry` API is **Confirmed** only as a
+bounded normalized local-space adapter through project-authored synthetic
+tests. It performs checked preflight, finite/index/strip/remainder validation,
+non-degenerate `CollisionTriangle` validation, deterministic stable keys, and
+all-or-nothing output. Non-sentinel transforms and chunk references are
+explicit unsupported results; no NifSkope transform formula is applied. The
+adapter also caps aggregate input elements/bytes before deep scans. Native scaling,
+rigid-body/world transforms, materials/filters,
+shape keys, MOPP execution, scene membership, native ordering, and query
+equivalence remain **Unknown**. The decoder is deliberately not wired to
+providers, generation, or the CLI; ADR-0019 records this boundary.
+
+Validation for this isolated change is recorded in `docs/build-report.md`.
+
 ## 2026-08-20 - Metadata-only isolated process ownership census
 
 **Question:** Why does the exact isolated Skyrim image not appear in the

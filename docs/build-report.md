@@ -1,5 +1,42 @@
 # Reproducible build report
 
+## 2026-08-20 - CMSD-local compressed-mesh geometry decoder
+
+- Scope: synthetic/project-authored only. This change adds a parser-neutral
+  adapter from `NifCompressedMeshDataRecord` to normalized local triangles. It does
+  not read Skyrim, NIF assets, Havok/MOPP data, runtime captures, Steam,
+  Proton, or private game state, and is not wired to the CLI, providers, or
+  generation.
+- The decoder independently caps aggregate geometry-relevant input work before
+  deep scans (8,388,608 elements and 64 MiB by default), rejects non-sentinel
+  chunk transforms/references, and returns an allocation-failure status without
+  constructing an error string if owned result allocation fails.
+- Standard Release matrix:
+
+  ```text
+  cmake -S offline -B build/offline -DCMAKE_BUILD_TYPE=Release   # passed
+  cmake --build build/offline --parallel 4                       # passed
+  ctest --test-dir build/offline --output-on-failure --parallel 4 # 19/19 passed
+  ```
+
+- Pinned-LZ4 configured matrix (existing `build/offline-lz4` tree):
+
+  ```text
+  cmake --build build/offline-lz4 --parallel 4                    # passed
+  ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4 # 19/19 passed
+  ```
+
+- Focused target:
+
+  ```text
+  ctest --test-dir build/offline -R '^offline_nif_compressed_mesh_geometry_tests$' \
+    --output-on-failure --parallel 4                              # 1/1 passed
+  ```
+
+- Warning-as-error policy remained enabled for the offline core. `git diff
+  --check` passed, and the tracked-sensitive-artifact audit found no proprietary
+  or private capture material in tracked or newly added files.
+
 ## 2026-08-20 - Normalized NGIO scene-query adapter
 
 - Scope: synthetic, runtime-independent `GrassSceneQuery` adapter over bounded

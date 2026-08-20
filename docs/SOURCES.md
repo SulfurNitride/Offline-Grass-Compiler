@@ -1,5 +1,48 @@
 # Sources
 
+## Project-authored CMSD-local geometry decoder
+
+- `offline/include/ogc/NifCompressedMeshGeometry.h:1-83` defines the bounded
+  parser-neutral result/status contract and the explicit `0xFFFF` transform /
+  chunk-reference tool-convention policy. `offline/src/NifCompressedMeshGeometry.cpp:13-714`
+  performs checked aggregate input preflight, chunk/global-index validation,
+  binary32 local quantization,
+  alternating strip expansion, normalized triangle validation, and
+  all-or-nothing bounded output without allocating an error string on
+  allocation failure. `offline/tests/NifCompressedMeshGeometryTests.cpp:1-419`
+  covers direct big triangles, chunk quantization, strips/remainders, source
+  order, malformed input, unsupported transforms/references, aggregate limits,
+  deterministic keys, and no-partial-output failures.
+- Nifly, commit
+  `965a1da1be7bff145b7b3435def5c04d6e8c8cce`,
+  `include/bhk.hpp:288-338,1113-1145` and `src/bhk.cpp:629-655`, supplies the
+  CMSD element fields and serialized read/write order. Repository:
+  <https://github.com/ousnius/nifly>
+- OpenMW, commit `ae6eb37184683b33e7c951b2fcaecab3273123fe`,
+  `components/nif/node.cpp:36-58`,
+  `components/nif/physics.hpp:127-148`, and
+  `components/nif/physics.cpp:101-110,776-797`, independently supplies strip
+  parity and CMSD field/read order. Repository:
+  <https://gitlab.com/OpenMW/openmw>
+- PyNifly, commit `f2ad861587850f8d77b4acdc039bd79230baa3f9`,
+  `NiflyDLL/NiflyWrapper.cpp:4454-4565,4764-4768`, supplies the published
+  quantization expression, big-vertex/prior-chunk base progression, strip and
+  flat-remainder order, and the `65535` writer sentinel. Repository:
+  <https://github.com/BadDogSkyrim/PyNifly>
+- NifXML, commit `970a6238218a106daaeb89a61bcda0eeaf9d08c4`,
+  `nif.xml:2622-2635`, independently identifies the `u16` transform-index
+  field, the default `0xFFFF` chunk-reference convention, chunk vertex triplet
+  units, and chunk index/strip fields. It does not establish that either
+  `0xFFFF` value has the same meaning in Skyrim's native loader; both values
+  are retained here only as explicit PyNifly/tool-convention policies.
+  Repository: <https://github.com/niftools/nifxml>
+- NifSkope, commit `3a85ac55e65cc60abc3434cc4aaca2a5cc712eef`,
+  `lib/NvTriStrip/NvTriStrip.cpp:267-326`, was consulted only for independent
+  stripification context; it is not used as a CMSD decoder. Its permissive
+  license is stated in `LICENSE.md:1-27`; OpenMW and PyNifly carry GPLv3 text
+  at `LICENSE:1-8` in each pinned checkout. No source code was copied from
+  these projects; the implementation records clean-room format facts only.
+
 ## Project-authored metadata-only process ownership census
 
 - `tools/diagnose_process_ownership.py:1-1057` implements the separate bounded

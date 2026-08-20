@@ -24,6 +24,7 @@
 - [Bounded SSE NIF scene-graph metadata](research/sse-nif-scene-graph.md)
 - [Canonical SSE stock-reached node suffixes](research/sse-nif-node-suffixes.md)
 - [Canonical SSE compressed-MOPP collision chain](research/sse-nif-compressed-mopp-collision.md)
+- [CMSD-local compressed-mesh geometry](research/nif-compressed-mesh-local-geometry.md)
 - [Serialized SSE compressed-MOPP chain core](research/sse-nif-collision-chain-core.md)
 - [Bounded SSE NIF collision-asset catalog](research/sse-nif-collision-asset-catalog.md)
 - [Enable-parent scene boundary](research/enable-parent-scene-boundary.md)
@@ -81,6 +82,7 @@
 - [ADR-0016: Exact resume policy](decisions/0016-exact-resume-policy.md)
 - [ADR-0017: Opt-in direct `BSModelDB::Demand` collision probe](decisions/0017-direct-demand-collision-probe-boundary.md)
 - [ADR-0018: Normalized NGIO scene-provider state machine](decisions/0018-normalized-ngio-scene-provider.md)
+- [ADR-0019: CMSD-local geometry/native collision boundary](decisions/0019-cmsd-local-geometry-native-boundary.md)
 
 ## Evidence policy
 

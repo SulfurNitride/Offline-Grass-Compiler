@@ -2474,3 +2474,46 @@ phantom semantics, coplanar behavior, and engine/NGIO primitive or numeric
 equivalence remain fail-closed. This adapter is not wired as the production
 default; see [ADR-0018](decisions/0018-normalized-ngio-scene-provider.md) and
 the [dedicated research note](research/ngio-offline-scene-query.md).
+
+## F-101 - CMSD-local compressed-mesh triangles are a bounded normalized boundary
+
+**Status:** The local decoder is **Confirmed** by pinned clean-room source
+facts and project-authored tests. Native collision conversion remains
+**Unknown**.
+
+The new parser-neutral `DecodeNifCompressedMeshLocalGeometry` API consumes an
+already parsed `NifCompressedMeshDataRecord` and a caller-supplied nonzero
+stable body identity. It emits deterministic local-space
+`CollisionTriangle` values in source order: big triangles, then chunks in
+order, each chunk's strip expansion, then flat remainder triples. Big-triangle
+indices directly address big-vertex XYZ values. Chunk XYZ values use the
+binary32 expression `translation.xyz + float(u16) / 1000.0f`; strip step
+parity emits `(a,b,c)` then `(a,c,b)`; and chunk global bases advance by
+big-vertex and preceding chunk vertex-triplet counts. **Inference (tool
+convention):** the decoder accepts `0xFFFF` as the no-transform sentinel
+emitted by the pinned PyNifly writer; non-sentinel chunk transforms return an
+explicit unsupported status. The same tool convention is used for an
+unlinked `reference`; non-sentinel chunk references return
+`unsupportedReference` rather than being followed. These values do not
+establish native loader transform or linkage semantics. Pinned source lines and
+licenses are recorded in the
+[focused note](research/nif-compressed-mesh-local-geometry.md) and
+`docs/SOURCES.md`.
+
+The implementation performs checked count/index/strip/remainder arithmetic,
+finite-coordinate and non-degenerate triangle validation through the existing
+normalized geometry contract, caller-configurable aggregate input-element and
+input-byte caps before deep scans, bounded retained-byte/output limits, and an
+all-or-nothing preflight before allocation. Focused tests cover direct big
+triangles, quantized chunks, alternating strips, flat remainders, multiple
+chunks and stable keys, malformed indices/accounting, non-finite and
+degenerate values, unsupported transforms/references, aggregate limits, and
+later-failure rollback (`offline/src/NifCompressedMeshGeometry.cpp:13-714`,
+`offline/tests/NifCompressedMeshGeometryTests.cpp:1-419`).
+
+**Consequence:** `ready` means only CMSD-local normalized geometry. This does
+not establish Skyrim's scaling or rigid-body units, serialized transform
+composition, native shape keys, materials or filters, MOPP execution/order,
+scene membership, world-space attachment, native triangle omission/order,
+collision queries, or engine equivalence. The decoder is not wired to the
+asset catalog, provider, compiler, or CLI; ADR-0019 preserves that boundary.
