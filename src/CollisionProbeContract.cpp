@@ -265,6 +265,22 @@ namespace grass_oracle::collision_probe
             }
         }
 
+        void AppendCodeRanges(
+            std::string& output,
+            const std::vector<CodeRangeSummary>& values)
+        {
+            AppendU64(output, values.size());
+            for (const auto& value : values) {
+                AppendString(output, value.role);
+                AppendU64(output, value.targetRva);
+                AppendU64(output, value.beginRva);
+                AppendU64(output, value.endRva);
+                AppendU32(output, value.size);
+                AppendString(output, value.digest);
+                AppendBool(output, value.rawDumpWritten);
+            }
+        }
+
         void AppendRttiBases(
             std::string& output,
             const std::vector<RttiBaseSummary>& values)
@@ -381,6 +397,35 @@ namespace grass_oracle::collision_probe
             }
             output.push_back(']');
         }
+
+        void AppendJsonCodeRanges(
+            std::string& output,
+            const std::vector<CodeRangeSummary>& values)
+        {
+            output.push_back('[');
+            for (std::size_t index = 0u; index < values.size(); ++index) {
+                if (index != 0u) {
+                    output.push_back(',');
+                }
+                const auto& value = values[index];
+                output.append("{\"role\":");
+                AppendJsonString(output, value.role);
+                output.append(",\"target_rva\":");
+                output.append(std::to_string(value.targetRva));
+                output.append(",\"begin_rva\":");
+                output.append(std::to_string(value.beginRva));
+                output.append(",\"end_rva\":");
+                output.append(std::to_string(value.endRva));
+                output.append(",\"size\":");
+                output.append(std::to_string(value.size));
+                output.append(",\"digest\":");
+                AppendJsonString(output, value.digest);
+                output.append(",\"raw_dump_written\":");
+                AppendJsonBool(output, value.rawDumpWritten);
+                output.push_back('}');
+            }
+            output.push_back(']');
+        }
     }
 
     ModelPathResult NormalizeModelPath(std::string_view path)
@@ -464,6 +509,24 @@ namespace grass_oracle::collision_probe
         result.valid = true;
         result.rva = static_cast<std::uint64_t>(address - moduleBase);
         return result;
+    }
+
+    bool IsWholeRangeInSegment(
+        std::uintptr_t begin,
+        std::uintptr_t end,
+        std::uintptr_t segmentBegin,
+        std::uintptr_t segmentEnd)
+    {
+        return begin < end && segmentBegin < segmentEnd &&
+            begin >= segmentBegin && end <= segmentEnd;
+    }
+
+    bool IsAggregateWithinLimit(
+        std::size_t aggregate,
+        std::size_t addition,
+        std::size_t limit)
+    {
+        return aggregate <= limit && addition <= limit - aggregate;
     }
 
     MoppVtableMatch MatchMoppVtableRva(
@@ -605,11 +668,51 @@ namespace grass_oracle::collision_probe
                 return result;
             }
         }
+        for (const auto& target : capture.nativeRootShapeContainerVtableTargets) {
+            if ((target.rva == 0u && target.classification != "null") ||
+                target.classification.empty()) {
+                result.error =
+                    "capture has malformed container vtable target evidence";
+                return result;
+            }
+        }
         for (const auto& base : capture.nativeRootShapeRttiBases) {
             if (base.typeName.empty()) {
                 result.error = "capture has malformed native RTTI base evidence";
                 return result;
             }
+        }
+        if (capture.nativeRootShapeCodeRanges.size() > kMaximumCodeRanges) {
+            result.error = "capture has too many loaded code ranges";
+            return result;
+        }
+        std::size_t aggregateCodeBytes = 0u;
+        for (std::size_t index = 0u;
+             index < capture.nativeRootShapeCodeRanges.size(); ++index) {
+            const auto& range = capture.nativeRootShapeCodeRanges[index];
+            if (range.role.empty() || range.targetRva == 0u ||
+                range.beginRva >= range.endRva || range.size == 0u ||
+                range.size > kMaximumCodeRangeBytes ||
+                range.targetRva < range.beginRva ||
+                range.targetRva >= range.endRva ||
+                range.endRva - range.beginRva != range.size ||
+                range.rawDumpWritten ||
+                !IsHexDigest(range.digest) ||
+                !IsAggregateWithinLimit(
+                    aggregateCodeBytes,
+                    range.size,
+                    kMaximumCodeAggregateBytes)) {
+                result.error = "capture has malformed loaded code range";
+                return result;
+            }
+            for (std::size_t prior = 0u; prior < index; ++prior) {
+                if (capture.nativeRootShapeCodeRanges[prior].targetRva ==
+                    range.targetRva) {
+                    result.error = "capture has duplicate loaded code target";
+                    return result;
+                }
+            }
+            aggregateCodeBytes += range.size;
         }
         if (capture.moppDataBytes == 0u ||
             capture.moppDataBytes > kMaximumMoppBytes ||
@@ -718,6 +821,13 @@ namespace grass_oracle::collision_probe
         AppendBool(canonical, capture.nativeRootShapeChildUserDataPresent);
         AppendU64(canonical, capture.nativeRootShapeChildUserDataVtableRva);
         AppendString(canonical, capture.nativeRootShapeChildUserDataVtableMatch);
+        AppendBool(canonical,
+                   capture.nativeRootShapeContainerVtableTargetsComplete);
+        AppendVtableTargets(
+            canonical,
+            capture.nativeRootShapeContainerVtableTargets);
+        AppendString(canonical, capture.nativeRootShapeContainerVtableDigest);
+        AppendCodeRanges(canonical, capture.nativeRootShapeCodeRanges);
         AppendBool(canonical, capture.collisionSceneObjectMatches);
         AppendBool(canonical, capture.bodyWorldNull);
         AppendBool(canonical, capture.bodyUserDataNull);
@@ -851,6 +961,21 @@ namespace grass_oracle::collision_probe
             capture.nativeRootShapeChildUserDataVtableRva));
         appendType("native_root_shape_child_user_data_vtable_match",
                    capture.nativeRootShapeChildUserDataVtableMatch);
+        output.append(
+            ",\"native_root_shape_container_vtable_targets_complete\":");
+        AppendJsonBool(
+            output,
+            capture.nativeRootShapeContainerVtableTargetsComplete);
+        output.append(",\"native_root_shape_container_vtable_targets\":");
+        AppendJsonVtableTargets(
+            output,
+            capture.nativeRootShapeContainerVtableTargets);
+        output.append(",\"native_root_shape_container_vtable_digest\":");
+        AppendJsonString(
+            output,
+            capture.nativeRootShapeContainerVtableDigest);
+        output.append(",\"native_root_shape_code_ranges\":");
+        AppendJsonCodeRanges(output, capture.nativeRootShapeCodeRanges);
         output.append(",\"collision_scene_object_matches\":");
         AppendJsonBool(output, capture.collisionSceneObjectMatches);
         output.append(",\"body_world_null\":");

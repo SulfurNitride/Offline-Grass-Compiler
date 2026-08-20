@@ -1,6 +1,7 @@
 #include "CollisionProbeContract.h"
 
 #include <array>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -74,6 +75,16 @@ namespace
         capture.nativeRootShapeChildUserDataVtableRva = 0x1832250u;
         capture.nativeRootShapeChildUserDataVtableMatch =
             "bhkCompressedMeshShape";
+        capture.nativeRootShapeCodeRanges.push_back(
+            CodeRangeSummary{
+                "synthetic-root",
+                0x3000u,
+                0x3000u,
+                0x3010u,
+                16u,
+                Digest("code-range"),
+                false,
+            });
         capture.collisionSceneObjectMatches = true;
         capture.bodyWorldNull = true;
         capture.bodyUserDataNull = true;
@@ -149,7 +160,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":3") != std::string::npos &&
+                json.find("\"schema\":4") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -343,6 +354,24 @@ namespace
             !ValidateCapture(malformedTarget).valid,
             "ready capture with malformed vtable target fails closed");
 
+        auto malformedCodeRange = ReadyCapture();
+        malformedCodeRange.nativeRootShapeCodeRanges[0].endRva = 0x3011u;
+        Require(
+            !ValidateCapture(malformedCodeRange).valid,
+            "capture with malformed loaded code range fails closed");
+        malformedCodeRange = ReadyCapture();
+        malformedCodeRange.nativeRootShapeCodeRanges[0].size =
+            static_cast<std::uint32_t>(kMaximumCodeRangeBytes + 1u);
+        Require(
+            !ValidateCapture(malformedCodeRange).valid,
+            "capture with overlarge loaded code range fails closed");
+        malformedCodeRange = ReadyCapture();
+        malformedCodeRange.nativeRootShapeCodeRanges.push_back(
+            malformedCodeRange.nativeRootShapeCodeRanges.front());
+        Require(
+            !ValidateCapture(malformedCodeRange).valid,
+            "capture with duplicate loaded code target fails closed");
+
         auto changedIdentity = ReadyCapture();
         changedIdentity.nativeRootShapeVtableRva += 1u;
         Require(
@@ -355,11 +384,59 @@ namespace
             ValidateCapture(nonNullBodyUserData).valid,
             "body user data remains diagnostic rather than attachment evidence");
     }
+
+    void TestCodeRangeContract()
+    {
+        Require(
+            IsWholeRangeInSegment(0x1100u, 0x1200u, 0x1000u, 0x2000u),
+            "range wholly inside one executable segment is accepted");
+        Require(
+            IsWholeRangeInSegment(0x1000u, 0x2000u, 0x1000u, 0x2000u),
+            "range ending at the exclusive segment boundary is accepted");
+        Require(
+            !IsWholeRangeInSegment(0x1F00u, 0x2100u, 0x1000u, 0x2000u),
+            "range crossing a segment boundary is rejected");
+        Require(
+            !IsWholeRangeInSegment(0x1800u, 0x2800u, 0x1000u, 0x1800u),
+            "range crossing a gap is rejected");
+        Require(
+            !IsWholeRangeInSegment(0x2000u, 0x2000u, 0x1000u, 0x3000u),
+            "empty range is rejected");
+        Require(
+            !IsWholeRangeInSegment(
+                UINTPTR_MAX - 1u,
+                UINTPTR_MAX,
+                UINTPTR_MAX - 1u,
+                UINTPTR_MAX - 1u),
+            "overflow boundary with invalid segment is rejected");
+        Require(
+            IsAggregateWithinLimit(0u, kMaximumCodeAggregateBytes, kMaximumCodeAggregateBytes),
+            "aggregate exactly at the cap is accepted");
+        Require(
+            !IsAggregateWithinLimit(
+                kMaximumCodeAggregateBytes,
+                1u,
+                kMaximumCodeAggregateBytes),
+            "aggregate addition beyond the cap is rejected");
+        Require(
+            !IsAggregateWithinLimit(
+                kMaximumCodeAggregateBytes + 1u,
+                0u,
+                kMaximumCodeAggregateBytes),
+            "already-over-cap aggregate is rejected without subtraction overflow");
+
+        auto malformedCodeRange = ReadyCapture();
+        malformedCodeRange.nativeRootShapeCodeRanges[0].rawDumpWritten = true;
+        Require(
+            !ValidateCapture(malformedCodeRange).valid,
+            "capture claiming a raw code dump is rejected");
+    }
 }
 
 int main()
 {
     TestPathContract();
+    TestCodeRangeContract();
     TestShaAndCaptureAgreement();
     TestModuleRvaNormalization();
     TestMalformedCaptureContract();

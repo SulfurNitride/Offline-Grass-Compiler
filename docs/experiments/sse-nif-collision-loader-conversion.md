@@ -1,8 +1,9 @@
 # SSE NIF collision loader-conversion experiment
 
 - Status: **Phase A selector/catalog complete; direct Demand capture and
-  inherited-container boundary run; link-complete native MOPP chain blocked**
-- Evidence basis: **F-084, F-085, F-086, F-087, F-088, F-091, F-092, F-093**
+  inherited-container boundary run; exact loaded-code range currently blocked**
+- Evidence basis: **F-084, F-085, F-086, F-087, F-088, F-091, F-092, F-093,
+  F-094, F-095**
 - Runtime target: Skyrim SE `1.6.1170.0`
 
 ## Objective
@@ -127,6 +128,41 @@ paths with module-relative RVAs/hashes and matching field semantics before any
 runtime layout read. This packet does not establish conversion, MOPP semantics,
 triangles, scene membership, attachment, or queries.
 
+## Schema-4 loaded-code boundary result
+
+**Confirmed:** `GrassOracle 0.3.41` adds a collision-only schema-4 record for
+loaded code ranges. A range is retained only when the target is inside the
+audited executable image and Windows x64 `RtlLookupFunctionEntry` returns an
+exact checked runtime-function interval. Each interval is bounded at 256 KiB,
+the aggregate is bounded at 4 MiB, and the digest is computed from a bounded
+in-memory copy. The compatibility `raw_dump_written` field is permanently
+`false`; neither plugin nor runner writes raw code. The probe continues to call only the exact inherited GetContainer
+accessor; it does not invoke an unknown container virtual or read any child.
+
+**Controlled result:** Six sequential fresh processes, three per selected
+private serialized-ready input, reached the exact scaled root identity but
+produced no bounded code range. The GetContainer target at RVA `0x0B21760`
+has no matching entry in the audited PE `.pdata`, and the returned container
+vtable was not retained as an in-module identity in these runs. The captures
+remain `unsupported-type` with no loaded bytes, child data, or ready result.
+The bounded project-authored PE32+ checker reports 120080 exception-directory
+entries and zero coverage for that target; it emits aggregate metadata only.
+Exact-three groups from fresh runs `final6-0-02/04/05` and
+`final6-1-01/03/04` independently agree; their normalized-summary digests are
+`9de8d5986e64b06f981fc6097ff4e39db7784fca47546ed9fcc1398f1d3c840a` and
+`85450e129992e2d2eadf64fe6204571e43f8d4229aa310c9b9232522f216f3d0`.
+Other fresh repetitions differed in diagnostic `collision_flags` and were not
+used as agreement groups.
+
+**Conclusion:** **Confirmed:** the range boundary fails closed when unwind
+metadata is absent; the loaded function extent, concrete container, child
+ownership, and two-path relationship remain **Unknown**. The smallest next
+experiment is an audited loaded-code source that provides an exact range for
+the accessor, followed by a second independent loaded-code path. Fixed-length
+scans, `ret` heuristics, packed on-disk bytes, unknown virtual calls, casts,
+child reads, MOPP execution, triangle reconstruction, and collision queries
+remain out of scope.
+
 ## Prerequisites
 
 Before running, the selected winning base/model requests must pass the bounded
@@ -197,9 +233,11 @@ Run only in the existing isolated test installation, isolated Proton prefix,
 and headless Gamescope session. Do not use the Steam or Fluorine prefix. Do not
 edit a BSA, plugin, game executable, stock NIF, or shared configuration.
 
-Keep all selected asset identifiers, decoded bytes, native memory dumps, and
-probe logs under a new timestamped ignored `captures/private/` directory. Do
-not commit or redistribute proprietary bytes. The operator must record SHA-256
+Keep selected asset identifiers, decoded bytes, any separately designed future
+raw artifacts, and probe logs under a new timestamped ignored
+`captures/private/` directory. The 0.3.41 probe itself writes no native code
+bytes; a future raw capture requires a separate contained mechanism. Do not
+commit or redistribute proprietary bytes. The operator must record SHA-256
 and size for the game executable, loaded DLLs, INIs, plugin list, selected NIF,
 probe binary, and serialized manifest before launch and verify the same values
 after cleanup. The generic runner independently gates only the audited

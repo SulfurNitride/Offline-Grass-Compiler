@@ -1,8 +1,9 @@
 # GrassOracle implementation
 
 - Status: Stage-1 runtime-validated; opt-in collision-loader capture is
-  repeatable but link-complete native MOPP conversion remains blocked
-- Version: `0.3.40`
+  repeatable but exact loaded-code bounding and link-complete native MOPP
+  conversion remain blocked
+- Version: `0.3.41`
 - Target: Skyrim `1.6.1170.0` only
 
 ## Purpose
@@ -50,10 +51,11 @@ the actual attachment gate. Project-authored contract tests are in
 
 The operator supplied the two private stock paths selected by the catalog
 manifest; the runner does not inspect the manifest or archive contents to bind
-that correspondence. Six valid repetitions (three per input) were retained
-from fresh sequential processes through
-`scripts/run-oracle-collision-isolated.sh`; one additional group-0 repeat was
-excluded because its diagnostic `collision_flags` differed. Both valid groups
+that correspondence. Nine final6 attempts were accounted for: six valid
+repetitions (three per input) were retained from fresh sequential processes
+through `scripts/run-oracle-collision-isolated.sh`; one group-0 and one group-1
+repeat were excluded because their diagnostic `collision_flags` differed, and
+one earlier group-0 attempt failed before producing a manifest. Both valid groups
 reached a stable unattached root/owner/rigid-body partial graph and reported
 runtime `hkpShapeType::kMOPP`. The root vtable was reproducibly identified as
 `hkScaledMoppBvTreeShape` (AE Address Library ID `240701`, module RVA
@@ -73,6 +75,21 @@ static PE packet independently maps root vtable RVA `0x19f2438` and its 15
 targets, but the on-disk target windows are packed and do not prove
 constructor/destructor/size/ownership semantics. The next decisive evidence is
 two independent loaded-code paths for the concrete container/scaled layout.
+
+`GrassOracle 0.3.41` adds schema-4 loaded-code metadata without changing this
+identity-only boundary. It calls `RtlLookupFunctionEntry` for each exact
+in-module executable target and retains only the checked runtime-function span,
+with 64-range/256-KiB-per-range/4-MiB-aggregate caps. The range bytes are
+hashed in memory only: the schema's
+compatibility `raw_dump_written` field is permanently `false`, and neither
+plugin nor runner writes raw code. Six fresh isolated runs (three per selected private input)
+produced no range: GetContainer RVA `0x0B21760` has no audited runtime-function
+entry, and the returned container vtable was not retained as an in-module
+identity in these runs. All records remain `unsupported-type`; no unknown
+container method, child field, cast, MOPP byte, compressed mesh, triangle, or
+query operation was added. The smallest next experiment is an exact loaded-code
+boundary for that accessor followed by an independent constructor/destructor or
+child-access path.
 
 ## Safety boundaries
 

@@ -15,7 +15,7 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 3
+CAPTURE_SCHEMA = 4
 MAX_LOG_BYTES = 8 * 1024 * 1024
 MAX_ARRAY_ELEMENTS = 1 << 20
 MAX_DETAIL_ELEMENTS = 8192
@@ -24,6 +24,9 @@ MAX_SCENE_DEPTH = 128
 MAX_MOPP_BYTES = 16 * 1024 * 1024
 MAX_VTABLE_TARGETS = 32
 MAX_RTTI_BASES = 16
+MAX_CODE_RANGES = 64
+MAX_CODE_RANGE_BYTES = 256 * 1024
+MAX_CODE_AGGREGATE_BYTES = 4 * 1024 * 1024
 MAX_STRING_BYTES = 256
 EXPECTED_RUNS = 3
 UINT32_MAX = (1 << 32) - 1
@@ -78,6 +81,7 @@ BOOL_FIELDS = (
     "compressed_data_present",
     "native_root_shape_vtable_targets_complete",
     "native_root_shape_container_present",
+    "native_root_shape_container_vtable_targets_complete",
     "native_root_shape_child_present",
     "native_root_shape_child_user_data_present",
 )
@@ -95,6 +99,7 @@ STRING_FIELDS = (
     "native_root_shape_rtti_type",
     "native_root_shape_container_type",
     "native_root_shape_container_vtable_match",
+    "native_root_shape_container_vtable_digest",
     "native_root_shape_child_vtable_match",
     "native_root_shape_child_user_data_vtable_match",
 )
@@ -254,7 +259,9 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     normalized["mopp_code_info"] = _bounded_int_list(
         record, "mopp_code_info", 4
     )
-    normalized["vtable_targets"] = _bounded_vtable_targets(record)
+    normalized["vtable_targets"] = _bounded_vtable_targets(
+        record, "native_root_shape_vtable_targets"
+    )
     expected_vtable_digest = vtable_target_digest(
         normalized["vtable_targets"],
         normalized["native_root_shape_vtable_targets_complete"],
@@ -262,6 +269,28 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     if normalized["native_root_shape_vtable_digest"] != expected_vtable_digest:
         raise ValueError("native vtable target digest disagrees with prefix")
     normalized["rtti_bases"] = _bounded_rtti_bases(record)
+    normalized["container_vtable_targets"] = _bounded_vtable_targets(
+        record, "native_root_shape_container_vtable_targets"
+    )
+    if normalized["native_root_shape_container_present"]:
+        expected_container_digest = vtable_target_digest(
+            normalized["container_vtable_targets"],
+            normalized["native_root_shape_container_vtable_targets_complete"],
+        )
+        if (
+            not _is_digest(normalized["native_root_shape_container_vtable_digest"])
+            or normalized["native_root_shape_container_vtable_digest"]
+            != expected_container_digest
+        ):
+            raise ValueError(
+                "native container vtable target digest disagrees with prefix"
+            )
+    elif (
+        normalized["container_vtable_targets"]
+        or normalized["native_root_shape_container_vtable_targets_complete"]
+        or normalized["native_root_shape_container_vtable_digest"]
+    ):
+        raise ValueError("malformed unpopulated native container vtable evidence")
     if normalized["native_root_shape_container_present"]:
         if normalized["native_root_shape_container_type"] == "unmatched":
             if (
@@ -334,6 +363,7 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
         or normalized["native_root_shape_child_user_data_vtable_match"]
     ):
         raise ValueError("partial scaled MOPP boundary contains child data")
+    normalized["code_ranges"] = _bounded_code_ranges(record)
     arrays: dict[str, object] = {}
     for name in ARRAY_NAMES:
         value = record.get(name)
@@ -391,14 +421,16 @@ def _bounded_int_list(
     return result
 
 
-def _bounded_vtable_targets(record: dict[str, object]) -> list[dict[str, object]]:
-    value = record.get("native_root_shape_vtable_targets")
+def _bounded_vtable_targets(
+    record: dict[str, object], field_name: str
+) -> list[dict[str, object]]:
+    value = record.get(field_name)
     if not isinstance(value, list) or len(value) > MAX_VTABLE_TARGETS:
-        raise ValueError("native vtable target list is missing or unbounded")
+        raise ValueError(f"{field_name} list is missing or unbounded")
     result: list[dict[str, object]] = []
     for item in value:
         if not isinstance(item, dict):
-            raise ValueError("native vtable target item is malformed")
+            raise ValueError(f"{field_name} item is malformed")
         rva = item.get("rva")
         classification = item.get("classification")
         if (
@@ -410,10 +442,74 @@ def _bounded_vtable_targets(record: dict[str, object]) -> list[dict[str, object]
             or not classification
             or len(classification) > MAX_STRING_BYTES
         ):
-            raise ValueError("native vtable target item is malformed")
+            raise ValueError(f"{field_name} item is malformed")
         if classification != "null" and rva == 0:
-            raise ValueError("native vtable target has an invalid RVA")
+            raise ValueError(f"{field_name} has an invalid RVA")
         result.append({"rva": rva, "classification": classification})
+    return result
+
+
+def _bounded_code_ranges(record: dict[str, object]) -> list[dict[str, object]]:
+    value = record.get("native_root_shape_code_ranges")
+    if not isinstance(value, list) or len(value) > MAX_CODE_RANGES:
+        raise ValueError("loaded code range list is missing or unbounded")
+    result: list[dict[str, object]] = []
+    seen_targets: set[int] = set()
+    aggregate = 0
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValueError("loaded code range item is malformed")
+        role = item.get("role")
+        target_rva = item.get("target_rva")
+        begin_rva = item.get("begin_rva")
+        end_rva = item.get("end_rva")
+        size = item.get("size")
+        digest = item.get("digest")
+        raw_dump_written = item.get("raw_dump_written")
+        if (
+            not isinstance(role, str)
+            or not role
+            or len(role) > MAX_STRING_BYTES
+            or isinstance(target_rva, bool)
+            or not isinstance(target_rva, int)
+            or target_rva == 0
+            or target_rva > UINT64_MAX
+            or isinstance(begin_rva, bool)
+            or not isinstance(begin_rva, int)
+            or begin_rva >= UINT64_MAX
+            or isinstance(end_rva, bool)
+            or not isinstance(end_rva, int)
+            or end_rva <= begin_rva
+            or end_rva > UINT64_MAX
+            or target_rva < begin_rva
+            or target_rva >= end_rva
+            or isinstance(size, bool)
+            or not isinstance(size, int)
+            or size <= 0
+            or size > MAX_CODE_RANGE_BYTES
+            or end_rva - begin_rva != size
+            or not _is_digest(digest)
+            or not isinstance(raw_dump_written, bool)
+            or raw_dump_written
+        ):
+            raise ValueError("loaded code range item is malformed or retains raw bytes")
+        if target_rva in seen_targets:
+            raise ValueError("loaded code range has duplicate target")
+        seen_targets.add(target_rva)
+        if aggregate > MAX_CODE_AGGREGATE_BYTES - size:
+            raise ValueError("loaded code range aggregate exceeds bound")
+        aggregate += size
+        result.append(
+            {
+                "role": role,
+                "target_rva": target_rva,
+                "begin_rva": begin_rva,
+                "end_rva": end_rva,
+                "size": size,
+                "digest": digest,
+                "raw_dump_written": raw_dump_written,
+            }
+        )
     return result
 
 
@@ -540,6 +636,15 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "native_root_shape_container_vtable_match": record[
             "native_root_shape_container_vtable_match"
         ],
+        "native_root_shape_container_vtable_targets_complete": record[
+            "native_root_shape_container_vtable_targets_complete"
+        ],
+        "native_root_shape_container_vtable_target_count": len(
+            record["native_root_shape_container_vtable_targets"]
+        ),
+        "native_root_shape_container_vtable_digest": record[
+            "native_root_shape_container_vtable_digest"
+        ],
         "native_root_shape_container_offset": record[
             "native_root_shape_container_offset"
         ],
@@ -567,6 +672,8 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "native_root_shape_child_user_data_vtable_match": record[
             "native_root_shape_child_user_data_vtable_match"
         ],
+        "loaded_code_range_count": len(record["native_root_shape_code_ranges"]),
+        "loaded_code_ranges": record["native_root_shape_code_ranges"],
     }
 
 

@@ -51,7 +51,12 @@
    pinned `hkpShapeContainer` nor `hkpSingleShapeContainer` candidate. No
    child offset or scaled layout is therefore proven. The link-complete
    conversion, child ownership, post-processing path, and all field mappings
-   remain Unknown; no guessed hook or cast is promoted.
+   remain Unknown; no guessed hook or cast is promoted. The subsequent 0.3.41
+   loaded-code boundary found no audited runtime-function range for the exact
+   GetContainer target (`0x0B21760`) and retained no in-module container
+   identity in six fresh runs. The smallest next step is an exact loaded-code
+   range source followed by two independent constructor/destructor/accessor
+   paths; fixed-length scans and unknown virtual calls remain prohibited.
 4. Which sex/race/equipment/template state selects ARMO and NPC_ world models,
    and which resulting bodies are present in the owning and active CELL scenes?
 5. Which winning placed-reference types and enable/deletion states enter a

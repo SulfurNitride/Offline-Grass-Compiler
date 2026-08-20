@@ -10,7 +10,7 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 3u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 4u;
     inline constexpr std::size_t kMaximumModelPathBytes = 512u;
     inline constexpr std::size_t kMaximumSceneObjects = 4096u;
     inline constexpr std::size_t kMaximumSceneDepth = 128u;
@@ -19,6 +19,9 @@ namespace grass_oracle::collision_probe
     inline constexpr std::size_t kMaximumMoppBytes = 16u * 1024u * 1024u;
     inline constexpr std::size_t kMaximumShapeVtableTargets = 32u;
     inline constexpr std::size_t kMaximumShapeRttiBases = 16u;
+    inline constexpr std::size_t kMaximumCodeRanges = 64u;
+    inline constexpr std::size_t kMaximumCodeRangeBytes = 256u * 1024u;
+    inline constexpr std::size_t kMaximumCodeAggregateBytes = 4u * 1024u * 1024u;
 
     enum class CaptureStatus : std::uint8_t
     {
@@ -78,6 +81,21 @@ namespace grass_oracle::collision_probe
             const VtableTargetSummary&) = default;
     };
 
+    struct CodeRangeSummary
+    {
+        std::string role;
+        std::uint64_t targetRva{};
+        std::uint64_t beginRva{};
+        std::uint64_t endRva{};
+        std::uint32_t size{};
+        std::string digest;
+        bool rawDumpWritten{};
+
+        [[nodiscard]] friend bool operator==(
+            const CodeRangeSummary&,
+            const CodeRangeSummary&) = default;
+    };
+
     struct RttiBaseSummary
     {
         std::string typeName;
@@ -130,6 +148,20 @@ namespace grass_oracle::collision_probe
         std::uintptr_t moduleBase,
         std::uintptr_t moduleEnd,
         std::uintptr_t address);
+
+    // Validate an exclusive live-code interval against one audited segment.
+    // No interval arithmetic is performed here, so UINTPTR_MAX boundaries
+    // remain safe for parser and runtime callers alike.
+    [[nodiscard]] bool IsWholeRangeInSegment(
+        std::uintptr_t begin,
+        std::uintptr_t end,
+        std::uintptr_t segmentBegin,
+        std::uintptr_t segmentEnd);
+
+    [[nodiscard]] bool IsAggregateWithinLimit(
+        std::size_t aggregate,
+        std::size_t addition,
+        std::size_t limit);
 
     [[nodiscard]] MoppVtableMatch MatchMoppVtableRva(
         std::uint64_t observedRva,
@@ -189,6 +221,10 @@ namespace grass_oracle::collision_probe
         bool nativeRootShapeChildUserDataPresent{};
         std::uint64_t nativeRootShapeChildUserDataVtableRva{};
         std::string nativeRootShapeChildUserDataVtableMatch;
+        bool nativeRootShapeContainerVtableTargetsComplete{};
+        std::vector<VtableTargetSummary> nativeRootShapeContainerVtableTargets;
+        std::string nativeRootShapeContainerVtableDigest;
+        std::vector<CodeRangeSummary> nativeRootShapeCodeRanges;
         bool collisionSceneObjectMatches{};
         bool bodyWorldNull{};
         bool bodyUserDataNull{};

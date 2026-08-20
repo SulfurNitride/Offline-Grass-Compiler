@@ -1,5 +1,38 @@
 # Sources
 
+## Project-authored 0.3.41 loaded-code boundary
+
+- `src/CollisionProbe.cpp:481-760,785-860` implements the audited-module
+  `RtlLookupFunctionEntry` range lookup, checked range copying/digesting,
+  permanently in-memory-only range digest, bounded container-vtable prefix, and the
+  identity-only GetContainer boundary. It does not invoke unknown container
+  methods or read a child field.
+- `src/CollisionProbeContract.h:12-96,136-155,205-229` and
+  `src/CollisionProbeContract.cpp:401-423,495-530,685-720,780-795,920-940`
+  define and serialize schema-4 bounded code-range metadata and include it in
+  the diagnostic digest.
+- `tools/summarize_collision_capture.py:15-110,250-530,560-680` independently
+  validates schema-4 vtable-prefix digests, code-range bounds, and exact-three
+  normalized-field agreement without emitting model paths.
+- `tests/CollisionProbeContractTests.cpp:31-115,340-445` and
+  `tests/test_summarize_collision_capture.py:26-135,220-270` are
+  project-authored synthetic positive/malformed range and digest tests.
+- `scripts/run-oracle-collision-isolated.sh:86-165,350-370` creates the
+  contained private capture/runtime directories and verifies runtime input
+  hashes; it has no loaded-code dump plumbing. The selected private final6
+  capture manifests record source/overlay plugin SHA-256
+  `161cddee6ad07bd57087f8e0618204b91afbef0aa53cf105a4fa1d0896c66e57`.
+- `tools/check_pe_runtime_functions.py:1-212` and
+  `tests/test_check_pe_runtime_functions.py:1-164` provide a bounded,
+  synthetic-testable PE32+ exception-directory/runtime-function checker that
+  emits only aggregate counts and target coverage. It does not emit image
+  bytes or function bounds.
+- The reproducible command/result record is in
+  `docs/build-report.md:3-100`; interpretation and remaining Unknowns are in
+  `docs/RESEARCH_LOG.md:3-57`, `docs/FINDINGS.md:F-095`, and
+  `docs/experiments/sse-nif-collision-loader-conversion.md` under “Schema-4
+  loaded-code boundary result”.
+
 ## Pinned source inputs
 
 ### NGIO-NG

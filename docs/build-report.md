@@ -1,5 +1,94 @@
 # Reproducible build report
 
+## GrassOracle 0.3.41 loaded-code boundary packet
+
+- Date: 2026-08-20
+- Build command: `./scripts/build-container.sh` (the project script configures
+  the pinned container and builds with `--parallel 4`). Result: **passed**;
+  package emitted as `dist/GrassOracle-0.3.41.zip`. The current artifact hashes
+  are DLL
+  `1577d5144ae2328bb3d6281cb52fdb05a43f456afeade66322ac803ce2e33e3a` and ZIP
+  `2c1c1cdeb100120e428ce4b3ed021ae450df50a97a4aba08edc1fccaf89856da`.
+  The cross-toolchain prints its existing unused `/Zc:preprocessor` argument
+  warning; no project warning-as-error failure occurred.
+- Focused checks:
+
+  ```text
+  g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -Isrc \
+    src/CollisionProbeContract.cpp tests/CollisionProbeContractTests.cpp \
+    -o /tmp/grass_oracle_collision_probe_contract_tests && \
+    /tmp/grass_oracle_collision_probe_contract_tests
+  python3 tests/test_summarize_collision_capture.py
+  python3 tests/test_check_pe_runtime_functions.py
+  python3 -m py_compile tools/summarize_collision_capture.py tools/check_pe_runtime_functions.py
+  bash -n scripts/run-oracle-collision-isolated.sh scripts/build.sh
+  git diff --check
+  ```
+
+  Result: **passed** — the C++ contract reports `All collision probe contract
+  tests passed`; the summarizer reports 5 tests passed and the PE checker
+  reports 5 tests passed; syntax and whitespace checks pass. The generated
+  Python bytecode was removed after validation.
+- The source/overlay plugin SHA-256 used by the selected final6 capture runs was
+  independently recorded in each
+  selected private capture manifest as
+  `161cddee6ad07bd57087f8e0618204b91afbef0aa53cf105a4fa1d0896c66e57`; this is
+  distinct from the historical 0.3.40 final5 capture-build hash recorded
+  below. The audited Address Library source/overlay hash remained
+  `c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`.
+- The bounded private capture commands were run sequentially with the existing
+  hardened runner for the two already selected private inputs. Nine final6
+  directory attempts are accounted for: `final6-0-01` is the one
+  unselected/failed-diagnostic group-0 attempt from before range-failure
+  preservation (no manifest); `final6-0-02/04/05` and
+  `final6-1-01/03/04` are the six selected exact-three records; and
+  `final6-0-03` plus `final6-1-02` are the two completed records excluded for
+  divergent `collision_flags`. Thus eight attempts completed with manifests,
+  six are used for exact-three comparison, and no excluded evidence is hidden:
+
+  ```text
+  python3 tools/summarize_collision_capture.py \
+    captures/private/20260820-nif-collision-code-final6-0-02/GrassOracle.log \
+    captures/private/20260820-nif-collision-code-final6-0-04/GrassOracle.log \
+    captures/private/20260820-nif-collision-code-final6-0-05/GrassOracle.log \
+    >/tmp/collision-final6-0-summary.json
+  python3 tools/summarize_collision_capture.py \
+    captures/private/20260820-nif-collision-code-final6-1-01/GrassOracle.log \
+    captures/private/20260820-nif-collision-code-final6-1-03/GrassOracle.log \
+    captures/private/20260820-nif-collision-code-final6-1-04/GrassOracle.log \
+    >/tmp/collision-final6-1-summary.json
+  jq -e '.agreement == true and .runs == 3' \
+    /tmp/collision-final6-0-summary.json \
+    /tmp/collision-final6-1-summary.json
+  ```
+
+  Result: **passed** for both groups. Both groups were `unsupported-type`,
+  had an empty loaded-code range list, and retained no child/layout evidence.
+  The normalized-summary SHA-256 values were
+  `9de8d5986e64b06f981fc6097ff4e39db7784fca47546ed9fcc1398f1d3c840a` and
+  `85450e129992e2d2eadf64fe6204571e43f8d4229aa310c9b9232522f216f3d0`.
+  Other current attempts with a differing diagnostic `collision_flags` were
+  excluded by the exact-three policy; no disagreement was hidden.
+- Extracting each selected log's single capture object and running
+  `jq -e 'select(.schema == 4 and .event == "collision-loader-capture" and
+  .status == "unsupported-type")'` passed for all six selected records.
+- The plugin has no raw-code output path: `raw_dump_written` is permanently
+  `false`, the runner has no dump-directory/env/hash plumbing, and no loaded
+  code bytes were written. The proven
+  GetContainer target RVA `0x0B21760` had no `RtlLookupFunctionEntry` range;
+  the audited PE `.pdata` parser also found no entry covering it. The exact
+  bounded parser command was
+  `python3 tools/check_pe_runtime_functions.py 'Skyrim Special Edition/SkyrimSE.exe' --target-rva 0xB21760`
+  and reported `pdata_entries=120080`,
+  `target_rva=0xb21760`, `covering_entries=0` (exception directory RVA
+  `0x35F2000`, size `1440960`). The returned container vtable
+  was not retained as an in-module identity in these final runs. This is an
+  evidence boundary, not a layout/ownership result.
+- Static/runtime checks used only the audited repository-local Skyrim image and
+  the existing isolated runner. No Skyrim modlist scan, live profile, Steam or
+  Fluorine prefix, raw code bytes, proprietary capture, or model path was
+  added to the repository.
+
 ## GrassOracle 0.3.40 scaled-shape boundary and static evidence
 
 - Date: 2026-08-20

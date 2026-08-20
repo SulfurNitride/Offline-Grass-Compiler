@@ -1,5 +1,57 @@
 # Research log
 
+## 2026-08-20 - Loaded-code range boundary for the scaled/container probe
+
+**Question:** Can the exact scaled-root GetContainer path and the returned
+unknown container be captured as bounded loaded executable code suitable for
+two-path layout analysis?
+
+**Implementation (Confirmed):** Development probe `GrassOracle 0.3.41` uses
+capture schema 4. It records only module-relative target/begin/end/size and a
+SHA-256 for a target whose loaded address is inside audited executable memory
+and whose exact range is returned by Windows x64 `RtlLookupFunctionEntry`.
+Ranges are capped at 64 entries/256 KiB each/4 MiB aggregate, checked for
+overflow/readability, and hashed in memory only. The schema retains
+`raw_dump_written` solely as a compatibility field and the probe rejects or
+emits no `true` value; neither the plugin nor runner writes loaded code. The
+probe still calls only the already established typed
+`hkpShape::GetContainer` accessor; it does not invoke an unknown container
+method, cast the container, or read a child field. The runner rechecks
+source/overlay plugin and Address Library hashes.
+
+**Loaded result (Confirmed):** Six sequential fresh isolated processes (three
+per selected private serialized-ready input) completed through the hardened
+runner. The exact scaled root remained runtime type `10`, vtable RVA
+`0x19F2438`, candidate `hkScaledMoppBvTreeShape` (AE `240701`), with the prior
+15-target/RTTI identity. No run produced a bounded code range: the proven
+GetContainer target at RVA `0x0B21760` has no matching runtime-function entry,
+and the accessor result in these runs did not yield an in-module container
+vtable. The records therefore remain `unsupported-type`, with an empty code
+range list and no child/layout read. The audited on-disk PE `.pdata` has no
+entry covering RVA `0x0B21760`; the bounded PE32+ checker reports 120080
+runtime-function entries and zero coverage for that RVA. Packed on-disk bytes
+remain unsuitable as a function-boundary substitute.
+
+The exact-three groups were selected from fresh runs `final6-0-02/04/05` and
+`final6-1-01/03/04`. Their normalized-summary SHA-256 values are
+`9de8d5986e64b06f981fc6097ff4e39db7784fca47546ed9fcc1398f1d3c840a` and
+`85450e129992e2d2eadf64fe6204571e43f8d4229aa310c9b9232522f216f3d0`.
+Other fresh repeats differed in the diagnostic `collision_flags` field and
+were excluded from exact-three agreement, as required by the summarizer. The
+nine final6 attempts are fully accounted for: six selected exact-three records,
+two completed divergent-flag exclusions, and one earlier unselected group-0
+diagnostic that failed before producing a manifest.
+
+**Conclusion:** **Confirmed:** the bounded capture refuses to invent a code
+range when runtime unwind metadata is absent, and the six records remain
+non-ready. **Unknown:** the loaded function extent, unknown container
+implementation, child ownership, and any constructor/destructor/accessor
+relationship. The smallest decisive next experiment is a read-only controlled
+capture or audited runtime source that supplies exact function boundaries for
+the GetContainer target (and then two independent loaded-code paths); no
+fixed-length scan, `ret` heuristic, child read, unknown virtual call, or cast is
+safe.
+
 ## 2026-08-20 - Static PE packet for the scaled-MOPP vtable
 
 **Question:** Does the audited on-disk Skyrim image expose enough exact code

@@ -33,7 +33,7 @@ boundary behavior, and cache compatibility with Skyrim loaders and DynDOLOD.
 
 ## Current phase
 
-Stage 1.1 has crossed the first Skyrim-free boundary. `GrassOracle 0.3.40`
+Stage 1.1 has crossed the first Skyrim-free boundary. `GrassOracle 0.3.41`
 confirmed the exact 16-word instance mapping, binary16 codec, terrain sampling,
 caller-side 3x3 effective-density construction, and default-texture remainder.
 `OfflineGrassCore 0.2.1` now scans the stock `Skyrim.esm`, decompresses records,
@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.40.zip`.
+`dist/GrassOracle-0.3.41.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.40` collision mode calls the
+The separate development-only `GrassOracle 0.3.41` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -183,11 +183,14 @@ differed; the valid runs agree on an unattached owner/body partial graph. The
 native root now has a reproducible exact
 `hkScaledMoppBvTreeShape` vtable identity (AE Address Library ID `240701`) and
 bounded RTTI base metadata. Its inherited container accessor returns a stable
-readable object whose vtable RVA `0xEE6360` matches neither pinned container
-candidate, so the capture remains `unsupported-type` and no child/layout read
-is promoted. This is direct-loader identity evidence only; it is not wired into
-the offline compiler and does not establish native conversion, MOPP execution,
-triangles, attachment, or queries.
+readable object in the earlier 0.3.40 boundary captures, whose vtable RVA
+`0xEE6360` matched neither pinned container candidate. The 0.3.41 loaded-code
+packet fails closed because the GetContainer target has no audited unwind range
+and the six fresh runs did not retain an in-module container identity. No
+loaded bytes, child/layout read, or ownership claim is promoted. This is
+direct-loader identity evidence only; it is not wired into the offline compiler
+and does not establish native conversion, MOPP execution, triangles,
+attachment, or queries.
 The CLI-first `offline_compile_plan` turns those winners into 34 worldspace and
 15,648 exterior-cell jobs for the same stock pair while emitting NDJSON progress
 and ETA inputs. Its CELL events now report raw and effective water levels,

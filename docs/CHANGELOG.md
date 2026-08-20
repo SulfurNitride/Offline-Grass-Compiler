@@ -5,6 +5,23 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Bumped the development probe to `GrassOracle 0.3.41` and added a schema-4,
+  collision-only loaded-code evidence boundary. For the exact scaled root and
+  returned container vtable, the probe records only ASLR-normalized bounded
+  ranges when Windows x64 runtime-function metadata (`RtlLookupFunctionEntry`)
+  supplies an exact executable span; it never guesses a function end, calls an
+  unknown container virtual, or reads a child/layout field. The probe never
+  writes loaded code: `raw_dump_written` is permanently `false`, and the
+  runner has no dump-directory or dump-hash plumbing. In six
+  fresh isolated runs (three per selected private input), the GetContainer
+  target had no runtime-function range and the returned container was not
+  retained as an in-module identity, so no code range was promoted. Exact-three
+  summaries remain unsupported/non-ready and document this blocker; no loaded
+  bytes, constructor/destructor path, child offset, ownership, MOPP, or
+  compressed-mesh claim is made. Synthetic C++/Python tests cover bounded range
+  and schema-prefix validation. Added a synthetic-testable bounded PE32+
+  exception-directory checker; it reproduces `pdata_entries=120080` and zero
+  coverage for accessor RVA `0x0B21760` without retaining executable bytes.
 - Added a bounded static PE evidence packet for the exact native
   `hkScaledMoppBvTreeShape` vtable. The audited `SkyrimSE.exe` hash remains
   `c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9`;

@@ -2218,4 +2218,51 @@ read from the packed target windows. **Inference:** the exact runtime object
 must be analyzed from loaded executable code, not these on-disk bytes. The
 smallest next step is a controlled loaded-code capture covering two independent
 paths (for example constructor write plus destructor/accessor read); until both
-agree, no layout read is safe.
+agree, no layout read is safe. F-095 records the first schema-4 attempt at
+that loaded-code boundary: the exact accessor had no audited unwind range, so
+the implementation correctly stopped without a guessed span or layout read.
+
+## F-095 - Exact loaded-code bounding is currently unavailable at the accessor seam
+
+**Status:** The fail-closed schema-4 range boundary and six-process result are
+**Confirmed**; loaded function extent, container identity, layout, and
+ownership remain **Unknown**.
+
+`GrassOracle 0.3.41` records a code range only when the target is in audited
+executable memory and `RtlLookupFunctionEntry` supplies a checked x64 runtime
+function interval. It caps each range at 256 KiB and the aggregate at 4 MiB,
+hashes a bounded in-memory copy, and never stores raw bytes. The compatibility
+`raw_dump_written` field is permanently `false` and is rejected when `true`.
+The C++ contract validates range arithmetic and schema
+fields; the Python summarizer independently validates both vtable-prefix
+digests and all bounded range metadata (`src/CollisionProbe.cpp:481-760`,
+`src/CollisionProbeContract.cpp:685-720`,
+`tools/summarize_collision_capture.py:250-530`, and the project-authored tests
+at `tests/CollisionProbeContractTests.cpp:340-445` and
+`tests/test_summarize_collision_capture.py:220-255`).
+
+Six sequential fresh isolated processes (three per selected private input)
+reached the exact scaled root, but none yielded a range for GetContainer RVA
+`0x0B21760`; the audited PE `.pdata` has no entry covering that RVA. The
+returned container vtable was also not retained as an in-module identity in
+these runs. Exact-three groups agree on bounded fields with normalized-summary
+digests `9de8d5986e64b06f981fc6097ff4e39db7784fca47546ed9fcc1398f1d3c840a`
+and `85450e129992e2d2eadf64fe6204571e43f8d4229aa310c9b9232522f216f3d0`;
+other repeats with a differing diagnostic `collision_flags` were excluded. The
+nine final6 attempts comprise these six selected records, two completed
+divergent-flag exclusions, and one earlier unselected group-0 diagnostic that
+failed before producing a manifest.
+
+The project-authored bounded PE32+ checker independently reports 120080
+exception-directory entries and zero coverage for the accessor RVA. This
+aggregate confirms the no-covering-entry result without retaining image bytes
+or function bodies.
+
+**Confirmed:** no guessed function extent, loaded-byte dump, unknown-container
+virtual call, cast, child read, or ready status was emitted. **Inference:** the
+current boundary needs an exact loaded-code/unwind source beyond the packed
+image before any two-path ownership analysis can begin. The smallest decisive
+follow-up is to establish a runtime-function range for the exact accessor (or
+an equivalently audited loaded-code boundary), then capture a second
+independent constructor/destructor/accessor path. MOPP bytes, compressed mesh,
+triangles, queries, and loader mapping remain explicitly unverified.

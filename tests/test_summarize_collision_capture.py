@@ -26,7 +26,7 @@ def capture_record() -> dict[str, object]:
         for name in summarizer.ARRAY_NAMES
     }
     record = {
-        "schema": 3,
+        "schema": 4,
         "event": "collision-loader-capture",
         "status": "unsupported-type",
         "model_path": "meshes/private/selected.nif",
@@ -76,6 +76,23 @@ def capture_record() -> dict[str, object]:
         "native_root_shape_child_user_data_present": False,
         "native_root_shape_child_user_data_vtable_rva": 0,
         "native_root_shape_child_user_data_vtable_match": "",
+        "native_root_shape_container_vtable_targets_complete": True,
+        "native_root_shape_container_vtable_targets": [
+            {"rva": 0x3000, "classification": "module-executable"},
+            {"rva": 0, "classification": "null"},
+        ],
+        "native_root_shape_container_vtable_digest": "",
+        "native_root_shape_code_ranges": [
+            {
+                "role": "container-vtable-target",
+                "target_rva": 0x3000,
+                "begin_rva": 0x3000,
+                "end_rva": 0x3010,
+                "size": 16,
+                "digest": digest("c"),
+                "raw_dump_written": False,
+            }
+        ],
         "collision_scene_object_matches": True,
         "body_world_null": True,
         "body_user_data_null": False,
@@ -99,6 +116,12 @@ def capture_record() -> dict[str, object]:
     record["native_root_shape_vtable_digest"] = summarizer.vtable_target_digest(
         record["native_root_shape_vtable_targets"],
         record["native_root_shape_vtable_targets_complete"],
+    )
+    record["native_root_shape_container_vtable_digest"] = (
+        summarizer.vtable_target_digest(
+            record["native_root_shape_container_vtable_targets"],
+            record["native_root_shape_container_vtable_targets_complete"],
+        )
     )
     return record
 
@@ -208,6 +231,36 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         malformed = ready_capture_record()
         malformed["native_root_shape_container_offset"] = 0x1001
         with self.assertRaisesRegex(ValueError, "malformed scaled MOPP"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = capture_record()
+        malformed["native_root_shape_container_vtable_digest"] = digest("f")
+        with self.assertRaisesRegex(ValueError, "container vtable target digest"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = capture_record()
+        malformed["native_root_shape_code_ranges"][0]["end_rva"] = 0x3011
+        with self.assertRaisesRegex(ValueError, "loaded code range"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = capture_record()
+        malformed["native_root_shape_code_ranges"].append(
+            copy.deepcopy(malformed["native_root_shape_code_ranges"][0])
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate target"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = capture_record()
+        malformed["native_root_shape_code_ranges"][0]["raw_dump_written"] = True
+        with self.assertRaisesRegex(ValueError, "raw bytes"):
             summarizer.summarize_records(
                 [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
             )

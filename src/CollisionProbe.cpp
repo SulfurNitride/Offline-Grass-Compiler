@@ -478,6 +478,245 @@ namespace grass_oracle
             return 0u;
         }
 
+        bool LookupLoadedFunctionRange(
+            std::uintptr_t target,
+            const ModuleBounds& module,
+            std::uintptr_t& begin,
+            std::uintptr_t& end,
+            std::string& error)
+        {
+            if (!IsInRange(target, module.textBegin, module.textEnd) &&
+                !IsInRange(
+                    target,
+                    module.writableTextBegin,
+                    module.writableTextEnd)) {
+                error = "loaded code target is outside audited executable regions";
+                return false;
+            }
+            DWORD64 imageBase = static_cast<DWORD64>(module.base);
+            const auto* function = RtlLookupFunctionEntry(
+                static_cast<DWORD64>(target),
+                &imageBase,
+                nullptr);
+            if (!function || imageBase != static_cast<DWORD64>(module.base) ||
+                function->BeginAddress >= function->EndAddress) {
+                error = "loaded code target has no unique runtime function range";
+                return false;
+            }
+            if (module.base > UINTPTR_MAX - function->BeginAddress ||
+                module.base > UINTPTR_MAX - function->EndAddress) {
+                error = "loaded code function range overflows module address";
+                return false;
+            }
+            begin = module.base + function->BeginAddress;
+            end = module.base + function->EndAddress;
+            if ((!collision_probe::IsWholeRangeInSegment(
+                     begin,
+                     end,
+                     module.textBegin,
+                     module.textEnd) &&
+                 !collision_probe::IsWholeRangeInSegment(
+                     begin,
+                     end,
+                     module.writableTextBegin,
+                     module.writableTextEnd)) ||
+                target < begin || target >= end) {
+                error = "loaded code function range escapes executable module bounds";
+                return false;
+            }
+            const auto size = end - begin;
+            if (size == 0u || size > collision_probe::kMaximumCodeRangeBytes) {
+                error = "loaded code function range exceeds capture limit";
+                return false;
+            }
+            if (!IsReadableRange(begin, size)) {
+                error = "loaded code function range is unreadable";
+                return false;
+            }
+            return true;
+        }
+
+        bool CaptureLoadedCodeRange(
+            std::uintptr_t target,
+            const ModuleBounds& module,
+            CaptureRecord& capture,
+            std::string_view role,
+            std::string& error)
+        {
+            const auto targetRva = collision_probe::NormalizeModuleRva(
+                module.base,
+                module.end,
+                target);
+            if (!targetRva.valid) {
+                error = targetRva.error;
+                return false;
+            }
+            for (const auto& existing : capture.nativeRootShapeCodeRanges) {
+                if (existing.targetRva == targetRva.rva) {
+                    return true;
+                }
+            }
+            if (capture.nativeRootShapeCodeRanges.size() >=
+                collision_probe::kMaximumCodeRanges) {
+                error = "loaded code range count exceeds capture limit";
+                return false;
+            }
+            std::uintptr_t begin{};
+            std::uintptr_t end{};
+            if (!LookupLoadedFunctionRange(
+                    target,
+                    module,
+                    begin,
+                    end,
+                    error)) {
+                return false;
+            }
+            const auto beginRva = collision_probe::NormalizeModuleRva(
+                module.base,
+                module.end,
+                begin);
+            if (!beginRva.valid || end - begin > UINT32_MAX) {
+                error = beginRva.valid ?
+                    "loaded code range exceeds fixed size width" :
+                    beginRva.error;
+                return false;
+            }
+            const auto endRva = collision_probe::NormalizeModuleRva(
+                module.base,
+                module.end,
+                end - 1u);
+            if (!endRva.valid || endRva.rva == UINT64_MAX) {
+                error = endRva.valid ?
+                    "loaded code range end overflows" : endRva.error;
+                return false;
+            }
+            const auto size = end - begin;
+            std::size_t aggregateBytes = 0u;
+            for (const auto& existing : capture.nativeRootShapeCodeRanges) {
+                if (!collision_probe::IsAggregateWithinLimit(
+                        aggregateBytes,
+                        existing.size,
+                        collision_probe::kMaximumCodeAggregateBytes)) {
+                    error = "loaded code aggregate exceeds capture limit";
+                    return false;
+                }
+                aggregateBytes += existing.size;
+            }
+            if (!collision_probe::IsAggregateWithinLimit(
+                    aggregateBytes,
+                    size,
+                    collision_probe::kMaximumCodeAggregateBytes)) {
+                error = "loaded code aggregate exceeds capture limit";
+                return false;
+            }
+            std::vector<std::byte> bytes(size);
+            std::memcpy(
+                bytes.data(),
+                reinterpret_cast<const void*>(begin),
+                size);
+            capture.nativeRootShapeCodeRanges.push_back(
+                collision_probe::CodeRangeSummary{
+                    std::string(role),
+                    targetRva.rva,
+                    beginRva.rva,
+                    endRva.rva + 1u,
+                    static_cast<std::uint32_t>(size),
+                    collision_probe::Sha256Hex(
+                        std::span<const std::byte>(
+                            bytes.data(),
+                            bytes.size())),
+                    false,
+                });
+            return true;
+        }
+
+        bool CaptureContainerVtable(
+            std::uintptr_t vtable,
+            const ModuleBounds& module,
+            CaptureRecord& capture,
+            std::string& error)
+        {
+            capture.nativeRootShapeContainerVtableTargets.clear();
+            capture.nativeRootShapeContainerVtableTargets.reserve(
+                collision_probe::kMaximumShapeVtableTargets);
+            bool terminationObserved = false;
+            std::string firstCodeRangeError;
+            for (std::size_t index = 0u;
+                 index < collision_probe::kMaximumShapeVtableTargets;
+                 ++index) {
+                if (index > (std::numeric_limits<std::size_t>::max() -
+                             vtable) / sizeof(std::uintptr_t)) {
+                    error = "container vtable target address arithmetic overflow";
+                    return false;
+                }
+                std::uintptr_t target{};
+                if (!ReadPointer(
+                        vtable + index * sizeof(std::uintptr_t),
+                        target)) {
+                    error = "container vtable target is unreadable";
+                    return false;
+                }
+                if (target == 0u) {
+                    capture.nativeRootShapeContainerVtableTargets.push_back(
+                        VtableTargetSummary{ 0u, "null" });
+                    terminationObserved = true;
+                    break;
+                }
+                const auto targetRva = collision_probe::NormalizeModuleRva(
+                    module.base,
+                    module.end,
+                    target);
+                if (!targetRva.valid) {
+                    error = targetRva.error;
+                    return false;
+                }
+                const auto executable =
+                    IsInRange(target, module.textBegin, module.textEnd) ||
+                    IsInRange(
+                        target,
+                        module.writableTextBegin,
+                        module.writableTextEnd);
+                capture.nativeRootShapeContainerVtableTargets.push_back(
+                    VtableTargetSummary{
+                        targetRva.rva,
+                        executable ? "module-executable" :
+                                     "module-non-executable" });
+                if (!executable) {
+                    terminationObserved = true;
+                    break;
+                }
+                if (!CaptureLoadedCodeRange(
+                        target,
+                        module,
+                        capture,
+                        "container-vtable-target",
+                        error)) {
+                    if (firstCodeRangeError.empty()) {
+                        firstCodeRangeError = error;
+                    }
+                }
+            }
+            capture.nativeRootShapeContainerVtableTargetsComplete =
+                collision_probe::IsTerminatedVtablePrefix(
+                    capture.nativeRootShapeContainerVtableTargets.size(),
+                    terminationObserved,
+                    collision_probe::kMaximumShapeVtableTargets);
+            if (capture.nativeRootShapeContainerVtableTargets.empty()) {
+                error = "container vtable has no bounded targets";
+                return false;
+            }
+            capture.nativeRootShapeContainerVtableDigest = VtableTargetDigest(
+                capture.nativeRootShapeContainerVtableTargets,
+                capture.nativeRootShapeContainerVtableTargetsComplete);
+            if (!firstCodeRangeError.empty() &&
+                capture.nativeRootShapeIdentityError.empty()) {
+                capture.nativeRootShapeIdentityError =
+                    "bounded loaded-code range unavailable: " +
+                    firstCodeRangeError;
+            }
+            return true;
+        }
+
         bool CaptureScaledShapeBoundary(
             const RE::hkpShape* shape,
             const ModuleBounds& module,
@@ -515,6 +754,21 @@ namespace grass_oracle
                 capture.status = CaptureStatus::unreadable;
                 return false;
             }
+            std::string codeRangeError;
+            if (!CaptureLoadedCodeRange(
+                    getContainerTarget,
+                    module,
+                    capture,
+                    "scaled-shape-get-container",
+                    codeRangeError)) {
+                // The exact accessor remains callable evidence even when a
+                // leaf target has no unwind range. Do not invent a byte span.
+                if (capture.nativeRootShapeIdentityError.empty()) {
+                    capture.nativeRootShapeIdentityError =
+                        "bounded loaded-code range unavailable: " +
+                        codeRangeError;
+                }
+            }
             using GetContainerFn = const RE::hkpShapeContainer* (
                 *)(const RE::hkpShape*);
             const auto container = reinterpret_cast<GetContainerFn>(
@@ -539,6 +793,14 @@ namespace grass_oracle
                 containerVtable);
             if (!containerVtableRva.valid) {
                 error = containerVtableRva.error;
+                capture.status = CaptureStatus::unsupportedType;
+                return false;
+            }
+            if (!CaptureContainerVtable(
+                    containerVtable,
+                    module,
+                    capture,
+                    error)) {
                 capture.status = CaptureStatus::unsupportedType;
                 return false;
             }
