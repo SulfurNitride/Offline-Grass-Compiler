@@ -1,5 +1,60 @@
 # Research log
 
+## 2026-08-20 - Direct production Demand collision-loader capture
+
+**Question:** Does the exact production `RE::BSModelDB::Demand` entry point
+return a link-complete native collision chain for the two private
+serialized-ready dominant-chain selections from the selector/catalog pass?
+
+**Implementation:** `GrassOracle 0.3.38` adds an opt-in collision-only mode.
+It validates one private relative `meshes/*.nif` input, skips all existing
+grass instrumentation and fixture work, schedules the direct call after
+`kDataLoaded`, retains the returned `NiPointer<NiNode>`, and defers capture by
+one game task. The call wrapper uses the pinned CommonLibSSE-NG
+`b93280e832f263dbef44e44cbe2936622a02f91a` `DBTraits::ArgsType` contract and
+`RELOCATION_ID(74040,75782)`. Bounded capture validates concrete vtables before
+casts, checks root/owner/body links, requires an unattached root/body, copies
+MOPP bytes only into bounded private process memory for hashing, and emits
+fixed-width counts/field bits with no native addresses or raw bytes. Incomplete
+captures retain a diagnostic digest distinct from the ready semantic digest.
+
+**Controlled result:** The fail-closed runner used for the recorded captures
+verified the exact stock `SkyrimSE.exe` and Address Library hashes and used a
+fresh dedicated Proton prefix and overlay for each process. The current runner
+also verifies source/overlay `GrassOracle.dll` hashes and accepts only non-ready
+partial evidence statuses; those runner-only gates were added after the
+recorded captures and do not change probe semantics. The operator supplied the two model
+paths selected by the existing private ignored manifest; the runner does not
+independently bind model paths to that manifest or archive contents. Three
+sequential fresh processes per input all exited zero at the runner level and
+emitted valid schema-1 JSON with
+`status:"unsupported-type"`. For selected A, all three normalized diagnostic
+digests agree at
+`29bad40cdfeefafba9123101b219b3e1e16e71493836379a4e85cad37ebfbc25` and the
+summary digest is
+`58b866e24c4dcbcf983e6a31bf462b80b1ff3fe7f8df43aeeceb3cf8b46a5db7`. For
+selected B, all three agree at
+`09b8cf076da24a8d53b5c74199ba00c510b10e082c8d7597e2951f98f34c7031` and the
+summary digest is
+`aa6fe1acec289827b8f87df3c965da3de52594433acaf0899a2294540cb67368`.
+Each returned a root with `root_parent_null:true`, one scene object, one
+collision owner, the expected `bhkCollisionObject`/selected rigid wrapper, an
+exact `hkpRigidBody` vtable, and `body_world_null:true`. Each native root shape
+was present and reported runtime `hkpShapeType::kMOPP` (`10`), but its vtable
+matched neither the pinned `hkpMoppBvTreeShape` nor
+`hkMoppBvTreeShapeBase`; no MOPP-child or compressed-mesh link was promoted.
+
+**Conclusion:** **Confirmed:** the exact direct production entry point is
+callable in the isolated lifecycle and returns a stable unattached partial
+graph for both selected inputs. **Unknown/blocked:** this capture does not
+establish the concrete runtime shape class or link-complete serialized-MOPP to
+compressed-mesh conversion. The probe deliberately does not guess a vtable,
+execute MOPP, reconstruct triangles, attach a scene, run queries, or claim a
+field mapping. The smallest decisive next step is an exact runtime identity or
+loader post-processing boundary for the `kMOPP` root, not a guessed cast or
+hook. Private logs remain under ignored `captures/private/`; no raw bytes were
+published or committed.
+
 ## 2026-08-20 - Explicit collision asset selector and native seam audit
 
 **Question:** Can the bounded collision catalog consume a reproducible winning
@@ -47,8 +102,9 @@ transforms, three chunks, and chunk transform indices `0,1,2`. Both have zero
 serialized material-width arrays, zero named/convex pieces, and the canonical
 serialized-ready blocker mask.
 
-**Seam audit:** **Unknown:** no exact runtime call site or passive
-post-load/link, pre-attachment ownership seam was established. CommonLib's
+**Seam audit at the selector-only stage:** **Unknown:** no exact runtime call
+site or passive post-load/link, pre-attachment ownership seam was established.
+CommonLib's
 pinned declarations expose virtual `LoadBinary`/`LinkObject` methods and
 runtime links/fields, but do not identify a proven loader capture callback in
 the audited loaded image (`include/RE/B/bhkCollisionObject.h:15-37`,
@@ -59,16 +115,18 @@ is a post-load accessor (`src/RE/N/NiAVObject.cpp:54-59`), and NGIO's
 `GetAVObject` helper resolves a query body to an AV object
 (`src/Util.cpp:54-58` at NGIO commit
 `cae68b63291b221dc79d36dc2751da35735c3ed6`); neither is a loader seam.
-Existing GrassOracle ranges cover grass placement and the direct cell fixture
-only. No collision hook, probe version, runtime launch, Address Library file
-read, or native mapping claim was made.
+Existing GrassOracle ranges covered grass placement and the direct cell
+fixture only at this stage. No collision hook, probe version, runtime launch,
+Address Library file read, or native mapping claim was made in this selector
+pass; the following log entry records the later direct-Demand capture.
 
-**Conclusion:** **Confirmed** for the selector/catalog prerequisite and the
-bounded stock inventory result. The smallest decisive next step is an exact
+**Conclusion at that stage:** **Confirmed** for the selector/catalog
+prerequisite and the bounded stock inventory result. The smallest decisive next step is an exact
 runtime link-complete loader seam (or a direct production loader call path)
 with type/ownership evidence. Until that exists, the loader-conversion
-experiment remains unrun and all runtime conversion, triangles, Havok,
-attachment, MOPP, filters, and query-order questions remain Unknown.
+experiment remained unrun at that historical checkpoint; all runtime
+conversion, triangles, Havok, attachment, MOPP, filters, and query-order
+questions remained Unknown.
 
 ## 2026-08-20 - Controlled stock CLI validation of exact resume
 

@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""Validate and compare private direct-loader collision captures.
+
+Only the normalized semantic digest and bounded aggregate fields are emitted.
+The input logs remain private because they contain the explicit model path.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+
+MARKER = '{"schema":1,"event":"collision-loader-capture"'
+MAX_LOG_BYTES = 8 * 1024 * 1024
+MAX_ARRAY_ELEMENTS = 1 << 20
+MAX_DETAIL_ELEMENTS = 8192
+MAX_SCENE_OBJECTS = 4096
+MAX_SCENE_DEPTH = 128
+MAX_MOPP_BYTES = 16 * 1024 * 1024
+EXPECTED_RUNS = 3
+UINT32_MAX = (1 << 32) - 1
+EXPERIMENT_STATUSES = {
+    "ready",
+    "unsupported-type",
+    "unreadable",
+    "truncated",
+    "mutation",
+}
+ARRAY_NAMES = (
+    "materials32",
+    "materials16",
+    "materials8",
+    "transforms",
+    "big_vertices",
+    "big_triangles",
+    "chunks",
+    "convex_pieces",
+)
+INT_FIELDS = (
+    "demand_error",
+    "scene_object_count",
+    "maximum_depth",
+    "collision_owner_count",
+    "native_root_shape_runtime_type",
+    "collision_flags",
+    "mopp_data_bytes",
+)
+BOOL_FIELDS = (
+    "root_present",
+    "root_parent_null",
+    "root_user_data_null",
+    "collision_scene_object_matches",
+    "body_world_null",
+    "body_user_data_null",
+    "native_rigid_vtable_matched",
+    "native_root_shape_present",
+    "mopp_child_present",
+    "compressed_wrapper_present",
+    "compressed_data_present",
+)
+STRING_FIELDS = (
+    "collision_object_type",
+    "body_type",
+    "native_rigid_type",
+    "native_root_shape_type",
+    "mopp_type",
+    "compressed_shape_type",
+    "mopp_digest",
+)
+
+
+def _is_digest(value: object) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(
+        character in "0123456789abcdef" for character in value
+    )
+
+
+def _require_int(record: dict[str, object], name: str) -> int:
+    value = record.get(name)
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or value < 0
+        or value > UINT32_MAX
+    ):
+        raise ValueError(f"capture field {name!r} is not a bounded integer")
+    return value
+
+
+def _require_bool(record: dict[str, object], name: str) -> bool:
+    value = record.get(name)
+    if not isinstance(value, bool):
+        raise ValueError(f"capture field {name!r} is not a boolean")
+    return value
+
+
+def _require_string(record: dict[str, object], name: str) -> str:
+    value = record.get(name)
+    if not isinstance(value, str):
+        raise ValueError(f"capture field {name!r} is not a string")
+    return value
+
+
+def read_record(path: Path) -> dict[str, object]:
+    try:
+        if path.stat().st_size > MAX_LOG_BYTES:
+            raise ValueError(f"{path}: capture log exceeds the bounded input size")
+        text = path.read_text(encoding="utf-8", errors="strict")
+    except OSError as error:
+        raise ValueError(f"{path}: cannot read capture log: {error}") from error
+    records: list[dict[str, object]] = []
+    decoder = json.JSONDecoder()
+    for line in text.splitlines():
+        start = line.find(MARKER)
+        if start < 0:
+            continue
+        try:
+            record, end = decoder.raw_decode(line[start:])
+        except json.JSONDecodeError as error:
+            raise ValueError(f"{path}: malformed collision capture JSON") from error
+        if line[start + end :].strip():
+            raise ValueError(f"{path}: trailing data after collision capture JSON")
+        if isinstance(record, dict):
+            records.append(record)
+    if len(records) != 1:
+        raise ValueError(f"{path}: expected exactly one collision capture record")
+    record = records[0]
+    if record.get("schema") != 1 or record.get("event") != "collision-loader-capture":
+        raise ValueError(f"{path}: unsupported collision capture schema/event")
+    status = record.get("status")
+    if status not in {
+        "ready",
+        "invalid-input",
+        "demand-error",
+        "unsupported-type",
+        "unreadable",
+        "truncated",
+        "mutation",
+    }:
+        raise ValueError(f"{path}: unsupported capture status {status!r}")
+    digest_name = "semantic_digest" if status == "ready" else "diagnostic_digest"
+    digest = record.get(digest_name)
+    if not _is_digest(digest):
+        raise ValueError(f"{path}: missing {digest_name}")
+    return record
+
+
+def normalized_fields(record: dict[str, object]) -> dict[str, object]:
+    """Return all bounded semantic fields, excluding paths and plugin digests."""
+
+    normalized: dict[str, object] = {"status": record["status"]}
+    for name in INT_FIELDS:
+        normalized[name] = _require_int(record, name)
+    for name in BOOL_FIELDS:
+        normalized[name] = _require_bool(record, name)
+    for name in STRING_FIELDS:
+        value = _require_string(record, name)
+        if name == "mopp_digest" and value and not _is_digest(value):
+            raise ValueError("capture field 'mopp_digest' is not a digest")
+        normalized[name] = value
+
+    if (
+        normalized["scene_object_count"] > MAX_SCENE_OBJECTS
+        or normalized["maximum_depth"] > MAX_SCENE_DEPTH
+        or normalized["collision_owner_count"] > MAX_SCENE_OBJECTS
+        or normalized["collision_owner_count"] > normalized["scene_object_count"]
+        or normalized["mopp_data_bytes"] > MAX_MOPP_BYTES
+    ):
+        raise ValueError("capture scalar field exceeds its bound")
+
+    normalized["mopp_code_info"] = _bounded_int_list(
+        record, "mopp_code_info", 4
+    )
+    arrays: dict[str, object] = {}
+    for name in ARRAY_NAMES:
+        value = record.get(name)
+        if not isinstance(value, dict):
+            raise ValueError(f"capture array {name!r} is missing or malformed")
+        count = value.get("count")
+        capacity = value.get("capacity")
+        digest = value.get("digest")
+        if (
+            isinstance(count, bool)
+            or not isinstance(count, int)
+            or count < 0
+            or count > MAX_ARRAY_ELEMENTS
+            or isinstance(capacity, bool)
+            or not isinstance(capacity, int)
+            or capacity < count
+            or capacity > MAX_ARRAY_ELEMENTS
+            or not (
+                _is_digest(digest)
+                or (digest == "" and count == 0 and capacity == 0)
+            )
+        ):
+            raise ValueError(f"capture array {name!r} is unbounded or malformed")
+        arrays[name] = {
+            "count": count,
+            "capacity": capacity,
+            "digest": digest,
+        }
+    normalized["arrays"] = arrays
+    normalized["transform_values"] = _bounded_detail_values(
+        record, "transform_values", ("translation", "rotation", "scale")
+    )
+    normalized["chunk_values"] = _bounded_detail_values(
+        record, "chunk_values", ("transform_index", "material_info")
+    )
+    return normalized
+
+
+def _bounded_int_list(
+    record: dict[str, object], name: str, expected_length: int
+) -> list[int]:
+    value = record.get(name)
+    if not isinstance(value, list) or len(value) != expected_length:
+        raise ValueError(f"capture field {name!r} is missing or malformed")
+    result: list[int] = []
+    for item in value:
+        if (
+            isinstance(item, bool)
+            or not isinstance(item, int)
+            or item < 0
+            or item > UINT32_MAX
+        ):
+            raise ValueError(f"capture field {name!r} contains an invalid integer")
+        result.append(item)
+    return result
+
+
+def _bounded_detail_values(
+    record: dict[str, object], name: str, fields: tuple[str, ...]
+) -> list[dict[str, object]]:
+    value = record.get(name)
+    if not isinstance(value, list) or len(value) > MAX_DETAIL_ELEMENTS:
+        raise ValueError(f"capture field {name!r} is missing or unbounded")
+    result: list[dict[str, object]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValueError(f"capture field {name!r} contains a malformed item")
+        normalized: dict[str, object] = {}
+        for field in fields:
+            field_value = item.get(field)
+            if isinstance(field_value, list):
+                if len(field_value) != 4 or any(
+                    isinstance(element, bool)
+                    or not isinstance(element, int)
+                    or element < 0
+                    or element > UINT32_MAX
+                    for element in field_value
+                ):
+                    raise ValueError(f"capture field {name!r} contains malformed bits")
+                normalized[field] = list(field_value)
+            elif (
+                isinstance(field_value, bool)
+                or not isinstance(field_value, int)
+                or field_value < 0
+                or field_value > UINT32_MAX
+            ):
+                raise ValueError(f"capture field {name!r} contains malformed values")
+            else:
+                normalized[field] = field_value
+        result.append(normalized)
+    return result
+
+
+def bounded_summary(record: dict[str, object]) -> dict[str, object]:
+    arrays = {
+        name: record[name]["count"]  # type: ignore[index]
+        for name in ARRAY_NAMES
+    }
+    digest_name = "semantic_digest" if record["status"] == "ready" else "diagnostic_digest"
+    return {
+        "status": record["status"],
+        "digest": record[digest_name],
+        "scene_object_count": record["scene_object_count"],
+        "maximum_depth": record["maximum_depth"],
+        "collision_owner_count": record["collision_owner_count"],
+        "collision_object_type": record["collision_object_type"],
+        "body_type": record["body_type"],
+        "native_rigid_type": record["native_rigid_type"],
+        "native_root_shape_type": record["native_root_shape_type"],
+        "mopp_type": record["mopp_type"],
+        "compressed_shape_type": record["compressed_shape_type"],
+        "mopp_data_bytes": record["mopp_data_bytes"],
+        "mopp_digest": record["mopp_digest"],
+        "native_root_shape_runtime_type": record["native_root_shape_runtime_type"],
+        "arrays": arrays,
+    }
+
+
+def summarize_records(records: list[dict[str, object]]) -> dict[str, object]:
+    if len(records) != EXPECTED_RUNS:
+        raise ValueError(f"exactly {EXPECTED_RUNS} collision captures are required")
+    statuses = {record["status"] for record in records}
+    if not statuses <= EXPERIMENT_STATUSES:
+        raise ValueError("collision capture status is not allowed for this experiment")
+    digest_values = {
+        record["semantic_digest"]
+        if record["status"] == "ready"
+        else record["diagnostic_digest"]
+        for record in records
+    }
+    if len(statuses) != 1 or len(digest_values) != 1:
+        raise ValueError("collision capture semantic digests disagree")
+    normalized = [normalized_fields(record) for record in records]
+    normalized_json = {
+        json.dumps(value, sort_keys=True, separators=(",", ":"))
+        for value in normalized
+    }
+    if len(normalized_json) != 1:
+        raise ValueError("collision capture normalized fields disagree")
+    _validate_ready_record(normalized[0])
+    summaries = [bounded_summary(record) for record in records]
+    canonical = json.dumps(summaries[0], sort_keys=True, separators=(",", ":"))
+    return {
+        "runs": len(records),
+        "agreement": True,
+        "normalized_summary_sha256": hashlib.sha256(
+            canonical.encode("utf-8")
+        ).hexdigest(),
+        "summary": summaries[0],
+    }
+
+
+def _validate_ready_record(record: dict[str, object]) -> None:
+    if record["status"] != "ready":
+        return
+    required_true = (
+        "root_present",
+        "root_parent_null",
+        "root_user_data_null",
+        "collision_scene_object_matches",
+        "body_world_null",
+        "native_rigid_vtable_matched",
+        "native_root_shape_present",
+        "mopp_child_present",
+        "compressed_wrapper_present",
+        "compressed_data_present",
+    )
+    if not all(record[name] is True for name in required_true):
+        raise ValueError("ready capture lacks required link/attachment evidence")
+    if (
+        record["scene_object_count"] == 0
+        or record["scene_object_count"] > MAX_SCENE_OBJECTS
+        or record["maximum_depth"] > MAX_SCENE_DEPTH
+        or record["collision_owner_count"] == 0
+        or record["collision_owner_count"] > record["scene_object_count"]
+        or record["mopp_data_bytes"] == 0
+        or record["mopp_data_bytes"] > MAX_MOPP_BYTES
+        or not record["mopp_digest"]
+    ):
+        raise ValueError("ready capture has invalid bounded counts or MOPP data")
+    for name in ("collision_object_type", "body_type", "native_rigid_type",
+                 "native_root_shape_type", "mopp_type", "compressed_shape_type"):
+        if not record[name]:
+            raise ValueError(f"ready capture has empty type field {name!r}")
+    arrays = record["arrays"]
+    assert isinstance(arrays, dict)
+    for name in ("materials32", "materials16", "materials8", "transforms",
+                 "big_vertices", "big_triangles", "chunks", "convex_pieces"):
+        value = arrays[name]
+        assert isinstance(value, dict)
+        if not value["digest"]:
+            raise ValueError(f"ready capture has empty array digest {name!r}")
+    if len(record["transform_values"]) != arrays["transforms"]["count"]:
+        raise ValueError("ready capture transform details are truncated")
+    if len(record["chunk_values"]) != arrays["chunks"]["count"]:
+        raise ValueError("ready capture chunk details are truncated")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("logs", type=Path, nargs="+")
+    args = parser.parse_args()
+    try:
+        records = [read_record(path) for path in args.logs]
+        output = summarize_records(records)
+    except (OSError, UnicodeError, ValueError) as error:
+        raise SystemExit(str(error)) from error
+    print(json.dumps(output, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

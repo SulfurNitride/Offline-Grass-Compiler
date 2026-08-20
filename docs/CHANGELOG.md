@@ -5,6 +5,28 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Hardened the direct-Demand evidence boundary: the isolated runner now
+  requires a new canonical `captures/private` child, verifies fresh-prefix,
+  overlay, and Documents containment, hashes source/overlay plugin and Address
+  Library copies before and after capture, and rejects a `ready` status. The
+  summarizer requires exactly three logs, independently compares bounded
+  normalized fields, and has project-authored Python coverage for malformed,
+  truncated, forged-digest, status, and agreement cases. Ready capture
+  validation now requires native rigid-body vtable evidence and full typed
+  object-span readability; `body_user_data_null` remains diagnostic rather than
+  an attachment gate.
+- Added an opt-in `GrassOracle 0.3.38` collision-loader probe and isolated
+  runner. The probe accepts exactly one validated private relative mesh path,
+  calls the pinned production `RE::BSModelDB::Demand` relocation
+  `RELOCATION_ID(74040,75782)` after `kDataLoaded`, retains the returned root,
+  and records bounded type/link/count/digest evidence without attaching the
+  graph or executing Havok/MOPP queries. Six final sequential fresh-process
+  runs (three per selected private serialized-ready asset) reached an
+  unattached root, one collision owner, and an `hkpRigidBody`, but both
+  reported runtime shape type `kMOPP` without a matching pinned concrete/base
+  vtable and therefore failed closed as `unsupported-type`. Repetitions agree
+  per input; no native field mapping is promoted. The default grass probe path
+  is unchanged and no proprietary bytes or paths were added.
 - Added the explicit `offline_nif_collision_asset_select` diagnostic and
   parser-neutral `BuildNifCollisionAssetRequests` boundary. It joins the
   first-reference-ordered winning generic-model inventory to live winning
@@ -19,10 +41,11 @@ yet a release-version changelog.
   snapshots, reference invariants, and provenance/type disagreement. A
   read-only pinned-LZ4 stock pass found 12,185 model requests,
   8,141 distinct assets, 8,135 decoded assets, six missing assets, 7,917
-  collision owners, and 5,722 serialized-ready owner chains. No native loader
-  seam was established or runtime launched; conversion, triangles, Havok,
-  scene membership, attachment, MOPP execution, and query behavior remain
-  unknown.
+  collision owners, and 5,722 serialized-ready owner chains. At this
+  selector-only stage no native loader seam was established or runtime
+  launched; the later direct-Demand capture is recorded in the first entry.
+  Conversion, triangles, Havok, scene membership, attachment, MOPP execution,
+  and query behavior remain unknown.
 - Completed a controlled pinned-LZ4 stock two-master end-to-end validation of
   `--resume-identical` using only explicit `Skyrim.esm`, `Update.esm`,
   `Skyrim - Meshes1.bsa`, and `Skyrim - Meshes0.bsa` inputs. Create-new produced

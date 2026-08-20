@@ -310,6 +310,50 @@ These selector citations establish reproducible request construction and
 diagnostic catalog binding only. The controlled stock aggregate is recorded in
 the 2026-08-20 research log; no proprietary paths or bytes are published.
 
+- `src/BSModelDBDemand.h:1-27` declares the pinned CommonLib-compatible
+  `RE::BSModelDB::Demand` argument contract and owned-root output boundary.
+- `src/BSModelDBDemand.cpp:1-14` binds the call to CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a`, `src/RE/B/BSModelDB.cpp:5-11`,
+  with runtime relocation IDs `74040/75782`.
+- `src/CollisionProbeContract.h:11-140` defines the bounded path, status,
+  fixed-width semantic capture, digest, and redacted JSON contract;
+  `src/CollisionProbeContract.cpp:342-650` implements validation,
+  normalization, hashing, and serialization. `tests/CollisionProbeContractTests.cpp:18-200`
+  provides only project-authored synthetic coverage for invalid paths,
+  malformed/truncated records, bounded arrays, differing fields, and repeated
+  normalized-result agreement.
+- `src/CollisionProbe.cpp:39-843` implements the opt-in direct-loader task,
+  bounded graph traversal, readability/count checks, exact runtime-vtable
+  gates, and localized unsupported-type capture. `src/Plugin.cpp:24-48,371-387`
+  selects collision mode before ordinary grass instrumentation and requires
+  one normalized model input.
+- `scripts/run-oracle-collision-isolated.sh:1-359` verifies the audited Skyrim
+  executable, source/overlay `GrassOracle.dll`, and Address Library hashes,
+  refuses the Steam prefix and existing Skyrim processes, validates canonical
+  capture/prefix/Documents containment, rejects `ready` evidence, and runs each
+  capture in a dedicated disposable overlay/prefix.
+  `tools/summarize_collision_capture.py:1-389` validates exactly three bounded
+  private records per input, independently compares normalized fields, and
+  emits no model paths. `tests/test_summarize_collision_capture.py:1-159`
+  covers malformed/truncated records, forged identical digests, differing
+  statuses/digests, and successful three-run agreement.
+
+The six controlled 2026-08-20 direct-Demand runs were sequential fresh
+processes: three per operator-supplied private serialized-ready input. Every
+run exited zero at the runner boundary and returned `unsupported-type`; the
+path-to-manifest correspondence remains a private operator assertion. The three-run
+diagnostic digests were
+`29bad40cdfeefafba9123101b219b3e1e16e71493836379a4e85cad37ebfbc25` and
+`09b8cf076da24a8d53b5c74199ba00c510b10e082c8d7597e2951f98f34c7031`; their
+aggregate normalized-summary digests were
+`58b866e24c4dcbcf983e6a31bf462b80b1ff3fe7f8df43aeeceb3cf8b46a5db7` and
+`aa6fe1acec289827b8f87df3c965da3de52594433acaf0899a2294540cb67368`.
+Both groups reported one scene object/owner, an exact `hkpRigidBody` link,
+`body_world_null:true`, runtime shape type `10` (`kMOPP`), and no exposed MOPP
+child or compressed-mesh link. These are aggregate private-runtime results,
+not a serialized-to-native mapping; raw logs, model paths, and asset bytes are
+ignored and not published.
+
 - `offline/include/ogc/CompilePlanCli.h:10-60` defines the parser-only CLI
   status, typed options, plugin-boundary result, and no-I/O control contract.
 - `offline/src/CompilePlanCli.cpp:14-295` implements deterministic option

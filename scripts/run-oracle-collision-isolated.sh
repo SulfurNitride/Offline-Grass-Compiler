@@ -1,0 +1,359 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "$#" != 2 ]]; then
+    echo "usage: run-oracle-collision-isolated.sh RELATIVE-MESH-PATH CAPTURE-DIRECTORY" >&2
+    exit 2
+fi
+
+project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source_game="${project_root}/Skyrim Special Edition"
+model_path="$1"
+capture_directory_input="$2"
+
+if [[ -z "${model_path}" || "${#model_path}" -gt 512 ||
+    "${model_path}" != meshes/*.nif || "${model_path}" != "${model_path,,}" ||
+    "${model_path}" == /* || "${model_path}" == *'\\'* ||
+    "${model_path}" == *'..'* || "${model_path}" == *'//'* ||
+    "${model_path}" == *$'\n'* || "${model_path}" == *$'\r'* ||
+    "${model_path}" == *$'\t'* ]]; then
+    echo "Refusing to run: model input is not one canonical relative meshes/*.nif path." >&2
+    exit 1
+fi
+
+captures_private_root="${project_root}/captures/private"
+if [[ ! -d "${captures_private_root}" || -L "${captures_private_root}" ]]; then
+    echo "Refusing to run: captures/private must be a real directory." >&2
+    exit 1
+fi
+captures_private_root="$(realpath -e -- "${captures_private_root}")"
+case "${capture_directory_input}" in
+    /*) capture_directory_candidate="${capture_directory_input}" ;;
+    *) capture_directory_candidate="${PWD}/${capture_directory_input}" ;;
+esac
+capture_leaf="$(basename -- "${capture_directory_candidate}")"
+capture_parent_input="$(dirname -- "${capture_directory_candidate}")"
+capture_parent="$(realpath -e -- "${capture_parent_input}" 2>/dev/null || true)"
+if [[ -z "${capture_parent}" || "${capture_parent}" != "${captures_private_root}" ||
+    -z "${capture_leaf}" || "${capture_leaf}" == "." ||
+    "${capture_leaf}" == ".." ||
+    -e "${capture_directory_candidate}" ||
+    -L "${capture_directory_candidate}" ]]; then
+    echo "Refusing to run: capture directory must be a new exact child of captures/private." >&2
+    exit 1
+fi
+mkdir -- "${capture_directory_candidate}"
+if [[ -L "${capture_directory_candidate}" ]]; then
+    echo "Refusing to run: capture directory became a symlink." >&2
+    exit 1
+fi
+capture_directory="$(realpath -e -- "${capture_directory_candidate}")"
+if [[ "${capture_directory}" != "${captures_private_root}/"* ||
+    "${capture_directory}" == "${captures_private_root}" ||
+    "$(dirname -- "${capture_directory}")" != "${captures_private_root}" ]]; then
+    echo "Refusing to run: capture directory escaped captures/private." >&2
+    exit 1
+fi
+
+runtime_private_root="${project_root}/runtime/private"
+if [[ ! -d "${runtime_private_root}" || -L "${runtime_private_root}" ]]; then
+    echo "Refusing to run: runtime/private must be a real directory." >&2
+    exit 1
+fi
+runtime_private_root="$(realpath -e -- "${runtime_private_root}")"
+runtime_root="${runtime_private_root}/collision-loader-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+if [[ -e "${runtime_root}" || -L "${runtime_root}" ]]; then
+    echo "Refusing to run: fresh runtime directory already exists." >&2
+    exit 1
+fi
+mkdir -- "${runtime_root}"
+runtime_root="$(realpath -e -- "${runtime_root}")"
+if [[ "${runtime_root}" != "${runtime_private_root}/"* ]]; then
+    echo "Refusing to run: runtime directory escaped runtime/private." >&2
+    exit 1
+fi
+prefix_root="${runtime_root}/compatdata"
+prefix_pfx="${prefix_root}/pfx"
+overlay_game="${runtime_root}/game-overlay"
+proton_root="/var/home/luke/.local/share/Steam/steamapps/common/Proton 10.0"
+proton_bin="${proton_root}/proton"
+wineserver_bin="${proton_root}/files/bin/wineserver"
+steam_client="/var/home/luke/.local/share/Steam"
+plugin_source="${project_root}/build/GrassOracle.dll"
+address_library_source="/var/home/luke/Games/Skyrim Modded/mods/Address Library for SKSE Plugins/SKSE/Plugins/versionlib-1-6-1170-0.bin"
+documents="${prefix_pfx}/drive_c/users/steamuser/Documents"
+ini_directory="${documents}/My Games/Skyrim Special Edition"
+oracle_log_directory="${documents}/My Games/Skyrim.INI/SKSE"
+log_file="${oracle_log_directory}/GrassOracle.log"
+proton_log_directory="${capture_directory}/proton-logs"
+gamescope_bin="$(command -v gamescope || true)"
+headless_fixture_launcher="${project_root}/scripts/launch-headless-fixture.sh"
+
+expected_exe_hash="c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9"
+expected_address_library_hash="c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452"
+
+for required in \
+    "${source_game}/SkyrimSE.exe" \
+    "${gamescope_bin}" \
+    "${headless_fixture_launcher}" \
+    "${proton_bin}" \
+    "${wineserver_bin}" \
+    "${plugin_source}" \
+    "${address_library_source}"; do
+    if [[ -z "${required}" || ! -e "${required}" ]]; then
+        echo "Required file is missing: ${required}" >&2
+        exit 1
+    fi
+done
+
+for immutable_input in \
+    "${source_game}/SkyrimSE.exe" \
+    "${plugin_source}" \
+    "${address_library_source}"; do
+    if [[ -L "${immutable_input}" || ! -f "${immutable_input}" ]]; then
+        echo "Refusing to run: immutable runtime input must be a regular non-symlink file: ${immutable_input}" >&2
+        exit 1
+    fi
+done
+
+if pgrep -af 'SkyrimSE\.exe|skse64_loader\.exe' >/dev/null 2>&1; then
+    echo "Refusing to run while an existing Skyrim process is present." >&2
+    exit 1
+fi
+
+actual_exe_hash="$(sha256sum "${source_game}/SkyrimSE.exe" | cut -d' ' -f1)"
+if [[ "${actual_exe_hash}" != "${expected_exe_hash}" ]]; then
+    echo "Refusing to run: SkyrimSE.exe does not match audited 1.6.1170." >&2
+    exit 1
+fi
+actual_address_library_hash="$(sha256sum "${address_library_source}" | cut -d' ' -f1)"
+if [[ "${actual_address_library_hash}" != "${expected_address_library_hash}" ]]; then
+    echo "Refusing to run: Address Library does not match audited database." >&2
+    exit 1
+fi
+plugin_source_hash_before="$(sha256sum "${plugin_source}" | cut -d' ' -f1)"
+
+mkdir -p \
+    "${prefix_root}" \
+    "${overlay_game}/Data/SKSE/Plugins" \
+    "${proton_log_directory}"
+prefix_root="$(realpath -e -- "${prefix_root}")"
+overlay_game="$(realpath -e -- "${overlay_game}")"
+if [[ "${prefix_root}" != "${runtime_root}/"* ||
+    "${overlay_game}" != "${runtime_root}/"* ]]; then
+    echo "Refusing to run: prefix or overlay escaped fresh runtime directory." >&2
+    exit 1
+fi
+
+proton_env=(
+    env
+    STEAM_COMPAT_DATA_PATH="${prefix_root}"
+    STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_client}"
+    STEAM_COMPAT_APP_ID=489830
+    SteamAppId=489830
+    SteamGameId=489830
+    PROTON_LOG=1
+    PROTON_LOG_DIR="${proton_log_directory}"
+    GRASS_ORACLE_MODE=collision-loader
+    GRASS_ORACLE_COLLISION_MODEL="${model_path}"
+)
+
+launcher_pid=""
+cleanup()
+{
+    if [[ -n "${launcher_pid}" ]]; then
+        kill "${launcher_pid}" >/dev/null 2>&1 || true
+        for _ in $(seq 1 10); do
+            if ! kill -0 "${launcher_pid}" 2>/dev/null; then
+                break
+            fi
+            sleep 0.1
+        done
+        if kill -0 "${launcher_pid}" 2>/dev/null; then
+            kill -KILL "${launcher_pid}" >/dev/null 2>&1 || true
+        fi
+        wait "${launcher_pid}" >/dev/null 2>&1 || true
+        launcher_pid=""
+    fi
+    if [[ -d "${prefix_pfx}" ]]; then
+        WINEPREFIX="${prefix_pfx}" "${wineserver_bin}" -k >/dev/null 2>&1 || true
+    fi
+}
+trap cleanup EXIT INT TERM
+
+if [[ ! -d "${prefix_pfx}" ]]; then
+    "${proton_env[@]}" "${proton_bin}" run cmd.exe /c exit
+fi
+
+steam_prefix="/var/home/luke/.local/share/Steam/steamapps/compatdata/489830"
+steam_prefix_canonical="$(realpath -m -- "${steam_prefix}")"
+prefix_pfx_canonical="$(realpath -e -- "${prefix_pfx}")"
+runtime_root_canonical="$(realpath -e -- "${runtime_root}")"
+if [[ "${runtime_root_canonical}" == "${steam_prefix_canonical}" ||
+    "${runtime_root_canonical}" == "${steam_prefix_canonical}/"* ||
+    "${steam_prefix_canonical}" == "${runtime_root_canonical}/"* ||
+    "${prefix_pfx_canonical}" == "${steam_prefix_canonical}" ||
+    "${prefix_pfx_canonical}" == "${steam_prefix_canonical}/"* ||
+    "${steam_prefix_canonical}" == "${prefix_pfx_canonical}/"* ]]; then
+    echo "Refusing to run: fresh runtime/prefix overlaps Steam's Skyrim prefix." >&2
+    exit 1
+fi
+if [[ "${prefix_pfx_canonical}" != "${runtime_root_canonical}/"* ]]; then
+    echo "Refusing to run: Proton prefix escaped fresh runtime directory." >&2
+    exit 1
+fi
+
+if [[ -L "${documents}" || ! -d "${documents}" ]]; then
+    echo "Refusing to run: dedicated Documents path is missing or a symlink." >&2
+    exit 1
+fi
+documents_canonical="$(realpath -e -- "${documents}")"
+if [[ "${documents_canonical}" != "${prefix_pfx_canonical}/"* ]]; then
+    echo "Refusing to run: dedicated Documents path escaped the fresh prefix." >&2
+    exit 1
+fi
+
+windows_overlay="Z:${overlay_game//\//\\}\\"
+"${proton_env[@]}" "${proton_bin}" run reg.exe add \
+    'HKLM\Software\Wow6432Node\Bethesda Softworks\Skyrim Special Edition' \
+    /v 'installed path' /t REG_SZ /d "${windows_overlay}" /f >/dev/null
+
+while IFS= read -r -d '' source_entry; do
+    entry_name="$(basename "${source_entry}")"
+    case "${entry_name}" in
+        Data|d3dx9_42.dll|d3dx9_42.log|flowchartx64.dll|Debug.log|imgui.ini|VFSIndexer.log|VFSIndexer-requests.tsv|vkd3d-proton.cache.write)
+            continue
+            ;;
+    esac
+    destination="${overlay_game}/${entry_name}"
+    if [[ ! -e "${destination}" && ! -L "${destination}" ]]; then
+        ln -s "${source_entry}" "${destination}"
+    fi
+done < <(find "${source_game}" -mindepth 1 -maxdepth 1 -print0)
+
+while IFS= read -r -d '' source_entry; do
+    entry_name="$(basename "${source_entry}")"
+    if [[ "${entry_name}" == "SKSE" ]]; then
+        continue
+    fi
+    destination="${overlay_game}/Data/${entry_name}"
+    if [[ ! -e "${destination}" && ! -L "${destination}" ]]; then
+        ln -s "${source_entry}" "${destination}"
+    fi
+done < <(find "${source_game}/Data" -mindepth 1 -maxdepth 1 -print0)
+
+cmake -E copy_if_different \
+    "${plugin_source}" \
+    "${overlay_game}/Data/SKSE/Plugins/GrassOracle.dll"
+cmake -E copy_if_different \
+    "${address_library_source}" \
+    "${overlay_game}/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin"
+overlay_plugin="${overlay_game}/Data/SKSE/Plugins/GrassOracle.dll"
+overlay_address_library="${overlay_game}/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin"
+if [[ -L "${overlay_plugin}" || ! -f "${overlay_plugin}" ||
+    -L "${overlay_address_library}" || ! -f "${overlay_address_library}" ||
+    "$(sha256sum "${overlay_plugin}" | cut -d' ' -f1)" != "${plugin_source_hash_before}" ||
+    "$(sha256sum "${overlay_address_library}" | cut -d' ' -f1)" != "${actual_address_library_hash}" ]]; then
+    echo "Refusing to run: isolated plugin or Address Library copy failed hash verification." >&2
+    exit 1
+fi
+cmake -E remove -f \
+    "${overlay_game}/Data/SKSE/Plugins/NGIO-NG.dll" \
+    "${overlay_game}/Data/SKSE/Plugins/GrassControl.ini" \
+    "${overlay_game}/PrecacheGrass.txt"
+cmake -E remove_directory "${overlay_game}/Data/Grass"
+mkdir -p "${overlay_game}/Data/Grass" "${ini_directory}" "${ini_directory}/SKSE" "${oracle_log_directory}"
+cmake -E copy_if_different \
+    "${project_root}/config/test/Skyrim.ini" "${ini_directory}/Skyrim.ini"
+cmake -E copy_if_different \
+    "${project_root}/config/test/SkyrimPrefs.ini" "${ini_directory}/SkyrimPrefs.ini"
+cmake -E remove -f "${log_file}"
+
+(
+    cd "${overlay_game}"
+    "${gamescope_bin}" \
+        --backend headless --output-width 854 --output-height 480 \
+        --nested-width 854 --nested-height 480 --nested-refresh 30 -- \
+        "${proton_env[@]}" bash "${headless_fixture_launcher}" \
+        "${proton_bin}" "${overlay_game}" "${log_file}"
+) >"${capture_directory}/gamescope.log" 2>&1 &
+launcher_pid="$!"
+
+capture_complete=0
+for _ in $(seq 1 120); do
+    if [[ -f "${log_file}" ]] &&
+       grep -q "Collision loader capture complete" "${log_file}"; then
+        capture_complete=1
+        break
+    fi
+    if ! kill -0 "${launcher_pid}" 2>/dev/null; then
+        break
+    fi
+    sleep 1
+done
+
+cleanup
+trap - EXIT INT TERM
+if [[ -f "${log_file}" ]]; then
+    cmake -E copy "${log_file}" "${capture_directory}/GrassOracle.log"
+fi
+cmake -E copy_if_different \
+    "${ini_directory}/Skyrim.ini" "${capture_directory}/Skyrim.ini"
+cmake -E copy_if_different \
+    "${ini_directory}/SkyrimPrefs.ini" "${capture_directory}/SkyrimPrefs.ini"
+
+if [[ "${capture_complete}" != 1 ]]; then
+    echo "Collision loader did not report a complete capture." >&2
+    echo "Private diagnostics: ${capture_directory}" >&2
+    exit 1
+fi
+
+capture_status_matches="$(grep -o '"event":"collision-loader-capture","status":"[^"]*"' \
+    "${capture_directory}/GrassOracle.log" || true)"
+capture_status_count="$(printf '%s\n' "${capture_status_matches}" | sed '/^$/d' | wc -l)"
+capture_status="$(printf '%s\n' "${capture_status_matches}" |
+    sed -n '1s/.*"status":"\([^"]*\)".*/\1/p')"
+if [[ "${capture_status_count}" != 1 ]]; then
+    echo "Refusing to store capture: expected exactly one collision capture record." >&2
+    cmake -E remove_directory "${runtime_root}"
+    exit 1
+fi
+case "${capture_status}" in
+    unsupported-type|unreadable|truncated|mutation)
+        ;;
+    ready)
+        echo "Refusing to store capture: ready status requires a complete typed chain." >&2
+        cmake -E remove_directory "${runtime_root}"
+        exit 1
+        ;;
+    *)
+        echo "Refusing to store capture: unsupported evidence status '${capture_status}'." >&2
+        cmake -E remove_directory "${runtime_root}"
+        exit 1
+        ;;
+esac
+
+plugin_source_hash_after="$(sha256sum "${plugin_source}" | cut -d' ' -f1)"
+overlay_plugin_hash_after="$(sha256sum "${overlay_plugin}" | cut -d' ' -f1)"
+overlay_address_library_hash_after="$(sha256sum "${overlay_address_library}" | cut -d' ' -f1)"
+if [[ "${plugin_source_hash_after}" != "${plugin_source_hash_before}" ||
+    "${overlay_plugin_hash_after}" != "${plugin_source_hash_before}" ||
+    "${overlay_address_library_hash_after}" != "${actual_address_library_hash}" ]]; then
+    echo "Refusing to store capture: plugin or Address Library hash changed during run." >&2
+    cmake -E remove_directory "${runtime_root}"
+    exit 1
+fi
+
+sha256sum \
+    "${capture_directory}/GrassOracle.log" \
+    "${capture_directory}/Skyrim.ini" \
+    "${capture_directory}/SkyrimPrefs.ini" \
+    >"${capture_directory}/SHA256SUMS"
+printf '%s  %s\n' \
+    "${plugin_source_hash_before}" "GrassOracle.dll.source" \
+    "${overlay_plugin_hash_after}" "GrassOracle.dll.overlay" \
+    "${actual_address_library_hash}" "versionlib-1-6-1170-0.bin.source-overlay" \
+    >>"${capture_directory}/SHA256SUMS"
+cmake -E remove_directory "${runtime_root}"
+
+echo "Collision loader capture completed: ${capture_directory}"

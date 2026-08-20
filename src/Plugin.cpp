@@ -1,9 +1,52 @@
 #include "PCH.h"
 
+#include "CollisionProbe.h"
 #include "Instrumentation.h"
 
 namespace
 {
+    std::optional<std::string> ReadEnvironmentValue(const char* name)
+    {
+        std::array<char, 1024> buffer{};
+        const auto length = GetEnvironmentVariableA(
+            name,
+            buffer.data(),
+            static_cast<DWORD>(buffer.size()));
+        if (length == 0u) {
+            return std::nullopt;
+        }
+        if (length >= buffer.size()) {
+            return std::string{};
+        }
+        return std::string(buffer.data(), length);
+    }
+
+    std::optional<bool> InstallOptInMode()
+    {
+        const auto mode = ReadEnvironmentValue("GRASS_ORACLE_MODE");
+        if (!mode) {
+            return std::nullopt;
+        }
+        if (*mode != "collision-loader") {
+            SKSE::log::critical(
+                "Unsupported GRASS_ORACLE_MODE '{}'; refusing startup",
+                *mode);
+            return false;
+        }
+        const auto model = ReadEnvironmentValue("GRASS_ORACLE_COLLISION_MODEL");
+        if (!model || model->empty()) {
+            SKSE::log::critical(
+                "GRASS_ORACLE_COLLISION_MODEL is required for collision-loader mode");
+            return false;
+        }
+        if (!grass_oracle::InstallCollisionProbe(*model)) {
+            SKSE::log::critical(
+                "Collision-loader mode rejected its explicit model input");
+            return false;
+        }
+        return true;
+    }
+
     struct CaptureRange
     {
         std::string_view name;
@@ -323,6 +366,10 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
             SKSE::log::critical(
                 "Unsupported runtime; expected exactly 1.6.1170.0");
             return false;
+        }
+
+        if (const auto optIn = InstallOptInMode(); optIn) {
+            return *optIn;
         }
 
         if (!CaptureLoadedCode()) {

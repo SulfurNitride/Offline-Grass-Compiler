@@ -107,15 +107,23 @@ attachment, RNAM merging, or the GUI.
 The serialized inputs consumed here are bounded by the pinned Nifly evidence
 and the existing directory/graph/chain notes. The new implementation evidence
 is project-authored tests plus the explicit pinned-LZ4 stock selector run. The
-next useful work is a separate loader-conversion experiment using explicitly
-isolated inputs. The current audit did not establish a proven post-load/link-
-complete, pre-attachment native seam: CommonLib's declared
-`LoadBinary`/`LinkObject` methods and runtime links are not a call-site proof
+next useful work is the loader-conversion experiment using these explicitly
+isolated inputs. A direct production `RE::BSModelDB::Demand` probe now runs
+after data load and defers capture by one game task. Across three fresh
+processes per selected input it retained an unattached root and one local
+collision owner, but the native root reported `hkpShapeType::kMOPP` while its
+vtable matched neither pinned concrete/base MOPP type. The probe therefore
+retained an `unsupported-type` diagnostic and did not claim a link-complete
+MOPP or compressed-mesh chain. The exact wrapper and capture boundary are
+documented in `src/BSModelDBDemand.h:21-27`, `src/BSModelDBDemand.cpp:5-14`,
+and `src/CollisionProbe.cpp`; this is direct-loader evidence, not a proven
+post-load/link-complete mapping or a permission to guess a hook. CommonLib's
+declared `LoadBinary`/`LinkObject` methods and runtime links remain layout
+references, not a call-site proof
 (`include/RE/B/bhkCollisionObject.h:15-37`,
 `include/RE/B/bhkCompressedMeshShape.h:18-38`, and
 `include/RE/B/bhkCompressedMeshShapeData.h:15-51` at commit
-`b93280e832f263dbef44e44cbe2936622a02f91a`), `NiAVObject::GetCollisionObject`
-is an accessor (`src/RE/N/NiAVObject.cpp:54-59`), and NGIO's `GetAVObject` is a
+`b93280e832f263dbef44e44cbe2936622a02f91a`), while `NiAVObject::GetCollisionObject`
+is an accessor (`src/RE/N/NiAVObject.cpp:54-59`) and NGIO's `GetAVObject` is a
 query-body helper (`src/Util.cpp:54-58` at commit
-`cae68b63291b221dc79d36dc2751da35735c3ed6`). No runtime hook or loader mapping
-was attempted.
+`cae68b63291b221dc79d36dc2751da35735c3ed6`).

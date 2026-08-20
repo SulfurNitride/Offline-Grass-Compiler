@@ -77,6 +77,7 @@
 - [ADR-0014: Preflight before CGID publication](decisions/0014-preflight-before-cgid-publication.md)
 - [ADR-0015: Fail-closed post-slope collision scene query](decisions/0015-fail-closed-collision-scene-query.md)
 - [ADR-0016: Exact resume policy](decisions/0016-exact-resume-policy.md)
+- [ADR-0017: Opt-in direct `BSModelDB::Demand` collision probe](decisions/0017-direct-demand-collision-probe-boundary.md)
 
 ## Evidence policy
 

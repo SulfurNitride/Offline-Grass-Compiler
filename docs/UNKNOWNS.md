@@ -40,9 +40,11 @@
    query ordering then interpreted? The bounded loader-conversion experiment
    separates field mapping from those later Havok questions. F-091 now supplies
    two private serialized-ready dominant-chain inputs with differing rigid,
-   MOPP, transform, and chunk summaries, but no exact native post-load/link-
-   complete, pre-attachment seam has been established; the experiment remains
-   unrun rather than permitting a guessed hook.
+   MOPP, transform, and chunk summaries, and six direct `BSModelDB::Demand`
+   captures agree on an unattached root/owner/rigid-body partial graph. Each
+   root reports runtime `hkpShapeType::kMOPP`, but its vtable matches neither
+   pinned concrete/base MOPP type, so the link-complete conversion and all
+   field mappings remain Unknown; no guessed hook or cast is promoted.
 4. Which sex/race/equipment/template state selects ARMO and NPC_ world models,
    and which resulting bodies are present in the owning and active CELL scenes?
 5. Which winning placed-reference types and enable/deletion states enter a

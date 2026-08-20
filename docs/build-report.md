@@ -1,5 +1,105 @@
 # Reproducible build report
 
+## GrassOracle 0.3.38 direct-Demand collision-loader probe
+
+- Date: 2026-08-20
+- Build command: `scripts/build-container.sh`
+- Result: successful four-job cross-build; package emitted as
+  `dist/GrassOracle-0.3.38.zip`. No project warning or error occurred under
+  the warning-as-error policy; the pinned `clang-cl` toolchain still prints its
+  existing non-project `/Zc:preprocessor` unused-argument warning.
+- Focused synthetic contract command:
+
+  ```text
+  g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -Isrc \
+    src/CollisionProbeContract.cpp tests/CollisionProbeContractTests.cpp \
+    -o /tmp/grass_oracle_collision_probe_contract_tests && \
+    /tmp/grass_oracle_collision_probe_contract_tests
+  ```
+
+  Result: **passed** — `All collision probe contract tests passed`.
+- Focused Python summarizer command:
+
+  ```text
+  python3 tests/test_summarize_collision_capture.py
+  ```
+
+  Result: **passed** — 4 tests covering successful three-run agreement,
+  missing/malformed/truncated records, forged identical digests, and differing
+  statuses/digests, including structurally empty partial arrays. The
+  summarizer now requires exactly three logs, rejects statuses outside the
+  experiment policy, compares normalized fields independently of plugin-
+  supplied digests, and emits no model paths.
+- The same pinned container was configured with `-DBUILD_TESTING=ON`; the
+  dedicated `grass_oracle_collision_probe_contract_tests` target compiled and
+  linked successfully with four-job limits. Its CTest launcher cannot execute
+  the resulting Windows PE in the Linux build container because no Wine or
+  cross-compiling emulator is configured. The host C++ command above is the
+  passing execution of the identical project-authored test sources.
+- Script/tool checks:
+
+  ```text
+  bash -n scripts/run-oracle-collision-isolated.sh scripts/build.sh
+  python3 -m py_compile tools/summarize_collision_capture.py
+  # Extract the one prefixed capture object from each private log, then jq-validate it.
+  for log in \
+      captures/private/20260820-nif-collision-loader-windhelm-deferred-*/GrassOracle.log \
+      captures/private/20260820-nif-collision-loader-norsec-deferred-*/GrassOracle.log; do
+      rg -o '\{"schema":1,"event":"collision-loader-capture".*\}' "$log" |
+        jq -e 'select(.schema == 1 and .event == "collision-loader-capture")' >/dev/null
+  done
+  ```
+
+  Result: **passed**; all six final records were accepted by `jq`.
+- Controlled runtime procedure: the runner was invoked once per operator-
+  supplied private manifest input for run IDs `01`, `02`, and `03`, sequentially,
+  with a fresh dedicated prefix/overlay and capture directory each time. The
+  current runner verifies source/overlay plugin and Address Library hashes,
+  canonical prefix/Documents containment, and rejects `ready` evidence. The six
+  recorded invocations used the earlier runner revision (which already verified
+  executable/Address Library hashes); these safety-only gates do not change
+  probe semantics. All six recorded invocations exited **0**. The
+  path-to-manifest correspondence is an operator assertion; selected model
+  paths and raw logs remain only under ignored `captures/private/` directories.
+- Normalized capture results:
+
+  ```text
+  python3 tools/summarize_collision_capture.py \
+    captures/private/20260820-nif-collision-loader-windhelm-deferred-01/GrassOracle.log \
+    captures/private/20260820-nif-collision-loader-windhelm-deferred-02/GrassOracle.log \
+    captures/private/20260820-nif-collision-loader-windhelm-deferred-03/GrassOracle.log \
+    > /tmp/windhelm-summary-final.json
+  python3 tools/summarize_collision_capture.py \
+    captures/private/20260820-nif-collision-loader-norsec-deferred-01/GrassOracle.log \
+    captures/private/20260820-nif-collision-loader-norsec-deferred-02/GrassOracle.log \
+    captures/private/20260820-nif-collision-loader-norsec-deferred-03/GrassOracle.log \
+    > /tmp/norsec-summary-final.json
+  jq -e '.agreement == true and .runs == 3' /tmp/windhelm-summary-final.json \
+    /tmp/norsec-summary-final.json
+  ```
+
+  Result: **passed**; both groups remained `unsupported-type` with three-run
+  agreement and unchanged diagnostic/normalized-summary digests:
+  `29bad40cdfeefafba9123101b219b3e1e16e71493836379a4e85cad37ebfbc25` /
+  `58b866e24c4dcbcf983e6a31bf462b80b1ff3fe7f8df43aeeceb3cf8b46a5db7` and
+  `09b8cf076da24a8d53b5c74199ba00c510b10e082c8d7597e2951f98f34c7031` /
+  `aa6fe1acec289827b8f87df3c965da3de52594433acaf0899a2294540cb67368`.
+
+  | Group | Runs | Status | Diagnostic digest | Summary digest |
+  |---|---:|---|---|---|
+  | Selected A | 3 | `unsupported-type` | `29bad40cdfeefafba9123101b219b3e1e16e71493836379a4e85cad37ebfbc25` | `58b866e24c4dcbcf983e6a31bf462b80b1ff3fe7f8df43aeeceb3cf8b46a5db7` |
+  | Selected B | 3 | `unsupported-type` | `09b8cf076da24a8d53b5c74199ba00c510b10e082c8d7597e2951f98f34c7031` | `aa6fe1acec289827b8f87df3c965da3de52594433acaf0899a2294540cb67368` |
+
+  Both groups reported one scene object/owner, an exact `hkpRigidBody`
+  wrapper, null body-world evidence, runtime root shape type `10` (`kMOPP`),
+  and no link-complete MOPP-child/compressed-mesh result. The probe therefore
+  made no native conversion claim. No full offline matrix was rerun because
+  `offline/` sources and tests were untouched; this milestone changed the
+  root GrassOracle plugin, isolated runtime tooling, synthetic probe tests,
+  and documentation only.
+- `git diff --check` passed after documentation finalization. No proprietary
+  bytes, raw captures, or model paths are tracked.
+
 ## Offline collision asset selector/catalog prerequisite
 
 - Date: 2026-08-20

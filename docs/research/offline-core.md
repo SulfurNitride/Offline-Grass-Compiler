@@ -109,6 +109,13 @@ requires a byte-exact semantic round trip. Compile-plan events carry schema
 version 1, and its start event reports the compiler version. Mesh-backed type
 generator defaults to no-clobber; replacement is an explicit option.
 
+The standalone offline core remains independent of the development-only
+GrassOracle direct-loader probe. The probe's six controlled captures establish
+only a repeatable partial native graph and an explicit unsupported MOPP type;
+they do not make the serialized catalog collision-ready or wire runtime
+conversion, scene attachment, MOPP execution, or queries into offline
+generation.
+
 Compile planning retains each complete winning GRAS record (DATA, model, flags,
 and identifiers) and each LTEX's repeated GNAM links in decoded order. Winning
 LAND declarations are reduced to Skyrim's fixed effective layout: the last BTXT

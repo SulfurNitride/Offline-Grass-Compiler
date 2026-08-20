@@ -1,7 +1,7 @@
 # SSE NIF collision loader-conversion experiment
 
-- Status: **Phase A selector/catalog complete; Phase B seam blocked and
-  runtime experiment not run**
+- Status: **Phase A selector/catalog complete; direct Demand capture run;
+  link-complete native MOPP chain blocked**
 - Evidence basis: **F-084, F-085, F-086, F-087, F-088, F-091**
 - Runtime target: Skyrim SE `1.6.1170.0`
 
@@ -33,6 +33,41 @@ widths, version gates, counted arrays, and reference roles.
 - packed runtime mesh-filter information followed by material ID.
 
 **Unknown:** the native loader operations connecting those two representations.
+
+## Direct production Demand capture result
+
+**Confirmed:** The opt-in `GrassOracle 0.3.38` collision mode accepts one
+strict private relative `meshes/*.nif` path, skips the ordinary grass hooks and
+fixture, and calls the pinned `RE::BSModelDB::Demand` production entry point
+(`RELOCATION_ID(74040,75782)`) after `kDataLoaded`. It retains the returned
+`NiPointer<NiNode>`, defers one game task before traversal, and never attaches
+or mutates the graph. The current isolated runner verifies the audited Skyrim,
+source/overlay `GrassOracle.dll`, and Address Library hashes and uses a fresh
+dedicated Proton prefix/overlay for each process. These runner-only hash/status
+gates were added after the recorded captures; they do not change probe
+semantics.
+
+**Controlled result:** Three sequential fresh processes were run for each of
+the two operator-supplied private serialized-ready selections from Phase A;
+the runner does not independently bind model paths to the private manifest. All six returned a
+root with `root_parent_null:true`, one scene object, one collision owner, the
+selected `bhkRigidBody`/`bhkRigidBodyT` wrapper, an exact `hkpRigidBody` vtable,
+and `body_world_null:true`. Every native root shape was present and reported
+runtime `hkpShapeType::kMOPP` (`10`), but its vtable matched neither the pinned
+`hkpMoppBvTreeShape` nor `hkMoppBvTreeShapeBase`. The capture consequently
+returned `unsupported-type` with no MOPP-child or compressed-mesh link. The
+runner accepts only non-ready partial evidence statuses and rejects a `ready`
+status in this experiment. The three runs per input agree on bounded
+diagnostic digests; the private logs are
+the only records containing the explicit model paths.
+
+**Interpretation:** This confirms a callable direct production entry point and
+a repeatable partial unattached graph, not a link-complete native conversion.
+No serialized-to-native field mapping is promoted. The smallest decisive next
+step is an exact runtime identity or loader post-processing boundary for this
+`kMOPP` root. A guessed vtable cast/hook, MOPP execution, triangle
+reconstruction, scene attachment, collision query, or query-order claim is
+explicitly out of scope.
 
 ## Prerequisites
 
@@ -81,29 +116,18 @@ and convex pieces, so those mappings remain unresolved rather than inferred.
 
 ## Phase-B seam audit
 
-**Unknown:** this milestone did not establish an exact native
-post-load/link-complete, pre-attachment capture seam, so no probe was installed
-and no runtime process was launched. The pinned CommonLib declarations expose
-the relevant virtual `LoadBinary`/`LinkObject` methods and runtime chain fields,
-but the audited sources do not identify a proven loader call site or callback
+The exact direct production entry point is now established as a callable
+diagnostic path, but the returned graph is not link-complete for the selected
+collision chains. The pinned CommonLib declarations expose the relevant
+`LoadBinary`/`LinkObject` methods and runtime chain fields
 (`include/RE/B/bhkCollisionObject.h:15-37`,
-`include/RE/B/bhkCompressedMeshShape.h:18-38`, and
-`include/RE/B/bhkCompressedMeshShapeData.h:15-51` at CommonLib commit
-`b93280e832f263dbef44e44cbe2936622a02f91a`). `NiAVObject::GetCollisionObject`
-is a post-construction accessor (`src/RE/N/NiAVObject.cpp:54-59`), while
-NGIO's `GetAVObject` maps a Havok query body back to an AV object
-(`src/Util.cpp:54-58` at NGIO commit
-`cae68b63291b221dc79d36dc2751da35735c3ed6`); neither establishes loader
-ownership or timing. Existing GrassOracle ranges cover grass placement and a
-direct cell-load fixture only. A guessed RVA, vtable hook, or allocation
-adjacency inference is not evidence and was not attempted.
-
-The smallest decisive next step is an exact production loader call path (or a
-passive callback) tied to actual runtime types and owner links. Until that is
-established, the required three-fresh-process repetition and field-mapping
-table remain unrun; serialized/runtime conversion, triangle reconstruction,
-Havok semantics, scene membership, attachment, MOPP execution, filters, and
-query order remain Unknown.
+`include/RE/B/bhkCompressedMeshShape.h:18-38`,
+`include/RE/B/bhkCompressedMeshShapeData.h:15-51`, and
+`include/RE/B/BSModelDB.h:11-14` at commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`). The project wrapper records the
+exact relocation from the pinned source at `src/BSModelDBDemand.cpp:5-15`.
+The remaining blocker is concrete runtime identity/post-processing after
+Demand, not permission to guess a hook.
 
 Do not infer object identity from allocation adjacency or vtable similarity.
 Resolve the native chain through the loaded collision object's actual links and
@@ -117,9 +141,14 @@ edit a BSA, plugin, game executable, stock NIF, or shared configuration.
 
 Keep all selected asset identifiers, decoded bytes, native memory dumps, and
 probe logs under a new timestamped ignored `captures/private/` directory. Do
-not commit or redistribute proprietary bytes. Record SHA-256 and size for the
-game executable, loaded DLLs, INIs, plugin list, selected NIF, probe binary,
-and manifest before launch, and verify the same values after cleanup.
+not commit or redistribute proprietary bytes. The operator must record SHA-256
+and size for the game executable, loaded DLLs, INIs, plugin list, selected NIF,
+probe binary, and serialized manifest before launch and verify the same values
+after cleanup. The generic runner independently gates only the audited
+executable, source/overlay probe DLL, Address Library, and isolated filesystem;
+it cannot observe the archive bytes behind a relative model path, so the
+selected-NIF/manifest correspondence remains an operator-controlled private
+assertion rather than a runner-enforced hash claim.
 
 Prefer passive observation of one unchanged input. A controlled NIF variant is
 permitted only if it is project-authored or separately licensed, passes the

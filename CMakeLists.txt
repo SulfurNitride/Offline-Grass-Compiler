@@ -2,9 +2,11 @@ cmake_minimum_required(VERSION 3.24)
 
 project(
     GrassOracle
-    VERSION 0.3.37
+    VERSION 0.3.38
     LANGUAGES CXX
 )
+
+include(CTest)
 
 find_package(CommonLibSSE CONFIG REQUIRED)
 
@@ -15,8 +17,11 @@ add_commonlibsse_plugin(
     MINIMUM_SKSE_VERSION 2.2.6
     COMPATIBLE_RUNTIMES 1.6.1170.0
     SOURCES
+        src/CollisionProbe.cpp
+        src/CollisionProbeContract.cpp
         src/Instrumentation.cpp
         src/Plugin.cpp
+        src/BSModelDBDemand.cpp
 )
 
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
@@ -70,3 +75,34 @@ add_custom_target(
     COMMENT "Creating ${PROJECT_NAME}-${PROJECT_VERSION}.zip"
     VERBATIM
 )
+
+if(BUILD_TESTING)
+    add_executable(
+        grass_oracle_collision_probe_contract_tests
+        src/CollisionProbeContract.cpp
+        tests/CollisionProbeContractTests.cpp
+    )
+    target_compile_features(
+        grass_oracle_collision_probe_contract_tests
+        PRIVATE cxx_std_20
+    )
+    target_include_directories(
+        grass_oracle_collision_probe_contract_tests
+        PRIVATE src
+    )
+    if(MSVC)
+        target_compile_options(
+            grass_oracle_collision_probe_contract_tests
+            PRIVATE /W4 /WX /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(
+            grass_oracle_collision_probe_contract_tests
+            PRIVATE -Wall -Wextra -Wpedantic -Werror
+        )
+    endif()
+    add_test(
+        NAME grass_oracle_collision_probe_contract_tests
+        COMMAND grass_oracle_collision_probe_contract_tests
+    )
+endif()

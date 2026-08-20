@@ -2054,11 +2054,12 @@ not claim native Skyrim cache reuse, hash-only identity, overwrite-on-mismatch,
 stale cleanup, rollback, transaction journaling, hostile-race-proof handles,
 collision-aware generation, scene membership, or GUI behavior.
 
-## F-091 - Winning-base collision asset selection is reproducible; the native loader seam is not established
+## F-091 - Direct Demand is reproducible, but the native MOPP chain is not link-complete
 
-**Status:** Selector/catalog prerequisite **Confirmed** by project-authored
-tests and a pinned-LZ4 read-only stock pass; the native loader seam remains
-**Unknown** in the audited evidence
+**Status:** Selector/catalog prerequisite and direct production entry point
+**Confirmed** by project-authored tests, a pinned-LZ4 read-only stock pass, and
+six controlled fresh-process captures; concrete runtime MOPP identity and
+serialized-to-native conversion remain **Unknown**
 
 `BuildNifCollisionAssetRequests` consumes the existing first-reference-ordered
 winning generic-base inventory and the same immutable `WinningRecordIndex`. It
@@ -2086,24 +2087,36 @@ compressed transform/chunk counts; their raw bytes were not retained publicly.
 
 The pinned CommonLib runtime declarations establish useful types, links, and
 runtime field layouts, including `bhkCollisionObject::GetRigidBody`, the
-compressed-shape `data` link, and the MOPP data/code fields
+compressed-shape `data` link, the MOPP data/code fields, and the
+`BSModelDB::Demand` argument/relocation contract
 (`include/RE/B/bhkCollisionObject.h:30-37`,
 `include/RE/B/bhkCompressedMeshShape.h:35-38`, and
-`include/RE/H/hkMoppBvTreeShapeBase.h:28-35` at commit
-`b93280e832f263dbef44e44cbe2936622a02f91a`). They do not by themselves
-establish the exact loader call site, link-complete timing, owner lifetime, or
-pre-attachment capture seam. CommonLib's `NiAVObject::GetCollisionObject`
+`include/RE/H/hkMoppBvTreeShapeBase.h:28-35`, and
+`include/RE/B/BSModelDB.h:11-14`; the relocation wrapper is
+`src/RE/B/BSModelDB.cpp:5-11` at commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`. The project probe binds this
+contract in `src/BSModelDBDemand.cpp:5-15` and schedules it only in the
+opt-in collision mode. CommonLib's `NiAVObject::GetCollisionObject`
 (`src/RE/N/NiAVObject.cpp:54-59`) and NGIO's query-body `GetAVObject`
 (`src/Util.cpp:54-58` at commit
-`cae68b63291b221dc79d36dc2751da35735c3ed6`) are post-construction/accessor
-paths, not evidence of that seam. The existing GrassOracle contains no
-collision-loader hook. Therefore no native probe was installed, no controlled
-runtime process was launched, and no loader field mapping is promoted.
+`cae68b63291b221dc79d36dc2751da35735c3ed6`) remain accessor/query paths, not
+loader-conversion evidence.
+
+The six final sequential fresh-process captures used the two private
+serialized-ready dominant-chain selections, three processes per input. Every
+run returned `Demand` success, an unattached root (`root_parent_null`), one
+collision owner, the expected wrapper/rigid type, an exact `hkpRigidBody`
+vtable, and a null native world. Every root shape was present and reported
+runtime `hkpShapeType::kMOPP` (`10`), but neither the pinned concrete
+`hkpMoppBvTreeShape` nor its pinned `hkMoppBvTreeShapeBase` vtable matched.
+The probe therefore retained no MOPP-child or compressed-mesh result and
+reported `unsupported-type`. Each three-run group has an identical bounded
+diagnostic digest; this repeatability does not promote a conversion mapping.
 
 **Consequence:** the ordered winning-base/model-to-serialized-collision-chain
 join is now a reproducible, diagnosable prerequisite. It does not establish
-native loader conversion, triangles, runtime Havok semantics, scene membership,
-physical attachment, MOPP execution, filters, queries, or query order. The
-smallest next experiment requires an exact production loader seam or direct
-loader call path tied to actual runtime links/types; a guessed RVA or vtable
+native serialized-to-runtime conversion, triangles, runtime Havok semantics,
+scene membership, physical attachment, MOPP execution, filters, queries, or
+query order. The smallest next experiment is an exact runtime identity or
+post-processing boundary for the `kMOPP` root; a guessed RVA, vtable cast, or
 hook remains prohibited.

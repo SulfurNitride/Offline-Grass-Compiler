@@ -1,7 +1,8 @@
 # GrassOracle implementation
 
-- Status: Stage-1 runtime-validated for controlled placement capture
-- Version: `0.3.37`
+- Status: Stage-1 runtime-validated; opt-in collision-loader capture is
+  repeatable but link-complete native MOPP conversion remains blocked
+- Version: `0.3.38`
 - Target: Skyrim `1.6.1170.0` only
 
 ## Purpose
@@ -15,6 +16,43 @@ The implementation borrows only the already-proven diagnostic pattern from the
 local Preloader project: validate a bounded mapped range, read it without changing
 protection, and log fixed-size hexadecimal lines. It does not reuse Preloader's
 engine hooks or operational modules.
+
+## Opt-in collision-loader mode
+
+`GRASS_ORACLE_MODE=collision-loader` activates a separate development-only
+path. It requires exactly one `GRASS_ORACLE_COLLISION_MODEL` value that is a
+bounded canonical relative `meshes/*.nif` path. The mode registers only its
+message listener and returns before `CaptureLoadedCode`, grass instrumentation,
+or the Riverwood/cell fixture are installed. At `kDataLoaded` it invokes the
+pinned `RE::BSModelDB::Demand` entry point through
+`RELOCATION_ID(74040,75782)`, retains the returned root, and defers capture by
+one game task. The capture walks only bounded graph data and validates exact
+runtime vtables before any Havok cast. It never attaches the graph, executes
+MOPP, reconstructs triangles, or performs collision queries.
+
+`src/CollisionProbeContract.h:12-140` defines the fixed-width status, path,
+array, transform/chunk, bounded MOPP, semantic-digest, and JSON contract;
+`src/CollisionProbeContract.cpp:342-650` implements validation, hashing, and
+redacted NDJSON serialization. `src/CollisionProbe.cpp:39-843` implements
+readability/count/cycle bounds, exact vtable and full-object-span checks, Demand
+scheduling, and link-local diagnostics. Incomplete captures receive a
+diagnostic digest but are not treated as ready conversion records. Ready
+validation requires the exact native rigid-body vtable gate and every typed
+link/attachment invariant. `body_user_data_null` remains diagnostic:
+CommonLib's pinned `hkpWorldObject::userData` field is documented as a possible
+`bhkWorldObject*` (`research/upstream/commonlibsse-ng/include/RE/H/hkpWorldObject.h:66`),
+and selected runtime captures observed non-null values; `body_world_null` is
+the actual attachment gate. Project-authored contract tests are in
+`tests/CollisionProbeContractTests.cpp:18-200`.
+
+The operator supplied the two private stock paths selected by the catalog
+manifest; the runner does not inspect the manifest or archive contents to bind
+that correspondence. Each input was run in three fresh sequential processes
+through `scripts/run-oracle-collision-isolated.sh`. Both groups reached a stable
+unattached root/owner/rigid-body partial graph but reported runtime
+`hkpShapeType::kMOPP` without a match to the pinned concrete or base vtables;
+the mode therefore fails closed as `unsupported-type`. This does not establish
+loader conversion or any Havok/triangle/query behavior.
 
 ## Safety boundaries
 
@@ -159,14 +197,22 @@ The rebuilt `0.3.37` run `20260817T081009Z` is the restored canonical state.
 
 ## Collision-loader boundary audit
 
-The 2026-08-20 offline selector/catalog milestone did not modify or version
-`GrassOracle`. `offline_nif_collision_asset_select` now supplies a reproducible
-private-input prerequisite, but the existing oracle still installs only the
-grass-placement ranges and the direct cell-load fixture described above. No
-collision-loader hook or passive post-load/link-complete callback has been
-proven from the pinned runtime evidence. CommonLib's collision accessors and
-declared virtual load/link methods are useful type/layout references, not a
-safe hook target; NGIO's AV-object helper is a query path. Therefore no
-collision probe version, native launch, or loader-conversion mapping is claimed
-here. The next oracle change requires an exact production loader seam and must
-retain the existing bounded, read-only, hash-verified isolation protocol.
+`GrassOracle 0.3.38` adds an opt-in direct production probe. It does not install
+a collision hook: after `kDataLoaded`, the probe calls the pinned
+`RE::BSModelDB::Demand` relocation, retains the returned root, and defers one
+game task before bounded traversal. The isolated runner now verifies the exact
+audited Skyrim, source/overlay plugin, and Address Library hashes, rejects
+`ready` evidence, and uses a dedicated prefix/overlay
+for each process. All six captures agree on an unattached one-owner partial
+graph. The native root reports runtime `hkpShapeType::kMOPP`, but its vtable
+matches neither pinned concrete/base MOPP type, so every capture is explicitly
+`unsupported-type`; the runner rejects a `ready` record because no complete
+typed-chain result is promoted by this experiment. No link-complete conversion
+or field mapping is claimed.
+
+CommonLib's collision accessors and declared virtual load/link methods remain
+type/layout references, not a safe hook target; NGIO's AV-object helper is a
+query path. The next oracle change requires an exact runtime identity or
+post-processing boundary for this root and must retain the existing bounded,
+read-only, hash-verified isolation protocol. No MOPP execution, triangle
+reconstruction, scene attachment, or collision query is implied.

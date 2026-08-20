@@ -1,0 +1,651 @@
+#include "CollisionProbeContract.h"
+
+#include <algorithm>
+#include <cctype>
+#include <limits>
+
+namespace grass_oracle::collision_probe
+{
+    namespace
+    {
+        constexpr std::array<std::uint32_t, 64> kRoundConstants{
+            0x428A2F98u, 0x71374491u, 0xB5C0FBCFu, 0xE9B5DBA5u,
+            0x3956C25Bu, 0x59F111F1u, 0x923F82A4u, 0xAB1C5ED5u,
+            0xD807AA98u, 0x12835B01u, 0x243185BEu, 0x550C7DC3u,
+            0x72BE5D74u, 0x80DEB1FEu, 0x9BDC06A7u, 0xC19BF174u,
+            0xE49B69C1u, 0xEFBE4786u, 0x0FC19DC6u, 0x240CA1CCu,
+            0x2DE92C6Fu, 0x4A7484AAu, 0x5CB0A9DCu, 0x76F988DAu,
+            0x983E5152u, 0xA831C66Du, 0xB00327C8u, 0xBF597FC7u,
+            0xC6E00BF3u, 0xD5A79147u, 0x06CA6351u, 0x14292967u,
+            0x27B70A85u, 0x2E1B2138u, 0x4D2C6DFCu, 0x53380D13u,
+            0x650A7354u, 0x766A0ABBu, 0x81C2C92Eu, 0x92722C85u,
+            0xA2BFE8A1u, 0xA81A664Bu, 0xC24B8B70u, 0xC76C51A3u,
+            0xD192E819u, 0xD6990624u, 0xF40E3585u, 0x106AA070u,
+            0x19A4C116u, 0x1E376C08u, 0x2748774Cu, 0x34B0BCB5u,
+            0x391C0CB3u, 0x4ED8AA4Au, 0x5B9CCA4Fu, 0x682E6FF3u,
+            0x748F82EEu, 0x78A5636Fu, 0x84C87814u, 0x8CC70208u,
+            0x90BEFFFAu, 0xA4506CEBu, 0xBEF9A3F7u, 0xC67178F2u,
+        };
+
+        constexpr std::array<std::uint32_t, 8> kInitialHash{
+            0x6A09E667u, 0xBB67AE85u, 0x3C6EF372u, 0xA54FF53Au,
+            0x510E527Fu, 0x9B05688Cu, 0x1F83D9ABu, 0x5BE0CD19u,
+        };
+
+        constexpr std::uint32_t RotateRight(
+            std::uint32_t value,
+            unsigned int amount) noexcept
+        {
+            return (value >> amount) | (value << (32u - amount));
+        }
+
+        constexpr std::uint32_t Ch(
+            std::uint32_t x,
+            std::uint32_t y,
+            std::uint32_t z) noexcept
+        {
+            return (x & y) ^ (~x & z);
+        }
+
+        constexpr std::uint32_t Maj(
+            std::uint32_t x,
+            std::uint32_t y,
+            std::uint32_t z) noexcept
+        {
+            return (x & y) ^ (x & z) ^ (y & z);
+        }
+
+        constexpr std::uint32_t Sigma0(std::uint32_t x) noexcept
+        {
+            return RotateRight(x, 2u) ^ RotateRight(x, 13u) ^
+                RotateRight(x, 22u);
+        }
+
+        constexpr std::uint32_t Sigma1(std::uint32_t x) noexcept
+        {
+            return RotateRight(x, 6u) ^ RotateRight(x, 11u) ^
+                RotateRight(x, 25u);
+        }
+
+        constexpr std::uint32_t Gamma0(std::uint32_t x) noexcept
+        {
+            return RotateRight(x, 7u) ^ RotateRight(x, 18u) ^ (x >> 3u);
+        }
+
+        constexpr std::uint32_t Gamma1(std::uint32_t x) noexcept
+        {
+            return RotateRight(x, 17u) ^ RotateRight(x, 19u) ^ (x >> 10u);
+        }
+
+        class Sha256
+        {
+        public:
+            Sha256() noexcept : state_(kInitialHash) {}
+
+            void Update(std::span<const std::byte> bytes) noexcept
+            {
+                for (const auto byte : bytes) {
+                    buffer_[bufferSize_++] = std::to_integer<std::uint8_t>(byte);
+                    if (bufferSize_ == buffer_.size()) {
+                        Transform(buffer_);
+                        bufferSize_ = 0u;
+                    }
+                }
+                bitCount_ += static_cast<std::uint64_t>(bytes.size()) * 8u;
+            }
+
+            [[nodiscard]] std::array<std::uint8_t, 32> Final() noexcept
+            {
+                buffer_[bufferSize_++] = 0x80u;
+                if (bufferSize_ > 56u) {
+                    while (bufferSize_ < buffer_.size()) {
+                        buffer_[bufferSize_++] = 0u;
+                    }
+                    Transform(buffer_);
+                    bufferSize_ = 0u;
+                }
+                while (bufferSize_ < 56u) {
+                    buffer_[bufferSize_++] = 0u;
+                }
+                for (unsigned int index = 0u; index < 8u; ++index) {
+                    buffer_[56u + index] = static_cast<std::uint8_t>(
+                        bitCount_ >> (56u - index * 8u));
+                }
+                Transform(buffer_);
+
+                std::array<std::uint8_t, 32> output{};
+                for (unsigned int word = 0u; word < state_.size(); ++word) {
+                    for (unsigned int byte = 0u; byte < 4u; ++byte) {
+                        output[word * 4u + byte] = static_cast<std::uint8_t>(
+                            state_[word] >> (24u - byte * 8u));
+                    }
+                }
+                return output;
+            }
+
+        private:
+            void Transform(const std::array<std::uint8_t, 64>& block) noexcept
+            {
+                std::array<std::uint32_t, 64> schedule{};
+                for (unsigned int index = 0u; index < 16u; ++index) {
+                    schedule[index] =
+                        (static_cast<std::uint32_t>(block[index * 4u]) << 24u) |
+                        (static_cast<std::uint32_t>(block[index * 4u + 1u]) << 16u) |
+                        (static_cast<std::uint32_t>(block[index * 4u + 2u]) << 8u) |
+                        static_cast<std::uint32_t>(block[index * 4u + 3u]);
+                }
+                for (unsigned int index = 16u; index < schedule.size(); ++index) {
+                    schedule[index] = Gamma1(schedule[index - 2u]) +
+                        schedule[index - 7u] + Gamma0(schedule[index - 15u]) +
+                        schedule[index - 16u];
+                }
+
+                auto a = state_[0];
+                auto b = state_[1];
+                auto c = state_[2];
+                auto d = state_[3];
+                auto e = state_[4];
+                auto f = state_[5];
+                auto g = state_[6];
+                auto h = state_[7];
+                for (unsigned int index = 0u; index < schedule.size(); ++index) {
+                    const auto temp1 = h + Sigma1(e) + Ch(e, f, g) +
+                        kRoundConstants[index] + schedule[index];
+                    const auto temp2 = Sigma0(a) + Maj(a, b, c);
+                    h = g;
+                    g = f;
+                    f = e;
+                    e = d + temp1;
+                    d = c;
+                    c = b;
+                    b = a;
+                    a = temp1 + temp2;
+                }
+                state_[0] += a;
+                state_[1] += b;
+                state_[2] += c;
+                state_[3] += d;
+                state_[4] += e;
+                state_[5] += f;
+                state_[6] += g;
+                state_[7] += h;
+            }
+
+            std::array<std::uint32_t, 8> state_{};
+            std::array<std::uint8_t, 64> buffer_{};
+            std::size_t bufferSize_{};
+            std::uint64_t bitCount_{};
+        };
+
+        bool IsHexDigest(std::string_view digest)
+        {
+            if (digest.size() != 64u) {
+                return false;
+            }
+            return std::ranges::all_of(digest, [](const char value) {
+                return std::isxdigit(static_cast<unsigned char>(value)) != 0;
+            });
+        }
+
+        void AppendU32(std::string& output, std::uint32_t value)
+        {
+            output.append(reinterpret_cast<const char*>(&value), sizeof(value));
+        }
+
+        void AppendU64(std::string& output, std::uint64_t value)
+        {
+            output.append(reinterpret_cast<const char*>(&value), sizeof(value));
+        }
+
+        void AppendBool(std::string& output, bool value)
+        {
+            output.push_back(value ? '\x01' : '\x00');
+        }
+
+        void AppendString(std::string& output, std::string_view value)
+        {
+            AppendU64(output, value.size());
+            output.append(value);
+        }
+
+        void AppendArray(std::string& output, const ArraySummary& value)
+        {
+            AppendU32(output, value.count);
+            AppendU32(output, value.capacity);
+            AppendString(output, value.digest);
+        }
+
+        void AppendTransforms(
+            std::string& output,
+            const std::vector<TransformSummary>& values)
+        {
+            AppendU64(output, values.size());
+            for (const auto& value : values) {
+                for (const auto bits : value.translation) {
+                    AppendU32(output, bits);
+                }
+                for (const auto bits : value.rotation) {
+                    AppendU32(output, bits);
+                }
+                for (const auto bits : value.scale) {
+                    AppendU32(output, bits);
+                }
+            }
+        }
+
+        void AppendChunks(
+            std::string& output,
+            const std::vector<ChunkSummary>& values)
+        {
+            AppendU64(output, values.size());
+            for (const auto& value : values) {
+                output.append(reinterpret_cast<const char*>(&value.transformIndex), sizeof(value.transformIndex));
+                AppendU32(output, value.materialInfo);
+            }
+        }
+
+        void AppendJsonString(std::string& output, std::string_view value)
+        {
+            output.push_back('"');
+            for (const auto character : value) {
+                switch (character) {
+                case '\\': output.append("\\\\"); break;
+                case '"': output.append("\\\""); break;
+                case '\n': output.append("\\n"); break;
+                case '\r': output.append("\\r"); break;
+                case '\t': output.append("\\t"); break;
+                default:
+                    if (static_cast<unsigned char>(character) < 0x20u) {
+                        output.append("\\u00");
+                        constexpr char digits[] = "0123456789abcdef";
+                        output.push_back(digits[(static_cast<unsigned char>(character) >> 4u) & 0x0Fu]);
+                        output.push_back(digits[static_cast<unsigned char>(character) & 0x0Fu]);
+                    } else {
+                        output.push_back(character);
+                    }
+                    break;
+                }
+            }
+            output.push_back('"');
+        }
+
+        void AppendJsonBool(std::string& output, bool value)
+        {
+            output.append(value ? "true" : "false");
+        }
+
+        void AppendJsonArraySummary(
+            std::string& output,
+            const char* name,
+            const ArraySummary& value)
+        {
+            output.push_back('"');
+            output.append(name);
+            output.append("\":{\"count\":");
+            output.append(std::to_string(value.count));
+            output.append(",\"capacity\":");
+            output.append(std::to_string(value.capacity));
+            output.append(",\"digest\":");
+            AppendJsonString(output, value.digest);
+            output.push_back('}');
+        }
+
+        void AppendJsonBits(
+            std::string& output,
+            const std::array<std::uint32_t, 4>& bits)
+        {
+            output.push_back('[');
+            for (std::size_t index = 0u; index < bits.size(); ++index) {
+                if (index != 0u) {
+                    output.push_back(',');
+                }
+                output.append(std::to_string(bits[index]));
+            }
+            output.push_back(']');
+        }
+    }
+
+    ModelPathResult NormalizeModelPath(std::string_view path)
+    {
+        ModelPathResult result{};
+        if (path.empty()) {
+            result.error = "collision model path is empty";
+            return result;
+        }
+        if (path.size() > kMaximumModelPathBytes) {
+            result.error = "collision model path exceeds bounded length";
+            return result;
+        }
+
+        std::string normalized;
+        normalized.reserve(path.size());
+        std::size_t componentStart = 0u;
+        for (std::size_t index = 0u; index < path.size(); ++index) {
+            const auto character = static_cast<unsigned char>(path[index]);
+            if (character < 0x20u || character == 0x7Fu || character == 0u) {
+                result.error = "collision model path contains a control byte";
+                return result;
+            }
+            if (path[index] == '\\' || path[index] == '/') {
+                if (index == 0u || index + 1u == path.size() ||
+                    (index > 0u && (path[index - 1u] == '/' ||
+                                    path[index - 1u] == '\\'))) {
+                    result.error = "collision model path has an empty component";
+                    return result;
+                }
+                const auto component = path.substr(componentStart, index - componentStart);
+                if (component == "." || component == "..") {
+                    result.error = "collision model path contains traversal";
+                    return result;
+                }
+                normalized.push_back('/');
+                componentStart = index + 1u;
+                continue;
+            }
+            if (index == 0u &&
+                (path[index] == ':' || path[index] == '~')) {
+                result.error = "collision model path is not relative";
+                return result;
+            }
+            if (path[index] == ':') {
+                result.error = "collision model path contains a drive separator";
+                return result;
+            }
+            normalized.push_back(static_cast<char>(std::tolower(character)));
+        }
+        const auto finalComponent = path.substr(componentStart);
+        if (finalComponent == "." || finalComponent == "..") {
+            result.error = "collision model path contains traversal";
+            return result;
+        }
+        if (normalized.size() < 11u ||
+            normalized.compare(0u, 7u, "meshes/") != 0 ||
+            normalized.substr(normalized.size() - 4u) != ".nif") {
+            result.error = "collision model path must be a relative meshes NIF";
+            return result;
+        }
+        result.valid = true;
+        result.normalized = std::move(normalized);
+        return result;
+    }
+
+    CaptureValidationResult ValidateCapture(const CaptureRecord& capture)
+    {
+        CaptureValidationResult result{};
+        const auto path = NormalizeModelPath(capture.modelPath);
+        if (!path.valid) {
+            result.error = path.error;
+            return result;
+        }
+        if (capture.status != CaptureStatus::ready) {
+            result.error = "capture status is not ready";
+            return result;
+        }
+        if (capture.demandError != 0u || !capture.rootPresent ||
+            !capture.rootParentNull || !capture.rootUserDataNull) {
+            result.error = "capture lacks successful unattached root evidence";
+            return result;
+        }
+        if (capture.sceneObjectCount == 0u ||
+            capture.sceneObjectCount > kMaximumSceneObjects ||
+            capture.maximumDepth > kMaximumSceneDepth ||
+            capture.collisionOwnerCount == 0u ||
+            capture.collisionOwnerCount > capture.sceneObjectCount) {
+            result.error = "capture scene counts exceed bounds";
+            return result;
+        }
+        if (capture.collisionObjectType.empty() || capture.bodyType.empty() ||
+            capture.nativeRigidType.empty() ||
+            capture.nativeRootShapeType.empty() || capture.moppType.empty() ||
+            capture.compressedShapeType.empty() ||
+            !capture.collisionSceneObjectMatches || !capture.bodyWorldNull ||
+            !capture.nativeRigidVtableMatched ||
+            !capture.nativeRootShapePresent || !capture.moppChildPresent ||
+            !capture.compressedWrapperPresent || !capture.compressedDataPresent) {
+            result.error = "capture lacks a complete typed unattached chain";
+            return result;
+        }
+        if (capture.moppDataBytes == 0u ||
+            capture.moppDataBytes > kMaximumMoppBytes ||
+            !IsHexDigest(capture.moppDigest)) {
+            result.error = "capture MOPP data is missing or unbounded";
+            return result;
+        }
+
+        const auto validateArray = [&](const ArraySummary& array,
+                                       std::string_view name) {
+            if (array.count > kMaximumArrayElements ||
+                array.capacity < array.count ||
+                !IsHexDigest(array.digest)) {
+                result.error = std::string("invalid ") + std::string(name) +
+                    " array summary";
+                return false;
+            }
+            return true;
+        };
+        if (!validateArray(capture.materials32, "materials32") ||
+            !validateArray(capture.materials16, "materials16") ||
+            !validateArray(capture.materials8, "materials8") ||
+            !validateArray(capture.transforms, "transforms") ||
+            !validateArray(capture.bigVertices, "bigVertices") ||
+            !validateArray(capture.bigTriangles, "bigTriangles") ||
+            !validateArray(capture.chunks, "chunks") ||
+            !validateArray(capture.convexPieces, "convexPieces")) {
+            return result;
+        }
+        if (capture.transformValues.size() != capture.transforms.count ||
+            capture.chunkValues.size() != capture.chunks.count ||
+            capture.transformValues.size() > kMaximumArrayElements ||
+            capture.chunkValues.size() > kMaximumArrayElements) {
+            result.error = "captured array elements are truncated";
+            return result;
+        }
+        for (const auto& chunk : capture.chunkValues) {
+            if (chunk.transformIndex >= capture.transforms.count) {
+                result.error = "chunk transform index is out of range";
+                return result;
+            }
+        }
+        result.valid = true;
+        return result;
+    }
+
+    std::string CaptureStatusName(CaptureStatus status)
+    {
+        switch (status) {
+        case CaptureStatus::ready: return "ready";
+        case CaptureStatus::invalidInput: return "invalid-input";
+        case CaptureStatus::demandError: return "demand-error";
+        case CaptureStatus::unsupportedType: return "unsupported-type";
+        case CaptureStatus::unreadable: return "unreadable";
+        case CaptureStatus::truncated: return "truncated";
+        case CaptureStatus::mutation: return "mutation";
+        }
+        return "unknown";
+    }
+
+    std::string SemanticDigest(const CaptureRecord& capture)
+    {
+        if (!ValidateCapture(capture).valid) {
+            return {};
+        }
+        return DiagnosticDigest(capture);
+    }
+
+    std::string DiagnosticDigest(const CaptureRecord& capture)
+    {
+        std::string canonical;
+        canonical.reserve(4096u);
+        AppendU32(canonical, static_cast<std::uint32_t>(capture.status));
+        AppendU32(canonical, capture.demandError);
+        AppendBool(canonical, capture.rootPresent);
+        AppendBool(canonical, capture.rootParentNull);
+        AppendBool(canonical, capture.rootUserDataNull);
+        AppendU32(canonical, capture.sceneObjectCount);
+        AppendU32(canonical, capture.maximumDepth);
+        AppendU32(canonical, capture.collisionOwnerCount);
+        AppendString(canonical, capture.collisionObjectType);
+        AppendString(canonical, capture.bodyType);
+        AppendString(canonical, capture.nativeRigidType);
+        AppendString(canonical, capture.nativeRootShapeType);
+        AppendString(canonical, capture.moppType);
+        AppendString(canonical, capture.compressedShapeType);
+        AppendBool(canonical, capture.collisionSceneObjectMatches);
+        AppendBool(canonical, capture.bodyWorldNull);
+        AppendBool(canonical, capture.bodyUserDataNull);
+        AppendBool(canonical, capture.nativeRigidVtableMatched);
+        AppendBool(canonical, capture.nativeRootShapePresent);
+        AppendU32(canonical, capture.nativeRootShapeRuntimeType);
+        AppendBool(canonical, capture.moppChildPresent);
+        AppendBool(canonical, capture.compressedWrapperPresent);
+        AppendBool(canonical, capture.compressedDataPresent);
+        AppendU32(canonical, capture.collisionFlags);
+        AppendU32(canonical, capture.moppDataBytes);
+        AppendString(canonical, capture.moppDigest);
+        for (const auto bits : capture.moppCodeInfo) {
+            AppendU32(canonical, bits);
+        }
+        AppendArray(canonical, capture.materials32);
+        AppendArray(canonical, capture.materials16);
+        AppendArray(canonical, capture.materials8);
+        AppendArray(canonical, capture.transforms);
+        AppendArray(canonical, capture.bigVertices);
+        AppendArray(canonical, capture.bigTriangles);
+        AppendArray(canonical, capture.chunks);
+        AppendArray(canonical, capture.convexPieces);
+        AppendTransforms(canonical, capture.transformValues);
+        AppendChunks(canonical, capture.chunkValues);
+        return Sha256Hex(std::as_bytes(std::span(canonical)));
+    }
+
+    bool SemanticallyEqual(
+        const CaptureRecord& left,
+        const CaptureRecord& right)
+    {
+        const auto leftDigest = SemanticDigest(left);
+        return !leftDigest.empty() && leftDigest == SemanticDigest(right);
+    }
+
+    std::string Sha256Hex(std::span<const std::byte> bytes)
+    {
+        Sha256 sha;
+        sha.Update(bytes);
+        const auto digest = sha.Final();
+        std::string output;
+        output.reserve(64u);
+        for (const auto byte : digest) {
+            constexpr char digits[] = "0123456789abcdef";
+            output.push_back(digits[(byte >> 4u) & 0x0Fu]);
+            output.push_back(digits[byte & 0x0Fu]);
+        }
+        return output;
+    }
+
+    std::string ToJson(const CaptureRecord& capture)
+    {
+        std::string output;
+        output.reserve(8192u);
+        output.append("{\"schema\":1,\"event\":\"collision-loader-capture\",\"status\":");
+        AppendJsonString(output, CaptureStatusName(capture.status));
+        output.append(",\"model_path\":");
+        AppendJsonString(output, capture.modelPath);
+        output.append(",\"demand_error\":");
+        output.append(std::to_string(capture.demandError));
+        output.append(",\"root_present\":");
+        AppendJsonBool(output, capture.rootPresent);
+        output.append(",\"root_parent_null\":");
+        AppendJsonBool(output, capture.rootParentNull);
+        output.append(",\"root_user_data_null\":");
+        AppendJsonBool(output, capture.rootUserDataNull);
+        output.append(",\"scene_object_count\":");
+        output.append(std::to_string(capture.sceneObjectCount));
+        output.append(",\"maximum_depth\":");
+        output.append(std::to_string(capture.maximumDepth));
+        output.append(",\"collision_owner_count\":");
+        output.append(std::to_string(capture.collisionOwnerCount));
+        const auto appendType = [&](const char* name, std::string_view value) {
+            output.append(",\"");
+            output.append(name);
+            output.append("\":");
+            AppendJsonString(output, value);
+        };
+        appendType("collision_object_type", capture.collisionObjectType);
+        appendType("body_type", capture.bodyType);
+        appendType("native_rigid_type", capture.nativeRigidType);
+        appendType("native_root_shape_type", capture.nativeRootShapeType);
+        appendType("mopp_type", capture.moppType);
+        appendType("compressed_shape_type", capture.compressedShapeType);
+        output.append(",\"collision_scene_object_matches\":");
+        AppendJsonBool(output, capture.collisionSceneObjectMatches);
+        output.append(",\"body_world_null\":");
+        AppendJsonBool(output, capture.bodyWorldNull);
+        output.append(",\"body_user_data_null\":");
+        AppendJsonBool(output, capture.bodyUserDataNull);
+        output.append(",\"native_rigid_vtable_matched\":");
+        AppendJsonBool(output, capture.nativeRigidVtableMatched);
+        output.append(",\"native_root_shape_present\":");
+        AppendJsonBool(output, capture.nativeRootShapePresent);
+        output.append(",\"native_root_shape_runtime_type\":");
+        output.append(std::to_string(capture.nativeRootShapeRuntimeType));
+        output.append(",\"mopp_child_present\":");
+        AppendJsonBool(output, capture.moppChildPresent);
+        output.append(",\"compressed_wrapper_present\":");
+        AppendJsonBool(output, capture.compressedWrapperPresent);
+        output.append(",\"compressed_data_present\":");
+        AppendJsonBool(output, capture.compressedDataPresent);
+        output.append(",\"collision_flags\":");
+        output.append(std::to_string(capture.collisionFlags));
+        output.append(",\"mopp_data_bytes\":");
+        output.append(std::to_string(capture.moppDataBytes));
+        output.append(",\"mopp_digest\":");
+        AppendJsonString(output, capture.moppDigest);
+        output.append(",\"mopp_code_info\":");
+        AppendJsonBits(output, capture.moppCodeInfo);
+        output.push_back(',');
+        AppendJsonArraySummary(output, "materials32", capture.materials32);
+        output.push_back(',');
+        AppendJsonArraySummary(output, "materials16", capture.materials16);
+        output.push_back(',');
+        AppendJsonArraySummary(output, "materials8", capture.materials8);
+        output.push_back(',');
+        AppendJsonArraySummary(output, "transforms", capture.transforms);
+        output.push_back(',');
+        AppendJsonArraySummary(output, "big_vertices", capture.bigVertices);
+        output.push_back(',');
+        AppendJsonArraySummary(output, "big_triangles", capture.bigTriangles);
+        output.push_back(',');
+        AppendJsonArraySummary(output, "chunks", capture.chunks);
+        output.push_back(',');
+        AppendJsonArraySummary(output, "convex_pieces", capture.convexPieces);
+        output.append(",\"transform_values\":[");
+        for (std::size_t index = 0u; index < capture.transformValues.size(); ++index) {
+            if (index != 0u) output.push_back(',');
+            const auto& value = capture.transformValues[index];
+            output.append("{\"translation\":");
+            AppendJsonBits(output, value.translation);
+            output.append(",\"rotation\":");
+            AppendJsonBits(output, value.rotation);
+            output.append(",\"scale\":");
+            AppendJsonBits(output, value.scale);
+            output.push_back('}');
+        }
+        output.append("],\"chunk_values\":[");
+        for (std::size_t index = 0u; index < capture.chunkValues.size(); ++index) {
+            if (index != 0u) output.push_back(',');
+            const auto& value = capture.chunkValues[index];
+            output.append("{\"transform_index\":");
+            output.append(std::to_string(value.transformIndex));
+            output.append(",\"material_info\":");
+            output.append(std::to_string(value.materialInfo));
+            output.push_back('}');
+        }
+        output.append("],\"semantic_digest\":");
+        AppendJsonString(output, SemanticDigest(capture));
+        output.append(",\"diagnostic_digest\":");
+        AppendJsonString(output, DiagnosticDigest(capture));
+        output.append(",\"error\":");
+        AppendJsonString(output, capture.error);
+        output.push_back('}');
+        return output;
+    }
+}
