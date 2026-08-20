@@ -5,6 +5,15 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Completed a controlled pinned-LZ4 stock two-master end-to-end validation of
+  `--resume-identical` using only explicit `Skyrim.esm`, `Update.esm`,
+  `Skyrim - Meshes1.bsa`, and `Skyrim - Meshes0.bsa` inputs. Create-new produced
+  15,648 files and 438,678,257 bytes; all-existing resume reused every file
+  with zero writes; a byte-mismatch run failed before publication; and a
+  one-missing-leaf run published exactly one file and restored the baseline
+  manifest. Complete four-worker inspection byte-round-tripped all 15,648
+  files. This validates the offline CLI policy only, not native resume or
+  collision behavior.
 - Added the explicit `--resume-identical` generation policy. Resume preflight
   compares every existing planned CGID against the canonical bytes with bounded
   exact-file comparison, rejects mismatches and unsafe/stale/case-conflicting

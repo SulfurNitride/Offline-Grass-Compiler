@@ -518,6 +518,16 @@ modes reject case-mismatched or duplicate case-folded CGID names and stale
 unplanned CGIDs before output preparation; the unverified four-byte zero-type
 document requires a separate explicit opt-in.
 
+The controlled pinned-LZ4 stock validation used only explicit Skyrim.esm and
+Update.esm inputs plus `Skyrim - Meshes1.bsa` before `Skyrim - Meshes0.bsa`.
+Create-new produced 15,648 files and 438,678,257 bytes; all-existing
+`--resume-identical` reused all files with zero writes; a same-size mismatch
+failed before publication; and a one-missing-leaf run published exactly one
+file while restoring the create-new manifest. The complete final corpus passed
+the existing strict inspector with four workers and exact byte round trips for
+all 15,648 files. This confirms the offline control/output path only and does
+not add native resume or collision/scene accuracy evidence.
+
 The next accuracy boundary is not container or CLI wiring. It is the loaded
 reference/Havok collision and cliff-relocation scene, followed by the Soul
 Cairn missing-VHGT initializer and broader mod-list asset/profile discovery.

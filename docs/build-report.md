@@ -1354,3 +1354,82 @@ tests establish only the deliberate offline exact-byte resume policy. They do
 not establish native Skyrim cache reuse, hash-only identity, overwrite-on-
 mismatch, stale cleanup, rollback/journaling, hostile-race-proof handles,
 collision behavior, or GUI integration.
+
+## Controlled pinned-LZ4 exact-resume corpus
+
+- Date: 2026-08-20
+- Result: **Confirmed** controlled offline CLI validation; no runtime launch
+- Inputs: explicit `Skyrim.esm`, `Update.esm`, `Skyrim - Meshes1.bsa`, and
+  `Skyrim - Meshes0.bsa` from the documented stock installation
+- Asset precedence: `Skyrim - Meshes1.bsa`, then `Skyrim - Meshes0.bsa`
+- Plugin order: `Skyrim.esm`, then `Update.esm`
+- Empty-cell policy: explicit `--allow-unverified-empty-cgid`
+- Output/log root: disposable `/tmp/ogc-resume-validation.<nonce>/`, removed
+  after validation
+
+The exact command shape (with the disposable nonce redacted) was:
+
+```bash
+build/offline-lz4/offline_compile_plan \
+  --generate-grass /tmp/ogc-resume-validation.<nonce>/Grass \
+  [--resume-identical] \
+  --allow-unverified-empty-cgid \
+  --asset-source "bsa=$PWD/Skyrim Special Edition/Data/Skyrim - Meshes1.bsa" \
+  --asset-source "bsa=$PWD/Skyrim Special Edition/Data/Skyrim - Meshes0.bsa" \
+  "$PWD/Skyrim Special Edition/Data/Skyrim.esm" \
+  "$PWD/Skyrim Special Edition/Data/Update.esm"
+```
+
+The create-new run exited 0 in 19.03 seconds and produced exactly 15,648
+regular CGID leaves totaling 438,678,257 bytes. The deterministic manifest was
+the SHA-256 of sorted `relative-leaf + leaf-SHA-256` lines and was
+`f11a00ebdf6b2998f20e4721472164da0e88fb0d7504abec3fe8f4f5365b9dac`. Its
+schema-1 complete event reported 15,648 attempted/published files, zero failed
+files, and 438,678,257 published bytes.
+
+The all-existing resume run exited 0 in 23.48 seconds. Its preflight reported
+15,648 identical files, zero missing files, and 438,678,257 identical bytes;
+the complete event reported zero attempted/published/failed files, 15,648
+reused files, zero published bytes, and 438,678,257 reused bytes. `jq` accepted
+the complete NDJSON stream and the manifest remained byte-for-byte unchanged.
+
+For the mismatch case, `AlftandWorldx-001y-001.cgid` was replaced only inside
+the disposable output with the bytes of `AlftandWorldx-001y-002.cgid`. The
+original target SHA-256 was
+`6caec43e6bc99c1dfc082d6c5c1a6e3d9ed58a1c59fbae7bbb7a31006adf7e04`; the
+replacement/source SHA-256 was
+`df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119`. Resume
+exited 1 in 17.11 seconds with the target cell classified as
+`resume-preflight-mismatch`, 15,647 exact candidates, one failed cell, and
+zero attempted/published writes. A before/after manifest comparison confirmed
+no file changed during the failed run, and the mismatched target hash was
+preserved until restoration from the outside backup.
+
+For the mixed case, `AlftandWorldx-001y0000.cgid` was moved outside `Grass` and
+then restored by resume. The run exited 0 in 23.50 seconds with 15,647
+preflight-identical files, one missing file, exactly one attempted/published
+file, 45,679 published bytes, and 438,632,578 reused bytes. The regenerated
+leaf SHA-256 was
+`6b304746886dfc0a88a81f0563e080f10c5ed153ce39581ae02d72d89315ae94`, matching
+the saved original, and the final manifest matched the create-new digest.
+
+The existing strict inspector was run over every final leaf with four workers:
+
+```bash
+find /tmp/ogc-resume-validation.<nonce>/Grass -type f -name '*.cgid' -print0 \
+  | xargs -0 -n1 -P4 build/offline-lz4/offline_cgid_inspect
+```
+
+It exited 0 in 2.52 seconds. `jq` validated its NDJSON: 15,648 complete
+events, 438,678,257 bytes, 21,465 serialized types, 62,174 patches,
+13,600,394 instances, and zero `roundtrip_bytes_exact:false` results. This
+strict container validation does not establish collision semantics, scene
+membership, Havok conversion, or native Skyrim cache behavior.
+
+The disposable root was explicitly removed after the recorded checks. It
+contained 438,678,257 bytes of generated CGID leaves plus 175,638,142 bytes of
+NDJSON, manifests, timing logs, and recoverable test copies, for 614,316,399
+bytes total (approximately 438 MB of cache bytes and 614 MB including logs).
+The generated corpus is unrecoverable except by rerunning the command. No
+Skyrim process, NGIO, mod-manager/profile state, reserved modded-game path, or
+private capture was accessed.

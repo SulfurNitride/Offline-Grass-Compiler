@@ -2035,6 +2035,19 @@ separately from reused file/byte counters, and exact output bytes remain the
 canonical corpus total. Existing create-new and explicit replace behavior are
 unchanged.
 
+**Controlled stock CLI evidence:** A pinned-LZ4 run over the explicit
+Skyrim.esm-plus-Update.esm corpus, with `Skyrim - Meshes1.bsa` before
+`Skyrim - Meshes0.bsa`, produced 15,648 files totaling 438,678,257 bytes and
+the sorted-leaf manifest digest
+`f11a00ebdf6b2998f20e4721472164da0e88fb0d7504abec3fe8f4f5365b9dac`. An
+all-existing resume reused all 15,648 files with zero publication attempts and
+the same digest. A same-size byte mismatch failed in preflight with zero
+attempts and preserved the mismatched leaf; removing one leaf then produced a
+successful run with 15,647 reused files and exactly one published file. A
+four-worker strict inspector byte-round-tripped all 15,648 final files. This
+is real offline CLI evidence only and retains the explicit primary-LAND,
+canonical-zero, and native-resume-unknown boundaries.
+
 **Consequence:** the offline generator can safely resume only from exact
 canonical bytes under ADR-0013's ordinary path revalidation boundary. This does
 not claim native Skyrim cache reuse, hash-only identity, overwrite-on-mismatch,

@@ -104,6 +104,23 @@ files; `published_bytes` counts bytes from those publications.
 all-existing resume therefore has zero attempts, zero published files, and
 zero published bytes while satisfying every planned cell.
 
+## Controlled stock validation
+
+**Confirmed:** The pinned-LZ4 executable was run against the explicit stock
+`Skyrim.esm` plus `Update.esm` load order with caller-ordered
+`Skyrim - Meshes1.bsa`, then `Skyrim - Meshes0.bsa`, and the explicit
+`--allow-unverified-empty-cgid` policy. Create-new produced 15,648 files and
+438,678,257 bytes. The same command with `--resume-identical` reused all files
+with zero attempts and an unchanged sorted-leaf manifest. A same-size
+byte-mismatch was classified as `resume-preflight-mismatch` before publication;
+a one-missing-leaf run published exactly one file and reused the other 15,647.
+The complete final corpus passed the existing strict inspector with four
+workers and exact byte round trips for all 15,648 files.
+
+This is controlled offline CLI evidence for the primary-LAND path only. It does
+not validate native Skyrim resume behavior, collision filtering, scene
+membership, loader conversion, or query semantics.
+
 A future GUI should execute this command and render the stream. It should not
 reimplement load-order, asset, placement, assembly, or filesystem policy.
 

@@ -1,5 +1,46 @@
 # Research log
 
+## 2026-08-20 - Controlled stock CLI validation of exact resume
+
+**Question:** Does the pinned-LZ4 `offline_compile_plan` preserve the exact
+resume policy through a real Skyrim.esm-plus-Update.esm corpus, including
+all-existing reuse, mismatch refusal, and one-missing-leaf publication?
+
+**Inputs and boundary:** The run used only the explicit stock inputs already
+identified in `SOURCES.md`: `Skyrim.esm`, `Update.esm`, `Skyrim - Meshes1.bsa`,
+and `Skyrim - Meshes0.bsa`, in highest-to-lowest archive order, with
+`Skyrim.esm` followed by `Update.esm`. It supplied
+`--allow-unverified-empty-cgid`; no runtime, NGIO, mod-manager/profile state,
+reserved modded-game path, or collision scene was accessed. Output and logs
+were disposable files under `/tmp` and were removed after validation.
+
+**Validation:** Create-new exited zero in 19.03 seconds and produced 15,648
+regular `.cgid` leaves totaling 438,678,257 bytes. A deterministic sorted
+relative-leaf/SHA-256 manifest had digest
+`f11a00ebdf6b2998f20e4721472164da0e88fb0d7504abec3fe8f4f5365b9dac`. The exact
+same command with `--resume-identical` exited zero in 23.48 seconds with
+15,648 preflight-identical/reused files, 438,678,257 reused bytes, zero
+attempted/published/failed writes, and an unchanged manifest. Replacing
+`AlftandWorldx-001y-001.cgid` with the bytes of
+`AlftandWorldx-001y-002.cgid` caused exit 1 in 17.11 seconds with a localized
+`resume-preflight-mismatch`, zero publication attempts, and no change during
+the failed run. After restoring the saved original, moving
+`AlftandWorldx-001y0000.cgid` out of `Grass` caused a successful mixed resume
+in 23.50 seconds: 15,647 reused files, exactly one attempted/published file,
+45,679 published bytes, 438,632,578 reused bytes, and the baseline manifest
+digest restored. `jq` validated every generator stream.
+
+An existing four-worker strict inspection then exited zero in 2.52 seconds;
+all 15,648 inspector complete events reported exact semantic byte round trips,
+438,678,257 bytes, 21,465 types, 62,174 patches, and 13,600,394 instances,
+with zero failures.
+
+**Conclusion:** **Confirmed** for this exact pinned-LZ4 offline corpus and
+explicit source order: the implemented resume policy behaves as designed for
+create-new, all-identical, mismatch refusal, and one-missing-leaf mixed runs.
+This does not establish native Skyrim cache reuse, collision behavior, scene
+membership, loader conversion, or hostile-race-proof filesystem handles.
+
 ## 2026-08-20 - Fail-closed exact resume policy
 
 **Question:** Can generation reuse existing planned CGIDs safely without
