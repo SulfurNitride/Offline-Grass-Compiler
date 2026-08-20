@@ -297,6 +297,32 @@ automatic discovery, collision-aware generation, loader conversion, triangles,
 scene membership, physical attachment, MOPP execution, query behavior, or GUI
 integration.
 
+- `offline/include/ogc/CgidFile.h:10-46` defines bounded exact-file identity
+  statuses and the canonical-byte comparison boundary.
+- `offline/src/CgidFile.cpp:276-406` implements regular non-symlink checks,
+  expected-size guards, fixed-chunk comparison, final-size revalidation, and
+  explicit missing/mismatch/unsafe/read-error outcomes without allocation from
+  an untrusted existing size.
+- `offline/include/ogc/CgidOutputRun.h:12-111` defines the separate
+  `resumeIdentical` run policy, create-new write primitive mapping, reuse and
+  revalidation counters, and additive publication result fields.
+- `offline/src/CgidOutputRun.cpp:88-358` implements policy mapping, exact
+  reuse/revalidation, bounded progress accounting, and allocation-safe run
+  preparation.
+- `offline/tools/CompilePlan.cpp:1420-1785` performs whole-run resume inventory,
+  canonical exact comparisons, deterministic repeat revalidation, missing-leaf
+  create-new publication, and additive schema-1 counters/statuses.
+- `offline/tests/CgidOutputRunTests.cpp:114-360` covers project-authored
+  temporary-directory exact identity, malformed/size-changing/unsafe leaves,
+  mixed reuse/new progress, no-overwrite behavior, policy misuse, and a leaf
+  disappearing between preflight and final validation.
+- `offline/tests/CompilePlanCliTests.cpp:254-298` covers resume generation-only
+  parsing and mutual exclusion with replacement.
+
+These citations establish a deliberate offline resume safety policy only; they
+do not establish native Skyrim cache reuse or hostile-race-proof filesystem
+handles.
+
 - `offline/include/ogc/NifCollisionChain.h:13-234` defines the exact owned
   serialized records, statuses, conservative allocation policies, semantic
   blockers, and directory-plus-owner API.

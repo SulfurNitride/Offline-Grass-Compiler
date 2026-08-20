@@ -25,8 +25,9 @@ contents.
 Each cell filename is produced by `BuildGrassCacheFilename` and published
 through the validated atomic `CgidFile` boundary. Creation without overwrite is
 the default. Replacing existing regular files requires the explicit replace
-mode. The run reports cumulative attempted, published, failed, and published-
-byte counters after every publication attempt.
+mode. ADR-0016 adds a separate exact-resume policy whose missing leaves still
+use create-new delivery; reused leaves are counted separately from attempted
+and published files/bytes.
 
 The directory is revalidated before each file is published. This prevents
 ordinary accidental symlink and path misuse, but the portable path-based API is

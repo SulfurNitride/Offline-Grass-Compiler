@@ -82,5 +82,8 @@
 8. Does native generation publish a four-byte zero-type CGID for a cell with no
    selected grass parameters, or omit the leaf? The current offline generator
    writes the valid four-byte document and labels that policy unverified.
-9. Can a resumable run safely recognize already-complete identical CGIDs and
-   skip them without weakening the current whole-run no-clobber guarantee?
+The former Priority-2 item 9 is resolved only as a deliberate offline policy by
+F-090 and ADR-0016: `--resume-identical` reuses a planned leaf only after exact
+canonical-byte preflight and final revalidation, while missing leaves use
+create-new publication. Native Skyrim resume behavior remains unknown, as do
+hostile-race-proof path handles and any native cache reuse semantics.

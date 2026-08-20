@@ -49,6 +49,16 @@ CLI spelling is `--max-grass-types-per-texture`; the historical
 `iMaxGrassTypesPerTexure` key. Both set the same value while event provenance
 retains the exact spelling used. No input is edited.
 
+`--resume-identical` is an additional generation-only policy and cannot be used
+with `--replace-existing`. It scans the complete planned namespace and compares
+every exact-spelling existing leaf byte-for-byte with its canonical encoding.
+Only missing planned leaves are published with create-new semantics. A
+mismatch, read failure, unsafe/case-conflicting leaf, or stale unplanned CGID
+fails preflight before any write. Every reused leaf is compared again after the
+repeat assembly pass; a changed or missing candidate fails and blocks remaining
+publication. This is an offline safety policy, not observed native Skyrim
+resume behavior.
+
 ## Safety and publication
 
 The first placement pass discovers the GRAS models that are actually
@@ -60,15 +70,15 @@ in addition to its semantic totals, before the file enters the same-directory
 atomic writer.
 
 Default mode is create-new. Every existing destination is detected before the
-first attempted write, and no file is overwritten. `--replace-existing` is the
-only replacement mode and permits replacement only when the existing leaf has
-the exact planned spelling. Both modes reject unsafe `.cgid` leaves, duplicate
-or mismatched case-folded names, and stale unplanned `.cgid` leaves before
-writing. Neither mode deletes unrelated non-CGID files or recursively cleans
-the directory. A surprise I/O failure may leave a hybrid of earlier new leaves
-and later old leaves in replacement mode, but a partial individual CGID is
-never published and remaining cells are explicitly blocked in the event
-stream.
+first attempted write, and no file is overwritten. `--replace-existing` permits
+replacement only when the existing leaf has the exact planned spelling.
+`--resume-identical` never replaces an existing leaf. All policies reject unsafe
+`.cgid` leaves, duplicate or mismatched case-folded names, and stale unplanned
+`.cgid` leaves before writing. No policy deletes unrelated non-CGID files or
+recursively cleans the directory. A surprise I/O failure may leave a hybrid of
+earlier new leaves and later old leaves in replacement mode, but a partial
+individual CGID is never published and remaining cells are explicitly blocked
+in the event stream.
 
 The default rejects a ready zero-type cell without preparing output because
 native file-versus-omission behavior has not yet been observed. The caller must
@@ -85,6 +95,15 @@ running published bytes; measured ETA; and terminal file counters. The final
 stock two-master run published 15,648 files and exactly 438,678,257 bytes in
 19.70 seconds.
 
+Resume adds `write_mode:"resume-identical"`, preflight identical/missing file
+counts, per-cell `publication_status:"reused-identical"`, and separate
+`files_reused`/`reused_bytes` counters. `files_attempted` and
+`files_published` continue to count actual publication attempts and published
+files; `published_bytes` counts bytes from those publications.
+`estimated_output_bytes` remains the full canonical corpus total. Successful
+all-existing resume therefore has zero attempts, zero published files, and
+zero published bytes while satisfying every planned cell.
+
 A future GUI should execute this command and render the stream. It should not
 reimplement load-order, asset, placement, assembly, or filesystem policy.
 
@@ -100,3 +119,7 @@ missing-VHGT initializer, or claim support for arbitrary legacy NIF roots. The
 CGID triangle-total word is deterministic canonical zero because Skyrim's grass
 constructor supplies uninitialized allocator residue; loader/render equivalence
 still has a separate designed experiment.
+
+Resume's directory and leaf checks are ordinary path-based revalidation. They
+catch ordinary changes between preflight and publication but do not claim
+hostile-race-proof handles, as bounded by ADR-0013 and ADR-0016.

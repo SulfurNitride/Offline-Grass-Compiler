@@ -2011,3 +2011,32 @@ this does not establish automatic plugin/asset discovery, collision-aware
 generation, loader conversion, triangles, scene membership, physical
 attachment, MOPP execution, query behavior, or GUI integration. Those remain
 explicit boundaries under F-068, F-084--F-088, ADR-0006, and ADR-0015.
+
+## F-090 - Exact resume is a deliberate offline safety policy, not native behavior
+
+**Status:** Confirmed by project-authored temporary-directory tests and the
+Release warning-as-error matrices; native Skyrim resume behavior remains unknown
+
+`--resume-identical` is valid only with `--generate-grass` and is mutually
+exclusive with `--replace-existing`. Resume preflight scans the complete
+planned CGID namespace after canonical assembly and requires every existing
+exact-spelling planned leaf to be a regular non-symlink file whose bytes equal
+the canonical encoding. Comparison uses the known expected size and fixed-size
+reads, so an untrusted existing size does not drive allocation. Missing leaves
+are the only candidates for create-new publication; mismatches, read failures,
+unsafe leaves, case conflicts, stale unplanned `.cgid` files, and other
+preflight failures cause zero publication attempts.
+
+The final pass repeats deterministic placement/assembly and revalidates every
+preflight-identical leaf before counting it as `reused-identical`. A changed,
+replaced, or disappeared candidate fails that cell and blocks the remaining
+publication pass. Resume reports attempted/published/failed-write counters
+separately from reused file/byte counters, and exact output bytes remain the
+canonical corpus total. Existing create-new and explicit replace behavior are
+unchanged.
+
+**Consequence:** the offline generator can safely resume only from exact
+canonical bytes under ADR-0013's ordinary path revalidation boundary. This does
+not claim native Skyrim cache reuse, hash-only identity, overwrite-on-mismatch,
+stale cleanup, rollback, transaction journaling, hostile-race-proof handles,
+collision-aware generation, scene membership, or GUI behavior.

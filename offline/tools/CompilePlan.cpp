@@ -131,6 +131,7 @@ namespace
         std::string publicationStatus{ "not-requested" };
         std::string publicationError;
         std::string publishedPath;
+        bool preflightIdentical{};
     };
 
     struct WorldspaceDefinition
@@ -458,6 +459,7 @@ int main(int argc, char** argv)
     const bool compileBaseLand = cli.compileBaseLand;
     const bool generateGrass = cli.generateGrass;
     const bool replaceExisting = cli.replaceExisting;
+    const bool resumeIdentical = cli.resumeIdentical;
     const bool allowUnverifiedEmptyCgid = cli.allowUnverifiedEmptyCgid;
     const auto& outputGrassDirectory = cli.outputGrassDirectory;
     const auto& assetSourceTexts = cli.assetSourceTexts;
@@ -1265,6 +1267,10 @@ int main(int argc, char** argv)
     std::size_t generationBlockedCells = 0;
     std::uint64_t generationEstimatedBytes = 0;
     bool generationEstimateComplete = generationFailedCells == 0;
+    std::size_t resumePreflightExistingFiles = 0;
+    std::size_t resumePreflightIdenticalFiles = 0;
+    std::size_t resumePreflightMissingFiles = 0;
+    std::uint64_t resumePreflightIdenticalBytes = 0;
     if (generateGrass) {
         std::set<Key> requestedKeys;
         std::vector<ogc::GrassGeometryRequest> requests;
@@ -1548,6 +1554,55 @@ int main(int argc, char** argv)
                     generationEstimateComplete = false;
                     preflightReady = false;
                 }
+                else if (resumeIdentical) {
+                    ++resumePreflightExistingFiles;
+                    const auto assembled = assembleJob(job);
+                    if (!assembled) {
+                        job.publicationStatus = "resume-preflight-assembly-failed";
+                        job.publicationError = assembled.error;
+                        ++generationFailedCells;
+                        generationEstimateComplete = false;
+                        preflightReady = false;
+                        continue;
+                    }
+                    const auto encoded = ogc::EncodeCgid(assembled.file);
+                    if (!encoded) {
+                        job.publicationStatus = "resume-preflight-encode-failed";
+                        job.publicationError = encoded.error;
+                        ++generationFailedCells;
+                        generationEstimateComplete = false;
+                        preflightReady = false;
+                        continue;
+                    }
+                    const auto identity = ogc::CompareExistingCgidFile(
+                        existing->second,
+                        encoded.value);
+                    if (!identity) {
+                        job.publicationStatus = identity.status ==
+                                ogc::CgidFileIdentityStatus::mismatch ?
+                            "resume-preflight-mismatch" :
+                            "resume-preflight-read-failed";
+                        job.publicationError = identity.error.empty() ?
+                            "existing CGID is not byte-identical to canonical output" :
+                            identity.error;
+                        ++generationFailedCells;
+                        generationEstimateComplete = false;
+                        preflightReady = false;
+                        continue;
+                    }
+                    job.preflightIdentical = true;
+                    ++resumePreflightIdenticalFiles;
+                    if (!CheckedAccumulate(
+                            resumePreflightIdenticalBytes,
+                            static_cast<std::uint64_t>(encoded.value.size()))) {
+                        job.publicationStatus = "resume-preflight-size-overflow";
+                        job.publicationError =
+                            "resume-identical byte total overflowed";
+                        ++generationFailedCells;
+                        generationEstimateComplete = false;
+                        preflightReady = false;
+                    }
+                }
                 else if (!replaceExisting) {
                     job.publicationStatus = "destination-exists";
                     job.publicationError =
@@ -1564,6 +1619,11 @@ int main(int argc, char** argv)
                         path.string());
                     return EXIT_FAILURE;
                 }
+            }
+            if (resumeIdentical &&
+                resumePreflightExistingFiles <= destinations.size()) {
+                resumePreflightMissingFiles = destinations.size() -
+                    resumePreflightExistingFiles;
             }
         }
 
@@ -1587,6 +1647,12 @@ int main(int argc, char** argv)
             std::to_string(generationFailedCells) +
             ",\"blocked_cells\":" +
             std::to_string(generationBlockedCells) +
+            ",\"preflight_identical_files\":" +
+            std::to_string(resumePreflightIdenticalFiles) +
+            ",\"preflight_missing_files\":" +
+            std::to_string(resumePreflightMissingFiles) +
+            ",\"preflight_identical_bytes\":" +
+            std::to_string(resumePreflightIdenticalBytes) +
             ",\"exact_output_bytes\":" +
             (generationEstimateComplete ?
                 std::to_string(generationEstimatedBytes) : "null") +
@@ -1598,8 +1664,9 @@ int main(int argc, char** argv)
         if (preflightReady) {
             auto prepared = ogc::PrepareCgidOutputRun(
                 outputGrassDirectory,
-                replaceExisting ? ogc::CgidWriteMode::replaceExisting :
-                                  ogc::CgidWriteMode::createNew);
+                resumeIdentical ? ogc::CgidOutputRunPolicy::resumeIdentical :
+                (replaceExisting ? ogc::CgidOutputRunPolicy::replaceExisting :
+                                   ogc::CgidOutputRunPolicy::createNew));
             if (!prepared) {
                 EmitError("output Grass directory: " + prepared.error);
                 return EXIT_FAILURE;
@@ -1611,7 +1678,8 @@ int main(int argc, char** argv)
                 ",\"directory_created\":" +
                 (prepared.directoryCreated ? "true" : "false") +
                 ",\"write_mode\":" + JsonString(
-                    replaceExisting ? "replace-existing" : "create-new"));
+                    resumeIdentical ? "resume-identical" :
+                    (replaceExisting ? "replace-existing" : "create-new")));
             const auto publicationStarted = std::chrono::steady_clock::now();
             for (std::size_t index = 0; index < jobs.size(); ++index) {
                 auto& job = jobs[index];
@@ -1640,13 +1708,22 @@ int main(int argc, char** argv)
                             "repeated placement/assembly changed encoded bytes";
                     }
                     else {
-                        const auto published = outputRun->Publish(
-                            job.worldspaceEditorId,
-                            job.coordinates[0],
-                            job.coordinates[1],
-                            assembled.file);
+                        const auto published =
+                            resumeIdentical && job.preflightIdentical ?
+                            outputRun->ReuseIdentical(
+                                job.worldspaceEditorId,
+                                job.coordinates[0],
+                                job.coordinates[1],
+                                assembled.file) :
+                            outputRun->Publish(
+                                job.worldspaceEditorId,
+                                job.coordinates[0],
+                                job.coordinates[1],
+                                assembled.file);
                         if (published) {
-                            job.publicationStatus = "published";
+                            job.publicationStatus =
+                                resumeIdentical && job.preflightIdentical ?
+                                "reused-identical" : "published";
                             job.publishedPath =
                                 (outputRun->Directory() /
                                     published.filename).string();
@@ -1657,7 +1734,8 @@ int main(int argc, char** argv)
                         }
                     }
                 }
-                if (job.publicationStatus != "published") {
+                if (job.publicationStatus != "published" &&
+                    job.publicationStatus != "reused-identical") {
                     ++generationFailedCells;
                     for (std::size_t remaining = index + 1u;
                          remaining < jobs.size();
@@ -1691,6 +1769,18 @@ int main(int argc, char** argv)
                     JsonString(currentFilename.filename) +
                     ",\"bytes_written\":" + std::to_string(
                         outputRun->Progress().bytesPublished) +
+                    ",\"files_attempted\":" + std::to_string(
+                        outputRun->Progress().filesAttempted) +
+                    ",\"files_published\":" + std::to_string(
+                        outputRun->Progress().filesPublished) +
+                    ",\"files_failed\":" + std::to_string(
+                        outputRun->Progress().filesFailed) +
+                    ",\"reused_files\":" + std::to_string(
+                        outputRun->Progress().filesReused) +
+                    ",\"reused_bytes\":" + std::to_string(
+                        outputRun->Progress().bytesReused) +
+                    ",\"files_revalidation_failed\":" + std::to_string(
+                        outputRun->Progress().filesRevalidationFailed) +
                     ",\"estimated_output_bytes\":" +
                     std::to_string(generationEstimatedBytes) +
                     ",\"eta_seconds\":" + std::to_string(
@@ -1959,6 +2049,12 @@ int main(int argc, char** argv)
             "exact-publication-partial" :
             "exact-preflight-publication-blocked";
     }
+    else if (resumeIdentical && outputRun &&
+             outputRun->Progress().filesReused != 0) {
+        generationEstimateStatus =
+            outputRun->Progress().filesPublished != 0 ?
+            "exact-published-and-resumed" : "exact-resumed";
+    }
     Emit(
         "\"event\":\"water-resolution\",\"resolved_cell\":" +
         std::to_string(waterStatusCounts[static_cast<std::size_t>(
@@ -2057,8 +2153,14 @@ int main(int argc, char** argv)
             outputRun ? outputRun->Progress().filesPublished : 0u) +
         ",\"files_failed\":" + std::to_string(
             outputRun ? outputRun->Progress().filesFailed : 0u) +
+        ",\"files_reused\":" + std::to_string(
+            outputRun ? outputRun->Progress().filesReused : 0u) +
+        ",\"files_revalidation_failed\":" + std::to_string(
+            outputRun ? outputRun->Progress().filesRevalidationFailed : 0u) +
         ",\"published_bytes\":" + std::to_string(
             outputRun ? outputRun->Progress().bytesPublished : 0u) +
+        ",\"reused_bytes\":" + std::to_string(
+            outputRun ? outputRun->Progress().bytesReused : 0u) +
         ",\"estimated_output_bytes\":" +
         (generateGrass && generationEstimateComplete ?
             std::to_string(generationEstimatedBytes) : "null") +

@@ -1,6 +1,7 @@
 #include "ogc/CgidFile.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -8,6 +9,7 @@
 #include <cstring>
 #include <fstream>
 #include <limits>
+#include <new>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -157,6 +159,20 @@ namespace ogc
             return result;
         }
 
+        CgidFileIdentityResult IdentityResult(
+            CgidFileIdentityStatus status,
+            std::size_t expectedBytes,
+            std::size_t observedBytes,
+            std::string error = {})
+        {
+            return {
+                status,
+                expectedBytes,
+                observedBytes,
+                std::move(error),
+            };
+        }
+
         std::string ValidateDestination(
             const std::filesystem::path& destination,
             CgidWriteMode mode)
@@ -254,6 +270,138 @@ namespace ogc
             std::filesystem::rename(temporary, destination, error);
             return error;
 #endif
+        }
+    }
+
+    CgidFileIdentityResult CompareExistingCgidFile(
+        const std::filesystem::path& path,
+        std::span<const std::byte> expectedBytes)
+    {
+        try {
+            const auto expectedSize = expectedBytes.size();
+            std::error_code statusError;
+            const auto status = std::filesystem::symlink_status(
+                path, statusError);
+            if (statusError == std::errc::no_such_file_or_directory ||
+                status.type() == std::filesystem::file_type::not_found) {
+                return IdentityResult(
+                    CgidFileIdentityStatus::missing,
+                    expectedSize,
+                    0);
+            }
+            if (statusError) {
+                return IdentityResult(
+                    CgidFileIdentityStatus::readError,
+                    expectedSize,
+                    0,
+                    "could not inspect existing CGID: " +
+                        statusError.message());
+            }
+            if (std::filesystem::is_symlink(status) ||
+                !std::filesystem::is_regular_file(status)) {
+                return IdentityResult(
+                    CgidFileIdentityStatus::unsafe,
+                    expectedSize,
+                    0,
+                    "existing CGID is not a regular non-symlink file");
+            }
+
+            std::error_code sizeError;
+            const auto size = std::filesystem::file_size(path, sizeError);
+            if (sizeError ||
+                size > static_cast<std::uintmax_t>(
+                    (std::numeric_limits<std::size_t>::max)())) {
+                return IdentityResult(
+                    CgidFileIdentityStatus::readError,
+                    expectedSize,
+                    0,
+                    "could not determine existing CGID size");
+            }
+            const auto observedSize = static_cast<std::size_t>(size);
+            if (observedSize != expectedSize) {
+                return IdentityResult(
+                    CgidFileIdentityStatus::mismatch,
+                    expectedSize,
+                    observedSize);
+            }
+            if (expectedSize > static_cast<std::size_t>(
+                    (std::numeric_limits<std::streamsize>::max)())) {
+                return IdentityResult(
+                    CgidFileIdentityStatus::readError,
+                    expectedSize,
+                    observedSize,
+                    "expected CGID exceeds supported comparison size");
+            }
+
+            std::ifstream stream(path, std::ios::binary);
+            if (!stream) {
+                return IdentityResult(
+                    CgidFileIdentityStatus::readError,
+                    expectedSize,
+                    observedSize,
+                    "could not open existing CGID for comparison");
+            }
+            constexpr std::size_t kComparisonChunkBytes = 64u * 1024u;
+            std::array<std::byte, kComparisonChunkBytes> buffer{};
+            std::size_t offset = 0;
+            while (offset < expectedSize) {
+                const auto chunk = (std::min)(
+                    kComparisonChunkBytes,
+                    expectedSize - offset);
+                stream.read(
+                    reinterpret_cast<char*>(buffer.data()),
+                    static_cast<std::streamsize>(chunk));
+                if (stream.gcount() != static_cast<std::streamsize>(chunk)) {
+                    return IdentityResult(
+                        CgidFileIdentityStatus::readError,
+                        expectedSize,
+                        offset + static_cast<std::size_t>(
+                            (std::max)(stream.gcount(), std::streamsize{ 0 })),
+                        "could not read existing CGID completely");
+                }
+                if (!std::equal(
+                        buffer.begin(), buffer.begin() +
+                            static_cast<std::ptrdiff_t>(chunk),
+                        expectedBytes.begin() +
+                            static_cast<std::ptrdiff_t>(offset))) {
+                    return IdentityResult(
+                        CgidFileIdentityStatus::mismatch,
+                        expectedSize,
+                        observedSize);
+                }
+                offset += chunk;
+            }
+            if (stream.bad()) {
+                return IdentityResult(
+                    CgidFileIdentityStatus::readError,
+                    expectedSize,
+                    offset,
+                    "existing CGID comparison failed while reading");
+            }
+
+            std::error_code finalSizeError;
+            const auto finalSize = std::filesystem::file_size(
+                path, finalSizeError);
+            if (finalSizeError || finalSize != size ||
+                finalSize > static_cast<std::uintmax_t>(
+                    (std::numeric_limits<std::size_t>::max)())) {
+                return IdentityResult(
+                    CgidFileIdentityStatus::mismatch,
+                    expectedSize,
+                    finalSizeError || finalSize > static_cast<std::uintmax_t>(
+                        (std::numeric_limits<std::size_t>::max)()) ?
+                        observedSize : static_cast<std::size_t>(finalSize));
+            }
+            return IdentityResult(
+                CgidFileIdentityStatus::identical,
+                expectedSize,
+                observedSize);
+        } catch (const std::bad_alloc&) {
+            return IdentityResult(
+                CgidFileIdentityStatus::readError,
+                expectedBytes.size(),
+                0,
+                "allocation failure while comparing existing CGID");
         }
     }
 

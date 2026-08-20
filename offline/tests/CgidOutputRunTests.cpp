@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -103,6 +104,217 @@ namespace
         Require(static_cast<bool>(stream), "create marker fixture");
         stream << "keep";
         Require(static_cast<bool>(stream), "write marker fixture");
+    }
+
+    void WriteBytes(
+        const std::filesystem::path& path,
+        std::span<const std::byte> bytes)
+    {
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        Require(static_cast<bool>(stream), "open byte fixture");
+        stream.write(
+            reinterpret_cast<const char*>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+        Require(static_cast<bool>(stream), "write byte fixture");
+    }
+
+    void TestExactIdentityComparison()
+    {
+        TestDirectory temporary;
+        const auto file = BuildCgid("Landscape\\Grass\\Identity.nif");
+        const auto encoded = ogc::EncodeCgid(file);
+        Require(static_cast<bool>(encoded), "encode identity fixture");
+        const auto destination = temporary.Path() / "identity.cgid";
+
+        const auto missing = ogc::CompareExistingCgidFile(
+            destination, encoded.value);
+        Require(
+            missing.status == ogc::CgidFileIdentityStatus::missing,
+            "missing identity candidate is reported without reading");
+
+        WriteBytes(destination, encoded.value);
+        const auto identical = ogc::CompareExistingCgidFile(
+            destination, encoded.value);
+        Require(
+            identical && identical.observedBytes == encoded.value.size(),
+            "exact identity candidate compares byte-for-byte");
+
+        auto changed = encoded.value;
+        changed[0] ^= std::byte{ 0x01 };
+        WriteBytes(destination, changed);
+        const auto sameSizeMismatch = ogc::CompareExistingCgidFile(
+            destination, encoded.value);
+        Require(
+            sameSizeMismatch.status == ogc::CgidFileIdentityStatus::mismatch &&
+                sameSizeMismatch.observedBytes == encoded.value.size(),
+            "same-size changed candidate is rejected");
+
+        std::vector<std::byte> malformed(encoded.value.size(), std::byte{ 0 });
+        WriteBytes(destination, malformed);
+        Require(
+            !ogc::DecodeCgid(malformed),
+            "malformed existing candidate is not a valid CGID");
+        const auto malformedMismatch = ogc::CompareExistingCgidFile(
+            destination, encoded.value);
+        Require(
+            malformedMismatch.status == ogc::CgidFileIdentityStatus::mismatch,
+            "malformed candidate is rejected by exact identity comparison");
+
+        auto truncated = encoded.value;
+        truncated.resize(truncated.size() - 1u);
+        WriteBytes(destination, truncated);
+        const auto truncatedMismatch = ogc::CompareExistingCgidFile(
+            destination, encoded.value);
+        Require(
+            truncatedMismatch.status == ogc::CgidFileIdentityStatus::mismatch,
+            "truncated candidate is rejected before allocation");
+
+        auto extended = encoded.value;
+        extended.push_back(std::byte{ 0xA5 });
+        WriteBytes(destination, extended);
+        const auto extendedMismatch = ogc::CompareExistingCgidFile(
+            destination, encoded.value);
+        Require(
+            extendedMismatch.status == ogc::CgidFileIdentityStatus::mismatch,
+            "extended candidate is rejected before allocation");
+
+        std::error_code error;
+        Require(
+            std::filesystem::remove(destination, error) && !error,
+            "remove regular identity candidate");
+        Require(
+            std::filesystem::create_directory(destination, error) && !error,
+            "create nonregular identity candidate");
+        const auto nonregular = ogc::CompareExistingCgidFile(
+            destination, encoded.value);
+        Require(
+            nonregular.status == ogc::CgidFileIdentityStatus::unsafe,
+            "directory identity candidate is unsafe");
+        Require(
+            std::filesystem::remove(destination, error) && !error,
+            "remove nonregular identity candidate");
+
+        const auto target = temporary.Path() / "identity-target.cgid";
+        WriteBytes(target, encoded.value);
+        std::filesystem::create_symlink(target, destination, error);
+        if (!error) {
+            const auto symlink = ogc::CompareExistingCgidFile(
+                destination, encoded.value);
+            Require(
+                symlink.status == ogc::CgidFileIdentityStatus::unsafe,
+                "symlink identity candidate is unsafe");
+        }
+    }
+
+    void TestResumeReuseAndRevalidation()
+    {
+        const auto file = BuildCgid("Landscape\\Grass\\Resume.nif");
+        const auto second = BuildCgid("Landscape\\Grass\\Resume2.nif");
+
+        TestDirectory temporary;
+        const auto grass = temporary.Path() / "Grass";
+        auto create = ogc::PrepareCgidOutputRun(grass);
+        Require(static_cast<bool>(create), "prepare resume baseline directory");
+        const auto baseline = create.run->Publish("Tamriel", 0, 0, file);
+        Require(static_cast<bool>(baseline), "publish resume baseline");
+        const auto baselinePath = grass / baseline.filename;
+        const auto baselineBytes = ReadBytes(baselinePath);
+
+        auto resume = ogc::PrepareCgidOutputRun(
+            grass, ogc::CgidOutputRunPolicy::resumeIdentical);
+        Require(
+            resume && resume.run->Policy() ==
+                ogc::CgidOutputRunPolicy::resumeIdentical &&
+                resume.run->WriteMode() == ogc::CgidWriteMode::createNew,
+            "resume policy uses create-new atomic writes for missing leaves");
+        const auto preflight = ogc::CompareExistingCgidFile(
+            baselinePath, ogc::EncodeCgid(file).value);
+        Require(static_cast<bool>(preflight), "resume preflight exact candidate");
+        const auto reused = resume.run->ReuseIdentical(
+            "Tamriel", 0, 0, file);
+        Require(
+            reused && reused.bytesReused == baselineBytes.size() &&
+                reused.progress.filesAttempted == 0u &&
+                reused.progress.filesReused == 1u &&
+                reused.progress.bytesReused == baselineBytes.size(),
+            "resume reuses exact existing bytes without a write attempt");
+        const auto published = resume.run->Publish("Tamriel", 1, 0, second);
+        const auto secondEncoded = ogc::EncodeCgid(second);
+        Require(static_cast<bool>(secondEncoded), "encode missing resume fixture");
+        Require(
+            published && published.progress.filesAttempted == 1u &&
+                published.progress.filesPublished == 1u &&
+                published.progress.filesReused == 1u &&
+                published.progress.bytesPublished == secondEncoded.value.size() &&
+                published.progress.bytesReused == baselineBytes.size(),
+            "resume publishes only a missing planned leaf");
+        Require(
+            ReadBytes(baselinePath) == baselineBytes,
+            "resume never overwrites an identical existing leaf");
+
+        TestDirectory mismatchDirectory;
+        const auto mismatchGrass = mismatchDirectory.Path() / "Grass";
+        auto mismatchCreate = ogc::PrepareCgidOutputRun(mismatchGrass);
+        Require(static_cast<bool>(mismatchCreate), "prepare mismatch directory");
+        const auto mismatchPublished = mismatchCreate.run->Publish(
+            "Tamriel", 0, 0, file);
+        Require(static_cast<bool>(mismatchPublished), "publish mismatch baseline");
+        const auto mismatchPath = mismatchGrass / mismatchPublished.filename;
+        const auto beforeMismatch = ReadBytes(mismatchPath);
+        auto changed = beforeMismatch;
+        changed[0] ^= std::byte{ 0x01 };
+        WriteBytes(mismatchPath, changed);
+        auto mismatchResume = ogc::PrepareCgidOutputRun(
+            mismatchGrass, ogc::CgidOutputRunPolicy::resumeIdentical);
+        Require(static_cast<bool>(mismatchResume), "prepare mismatch resume");
+        const auto mismatch = mismatchResume.run->ReuseIdentical(
+            "Tamriel", 0, 0, file);
+        Require(
+            !mismatch && mismatch.progress.filesAttempted == 0u &&
+                mismatch.progress.filesReused == 0u &&
+                mismatch.progress.filesRevalidationFailed == 1u &&
+                ReadBytes(mismatchPath) == changed,
+            "resume rejects changed bytes without overwriting them");
+
+        TestDirectory disappearingDirectory;
+        const auto disappearingGrass = disappearingDirectory.Path() / "Grass";
+        auto disappearingCreate = ogc::PrepareCgidOutputRun(disappearingGrass);
+        Require(static_cast<bool>(disappearingCreate), "prepare disappearing directory");
+        const auto disappearingPublished = disappearingCreate.run->Publish(
+            "Tamriel", 0, 0, file);
+        Require(static_cast<bool>(disappearingPublished), "publish disappearing baseline");
+        const auto disappearingPath =
+            disappearingGrass / disappearingPublished.filename;
+        auto disappearingResume = ogc::PrepareCgidOutputRun(
+            disappearingGrass, ogc::CgidOutputRunPolicy::resumeIdentical);
+        Require(static_cast<bool>(disappearingResume), "prepare disappearing resume");
+        const auto expected = ogc::EncodeCgid(file);
+        Require(static_cast<bool>(expected), "encode disappearing expected bytes");
+        Require(
+            static_cast<bool>(ogc::CompareExistingCgidFile(
+                disappearingPath, expected.value)),
+            "disappearing candidate is identical during preflight");
+        std::error_code error;
+        Require(
+            std::filesystem::remove(disappearingPath, error) && !error,
+            "remove candidate between preflight and final validation");
+        const auto disappeared = disappearingResume.run->ReuseIdentical(
+            "Tamriel", 0, 0, file);
+        Require(
+            !disappeared &&
+                disappeared.progress.filesRevalidationFailed == 1u &&
+                disappeared.progress.filesAttempted == 0u,
+            "resume rejects a candidate that disappears before final validation");
+
+        TestDirectory misuseDirectory;
+        auto misuse = ogc::PrepareCgidOutputRun(
+            misuseDirectory.Path() / "Grass");
+        Require(static_cast<bool>(misuse), "prepare non-resume misuse directory");
+        const auto misuseResult = misuse.run->ReuseIdentical(
+            "Tamriel", 0, 0, file);
+        Require(
+            !misuseResult && misuseResult.progress.filesRevalidationFailed == 1u,
+            "identical reuse rejects a non-resume policy");
     }
 
     void TestCreateNoClobberAndProgress()
@@ -265,6 +477,31 @@ namespace
         }
     }
 
+    void TestInvalidPublicModes()
+    {
+        TestDirectory temporary;
+        const auto policyGrass = temporary.Path() / "policy" / "Grass";
+        const auto invalidPolicy = static_cast<ogc::CgidOutputRunPolicy>(
+            0xFFu);
+        const auto rejectedPolicy = ogc::PrepareCgidOutputRun(
+            policyGrass, invalidPolicy);
+        Require(
+            !rejectedPolicy &&
+                rejectedPolicy.error == "unknown CGID output policy" &&
+                !std::filesystem::exists(policyGrass.parent_path()),
+            "unknown output policy is rejected before filesystem preparation");
+
+        const auto modeGrass = temporary.Path() / "mode" / "Grass";
+        const auto invalidMode = static_cast<ogc::CgidWriteMode>(0xFFu);
+        const auto rejectedMode = ogc::PrepareCgidOutputRun(
+            modeGrass, invalidMode);
+        Require(
+            !rejectedMode &&
+                rejectedMode.error == "unknown CGID output write mode" &&
+                !std::filesystem::exists(modeGrass.parent_path()),
+            "unknown compatibility write mode is rejected before preparation");
+    }
+
     void TestDirectoryRevalidationBeforePublish()
     {
         const auto file = BuildCgid("Landscape\\Grass\\One.nif");
@@ -310,9 +547,12 @@ namespace
 
 int main()
 {
+    TestExactIdentityComparison();
+    TestResumeReuseAndRevalidation();
     TestCreateNoClobberAndProgress();
     TestExplicitReplace();
     TestUnsafeDirectoryPaths();
+    TestInvalidPublicModes();
     TestDirectoryRevalidationBeforePublish();
     std::cout << "CGID output-run tests passed\n";
     return EXIT_SUCCESS;

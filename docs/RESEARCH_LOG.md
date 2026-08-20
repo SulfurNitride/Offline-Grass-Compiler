@@ -1,5 +1,40 @@
 # Research log
 
+## 2026-08-20 - Fail-closed exact resume policy
+
+**Question:** Can generation reuse existing planned CGIDs safely without
+weakening whole-run preflight, no-clobber publication, or deterministic repeat
+assembly?
+
+**Implementation:** Added the explicit `--resume-identical` generation-only
+policy, mutually exclusive with `--replace-existing`. `CompareExistingCgidFile`
+requires an existing regular non-symlink leaf and compares canonical bytes in
+fixed-size chunks only after checking the reported size; missing, mismatch,
+unsafe, and read-error outcomes remain distinct. Resume preflight classifies
+every exact-spelling planned existing leaf and rejects any mismatch/read or
+inventory conflict before preparing publication. Missing planned leaves use the
+existing `CgidWriteMode::createNew` atomic primitive. Every preflight-identical
+leaf is encoded again and revalidated after repeat assembly; a changed or
+disappeared leaf fails the cell and blocks the remaining publication pass.
+
+The output-run policy reports attempted/published/failed-write counters
+separately from reused-identical files/bytes and emits additive schema-1
+preflight, per-cell, progress, output, and completion fields. No resume hash
+shortcut, overwrite-on-mismatch, stale cleanup, journal, rollback, native
+resume behavior, or hostile-race-proof handle claim was added.
+
+**Validation:** Project-authored temporary-directory tests cover missing,
+exact, same-size changed, malformed, truncated, extended, nonregular, symlink,
+mixed reused/new, no-overwrite, policy misuse, and preflight-to-final
+disappearance cases. Parser tests cover generation-only resume and mutual
+exclusion. The standard and pinned-LZ4 Release matrices pass with the expanded
+synthetic coverage (15/15 each).
+
+**Conclusion:** Priority-2 unknown 9 is closed as a deliberate offline policy:
+only byte-identical canonical leaves are reusable. Native Skyrim resume behavior
+remains unknown, and ADR-0013's ordinary path revalidation/hostile-race
+limitation remains in force.
+
 ## 2026-08-20 - Testable compile-plan CLI control boundary
 
 **Question:** Can the standalone `offline_compile_plan` control plane expose

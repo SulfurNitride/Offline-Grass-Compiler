@@ -24,6 +24,7 @@ namespace ogc
         bool compileBaseLand{};
         bool generateGrass{};
         bool replaceExisting{};
+        bool resumeIdentical{};
         bool allowUnverifiedEmptyCgid{};
         std::filesystem::path outputGrassDirectory;
         std::vector<std::string> assetSourceTexts;

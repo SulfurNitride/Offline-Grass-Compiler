@@ -26,6 +26,7 @@ namespace ogc
             "      --asset-source SPEC              Explicit loose=DIR or bsa=ARCHIVE source;\n"
             "                                      repeat in highest-to-lowest priority order.\n"
             "      --replace-existing              Permit replacement of exact planned leaves.\n"
+            "      --resume-identical              Reuse only exact existing canonical leaves.\n"
             "      --allow-unverified-empty-cgid   Opt into the unverified empty-cell document.\n"
             "      --settings-ini FILE             Read an explicit settings file; repeatable.\n"
             "      --min-grass-size N              Override iMinGrassSize with int32 N.\n"
@@ -141,6 +142,11 @@ namespace ogc
                     ++index;
                     continue;
                 }
+                if (option == "--resume-identical") {
+                    options.resumeIdentical = true;
+                    ++index;
+                    continue;
+                }
                 if (option == "--allow-unverified-empty-cgid") {
                     options.allowUnverifiedEmptyCgid = true;
                     ++index;
@@ -238,7 +244,13 @@ namespace ogc
                     arguments.size(),
                     "at least one plugin input is required");
             }
+            if (options.replaceExisting && options.resumeIdentical) {
+                return Invalid(
+                    arguments.size(),
+                    "--resume-identical is mutually exclusive with --replace-existing");
+            }
             if ((options.replaceExisting ||
+                    options.resumeIdentical ||
                     options.allowUnverifiedEmptyCgid ||
                     !options.assetSourceTexts.empty()) &&
                 !options.generateGrass) {

@@ -31,12 +31,12 @@ execution-error runs retain the one-object-per-line schema-1 contract.
 | `progress` | Report measured work in one stage | `stage`, `completed`, `total`, `eta_seconds`; scan adds `plugin`, plan adds `cells_discovered`, write adds exact byte totals |
 | `resolution` | Report winning load-order record count | `winning_records` |
 | `landscape-failure` | Report a winning LAND omitted before a cell job can be built | LAND and optional CELL FormKey, `status`, `error` |
-| `generation-preflight` | Report whole-run semantic/filename validation before output is touched | cell/destination/failure counts, exact bytes, explicit empty-cell policy |
-| `output` | Declare the validated output directory and write policy | `path`, `directory_created`, `write_mode` |
+| `generation-preflight` | Report whole-run semantic/filename/resume validation before output is touched | cell/destination/failure counts, resume identical/missing counts and bytes, exact bytes, explicit empty-cell policy |
+| `output` | Declare the validated output directory and write policy | `path`, `directory_created`, `write_mode` (`create-new`, `replace-existing`, or `resume-identical`) |
 | `worldspace` | Inventory a planned worldspace | `form_key`, `editor_id`, cell/grass-cell counts, min/max cell coordinates |
 | `cell` | Inventory one effective LAND job, logical placement, assembly, and optional publication | worldspace/cell/LAND FormKeys, coordinates, safe cache filename/status, water provenance/status, decoded LAND presence, raw/effective layer counts, anchor-selection counts/status, placement/assembly/publication status and counters, canonical `assembly_sha256` |
 | `water-resolution` | Aggregate all effective-water outcomes | one count for every `WaterResolutionStatus` spelling |
-| `complete` | Report final planning totals and elapsed time | worldspace/cell/LAND/definition counts, omitted LANDs, unresolved texture cells/layers, invalid-filename counts, aggregate overwrite/selection/cap counts, scheduling and output-estimate state, `elapsed_seconds` |
+| `complete` | Report final planning totals and elapsed time | worldspace/cell/LAND/definition counts, omitted LANDs, unresolved texture cells/layers, invalid-filename counts, aggregate overwrite/selection/cap counts, published/reused file and byte counters, scheduling and output-estimate state, `elapsed_seconds` |
 | `error` | Explain a terminal input/decode/resolution failure | `message` |
 
 FormKeys use `plugin-name:XXXXXX` text with the origin plugin and uppercase
@@ -115,18 +115,38 @@ discovery. The first validates every semantic result and exact byte count; the
 second recomputes each cell and refuses publication if the SHA-256 of its full
 canonical encoding or its semantic totals changed. All filenames are checked
 in an ASCII-folded Windows-compatible namespace before output preparation.
-Both create-new and replace-existing reject unsafe `.cgid` leaves, duplicate
-case-folded leaves, case-mismatched planned destinations, and stale unplanned
-`.cgid` files. Create-new additionally rejects an exact existing planned leaf;
-replace-existing permits that exact spelling. Thus every known namespace or
-inventory conflict causes zero file attempts. A later unexpected filesystem
-failure can still leave earlier atomic files published and marks all remaining
-cells `blocked-after-write-failure`.
+All policies reject unsafe `.cgid` leaves, duplicate case-folded leaves,
+case-mismatched planned destinations, and stale unplanned `.cgid` files.
+Create-new additionally rejects an exact existing planned leaf;
+replace-existing permits that exact spelling; resume-identical requires its
+exact canonical bytes. Thus every known namespace or inventory conflict causes
+zero file attempts. A later unexpected filesystem failure can still leave
+earlier atomic files published and marks all remaining cells
+`blocked-after-write-failure`.
 
 A case-mismatched planned destination is a per-cell preflight failure, so the
 stream continues through cell inventory and `complete`. A stale unplanned leaf
 is a run-level inventory failure and terminates with `error` before output-run
 preparation. Consumers must accept both documented terminal shapes.
+
+With `--resume-identical`, generation preflight additionally emits
+`preflight_identical_files`, `preflight_missing_files`, and
+`preflight_identical_bytes`. An existing exact-spelling planned leaf is
+classified as reusable only when `CompareExistingCgidFile` confirms exact
+canonical bytes. A successful reused cell has
+`publication_status:"reused-identical"`; it is not a publication attempt.
+The final event adds `files_reused`, `reused_bytes`, and
+`files_revalidation_failed`. `files_attempted`, `files_published`,
+`files_failed`, and `published_bytes` retain their actual-write meanings.
+`estimate_status` may be `exact-resumed` or `exact-published-and-resumed` for
+successful mixed/all-existing resume. Resume uses create-new atomic delivery
+for missing leaves and never overwrites an existing leaf.
+
+Resume comparison is bounded by the expected canonical byte count and fixed-size
+reads. It is an offline identity policy, not a native Skyrim cache-reuse claim;
+ordinary path revalidation remains subject to ADR-0013's hostile-race
+limitation.
+
 The default `empty_cell_policy:"reject-unverified-empty-cgid"` blocks ready
 zero-type cells without preparing output. Supplying
 `--allow-unverified-empty-cgid` changes it to
@@ -152,5 +172,6 @@ single bounded byte snapshot actually parsed, not a later reread of its path.
 A GUI is a thin reader of this stream. It may calculate presentation percentages
 from `completed/total`, display the supplied ETA, list worldspaces and cells,
 show explicit unsupported states, and use generation's exact byte totals.
-Inventory is not publication: only `publication_status:"published"` and the
-write-stage counters represent completed output files.
+Inventory is not publication: `publication_status:"published"` represents a
+newly published file, while `publication_status:"reused-identical"` represents
+an already-satisfied file. The write-stage counters distinguish those outcomes.

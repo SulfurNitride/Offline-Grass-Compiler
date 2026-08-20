@@ -496,6 +496,16 @@ The preferred max-grass flag is `--max-grass-types-per-texture`; the historical
 `--max-grass-types-per-texure` alias remains accepted with exact spelling
 provenance for Skyrim's `iMaxGrassTypesPerTexure` setting.
 
+Generation also accepts the explicit `--resume-identical` policy, mutually
+exclusive with `--replace-existing`. It reuses an existing planned CGID only
+when bounded exact-byte comparison matches the canonical encoding after
+whole-run preflight; missing leaves use create-new atomic publication. Any
+mismatch, read/unsafe/case/stale conflict fails before writes, and every reused
+leaf is revalidated after repeat assembly. Schema-1 output distinguishes
+`reused-identical` cells and reused file/byte counters from actual publication
+attempts. This is a deliberate offline safety policy, not native Skyrim resume
+evidence; ADR-0013's ordinary path-race limitation remains.
+
 ## Generator boundary
 
 `offline_compile_plan --generate-grass` now resolves caller-ordered loose/BSA

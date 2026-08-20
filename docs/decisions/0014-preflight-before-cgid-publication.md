@@ -26,7 +26,10 @@ Both create-new and replacement inventory the complete existing `.cgid`
 namespace before the first write. Both reject unsafe leaves, duplicate or
 mismatched case-folded names, and stale unplanned CGIDs. Create-new additionally
 rejects an exact planned leaf, while replacement permits that exact spelling.
-Asset priority, output
+Resume-identical also inventories the complete namespace and permits an exact
+planned leaf only after bounded byte-for-byte comparison with its canonical
+encoding; missing planned leaves use create-new publication and every reused
+leaf is revalidated after the final repeated assembly. Asset priority, output
 replacement, and an explicit opt-in to the unverified four-byte empty-CGID
 policy are reported inputs; none are inferred from an installed game or
 profile.

@@ -57,6 +57,7 @@
 - [Persistent/ordinary CELL runtime selection](experiments/exterior-cell-role-lookup.md)
 - [SSE NIF collision loader conversion](experiments/sse-nif-collision-loader-conversion.md)
 - [SSE NIF node runtime semantics](experiments/sse-nif-node-runtime-semantics.md)
+- [Native existing-CGID resume behavior](experiments/offline-resume-native-behavior.md)
 
 ## Decisions
 
@@ -75,6 +76,7 @@
 - [ADR-0013: Safe CGID output run](decisions/0013-safe-output-run.md)
 - [ADR-0014: Preflight before CGID publication](decisions/0014-preflight-before-cgid-publication.md)
 - [ADR-0015: Fail-closed post-slope collision scene query](decisions/0015-fail-closed-collision-scene-query.md)
+- [ADR-0016: Exact resume policy](decisions/0016-exact-resume-policy.md)
 
 ## Evidence policy
 

@@ -5,6 +5,14 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Added the explicit `--resume-identical` generation policy. Resume preflight
+  compares every existing planned CGID against the canonical bytes with bounded
+  exact-file comparison, rejects mismatches and unsafe/stale/case-conflicting
+  inventory before any write, and revalidates reused leaves after deterministic
+  repeat assembly. Missing leaves use the existing create-new atomic primitive;
+  reused files have separate progress/counter fields. This is a deliberate
+  offline safety policy, not a claim about native Skyrim resume behavior or
+  hostile-race-proof filesystem handles.
 - Extracted a testable, parser-only control boundary for `offline_compile_plan`.
   Successful `--help`/`-h` and `--version` are human-readable no-I/O control
   paths using the configured `OfflineGrassCore` version; execution parsing still

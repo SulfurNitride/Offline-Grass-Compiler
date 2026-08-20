@@ -40,6 +40,7 @@ namespace
             Contains(helpText, "OfflineGrassCore " OGC_VERSION) &&
                 Contains(helpText, "-h, --help") &&
                 Contains(helpText, "--version") &&
+                Contains(helpText, "--resume-identical") &&
                 Contains(helpText, "--max-grass-types-per-texture") &&
                 Contains(helpText, "--max-grass-types-per-texure") &&
                 Contains(helpText, "iMaxGrassTypesPerTexure") &&
@@ -247,6 +248,40 @@ namespace
                 Contains(noPlugin.error, "plugin input"),
             "generation still requires an explicit plugin load order");
     }
+
+    void TestResumePolicy()
+    {
+        const auto resume = Parse({
+            "--generate-grass", "/absolute/output/Grass",
+            "--asset-source", "loose=/Data",
+            "--resume-identical", "plugin.esm",
+        });
+        Require(
+            static_cast<bool>(resume) && resume.options.generateGrass &&
+                resume.options.resumeIdentical &&
+                !resume.options.replaceExisting,
+            "resume-identical is a generation-only execution policy");
+
+        const auto withoutGeneration = Parse({
+            "--resume-identical", "plugin.esm",
+        });
+        Require(
+            withoutGeneration.status ==
+                    ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(withoutGeneration.error, "require --generate-grass"),
+            "resume-identical is rejected without generation");
+
+        const auto mutuallyExclusive = Parse({
+            "--generate-grass", "/absolute/output/Grass",
+            "--asset-source", "loose=/Data",
+            "--resume-identical", "--replace-existing", "plugin.esm",
+        });
+        Require(
+            mutuallyExclusive.status ==
+                    ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(mutuallyExclusive.error, "mutually exclusive"),
+            "resume-identical and replacement are mutually exclusive");
+    }
 }
 
 int main()
@@ -257,5 +292,6 @@ int main()
     TestAliasProvenance();
     TestValidationFailures();
     TestGenerationConstraints();
+    TestResumePolicy();
     return EXIT_SUCCESS;
 }

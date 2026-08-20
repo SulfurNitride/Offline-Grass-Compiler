@@ -1311,3 +1311,46 @@ behavior. This validation establishes CLI control behavior only; it does not
 establish automatic discovery, collision-aware generation, loader conversion,
 triangles, scene membership, physical attachment, MOPP execution, query
 behavior, or GUI integration.
+
+## Offline Grass Core 0.2.1 — fail-closed exact resume policy
+
+- Date: 2026-08-20
+- Result: Successful Release build, focused resume/file/parser tests, and full
+  synthetic validation
+- Runtime launch: none
+- Proprietary game/plugin/archive/NIF/profile/capture access: none
+
+Focused synthetic checks were run with no more than four jobs:
+
+```text
+cmake --build build/offline --parallel 4 --target offline_cgid_output_run_tests offline_compile_plan_cli_tests offline_compile_plan
+ctest --test-dir build/offline -R 'offline_(cgid_output_run|compile_plan_cli)_tests' --output-on-failure --parallel 4
+```
+
+Both focused targets passed (2/2). The output-run tests use temporary
+project-authored files and cover missing, exact, same-size changed, malformed,
+truncated, extended, nonregular, symlink, mixed reused/new, no-overwrite,
+policy-misuse, and preflight-to-final disappearance cases. The parser target
+covers generation-only resume and mutual exclusion with replacement. A safe
+process probe also showed `--resume-identical` in help and one schema-1 error
+object with nonzero status for the mutually exclusive resume/replace options.
+
+The standard Release matrix was run exactly as:
+
+```text
+./scripts/build-offline.sh
+```
+
+It completed successfully with 15/15 CTest targets passing under the repository
+warning-as-error policy. The configured pinned-LZ4 tree was validated with:
+
+```text
+cmake --build build/offline-lz4 --parallel 4
+ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4
+```
+
+That matrix also completed successfully with 15/15 CTest targets passing. The
+tests establish only the deliberate offline exact-byte resume policy. They do
+not establish native Skyrim cache reuse, hash-only identity, overwrite-on-
+mismatch, stale cleanup, rollback/journaling, hostile-race-proof handles,
+collision behavior, or GUI integration.

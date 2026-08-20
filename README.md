@@ -207,7 +207,12 @@ total before publication. Existing CGIDs are refused by default; use
 `--replace-existing` only when replacement is intentional. Generation also
 refuses zero-type cells because native omission-versus-empty-file behavior
 remains unverified. `--allow-unverified-empty-cgid` explicitly opts into valid
-four-byte CGIDs and reports that policy in the event stream.
+four-byte CGIDs and reports that policy in the event stream. For an interrupted
+offline run, `--resume-identical` is mutually exclusive with
+`--replace-existing` and reuses only exact canonical existing CGIDs after full
+preflight and final revalidation; missing leaves use create-new semantics.
+Mismatches are never overwritten, and native Skyrim resume behavior remains
+unknown.
 
 Start with [the documentation index](docs/INDEX.md) and the
 [NGIO call-path audit](docs/research/ngio-call-path.md).
