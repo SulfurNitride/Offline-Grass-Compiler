@@ -10,18 +10,26 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import struct
 from pathlib import Path
 
 
-MARKER = '{"schema":1,"event":"collision-loader-capture"'
+MARKER = '{"schema":'
+CAPTURE_SCHEMA = 2
 MAX_LOG_BYTES = 8 * 1024 * 1024
 MAX_ARRAY_ELEMENTS = 1 << 20
 MAX_DETAIL_ELEMENTS = 8192
 MAX_SCENE_OBJECTS = 4096
 MAX_SCENE_DEPTH = 128
 MAX_MOPP_BYTES = 16 * 1024 * 1024
+MAX_VTABLE_TARGETS = 32
+MAX_RTTI_BASES = 16
+MAX_STRING_BYTES = 256
 EXPECTED_RUNS = 3
 UINT32_MAX = (1 << 32) - 1
+UINT64_MAX = (1 << 64) - 1
+INT32_MIN = -(1 << 31)
+INT32_MAX = (1 << 31) - 1
 EXPERIMENT_STATUSES = {
     "ready",
     "unsupported-type",
@@ -47,6 +55,8 @@ INT_FIELDS = (
     "native_root_shape_runtime_type",
     "collision_flags",
     "mopp_data_bytes",
+    "native_root_shape_vtable_rva",
+    "native_root_shape_vtable_address_library_id",
 )
 BOOL_FIELDS = (
     "root_present",
@@ -60,6 +70,7 @@ BOOL_FIELDS = (
     "mopp_child_present",
     "compressed_wrapper_present",
     "compressed_data_present",
+    "native_root_shape_vtable_targets_complete",
 )
 STRING_FIELDS = (
     "collision_object_type",
@@ -69,6 +80,10 @@ STRING_FIELDS = (
     "mopp_type",
     "compressed_shape_type",
     "mopp_digest",
+    "native_root_shape_vtable_module",
+    "native_root_shape_vtable_match",
+    "native_root_shape_vtable_digest",
+    "native_root_shape_rtti_type",
 )
 
 
@@ -76,6 +91,24 @@ def _is_digest(value: object) -> bool:
     return isinstance(value, str) and len(value) == 64 and all(
         character in "0123456789abcdef" for character in value
     )
+
+
+def vtable_target_digest(
+    targets: list[dict[str, object]], complete: bool
+) -> str:
+    """Match CollisionProbe's little-endian bounded-prefix digest encoding."""
+
+    canonical = bytearray(struct.pack("<I", 1 if complete else 0))
+    for target in targets:
+        rva = target["rva"]
+        classification = target["classification"]
+        if not isinstance(rva, int) or not isinstance(classification, str):
+            raise ValueError("native vtable target is not canonicalizable")
+        encoded = classification.encode("utf-8", errors="strict")
+        canonical.extend(struct.pack("<Q", rva))
+        canonical.extend(struct.pack("<Q", len(encoded)))
+        canonical.extend(encoded)
+    return hashlib.sha256(canonical).hexdigest()
 
 
 def _require_int(record: dict[str, object], name: str) -> int:
@@ -90,6 +123,18 @@ def _require_int(record: dict[str, object], name: str) -> int:
     return value
 
 
+def _require_u64(record: dict[str, object], name: str) -> int:
+    value = record.get(name)
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or value < 0
+        or value > UINT64_MAX
+    ):
+        raise ValueError(f"capture field {name!r} is not a bounded integer")
+    return value
+
+
 def _require_bool(record: dict[str, object], name: str) -> bool:
     value = record.get(name)
     if not isinstance(value, bool):
@@ -99,7 +144,7 @@ def _require_bool(record: dict[str, object], name: str) -> bool:
 
 def _require_string(record: dict[str, object], name: str) -> str:
     value = record.get(name)
-    if not isinstance(value, str):
+    if not isinstance(value, str) or len(value) > MAX_STRING_BYTES:
         raise ValueError(f"capture field {name!r} is not a string")
     return value
 
@@ -128,7 +173,7 @@ def read_record(path: Path) -> dict[str, object]:
     if len(records) != 1:
         raise ValueError(f"{path}: expected exactly one collision capture record")
     record = records[0]
-    if record.get("schema") != 1 or record.get("event") != "collision-loader-capture":
+    if record.get("schema") != CAPTURE_SCHEMA or record.get("event") != "collision-loader-capture":
         raise ValueError(f"{path}: unsupported collision capture schema/event")
     status = record.get("status")
     if status not in {
@@ -153,13 +198,21 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
 
     normalized: dict[str, object] = {"status": record["status"]}
     for name in INT_FIELDS:
-        normalized[name] = _require_int(record, name)
+        normalized[name] = (
+            _require_u64(record, name)
+            if name == "native_root_shape_vtable_rva"
+            else _require_int(record, name)
+        )
     for name in BOOL_FIELDS:
         normalized[name] = _require_bool(record, name)
     for name in STRING_FIELDS:
         value = _require_string(record, name)
         if name == "mopp_digest" and value and not _is_digest(value):
             raise ValueError("capture field 'mopp_digest' is not a digest")
+        if name == "native_root_shape_vtable_digest" and not _is_digest(value):
+            raise ValueError(
+                "capture field 'native_root_shape_vtable_digest' is not a digest"
+            )
         normalized[name] = value
 
     if (
@@ -174,6 +227,14 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     normalized["mopp_code_info"] = _bounded_int_list(
         record, "mopp_code_info", 4
     )
+    normalized["vtable_targets"] = _bounded_vtable_targets(record)
+    expected_vtable_digest = vtable_target_digest(
+        normalized["vtable_targets"],
+        normalized["native_root_shape_vtable_targets_complete"],
+    )
+    if normalized["native_root_shape_vtable_digest"] != expected_vtable_digest:
+        raise ValueError("native vtable target digest disagrees with prefix")
+    normalized["rtti_bases"] = _bounded_rtti_bases(record)
     arrays: dict[str, object] = {}
     for name in ARRAY_NAMES:
         value = record.get(name)
@@ -228,6 +289,66 @@ def _bounded_int_list(
         ):
             raise ValueError(f"capture field {name!r} contains an invalid integer")
         result.append(item)
+    return result
+
+
+def _bounded_vtable_targets(record: dict[str, object]) -> list[dict[str, object]]:
+    value = record.get("native_root_shape_vtable_targets")
+    if not isinstance(value, list) or len(value) > MAX_VTABLE_TARGETS:
+        raise ValueError("native vtable target list is missing or unbounded")
+    result: list[dict[str, object]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValueError("native vtable target item is malformed")
+        rva = item.get("rva")
+        classification = item.get("classification")
+        if (
+            isinstance(rva, bool)
+            or not isinstance(rva, int)
+            or rva < 0
+            or rva > UINT64_MAX
+            or not isinstance(classification, str)
+            or not classification
+            or len(classification) > MAX_STRING_BYTES
+        ):
+            raise ValueError("native vtable target item is malformed")
+        if classification != "null" and rva == 0:
+            raise ValueError("native vtable target has an invalid RVA")
+        result.append({"rva": rva, "classification": classification})
+    return result
+
+
+def _bounded_rtti_bases(record: dict[str, object]) -> list[dict[str, object]]:
+    value = record.get("native_root_shape_rtti_bases")
+    if not isinstance(value, list) or len(value) > MAX_RTTI_BASES:
+        raise ValueError("native RTTI base list is missing or unbounded")
+    result: list[dict[str, object]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValueError("native RTTI base item is malformed")
+        name = item.get("type_name")
+        if not isinstance(name, str) or not name or len(name) > MAX_STRING_BYTES:
+            raise ValueError("native RTTI base name is malformed")
+        offsets: dict[str, int] = {}
+        for field in ("mdisp", "pdisp", "vdisp"):
+            offset = item.get(field)
+            if (
+                isinstance(offset, bool)
+                or not isinstance(offset, int)
+                or offset < INT32_MIN
+                or offset > INT32_MAX
+            ):
+                raise ValueError("native RTTI base offset is malformed")
+            offsets[field] = offset
+        attributes = item.get("attributes")
+        if (
+            isinstance(attributes, bool)
+            or not isinstance(attributes, int)
+            or attributes < 0
+            or attributes > UINT32_MAX
+        ):
+            raise ValueError("native RTTI base attributes are malformed")
+        result.append({"type_name": name, **offsets, "attributes": attributes})
     return result
 
 
@@ -289,6 +410,25 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "mopp_digest": record["mopp_digest"],
         "native_root_shape_runtime_type": record["native_root_shape_runtime_type"],
         "arrays": arrays,
+        "native_root_shape_vtable_rva": record[
+            "native_root_shape_vtable_rva"
+        ],
+        "native_root_shape_vtable_match": record[
+            "native_root_shape_vtable_match"
+        ],
+        "native_root_shape_vtable_address_library_id": record[
+            "native_root_shape_vtable_address_library_id"
+        ],
+        "native_root_shape_vtable_digest": record[
+            "native_root_shape_vtable_digest"
+        ],
+        "native_root_shape_vtable_target_count": len(
+            record["native_root_shape_vtable_targets"]
+        ),
+        "native_root_shape_rtti_type": record["native_root_shape_rtti_type"],
+        "native_root_shape_rtti_base_count": len(
+            record["native_root_shape_rtti_bases"]
+        ),
     }
 
 
@@ -358,6 +498,18 @@ def _validate_ready_record(record: dict[str, object]) -> None:
                  "native_root_shape_type", "mopp_type", "compressed_shape_type"):
         if not record[name]:
             raise ValueError(f"ready capture has empty type field {name!r}")
+    if (
+        not record["native_root_shape_vtable_module"]
+        or record["native_root_shape_vtable_rva"] == 0
+        or not record["native_root_shape_vtable_match"]
+        or record["native_root_shape_vtable_match"] == "unmatched"
+        or record["native_root_shape_vtable_address_library_id"] == 0
+        or not record["native_root_shape_vtable_digest"]
+        or not record["native_root_shape_rtti_type"]
+        or not record["vtable_targets"]
+        or not record["rtti_bases"]
+    ):
+        raise ValueError("ready capture lacks native shape identity evidence")
     arrays = record["arrays"]
     assert isinstance(arrays, dict)
     for name in ("materials32", "materials16", "materials8", "transforms",

@@ -45,6 +45,20 @@ namespace
         capture.nativeRootShapeType = "hkpMoppBvTreeShape";
         capture.moppType = "hkpMoppBvTreeShape";
         capture.compressedShapeType = "hkpCompressedMeshShape";
+        capture.nativeRootShapeVtableModule = "SkyrimSE.exe";
+        capture.nativeRootShapeVtableRva = 0x17ABF60u;
+        capture.nativeRootShapeVtableMatch = "hkpMoppBvTreeShape";
+        capture.nativeRootShapeVtableAddressLibraryId = 227767u;
+        capture.nativeRootShapeVtableTargetsComplete = false;
+        capture.nativeRootShapeVtableTargets.push_back(
+            VtableTargetSummary{ 0x1000u, "module-executable" });
+        capture.nativeRootShapeVtableTargets.push_back(
+            VtableTargetSummary{ 0x2000u, "module-non-executable" });
+        capture.nativeRootShapeVtableDigest = Digest("vtable");
+        capture.nativeRootShapeRttiType = ".?AVhkpMoppBvTreeShape@@";
+        capture.nativeRootShapeRttiBases.push_back(
+            RttiBaseSummary{
+                ".?AVhkpMoppBvTreeShape@@", 0, -1, 0, 0u });
         capture.collisionSceneObjectMatches = true;
         capture.bodyWorldNull = true;
         capture.bodyUserDataNull = true;
@@ -120,6 +134,7 @@ namespace
         const auto json = ToJson(first);
         Require(
             json.find("collision-loader-capture") != std::string::npos &&
+                json.find("\"schema\":2") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -130,6 +145,93 @@ namespace
             SemanticDigest(partial).empty() &&
                 DiagnosticDigest(partial).size() == 64u,
             "incomplete capture retains only a diagnostic digest");
+    }
+
+    void TestModuleRvaNormalization()
+    {
+        const auto valid = NormalizeModuleRva(
+            0x10000000u,
+            0x10010000u,
+            0x10001234u);
+        Require(
+            valid.valid && valid.rva == 0x1234u,
+            "module-relative RVA normalization is exact");
+
+        for (const auto values : {
+                 std::array<std::uintptr_t, 3>{ 0u, 0x100u, 0x10u },
+                 std::array<std::uintptr_t, 3>{ 0x100u, 0x100u, 0x100u },
+                 std::array<std::uintptr_t, 3>{ 0x100u, 0x200u, 0x200u },
+                 std::array<std::uintptr_t, 3>{
+                     UINTPTR_MAX - 1u, UINTPTR_MAX, UINTPTR_MAX } }) {
+            Require(
+                !NormalizeModuleRva(values[0], values[1], values[2]).valid,
+                "invalid or out-of-module RVA fails closed");
+        }
+
+        const std::array<MoppVtableCandidate, 3> candidates{
+            MoppVtableCandidate{ 0x1000u, "base", 227765u },
+            MoppVtableCandidate{ 0x2000u, "scaled", 240701u },
+            MoppVtableCandidate{ 0u, "invalid", 999999u },
+        };
+        const auto exact = MatchMoppVtableRva(0x2000u, candidates);
+        Require(
+            exact.kind == MoppVtableMatchKind::unique &&
+                exact.matchCount == 1u && exact.name == "scaled" &&
+                exact.addressLibraryId == 240701u,
+            "known MOPP vtable identity matches exact RVA");
+        Require(
+            MatchMoppVtableRva(0x3000u, candidates).kind ==
+                MoppVtableMatchKind::none,
+            "unknown MOPP vtable RVA fails closed");
+        Require(
+            MatchMoppVtableRva(0u, candidates).kind ==
+                MoppVtableMatchKind::none,
+            "invalid zero MOPP vtable candidate is ignored");
+
+        const std::array<MoppVtableCandidate, 2> duplicateCandidates{
+            MoppVtableCandidate{ 0x2000u, "scaled", 240701u },
+            MoppVtableCandidate{ 0x2000u, "alias", 240703u },
+        };
+        const auto ambiguous = MatchMoppVtableRva(
+            0x2000u,
+            duplicateCandidates);
+        Require(
+            ambiguous.kind == MoppVtableMatchKind::ambiguous &&
+                ambiguous.matchCount == 2u && ambiguous.name.empty() &&
+                ambiguous.addressLibraryId == 0u,
+            "duplicate known MOPP vtable RVAs fail closed as ambiguous");
+
+        const auto validHeaders = ValidateMsvcRttiHeaders(
+            1u,
+            0x1234u,
+            0x1234u,
+            0u);
+        Require(validHeaders.valid, "valid MSVC x64 RTTI headers pass");
+        for (const auto invalidHeaders : {
+                 std::array<std::uint64_t, 4>{ 0u, 0x1234u, 0x1234u, 0u },
+                 std::array<std::uint64_t, 4>{ 2u, 0x1234u, 0x1234u, 0u },
+                 std::array<std::uint64_t, 4>{ 1u, 0x1235u, 0x1234u, 0u },
+                 std::array<std::uint64_t, 4>{ 1u, 0x1234u, 0x100000000u, 0u },
+                 std::array<std::uint64_t, 4>{ 1u, 0x1234u, 0x1234u, 1u },
+             }) {
+            Require(
+                !ValidateMsvcRttiHeaders(
+                    static_cast<std::uint32_t>(invalidHeaders[0]),
+                    static_cast<std::uint32_t>(invalidHeaders[1]),
+                    invalidHeaders[2],
+                    static_cast<std::uint32_t>(invalidHeaders[3]))
+                     .valid,
+                "malformed MSVC x64 RTTI headers fail closed");
+        }
+        Require(
+            IsTerminatedVtablePrefix(2u, true, 32u),
+            "terminated bounded vtable prefix reports termination");
+        Require(
+            !IsTerminatedVtablePrefix(32u, false, 32u),
+            "vtable prefix at capture cap is not complete");
+        Require(
+            !IsTerminatedVtablePrefix(2u, false, 32u),
+            "unterminated vtable prefix is incomplete");
     }
 
     void TestMalformedCaptureContract()
@@ -182,6 +284,24 @@ namespace
             !ValidateCapture(missingRigidVtable).valid,
             "ready capture without native rigid vtable evidence fails closed");
 
+        auto missingIdentity = ReadyCapture();
+        missingIdentity.nativeRootShapeVtableDigest.clear();
+        Require(
+            !ValidateCapture(missingIdentity).valid,
+            "ready capture without shape identity fails closed");
+
+        auto malformedTarget = ReadyCapture();
+        malformedTarget.nativeRootShapeVtableTargets[0].rva = 0u;
+        Require(
+            !ValidateCapture(malformedTarget).valid,
+            "ready capture with malformed vtable target fails closed");
+
+        auto changedIdentity = ReadyCapture();
+        changedIdentity.nativeRootShapeVtableRva += 1u;
+        Require(
+            !SemanticallyEqual(ReadyCapture(), changedIdentity),
+            "differing native identity rejects run agreement");
+
         auto nonNullBodyUserData = ReadyCapture();
         nonNullBodyUserData.bodyUserDataNull = false;
         Require(
@@ -194,6 +314,7 @@ int main()
 {
     TestPathContract();
     TestShaAndCaptureAgreement();
+    TestModuleRvaNormalization();
     TestMalformedCaptureContract();
     std::cout << "All collision probe contract tests passed\n";
     return EXIT_SUCCESS;

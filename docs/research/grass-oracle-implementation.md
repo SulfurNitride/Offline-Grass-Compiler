@@ -2,7 +2,7 @@
 
 - Status: Stage-1 runtime-validated; opt-in collision-loader capture is
   repeatable but link-complete native MOPP conversion remains blocked
-- Version: `0.3.38`
+- Version: `0.3.39`
 - Target: Skyrim `1.6.1170.0` only
 
 ## Purpose
@@ -30,12 +30,15 @@ one game task. The capture walks only bounded graph data and validates exact
 runtime vtables before any Havok cast. It never attaches the graph, executes
 MOPP, reconstructs triangles, or performs collision queries.
 
-`src/CollisionProbeContract.h:12-140` defines the fixed-width status, path,
-array, transform/chunk, bounded MOPP, semantic-digest, and JSON contract;
-`src/CollisionProbeContract.cpp:342-650` implements validation, hashing, and
-redacted NDJSON serialization. `src/CollisionProbe.cpp:39-843` implements
-readability/count/cycle bounds, exact vtable and full-object-span checks, Demand
-scheduling, and link-local diagnostics. Incomplete captures receive a
+`src/CollisionProbeContract.h:12-234` defines the fixed-width status, path,
+array, transform/chunk, bounded MOPP, identity, semantic-digest, and JSON
+contract; `src/CollisionProbeContract.cpp:445-861` implements validation,
+normalization, strict parser-neutral vtable-RVA matching, bounded-prefix
+termination semantics, hashing, and redacted
+NDJSON serialization. `src/CollisionProbe.cpp:1-1377`
+implements readability/count/cycle bounds, exact vtable/full-object-span and
+module-bounded identity/RTTI checks, Demand scheduling, and link-local
+diagnostics. Incomplete captures receive a
 diagnostic digest but are not treated as ready conversion records. Ready
 validation requires the exact native rigid-body vtable gate and every typed
 link/attachment invariant. `body_user_data_null` remains diagnostic:
@@ -43,16 +46,21 @@ CommonLib's pinned `hkpWorldObject::userData` field is documented as a possible
 `bhkWorldObject*` (`research/upstream/commonlibsse-ng/include/RE/H/hkpWorldObject.h:66`),
 and selected runtime captures observed non-null values; `body_world_null` is
 the actual attachment gate. Project-authored contract tests are in
-`tests/CollisionProbeContractTests.cpp:18-200`.
+`tests/CollisionProbeContractTests.cpp:1-321`.
 
 The operator supplied the two private stock paths selected by the catalog
 manifest; the runner does not inspect the manifest or archive contents to bind
-that correspondence. Each input was run in three fresh sequential processes
-through `scripts/run-oracle-collision-isolated.sh`. Both groups reached a stable
-unattached root/owner/rigid-body partial graph but reported runtime
-`hkpShapeType::kMOPP` without a match to the pinned concrete or base vtables;
-the mode therefore fails closed as `unsupported-type`. This does not establish
-loader conversion or any Havok/triangle/query behavior.
+that correspondence. Six valid repetitions (three per input) were retained
+from fresh sequential processes through
+`scripts/run-oracle-collision-isolated.sh`; one additional group-0 repeat was
+excluded because its diagnostic `collision_flags` differed. Both valid groups
+reached a stable unattached root/owner/rigid-body partial graph and reported
+runtime `hkpShapeType::kMOPP`. The root vtable was reproducibly identified as
+`hkScaledMoppBvTreeShape` (AE Address Library ID `240701`, module RVA
+`0x19f2438`) with RTTI type `.?AVhkScaledMoppBvTreeShape@@` and seven bounded
+base descriptors. The pinned checkout has no concrete scaled-shape layout, so
+the mode remains `unsupported-type`; no scaled/base field cast is attempted.
+This does not establish loader conversion or any Havok/triangle/query behavior.
 
 ## Safety boundaries
 
@@ -197,22 +205,24 @@ The rebuilt `0.3.37` run `20260817T081009Z` is the restored canonical state.
 
 ## Collision-loader boundary audit
 
-`GrassOracle 0.3.38` adds an opt-in direct production probe. It does not install
+`GrassOracle 0.3.39` adds an opt-in direct production probe. It does not install
 a collision hook: after `kDataLoaded`, the probe calls the pinned
 `RE::BSModelDB::Demand` relocation, retains the returned root, and defers one
 game task before bounded traversal. The isolated runner now verifies the exact
 audited Skyrim, source/overlay plugin, and Address Library hashes, rejects
 `ready` evidence, and uses a dedicated prefix/overlay
 for each process. All six captures agree on an unattached one-owner partial
-graph. The native root reports runtime `hkpShapeType::kMOPP`, but its vtable
-matches neither pinned concrete/base MOPP type, so every capture is explicitly
-`unsupported-type`; the runner rejects a `ready` record because no complete
-typed-chain result is promoted by this experiment. No link-complete conversion
-or field mapping is claimed.
+graph. The native root reports runtime `hkpShapeType::kMOPP` and matches the
+headerless `hkScaledMoppBvTreeShape` identity/RTTI candidate, but its concrete
+layout is not pinned, so every capture remains explicitly `unsupported-type`;
+the runner rejects a `ready` record because no complete typed-chain result is
+promoted by this experiment. No link-complete conversion or field mapping is
+claimed.
 
 CommonLib's collision accessors and declared virtual load/link methods remain
 type/layout references, not a safe hook target; NGIO's AV-object helper is a
-query path. The next oracle change requires an exact runtime identity or
-post-processing boundary for this root and must retain the existing bounded,
+query path. The identity result narrows the next blocker to the scaled-shape
+layout and immediate serialized-wrapper/post-processing link; it does not
+establish either. Any next oracle change must retain the existing bounded,
 read-only, hash-verified isolation protocol. No MOPP execution, triangle
 reconstruction, scene attachment, or collision query is implied.

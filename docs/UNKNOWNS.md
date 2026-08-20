@@ -38,13 +38,17 @@
    runtime chunks, filters, and body links? How are MOPP instructions,
    compounds, nested transforms, nonuniform or negative scaling, and native
    query ordering then interpreted? The bounded loader-conversion experiment
-   separates field mapping from those later Havok questions. F-091 now supplies
+   separates field mapping from those later Havok questions. F-092 now supplies
    two private serialized-ready dominant-chain inputs with differing rigid,
    MOPP, transform, and chunk summaries, and six direct `BSModelDB::Demand`
-   captures agree on an unattached root/owner/rigid-body partial graph. Each
-   root reports runtime `hkpShapeType::kMOPP`, but its vtable matches neither
-   pinned concrete/base MOPP type, so the link-complete conversion and all
-   field mappings remain Unknown; no guessed hook or cast is promoted.
+   captures agree on an unattached root/owner/rigid-body partial graph; one
+   additional repeat differed in a diagnostic collision flag and is excluded.
+   Each valid root reports runtime `hkpShapeType::kMOPP` and the exact
+   headerless
+   `hkScaledMoppBvTreeShape` vtable/RTTI identity (AE ID `240701`), but no
+   scaled layout is present in the pinned checkout. The link-complete
+   conversion, child ownership, post-processing path, and all field mappings
+   therefore remain Unknown; no guessed hook or cast is promoted.
 4. Which sex/race/equipment/template state selects ARMO and NPC_ world models,
    and which resulting bodies are present in the owning and active CELL scenes?
 5. Which winning placed-reference types and enable/deletion states enter a

@@ -197,6 +197,11 @@ namespace grass_oracle::collision_probe
             output.append(reinterpret_cast<const char*>(&value), sizeof(value));
         }
 
+        void AppendI32(std::string& output, std::int32_t value)
+        {
+            output.append(reinterpret_cast<const char*>(&value), sizeof(value));
+        }
+
         void AppendBool(std::string& output, bool value)
         {
             output.push_back(value ? '\x01' : '\x00');
@@ -241,6 +246,31 @@ namespace grass_oracle::collision_probe
             for (const auto& value : values) {
                 output.append(reinterpret_cast<const char*>(&value.transformIndex), sizeof(value.transformIndex));
                 AppendU32(output, value.materialInfo);
+            }
+        }
+
+        void AppendVtableTargets(
+            std::string& output,
+            const std::vector<VtableTargetSummary>& values)
+        {
+            AppendU64(output, values.size());
+            for (const auto& value : values) {
+                AppendU64(output, value.rva);
+                AppendString(output, value.classification);
+            }
+        }
+
+        void AppendRttiBases(
+            std::string& output,
+            const std::vector<RttiBaseSummary>& values)
+        {
+            AppendU64(output, values.size());
+            for (const auto& value : values) {
+                AppendString(output, value.typeName);
+                AppendI32(output, value.mdisp);
+                AppendI32(output, value.pdisp);
+                AppendI32(output, value.vdisp);
+                AppendU32(output, value.attributes);
             }
         }
 
@@ -300,6 +330,49 @@ namespace grass_oracle::collision_probe
                     output.push_back(',');
                 }
                 output.append(std::to_string(bits[index]));
+            }
+            output.push_back(']');
+        }
+
+        void AppendJsonVtableTargets(
+            std::string& output,
+            const std::vector<VtableTargetSummary>& values)
+        {
+            output.push_back('[');
+            for (std::size_t index = 0u; index < values.size(); ++index) {
+                if (index != 0u) {
+                    output.push_back(',');
+                }
+                output.append("{\"rva\":");
+                output.append(std::to_string(values[index].rva));
+                output.append(",\"classification\":");
+                AppendJsonString(output, values[index].classification);
+                output.push_back('}');
+            }
+            output.push_back(']');
+        }
+
+        void AppendJsonRttiBases(
+            std::string& output,
+            const std::vector<RttiBaseSummary>& values)
+        {
+            output.push_back('[');
+            for (std::size_t index = 0u; index < values.size(); ++index) {
+                if (index != 0u) {
+                    output.push_back(',');
+                }
+                const auto& value = values[index];
+                output.append("{\"type_name\":");
+                AppendJsonString(output, value.typeName);
+                output.append(",\"mdisp\":");
+                output.append(std::to_string(value.mdisp));
+                output.append(",\"pdisp\":");
+                output.append(std::to_string(value.pdisp));
+                output.append(",\"vdisp\":");
+                output.append(std::to_string(value.vdisp));
+                output.append(",\"attributes\":");
+                output.append(std::to_string(value.attributes));
+                output.push_back('}');
             }
             output.push_back(']');
         }
@@ -369,6 +442,85 @@ namespace grass_oracle::collision_probe
         return result;
     }
 
+    ModuleRvaResult NormalizeModuleRva(
+        std::uintptr_t moduleBase,
+        std::uintptr_t moduleEnd,
+        std::uintptr_t address)
+    {
+        ModuleRvaResult result{};
+        if (moduleBase == 0u || moduleEnd <= moduleBase) {
+            result.error = "module range is invalid";
+            return result;
+        }
+        if (address < moduleBase || address >= moduleEnd) {
+            result.error = "address is outside the audited module";
+            return result;
+        }
+        result.valid = true;
+        result.rva = static_cast<std::uint64_t>(address - moduleBase);
+        return result;
+    }
+
+    MoppVtableMatch MatchMoppVtableRva(
+        std::uint64_t observedRva,
+        std::span<const MoppVtableCandidate> candidates)
+    {
+        MoppVtableMatch result{};
+        for (const auto& candidate : candidates) {
+            if (candidate.rva != 0u && candidate.rva == observedRva) {
+                ++result.matchCount;
+                if (result.matchCount == 1u) {
+                    result.name = candidate.name;
+                    result.addressLibraryId = candidate.addressLibraryId;
+                }
+            }
+        }
+        result.kind = result.matchCount == 0u ? MoppVtableMatchKind::none :
+            result.matchCount == 1u ? MoppVtableMatchKind::unique :
+                                       MoppVtableMatchKind::ambiguous;
+        if (result.kind != MoppVtableMatchKind::unique) {
+            result.name = {};
+            result.addressLibraryId = 0u;
+        }
+        return result;
+    }
+
+    MsvcRttiHeaderValidationResult ValidateMsvcRttiHeaders(
+        std::uint32_t locatorSignature,
+        std::uint32_t locatorSelfRva,
+        std::uint64_t locatorRva,
+        std::uint32_t hierarchySignature)
+    {
+        MsvcRttiHeaderValidationResult result{};
+        if (locatorSignature != 1u) {
+            result.error = "MSVC RTTI locator signature is not x64 signature 1";
+            return result;
+        }
+        if (locatorRva > std::numeric_limits<std::uint32_t>::max()) {
+            result.error = "MSVC RTTI locator RVA exceeds 32-bit width";
+            return result;
+        }
+        if (locatorSelfRva != static_cast<std::uint32_t>(locatorRva)) {
+            result.error = "MSVC RTTI locator self RVA disagrees";
+            return result;
+        }
+        if (hierarchySignature != 0u) {
+            result.error = "MSVC RTTI class hierarchy signature is unsupported";
+            return result;
+        }
+        result.valid = true;
+        return result;
+    }
+
+    bool IsTerminatedVtablePrefix(
+        std::size_t capturedCount,
+        bool terminationObserved,
+        std::size_t maximumCount)
+    {
+        return maximumCount != 0u && capturedCount != 0u &&
+            capturedCount <= maximumCount && terminationObserved;
+    }
+
     CaptureValidationResult ValidateCapture(const CaptureRecord& capture)
     {
         CaptureValidationResult result{};
@@ -404,6 +556,32 @@ namespace grass_oracle::collision_probe
             !capture.compressedWrapperPresent || !capture.compressedDataPresent) {
             result.error = "capture lacks a complete typed unattached chain";
             return result;
+        }
+        if (capture.nativeRootShapeVtableModule.empty() ||
+            capture.nativeRootShapeVtableRva == 0u ||
+            capture.nativeRootShapeVtableMatch.empty() ||
+            capture.nativeRootShapeVtableAddressLibraryId == 0u ||
+            capture.nativeRootShapeVtableTargets.empty() ||
+            capture.nativeRootShapeVtableTargets.size() >
+                kMaximumShapeVtableTargets ||
+            !IsHexDigest(capture.nativeRootShapeVtableDigest) ||
+            capture.nativeRootShapeRttiType.empty() ||
+            capture.nativeRootShapeRttiBases.empty() ||
+            capture.nativeRootShapeRttiBases.size() > kMaximumShapeRttiBases) {
+            result.error = "capture lacks bounded native shape identity evidence";
+            return result;
+        }
+        for (const auto& target : capture.nativeRootShapeVtableTargets) {
+            if (target.rva == 0u || target.classification.empty()) {
+                result.error = "capture has malformed native vtable target evidence";
+                return result;
+            }
+        }
+        for (const auto& base : capture.nativeRootShapeRttiBases) {
+            if (base.typeName.empty()) {
+                result.error = "capture has malformed native RTTI base evidence";
+                return result;
+            }
         }
         if (capture.moppDataBytes == 0u ||
             capture.moppDataBytes > kMaximumMoppBytes ||
@@ -490,6 +668,15 @@ namespace grass_oracle::collision_probe
         AppendString(canonical, capture.nativeRootShapeType);
         AppendString(canonical, capture.moppType);
         AppendString(canonical, capture.compressedShapeType);
+        AppendString(canonical, capture.nativeRootShapeVtableModule);
+        AppendU64(canonical, capture.nativeRootShapeVtableRva);
+        AppendString(canonical, capture.nativeRootShapeVtableMatch);
+        AppendU64(canonical, capture.nativeRootShapeVtableAddressLibraryId);
+        AppendBool(canonical, capture.nativeRootShapeVtableTargetsComplete);
+        AppendVtableTargets(canonical, capture.nativeRootShapeVtableTargets);
+        AppendString(canonical, capture.nativeRootShapeVtableDigest);
+        AppendString(canonical, capture.nativeRootShapeRttiType);
+        AppendRttiBases(canonical, capture.nativeRootShapeRttiBases);
         AppendBool(canonical, capture.collisionSceneObjectMatches);
         AppendBool(canonical, capture.bodyWorldNull);
         AppendBool(canonical, capture.bodyUserDataNull);
@@ -545,7 +732,9 @@ namespace grass_oracle::collision_probe
     {
         std::string output;
         output.reserve(8192u);
-        output.append("{\"schema\":1,\"event\":\"collision-loader-capture\",\"status\":");
+        output.append("{\"schema\":");
+        output.append(std::to_string(kCaptureSchemaVersion));
+        output.append(",\"event\":\"collision-loader-capture\",\"status\":");
         AppendJsonString(output, CaptureStatusName(capture.status));
         output.append(",\"model_path\":");
         AppendJsonString(output, capture.modelPath);
@@ -575,6 +764,25 @@ namespace grass_oracle::collision_probe
         appendType("native_root_shape_type", capture.nativeRootShapeType);
         appendType("mopp_type", capture.moppType);
         appendType("compressed_shape_type", capture.compressedShapeType);
+        appendType("native_root_shape_vtable_module",
+                   capture.nativeRootShapeVtableModule);
+        output.append(",\"native_root_shape_vtable_rva\":");
+        output.append(std::to_string(capture.nativeRootShapeVtableRva));
+        appendType("native_root_shape_vtable_match",
+                   capture.nativeRootShapeVtableMatch);
+        output.append(",\"native_root_shape_vtable_address_library_id\":");
+        output.append(std::to_string(
+            capture.nativeRootShapeVtableAddressLibraryId));
+        output.append(",\"native_root_shape_vtable_targets_complete\":");
+        AppendJsonBool(output, capture.nativeRootShapeVtableTargetsComplete);
+        output.append(",\"native_root_shape_vtable_targets\":");
+        AppendJsonVtableTargets(output, capture.nativeRootShapeVtableTargets);
+        output.append(",\"native_root_shape_vtable_digest\":");
+        AppendJsonString(output, capture.nativeRootShapeVtableDigest);
+        appendType("native_root_shape_rtti_type",
+                   capture.nativeRootShapeRttiType);
+        output.append(",\"native_root_shape_rtti_bases\":");
+        AppendJsonRttiBases(output, capture.nativeRootShapeRttiBases);
         output.append(",\"collision_scene_object_matches\":");
         AppendJsonBool(output, capture.collisionSceneObjectMatches);
         output.append(",\"body_world_null\":");
@@ -643,6 +851,8 @@ namespace grass_oracle::collision_probe
         AppendJsonString(output, SemanticDigest(capture));
         output.append(",\"diagnostic_digest\":");
         AppendJsonString(output, DiagnosticDigest(capture));
+        output.append(",\"native_root_shape_identity_error\":");
+        AppendJsonString(output, capture.nativeRootShapeIdentityError);
         output.append(",\"error\":");
         AppendJsonString(output, capture.error);
         output.push_back('}');

@@ -1,5 +1,65 @@
 # Research log
 
+## 2026-08-20 - Direct-Demand native MOPP identity capture
+
+**Question:** What exact runtime class produces the stable native root that
+reported `hkpShapeType::kMOPP`, and can its immediate layout be promoted safely?
+
+**Implementation:** Development-only `GrassOracle 0.3.39` extends the collision
+capture schema to version 2. Before any concrete MOPP field access, it validates
+the Skyrim module range, records the root vtable as a module-relative RVA,
+matches all four pinned MOPP candidates through a parser-neutral exact-RVA
+matcher that rejects ambiguous aliases, bounds a virtual-target prefix with an
+explicit termination flag (never a complete-vtable claim), and parses strict
+MSVC x64 RTTI locator/type/class-hierarchy records (absolute in-module locator,
+signature 1, self-RVA, and hierarchy signature checks). RTTI records are capped
+at 128-byte names and 16 bases; PMD offsets and attributes are copied as fixed
+width values. Headerless `hkScaledMoppBvTreeShape` and `bhkMoppBvTreeShape`
+matches remain unsupported because the pinned checkout provides no concrete
+layout headers for them. Old schema-1 records are rejected by the summarizer.
+
+**Pinned evidence:** CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` defines
+`hkMoppBvTreeShapeBase` and `hkpMoppBvTreeShape` layouts at
+`include/RE/H/hkMoppBvTreeShapeBase.h:12-35` and
+`include/RE/H/hkpMoppBvTreeShape.h:8-31`. Its AE vtable IDs are 227765,
+227767, 240701, and 240703 at `include/RE/Offsets_VTABLE.h:4974-4975,5944-5945`;
+RTTI IDs are 397682, 397683, 398708, and 398709 at
+`include/RE/Offsets_RTTI.h:5454-5455,6481-6482`; and
+`NiRTTI_bhkMoppBvTreeShape` is 411693 at
+`include/RE/Offsets_NiRTTI.h:372`. The headerless Skyrim-specific candidates
+remain identity-only evidence.
+
+**Controlled result:** After the strict-RTTI and prefix-digest rebuild, the
+final groups `20260820-nif-collision-identity-final4-0-01..03` and
+`20260820-nif-collision-identity-final4-1-01..03` each passed the independent
+exact-three summarizer. Every run was `unsupported-type` with an unattached
+one-owner graph and runtime type 10 (`kMOPP`). An earlier post-hardening
+group-0 repeat (`final2-0-03`) was retained as an invalid diagnostic because
+its `collision_flags` differed; its exact vtable/RTTI identity still matched,
+but the full normalized record did not, so it is excluded from mapping claims.
+The final4 groups repeated the exact Skyrim
+module-relative vtable RVA `0x19f2438`, vtable identity
+`hkScaledMoppBvTreeShape`, AE ID `240701`, vtable-target digest
+`e55ec130ae4e7853a28ae5ba6ed8ad89ca5e7c282d82593016e1811e00cc22a4`, RTTI
+type `.?AVhkScaledMoppBvTreeShape@@`, 15 bounded targets, and seven RTTI base
+descriptors. Their diagnostic digests are respectively
+`838e928ed6d688293766d830b7e8cbebaf59df44e2ccaa058c9eb28b6448a880` and
+`8f4e0a417ace1b00ec77ebe86c20f17bd7479522343d90ba4bfc5d3a12020397`; the
+normalized-summary digests are
+`229895ac1b423dbdf6b940420868da891a39e49b45c975d0d38354a50432cb3b` and
+`a1318e927fc99ebfacc00de70b2b5c467b7096fb2593da6e80b592713b3bf989`.
+
+**Conclusion:** **Confirmed:** the unidentified root is the exact
+`hkScaledMoppBvTreeShape` identity in all six valid fresh processes, and its RTTI
+hierarchy names `hkpMoppBvTreeShape` and `hkMoppBvTreeShapeBase` as bases.
+**Inference:** the runtime object is related to the pinned MOPP hierarchy;
+RTTI inheritance does not prove the missing scaled-object member layout or
+safe base compatibility. **Unknown:** the immediate serialized-wrapper to
+scaled-native construction/post-processing boundary and child ownership.
+No concrete MOPP fields, MOPP bytes, triangles, queries, attachment, or Havok
+semantics were accessed or claimed.
+
 ## 2026-08-20 - Direct production Demand collision-loader capture
 
 **Question:** Does the exact production `RE::BSModelDB::Demand` entry point
@@ -18,12 +78,13 @@ MOPP bytes only into bounded private process memory for hashing, and emits
 fixed-width counts/field bits with no native addresses or raw bytes. Incomplete
 captures retain a diagnostic digest distinct from the ready semantic digest.
 
-**Controlled result:** The fail-closed runner used for the recorded captures
-verified the exact stock `SkyrimSE.exe` and Address Library hashes and used a
-fresh dedicated Proton prefix and overlay for each process. The current runner
-also verifies source/overlay `GrassOracle.dll` hashes and accepts only non-ready
-partial evidence statuses; those runner-only gates were added after the
-recorded captures and do not change probe semantics. The operator supplied the two model
+**Controlled result:** The historical 0.3.38 captures used the fail-closed
+runner with exact stock `SkyrimSE.exe` and Address Library hashes and a fresh
+dedicated Proton prefix and overlay for each process. The final 0.3.39 captures
+use the hardened runner, which also verifies source/overlay `GrassOracle.dll`
+hashes and accepts only non-ready partial evidence statuses. The historical
+runner revision predates those plugin/status gates; the distinction does not
+change probe semantics. The operator supplied the two model
 paths selected by the existing private ignored manifest; the runner does not
 independently bind model paths to that manifest or archive contents. Three
 sequential fresh processes per input all exited zero at the runner level and

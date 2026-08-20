@@ -2120,3 +2120,44 @@ scene membership, physical attachment, MOPP execution, filters, queries, or
 query order. The smallest next experiment is an exact runtime identity or
 post-processing boundary for the `kMOPP` root; a guessed RVA, vtable cast, or
 hook remains prohibited.
+
+## F-092 - The unidentified native MOPP root is an exact scaled-shape identity, not a proven layout
+
+**Status:** Exact vtable/RTTI identity **Confirmed** by pinned source evidence,
+project-authored bounded tests, and six valid fresh isolated runtime captures;
+one additional repeat differed in a diagnostic flag and was excluded from
+agreement. Scaled-shape layout and immediate post-processing remain
+**Unknown**.
+
+`GrassOracle 0.3.39` emits capture schema 2 identity fields before any
+concrete MOPP field access. The identity boundary validates the audited Skyrim
+module range, records module-relative RVAs only, classifies a bounded vtable
+target prefix whose termination flag never claims a complete C++ vtable, and
+parses strict MSVC x64 RTTI locator/type/class-hierarchy records. It matches
+all four pinned MOPP candidates by exact vtable address and rejects ambiguous
+duplicate RVAs:
+`hkMoppBvTreeShapeBase` (AE ID 227765), `hkpMoppBvTreeShape` (227767),
+headerless `hkScaledMoppBvTreeShape` (240701), and headerless
+`bhkMoppBvTreeShape` (240703). The pinned checkout supplies concrete layouts
+only for the first two (`include/RE/H/hkMoppBvTreeShapeBase.h:12-35` and
+`include/RE/H/hkpMoppBvTreeShape.h:8-31` at commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`).
+
+Both selected private inputs, across three valid fresh processes each, reported
+runtime type `10` (`kMOPP`) and the exact module-relative vtable RVA
+`0x19f2438`, candidate `hkScaledMoppBvTreeShape`, AE ID `240701`, vtable-target
+digest `e55ec130ae4e7853a28ae5ba6ed8ad89ca5e7c282d82593016e1811e00cc22a4`,
+RTTI type `.?AVhkScaledMoppBvTreeShape@@`, 15 bounded targets, and seven RTTI
+base descriptors. A fourth fresh group-0 repeat was retained privately but
+excluded because its diagnostic `collision_flags` differed; the identity
+fields still matched. Every valid run remained `unsupported-type`; no
+headerless scaled object field, child pointer, MOPP bytes, or compressed shape
+was read.
+
+**Inference:** RTTI reports the scaled type deriving through
+`hkpMoppBvTreeShape` and `hkMoppBvTreeShapeBase`, but that hierarchy does not
+prove the scaled object's member layout or safe base-compatible offsets.
+**Unknown:** the exact serialized-wrapper-to-scaled-object creation and
+post-processing path, including child ownership. The next decisive experiment
+must establish that layout and link through pinned runtime code/data-flow before
+any field cast; no vtable proximity or RTTI inheritance shortcut is allowed.

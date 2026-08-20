@@ -2,7 +2,7 @@
 
 - Status: **Phase A selector/catalog complete; direct Demand capture run;
   link-complete native MOPP chain blocked**
-- Evidence basis: **F-084, F-085, F-086, F-087, F-088, F-091**
+- Evidence basis: **F-084, F-085, F-086, F-087, F-088, F-091, F-092**
 - Runtime target: Skyrim SE `1.6.1170.0`
 
 ## Objective
@@ -36,30 +36,38 @@ widths, version gates, counted arrays, and reference roles.
 
 ## Direct production Demand capture result
 
-**Confirmed:** The opt-in `GrassOracle 0.3.38` collision mode accepts one
+**Confirmed:** The opt-in `GrassOracle 0.3.39` collision mode accepts one
 strict private relative `meshes/*.nif` path, skips the ordinary grass hooks and
 fixture, and calls the pinned `RE::BSModelDB::Demand` production entry point
 (`RELOCATION_ID(74040,75782)`) after `kDataLoaded`. It retains the returned
 `NiPointer<NiNode>`, defers one game task before traversal, and never attaches
-or mutates the graph. The current isolated runner verifies the audited Skyrim,
-source/overlay `GrassOracle.dll`, and Address Library hashes and uses a fresh
-dedicated Proton prefix/overlay for each process. These runner-only hash/status
-gates were added after the recorded captures; they do not change probe
-semantics.
+or mutates the graph. The final 0.3.39 captures used the hardened isolated
+runner, which verifies the audited Skyrim, source/overlay `GrassOracle.dll`,
+and Address Library hashes, accepts only non-ready evidence statuses, and uses
+a fresh dedicated Proton prefix/overlay for each process. The historical
+0.3.38 captures used the earlier runner revision before those plugin/status
+gates; that distinction does not change probe semantics.
 
-**Controlled result:** Three sequential fresh processes were run for each of
-the two operator-supplied private serialized-ready selections from Phase A;
-the runner does not independently bind model paths to the private manifest. All six returned a
-root with `root_parent_null:true`, one scene object, one collision owner, the
+**Controlled result:** Three valid sequential fresh processes were retained for
+each of the two operator-supplied private serialized-ready selections from
+Phase A; the runner does not independently bind model paths to the private
+manifest. One additional group-0 repeat was retained privately but excluded
+because its diagnostic `collision_flags` differed, so the independent
+exact-three summarizer did not treat that four-run set as agreement. The six
+valid runs returned a root with `root_parent_null:true`, one scene object, one
+collision owner, the
 selected `bhkRigidBody`/`bhkRigidBodyT` wrapper, an exact `hkpRigidBody` vtable,
 and `body_world_null:true`. Every native root shape was present and reported
-runtime `hkpShapeType::kMOPP` (`10`), but its vtable matched neither the pinned
-`hkpMoppBvTreeShape` nor `hkMoppBvTreeShapeBase`. The capture consequently
-returned `unsupported-type` with no MOPP-child or compressed-mesh link. The
-runner accepts only non-ready partial evidence statuses and rejects a `ready`
-status in this experiment. The three runs per input agree on bounded
-diagnostic digests; the private logs are
-the only records containing the explicit model paths.
+runtime `hkpShapeType::kMOPP` (`10`). Identity-only capture matched the exact
+headerless `hkScaledMoppBvTreeShape` vtable at Skyrim module RVA `0x19f2438`
+and AE Address Library ID `240701`; bounded RTTI reported
+`.?AVhkScaledMoppBvTreeShape@@` with seven base descriptors. The pinned
+checkout has no concrete scaled-shape layout, so the capture remains
+`unsupported-type` with no MOPP-child or compressed-mesh link. The runner
+accepts only non-ready partial evidence statuses and rejects a `ready` status
+in this experiment. The three runs per input agree on all bounded identity
+fields and diagnostic digests; private logs are the only records containing
+explicit model paths.
 
 **Interpretation:** This confirms a callable direct production entry point and
 a repeatable partial unattached graph, not a link-complete native conversion.

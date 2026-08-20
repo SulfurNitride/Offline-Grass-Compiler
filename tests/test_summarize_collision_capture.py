@@ -25,8 +25,8 @@ def capture_record() -> dict[str, object]:
         name: {"count": 0, "capacity": 0, "digest": digest("0")}
         for name in summarizer.ARRAY_NAMES
     }
-    return {
-        "schema": 1,
+    record = {
+        "schema": 2,
         "event": "collision-loader-capture",
         "status": "unsupported-type",
         "model_path": "meshes/private/selected.nif",
@@ -43,6 +43,26 @@ def capture_record() -> dict[str, object]:
         "native_root_shape_type": "unsupported-native-shape",
         "mopp_type": "",
         "compressed_shape_type": "",
+        "native_root_shape_vtable_module": "SkyrimSE.exe",
+        "native_root_shape_vtable_rva": 0x17ABF60,
+        "native_root_shape_vtable_match": "hkpMoppBvTreeShape",
+        "native_root_shape_vtable_address_library_id": 227767,
+        "native_root_shape_vtable_targets_complete": False,
+        "native_root_shape_vtable_targets": [
+            {"rva": 0x1000, "classification": "module-executable"},
+            {"rva": 0x2000, "classification": "module-non-executable"},
+        ],
+        "native_root_shape_vtable_digest": "",
+        "native_root_shape_rtti_type": ".?AVhkpMoppBvTreeShape@@",
+        "native_root_shape_rtti_bases": [
+            {
+                "type_name": ".?AVhkpMoppBvTreeShape@@",
+                "mdisp": 0,
+                "pdisp": -1,
+                "vdisp": 0,
+                "attributes": 0,
+            }
+        ],
         "collision_scene_object_matches": True,
         "body_world_null": True,
         "body_user_data_null": False,
@@ -63,6 +83,11 @@ def capture_record() -> dict[str, object]:
         "diagnostic_digest": digest("a"),
         "error": "native rigid body shape is not exact MOPP shape",
     }
+    record["native_root_shape_vtable_digest"] = summarizer.vtable_target_digest(
+        record["native_root_shape_vtable_targets"],
+        record["native_root_shape_vtable_targets_complete"],
+    )
+    return record
 
 
 def write_log(directory: Path, record: dict[str, object], suffix: str = "") -> Path:
@@ -96,6 +121,22 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         second = copy.deepcopy(first)
         second["collision_flags"] = 99
         third = copy.deepcopy(first)
+        with self.assertRaisesRegex(ValueError, "normalized fields disagree"):
+            summarizer.summarize_records([first, second, third])
+
+        forged = [copy.deepcopy(first) for _ in range(3)]
+        for record in forged:
+            record["native_root_shape_vtable_digest"] = digest("0")
+        with self.assertRaisesRegex(ValueError, "vtable target digest disagrees"):
+            summarizer.summarize_records(forged)
+
+        malformed = copy.deepcopy(first)
+        malformed["native_root_shape_vtable_digest"] = "A" * 64
+        with self.assertRaisesRegex(ValueError, "not a digest"):
+            summarizer.summarize_records([malformed, first, first])
+
+        second = copy.deepcopy(first)
+        second["native_root_shape_vtable_rva"] += 1
         with self.assertRaisesRegex(ValueError, "normalized fields disagree"):
             summarizer.summarize_records([first, second, third])
 
@@ -153,6 +194,16 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "trailing data"):
                 summarizer.read_record(trailing)
+
+            old_schema = root / "old-schema.log"
+            old_record = capture_record()
+            old_record["schema"] = 1
+            old_schema.write_text(
+                "[log] " + json.dumps(old_record, separators=(",", ":")) + "\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "unsupported collision capture"):
+                summarizer.read_record(old_schema)
 
 
 if __name__ == "__main__":

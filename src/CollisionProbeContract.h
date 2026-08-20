@@ -10,12 +10,15 @@
 
 namespace grass_oracle::collision_probe
 {
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 2u;
     inline constexpr std::size_t kMaximumModelPathBytes = 512u;
     inline constexpr std::size_t kMaximumSceneObjects = 4096u;
     inline constexpr std::size_t kMaximumSceneDepth = 128u;
     inline constexpr std::size_t kMaximumArrayElements = 1u << 20u;
     inline constexpr std::size_t kMaximumArrayBytes = 64u * 1024u * 1024u;
     inline constexpr std::size_t kMaximumMoppBytes = 16u * 1024u * 1024u;
+    inline constexpr std::size_t kMaximumShapeVtableTargets = 32u;
+    inline constexpr std::size_t kMaximumShapeRttiBases = 16u;
 
     enum class CaptureStatus : std::uint8_t
     {
@@ -65,6 +68,84 @@ namespace grass_oracle::collision_probe
             const ChunkSummary&) = default;
     };
 
+    struct VtableTargetSummary
+    {
+        std::uint64_t rva{};
+        std::string classification;
+
+        [[nodiscard]] friend bool operator==(
+            const VtableTargetSummary&,
+            const VtableTargetSummary&) = default;
+    };
+
+    struct RttiBaseSummary
+    {
+        std::string typeName;
+        std::int32_t mdisp{};
+        std::int32_t pdisp{};
+        std::int32_t vdisp{};
+        std::uint32_t attributes{};
+
+        [[nodiscard]] friend bool operator==(
+            const RttiBaseSummary&,
+            const RttiBaseSummary&) = default;
+    };
+
+    struct ModuleRvaResult
+    {
+        bool valid{};
+        std::uint64_t rva{};
+        std::string error;
+    };
+
+    struct MoppVtableCandidate
+    {
+        std::uint64_t rva{};
+        std::string_view name;
+        std::uint64_t addressLibraryId{};
+    };
+
+    enum class MoppVtableMatchKind : std::uint8_t
+    {
+        none,
+        unique,
+        ambiguous,
+    };
+
+    struct MoppVtableMatch
+    {
+        MoppVtableMatchKind kind{ MoppVtableMatchKind::none };
+        std::uint32_t matchCount{};
+        std::string_view name;
+        std::uint64_t addressLibraryId{};
+    };
+
+    struct MsvcRttiHeaderValidationResult
+    {
+        bool valid{};
+        std::string error;
+    };
+
+    [[nodiscard]] ModuleRvaResult NormalizeModuleRva(
+        std::uintptr_t moduleBase,
+        std::uintptr_t moduleEnd,
+        std::uintptr_t address);
+
+    [[nodiscard]] MoppVtableMatch MatchMoppVtableRva(
+        std::uint64_t observedRva,
+        std::span<const MoppVtableCandidate> candidates);
+
+    [[nodiscard]] MsvcRttiHeaderValidationResult ValidateMsvcRttiHeaders(
+        std::uint32_t locatorSignature,
+        std::uint32_t locatorSelfRva,
+        std::uint64_t locatorRva,
+        std::uint32_t hierarchySignature);
+
+    [[nodiscard]] bool IsTerminatedVtablePrefix(
+        std::size_t capturedCount,
+        bool terminationObserved,
+        std::size_t maximumCount);
+
     struct CaptureRecord
     {
         CaptureStatus status{ CaptureStatus::invalidInput };
@@ -82,6 +163,19 @@ namespace grass_oracle::collision_probe
         std::string nativeRootShapeType;
         std::string moppType;
         std::string compressedShapeType;
+        std::string nativeRootShapeVtableModule;
+        std::uint64_t nativeRootShapeVtableRva{};
+        std::string nativeRootShapeVtableMatch;
+        std::uint64_t nativeRootShapeVtableAddressLibraryId{};
+        // True only when the bounded target prefix observed an in-range
+        // terminating sentinel/non-executable entry; it never means that the
+        // complete C++ vtable was captured.
+        bool nativeRootShapeVtableTargetsComplete{};
+        std::vector<VtableTargetSummary> nativeRootShapeVtableTargets;
+        std::string nativeRootShapeVtableDigest;
+        std::string nativeRootShapeRttiType;
+        std::vector<RttiBaseSummary> nativeRootShapeRttiBases;
+        std::string nativeRootShapeIdentityError;
         bool collisionSceneObjectMatches{};
         bool bodyWorldNull{};
         bool bodyUserDataNull{};

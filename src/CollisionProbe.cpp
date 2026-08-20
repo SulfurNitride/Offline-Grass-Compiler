@@ -4,6 +4,7 @@
 #include "CollisionProbeContract.h"
 
 #include <algorithm>
+#include <bit>
 #include <limits>
 #include <new>
 
@@ -15,7 +16,9 @@ namespace grass_oracle
         using collision_probe::CaptureRecord;
         using collision_probe::CaptureStatus;
         using collision_probe::ChunkSummary;
+        using collision_probe::RttiBaseSummary;
         using collision_probe::TransformSummary;
+        using collision_probe::VtableTargetSummary;
 
         constexpr std::size_t kMaximumDetailedElements = 8192u;
 
@@ -84,6 +87,529 @@ namespace grass_oracle
             return std::ranges::any_of(vtable, [&](const auto& variant) {
                 return variant.address() == observed;
             });
+        }
+
+        struct ModuleBounds
+        {
+            std::uintptr_t base{};
+            std::uintptr_t end{};
+            std::uintptr_t textBegin{};
+            std::uintptr_t textEnd{};
+            std::uintptr_t writableTextBegin{};
+            std::uintptr_t writableTextEnd{};
+        };
+
+        bool IsInRange(
+            std::uintptr_t address,
+            std::uintptr_t begin,
+            std::uintptr_t end)
+        {
+            return begin != 0u && end > begin && address >= begin &&
+                address < end;
+        }
+
+        std::optional<ModuleBounds> AuditedModuleBounds()
+        {
+            const auto base = REL::Module::get().base();
+            if (base == 0u) {
+                return std::nullopt;
+            }
+            ModuleBounds bounds{ base, base, 0u, 0u, 0u, 0u };
+            const auto addSegment = [&](REL::Segment::Name name,
+                                         std::uintptr_t& segmentBegin,
+                                         std::uintptr_t& segmentEnd) {
+                const auto segment = REL::Module::get().segment(name);
+                if (segment.address() == 0u || segment.size() == 0u ||
+                    segment.address() < base ||
+                    segment.address() > UINTPTR_MAX - segment.size()) {
+                    return;
+                }
+                segmentBegin = segment.address();
+                segmentEnd = segment.address() + segment.size();
+                if (segmentEnd > bounds.end) {
+                    bounds.end = segmentEnd;
+                }
+            };
+            addSegment(
+                REL::Segment::textx,
+                bounds.textBegin,
+                bounds.textEnd);
+            addSegment(
+                REL::Segment::textw,
+                bounds.writableTextBegin,
+                bounds.writableTextEnd);
+            for (const auto name : {
+                     REL::Segment::idata,
+                     REL::Segment::rdata,
+                     REL::Segment::data,
+                     REL::Segment::pdata,
+                     REL::Segment::tls,
+                     REL::Segment::gfids }) {
+                std::uintptr_t ignoredBegin{};
+                std::uintptr_t ignoredEnd{};
+                addSegment(name, ignoredBegin, ignoredEnd);
+            }
+            if (bounds.end <= bounds.base) {
+                return std::nullopt;
+            }
+            return bounds;
+        }
+
+        bool ReadPointer(
+            std::uintptr_t address,
+            std::uintptr_t& value)
+        {
+            if (!IsReadableRange(address, sizeof(value))) {
+                return false;
+            }
+            std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
+            return true;
+        }
+
+        bool ReadU32(
+            std::uintptr_t address,
+            std::uint32_t& value)
+        {
+            if (!IsReadableRange(address, sizeof(value))) {
+                return false;
+            }
+            std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
+            return true;
+        }
+
+        bool RvaAddress(
+            const ModuleBounds& module,
+            std::uint32_t rva,
+            std::size_t size,
+            std::uintptr_t& address)
+        {
+            if (module.base > UINTPTR_MAX - rva) {
+                return false;
+            }
+            address = module.base + rva;
+            if (!IsInRange(address, module.base, module.end) ||
+                size > module.end - address ||
+                !IsReadableRange(address, size)) {
+                return false;
+            }
+            return true;
+        }
+
+        bool ReadTypeName(
+            const ModuleBounds& module,
+            std::uintptr_t typeDescriptor,
+            std::string& name,
+            std::string& error)
+        {
+            constexpr std::size_t kTypeDescriptorPrefixBytes =
+                sizeof(std::uintptr_t) * 2u;
+            constexpr std::size_t kMaximumTypeNameBytes = 128u;
+            if (typeDescriptor > UINTPTR_MAX - kTypeDescriptorPrefixBytes) {
+                error = "RTTI type descriptor name offset overflow";
+                return false;
+            }
+            const auto nameAddress = typeDescriptor + kTypeDescriptorPrefixBytes;
+            if (!IsInRange(nameAddress, module.base, module.end)) {
+                error = "RTTI type descriptor name is outside the module";
+                return false;
+            }
+            name.clear();
+            for (std::size_t index = 0u; index < kMaximumTypeNameBytes;
+                 ++index) {
+                if (nameAddress > UINTPTR_MAX - index) {
+                    error = "RTTI type descriptor name address overflow";
+                    return false;
+                }
+                const auto characterAddress = nameAddress + index;
+                if (!IsInRange(characterAddress, module.base, module.end) ||
+                    !IsReadableRange(characterAddress, sizeof(char))) {
+                    error = "RTTI type descriptor name is unreadable";
+                    return false;
+                }
+                char character{};
+                std::memcpy(
+                    &character,
+                    reinterpret_cast<const void*>(characterAddress),
+                    sizeof(character));
+                if (character == '\0') {
+                    return true;
+                }
+                name.push_back(character);
+            }
+            error = "RTTI type descriptor name exceeds limit";
+            return false;
+        }
+
+        bool ParseMsvcRtti(
+            const ModuleBounds& module,
+            std::uintptr_t vtable,
+            CaptureRecord& capture,
+            std::string& error)
+        {
+            if (vtable < sizeof(std::uintptr_t)) {
+                error = "vtable RTTI locator address underflow";
+                return false;
+            }
+            std::uintptr_t locatorAddress{};
+            if (!ReadPointer(vtable - sizeof(std::uintptr_t), locatorAddress)) {
+                error = "vtable RTTI locator is unreadable";
+                return false;
+            }
+            if (!IsInRange(locatorAddress, module.base, module.end)) {
+                error = "vtable RTTI locator is not an absolute module pointer";
+                return false;
+            }
+            if (!IsReadableRange(locatorAddress, sizeof(std::uint32_t) * 6u)) {
+                error = "vtable RTTI locator is truncated";
+                return false;
+            }
+            std::array<std::uint32_t, 6> locator{};
+            std::memcpy(
+                locator.data(),
+                reinterpret_cast<const void*>(locatorAddress),
+                sizeof(locator));
+            const auto locatorRva = collision_probe::NormalizeModuleRva(
+                module.base,
+                module.end,
+                locatorAddress);
+            if (!locatorRva.valid) {
+                error = locatorRva.error;
+                return false;
+            }
+            std::uintptr_t typeDescriptor{};
+            std::uintptr_t hierarchyDescriptor{};
+            if (!RvaAddress(
+                    module,
+                    locator[3],
+                    sizeof(std::uint32_t),
+                    typeDescriptor) ||
+                !RvaAddress(
+                    module,
+                    locator[4],
+                    sizeof(std::uint32_t) * 4u,
+                    hierarchyDescriptor) ||
+                !IsReadableRange(hierarchyDescriptor, sizeof(std::uint32_t) * 4u) ||
+                !ReadTypeName(
+                    module,
+                    typeDescriptor,
+                    capture.nativeRootShapeRttiType,
+                    error)) {
+                if (error.empty()) {
+                    error = "RTTI type descriptor is malformed";
+                }
+                return false;
+            }
+
+            std::array<std::uint32_t, 4> hierarchy{};
+            std::memcpy(
+                hierarchy.data(),
+                reinterpret_cast<const void*>(hierarchyDescriptor),
+                sizeof(hierarchy));
+            const auto headerValidation =
+                collision_probe::ValidateMsvcRttiHeaders(
+                    locator[0],
+                    locator[5],
+                    locatorRva.rva,
+                    hierarchy[0]);
+            if (!headerValidation.valid) {
+                error = headerValidation.error;
+                return false;
+            }
+            const auto baseCount = hierarchy[2];
+            if (baseCount == 0u ||
+                baseCount > collision_probe::kMaximumShapeRttiBases) {
+                error = "RTTI base-class count exceeds limit";
+                return false;
+            }
+            std::uintptr_t baseArray{};
+            if (!RvaAddress(
+                    module,
+                    hierarchy[3],
+                    static_cast<std::size_t>(baseCount) * sizeof(std::uint32_t),
+                    baseArray)) {
+                error = "RTTI base-class array is malformed";
+                return false;
+            }
+            capture.nativeRootShapeRttiBases.clear();
+            capture.nativeRootShapeRttiBases.reserve(baseCount);
+            for (std::uint32_t index = 0u; index < baseCount; ++index) {
+                std::uint32_t descriptorRva{};
+                if (!ReadU32(
+                        baseArray + static_cast<std::size_t>(index) *
+                            sizeof(descriptorRva),
+                        descriptorRva)) {
+                    error = "RTTI base-class descriptor is unreadable";
+                    return false;
+                }
+                std::uintptr_t descriptor{};
+                if (!RvaAddress(
+                        module,
+                        descriptorRva,
+                        sizeof(std::uint32_t) * 7u,
+                        descriptor)) {
+                    error = "RTTI base-class descriptor is outside the module";
+                    return false;
+                }
+                std::array<std::uint32_t, 7> base{};
+                std::memcpy(
+                    base.data(),
+                    reinterpret_cast<const void*>(descriptor),
+                    sizeof(base));
+                std::string baseName;
+                if (!RvaAddress(
+                        module,
+                        base[0],
+                        sizeof(std::uint32_t),
+                        typeDescriptor) ||
+                    !ReadTypeName(module, typeDescriptor, baseName, error)) {
+                    if (error.empty()) {
+                        error = "RTTI base-class type descriptor is malformed";
+                    }
+                    return false;
+                }
+                std::uintptr_t baseHierarchy{};
+                if (!RvaAddress(
+                        module,
+                        base[6],
+                        sizeof(std::uint32_t) * 4u,
+                        baseHierarchy)) {
+                    error = "RTTI base-class hierarchy pointer is malformed";
+                    return false;
+                }
+                std::array<std::uint32_t, 4> baseHierarchyHeader{};
+                std::memcpy(
+                    baseHierarchyHeader.data(),
+                    reinterpret_cast<const void*>(baseHierarchy),
+                    sizeof(baseHierarchyHeader));
+                if (baseHierarchyHeader[0] != 0u) {
+                    error =
+                        "RTTI base-class hierarchy signature is unsupported";
+                    return false;
+                }
+                if (baseHierarchyHeader[2] == 0u ||
+                    baseHierarchyHeader[2] >
+                        collision_probe::kMaximumShapeRttiBases ||
+                    !RvaAddress(
+                        module,
+                        baseHierarchyHeader[3],
+                        static_cast<std::size_t>(baseHierarchyHeader[2]) *
+                            sizeof(std::uint32_t),
+                        baseHierarchy)) {
+                    error = "RTTI base-class hierarchy array is malformed";
+                    return false;
+                }
+                capture.nativeRootShapeRttiBases.push_back(
+                    RttiBaseSummary{
+                        std::move(baseName),
+                        std::bit_cast<std::int32_t>(base[2]),
+                        std::bit_cast<std::int32_t>(base[3]),
+                        std::bit_cast<std::int32_t>(base[4]),
+                        base[5],
+                    });
+            }
+            return true;
+        }
+
+        void AppendIdentityU32(std::string& output, std::uint32_t value)
+        {
+            output.append(reinterpret_cast<const char*>(&value), sizeof(value));
+        }
+
+        void AppendIdentityU64(std::string& output, std::uint64_t value)
+        {
+            output.append(reinterpret_cast<const char*>(&value), sizeof(value));
+        }
+
+        void AppendIdentityString(
+            std::string& output,
+            std::string_view value)
+        {
+            AppendIdentityU64(output, value.size());
+            output.append(value);
+        }
+
+        std::string VtableTargetDigest(
+            const std::vector<VtableTargetSummary>& targets,
+            bool complete)
+        {
+            std::string canonical;
+            canonical.reserve(targets.size() * 32u + 1u);
+            AppendIdentityU32(canonical, complete ? 1u : 0u);
+            for (const auto& target : targets) {
+                AppendIdentityU64(canonical, target.rva);
+                AppendIdentityString(canonical, target.classification);
+            }
+            return collision_probe::Sha256Hex(
+                std::as_bytes(std::span<const char>(
+                    canonical.data(), canonical.size())));
+        }
+
+        bool CaptureMoppIdentity(
+            const void* shape,
+            CaptureRecord& capture,
+            std::string& error)
+        {
+            const auto module = AuditedModuleBounds();
+            if (!module) {
+                error = "audited Skyrim module bounds are unavailable";
+                capture.nativeRootShapeIdentityError = error;
+                capture.status = CaptureStatus::unreadable;
+                return false;
+            }
+            std::uintptr_t vtable{};
+            if (!shape || !ReadPointer(
+                    reinterpret_cast<std::uintptr_t>(shape),
+                    vtable)) {
+                error = "native root vtable pointer is unreadable";
+                capture.nativeRootShapeIdentityError = error;
+                capture.status = CaptureStatus::unreadable;
+                return false;
+            }
+            const auto vtableRva = collision_probe::NormalizeModuleRva(
+                module->base,
+                module->end,
+                vtable);
+            if (!vtableRva.valid) {
+                error = vtableRva.error;
+                capture.nativeRootShapeIdentityError = error;
+                capture.status = CaptureStatus::unsupportedType;
+                return false;
+            }
+            capture.nativeRootShapeVtableModule = "SkyrimSE.exe";
+            capture.nativeRootShapeVtableRva = vtableRva.rva;
+            const auto candidateRva = [&](const auto& vtable) {
+                for (const auto& variant : vtable) {
+                    const auto normalized =
+                        collision_probe::NormalizeModuleRva(
+                            module->base,
+                            module->end,
+                            variant.address());
+                    if (normalized.valid) {
+                        return normalized.rva;
+                    }
+                }
+                return std::uint64_t{ 0u };
+            };
+            const std::array<collision_probe::MoppVtableCandidate, 4>
+                candidates{
+                    collision_probe::MoppVtableCandidate{
+                        candidateRva(RE::VTABLE_hkMoppBvTreeShapeBase),
+                        "hkMoppBvTreeShapeBase",
+                        227765u,
+                    },
+                    collision_probe::MoppVtableCandidate{
+                        candidateRva(RE::VTABLE_hkpMoppBvTreeShape),
+                        "hkpMoppBvTreeShape",
+                        227767u,
+                    },
+                    collision_probe::MoppVtableCandidate{
+                        candidateRva(RE::VTABLE_hkScaledMoppBvTreeShape),
+                        "hkScaledMoppBvTreeShape",
+                        240701u,
+                    },
+                    collision_probe::MoppVtableCandidate{
+                        candidateRva(RE::VTABLE_bhkMoppBvTreeShape),
+                        "bhkMoppBvTreeShape",
+                        240703u,
+                    },
+                };
+            const auto candidate = collision_probe::MatchMoppVtableRva(
+                vtableRva.rva,
+                candidates);
+            capture.nativeRootShapeVtableMatch =
+                candidate.kind == collision_probe::MoppVtableMatchKind::unique ?
+                std::string(candidate.name) :
+                candidate.kind == collision_probe::MoppVtableMatchKind::ambiguous ?
+                "ambiguous" : "unmatched";
+            capture.nativeRootShapeVtableAddressLibraryId =
+                candidate.addressLibraryId;
+            if (candidate.kind == collision_probe::MoppVtableMatchKind::ambiguous) {
+                error = "native root vtable matches multiple pinned candidates";
+                capture.nativeRootShapeIdentityError = error;
+                capture.status = CaptureStatus::unsupportedType;
+                return false;
+            }
+
+            capture.nativeRootShapeVtableTargets.clear();
+            capture.nativeRootShapeVtableTargets.reserve(
+                collision_probe::kMaximumShapeVtableTargets);
+            bool terminationObserved = false;
+            for (std::size_t index = 0u;
+                 index < collision_probe::kMaximumShapeVtableTargets;
+                 ++index) {
+                if (index > (std::numeric_limits<std::size_t>::max() -
+                             vtable) / sizeof(std::uintptr_t)) {
+                    error = "vtable target address arithmetic overflow";
+                    capture.nativeRootShapeIdentityError = error;
+                    capture.status = CaptureStatus::unreadable;
+                    return false;
+                }
+                std::uintptr_t target{};
+                if (!ReadPointer(
+                        vtable + index * sizeof(std::uintptr_t),
+                        target)) {
+                    error = "vtable target is unreadable";
+                    capture.nativeRootShapeIdentityError = error;
+                    capture.status = CaptureStatus::unreadable;
+                    return false;
+                }
+                if (target == 0u) {
+                    terminationObserved = true;
+                    capture.nativeRootShapeVtableTargets.push_back(
+                        VtableTargetSummary{ 0u, "null" });
+                    break;
+                }
+                const auto targetRva = collision_probe::NormalizeModuleRva(
+                    module->base,
+                    module->end,
+                    target);
+                if (!targetRva.valid) {
+                    error = targetRva.error;
+                    capture.nativeRootShapeIdentityError = error;
+                    capture.status = CaptureStatus::unsupportedType;
+                    return false;
+                }
+                const auto executable =
+                    IsInRange(target, module->textBegin, module->textEnd) ||
+                    IsInRange(
+                        target,
+                        module->writableTextBegin,
+                        module->writableTextEnd);
+                capture.nativeRootShapeVtableTargets.push_back(
+                    VtableTargetSummary{
+                        targetRva.rva,
+                        executable ? "module-executable" :
+                                     "module-non-executable",
+                    });
+                if (!executable) {
+                    terminationObserved = true;
+                    break;
+                }
+            }
+            capture.nativeRootShapeVtableTargetsComplete =
+                collision_probe::IsTerminatedVtablePrefix(
+                    capture.nativeRootShapeVtableTargets.size(),
+                    terminationObserved,
+                    collision_probe::kMaximumShapeVtableTargets);
+            if (capture.nativeRootShapeVtableTargets.empty()) {
+                error = "native root vtable has no bounded targets";
+                capture.nativeRootShapeIdentityError = error;
+                capture.status = CaptureStatus::unsupportedType;
+                return false;
+            }
+            capture.nativeRootShapeVtableDigest = VtableTargetDigest(
+                capture.nativeRootShapeVtableTargets,
+                capture.nativeRootShapeVtableTargetsComplete);
+            if (!ParseMsvcRtti(
+                    *module,
+                    vtable,
+                    capture,
+                    error)) {
+                capture.nativeRootShapeIdentityError = error;
+                capture.status = CaptureStatus::unreadable;
+                return false;
+            }
+            return true;
         }
 
         std::string ObjectTypeName(const RE::NiObject* object)
@@ -464,6 +990,9 @@ namespace grass_oracle
             }
             capture.nativeRootShapeRuntimeType = static_cast<std::uint32_t>(
                 rootShape->type);
+            if (!CaptureMoppIdentity(rootShape, capture, error)) {
+                return false;
+            }
             if (!VtableMatchesAt(
                     rootShape,
                     RE::VTABLE_hkpMoppBvTreeShape)) {
@@ -513,8 +1042,13 @@ namespace grass_oracle
                     error = "native root shape omits the serialized MOPP wrapper";
                     return false;
                 }
-                capture.nativeRootShapeType = "unsupported-native-shape";
-                error = "native rigid body shape is not exact MOPP shape";
+                capture.nativeRootShapeType =
+                    capture.nativeRootShapeVtableMatch == "unmatched" ?
+                    "unidentified-mopp-shape" :
+                    capture.nativeRootShapeVtableMatch;
+                error = capture.nativeRootShapeVtableMatch == "unmatched" ?
+                    "native MOPP root has no pinned concrete vtable identity" :
+                    "native MOPP root has a pinned identity without a proven layout";
                 capture.status = CaptureStatus::unsupportedType;
                 return false;
             }

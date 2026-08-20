@@ -1,5 +1,97 @@
 # Reproducible build report
 
+## GrassOracle 0.3.39 direct-Demand native MOPP identity capture
+
+- Date: 2026-08-20
+- Build command: `scripts/build-container.sh`
+- Result: successful four-job pinned-container cross-build; package emitted as
+  `dist/GrassOracle-0.3.39.zip`. The project warning-as-error build was clean;
+  the pinned `clang-cl` toolchain still prints its existing non-project
+  `/Zc:preprocessor` unused-argument warning. The rebuilt package SHA-256 is
+  `b30ebf52429c0a0e75f07b8dd0f15e3b062ef781017569eae2e002872f66e4e8`, and
+  the rebuilt `build/GrassOracle.dll` SHA-256 is
+  `7c30228f739daf59305181227d59af0fab22ff600b27c34bd0e21adbaa8e3c62`.
+- Focused project-authored checks:
+
+  ```text
+  g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -Isrc \
+    src/CollisionProbeContract.cpp tests/CollisionProbeContractTests.cpp \
+    -o /tmp/grass_oracle_collision_probe_contract_tests && \
+    /tmp/grass_oracle_collision_probe_contract_tests
+  python3 tests/test_summarize_collision_capture.py
+  python3 -m py_compile tools/summarize_collision_capture.py
+  bash -n scripts/run-oracle-collision-isolated.sh scripts/build.sh
+  ```
+
+  Result: **passed** — the C++ contract tests report `All collision probe
+  contract tests passed`; Python reports 4 tests passed; syntax/bytecode checks
+  pass. The cross-build's Windows test executable cannot run in the Linux
+  container without Wine, so the identical test sources were executed with
+  the host C++ command above.
+- A fresh pinned-container `BUILD_TESTING=ON` configure and
+  `cmake --build /work/build-test --target
+  grass_oracle_collision_probe_contract_tests --parallel 4` also passed,
+  compiling and linking `grass_oracle_collision_probe_contract_tests.exe`.
+  Its CTest invocation was not used because the Linux container has no PE
+  emulator; the host execution above is the passing test run.
+- The final strict-RTTI private runtime groups were
+  `captures/private/20260820-nif-collision-identity-final4-0-01..03` and
+  `captures/private/20260820-nif-collision-identity-final4-1-01..03`. These six
+  repetitions were sequential fresh isolated processes, three per operator-
+  supplied private input; all runner invocations exited **0** and all captures
+  were `unsupported-type`. Those final4 captures verified source/overlay
+  plugin SHA-256
+  `5d1babd0f1920eac892a9f9aaa9d8b354dca345bf3bddfa86da7b307f3a798d0`; the
+  rebuild reported above is a later artifact-only validation. A prior
+  post-hardening group-0 capture,
+  `final2-0-03`, was retained as an invalid repeat because its diagnostic
+  `collision_flags` differed; it was excluded from exact-three summarization
+  and mapping claims. The verified Address Library source/overlay SHA-256 was
+  `c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`.
+- Both input groups independently passed the exact-three summarizer. Every
+  run repeated runtime shape type `10` (`kMOPP`), module-relative vtable RVA
+  `0x19f2438`, exact `hkScaledMoppBvTreeShape` identity (AE ID `240701`),
+  vtable-target digest
+  `e55ec130ae4e7853a28ae5ba6ed8ad89ca5e7c282d82593016e1811e00cc22a4`, RTTI
+  type `.?AVhkScaledMoppBvTreeShape@@`, 15 bounded targets, and seven RTTI
+  base descriptors. The group diagnostic/normalized-summary digests were:
+
+  | Group | Runs | Status | Diagnostic digest | Normalized summary digest |
+  |---|---:|---|---|---|
+  | Private input 0 (01, 02, 03) | 3 | `unsupported-type` | `838e928ed6d688293766d830b7e8cbebaf59df44e2ccaa058c9eb28b6448a880` | `229895ac1b423dbdf6b940420868da891a39e49b45c975d0d38354a50432cb3b` |
+  | Private input 1 (01, 02, 03) | 3 | `unsupported-type` | `8f4e0a417ace1b00ec77ebe86c20f17bd7479522343d90ba4bfc5d3a12020397` | `a1318e927fc99ebfacc00de70b2b5c467b7096fb2593da6e80b592713b3bf989` |
+
+  The first digest in each row is the diagnostic digest and the second is the
+  independent normalized-summary digest. Both groups retained an unattached
+  one-owner partial graph. No scaled-shape fields, MOPP bytes, compressed mesh,
+  triangles, queries, or loader conversion mapping were claimed. No offline
+  matrix was rerun because only GrassOracle/plugin, runner, tests, and docs
+  changed.
+- Exact final summarizer commands were:
+
+  ```text
+  python3 tools/summarize_collision_capture.py \
+    captures/private/20260820-nif-collision-identity-final4-0-01/GrassOracle.log \
+    captures/private/20260820-nif-collision-identity-final4-0-02/GrassOracle.log \
+    captures/private/20260820-nif-collision-identity-final4-0-03/GrassOracle.log \
+    >/tmp/collision-identity-final4-0.json
+  python3 tools/summarize_collision_capture.py \
+    captures/private/20260820-nif-collision-identity-final4-1-01/GrassOracle.log \
+    captures/private/20260820-nif-collision-identity-final4-1-02/GrassOracle.log \
+    captures/private/20260820-nif-collision-identity-final4-1-03/GrassOracle.log \
+    >/tmp/collision-identity-final4-1.json
+  jq -e '.agreement == true and .runs == 3' \
+    /tmp/collision-identity-final4-0.json \
+    /tmp/collision-identity-final4-1.json
+  ```
+
+  Result: **passed** for both final groups. The earlier invalid repeat failed
+  closed as `collision capture semantic digests disagree`; a separate private
+  bounded comparison identified its changed `collision_flags`.
+- `git diff --check` and sensitive-file audits passed after documentation
+  finalization. Private captures remain ignored; no proprietary bytes, raw
+  captures, or model paths are tracked.
+
 ## GrassOracle 0.3.38 direct-Demand collision-loader probe
 
 - Date: 2026-08-20

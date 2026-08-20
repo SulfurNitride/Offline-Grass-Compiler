@@ -47,12 +47,14 @@ when collision mode is absent.
 This boundary makes direct production-loader reachability and repeatability
 testable without claiming that the returned graph is link-complete. The
 2026-08-20 captures reproducibly reached an unattached owner/body/root shape,
-but the root reported `kMOPP` without matching the pinned concrete/base MOPP
-vtable, so `unsupported-type` remains the correct result and no serialized to
-native field mapping is promoted. Future work must establish the exact runtime
-identity or post-processing boundary before adding compressed-mesh field
-mapping. Scene attachment, MOPP execution, triangle reconstruction, collision
-queries, and compiler integration remain separate decisions.
+and the root reported `kMOPP` with the exact bounded identity
+`hkScaledMoppBvTreeShape` (AE ID 240701, module RVA `0x19f2438`) and RTTI
+metadata. Its concrete layout is not present in the pinned checkout, so
+`unsupported-type` remains the correct result and no serialized-to-native
+field mapping is promoted. Future work must establish the scaled layout or
+post-processing boundary before adding compressed-mesh field mapping. Scene
+attachment, MOPP execution, triangle reconstruction, collision queries, and
+compiler integration remain separate decisions.
 
 The direct call is a production entry point, not a hostile-race-proof or
 post-load callback guarantee. The deferred task reduces ordinary incomplete
@@ -65,14 +67,20 @@ profiles or reserved large modlist target.
 
 - `src/BSModelDBDemand.h:21-27` and `src/BSModelDBDemand.cpp:5-14` implement
   the pinned call boundary.
-- `src/CollisionProbeContract.h:11-140` and
-  `src/CollisionProbeContract.cpp:342-650` define bounded validation,
+- `src/CollisionProbeContract.h:11-234` and
+  `src/CollisionProbeContract.cpp:445-861` define bounded validation,
   normalization, digest, and redacted capture output.
-- `src/CollisionProbe.cpp:39-843` implements deferred bounded traversal and
+- `src/CollisionProbe.cpp:1-1377` implements deferred bounded traversal and
   fail-closed runtime type gates.
 - `scripts/run-oracle-collision-isolated.sh:1-359` provides the dedicated
-  isolated runner; `tools/summarize_collision_capture.py:1-389` compares
+  isolated runner; `tools/summarize_collision_capture.py:1-541` compares
   exactly three normalized private captures.
 - CommonLibSSE-NG commit `b93280e832f263dbef44e44cbe2936622a02f91a`,
   `include/RE/B/BSModelDB.h:11-14` and `src/RE/B/BSModelDB.cpp:5-11`,
   supplies the declaration and relocation evidence.
+- The same commit supplies concrete MOPP layouts at
+  `include/RE/H/hkMoppBvTreeShapeBase.h:12-35` and
+  `include/RE/H/hkpMoppBvTreeShape.h:8-31`; vtable candidates and their
+  Address Library IDs are listed at
+  `include/RE/Offsets_VTABLE.h:4974-4975,5944-5945`. Headerless scaled and
+  Skyrim wrapper candidates remain identity-only.

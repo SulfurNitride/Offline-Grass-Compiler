@@ -315,44 +315,64 @@ the 2026-08-20 research log; no proprietary paths or bytes are published.
 - `src/BSModelDBDemand.cpp:1-14` binds the call to CommonLibSSE-NG commit
   `b93280e832f263dbef44e44cbe2936622a02f91a`, `src/RE/B/BSModelDB.cpp:5-11`,
   with runtime relocation IDs `74040/75782`.
-- `src/CollisionProbeContract.h:11-140` defines the bounded path, status,
-  fixed-width semantic capture, digest, and redacted JSON contract;
-  `src/CollisionProbeContract.cpp:342-650` implements validation,
-  normalization, hashing, and serialization. `tests/CollisionProbeContractTests.cpp:18-200`
+- The same CommonLibSSE-NG commit supplies concrete MOPP layouts only for
+  `include/RE/H/hkMoppBvTreeShapeBase.h:12-35` and
+  `include/RE/H/hkpMoppBvTreeShape.h:8-31`. Its candidate vtable IDs are
+  `include/RE/Offsets_VTABLE.h:4974-4975,5944-5945` (227765, 227767,
+  240701, 240703); candidate RTTI IDs are
+  `include/RE/Offsets_RTTI.h:5454-5455,6481-6482` (397682, 397683,
+  398708, 398709); and `NiRTTI_bhkMoppBvTreeShape` is
+  `include/RE/Offsets_NiRTTI.h:372` (411693). The latter two Skyrim-specific
+  shape candidates are identity-only because their concrete layouts are not
+  present in the pinned checkout.
+- `src/CollisionProbeContract.h:11-234` defines the bounded path, status,
+  fixed-width semantic capture, parser-neutral module-RVA/vtable matcher,
+  strict RTTI-header validation, bounded-prefix termination flag, digest, and
+  redacted JSON contract;
+  `src/CollisionProbeContract.cpp:445-861` implements validation,
+  normalization, hashing, and serialization. `tests/CollisionProbeContractTests.cpp:1-321`
   provides only project-authored synthetic coverage for invalid paths,
-  malformed/truncated records, bounded arrays, differing fields, and repeated
-  normalized-result agreement.
-- `src/CollisionProbe.cpp:39-843` implements the opt-in direct-loader task,
+  malformed/truncated records, bounded arrays, differing semantic/identity
+  fields, and repeated normalized-result agreement.
+- `src/CollisionProbe.cpp:1-1377` implements the opt-in direct-loader task,
   bounded graph traversal, readability/count checks, exact runtime-vtable
   gates, and localized unsupported-type capture. `src/Plugin.cpp:24-48,371-387`
   selects collision mode before ordinary grass instrumentation and requires
   one normalized model input.
+  Its `src/CollisionProbe.cpp:431-445` identity digest encodes the bounded
+  target prefix with a little-endian termination bit; the parser-neutral
+  mirror at `tools/summarize_collision_capture.py:96-111` recomputes that
+  exact encoding before accepting a private record.
 - `scripts/run-oracle-collision-isolated.sh:1-359` verifies the audited Skyrim
   executable, source/overlay `GrassOracle.dll`, and Address Library hashes,
   refuses the Steam prefix and existing Skyrim processes, validates canonical
   capture/prefix/Documents containment, rejects `ready` evidence, and runs each
   capture in a dedicated disposable overlay/prefix.
-  `tools/summarize_collision_capture.py:1-389` validates exactly three bounded
+  `tools/summarize_collision_capture.py:1-541` validates exactly three bounded
   private records per input, independently compares normalized fields, and
-  emits no model paths. `tests/test_summarize_collision_capture.py:1-159`
+  emits no model paths. `tests/test_summarize_collision_capture.py:1-210`
   covers malformed/truncated records, forged identical digests, differing
   statuses/digests, and successful three-run agreement.
 
-The six controlled 2026-08-20 direct-Demand runs were sequential fresh
-processes: three per operator-supplied private serialized-ready input. Every
-run exited zero at the runner boundary and returned `unsupported-type`; the
-path-to-manifest correspondence remains a private operator assertion. The three-run
-diagnostic digests were
-`29bad40cdfeefafba9123101b219b3e1e16e71493836379a4e85cad37ebfbc25` and
-`09b8cf076da24a8d53b5c74199ba00c510b10e082c8d7597e2951f98f34c7031`; their
-aggregate normalized-summary digests were
-`58b866e24c4dcbcf983e6a31bf462b80b1ff3fe7f8df43aeeceb3cf8b46a5db7` and
-`aa6fe1acec289827b8f87df3c965da3de52594433acaf0899a2294540cb67368`.
-Both groups reported one scene object/owner, an exact `hkpRigidBody` link,
-`body_world_null:true`, runtime shape type `10` (`kMOPP`), and no exposed MOPP
-child or compressed-mesh link. These are aggregate private-runtime results,
-not a serialized-to-native mapping; raw logs, model paths, and asset bytes are
-ignored and not published.
+The six valid controlled 2026-08-20 direct-Demand identity runs were sequential
+fresh processes: three per operator-supplied private serialized-ready input,
+using the strict-RTTI/prefix-digest final4 build.
+Every valid run exited zero at the runner boundary and returned
+`unsupported-type`; one additional group-0 repeat was retained privately but
+excluded because its diagnostic `collision_flags` differed. The
+path-to-manifest correspondence remains a private operator assertion. Both
+valid groups repeated vtable RVA `0x19f2438`, exact identity
+`hkScaledMoppBvTreeShape` (AE ID 240701), vtable-target digest
+`e55ec130ae4e7853a28ae5ba6ed8ad89ca5e7c282d82593016e1811e00cc22a4`, RTTI
+type `.?AVhkScaledMoppBvTreeShape@@`, 15 bounded targets, and seven RTTI base
+descriptors. Their diagnostic digests were respectively
+`838e928ed6d688293766d830b7e8cbebaf59df44e2ccaa058c9eb28b6448a880` and
+`8f4e0a417ace1b00ec77ebe86c20f17bd7479522343d90ba4bfc5d3a12020397`; their
+normalized-summary digests were
+`229895ac1b423dbdf6b940420868da891a39e49b45c975d0d38354a50432cb3b` and
+`a1318e927fc99ebfacc00de70b2b5c467b7096fb2593da6e80b592713b3bf989`.
+These aggregate private-runtime results do not establish a serialized-to-native
+mapping; raw logs, model paths, and asset bytes are ignored and not published.
 
 - `offline/include/ogc/CompilePlanCli.h:10-60` defines the parser-only CLI
   status, typed options, plugin-boundary result, and no-I/O control contract.

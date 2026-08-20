@@ -5,6 +5,24 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Bumped the development probe to `GrassOracle 0.3.39` and added bounded
+  identity-only capture for the previously unidentified native `kMOPP` root.
+  Across two selected inputs and three fresh processes each, the exact vtable
+  matched headerless Skyrim-specific `hkScaledMoppBvTreeShape` (AE Address
+  Library ID `240701`), with module-relative target summaries and bounded MSVC
+  RTTI type/base metadata. No headerless layout cast was added; all captures
+  remain `unsupported-type` and non-ready. Collision schema 2 rejects old
+  schema-1 groups rather than comparing incomplete identity fields. A fourth
+  group-0 repetition with a differing diagnostic `collision_flags` was retained
+  as an invalid private diagnostic and excluded from mapping claims.
+- Added a parser-neutral exact vtable-RVA matcher with project-authored
+  exact/miss/invalid-candidate tests; runtime identity selection now uses that
+  bounded helper after module-range normalization.
+- Hardened identity capture to require strict MSVC x64 RTTI locator/class-
+  hierarchy signatures, absolute in-module locator pointers, self-RVA
+  agreement, non-ambiguous candidate matches, and explicit bounded-prefix
+  termination. The Python summarizer independently recomputes the canonical
+  target-prefix digest and rejects forged or non-lowercase values.
 - Hardened the direct-Demand evidence boundary: the isolated runner now
   requires a new canonical `captures/private` child, verifies fresh-prefix,
   overlay, and Documents containment, hashes source/overlay plugin and Address
