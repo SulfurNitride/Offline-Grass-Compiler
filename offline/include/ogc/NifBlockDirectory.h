@@ -1,0 +1,98 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ogc
+{
+    struct NifBlockDirectoryResult;
+
+    enum class NifBlockDirectoryStatus : std::uint8_t
+    {
+        ready,
+        truncated,
+        invalidHeader,
+        unsupportedVersion,
+        unsupportedEndian,
+        invalidBethesdaHeader,
+        invalidBlockCount,
+        invalidBlockTypeTable,
+        invalidBlockTypeIndex,
+        invalidBlockSizeTable,
+        invalidStringTable,
+        invalidGroupTable,
+        invalidBlockExtent,
+        invalidFooter,
+    };
+
+    struct NifBlockExtent
+    {
+        std::uint16_t typeIndex{};
+        std::size_t dataOffset{};
+        std::uint32_t dataSize{};
+    };
+
+    struct NifBlockView
+    {
+        std::uint32_t index{};
+        std::uint16_t typeIndex{};
+        std::string_view type;
+        std::size_t dataOffset{};
+        std::span<const std::byte> bytes;
+    };
+
+    // Parser-neutral canonical SSE directory. The directory owns its metadata
+    // but not source bytes. Block views remain valid only while the exact input
+    // byte storage passed to DecodeSseNifBlockDirectory remains alive and
+    // unmoved.
+    class NifBlockDirectory
+    {
+    public:
+        [[nodiscard]] std::span<const std::string> BlockTypes() const noexcept;
+        [[nodiscard]] std::span<const std::string> Strings() const noexcept;
+        [[nodiscard]] std::span<const NifBlockExtent> Blocks() const noexcept;
+        [[nodiscard]] std::span<const std::uint32_t> GroupSizes() const noexcept;
+        [[nodiscard]] std::span<const std::uint32_t> RootIndices() const noexcept;
+        [[nodiscard]] std::optional<NifBlockView> Block(
+            std::size_t index) const noexcept;
+        [[nodiscard]] std::size_t StringCount() const noexcept;
+        [[nodiscard]] std::uint32_t MaximumStringLength() const noexcept;
+        [[nodiscard]] std::size_t InputSize() const noexcept;
+
+    private:
+        friend struct NifBlockDirectoryResult;
+        friend NifBlockDirectoryResult DecodeSseNifBlockDirectory(
+            std::span<const std::byte> bytes);
+
+        std::span<const std::byte> source_;
+        std::vector<std::string> blockTypes_;
+        std::vector<std::string> strings_;
+        std::vector<NifBlockExtent> blocks_;
+        std::vector<std::uint32_t> groupSizes_;
+        std::vector<std::uint32_t> rootIndices_;
+        std::uint32_t maximumStringLength_{};
+    };
+
+    struct NifBlockDirectoryResult
+    {
+        NifBlockDirectoryStatus status{ NifBlockDirectoryStatus::invalidHeader };
+        NifBlockDirectory directory;
+        std::string error;
+
+        [[nodiscard]] explicit operator bool() const noexcept
+        {
+            return status == NifBlockDirectoryStatus::ready;
+        }
+    };
+
+    // Accepts only canonical little-endian Skyrim SE NIF 20.2.0.7, user
+    // version 12, stream version 100. It validates framing and returns exact
+    // block spans without interpreting any NiAVObject, geometry, or bhk payload.
+    [[nodiscard]] NifBlockDirectoryResult DecodeSseNifBlockDirectory(
+        std::span<const std::byte> bytes);
+}

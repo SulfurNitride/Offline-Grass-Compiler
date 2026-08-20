@@ -1,0 +1,83 @@
+# Documentation index
+
+## Living documents
+
+- [Findings](FINDINGS.md): current evidence-backed conclusions.
+- [Unknowns](UNKNOWNS.md): prioritized research questions.
+- [Research log](RESEARCH_LOG.md): chronological investigation record.
+- [Change log](CHANGELOG.md): every material documentation or code change.
+- [Sources](SOURCES.md): pinned upstream and external references.
+
+## Focused research
+
+- [NGIO-to-Skyrim grass call path](research/ngio-call-path.md)
+- [NGIO collision and cliff-relocation boundary](research/ngio-collision-cliff-boundary.md)
+- [Winning placed-reference inventory](research/placed-reference-inventory.md)
+- [Winning base-object definition inventory](research/base-object-definition-inventory.md)
+- [Compact winning-record index](research/winning-record-index.md)
+- [Immutable physical-reference authoring index](research/physical-reference-index.md)
+- [Stock persistent/ordinary exterior CELL pairs](research/ambiguous-exterior-cell-pairs.md)
+- [Stock generic-base collision NIF inventory](research/stock-collision-nif-inventory.md)
+- [Canonical SSE NIF block directory](research/sse-nif-block-directory.md)
+- [Bounded SSE NIF scene-graph metadata](research/sse-nif-scene-graph.md)
+- [Canonical SSE stock-reached node suffixes](research/sse-nif-node-suffixes.md)
+- [Canonical SSE compressed-MOPP collision chain](research/sse-nif-compressed-mopp-collision.md)
+- [Serialized SSE compressed-MOPP chain core](research/sse-nif-collision-chain-core.md)
+- [Bounded SSE NIF collision-asset catalog](research/sse-nif-collision-asset-catalog.md)
+- [Enable-parent scene boundary](research/enable-parent-scene-boundary.md)
+- [WRLD RNAM large-reference definitions](research/wrld-rnam-large-references.md)
+- [Skyrim 1.6.1170 runtime targets](research/runtime-1.6.1170-targets.md)
+- [Local stock-content test installation](research/test-installation.md)
+- [GrassOracle implementation](research/grass-oracle-implementation.md)
+- [Skyrim 1.6.1170 grass candidate function](research/grass-function-1.6.1170.md)
+- [Skyrim 1.6.1170 grass RNG](research/grass-rng-1.6.1170.md)
+- [Skyrim 1.6.1170 grass candidate grid](research/grass-grid-layout-1.6.1170.md)
+- [Explicit grass-settings input](research/grass-settings-input.md)
+- [Standalone offline core](research/offline-core.md)
+- [Primary-LAND generator CLI](research/generator-cli.md)
+- [Skyrim SE v105 BSA asset provider](research/sse-bsa-provider.md)
+- [Explicit ordered asset-source input](research/explicit-asset-sources.md)
+- [Skyrim SE grass NIF geometry metadata](research/sse-nif-geometry.md)
+- [Compile-plan NDJSON schema 1](research/cli-event-schema.md)
+- [Skyrim SE CGID format](research/cgid-format.md)
+- [Future LOD platform feasibility](research/future-lod-platform.md)
+- [Reproducible build report](build-report.md)
+
+## Experiments
+
+- [Grass placement oracle plan](experiments/grass-placement-oracle.md)
+- [Payload FormID resolution](experiments/payload-formid-resolution.md)
+- [CGID framing and round trip](experiments/cgid-framing.md)
+- [CGID triangle-total writer policy](experiments/cgid-triangle-total-policy.md)
+- [Grass texture-threshold INI precedence](experiments/grass-texture-threshold-ini-precedence.md)
+- [Soul Cairn missing-VHGT initialization](experiments/soul-cairn-missing-vhgt-initialization.md)
+- [NGIO collision and cliff oracle](experiments/ngio-collision-cliff-oracle.md)
+- [WRLD RNAM runtime merge](experiments/wrld-rnam-runtime-merge.md)
+- [Enable-parent collision state](experiments/enable-parent-collision-state.md)
+- [Persistent/ordinary CELL runtime selection](experiments/exterior-cell-role-lookup.md)
+- [SSE NIF collision loader conversion](experiments/sse-nif-collision-loader-conversion.md)
+- [SSE NIF node runtime semantics](experiments/sse-nif-node-runtime-semantics.md)
+
+## Decisions
+
+- [ADR-0001: Oracle-first reverse engineering](decisions/0001-oracle-first-research.md)
+- [ADR-0002: Read-only, exact-runtime first probe](decisions/0002-read-only-exact-runtime-probe.md)
+- [ADR-0003: Direct engine oracle, offline product](decisions/0003-direct-engine-oracle.md)
+- [ADR-0004: Small standalone C++ core](decisions/0004-standalone-core.md)
+- [ADR-0005: Origin FormKeys for record identity](decisions/0005-origin-formkeys.md)
+- [ADR-0006: CLI-first product boundary](decisions/0006-cli-first-product.md)
+- [ADR-0007: Strict, lossless CGID codec](decisions/0007-strict-lossless-cgid-codec.md)
+- [ADR-0008: Validated atomic CGID delivery](decisions/0008-validated-atomic-cgid-delivery.md)
+- [ADR-0009: Primary LAND surface boundary](decisions/0009-primary-land-surface-boundary.md)
+- [ADR-0010: Canonical virtual paths and ordered asset providers](decisions/0010-ordered-asset-provider-boundary.md)
+- [ADR-0011: Lossless logical placement before shape assembly](decisions/0011-lossless-logical-placement-boundary.md)
+- [ADR-0012: Minimal SSE grass NIF geometry parser](decisions/0012-minimal-sse-nif-geometry.md)
+- [ADR-0013: Safe CGID output run](decisions/0013-safe-output-run.md)
+- [ADR-0014: Preflight before CGID publication](decisions/0014-preflight-before-cgid-publication.md)
+- [ADR-0015: Fail-closed post-slope collision scene query](decisions/0015-fail-closed-collision-scene-query.md)
+
+## Evidence policy
+
+Every technical conclusion should be labeled Confirmed, Inference, Hypothesis,
+or Unknown as defined in the repository `AGENTS.md`. A finding is promoted only
+when its supporting evidence is cited and reproducible.

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "offline-grass-core",
+  "version-string": "0.2.1",
+  "dependencies": [
+    "lz4",
+    "zlib"
+  ]
+}

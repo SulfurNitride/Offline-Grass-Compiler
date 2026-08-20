@@ -1,0 +1,12 @@
+/research/upstream/
+/build/
+/dist/
+/.cache/
+/artifacts/
+/captures/private/
+/runtime/private/
+/Skyrim Special Edition/
+*.user
+*.log
+__pycache__/
+*.pyc

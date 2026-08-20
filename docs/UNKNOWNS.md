@@ -1,0 +1,86 @@
+# Prioritized unknowns
+
+## Priority 0 - Blocks the full-accuracy replacement claim
+
+1. What exact height base, relative-height plane, and auto-calculated normal
+   plane does ID `18788` initialize for the four Soul Cairn LAND records with
+   `DATA=0x1C` but no VHGT/VNML? ID `13344`/`18754`/`18763` confirm that an
+   in-bounds query reads owning `LoadedLandData`, not an arbitrary neighbor or
+   ID `18763`'s descriptor-failure WRLD fallback. The smallest static capture
+   is RVA `0x2ACF00..0x2AD0E0` (`0x1E0` bytes).
+2. Within the confirmed ordinary INI setting route for
+   `[Grass] fTexturePctThreshold`, does `SkyrimCustom.ini` override
+   `Skyrim.ini` when both supply the key?
+3. How do duplicate VTXT entries, quadrant borders, and neighboring LAND data
+   affect the now-confirmed six-channel runtime alpha plane and 3x3 samples?
+4. What are the non-primary ID `18754`/`18772` flag variants and deeper
+   neighboring/non-LAND contracts behind wrappers `13344`-`13346`, now that the
+   captured grass normal/color outputs, missing-VCLR fallback, and common
+   normalizer ID `18829` are standalone?
+5. Which unsupported legacy, nested-root, or noncanonical grass NIF layouts
+   occur in real modlists beyond the now-closed 25-model Skyrim-plus-Update
+   corpus?
+6. When several NGIO duplicate shapes share one hash key, does native lookup
+   reuse them in first-created order across quadrant resets, as the current
+   deterministic assembler policy assumes?
+
+## Priority 1 - Blocks arbitrary modlists
+
+1. How do the now-exact range/damage, switch, billboard, value, ordered, and
+   multibound node fields affect active children, world transforms, culling,
+   and collision-scene membership at runtime? Serialized layout and child-only
+   relational topology are closed by F-086.
+2. Which NIF `bhk*` shapes can appear in relevant exterior collision, and which
+   project-authored primitive fixtures reproduce Havok capsule/box overlap and
+   ray hit ordering closely enough for NGIO compatibility?
+3. How does Skyrim convert the now-exact serialized compressed-MOPP records
+   into narrowed material arrays, inserted transform/big-triangle fields,
+   runtime chunks, filters, and body links? How are MOPP instructions,
+   compounds, nested transforms, nonuniform or negative scaling, and native
+   query ordering then interpreted? The bounded loader-conversion experiment
+   separates field mapping from those later Havok questions.
+4. Which sex/race/equipment/template state selects ARMO and NPC_ world models,
+   and which resulting bodies are present in the owning and active CELL scenes?
+5. Which winning placed-reference types and enable/deletion states enter a
+   LAND save-parent CELL's Havok world, and in what deterministic order?
+6. In what exact order does Skyrim accumulate the now-losslessly decoded WRLD
+   RNAM definitions, which occurrence wins reverse-map/duplicate conflicts, and
+   how are moved/deleted references handled before the confirmed duplicate and
+   outer-versus-containing-cell filter? How do parent worldspaces, persistent
+   references, and the loaded neighborhood affect owner versus active CELL
+   attachment and Havok availability?
+7. Does a controlled runtime false-cliff fixture confirm that setting
+   `GrassParam::fitsToSlope` before a later support failure persists through the
+   recheck and subsequent candidates, as pinned source implies?
+8. What runtime hit/body order is observed for the pinned NGIO capsule path,
+   especially where its selected `hitObject` and highest-Z `hitPos` differ?
+9. Does the installed NGIO-NG `1.6.3` binary reproduce the audited commit's
+   behavior, including the source defect that leaves `RayCastMode` at default
+   one after reading the INI value into another setting?
+10. What does the installed binary do for ray-disabled/cliffs-enabled settings,
+   where pinned source leaves the hook's `hitCliff` output uninitialized?
+11. What asset precedence rules must be reconstructed outside MO2/Vortex?
+12. How do Seasons of Skyrim substitutions alter LAND, LTEX, GRAS, references,
+   and collision assets?
+
+## Priority 2 - Performance and compatibility
+
+1. Can cells be processed fully independently after boundary dependencies are known?
+2. Can simultaneous grass jobs interleave the now-confirmed process-global RNG,
+   and does every generation context use the same coordinate-product reseed?
+3. Which intermediate terrain and mesh data are safe to cache by content hash?
+4. Is a triangle/BVH backend semantically sufficient, or are exact primitive
+   overlap behaviors required?
+5. Beyond the confirmed effective texture/GNAM/type insertion and quadrant-group
+   order, which cross-cell/file ordering constraints matter to Skyrim and
+   DynDOLOD consumers?
+6. What should happen when a mod supplies malformed or unsupported collision?
+7. For the CGID per-group triangle total, does native cache loading/rendering
+   behave identically with canonical zero and with the apparent intended
+   `NIF triangleCount * instanceCount` value? The observed stock nonzero factor
+   is constructor-uninitialized allocator state and must not be emulated.
+8. Does native generation publish a four-byte zero-type CGID for a cell with no
+   selected grass parameters, or omit the leaf? The current offline generator
+   writes the valid four-byte document and labels that policy unverified.
+9. Can a resumable run safely recognize already-complete identical CGIDs and
+   skip them without weakening the current whole-run no-clobber guarantee?

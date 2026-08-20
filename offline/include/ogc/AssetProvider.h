@@ -1,0 +1,120 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ogc
+{
+    struct VirtualAssetPathResult
+    {
+        std::string path;
+        std::string error;
+
+        [[nodiscard]] explicit operator bool() const noexcept
+        {
+            return error.empty();
+        }
+    };
+
+    enum class AssetSourceKind : std::uint8_t
+    {
+        inMemory,
+        looseFile,
+        bsaArchive,
+    };
+
+    struct AssetProvenance
+    {
+        AssetSourceKind kind{};
+        std::string sourceName;
+        std::string location;
+    };
+
+    enum class AssetReadStatus : std::uint8_t
+    {
+        found,
+        notFound,
+        error,
+    };
+
+    struct AssetReadResult
+    {
+        AssetReadStatus status{ AssetReadStatus::notFound };
+        std::string virtualPath;
+        std::vector<std::byte> bytes;
+        AssetProvenance provenance;
+        std::string error;
+
+        [[nodiscard]] explicit operator bool() const noexcept
+        {
+            return status == AssetReadStatus::found;
+        }
+    };
+
+    class AssetSource
+    {
+    public:
+        virtual ~AssetSource() = default;
+
+        // virtualPath must be the canonical output of
+        // NormalizeGrassModelVirtualPath.
+        [[nodiscard]] virtual AssetReadResult Read(
+            std::string_view virtualPath) const = 0;
+    };
+
+    using AssetSourcePtr = std::shared_ptr<const AssetSource>;
+
+    struct MemoryAssetEntry
+    {
+        std::string virtualPath;
+        std::vector<std::byte> bytes;
+    };
+
+    struct AssetSourceCreateResult
+    {
+        AssetSourcePtr source;
+        std::string error;
+
+        [[nodiscard]] explicit operator bool() const noexcept
+        {
+            return error.empty() && source != nullptr;
+        }
+    };
+
+    [[nodiscard]] VirtualAssetPathResult NormalizeGrassModelVirtualPath(
+        std::string_view modelPath);
+
+    [[nodiscard]] AssetSourceCreateResult CreateInMemoryAssetSource(
+        std::string sourceName,
+        std::vector<MemoryAssetEntry> entries);
+
+    // The loose root is a Data-style directory. Only files below its direct
+    // `meshes` child are indexed. Directory symlinks and file symlinks are not
+    // followed. Callers should keep the selected root stable while it is used.
+    [[nodiscard]] AssetSourceCreateResult CreateLooseDirectoryAssetSource(
+        std::string sourceName,
+        const std::filesystem::path& root);
+
+    // Reads named mesh entries from a Skyrim Special Edition BSA version 105.
+    // Compressed entries require the optional, pinned liblz4 dependency; an
+    // otherwise valid archive can still be indexed without it and returns an
+    // explicit error only if the winning entry is compressed.
+    [[nodiscard]] AssetSourceCreateResult CreateSseBsaAssetSource(
+        std::string sourceName,
+        const std::filesystem::path& archivePath,
+        std::size_t maximumAssetBytes = 256u * 1024u * 1024u);
+
+    [[nodiscard]] bool IsSseBsaLz4FrameSupported() noexcept;
+
+    // Sources are queried in span order; the first found asset wins. A source
+    // error is terminal and is never mistaken for a miss in a lower layer.
+    [[nodiscard]] AssetReadResult ResolveGrassModelAsset(
+        std::string_view modelPath,
+        std::span<const AssetSourcePtr> orderedSources);
+}

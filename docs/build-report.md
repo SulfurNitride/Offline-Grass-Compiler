@@ -1,0 +1,1260 @@
+# Reproducible build report
+
+## GrassOracle 0.1.0
+
+- Date: 2026-08-16
+- Result: Successful cross-build
+- Build command: `./scripts/build-container.sh`
+- Compiler environment: pinned vcpkg baseline in the repository and
+  `highcanfly/llvm4msvc:latest` container base
+- Parallelism: exactly four project jobs; `VCPKG_MAX_CONCURRENCY=4`
+- Package: `dist/GrassOracle-0.1.0.zip` (ignored build artifact)
+- Package SHA-256:
+  `522aa84a17639d8ba2a916d6c308b363d6fbf5cbaa36413cb6a54e4794b243b9`
+- DLL SHA-256:
+  `9704e9fd54f227de971114b9e184fda54d2cd60ed7a7c5749308af08155ad23a`
+- DLL size: `488960` bytes
+
+The archive contains only `SKSE/Plugins/GrassOracle.dll`. Generated SKSE metadata
+declares plugin version `0.1.0`, minimum SKSE version `2.2.6`, and exact runtime
+compatibility `1.6.1170.0`; it does not declare Address Library independence.
+
+Verification performed:
+
+- Shell syntax validation for both build scripts.
+- CMake configuration and release compilation completed.
+- Package generation and archive listing completed.
+- PE export inspection confirmed `SKSEPlugin_Load`, `SKSEPlugin_Query`, and
+  `SKSEPlugin_Version`.
+- `git diff --check` completed without whitespace errors before documentation
+  finalization.
+
+Runtime behavior is explicitly not included in this result.
+
+## GrassOracle 0.2.0
+
+- Date: 2026-08-16
+- Result: Successful four-job cross-build and isolated runtime capture
+- Package: `dist/GrassOracle-0.2.0.zip` (ignored build artifact)
+- Package SHA-256:
+  `52f9157fb1085c8090e226159fed7a45523b47b8d4fee09e7694b257fc48b444`
+- DLL SHA-256:
+  `0051a58df36621c81233394c322f4d31b860190e10722961d6a8aba7dc7c131b`
+- DLL size: `490496` bytes
+- Runtime capture: private run `20260817T022530Z`
+- Captured function SHA-256:
+  `04da906915164c4c9b201cf378cb9b699e8e1fd3c695123291f6206dc0d90c33`
+
+The archive integrity test and SKSE export inspection passed. The runtime harness
+verified the Skyrim executable and modlist Address Library hashes, used the
+project-private Proton prefix, preserved the 854x480 windowed INIs, recorded
+module provenance, captured all `0xB40` bytes, and terminated that prefix after
+the completion marker. No Fluorine process or Steam Skyrim prefix was used by the
+harness.
+
+## GrassOracle 0.3.17
+
+- Date: 2026-08-16
+- Result: Successful four-job cross-build and three repeatable NGIO-free captures
+- Build command: `./scripts/build-container.sh`
+- Parallelism: `cmake --build --parallel 4`; `VCPKG_MAX_CONCURRENCY=4`
+- Package: `dist/GrassOracle-0.3.17.zip` (ignored build artifact)
+- Package SHA-256:
+  `eb89cc4af49aa430f36d93b1bf0e0f0b3980508ab837daa6a21b92dc44ccb80a`
+- DLL SHA-256:
+  `0f52edf850d01ad0f90a124e7fb9da6be9beeda29b51137c7ad93da4556d595c`
+- DLL size: `607232` bytes
+- Private captures: `20260817T032455Z`, `20260817T032538Z`, `20260817T033055Z`
+- Latest raw log SHA-256:
+  `33f28e7cc6b0f6031c190816dc43258b0e9386ab76f362d8aa3b7bdab9de8998`
+- Canonical candidate/commit SHA-256 for all three captures:
+  `bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`
+
+The package contains only `SKSE/Plugins/GrassOracle.dll`. The runtime overlay
+contained that DLL and the pinned Address Library database; no NGIO DLL,
+GrassControl configuration, or `PrecacheGrass.txt` was present. Each clean run
+captured 128 candidates and 64 committed records for Tamriel CELL `00009732`,
+then the harness terminated its own prefix and Gamescope session. The user's
+separate Skyrim process remained running.
+
+Verification performed:
+
+- Clean release cross-build with exactly four project jobs.
+- Package listing and SHA-256 verification.
+- Exact `1.6.1170.0` runtime and Address Library input hashes checked by harness.
+- Headless `854x480` Gamescope execution in project-private Proton 10 compatdata.
+- No stale grass cache input and `bAllowLoadGrass=false`.
+- Signature validation for all four runtime hooks.
+- Three-run canonical semantic comparison with identical result.
+
+## GrassOracle 0.3.18
+
+- Date: 2026-08-16
+- Result: Successful four-job cross-build and bounded NGIO-free capture
+- Package: `dist/GrassOracle-0.3.18.zip` (ignored build artifact)
+- Package SHA-256:
+  `1f0f8ce5be3cb45a42bf528954465691eb63a14d226c3d8d2c90d61cb1263b73`
+- DLL SHA-256:
+  `ea2a6d1a573e19b79a8de2d5d8c283c2fe67df17349e72ce35a98987da46f651`
+- Private capture: `20260817T033531Z`
+- Raw log SHA-256:
+  `3a120ea20bbe50cbf349bb95018789e3fb5508f679970c4254980b59822cc836`
+
+The new capture contains 64 pre-pack float records, 64 orientation records, and
+64 committed records. All 64 reproduce exactly through the standalone binary16
+encoder; the candidate/commit canonical digest remains unchanged from `0.3.17`.
+
+## GrassOracle 0.3.19
+
+- Date: 2026-08-16
+- Result: Successful four-job cross-build and bounded NGIO-free caller capture
+- Package SHA-256:
+  `a0229c49b7c4dc75ad59f0171b9d4cb88f47e8a60e9aa1b95f5acbcebca0a751`
+- DLL SHA-256:
+  `d726ef9266545bff14c8d4490c16a790b350a8304920d7e622d37a8911cb920e`
+- Private capture: `20260817T041305Z`
+- Raw log SHA-256:
+  `5da8ce13317a0a6d86984d0b4823c5d5283a7e2d781f0f3766f28c5ac26ffb83`
+
+The entry hook recorded return RVA `0x201B14`, mapping the immediate caller to
+Address Library ID `15372`. The canonical candidate/commit digest was unchanged.
+
+## GrassOracle 0.3.20
+
+- Date: 2026-08-16
+- Result: Successful four-job cross-build and bounded NGIO-free builder capture
+- Package: `dist/GrassOracle-0.3.20.zip` (ignored build artifact)
+- Package SHA-256:
+  `711f90e23e57bfae6e20b82ca4e01249e44e1aa9168a2604f587a32a39102fe9`
+- DLL SHA-256:
+  `c96387bb82f50f2d5c10425f52f7039b227b181698c8bbfcb42c43718805e33b`
+- DLL size: `617984` bytes
+- Private capture: `20260817T041504Z`
+- Raw log SHA-256:
+  `b7b9d4f9b186325b7caa2f95a1771daf798a8f5b49cf0dbc8dfab3c359c8e4c4`
+- Extracted ID `18758` range SHA-256:
+  `03c1d733e24ed4304541356a07786f26740943f26a96e759e94a297008c9f519`
+
+The read-only capture contains IDs `18756` through `18758`, including the
+GrassParam builder. Runtime isolation, exact executable/database checks, bounded
+cleanup, and the unchanged canonical candidate/commit digest all passed.
+
+## GrassOracle 0.3.21
+
+- Date: 2026-08-16
+- Result: Successful four-job cross-build and bounded NGIO-free helper capture
+- Package: `dist/GrassOracle-0.3.21.zip` (ignored build artifact)
+- Package SHA-256:
+  `6131a7246f9651eb9882cce20d0ce3cc402d52b080434f3a8fb42ae6965fbe4e`
+- DLL SHA-256:
+  `c6803d9ad769065f7b3b382136a2d78fd58377415c282c560943b95b9ff04b93`
+- DLL size: `617984` bytes
+- Private capture: `20260817T043020Z`
+- Raw log SHA-256:
+  `76173404d3aa81c739ca98d242c542599743b5032ade633407449234ada2a1a9`
+- ID `18723` range SHA-256:
+  `b384a4b1e77157c97db9b75f42c8dae0bcf1290bfc9d575655b5b32ed6f89b33`
+
+The new range is read-only and exactly `0xC0` bytes. The fixture again completed
+64 commits, retained canonical digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`,
+and cleaned only its project-private process/prefix.
+
+## GrassOracle 0.3.22
+
+- Date: 2026-08-16
+- Result: Successful four-job cross-build and bounded NGIO-free LAND capture
+- Package: `dist/GrassOracle-0.3.22.zip` (ignored build artifact)
+- Package SHA-256:
+  `4af640e5381662745607f982cc5be2d231abcd0c6215a07f7b9ab666f08647d6`
+- Package size: `235523` bytes
+- DLL SHA-256:
+  `cc940caa9aaed5b5dc1d20d119d0504063e867b3a586165189b532b4c435dd5a`
+- DLL size: `620544` bytes
+- Private capture: `20260817T043735Z`
+- Raw log SHA-256:
+  `51d9c5f7fa460088f2f30ca4f4ddbb99751b7ea469ba45f1bed77d49c34be6f2`
+- LAND alpha-plane SHA-256:
+  `84917746b125d88a797da2dd6c89f8198e6be90a081989897dca98c69adcd2b5`
+
+The probe captured all 6,936 bytes of LAND `0000A772`'s four-quadrant,
+six-channel runtime alpha plane. The decoded plugin contained 1,288 sparse VTXT
+entries; direct layer placement, zero fill, and truncating `opacity*255`
+conversion reproduced the entire plane with zero mismatches. The fixture retained
+canonical candidate/commit digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`,
+cleaned its own isolated session, and left the user's separate Skyrim process
+running.
+
+## GrassOracle 0.3.28
+
+- Date: 2026-08-17
+- Result: Successful four-job cross-build and accepted NGIO-free RNG capture
+- Package: `dist/GrassOracle-0.3.28.zip` (ignored build artifact)
+- Package SHA-256:
+  `cc96f23370d30ab0ff5fba09d51ae64ff4fc3f397756f2ceac08679aff64862d`
+- Package size: `237108` bytes
+- DLL SHA-256:
+  `e3f05d9e618e2215be95870040ad4bdc86d3ac9fadee79ac6365f83675794bfc`
+- DLL size: `627200` bytes
+- Private capture: `20260817T050802Z`
+- Raw log SHA-256:
+  `4a81f10c21d330a46329615d547ebb67a181f9eb73fc50b1ec94f4cc3990d2dc`
+- Capture summary SHA-256:
+  `90bbca39618ce2bd8e0646adc86172bbfcb0fcd4a2f1439f1a47702ec3b4e822`
+- Random accessor range SHA-256:
+  `d0acbc11c8757b12fb444231f91b68feddab67cb7e0457d748d28b0418647728`
+- Constructor/seed range SHA-256:
+  `366e5e1b557b6abcda27895037686300412848337c76279399954972bb1efd93`
+- Bounded-draw range SHA-256:
+  `e05d6c3ffacc9790f3c1696a351a739747199098861a1f26aadf704076218c3b`
+
+The accepted run logged the signed coordinate context `(2,-14)`, its
+coordinate-product grass seed `0xFFFFFFE4`, and the first accepted candidate's
+XY, lighting/color, rotation, and height draws. It retained canonical candidate
+and commit digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`
+and cleaned its isolated session. The faulting `0.3.25` density hook and
+sequence-perturbing `0.3.27` common-return hook are explicitly rejected as
+placement evidence.
+
+## GrassOracle 0.3.30
+
+- Date: 2026-08-17
+- Result: Successful four-job cross-build, live caller capture, and grid sweep
+- Package: `dist/GrassOracle-0.3.30.zip` (ignored build artifact)
+- Package SHA-256:
+  `4f369e41831ce39d84b68c6ca3b0df9a6649425b24fa384577bfe82a34dac0b3`
+- Package size: `237219` bytes
+- DLL SHA-256:
+  `95156ba78fa02649122bb564b15a4a126a1afdeaacb63dd87bef82a966332b49`
+- DLL size: `627712` bytes
+- Candidate-caller range SHA-256:
+  `8c2c707f7674b522fcc625b21a46a2386a856faf281f29068ffa2c3038b9a0fc`
+- Default private capture: `20260817T051719Z`
+- Default raw log SHA-256:
+  `b021bedc4c135207dc992b54e4e13c366fe2310b1fee24656e86f138a27e0c6d`
+- Default capture summary SHA-256:
+  `01fd4eda6b570b806eb32a1f536bd13536fbad36587deb508f71e0437b7faaef`
+- `iMinGrassSize=50` private capture: `20260817T051814Z`
+- Sweep raw log SHA-256:
+  `0df59a0510a8da21fa5acd4f844be0381f354a6a318c549d98e9785319ae923c`
+- Sweep capture summary SHA-256:
+  `5725a514b02b82b67a0e09f3b4b52bc92393f804366a19c48cad86cf3bd2ffcb`
+
+The default run logged half-extent 128, `iMinGrassSize=20`, and dimensions
+`8/8/6` for GRAS position ranges `32/30/40`, retaining canonical placement
+digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`.
+The single-variable sweep capped all three forms at dimension five and changed
+the digest to
+`5af889c99d32822f2681df8aa815e544b5a91a613e9edb356373d50d26b92529`,
+as expected. The test INI was restored after the sweep, and both runs cleaned
+their own isolated sessions.
+
+## GrassOracle 0.3.31
+
+- Date: 2026-08-17
+- Result: Successful four-job cross-build and isolated patch-base validation
+- Package: `dist/GrassOracle-0.3.31.zip` (ignored build artifact)
+- Package SHA-256:
+  `ff0f34d9d22f8e5be1ed5335cb4b43809f2ba1cf003b6fabd33e56abc1d7b3be`
+- Package size: `237407` bytes
+- DLL SHA-256:
+  `b4a5fa550f597cb1362a77a6edc244a06a136f587df3a46141aad439e58cb288`
+- DLL size: `628224` bytes
+- Private capture: `20260817T053045Z`
+- Raw log SHA-256:
+  `4802b3818d53663bdf9c67049c08b2f74a7d96561a2b5258e414ab0d8eef9eec`
+- Capture summary SHA-256:
+  `b6babf1692024401b3c244e8f5b9ff679c82873cb51009570c59afd0f0465174`
+
+The bounded loop-entry log confirmed `vertex-inset=1`, half-extent 128, and
+the static helper/caller prediction for the first patch bases. Placement output
+retained canonical digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`.
+The isolated run cleaned its dedicated prefix without interacting with the
+separate Fluorine Skyrim process.
+
+The capture loaded the immediately preceding same-source DLL with SHA-256
+`c4c1a480dfd3a20946dbfa19eead7d3b58aa4f18c254153c5d30964893a8ac9e`.
+A byte comparison against the final rebuild differs only at PE/COFF timestamp
+bytes 129-130; both files are 628,224 bytes. The hashes above identify the
+final `0.3.31` artifacts recorded at that step.
+
+## GrassOracle 0.3.32
+
+- Date: 2026-08-17
+- Result: Successful four-job cross-build and complete surface-helper capture
+- Package: `dist/GrassOracle-0.3.32.zip` (ignored build artifact)
+- Package SHA-256:
+  `ac87b7f4f08e2dce9df47812aff369eae83d44d236d7b1e759f1d5cb5ff5f862`
+- Package size: `237459` bytes
+- DLL SHA-256:
+  `def9f0bf8efb077aaec3de1dfcaa8dfb537f040de49aaa4e6a5cb8eef3886682`
+- DLL size: `628224` bytes
+- Private capture: `20260817T053916Z`
+- Raw log SHA-256:
+  `41c2e060e8423fe532576fd2f80310797168a00cf0d474b185a08c42dc7868d8`
+- Capture summary SHA-256:
+  `a207885548cef536af655d0f7b3e8f4108e64018201c7639dbc0bd42d4d0173c`
+
+The same DLL hash appears in the isolated overlay used for the capture. All five
+requested ranges were committed executable memory with their Address Library
+sizes, 64 commits completed, and the canonical placement digest remained
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`.
+The dedicated harness session exited while the separate Fluorine Skyrim process
+continued running.
+
+## GrassOracle 0.3.33 - rejected diagnostic
+
+- Date: 2026-08-17
+- Result: Build and bounded diagnostic completed; runtime hook rejected
+- Package: `dist/GrassOracle-0.3.33.zip` (ignored build artifact)
+- Package SHA-256:
+  `5716ddae44fdabc53080383f6c5dd0e8a35cc6b9a930ee0b9a2fd6dcf4bd3307`
+- Package size: `238282` bytes
+- DLL SHA-256:
+  `9e668e29c80dce88d903f89b50c1fe281973f952e73d24d5f48d9edfa71306b6`
+- DLL size: `631296` bytes
+- Private capture: `20260817T054850Z`
+- Raw log SHA-256:
+  `40cbbedecddd39e66a77a370e406a2f9fb08f9f797de26636dc16c54922a5408`
+- Capture summary SHA-256:
+  `15bf263595eba62f9f1c2f75c542fc4f586f19fa9942ce6afe389c1255368a4f`
+
+The post-surface diagnostic related both observed normal outputs to descriptor
+index `+0x3C`, but changed the canonical placement digest to
+`0246f53ecd5fca6794bdfe067ec77cf8c86a9207abe6ebaf1ddcf494afdd4cb0`.
+It is rejected and no longer present in the source.
+
+## GrassOracle 0.3.34
+
+- Date: 2026-08-17
+- Result: Successful four-job rebuild and isolated canonical restoration
+- Package: `dist/GrassOracle-0.3.34.zip` (ignored build artifact)
+- Package SHA-256:
+  `e73ccd057f9e08311a5e187d3600414c22afac6645db50309e03a98eae6bfe00`
+- Package size: `237460` bytes
+- DLL SHA-256:
+  `e4d12a01d7c9d4c96aeb087fdab119dda87ee39ba81203aa7d170c8925f386f6`
+- DLL size: `628224` bytes
+- Private capture: `20260817T055210Z`
+- Raw log SHA-256:
+  `9eb8e5b6db13f1f09b5398f6f7eb413a1deac22b7e6e0ca1fe078b464fe50f63`
+- Capture summary SHA-256:
+  `58ca72c7e6276dc4de2830e4d03fe23e17fc2c5c90408160158e5dadcaef1b66`
+
+This version removes both the perturbing surface hook and the inaccurate
+standalone normal approximation. The isolated run returned canonical placement
+digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`,
+cleaned its dedicated session, and left the user's separate Skyrim process
+running.
+
+## GrassOracle 0.3.35
+
+- Date: 2026-08-17
+- Result: Successful four-job cross-build and placement-neutral helper capture
+- Package: `dist/GrassOracle-0.3.35.zip` (ignored build artifact)
+- Package SHA-256:
+  `556ac09e69be37d297fa6d2f8bf2ae6812ec25497b4210e9a9da09cc5441afad`
+- Package size: `237453` bytes
+- DLL SHA-256:
+  `95b4f4f4f9d48f92cf7e25b5b1699ce42abbf0124a3a6556e4f6f9267efba710`
+- DLL size: `628224` bytes
+- Private capture: `20260817T060708Z`
+- Raw log SHA-256:
+  `933beeb7f2e7bf5366228c6af7de3134084129a2974eee959486a8ca8b7850fd`
+- Capture summary SHA-256:
+  `a78fd256c185848d282a9191e8cbda5652372a6900b79ed815077f134f0d7562`
+
+The read-only `0x24A`-byte range for IDs `18793`-`18795` was executable and
+complete. The run returned canonical placement digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`,
+cleaned its isolated session, and left the user's Skyrim process running.
+
+## GrassOracle 0.3.36 - rejected diagnostic
+
+- Date: 2026-08-17
+- Result: Four-job build and bounded capture succeeded; instrumentation rejected
+- Package SHA-256:
+  `686cc5c231275a3f4772b120196cef7d47c5da4ef9979e5bbd0e9643448d8443`
+- Package size: `237447` bytes
+- DLL SHA-256:
+  `f2ba2296550845c9203a9f3c0f9aaf073d04491cb868a6e494cade2310a335e9`
+- DLL size: `628736` bytes
+- Private capture: `20260817T061359Z`
+- Raw log SHA-256:
+  `1c332dd40c15604576b0a40a24a6d61cec3e2ed1c18b3a20f48508925139827b`
+- Capture summary SHA-256:
+  `9f9c4fdafe5e88f1ff1be197f8ae2f8e61ed64a991fc2187b9806cd467903708`
+
+The complete 128-byte ID `18829` capture succeeded, but the added read-only
+logging changed the canonical digest to
+`da1df6d94de3fa6d0006e5efb70868ac1fd8c965f4117c2386edcdff6e0dbf0f`.
+The range is not retained.
+
+## GrassOracle 0.3.37
+
+- Date: 2026-08-17
+- Result: Successful four-job rebuild and canonical restoration
+- Package: `dist/GrassOracle-0.3.37.zip` (ignored build artifact)
+- Package SHA-256:
+  `52fb2ddafffe32445338c8db7940ce53ef9256821d4322a19af06762615d0bf9`
+- Package size: `237453` bytes
+- DLL SHA-256:
+  `aafb65dba9a8217bb7d5ef85f1d84bcf259289ad881439b9f86304905e1856f7`
+- DLL size: `628224` bytes
+- Private capture: `20260817T061531Z`
+- Raw log SHA-256:
+  `52581caccfcd7464755856a78a84591e430c1721ce0f3251fbb03598dab1b989`
+- Capture summary SHA-256:
+  `49ed10587712551520e50db6f3939d2cb74862041e28e48dbd21063ed1ea7591`
+
+The rejected range is absent. The isolated run restored canonical digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`
+and left the user's separate Skyrim process running.
+
+## OfflineGrassCore 0.1.3
+
+- Date: 2026-08-17
+- Result: Successful exact four-job build, CTest, and bit-exact normal validation
+- Build command: `./scripts/build-offline.sh`
+- Parallelism: exactly four build jobs
+
+The normal path now reproduces ID `18794`/`18829` operation order: signed-byte
+`1/127` pre-scale, XYZ squared length, one reciprocal, and three multiplies.
+All five stock LAND/captured normal comparisons report zero component delta.
+
+## OfflineGrassCore 0.1.2
+
+- Date: 2026-08-17
+- Result: Successful exact four-job native build, CTest, and VCLR validation
+- Build command: `./scripts/build-offline.sh`
+- Parallelism: exactly four build jobs
+
+CTest confirms selected VCLR indexing, unsigned byte conversion, stored
+`1/255` multiplication order, and opaque alpha. Four stock LAND `0000A772`
+positions reproduce the captured RGBA buffers exactly; byte 254 yields float
+bits `0x3F7EFF00` as observed by the engine.
+
+## OfflineGrassCore 0.1.1
+
+- Date: 2026-08-17
+- Result: Successful exact four-job native build, CTest, and stock LAND check
+- Build command: `./scripts/build-offline.sh`
+- Parallelism: exactly four build jobs
+- Compiler: host C++20 compiler
+- Production dependency: zlib 1.3.1 on this host
+
+The release build adds the primary ID `18754` LAND triangle descriptor and
+selected-VNML normal path. CTest covers the first captured descriptor
+`[19,18,36]`, selected position 19, quadrant/global index mapping, even-diagonal
+tie order, inclusive cell maximum, invalid domains, signed normalization, and
+zero vectors.
+
+`offline_plugin_scan Skyrim.esm` decoded 15,564 LAND records and compared five
+stock LAND `0000A772` positions with captured engine normals. The first,
+third, and fourth comparisons had zero component delta; the second and fifth
+differed by at most `5.96046e-08`, one float ULP at those magnitudes. No Skyrim
+launch or new runtime capture was required.
+
+## OfflineGrassCore 0.1.0
+
+- Date: 2026-08-16
+- Result: Successful native release build and test
+- Build command: `./scripts/build-offline.sh`
+- Parallelism: exactly four build jobs
+- Compiler: host C++20 compiler
+- Production dependency: zlib 1.3.1 on this host
+
+Verification performed:
+
+- Warnings enabled as errors on all library sources.
+- CTest passed the binary16, packed-instance, plugin-boundary, compression,
+  GRAS/LTEX/CELL/LAND, VHGT, checkerboard-triangle sampling, and 3x3 density-grid
+  interpolation/construction tests, plus exact grass RNG seed, twist, temper,
+  and bound behavior, LAND alpha-vertex coordinates, signed block origins, and
+  ordered 256-patch cell traversal, plus signed exterior-CELL floor conversion.
+- All finite binary16 encodings exhaustively round-trip.
+- The stock master's 27 GRAS, 68 LTEX, and 15,564 LAND records decoded without
+  error.
+- Tamriel LAND `0000A772` returned five captured candidate heights exactly.
+- Normalized and byte-coverage GrassParam builders reproduce the captured mask
+  and pass threshold, alpha-prefilter, strict-comparison, and mean-gate tests.
+- Default texture remainder from five alpha bytes matches captured ID `18723`.
+- Sparse VTXT expansion matches all 1,288 entries and all 6,936 runtime bytes
+  for LAND `0000A772`; invalid layer/position/opacity domains are tested.
+- Full/light FormID, MAST, small-master, injected-record, payload-null, and
+  later-wins/deleted-winner tests pass.
+- `GrassRandom` reproduces the captured 14 density results and the following
+  five accepted-candidate raw draws exactly from seed `0xFFFFFFE4`.
+- `BuildGrassCandidateGrid` reproduces the captured default `8/8/6` dimensions,
+  the setting-sweep `5/5/5` cap, and exact cell-width float rounding.
+- Twelve-cell block-origin and candidate-rebase tests reproduce context
+  `(2,-14)`, origin `(0,-49152)`, and packed-local XY `(8416,-8020)`.
+- `Skyrim.esm` plus `Update.esm`: 886,074 source records, 880,125 winners, 5,949
+  overridden records, 97 deleted winners, and 158,987 resolved non-null
+  grass-relevant payload links. The link-checking pass took about 0.58 seconds
+  and about 462 MiB peak RSS.
+- Base game, Update, three DLC masters, and one official light plugin: 1,178,630
+  source records, 1,168,750 winners, 279 deleted winners, and 257,630 resolved
+  non-null links with zero target-type mismatches. The pass took about 0.90
+  seconds and 634,128 KiB peak RSS. All 101 dangling links were vanilla LAND
+  references to absent `skyrim.esm:000844`; they are reported explicitly.
+- Release microbenchmark: 20 million varied instance decodes in `0.323696`
+  seconds, approximately 61.79 million records/second on one thread.
+
+## OfflineGrassCore 0.1.4
+
+- Date: 2026-08-17
+- Result: Successful exact four-job native build, CTest, missing-VCLR fallback,
+  and CLI plan validation
+- Build command: `./scripts/build-offline.sh`
+- Parallelism: exactly four build jobs
+
+The missing-VCLR test reproduces the opaque-white plane captured from vanilla
+LAND `00009FD1` and still rejects samples outside the LAND extent. The enhanced
+plugin scanner reports VNML/VCLR and locally grass-linked missing-color counts.
+
+`offline_compile_plan Skyrim.esm Update.esm` emitted valid NDJSON throughout,
+resolved 15,648 exterior LAND jobs across 34 worldspaces, and reported zero
+missing coordinate/context joins in about 0.50 seconds. Cache-size estimation
+remains explicitly unavailable until placement supplies exact instance counts.
+
+Temporary `GrassOracle 0.3.38` package SHA-256 was
+`2637bba7488981309745e8d4f7ba78f58552e705aca3dc8eaebfe926690910c0`.
+After removing the diagnostic, rebuilt `0.3.37` DLL SHA-256 was
+`3a9737041e7c2ff2ac3e033b67d00b7480ebb8ee63a53c21664355420f3f911a`
+and package SHA-256 was
+`d494f5baa217afd5d8d6ef087819b6122108dc4ce05bd70d10ceb76f4e9ceb57`.
+
+## OfflineGrassCore 0.1.5
+
+- Date: 2026-08-17
+- Result: Successful exact four-job native build and CTest
+- Build command: `./scripts/build-offline.sh`
+- Parallelism: exactly four build jobs
+- Floating point: contraction disabled (`-ffp-contract=off`; `/fp:strict` on
+  MSVC) for captured operation-order stability
+
+CTest now covers row-major numbered/base LAND 3x3 sampling, the first decoded
+RockGrass candidate's density threshold and RNG draws, exact packed/world XY,
+selected runtime slope-table bit patterns, degree indexing, inclusive normal-Z
+bounds, and all eight public water states. The privately reconstructed complete
+512-float slope table matched the runtime table bit-for-bit.
+
+Temporary oracle diagnostics were removed. Restored `GrassOracle 0.3.37` run
+`20260817T070154Z` retained canonical placement digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`.
+The current rebuilt DLL SHA-256 is
+`a3ee47d6303eda5d5787dd8b6fd2c0cf25487eaa47bf1dfb13a19fda48f6ee23`;
+package SHA-256 is
+`8a9910497a1d77a244947aa511761034793e97cb0b07e4dc2d526fc021bf5d31`.
+
+### CELL XCLW parser follow-up
+
+The 2026-08-17 `./scripts/build-offline.sh` run completed with exactly four
+build jobs and CTest passed 1/1. Focused coverage now decodes coordinates and a
+four-byte water level from the same CELL, retains a water-only CELL without
+inventing coordinates, and rejects a three-byte `XCLW` payload.
+
+## OfflineGrassCore 0.1.6
+
+- Date: 2026-08-17
+- Result: Successful exact four-job native build, CTest, and private CGID
+  byte-round-trip validation
+- Build command: `./scripts/build-offline.sh`
+- Parallelism: exactly four build jobs
+
+The new `offline_cgid_inspect` decoded the private 250,410-byte stock fixture as
+7 grass types, 29 patches, and 7,781 instances, consumed exact EOF, and reported
+`roundtrip_bytes_exact:true`. Synthetic tests cover semantic byte round trip,
+truncation, trailing-data rejection, and invalid halfword-stride divisibility.
+
+The same strict CLI accepted 128 of 142 files from the pinned external corpus.
+The 14 failures are confirmed concatenations of two complete CGID documents;
+the strict production API intentionally rejects their trailing data.
+
+### Restored GrassOracle 0.3.37
+
+After the CGID-only fixture was removed, the normal four-job oracle build
+produced DLL SHA-256
+`918c4ef41b794a438f7db7f1fd64295d33968f18e9a0cc860c9ee4db4af825e0`
+and package SHA-256
+`c02080ea60425b9aad50cc7eef609b4296fa62762e393aacc69e29fcd9d8ca83`.
+Private run `20260817T072845Z` completed and retained canonical placement digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`.
+
+### CGID triangle-total construction follow-up
+
+Read-only inspection of loaded Skyrim 1.6.1170 code confirmed that the grass
+conversion constructor leaves shape `+0x178` unwritten even though the ordinary
+constructor zeros it. AddGroup multiplies that value by the instance count and
+serializes the result in group `+0x48`; the visible-triangle virtual later sums
+the group values. Instance-buffer allocation uses instance count and stride,
+not this total. The inspected stock `RockGrass01` NIF contains 54 triangles and
+does not contain its observed CGID factor `0x029D029C`, confirming the factor
+is allocator-provided state rather than an asset requirement.
+
+No source, oracle, private capture, build output, or version changed in this
+follow-up. Writer policy remains pending a bounded native loader/rendering
+comparison between canonical zero and the apparent intended
+`NIF triangleCount * instanceCount`; reproducing uninitialized heap bytes is
+not a supported byte-identity target.
+
+## OfflineGrassCore 0.1.8
+
+- Date: 2026-08-17
+- Result: Successful exact four-job build and CTest
+- Build command: `./scripts/build-offline.sh`
+- Parallelism: exactly four build jobs
+
+The final combined build includes full 16-word accepted-instance composition,
+inverse full/light runtime FormID encoding, GRAS-to-CGID type metadata, effective
+CELL/WRLD water resolution, safe cache naming, validated atomic delivery, and
+schema-versioned planner events. CTest passed 1/1 after these features were
+linked together.
+
+The rebuilt `offline_compile_plan Skyrim.esm Update.esm` emitted valid schema-1
+NDJSON with compiler version `0.1.8`, 34 worldspaces, and 15,648 cell jobs. Its
+water aggregate remained 689 direct CELL, 14,955 WRLD/default, and 4 no-water,
+with every unsupported status zero. Peak RSS was about 453 MiB and elapsed time
+about 0.55 seconds on this machine.
+
+The rebuilt inspector again consumed the private 250,410-byte fixture to exact
+EOF and reported 7 types, 29 patches, 7,781 instances, exact measured size, and
+`roundtrip_bytes_exact:true`.
+
+The first accepted candidate now runs continuously from the matched density and
+XY state through lighting, rotation/orientation, and height draws. Tests reproduce
+the captured `0x3B4F` lighting word, all nine orientation words
+`3032 3BED A912 285C BBEC 303F 2912 3BFD 29B2`, height word `0x30E5`, and the
+invariant draw order. Default orientation and both lighting clamp ends are also
+covered.
+
+### WRLD water/default parser follow-up
+
+The 2026-08-17 `./scripts/build-offline.sh` run completed with exactly four
+build jobs and CTest passed 1/1. Synthetic tests cover EDID, paired WNAM/PNAM,
+NAM2/NAM3 water links, NAM4 LOD-water height, DNAM land/water defaults,
+optional absence, and malformed parent/default input.
+
+The rebuilt `offline_plugin_scan` decoded all 37 WRLD records in the stock
+`Skyrim.esm`: 34 contain parent data, 31 NAM2, 30 NAM3, 30 NAM4, and 30 DNAM.
+No Skyrim process was launched; this was offline plugin parsing only.
+
+### Effective exterior-cell water follow-up
+
+The 2026-08-17 `./scripts/build-offline.sh` run completed with exactly four
+build jobs and CTest passed 1/1. The pure resolver tests cover CommonLib's exact
+CELL threshold and PNAM bit-0 parent loop, legacy CELL flags, no-water/interior,
+maximum-float and NaN fallback, missing records/defaults, and cycles.
+
+The stock `Skyrim.esm` plus `Update.esm` CLI plan completed all 15,648 cells:
+689 resolved directly from XCLW, 14,955 from WRLD defaults/parents, and 4 as
+no-water, with zero missing flags/worldspaces/defaults/parents, cycles, or
+interiors. No Skyrim process or runtime fixture was used.
+
+The five-base-master rerun resolved 52,183 jobs as 754 direct CELL, 51,425
+WRLD/default, and 4 no-water, again with all unsupported status counts zero.
+
+### Safe CGID filename follow-up
+
+The 2026-08-17 `./scripts/build-offline.sh` run completed with exactly four
+build jobs and CTest passed 1/1. Filename tests reproduce
+`Tamrielx0002y-014.cgid`, signed minimum-width padding, untruncated int32
+extremes, and all specified unsafe-EDID rejections. The implementation is in
+new isolated files and does not alter CGID serialization or filesystem code.
+
+### Grass texture-threshold identity follow-up
+
+Read-only stock executable and Address Library inspection identified density-
+builder global RVA `0x1FD88C0` as the data member of ordinary INI setting
+`[Grass] fTexturePctThreshold`, compiled default `0.0f`. The standalone header
+now exposes that exact key, section, and default; focused tests verify the names
+and that normalization preserves the default. No INI file-precedence behavior
+was implemented. That remaining question has a separate isolated three-file
+sentinel experiment. The 2026-08-17 `./scripts/build-offline.sh` run used
+exactly four build jobs and CTest passed 1/1.
+
+### Read-only batching and neighboring-surface captures
+
+Temporary `GrassOracle 0.3.43` captured the exact loaded batching family,
+LTEX/LAND load functions, neighbor surface leaves, and renderer dispatch in the
+project-owned headless prefix without NGIO. Run `20260817T080647Z` retained
+canonical placement digest `bb12c239...8665`; raw log SHA-256 is
+`fd14748c5a1ecfc2f7366c83512211e800a0ccf848aa36ae79e587eabbfd1607`.
+
+Temporary `0.3.44` captured exact neighbor-normal leaf ID `18774` and batch-
+capacity ID `77298`. Run `20260817T080922Z` retained the same digest; raw log
+SHA-256 is
+`eca319534afebb303e982b8cbdd1f9924e43b725517658b621705c4ca3b15be5`.
+
+Both temporary range sets were removed. Canonical `0.3.37` was rebuilt with
+exactly four jobs and rerun without NGIO as `20260817T081009Z`; it retained the
+same digest. Its DLL SHA-256 is
+`d0d8ba086035b9314938cea96b0d49830b3bfa41a85d80aba08472ff3e265129`,
+package SHA-256 is
+`b04d8996b2b44491662bf4e0d2b6011bbc4600c1b4354c1540d745728894163a`,
+and raw log SHA-256 is
+`902db0d8c75f17c7a78ee5c106cac0ea516cdea5b3bd2b23242cba1e626a83dd`.
+
+### Exact CGID aggregation follow-up
+
+The loaded caller, batching family, BSMulti group builder, and exact renderer
+capacity leaf establish first-shape type order, quadrant flushes, sequential
+capacity chunks, restored block-origin bounds, universal 30-unit padding, and
+empty-flush omission. ID `77298` computes group capacity as the minimum of the
+16-bit triangle-index and vertex-index limits; the stock RockGrass mesh yields
+404 and the fixture's first quadrant splits `923` instances as `404/404/115`.
+
+The standalone core now exposes pure, result-returning capacity and flushed-
+batch builders. Focused tests cover triangle- and vertex-limited capacities,
+invalid zero counts, ordered multi-group word slices, exact restored centers and
+extents, per-group wrapping auxiliary, empty input, malformed strides, and the
+captured Rock split. `./scripts/build-offline.sh` configured and built with
+exactly four parallel jobs; CTest passed 1/1. The project version was unchanged.
+
+### Effective LAND grass-parameter selection follow-up
+
+`./scripts/build-offline.sh` configured and built the standalone project with
+exactly four parallel jobs; CTest passed 1/1. Focused tests cover fixed-slot
+last-write behavior, malformed ATXT slots, strict alpha activation, duplicate
+GNAM occurrence/provenance retention, inclusive local limits, and the shared
+16-parameter stop.
+
+The rebuilt `offline_compile_plan Skyrim.esm Update.esm` emitted 15,903 valid
+schema-1 NDJSON lines: 34 worldspaces, 15,648 cell events, 5,794 `ready` and
+9,854 `empty` selection statuses, and no `capped` cell. The complete event
+reported 2,008,007 selected parameter occurrences, 2,548,025 inactive-alpha
+link occurrences, zero overwritten stock texture declarations, and zero links
+rejected by either cap. Target LAND `Skyrim.esm:00A772` reported 256 anchors,
+900 selected occurrences, and seven distinct grass types. The run completed in
+0.73 seconds with 452,652 KiB peak RSS. Skyrim was not launched; all validation
+used stock plugin files offline. The project version was unchanged.
+
+## OfflineGrassCore 0.1.9 logical placement validation
+
+`./scripts/build-offline.sh` configured and built with exactly four parallel
+jobs. CTest passed both `offline_grass_core_tests` and the new explicit settings
+test target under the project's warning-as-error policy.
+
+The opt-in Skyrim-plus-Update command:
+
+```bash
+./build/offline/offline_compile_plan --compile-base-land \
+  "Skyrim Special Edition/Data/Skyrim.esm" \
+  "Skyrim Special Edition/Data/Update.esm"
+```
+
+emitted valid schema-1 NDJSON for all 15,648 ready cells while retaining
+diagnostics for 101 natively null-skipped effective slots across 37 cells. It tested
+88,939,406 candidates, accepted 13,600,394 instances, and reported 435,212,608
+exact logical payload bytes in about five seconds at roughly 453 MiB peak RSS.
+The target Tamriel cell reported 7,781 accepted instances and seven ordered
+types. Its runtime IDs, per-type totals, all quadrant totals, and defined
+little-endian packed-word FNV-1a diagnostics exactly matched a fresh strict
+decode of the private 250,410-byte CGID fixture.
+
+The five-base-master command completed its full inventory in about 7.4 seconds
+at roughly 607 MiB peak RSS. It reported 52,179 ready cells and four explicit
+`missing-height-data` Soul Cairn cells out of 52,183. Those LAND records have
+active density-passing candidates but no VHGT; the command emits the complete
+summary and returns nonzero instead of publishing or treating them as flat.
+
+An explicit `--min-grass-size 50` run also emitted valid NDJSON and exercised
+typed setting provenance. It reduced the controlled cell from 42,452 to 22,500
+candidates and from 7,781 to 3,737 accepted instances. No Skyrim process, NGIO,
+Steam prefix, Fluorine profile, or user INI was launched or modified.
+
+The new BSA-v105 source also passed a private read-only stock boundary check.
+`Skyrim - Meshes0.bsa` indexed in 8.138 ms and did not contain the canonical
+RockGrass path; `Skyrim - Meshes1.bsa` indexed in 4.474 ms and resolved it. The
+current non-vcpkg build then returned the intended compressed-entry unsupported
+status with zero bytes because reproducible LZ4 support was not enabled. No
+archive extraction or game launch occurred.
+
+The LZ4-enabled branch was then compiled in a temporary private harness using
+signature-verified matching Fedora LZ4 1.10.0 development headers and runtime.
+It decoded RockGrass from `Meshes1` wholly in memory to 2,501 bytes, SHA-256
+`7a3c9f28107847aac4491299d6b28771944d5b8062bbeac9d907eab0c0a2af6c`,
+which exactly matches the earlier independent asset record. All temporary and
+decoded data was removed after the check.
+
+## OfflineGrassCore 0.1.9 SSE NIF geometry parser
+
+- Date: 2026-08-17
+- Result: Successful warning-as-error build and synthetic validation
+- Configure: `cmake -S offline -B build/offline -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON`
+- Build: `cmake --build build/offline --parallel 4`
+- Test: `ctest --test-dir build/offline --output-on-failure`
+- Parallelism: exactly four build jobs
+
+The new `offline_nif_geometry_tests` target passed alongside the existing core
+and settings suites: three of three CTest targets passed. Fixtures are assembled
+entirely from project-authored bytes and cover `NiNode`/`BSFadeNode` roots, four
+inline BSTriShape-family types, exact child-zero selection, variable reference
+prefixes, count limits, structural inconsistencies, truncation at every byte
+boundary, and the ordered geometry-catalog seam.
+
+The private read-only stock integration then resolved all 25 distinct winning
+Skyrim-plus-Update model paths from `Meshes1`; all 25 parsed ready with
+`BSFadeNode` roots and direct child-zero `BSTriShape` geometry. RockGrass
+returned 54 triangles and 47 vertices. No NIF library is linked into the core,
+no asset was extracted or retained, and no Steam/Proton prefix, Fluorine
+profile, NGIO installation, or Skyrim process was accessed. The project version
+was intentionally unchanged.
+
+## OfflineGrassCore explicit asset-source configuration
+
+- Date: 2026-08-17
+- Focused result: Successful warning-as-error build and synthetic validation
+- Build: `cmake --build build/offline --target offline_asset_source_config_tests --parallel 4`
+- Test: `./build/offline/offline_asset_source_config_tests`
+- Parallelism: exactly four build jobs
+
+The focused source-config target passes. It validates exact repeated token
+syntax, the 4,096-source and 32,768-byte path bounds, loose priority reversal,
+stable provider provenance, full-list path preflight, existing provider error
+propagation, and a mixed loose/BSA resolution using a project-authored
+uncompressed SSE v105 archive.
+
+The subsequent shared build completed with exactly four jobs, and all five
+CTest targets passed. No stock/profile asset, Steam/Proton prefix, Fluorine
+profile, mod-manager state, NGIO installation, or Skyrim process was accessed.
+The project version was unchanged.
+
+## OfflineGrassCore 0.2.0 full stock generation
+
+- Date: 2026-08-17
+- Result: 15,648/15,648 files published; full strict corpus validation passed
+- Pinned dependencies: vcpkg baseline
+  `ec62869cdd9f80413abb5e4c1d8b68688df932f4`, LZ4 1.10.0, zlib 1.3.2
+- Build parallelism: exactly four jobs
+- Test: five of five CTest targets passed
+
+The generation command used explicit highest-to-lowest BSA sources
+`Skyrim - Meshes1.bsa`, then `Skyrim - Meshes0.bsa`, and explicit plugins
+Skyrim.esm plus Update.esm. It performed 88,939,406 candidate tests, accepted
+13,600,394 instances, resolved all 27 encountered GRAS records across 25
+distinct model paths, and published 15,648 CGIDs totaling exactly 438,678,257
+bytes. The final audited 0.2.0 replacement run took 19.70 seconds at 462,128
+KiB peak RSS. Its 31,649-line schema-1 NDJSON stream validates with `jq`;
+files attempted/published were 15,648/15,648 with zero failures. Plugin and
+resolved-NIF events include the exact snapshot byte counts and SHA-256 values.
+
+A four-process strict inspection subsequently decoded and byte-round-tripped
+every output file. Aggregate semantics were 21,465 types, 62,174 patches, and
+13,600,394 instances; 9,854 files were valid four-byte zero-type documents
+under the explicitly requested `--allow-unverified-empty-cgid` policy. Total
+inspected bytes exactly matched the generator's preflight estimate.
+
+Generated and native controlled Tamriel files are both 250,410 bytes with seven
+types, 29 patches, and 7,781 instances. Their type metadata, all packed-word
+digests, and every byte outside nine Rock `instanceAux` fields match. Exactly 36
+bytes differ; zeroing those nine four-byte fields in both makes the entire files
+equal. This is canonical zero versus the documented native uninitialized word.
+
+A current no-clobber run against the same directory returned nonzero in 11.94
+seconds, reported 15,648 destination failures in preflight, attempted zero
+publications, and preserved the controlled output SHA-256
+`782b2e6b682a11c5107695427415de63360f46bec2c14dbeb81018e4491a285e`.
+The default zero-type policy was also exercised against an absent destination:
+it reported 9,854 direct policy failures, blocked the remaining 5,794 cells,
+and did not create the `Grass` directory. An explicit replacement test with one
+synthetic stale leaf returned a terminal stale-CGID error before output-run
+preparation or any publication and preserved the sentinel SHA-256. No game
+process, NGIO, user profile,
+Steam/Proton prefix, or Fluorine configuration was read or launched.
+
+## Scene-query core and output-inventory documentation audit
+
+- Date: 2026-08-17
+- Scope: landed core behavior; documentation-only follow-up
+- Runtime launch: none
+- Version change: none
+
+The landed core decodes GRAS `OBND` as signed minima/maxima and exposes a
+post-slope/pre-tail query with unchanged, rejected, relocated, unsupported, and
+query-error statuses plus six independent counters. Relocation fails closed
+unless height is finite and changed and the normal is finite and unit length
+within the implemented squared-length tolerance. Successful relocation
+intrinsically persists fit-to-slope.
+
+Source citations are `offline/src/GrassRecords.cpp:58-72`,
+`offline/include/ogc/GrassSceneQuery.h:13-62`, and
+`offline/src/BaseLandCompiler.cpp:156-170,448-570`. Project-authored coverage is
+in `offline/tests/PackedInstanceTests.cpp:635-659` and the scene-query cases
+beginning at line 3063. CLI evidence is
+`offline/tools/CompilePlan.cpp:648-656,1600-1661,2000-2011,2128-2139`: the
+current mode is explicitly `primary-terrain-only`, emits all scene counters,
+and rejects unsafe, stale, duplicate-case, or mismatched-case CGID inventories
+in both write modes. No build result is newly claimed by this documentation-only
+audit; it records the already-landed implementation and focused tests.
+
+A disposable regression against the current LZ4-enabled CLI additionally
+confirmed that plan and base-LAND runs emit
+`scene_query_mode:"primary-terrain-only"` and six zero scene totals. Synthetic
+stale and mismatched-case CGID inventories both returned nonzero, attempted and
+published zero files, and retained the only fixture leaf with SHA-256
+`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+The case conflict remained a per-cell failure followed by `complete`; the stale
+leaf produced the documented terminal run-level `error`. Disposable logs and
+fixtures were kept outside the repository; no game was launched.
+
+## OfflineGrassCore 0.2.1 collision-prerequisite regression
+
+- Date: 2026-08-17
+- Standard build: `./scripts/build-offline.sh`, exactly four jobs, 5/5 tests
+- Pinned-LZ4 build: `build/offline-lz4`, exactly four jobs, 5/5 tests
+- Runtime launch: none
+
+Skyrim.esm plus Update.esm produced a resolved inventory of 713,023 winning
+REFR/ACHR records. Of those, 712,929 decoded, 93 were deleted tombstones, and
+one official REFR-to-SPEL link remained an explicit invalid-base-type status.
+All malformed, unresolved, missing-base, and deleted-base counters were zero.
+
+The fresh 0.2.1 terrain-only generator run took 19.06 seconds at 462,268 KiB
+peak RSS and published all 15,648 files totaling 438,678,257 bytes. Independent
+four-process inspection reported 21,465 types, 62,174 patches, 13,600,394
+instances, and zero strict round-trip failures. The sorted filename-plus-file-
+SHA-256 manifest exactly matches the prior 0.2.0 corpus and hashes to
+`f11a00ebdf6b2998f20e4721472164da0e88fb0d7504abec3fe8f4f5365b9dac`.
+Scene-query totals are all zero under the declared
+`scene_query_mode:"primary-terrain-only"`.
+
+## Base-object definition inventory
+
+- Date: 2026-08-17
+- Build directory: `build/offline` (`Release`)
+- Build command: `cmake --build build/offline --parallel 4`
+- Result: successful, 6/6 CTest targets passed
+- Runtime launch: none
+- Implementation fixtures: project-authored only
+
+The new dedicated target `offline_base_object_records_tests` passed synthetic
+coverage for all 23 generic-model type gates, ARMO/no-model/NPC categories,
+required signed `OBND`, strict optional `MODL`, explicit failure statuses,
+later-winning override provenance, and first-reference-order deduplication.
+The implementation was added to the existing core without scene, CompilePlan,
+or generator integration.
+
+A later read-only Skyrim.esm-plus-Update.esm diagnostic used the new inventory
+without launching the game or reading BSA/NIF/profile/prefix data. It reported
+713,023 requests, 93 skipped tombstones, 15,970 unique bases, 12,185 decoded
+models, 822 absent generic models, 233 ARMO schemas, 262 no-model schemas, 2,467
+NPC_ schemas, and one unsupported SPEL base; every malformed/missing/deleted
+counter was zero. Reusing the existing winner/resolver snapshot, reserving only
+placed winners, and releasing the wide winner vector before reference
+materialization reduced the complete diagnostic from approximately 819 MiB to
+725,080 KiB peak RSS (0.93 seconds) with unchanged placed-reference counts.
+The final compact-index five-master extension completed in 1.32 seconds at
+936,828 KiB and produced
+19,684 unique bases, including the same SPEL exception and one explicit deleted
+winning base (`skyrim.esm:000BD6A5`, first referenced by REFR `0010C5CD`).
+
+## Compact winning-record index
+
+- Date: 2026-08-17
+- Build directory: `build/offline` (`Release`)
+- Build command: `cmake --build build/offline --parallel 4`
+- Result: successful, 8/8 CTest targets passed
+- Runtime launch: none
+- Inputs: project-authored synthetic fixtures only
+
+The dedicated `offline_winning_record_index_tests` target validates immutable
+live/deleted/missing and type lookup, source provenance, deterministic order,
+one owned string per distinct plugin, the exact 20-byte row, empty input, and
+failures for duplicate keys, invalid source indices, or inconsistent deletion
+state. It also verifies the opaque dense ID returned by successful lookups,
+reverse lookup through the owning index, and no ID for a missing record.
+
+Its Release memory benchmark built 100,000 winners across ten plugins in 7 ms.
+The completed index estimated 2,000,672 owned bytes and completed 100,000 live
+lookups in 3 ms. Timings are informational and are not test thresholds. A later
+integration shares that index across the diagnostic placed-reference and base-
+object lookups and produces the memory/count results immediately above.
+CompilePlan and scene construction remain unchanged; no game asset, profile, or
+private capture was read for the index implementation.
+
+## Read-only stock collision-NIF inventory
+
+- Date: 2026-08-17
+- Repository build: unchanged
+- Runtime launch: none
+- Asset extraction: none
+- Explicit source order: Meshes1, then Meshes0
+- LZ4-frame support: pinned 1.10.0 active
+
+A disposable `/tmp` diagnostic reused the current plugin/inventory and BSA APIs
+and scanned decoded NIF bytes only in memory. From 12,185 decoded generic bases,
+8,141 distinct normalized model paths were requested. It found 8,135, retained
+six misses, and reported zero normalization, spelling-collision, read,
+decompression, or structural NIF-framing errors. Archive provenance was 925
+paths from Meshes1 and 7,210 from Meshes0.
+
+Of the found paths, 7,051 contain `bhk*` blocks. The scan counted 22 collision
+block types and 86 exact co-occurrence signatures; 5,540 files contain the
+compressed-mesh/data/MOPP trio. The two dominant standard collision-object
+chains cover 5,372 files. Structural roots were 7,985 `BSFadeNode`, 114
+`BSLeafAnimNode`, 35 `BSTreeNode`, and one `NiNode`.
+
+Inventory construction took 466 ms, BSA indexing 4 ms plus 7 ms, and all asset
+resolution/decode/structural scans 192 ms. Total internal time was 674 ms;
+`/usr/bin/time -v` reported 0.71 seconds wall time and 730,316 KiB peak RSS.
+The diagnostic and decoded bytes were deleted. No code/test build result or
+collision-parser capability is claimed by this documentation-only audit.
+
+## Canonical SSE NIF block directory
+
+- Date: 2026-08-17
+- Build directory: `build/offline` (`Release`)
+- Build command: `cmake --build build/offline --parallel 4`
+- Test command: `ctest --test-dir build/offline --output-on-failure -j4`
+- Result: successful, 11/11 CTest targets passed
+- Runtime launch: none
+- Inputs: project-authored synthetic fixtures only
+
+The dedicated `offline_nif_block_directory_tests` target validates canonical
+SSE header and table framing, exact block offsets/spans including zero-size
+blocks, owned type/string/group/root metadata, empty directories, zero/multiple/
+repeated roots, every strict prefix truncation, bounded counts and checked
+extents, invalid indices and declared string sizes, and exact-footer rejection
+of invalid roots or trailing bytes.
+
+The parser intentionally stops at the directory boundary. It does not decode
+NiAVObject, transform, collision-object, body, shape, compressed-mesh, MOPP,
+vertex, or index payloads and does not alter the existing grass-specific NIF
+geometry parser. No stock asset, plugin, BSA, game profile, prefix, runtime, or
+private capture was read.
+
+A separate read-only private coverage run subsequently decoded all 8,135 found
+NIFs from the exact F-077 stock snapshot with production
+`DecodeSseNifBlockDirectory`: every status was `ready`, all 228,762 block views
+were consistent, and root types exactly matched the earlier independent audit.
+The run measured 0.71 seconds and 715,332 KiB peak RSS. This is a coverage
+cross-check, not part of the committed synthetic acceptance suite.
+
+## Immutable physical-reference authoring index
+
+- Date: 2026-08-17
+- Build directory: `build/offline`
+- Build command: `cmake --build build/offline -j4`
+- Test command: `ctest --test-dir build/offline --output-on-failure`
+- Result: successful, 11/11 CTest targets passed
+- Runtime launch: none
+- Inputs: project-authored synthetic fixtures only
+
+The dedicated `offline_physical_reference_index_tests` target validates the
+exact 44-byte row, deterministic order under permuted inventory input, dense
+WRLD/CELL/coordinate identity, CELL singleton and duplicate-coordinate
+blockers, exact counters/storage accounting, local/global incomplete-inventory
+policy, deleted tombstones, matching optional enable-graph provenance, complete
+inventory enforcement, finite transforms, and the centralized allowed-base
+predicate.
+
+Every retained exterior identity carries the RNAM-merge blocker; no test or API
+can clear it without a future typed proven-merge input. Group-8, group-10,
+XESP, and initial-disable cases likewise remain status-bearing blockers rather
+than scene decisions. This build read no stock plugin, archive, NIF, profile,
+prefix, private capture, or runtime data and launched no game.
+
+## Stock authoring-index diagnostic integration
+
+- Date: 2026-08-17
+- Build directory: `build/offline`
+- Build command: `cmake --build build/offline -j4`
+- Test command: `ctest --test-dir build/offline --output-on-failure`
+- Test result: successful, 11/11 targets passed
+- Stock command: `offline_load_order_scan Skyrim.esm Update.esm`
+- Stock result: exit zero, 1.30 seconds, 972,644 KiB peak RSS
+- Runtime launch: none
+
+The diagnostic built 712,929 enable/physical authoring nodes/rows from 713,023
+winning references. Ninety-three deleted winners remained tombstones and the
+one official invalid-base entry became a CELL-local incomplete blocker; the
+global physical blocker bitmask was zero. Its 17,682 live CELL buckets comprised
+621 interior and 17,061 exterior cells, with zero malformed CELLs and 68 cells
+participating in duplicate worldspace/coordinate identities. Every exterior
+bucket retained the unknown-RNAM blocker.
+
+The final per-CELL counter pass reported 17,644 effective blocked buckets:
+one incomplete-direct, 618 persistent-attachment, zero visible-distant, 935
+enable-state, and 17,061 RNAM-merge-unknown cells, with overlaps. The other 38
+interior buckets remain only authoring-index-clean; collision bodies and scene
+readiness are outside this result.
+
+Physical persistent storage was 35,596,656 bytes: 707,280 bucket,
+31,368,876 fixed 44-byte row, and 3,520,500 dense-lookup bytes. The enable graph
+reported 23,268 relations, 23,266 decoded-node parents, two valid external
+parents, and zero missing/deleted/invalid/unavailable parents or cycles.
+
+Decoding every source WRLD definition in plugin/record order and then building
+the compact occurrence index produced 50 definitions, 11,333 blocks, and
+193,930 occurrences. All WRLD targets were live. Reference targets were 193,913
+live and 17 deleted, with no missing, wrong-type, or invalid FormIDs. The index
+retained 153,097 source-local duplicate FormID flags, 24,683 exact-duplicate
+flags, and 152,282 outer/containing coordinate mismatches. Its exact logical
+used storage was 7,301,010 bytes.
+
+The stock masters were read in place and only disposable `/tmp` output/time
+logs were written. No BSA, NIF, profile, prefix, private capture, Fluorine
+state, or Skyrim process was accessed. The diagnostic printed authoring status;
+it did not merge RNAM, attach references, create a collision scene, or invoke
+CompilePlan/generation.
+
+## Canonical SSE NIF relational scene graph
+
+- Date: 2026-08-17
+- Build directory: `build/offline`
+- Build command: `cmake --build build/offline --parallel 4`
+- Test command: `ctest --test-dir build/offline --output-on-failure -j4`
+- Result: successful, 12/12 CTest targets passed
+- Runtime launch: none
+- Committed fixtures: project-authored synthetic bytes only
+
+The new target validates the common canonical-SSE AV prefix for all 43
+registered NiAVObject descendants, common child/effect arrays for all 19 nodes,
+five exact node layouts, bounded references, finite/nonzero/invertible
+transforms, child-only parent/reachability, roots, parents, cycles, leaf targets,
+unsupported reachable suffixes, and orphan handling. The API names the result
+`RelationallyComplete()` to prevent interpreting prefix/topology closure as
+full payload, collision, asset, or scene readiness.
+
+A separate authorized private run reused the exact F-077/F-079 input hashes,
+explicit Meshes1-then-Meshes0 order, and pinned LZ4 1.10.0. It found the same
+8,135/8,141 paths with zero read/directory error. All 8,135 sole roots decoded
+exactly; 7,504 files were relationally complete and 631 reported explicit
+incomplete traversal behind 1,189 reachable opaque node suffixes. There were
+15,691 exact nodes, 32,295 common-prefix AV leaves, and 179,587 opaque blocks,
+with no malformed graph status. The parse loop measured 269 ms and the process
+1.12 seconds at 735,840 KiB peak RSS. No asset was extracted or retained; all
+temporary harness files and decoded bytes were deleted.
+
+## Canonical SSE compressed-MOPP serialized-layout audit
+
+- Date: 2026-08-17
+- Build/test: not run; documentation-only pinned-source audit
+- Runtime launch: none
+- Asset/profile/prefix access: none
+
+Pinned Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`
+established exact canonical-SSE serialized fields, reference roles, sizes, and
+version gates for the dominant collision-object, rigid-body, MOPP,
+compressed-shape, and compressed-shape-data chain. Pinned CommonLibSSE-NG
+commit `b93280e832f263dbef44e44cbe2936622a02f91a` was used only to identify
+loaded-layout mismatches and the loader-conversion boundary.
+
+This pass added F-084, the focused serialized-layout note, and a bounded
+loader-conversion experiment. It implemented no parser, read no stock or mod
+asset, launched no process, and made no compressed-geometry, MOPP, filter,
+body-transform, or scene-readiness claim.
+
+## Dominant serialized collision-chain core
+
+- Date: 2026-08-17
+- Build directory: `build/offline`
+- Build command: `cmake --build build/offline --parallel 4`
+- Test command: `ctest --test-dir build/offline --output-on-failure -j4`
+- Result: successful, 13/13 CTest targets passed
+- Runtime launch: none
+- Committed fixtures: project-authored synthetic bytes only
+
+The dedicated target validates exact owned records for the F-084 five-block
+chain, internal same-directory relational binding, local-owner handling with an
+unrelated incomplete branch, pointer/child distinctions, both rigid names, all
+raw MOPP/CMSD width traps, strict EOF/prefix handling, references, types,
+cycles, finite scene-use floats, Boolean encoding, conservative independent and
+aggregate allocation policy, and semantic-unsupported counts. No API returns
+triangles, runtime filters/bodies, hits, or scene readiness.
+
+The authorized private post-F-086 cross-check reused the exact F-077 hashes,
+ordered archives, and pinned LZ4 1.10.0. All 8,135 found graph inputs were
+ready. Root-owner results were 5,108 serialized-ready, 1,844 absent attachments,
+and 1,183 explicit alternative-type chains, with zero malformed, cap,
+constraint, named-material, or convex-piece status. Maximum MOPP size was
+123,867 bytes and all observed vector counts cleared the conservative policies.
+The process took 1.14 seconds at 735,680 KiB peak RSS. It extracted or retained
+no asset; temporary sources, executables, and decoded bytes were deleted.
+
+## Canonical SSE stock-reached node suffixes
+
+- Date: 2026-08-17
+- Build directory: `build/offline`
+- Build command: `./scripts/build-offline.sh --parallel 4`
+- Result: successful, 13/13 CTest targets passed
+- Runtime launch: none
+- Committed fixtures: project-authored synthetic bytes only
+
+The scene-graph target validates all seven F-086 suffix field orders, raw
+flags/selectors, every strict truncation prefix and trailing byte, all four
+non-finite ordered-bound positions, nullable/in-range multibound reference
+framing, and the non-topology roles of multibound and switch fields. The F-085
+disposable read-only harness separately returned 8,135 graph-ready files with
+zero incomplete or malformed result and retained no decoded asset bytes.
+
+## Relational scene-graph allocation hardening
+
+- Date: 2026-08-17
+- Focused build: `cmake --build build/offline --target offline_nif_scene_graph_tests offline_nif_collision_chain_tests --parallel 4`
+- Focused test: `ctest --test-dir build/offline --output-on-failure -R 'offline_nif_(scene_graph|collision_chain)_tests' --parallel 4`
+- Result: successful, 2/2 focused targets passed
+- Runtime launch and asset access: none
+
+The added adversarial fixture uses three individually valid counted reference
+arrays whose combined decoded metadata exceeds the new conservative eight-MiB
+graph budget. It returns `decodedStorageLimit` before the aggregate allocation;
+the collision-chain target confirms the same internally constructed graph path
+remains valid for ordinary inputs. A requested ASan/UBSan configuration could
+not link because this host lacks `/usr/lib64/libasan.so.8.0.0`; the two focused
+targets separately passed with libstdc++ debug iterators and assertions. No
+sanitizer success is claimed.
+
+## Offline Grass Core 0.2.1 — bounded NIF collision-asset catalog
+
+- Date: 2026-08-20
+- Result: Successful Release build and focused/full synthetic validation
+- Runtime launch: none
+- Proprietary game/plugin/archive/NIF/profile/capture access: none
+
+The standard Release helper completed against the existing Unix Makefiles tree;
+Ninja is not installed on this host, so the helper selected Unix Makefiles:
+
+```text
+./scripts/build-offline.sh
+```
+
+The equivalent explicit commands used while preserving the configured tree
+were:
+
+```text
+cmake -S offline -B build/offline -G 'Unix Makefiles' -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build/offline --parallel 4
+ctest --test-dir build/offline --output-on-failure --parallel 4
+```
+
+All 14/14 CTest targets passed, including
+`offline_nif_collision_asset_catalog_tests`. The dedicated target was also run
+directly after the catalog edits and passed 1/1:
+
+```text
+cmake --build build/offline --parallel 4 --target offline_nif_collision_asset_catalog_tests
+ctest --test-dir build/offline -R offline_nif_collision_asset_catalog_tests --output-on-failure
+```
+
+The configured pinned-LZ4 Release tree was usable without an explicit
+reconfiguration from unrelated environment state and was validated with the
+required commands:
+
+```text
+cmake --build build/offline-lz4 --parallel 4
+ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4
+```
+
+That matrix also passed 14/14, including the catalog target after the existing
+tree regenerated its test files. Both trees used at most four build/test jobs.
+The tests use only project-authored synthetic bytes and do not establish native
+loader conversion, triangles, Havok semantics, scene membership, attachment,
+MOPP execution, collision queries, or query ordering.

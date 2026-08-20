@@ -1,0 +1,1986 @@
+# Current findings
+
+## F-001 - Skyrim owns base candidate generation
+
+**Status:** Confirmed
+
+NGIO injects `CanPlaceGrassWrapper` into the engine routine at relocation
+`15212/15381`. The injected code receives an existing `TESObjectLAND`, candidate
+`x/y/z`, terrain normal storage, and `GrassParam`. It accepts, rejects, or moves
+that candidate, but does not create the initial candidate coordinates.
+
+**Consequence:** Reimplementing NGIO's scheduler and raycasts alone cannot produce
+an offline cache. The base engine candidate generator must be characterized.
+
+## F-002 - NGIO's precache scheduler is separate from placement
+
+**Status:** Confirmed
+
+The scheduler enumerates every coordinate from `-64` through `64` for each
+selected worldspace, resolves a cell through engine relocation `20026/20460`, and
+invokes relocation `39657/40744` using the cell center. The engine then queues the
+actual grass work.
+
+**Consequence:** The scheduler explains launches and traversal cost, but it is not
+the algorithm that selects individual grass instances.
+
+## F-003 - One scheduled center covers a loaded grid neighborhood
+
+**Status:** Confirmed
+
+After one cell task is submitted, the scheduler marks a square based on
+`uGridsToLoad` as completed. With radius `(uGridsToLoad - 1) / 2`, one selected
+center can account for multiple neighboring cells.
+
+**Consequence:** Any future engine-backed test harness must record every touched
+cache file rather than assuming one requested center produces one file.
+
+## F-004 - NGIO uses Skyrim's native GID writer with targeted fixes
+
+**Status:** Confirmed
+
+NGIO enables `bGenerateGrassDataFiles`, patches an SE file-writing defect, and
+intercepts `.gid` paths to use `.cgid`. It does not contain a standalone CGID
+serializer.
+
+**Consequence:** The cache format remains an independent reverse-engineering and
+validation task.
+
+## F-005 - The base record inputs are partially exposed
+
+**Status:** Confirmed
+
+CommonLib exposes:
+
+- `TESLandTexture::textureGrassList` (`LTEX.GNAM`).
+- `TESGrass::GRASS_DATA`: density, min/max slope, water distance/state,
+  position/height/color ranges, wave period, and behavior flags.
+- `TESObjectLAND::LoadedLandData`: per-quadrant heights, texture percentages,
+  vertex colors, normals, default textures, and six texture slots per quadrant.
+- `GrassParam`: model/FormID, position/height/color/wave ranges, and flags,
+  followed by several still-unknown floats.
+
+**Consequence:** Much of the offline input model is readable from plugins, but the
+exact transformation from these fields to instances is still unknown.
+
+## F-006 - NGIO collision behavior is reproducible independently
+
+**Status:** Confirmed for the inspected NGIO version
+
+The default overlap path creates a vertical capsule or box around a candidate,
+scales coordinates by `0.0142875` for Havok, and queries the attached cell's
+physics world. Width normally derives from GRAS object bounds and a multiplier.
+Hits are filtered by configured collision layers and ignore lists. A separate
+ray path and special cliff path are also present.
+
+**Consequence:** This behavior can be ported after NIF/Havok collision shapes and
+reference transforms are supported. It does not require reproducing full dynamic
+physics simulation.
+
+## F-007 - Cliff placement is a distinct NGIO extension
+
+**Status:** Confirmed
+
+For configured cliff forms, NGIO casts upward up to 600 game units, checks grass
+slope limits, changes the candidate height and normal, and validates four offset
+vertical rays around the proposed placement. It also marks `GrassParam::fitsToSlope`.
+
+**Consequence:** Accuracy tests need ordinary terrain placements, rejected object
+placements, and NGIO-created cliff placements as separate categories.
+
+## F-008 - Public reverse-engineering coverage is incomplete
+
+**Status:** Confirmed
+
+CommonLib names the major grass records and manager, but most `BGSGrassManager`
+fields and the internal generation functions remain unnamed. Public documentation
+describes the settings and cache workflow, not the candidate algorithm.
+
+**Consequence:** Controlled dynamic observation and local static analysis are
+required; documentation research alone will not recover the algorithm.
+
+## F-009 - Full byte identity is not the initial accuracy criterion
+
+**Status:** Decision-backed inference
+
+File ordering or non-semantic representation may differ while producing the same
+loaded placements. The primary oracle should compare semantic instances and
+accept/reject decisions. Byte identity remains useful for unchanged round trips.
+
+## F-010 - The local 1.6.1170 target is resolvable but not plainly disassemblable on disk
+
+**Status:** Confirmed for the local Steam executable
+
+The Address Library resolves the candidate hook to RVA `0x203E74`, but the
+corresponding on-disk bytes do not decode into the instruction sequence NGIO
+expects. Runtime-loaded code capture/instrumentation is required for this build.
+
+**Consequence:** The next research artifact should be a narrow diagnostic SKSE
+oracle, not a broad on-disk disassembly project.
+
+## F-011 - NGIO-NG has contradictory license signals
+
+**Status:** Confirmed
+
+At the pinned commit, the README links to the repository `LICENSE` while labeling
+it MIT, but that file contains GPL version 3. Until the maintainers clarify this,
+the project must not assume MIT permission.
+
+**Consequence:** Behavioral specifications, captured inputs/outputs, and newly
+written implementation code should remain clearly separated from copied NGIO
+implementation code. This is a project-risk observation, not legal advice.
+
+## F-012 - A controlled official-content test Data directory is available
+
+**Status:** Confirmed
+
+The local test installation uses the audited `1.6.1170.0` executable and contains
+official masters/archives with no user ESP, loose mesh/texture tree, grass cache,
+or Data/SKSE plugin set. The root does contain existing proxy/instrumentation
+files, so process isolation is still required.
+
+**Consequence:** It is a strong fixture baseline, but cannot yet be called a
+pristine performance or module-load baseline.
+
+## F-013 - Loaded-code harvesting is locally proven and can precede hooking
+
+**Status:** Confirmed for the local development environment
+
+The existing Preloader project contains and has runtime-validated a bounded,
+read-only decrypted-code harvesting pattern against the same byte-identical
+Skyrim `1.6.1170.0` executable. `GrassOracle 0.1.0` applies that diagnostic
+pattern specifically to the grass candidate function and builds successfully.
+
+**Consequence:** The next unknown can be reduced to captured instruction/data-flow
+analysis before any GrassOracle engine mutation is introduced. This capture path
+is now confirmed by isolated `0.1.1` and `0.2.0` runs.
+
+## F-014 - The complete 1.6.1170 candidate function is recoverable
+
+**Status:** Confirmed for Skyrim `1.6.1170.0`
+
+Address Library IDs `15381` and `15382` bound a `0xB40`-byte region from RVAs
+`0x203810` through `0x20434F`. `GrassOracle 0.2.0` captured the entire committed
+executable range through the dedicated Proton prefix without installing a hook
+or patch.
+
+**Consequence:** Static data-flow work can now cover the full candidate loop,
+acceptance branches, and packing tail instead of extrapolating from NGIO's seam.
+
+## F-015 - NGIO's seam is after Skyrim's base slope rejection
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` and the pinned NGIO-NG source
+
+The live instruction at `15381 + 0x664` is the exact `movss` instruction NGIO
+replays. Immediately before it, Skyrim stores the terrain normal and rejects
+normal-Z values outside two limits. NGIO's AE patch context identifies LAND in
+`rdi`, candidate X/Y at stack offsets `0x50/0x54`, Z in `xmm7`, the normal at
+`0x40..0x48`, and `GrassParam*` in `rbx`.
+
+**Consequence:** An offline design must model Skyrim's sampling and slope test
+before applying NGIO-equivalent object collision and cliff behavior.
+
+## F-016 - One accepted instance occupies sixteen packed binary16 words
+
+**Status:** Confirmed for the captured 1.6.1170 path
+
+The accepted path makes 14 float-to-binary16 calls, performs two literal zero
+stores, and advances the output index by 16 words. Words 0-3 encode the three
+block-local coordinates and lighting/color scalar, words 4-12 encode a nine-float
+orientation matrix, word 13 encodes signed height variation, and words 14-15 are
+zero. All 64 `0.3.18` records reproduce exactly with the standalone codec.
+
+**Consequence:** The engine routine includes candidate generation, acceptance,
+per-instance transformation, and record packing. Capturing only the NGIO seam is
+insufficient for exact output reproduction; the committed 32-byte record is a
+second required oracle seam.
+
+## F-017 - CommonLibSSE initialization requires Address Library here
+
+**Status:** Confirmed by isolated runtime test
+
+The first probe load failed before logging because `SKSE::Init` attempted to open
+the Address Library database, despite exact-runtime plugin metadata and fixed-RVA
+project code. Copying the modlist's hash-verified
+`versionlib-1-6-1170-0.bin` allowed the probe to load.
+
+**Consequence:** Development harnesses using CommonLibSSE must deploy Address
+Library. This does not add Address Library or Skyrim to the final offline
+compiler's planned runtime dependencies.
+
+## F-018 - Stock archive initialization is a grass-placement prerequisite
+
+**Status:** Confirmed for the isolated Skyrim `1.6.1170.0` fixture
+
+With the minimal test INI, the object field read at RVA `0x519419` from offset
+`0x2040` was null and the subsequent `RE::NiAVObject::Clone` at Address Library
+ID `70187` crashed. Restoring the stock BSA archive lists made that field non-null
+and the same placement path completed.
+
+**Consequence:** Engine-backed oracle INIs must preserve archive initialization.
+The exact asset that constructs the scene template remains Unknown.
+
+## F-019 - A single exterior cell can be driven without NGIO
+
+**Status:** Confirmed for Skyrim `1.6.1170.0`
+
+GrassOracle resolves Tamriel CELL `(4, -12)` with Address Library ID `20460` and
+calls the native cell-load seam at ID `40744`. Run `20260817T032538Z` reached the
+candidate and commit hooks with no NGIO DLL, NGIO configuration, or progress file
+in the overlay.
+
+**Consequence:** NGIO is useful source evidence but is not a runtime dependency of
+the controlled placement oracle. Cell selection can be made explicit instead of
+launching NGIO's whole-world scheduler.
+
+## F-020 - Candidate inputs can be paired with committed packed records
+
+**Status:** Confirmed for the captured prefix
+
+The Riverwood run logged candidate and commit events synchronously on one thread.
+For sequences `0` through `63`, each commit immediately followed its candidate
+and retained the same GRAS FormID. The commit hook recorded the 16 packed words
+after the output index advanced.
+
+**Consequence:** The oracle can now supply direct supervised examples from
+candidate position/normal/GrassParam fields to the engine's packed record.
+
+## F-021 - The captured Riverwood prefix is repeatable
+
+**Status:** Confirmed for three clean runs of GrassOracle `0.3.17`
+
+Private runs `20260817T032455Z`, `20260817T032538Z`, and `20260817T033055Z`
+each logged 128 candidates and 64 commits. After excluding timestamps, pointers,
+and thread IDs, all three have canonical SHA-256
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`.
+
+**Consequence:** The captured prefix is suitable as the first regression oracle.
+Determinism outside this cell and configuration remains Unknown.
+
+## F-022 - Headless process isolation is locally proven
+
+**Status:** Confirmed for the local development environment
+
+The harness completed bounded captures under Gamescope's headless backend at
+`854x480`, using a project-private Proton 10 prefix and proxy-free overlay. It
+cleaned only that prefix; the user's separately running stock-game process
+remained present after each capture.
+
+**Consequence:** Continued engine-oracle research need not take desktop focus or
+reuse the user's Fluorine/Steam Skyrim prefix.
+
+## F-023 - The engine oracle and offline product have different dependencies
+
+**Status:** Confirmed design boundary
+
+GrassOracle is development-only instrumentation and currently needs Skyrim,
+SKSE, Address Library, Proton, and Gamescope on this Linux host. The intended
+compiler must consume modlist files and assets directly and needs none of those
+runtime components.
+
+**Consequence:** Runtime observations may define tests and specifications, but
+engine calls cannot become the implementation of the final compiler.
+
+## F-024 - Skyrim uses standard binary16 with a canonical NaN
+
+**Status:** Confirmed for Skyrim `1.6.1170.0`
+
+The captured helper at RVA `0xE19360` implements IEEE 754 binary16 conversion
+with round-to-nearest-even behavior and emits `0x7FFF` for NaN. ID `76218` at RVA
+`0xE19410` performs the inverse conversion. Exhaustive standalone round trips pass
+for all finite 16-bit encodings.
+
+**Consequence:** Instance payload conversion is now a small portable function;
+neither Skyrim nor a platform-specific half intrinsic is required.
+
+## F-025 - Stock plugin grass inputs are fast to decode offline
+
+**Status:** Confirmed for the local official `Skyrim.esm`
+
+The standalone bounds-checked scanner indexed 869,688 records and decoded all 27
+GRAS, 68 LTEX, and 15,564 LAND records. The complete read/scan/selected-decode
+pass took about 0.4 seconds on this machine. Captured `RockGrass01` decoded as
+density 10, position range 32, height range 0.25, color range 0.1, flags 6.
+
+**Consequence:** Plugin parsing is not a reason to launch Skyrim and is unlikely
+to dominate an offline compiler. Load-order conflict resolution is not yet
+implemented.
+
+## F-026 - LAND terrain height can be reconstructed without Skyrim
+
+**Status:** Confirmed for the captured Tamriel candidate
+
+VHGT contains a float base plus row-relative signed-byte deltas for a 33x33 grid;
+reconstructed units are scaled by eight. Exterior CELL `(x,y)` begins at
+`(x*4096,y*4096)` with 128-unit vertex spacing. Skyrim samples planar triangles
+whose diagonal alternates by grid-square parity. This rule reproduces all five
+tested candidates from LAND `0000A772` exactly; bilinear sampling missed four by
+as much as `2.8125` units.
+
+**Consequence:** One critical native terrain query has a validated offline
+replacement. Normals, texture percentages, water, and boundary behavior still
+need equivalent cross-checks.
+
+## F-027 - Exterior coordinates require worldspace identity
+
+**Status:** Confirmed on the stock master
+
+Multiple worldspaces reuse the same exterior CELL coordinates. Selecting only
+CELL `(2,-14)` initially chose LAND `000322F5` and returned `-8`; selecting
+Tamriel `0000003C` plus `(2,-14)` chose LAND `0000A772` and returned the exact
+captured height.
+
+**Consequence:** All offline cell maps and work keys must include worldspace, not
+just integer coordinates.
+
+## F-028 - The packed instance codec is not a performance bottleneck
+
+**Status:** Confirmed microbenchmark on the local host
+
+A release build decoded 20 million varied 32-byte records in `0.323696` seconds,
+approximately 61.79 million records per second on one thread.
+
+**Consequence:** Performance work should focus on load-order resolution, texture
+weighting, placement, collision, and asset I/O rather than the final half codec.
+
+## F-029 - GrassParam ends with a 3x3 effective-density grid
+
+**Status:** Confirmed for Skyrim `1.6.1170.0`
+
+The candidate function treats `GrassParam` offsets `0x28..0x48` as nine floats,
+selects four neighbors from the row-major 3x3 array, bilinearly interpolates them,
+and converts the result into the `0x7FFF` density-gate threshold. Captured grids
+contain zeros plus one form-specific scalar.
+
+**Consequence:** CommonLib's nine unnamed fields can be modeled as placement
+density inputs. Their construction is now mapped in F-032.
+
+## F-030 - VTXT positions index a sparse 17x17 quadrant grid
+
+**Status:** Confirmed by pinned xEdit source and stock-master validation
+
+VTXT position is valid from 0 through 288 and maps to row `position/17`, column
+`position%17`. Each ATXT supplies sparse float opacities for one LAND quadrant
+and layer.
+
+**Consequence:** Raw LAND alpha layers can be expanded offline, but raw opacity
+must be passed through the engine's thresholding rules rather than substituted
+directly for the observed binary/scaled 3x3 grass density grid.
+
+## F-031 - The candidate caller builds bounded GrassParam arrays
+
+**Status:** Confirmed for Skyrim `1.6.1170.0`
+
+The return address captured by `GrassOracle 0.3.19` is RVA `0x201B14`, inside
+Address Library ID `15372` (`0x201610..0x20223F`). That caller reserves sixteen
+`0x50`-byte GrassParam entries, calls ID `18758` at RVA `0x2A9F90` to populate
+them, and invokes candidate function ID `15381` for each returned entry.
+
+**Consequence:** Grass selection and effective-density construction are a
+separate, bounded stage that can be implemented and tested before the candidate
+loop itself.
+
+## F-032 - Skyrim threshold-builds the nine effective-density values
+
+**Status:** Confirmed for Skyrim `1.6.1170.0`
+
+The complete ID `18758` capture shows two construction paths. For normalized
+texture samples, each of nine values becomes `GRAS.GetDensity() * 0.01f` only
+when its sample is strictly greater than the normalized threshold. For stored
+alpha bytes, the comparison is strictly greater than
+`trunc(threshold * 255.0f)`; the layer is skipped first if all nine bytes are
+`<=25`. Both paths clear the entire grid when its ordered nine-value mean is
+below the threshold. Negative thresholds become zero and values above one use
+the engine fallback `0.9f`. The captured constants are `0.01f`, `1/9`, `0.9f`,
+`1.0f`, and `255.0f`.
+
+**Consequence:** The effective grid is a binary presence mask scaled by runtime
+GRAS density, not raw opacity. Both paths are now implemented as standalone pure
+functions; the source of the normalized samples and the threshold setting's
+public name remain to be mapped.
+
+## F-033 - Winning plugin overrides determine captured grass density
+
+**Status:** Confirmed on the official local load order
+
+`Skyrim.esm` defines RockGrass01, FernGrass01, and SnowGrass01Forest densities as
+`10`, `37`, and `6`. `Update.esm` overrides those same FormIDs to `40`, `74`, and
+`30`. ID `18758` multiplies the runtime winning values by `0.01f`, exactly
+producing the raw captured nonzero values (printed as `0.4`, `0.74`, and `0.3`).
+
+**Consequence:** Scanning plugins independently is insufficient for arbitrary
+modlists. The compiler must resolve masters, FormIDs, and winning overrides
+before it constructs grass parameters.
+
+## F-034 - Skyrim record identity separates full and light master lists
+
+**Status:** Confirmed by pinned Mutagen source, synthetic tests, and the local
+`Skyrim.esm`/`Update.esm` pass
+
+Full FormIDs use the top byte as an index and retain a 24-bit local ID. Light
+FormIDs use marker `0xFE`, a 12-bit separated light-master index, and a 12-bit
+local ID. TES4 flag `0x200` marks a small plugin. Master filenames are resolved
+by style while preserving order, the current plugin follows its masters in its
+own style list, and an out-of-range record-header index maps to the current
+plugin (supporting injected records). Later records with the same origin
+plugin/local-ID FormKey win.
+
+The real two-plugin diagnostic resolved 886,074 source records to 880,125
+winners in about 0.21 seconds and selected all three expected Update overrides.
+A six-plugin pass including the three DLC masters and official
+`ccbgssse002-exoticarrows.esl` resolved all 1,178,630 source headers, providing a
+real light-plugin cross-check.
+
+**Consequence:** The compiler now has a Skyrim-aware identity layer for record
+headers. F-037 extends it through grass-relevant payload links and deleted
+winners; complete enabled-load-order discovery remains a separate required step.
+
+## F-035 - Default texture coverage is the remainder of five alpha bytes
+
+**Status:** Confirmed for Skyrim `1.6.1170.0`
+
+Address Library ID `18723`, RVA `0x2A5590`, bounds-checks a quadrant against four
+and a vertex position against 289, then indexes the loaded LAND data at
+`quadrant*289+position`. It sums five consecutive bytes from the runtime's
+six-byte-per-vertex texture plane and returns
+`1.0f - sum * (1.0f/255.0f)`. A null loaded-data pointer or upper-bound failure
+returns zero. No clamping occurs inside this helper.
+
+**Consequence:** The density builder's normalized/default-texture path is no
+longer unknown and has a standalone implementation. F-036 separately confirms
+the sparse VTXT-to-runtime-byte expansion feeding both builder paths.
+
+## F-036 - Sparse VTXT expands directly into six byte channels
+
+**Status:** Confirmed for stock LAND `0000A772` on Skyrim `1.6.1170.0`
+
+Private `GrassOracle 0.3.22` run `20260817T043735Z` captured the loaded LAND
+plane at `LoadedLandData+0x1230`: four quadrants by 289 positions by six bytes.
+ATXT layer `0..5` selects the byte within a vertex, unlisted VTXT positions are
+zero, and listed opacity is converted with truncating
+`uint8(opacity*255.0f)`. The offline expansion matches all 1,288 sparse entries
+and all 6,936 bytes; both planes hash to
+`84917746b125d88a797da2dd6c89f8198e6be90a081989897dca98c69adcd2b5`.
+
+**Consequence:** plugin LAND texture weights can now be constructed without
+Skyrim for the observed valid-input domain. Duplicate VTXT entries and
+cross-LAND boundary sampling remain explicitly unconfirmed.
+
+## F-037 - Payload references use the containing plugin's separated master context
+
+**Status:** Confirmed by pinned Mutagen source, synthetic tests, and official
+full/light load-order diagnostics
+
+Reference FormIDs select the full or small master list from their marker in the
+same source-plugin context as record IDs, but raw zero is a null reference. The
+standalone `FormIdResolver` caches those contexts, normalizes FormKeys, and
+resolves LTEX GNAM, LAND BTXT/ATXT/VTEX, and LAND WRLD/CELL ownership. A later
+deleted winner now explicitly suppresses its earlier FormKey.
+
+The six-plugin official pass resolved 257,630 non-null payload links with zero
+target-type mismatches. It found 279 deleted winners and 13,089 null LAND texture
+links. All 101 dangling links resolve consistently to nonexistent vanilla key
+`skyrim.esm:000844`; no other unresolved target occurred.
+
+LTEX GNAM is a repeated ordered field. The compile model therefore retains its
+resolved vector, including duplicates, and carries one such vector per ordered
+LAND layer. Set-deduplication is used only for a displayed distinct-type count,
+not as generator input.
+
+**Consequence:** winning grass and landscape inputs can now be joined by stable
+identity without Skyrim runtime load indices. Malformed or missing links remain
+visible inputs requiring an explicit policy rather than silent substitution.
+
+## F-038 - Grass reseeds a non-standard 624-word RNG from coordinate product
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by loaded-code capture, caller
+disassembly, runtime draw logs, and standalone regression tests
+
+ID `14774` returns one process-global random object. Its state contains 624
+32-bit words; IDs `68275` and `68276` implement seeding and bounded draws with
+MT-like constants but non-standard seed and twist recurrences. Caller ID `15372`
+multiplies the two signed generation-context coordinates and reseeds immediately
+before candidate work. Captured `(2,-14)` therefore produces seed
+`0xFFFFFFE4` independently of the object's earlier `_time64` seed.
+
+The standalone `GrassRandom` reproduces the 14 density results preceding the
+first XY pair and then the captured X, Y, lighting, rotation, and height values
+exactly. The validating `0.3.28` run retained canonical placement digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`.
+
+**Consequence:** the controlled cell's random sequence no longer requires
+Skyrim. A standard-library Mersenne Twister is not compatible; parallel job
+interleaving and nonstandard worldspace contexts still require validation.
+
+## F-039 - Position range and iMinGrassSize determine the candidate grid
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by complete live caller/function
+capture, pinned NGIO-NG address identity, a controlled setting sweep, and
+standalone regression tests
+
+Candidate ID `15381` reads half-extent 128, divides its doubled value by both
+`GrassParam+0x0C` (GRAS position range) and the integer at RVA `0x1FD6430`, and
+uses the smaller truncated quotient as both loop dimensions. Address Library ID
+`359421` resolves to `0x1FD6428`; pinned NGIO-NG reads `ID 359421 + 8` as
+`iMinGrassSize` and writes the public `iMinGrassSize:Grass` setting.
+
+At the default value 20, captured position ranges `32`, `30`, and `40` produce
+dimensions `8`, `8`, and `6`. An isolated change to `iMinGrassSize=50` produces
+dimension five for all three, exactly matching `trunc(256/50)`. Each dimension
+creates a square nested grid; cell centers are evenly spaced across the
+256-unit full width and XY jitter spans one half-cell on each side.
+
+**Consequence:** `iMinGrassSize` is now proven to cap candidate-grid density,
+not multiply the later probabilistic density gate. `BuildGrassCandidateGrid`
+reproduces the positive-input formula and float widths offline. F-040 and F-041
+resolve packed-block and within-cell patch origins; malformed position-range
+behavior remains unresolved.
+
+## F-040 - Packed XY is relative to a signed twelve-cell block
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by loaded ID `15381`
+instructions, 64 runtime pack pairs, and standalone regression tests
+
+The first two candidate-context integers are cell coordinates. Skyrim divides
+each by 12 with signed truncation toward zero, multiplies the quotient by 12,
+then converts that block cell to a world origin using 4096 units per cell. It
+subtracts this origin before binary16 packing.
+
+Captured context `(2,-14)` therefore selects block cell `(0,-12)` and origin
+`(0,-49152)`. Every one of the 64 captured world/packed XY pairs differs by that
+exact origin. The first world candidate `(8416,-57172)` becomes block-local
+`(8416,-8020)`, matching the first committed record.
+
+**Consequence:** the packed record's previously unexplained Y rebase is now
+resolved, including the important negative-coordinate truncation rule.
+`ComputeGrassBlockOrigin` and `RebaseGrassCandidate` implement it offline. The
+CGID container fields that identify and group these 12-by-12 blocks remain
+unknown.
+
+## F-041 - LAND alpha vertices define an ordered 256-patch cell traversal
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by loaded IDs `15372` and `18756`,
+bounded runtime values, and standalone regression tests
+
+Helper ID `18756` converts VTXT position `p` into `row=p/17` and
+`column=p%17`. It adds 128 units per row/column, plus 2048 units on X for odd
+quadrants and on Y for quadrants 2/3, to the LAND cell's 4096-unit origin.
+Caller ID `15372` starts both indices at manager offset `+0x70`, advances them
+by twice that value while each remains below 16, and subtracts manager
+half-extent `+0x78` from the helper's XY result.
+
+Private `GrassOracle 0.3.31` run `20260817T053045Z` directly confirmed
+`vertex-inset=1`, `half-extent=128`, and first patch base `(8192,-57344)` for
+cell `(2,-14)`. Y advances through eight 256-unit bases before X advances;
+four quadrants therefore produce 256 ordered 256-by-256 patches covering the
+4096-unit cell. The run retained canonical placement digest
+`bb12c2393efe298c53b8663e15ab3869fbc456ac1f54e26ef49f58c63fdd8665`.
+
+**Consequence:** candidate base construction and within-cell patch order no
+longer require Skyrim for the confirmed domain. The offline core reproduces
+the exact LAND vertex transform and full patch list; the remaining candidate
+unknowns are the surface/constraint operations inside each patch.
+
+## F-042 - Surface fallback selects neighboring exterior cells by floor division
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by complete loaded fallback
+wrappers IDs `13344`, `13345`, and `13346`, plus standalone regression tests
+
+Each wrapper converts each finite world XY float to its mathematical floor,
+then to a signed exterior CELL coordinate by 4096-unit floor division. This is
+not C++ truncation toward zero: world `-1` selects cell `-1`, `-4096` remains
+`-1`, and `-4096.5` selects `-2`. The wrappers then look up that cell and accept
+only engine cell-state values 3 through 7 before dispatching to the underlying
+surface operation; individual wrappers add further loaded-data checks.
+
+The first captured candidate `(8416,-57172)` therefore resolves to exterior
+cell `(2,-14)`, matching its LAND ownership. `ComputeExteriorCellCoordinate`
+and its XY counterpart reproduce the finite 32-bit input domain and explicitly
+reject nonfinite/out-of-range values.
+
+**Consequence:** cross-cell surface fallback can select the correct neighboring
+CELL offline, including at negative boundaries. The deeper calls reached after
+cell lookup—and the complete output contract of LAND surface helper ID
+`18772`—remain unresolved rather than approximated.
+
+## F-043 - The observed LAND normal outputs use the descriptor-selected VNML vector
+
+**Status:** Confirmed for the 16 bounded diagnostic calls observed on Skyrim
+`1.6.1170.0`; the complete selection contract remains Unknown
+
+A temporary post-call diagnostic at candidate-function RVA `0x203CBC` recorded
+both normal output buffers produced by LAND surface helper ID `18772`. For all
+16 logged calls the two buffers were identical, and each matched the normalized
+signed three-byte VNML vector addressed by the descriptor's selected index at
+`+0x3C`. For the first descriptor that index is 19; its raw vector
+`(-5,5,126)` normalizes to
+`(-0.0396201986,0.0396201986,0.998429006)`, matching the logged engine output
+and the first accepted-candidate normal within float precision.
+
+An ordinary checkerboard interpolation of surrounding VNML vectors instead
+produced `(-0.0215286,0.0785256,0.99668)` and was therefore rejected. The
+temporary `0.3.33` hook also changed the overall canonical placement digest, so
+it and the provisional sampler were removed; `0.3.34` restored the established
+digest.
+
+**Consequence:** this diagnostic established that a visually plausible
+interpolated normal could not be substituted. F-044 subsequently resolves the
+primary grass descriptor/selection path; other flags, surface outputs, borders
+outside the owning LAND, and fallbacks remain outside this diagnostic.
+
+## F-044 - The primary grass path selects the nearest triangle VNML vertex
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by complete loaded IDs `18754`,
+`18794`, and `18829`, five exact stock LAND/captured-normal comparisons, and
+standalone regression tests
+
+ID `18754` owns exact boundaries on their lower interval. It divides the
+inclusive 4096-unit cell into four 2048-unit quadrants, then each quadrant into
+16-by-16 checkerboard squares with 128-unit spacing. For lower-left vertex
+`v00`, the ordered triangle positions are:
+
+```text
+even square: [dx <= dy ? v01 : v10, v00, v11]
+odd square:  [dx + dy > 128 ? v11 : v00, v10, v01]
+```
+
+The grass caller supplies flag bit `4`. That path selects the nearest of the
+three positions by squared XY distance and preserves the earlier descriptor
+position on a tie. Exact 128-unit world vertices use a direct-index shortcut.
+The selected 17x17 quadrant position is written at descriptor `+0x3C`.
+
+Quadrant positions map into the overlapping 33x33 VNML grid with 16-vertex X/Y
+offsets for right/top quadrants. For the first candidate, local triangle
+`[19,18,36]` selects 19, which maps to global vertex 35. Signed VNML
+`(-5,5,126)` normalizes to the captured engine normal. Four additional captured
+positions now match the standalone result exactly. The last-bit rule is to
+pre-scale signed bytes by `1/127`, form the squared length in XYZ order, compute
+one reciprocal length, and multiply each component by that reciprocal.
+
+**Consequence:** primary in-cell LAND grass normals no longer require Skyrim.
+`BuildLandscapeGrassDescriptor`, `ResolveLandscapeVertexIndex`, and
+`SampleLandscapeGrassNormal` implement the confirmed path. F-045 subsequently
+resolves the captured color output; non-primary flags and the
+neighboring/non-LAND fallback paths remain unresolved.
+
+## F-045 - The primary surface color is selected VCLR scaled to opaque RGBA
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by complete loaded helper ID
+`18795`, four stock LAND/captured-output comparisons, one missing-VCLR loaded
+plane, and standalone tests
+
+ID `18795` receives the descriptor quadrant and selected position at `+0x3C`.
+With loaded LAND data, it indexes the four 289-vertex quadrant copies, reads
+three unsigned VCLR bytes, converts them to float, multiplies each by the stored
+single-precision `1/255` constant, and writes alpha `1.0`. The helper does not
+interpolate colors.
+
+The multiplication order matters. Byte 254 becomes float bits `0x3F7EFF00`, or
+`0.9960784912109375`; direct single-precision `254/255` produces the adjacent
+lower float. The first captured candidate produces `(1,1,1,1)`, and three more
+diagnostic-prefix positions reproduce either that value or the captured
+`254/255`-scaled value exactly in all four channels.
+
+**Consequence:** `SampleLandscapeGrassColor` now reproduces the primary VCLR
+output without Skyrim. Vanilla LAND `00009FD1` has VNML and grass-linked
+textures but no VCLR; its loaded `4*289*3` color plane contained 3,468 bytes of
+`0xFF`, SHA-256
+`95dde94ea1c9460b070e59d95cb90e17d8fa0daf78a70c79f0595cc03ae76cd4`.
+The `LandscapeRecord` overload therefore returns opaque white for missing VCLR
+after validating that the sample lies within the LAND extent. The separate
+null-loaded-object default remains unnecessary for a decoded offline LAND.
+
+## F-046 - The first accepted candidate composes decoded LAND density and RNG exactly
+
+**Status:** Confirmed for the controlled Skyrim `1.6.1170.0` prefix by complete
+loaded IDs `15372`, `15381`, `18723`, and `18758`, captured RNG results, decoded
+stock records, and standalone regression tests
+
+The caller samples a row-major 3x3 neighborhood around each interior 17x17 LAND
+patch anchor. A numbered ATXT layer selects one of six interleaved runtime alpha
+bytes; the base layer is `1 - sum(first five bytes)/255`. The resulting texture
+coverage is converted into the already-confirmed density mask and bilinearly
+sampled at candidate-grid centers.
+
+ID `15381` multiplies sampled density by exact `32768.0f` and truncates it. A
+zero threshold consumes no random number; otherwise an engine draw bounded by
+`0x7FFF` must be below that threshold. Passing candidates consume two draws
+bounded by `0xFFFFFFFF`, center them around zero, scale by candidate cell width,
+add the patch base, subtract the signed 12-cell block origin, and round-trip each
+coordinate through binary16 before restoring world XY.
+
+For the first RockGrass patch, decoded LAND `0000A772` has density grid
+`[0,0,0; 0,0,0; 0,0,0.4]`. Seed `0xFFFFFFE4` first accepts column 7, row 5 at
+density `0.13125`, threshold 4300, density draw 1378, and XY draws 355425332 and
+1799048638. The standalone result is packed `(8416,-8020)` and world
+`(8416,-57172)`, matching the captured candidate exactly.
+
+**Consequence:** the primary texture-to-accepted-XY prefix no longer requires
+Skyrim. Primary LAND height/normal/color, missing-VCLR behavior, slope, water
+gates, accepted-tail arithmetic, and complete 16-word composition are also
+standalone. Remaining work begins at effective neighbor/fallback surface
+selection, unsupported fallbacks, orchestration/order, and production patch
+construction rather than an invented candidate distribution. The container
+framing itself is resolved in F-048.
+
+## F-047 - Slope and water constraints are deterministic standalone math
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by the complete candidate and
+caller bodies, bounded runtime table/initializer capture, exact 512-value
+reconstruction, public `TESGrass` layout, and standalone tests
+
+The caller copies `TESGrass::GetDistanceFromWaterLevel`,
+`GetUnderwaterState`, `GetMinSlopeDegrees`, and `GetMaxSlopeDegrees` directly
+into candidate-context offsets `+0x30..+0x40`. Public states 0 through 5 select
+the six decoded branches below, where `W` is water level and `D` is distance;
+states 6 and 7 skip this height filter:
+
+```text
+0 AboveOnlyAtLeast: Z >= W-D
+1 AboveOnlyAtMost:  W <= Z <= W+D
+2 BelowOnlyAtLeast: Z <= W-D
+3 BelowOnlyAtMost:  W-D <= Z <= W
+4 BothAtLeast:      Z <= W-D or Z >= W+D
+5 BothAtMost:       W-D <= Z <= W+D
+6/7:                no candidate-height rejection here
+```
+
+Slope degrees are multiplied by float `1.422222137451171875`, truncated, and
+masked to 512 entries. The table is not a host `std::cos` call: Skyrim builds it
+once from a float angle accumulator stepped by `0x3C490FDB`, then uses its
+paired sine/cosine range reduction and polynomial. The standalone initializer
+reproduces all 512 captured float bit patterns, including accumulated drift.
+Normal Z is accepted inclusively between the cosine of maximum slope and the
+cosine of minimum slope. The captured 0-to-40-degree form uses lower value
+`0x3F45E407`; normal Z `0.998429006` passes.
+
+**Consequence:** the compiler can enforce these constraints without Skyrim and
+without embedding the captured table. Strict floating-point contraction is
+disabled so the documented operation order remains stable across builds.
+
+## F-048 - CGID is a packed type/patch/instance stream
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by loaded native reader/writer
+bodies, a private stock fixture, byte-exact standalone round trip, and an
+independent published cache corpus
+
+The file begins with a grass-type count. Each type stores a NUL-inclusive model
+path, GRAS wave period, runtime FormID, three grass flag bytes, and patch count.
+Each packed patch stores center and half-extents, a raw instance auxiliary,
+instance count, halfword stride, and `count*stride` little-endian words. Current
+files use stride 16, matching the confirmed 32-byte instance payload.
+
+The private Tamriel fixture is 250,410 bytes with 7 types, 29 patches, and 7,781
+instances. `OfflineGrassCore 0.1.6` consumes it to exact EOF and re-encodes every
+byte identically. Its strict reader also accepted 128 independent files; the 14
+rejections were each two valid documents concatenated and are intentionally
+reported as trailing data.
+
+The cache leaf name is independently fixed as
+`{WRLD EDID}x{X:04}y{Y:04}.cgid`: the native fixture uses
+`Tamrielx0002y-014.cgid`, while NGIO uses the same minimum-width coordinate
+format and intercepts `.gid` as `.cgid`. The standalone builder preserves wider
+signed int32 values and rejects EDIDs containing traversal/path syntax or
+control bytes before a filesystem path can be formed.
+
+The native path constructs `instance_aux` as geometry member `+0x178` times the
+patch instance count with wrapping 32-bit arithmetic. F-052 establishes that
+this is the instance-group triangle-total slot and that Skyrim's grass
+conversion constructor leaves its per-mesh factor uninitialized. The codec
+preserves existing bytes losslessly; a new writer policy remains pending.
+
+**Consequence:** cache framing, exact size arithmetic, and full/light runtime
+FormID encoding no longer require Skyrim. Production generation remains gated
+by complete placement, ordering, and confirmed construction of all patch fields.
+
+## F-050 - The accepted-instance tail is exact standalone float math
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by loaded candidate-tail code,
+captured RNG draws, pre-pack floats, committed words, and standalone tests
+
+After acceptance, word 3 begins with ordered terrain color
+`(R*0.31 + G*0.37) + B*0.32`. A full-width random draw `d` produces
+`((float(d)*2^-33 - 0.25)*colorRange) + (1-colorRange)`. The product is clamped
+to zero below and `0.99` at or above one. The first white sample and draw
+`3329281601` produce `0.91375792` and half word `0x3B4F` exactly.
+
+Rotation always consumes the next draw. Skyrim uses
+`s=float(d)*2^-31-1` and positive `c=sqrt(1-s*s)`, not a uniform random angle.
+The default serialized matrix is `[s,-c,0, 0,c,s, 0,1,0]`. Fit-to-slope chooses
+a provisional tangent from the least absolute normal component (ties X then Y),
+normalizes above epsilon `1e-6`, constructs the second basis as
+`-cross(N,U)`, rotates both bases with `s/c`, and writes the engine's confirmed
+nine-value permutation. The first captured normal/draw reproduces all nine
+committed half words exactly.
+
+Height always consumes the third draw and stores
+`(float(d)*2^-31-1)*heightRange`; the first result packs as `0x30E5`. Fit mode
+does not consume another draw. Uniform-scale and vertex-lighting flags do not
+branch in this candidate body.
+
+**Consequence:** all 16 packed instance words are structurally and
+arithmetically known for an accepted primary-LAND candidate. Remaining placement
+work is upstream surface/fallback selection, orchestration/order, and CGID patch
+assembly rather than per-instance tail approximation.
+
+## F-051 - Effective exterior-cell water follows land-data inheritance
+
+**Status:** Confirmed by pinned CommonLibSSE-NG source, Mutagen/xEdit schemas,
+focused standalone tests, and a complete stock two-plugin plan
+
+`TESObjectCELL::GetExteriorWaterHeight` returns negative FLT_MAX when DATA lacks
+`HasWater` or contains `IsInteriorCell`. Otherwise it returns XCLW only when the
+float is strictly below `2147483600.0f` (`0x4F000000` after float rounding).
+Absent XCLW, maximum-float `Default`, NaN, and any other value failing that
+comparison fall back to the owning WRLD.
+If that pointer is null, the CELL function returns negative FLT_MAX; the
+offline result preserves that value while additionally reporting
+`missing-worldspace`.
+
+`TESWorldSpace::GetDefaultWaterHeight` then follows `parentWorld` while the
+current WRLD has PNAM bit 0 `kUseLandData`, finally returning that WRLD's DNAM
+water height. It does not test the separately named bit 3 `kUseWaterData`.
+Tests cover both bits independently and a multi-level chain.
+
+The offline graph adds explicit statuses for input states the pointer-based
+runtime function cannot safely represent: missing CELL DATA, worldspace,
+parent, or DNAM, plus parent cycles. Valid-path arithmetic and comparisons are
+unchanged. The `Skyrim.esm` plus `Update.esm` plan resolves 689 literal CELL
+heights, 14,955 WRLD/default heights, and 4 no-water cells across all 15,648
+jobs, with zero unsupported statuses.
+
+**Consequence:** CELL water-state filtering can now receive the same effective
+height selected by the runtime path without launching Skyrim. CLI events retain
+raw flags/heights, raw and resolved parent provenance, effective height, status,
+and source WRLD so modlist-specific failures remain diagnosable.
+
+## F-052 - Skyrim emits grass group triangle totals from an uninitialized member
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by the loaded grass-type loader,
+conversion constructor, geometry-copy helper, ordinary constructor, group
+builder, and visible-triangle virtual; pinned record/NIF schemas independently
+exclude an asset field with the captured value
+
+Address Library ID `15383` allocates a 0x1A0-byte
+`BSMultiStreamInstanceTriShape` and calls ID `76314` with the loaded stock
+`BSTriShape`. ID `76314` constructs the instance-group array and initializes
+neighboring derived members but never writes `+0x178`. Its ID `70649` copy helper
+copies the NIF-backed `BSTriShape` triangle and vertex counts only between the
+base halfwords at `+0x158/+0x15A`. In contrast, ordinary constructor ID `76313`
+explicitly zeros the qword beginning at `+0x178`.
+
+ID `76323` later reads the untouched `+0x178` dword, multiplies it by group
+instance count with 32-bit wrapping, and stores it at `InstanceGroup +0x48`.
+That exactly explains the private RockGrass factor `0x029D029C` and all of its
+patch values, including `404 * 0x029D029C = 0x1FC81E30`. The same fixture's
+other types retained zero. The stock Rock NIF itself contains one `BSTriShape`
+with 54 triangles and 47 vertices, and does not contain the factor bytes.
+
+The pinned CommonLib commit names the source member only `unk178`. A newer
+CommonLib commit `c995197d85a2d91547548978e91c79913264077a`, inspected solely as
+corroborating reverse-engineering, labels it `meshTriCount`, labels group
+`+0x48` as `triCount`, and defines the serialized 36-byte `GroupHeader` field as
+`triCount`. Loaded code independently establishes the data flow: the visible
+triangle-count virtual sums this group field, while `AddGroup` sizes the
+instance buffer from instance count and stride instead.
+
+**Consequence:** Skyrim's emitted bytes cannot be reproduced byte-for-byte from
+the modlist or NIF because they depend on allocator-provided object bytes. This
+is not an asset prerequisite and does not justify emulating heap history. The
+shipping policy remains deliberately unresolved: compare otherwise identical
+caches using canonical zero and intended `NIF triangle count * instance count`
+through native loading, visible-count accounting, and rendered output before
+choosing either value.
+
+## F-053 - CGID publication can be validated before becoming visible
+
+**Status:** Confirmed by standalone filesystem tests
+
+The core writes encoded bytes to an exclusively created sibling temporary file,
+flushes and closes it, then rereads it as a regular file. Publication requires
+exact staged-byte equality, strict decode to EOF, exact `MeasureCgid`, a
+byte-identical semantic round trip, and equality with a fresh encoding of the
+expected document. A failure at any step removes the temporary and leaves an
+existing final file unchanged or an absent final file absent.
+
+Create mode atomically refuses an existing final path. Explicit replace mode
+atomically replaces only a regular destination. Directories, symlinks, and
+other non-regular destination types are rejected and never removed.
+
+**Consequence:** completed cache bytes cannot become visible under their final
+name before structural and byte-exact validation. Placement accuracy remains a
+separate prerequisite; safe delivery does not promote incomplete generation
+logic to production status.
+
+## F-054 - The grass texture threshold is an ordinary INI setting with default zero
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by the loaded density builder,
+stock executable data, the pinned Address Library, and pinned CommonLib layout
+
+The loaded ID `18758` builder reads float RVA `0x1FD88C0`, clamps it to at least
+zero, and replaces inputs above one with `0.9f`. In the stock executable, that
+RVA is the `+0x8` data member of a 0x18-byte setting object beginning at
+`0x1FD88B8`. Its compiled data is zero and its `+0x10` name pointer resolves to
+the exact string `fTexturePctThreshold:Grass`.
+
+The object's vtable is RVA `0x1775178`. The audited Address Library maps that
+address to ID `187079`, which pinned CommonLib names
+`SettingT<INISettingCollection>`. The separate
+`SettingT<INIPrefSettingCollection>` vtable resolves to `0x1777928`, excluding
+the preferences collection. The public setting is therefore exactly
+`[Grass] fTexturePctThreshold`, with compiled default `0.0f`, through the
+ordinary INI collection rather than a GMST or SkyrimPrefs setting.
+
+**Consequence:** the offline core can expose the exact key, section, and default
+without hard-coding an alias or requiring Skyrim. The remaining configuration
+unknown is only `Skyrim.ini` versus `SkyrimCustom.ini` precedence; production
+input resolution must not guess it before the sentinel experiment.
+
+## F-055 - Primary flags-5 surface composition uses one LAND descriptor
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by complete loaded IDs `18754`,
+`18772`, `18774`, `18793`, `18794`, and `18795`, runtime captures, the
+missing-VCLR loaded plane, and standalone regression tests
+
+The grass caller supplies flags `5` to ID `18754`. Descriptor offsets `+0x40`,
+`+0x44`, and `+0x48` are the three ordered triangle vertex positions; all three
+feed ID `18793` for checkerboard triangle height. This corrects the provisional
+interpretation that they selected separate surface outputs. Offset `+0x3C` is
+the nearest selected vertex and feeds both ID `18794` for normalized VNML and
+ID `18795` for VCLR. ID `18772` copies that selected VNML into both normal
+outputs. Missing decoded VCLR is opaque white, as independently established by
+the loaded all-`0xFF` color plane.
+
+The pure `ComposePrimaryLandscapeSurface` helper builds one descriptor and
+returns a structured result containing height, both normals, color, fallback
+provenance, and explicit status. Missing VHGT and VNML are errors. The exact
+inclusive maximum remains on the owning LAND. A position beyond that extent is
+reported as outside the owning LAND; it is never silently clamped.
+
+Complete ID `18774` confirms the neighboring flags-5 normal path. Flag bit `1`
+materializes the selected `+0x3C` vertex XY at `+0x30/+0x34`; ID `18774`
+recognizes that exact pair, samples the selected VNML through ID `18794`, and
+copies it to both outputs before the generic interpolation branches. The pure
+owning-first normal resolver therefore preserves the inclusive maximum and then
+floor-selects only an explicitly supplied neighbor LAND. Missing/non-LAND
+neighbors remain explicit failures.
+
+**Consequence:** confirmed primary grass composition and cross-cell flags-5
+normal selection no longer require Skyrim. The primary height/color helper
+remains owning-only, keeping record lookup and broader fallback orchestration
+outside this accuracy-critical primitive.
+
+## F-056 - CGID groups are quadrant flushes split by mesh index capacity
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by loaded IDs `15372`, `15383`,
+`15385`, `76318`-`76320`, `76323`, and `77298`, the pinned NGIO patch source,
+the private stock fixture, and standalone regression tests
+
+Caller ID `15372` calls ID `15383` at RVA `0x201905`; ID `15382` is the
+preceding density/interpolation predicate and is only the established end
+boundary of candidate ID `15381`. ID `15383` creates or retrieves the grass
+shape. The caller appends a dynamic type entry on that shape pointer's first
+encounter, before candidate acceptance. ID `18758` supplies at most sixteen
+parameters per spatial patch in base-list then numbered-layer `0..5` order.
+
+Accepted records accumulate per type across all 64 Y-inner/X-outer spatial
+patches of a quadrant. The caller flushes every active type only after the
+quadrant, then advances through quadrants `0..3`. `DoneAddingInstances` splits
+the staged records into sequential capacity-sized chunks and appends their
+group indices. Thus a CGID patch is a geometry group, not a one-to-one LAND
+patch: it can cross spatial-patch boundaries but cannot cross a quadrant flush.
+Zero accepted records produce no group, while the already-created type remains
+serializable with zero patches.
+
+ID `77298` returns the smaller of `floor(65535/(triangleCount*3))` and
+`floor(65535/vertexCount)`, using source `BSTriShape +0x158/+0x15A`. RockGrass's
+54 triangles and 47 vertices give 404. The fixture's 923 first-quadrant Rock
+instances split exactly `404/404/115`; all four quadrant totals explain all
+nine Rock patches.
+
+For every chunk, ID `76323` restores the shape's block origin on X/Y, scans
+decoded XYZ, expands each lower/upper bound by the universal `30.0f` passed by
+ID `76320`, and stores center plus half extent. Every one of the fixture's 29
+groups matches those bounds exactly. The standalone
+`BuildCgidPatchesForFlushedBatch` helper preserves input order, performs the
+same capacity split and ordered float construction, emits no empty group, and
+computes the wrapping auxiliary per chunk. `ComputeCgidGroupCapacity` reproduces
+ID `77298` and rejects the engine's divide-by-zero mesh inputs explicitly.
+
+Pinned NGIO-NG `src/Hooks.cpp:340-382` selects a duplicate shape once current
+staging reaches 128 KiB and NOPs ID `15385 + 0x68` so the hash map accepts the
+duplicate key. Such a new shape becomes another type entry at its first
+traversal occurrence; the mesh-derived group capacity itself is unchanged.
+
+**Consequence:** type insertion order, quadrant flush boundaries, sequential
+group splitting, bounds, empty-group behavior, and the group-capacity formula
+are standalone. Complete surface placement and the deterministic triangle-total
+writer policy remain separate production gates.
+
+## F-057 - LAND grass parameters follow fixed effective slots and ordered GNAM links
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` by complete loaded IDs `18703`,
+`18758`, `18842`, and `18845`, caller ID `15372`, the private stock fixture, and
+standalone regression tests
+
+The LAND loader parses the winning record in subrecord order but does not retain
+that order as placement order. BTXT writes `defQuadTextures[quadrant]` and ATXT
+writes `quadTextures[quadrant][layer]`; a later subrecord for the same fixed slot
+overwrites the earlier pointer. The runtime clamps an ATXT layer above five and
+marks the record bad. The standalone effective-layout builder rejects that
+malformed input rather than silently changing it.
+
+For every patch anchor, ID `18758` visits the current quadrant's base texture,
+then alpha slots zero through five. ID `18842` appends each non-null repeated
+LTEX GNAM to the tail of `TESLandTexture::textureGrassList`; ID `18845` returns
+that list at offset `+0x40`. Duplicate GNAM links therefore remain in source
+order. An alpha slot is skipped unless at least one byte in its 3x3 anchor
+sample is greater than `25`; equality is inactive.
+
+The builder uses one 16-entry array across all seven possible texture slots. Its
+per-texture counter starts at zero and stops only when `localCount > setting`,
+so value two admits three non-null links. The total-cap test runs first and
+stops all later links once 16 parameters exist.
+`SelectLandscapeGrassLinksForAnchor` reproduces that order and check order. Each
+result retains the GRAS FormKey, null-for-base or alpha-slot provenance, and its
+original GNAM ordinal, so duplicate occurrences are not collapsed and their
+different density-grid sources remain recoverable.
+
+Compile planning now resolves only effective fixed texture slots, composes them
+with the confirmed quadrant/X/Y 256-anchor traversal, and reports overwritten
+declarations, inactive-alpha links, selected parameter occurrences, and both
+cap categories. Its worldspace/Y/X job sort is explicitly labeled a
+deterministic offline scheduling policy; it is not claimed as Skyrim's native
+multi-job order.
+
+Missing nonzero texture FormIDs are fixed-slot null writes, not load failures or
+ATXT defaults. Loaded ID `18703` stores the resolved/cast BTXT or ATXT pointer
+even when null, diagnoses it, and continues to a successful LAND return; only a
+literal ATXT FormID zero selects the global default pointer. Loaded ID `18758`
+tests each base/alpha slot for null before ID `18845`, GNAM traversal, and local
+or total parameter counts. Thus the 101 official references to nonexistent
+`skyrim.esm:000844` are safely absent for placement while remaining visible
+diagnostics. Their declarations still participate in last-write order so an
+unresolved later declaration correctly erases an earlier valid slot.
+
+**Consequence:** raw LAND subrecord vectors, sorted maps, and distinct-type sets
+must not drive placement. The selector is a generation-ready ordered input seam;
+surface composition and native cross-job RNG interleaving remain separate.
+
+## F-058 - Asset resolution uses canonical virtual keys and explicit source order
+
+**Status:** Confirmed as the standalone core boundary by focused cross-platform
+normalization, in-memory, and temporary loose-directory tests
+
+GRAS MODL paths are normalized before filesystem access to a slash-separated,
+ASCII-case-folded key below `meshes/`. Absolute and drive paths, traversal,
+empty components, control bytes, invalid drive syntax, and the bare virtual
+root fail before a provider runs. The original GRAS model string remains
+unchanged for later CGID metadata; normalization is an asset-lookup operation.
+
+Providers return bytes together with source kind, caller-supplied source name,
+and the exact source-relative location. Ordered resolution is first-wins, a
+clean miss advances to the next provider, and a provider error stops resolution
+instead of silently selecting a lower layer. The loose provider snapshots only
+the direct `meshes` tree, does not follow symlinks, and reports host paths that
+collide under the canonical case fold.
+
+**Consequence:** BSA, MO2/Vortex, and NIF adapters can be added without changing
+path safety or precedence semantics. F-059 now supplies the bounded BSA-v105
+reader; the caller still needs an authoritative source order and a NIF metadata
+adapter.
+
+## F-059 - Named Skyrim SE BSA entries share the ordered asset boundary
+
+**Status:** Confirmed by pinned BSA format sources and project-authored v105
+archive regression fixtures
+
+Skyrim SE version-105 BSAs store a 36-byte header, 24-byte folder records,
+byte-length-prefixed folder names, 16-byte file records, and one ordered
+NUL-terminated filename per file record. The standalone source validates those
+tables and their declared totals before exposing any entry. Only named paths
+below `meshes/` enter the canonical case-folded index, and collisions fail the
+whole source instead of choosing a host-dependent winner.
+
+Effective compression is the archive default XOR file size bit 30. Stored size
+excludes that flag but includes any embedded-name prefix and, for compressed
+files, the four-byte decoded-size word. Embedded names are bounded,
+NUL-terminated, and skipped. Uncompressed payloads are returned byte-exactly.
+Compressed payloads use an LZ4 frame and must decode to the declared size under
+the configured allocation ceiling.
+
+LZ4 is optional at compile time but never selected from an unpinned system
+fallback. The offline manifest pins vcpkg and LZ4 `1.10.0`; a build without that
+target indexes the same archive but returns a terminal unsupported error when a
+compressed winning entry is requested.
+
+A bounded private stock check independently exercised both outcomes. The normal
+build resolved RockGrass in `Meshes1` and returned the designed unsupported
+status with zero bytes. A temporary build using signature-verified matching LZ4
+1.10.0 headers/runtime decoded the same entry wholly in memory to 2,501 bytes;
+its SHA-256 exactly matches the independently recorded NIF asset. The check
+extracted and retained nothing.
+
+**Consequence:** base-game and mod BSA bytes no longer require extraction before
+the NIF adapter. The compiler still needs a caller-supplied authoritative loose
+and archive order, and exact NIF root-child geometry metadata remains the next
+asset gate.
+
+## F-060 - Offline base-LAND placement reproduces the captured CGID payload
+
+**Status:** Confirmed for the primary owning-LAND path by the loaded
+Skyrim `1.6.1170.0` call chain, focused standalone tests, the full stock
+Skyrim-plus-Update corpus, and a byte-order digest comparison with the private
+Tamriel fixture
+
+`CompileBaseLandCell` composes the closed runtime path in its native order:
+one wrapping coordinate-product RNG seed; quadrant/X/Y anchor traversal;
+base then alpha-slot/GNAM parameter selection; candidate column then row;
+density, X, and Y draws; cached primary LAND flags-5 surface composition;
+water then slope rejection; and lighting, rotation, then height draws for each
+accepted 16-word record. Type encounters and every parameter-call boundary are
+retained even when their accepted vector is empty.
+
+The core deliberately returns lossless logical parameter batches rather than
+premature CGID types. Stock `AddInstances` would atomically drop a batch that
+reaches its strict 256 KiB staging limit, while NGIO creates duplicate
+shape-backed types after 128 KiB. Asset resolution and shape identity are
+therefore required before choosing the NGIO split; a successful logical result
+never hides discarded instances.
+
+The opt-in two-plugin run visited 88,939,406 candidates and accepted 13,600,394
+instances across all 15,648 ready cells in about five seconds. The 101 malformed
+official LTEX references remain counted across 37 cells but follow Skyrim's
+confirmed last-write-null and no-parameter behavior. For Tamriel cell
+`(2,-14)`, LAND `Skyrim.esm:00A772`, it produced 7,781 instances in the exact
+seven-type order. Per-type totals are `2707,1652,1235,839,265,826,257`, and the
+Rock quadrant totals are `923,942,775,67`. A defined little-endian FNV-1a pass
+over each logical type's packed words equals the same pass over the decoded
+fixture patches for all seven types. This proves packed payload content and
+order equality; the digest is a regression diagnostic, not a cryptographic
+authenticity claim.
+
+The five-base-master run made 52,179 of 52,183 cells ready. Four Soul Cairn LAND records have
+selected grass candidates but no VHGT and stop with explicit
+`missing-height-data`; none are flattened or silently skipped. Final CGID
+publication remains gated by archived NIF metadata, NGIO duplicate-type
+inputs, validation of duplicate hash traversal on a dense fixture, and the
+triangle-total compatibility experiment. A pure assembler now covers the
+deterministic first-created-shape policy: explicit mesh counts, NGIO's 128 KiB
+duplicate threshold, lossless 256 KiB append rejection, exact capacity chunks,
+quadrant flushes, bounds, and an explicitly requested canonical-zero total.
+
+## F-061 - Soul Cairn missing-VHGT surface is an initialized-data question
+
+**Status:** Confirmed for the four winning records and the ID `13344`/`18754`/
+`18763` control-flow boundary; **Unknown** for ID `18788`'s exact loaded-data
+initialization values
+
+The five-base-master placement pass isolates exactly four
+`missing-height-data` cells in Dawnguard WRLD `001408`, EDID
+`DLC01SoulCairn`:
+
+| Cell coordinates | Winning CELL | Winning LAND | LAND layers |
+| --- | --- | --- | ---: |
+| `(7,8)` | `Dawnguard.esm:0127C4` | `Dawnguard.esm:00C0D9` | 3 |
+| `(8,8)` | `Dawnguard.esm:0127C3` | `Dawnguard.esm:00C143` | 2 |
+| `(9,8)` | `Dawnguard.esm:01270E` | `Dawnguard.esm:00C0CD` | 6 |
+| `(9,9)` | `Dawnguard.esm:012706` | `Dawnguard.esm:00C0CE` | 2 |
+
+**Confirmed record evidence:** all four LAND records have `DATA=0x1C`, one or
+more texture layers, and no VHGT, VNML, or VCLR. Pinned xEdit commit
+`93cc0bc5a1251936c3c7859eee3150eda12a62d7` identifies bit `0x001` as
+`Has Vertex Normals/Height Map`, bit `0x004` as `Has Layers`, and bit `0x010`
+as `Auto-Calc Normals` at `Core/wbDefinitionsTES5.pas:7888-7902`. These are
+therefore intentional auto-normal records with the height/normal-present bit
+clear, not truncated VHGT data. HearthFires and Dragonborn do not master
+Dawnguard, so neither can override these Dawnguard forms.
+
+Soul Cairn's winning WRLD has explicit DNAM `(land=0.0f, water=-10000.0f)`,
+WNAM `Skyrim.esm:00003C`, and PNAM `0x0004`. Bit `0x0001` `kUseLandData` is
+clear, so the local `0.0f` is its effective land default. Pinned xEdit labels
+the two DNAM floats at `Core/wbDefinitionsCommon.pas:9723-9734`; pinned
+CommonLibSSE-NG commit `b93280e832f263dbef44e44cbe2936622a02f91a`
+places `defaultLandHeight` at `TESWorldSpace+0x210` in
+`include/RE/T/TESWorldSpace.h:200-221`.
+
+**Confirmed runtime boundary:** complete loaded ID `13344` floor-selects the
+exterior CELL at the queried world XY, obtains that CELL's LAND, and tail-calls
+ID `18763`. Complete ID `18754`, called by ID `18763`, requires non-null
+`loadedData` and inclusive LAND XY extents but never tests OBJ_LAND bit
+`0x001`. An in-bounds query on one of these records therefore succeeds the
+descriptor. ID `18763` then reads three values from the owning LAND's inline
+height plane and adds `LoadedLandData+0x49C0`; it reaches its explicit WRLD
+default-land-height branch only when descriptor construction fails. Pinned
+CommonLibSSE-NG defines the inline arrays and offsets at
+`include/RE/T/TESObjectLAND.h:62-82`.
+
+Consequently, borrowing an arbitrary neighboring LAND is not exact. Several
+adjacent Soul Cairn records also omit VHGT/VNML, including LAND `00C0CB`,
+`00C0CC`, `00C0DA`, and `00C148`; other surrounding LANDs have their own
+height maps. The wrapper selects a neighbor only because the queried XY floors
+to that neighbor's CELL, not as a missing-VHGT recovery rule.
+
+**Unknown initializer:** complete ID `18703` calls ID `18788` at RVA
+`0x2ACF00` before it parses DATA or VHGT. Missing VHGT causes no later height
+plane write in ID `18703`. The existing private loaded-code capture has raw
+SHA-256
+`fd14748c5a1ecfc2f7366c83512211e800a0ccf848aa36ae79e587eabbfd1607`,
+but does not contain ID `18788`. A flat relative-height plane, base height
+`0.0f`, upward normals, and the already-confirmed white missing-VCLR plane are
+a strong **Inference**, not a production-ready fact.
+
+The smallest decisive static capture is complete Address Library ID `18788`,
+RVA `0x2ACF00` through the next entry ID `18789` at `0x2AD0E0` (`0x1E0`
+bytes), plus only any direct initializer callees. The bounded alternative is
+one post-load probe of LAND `00C0D9`'s height plane, normal plane, cell
+coordinates, and base height. The exact design is
+`docs/experiments/soul-cairn-missing-vhgt-initialization.md`.
+
+**Consequence:** `missing-height-data` remains the truthful compiler result.
+Do not flatten these records to DNAM or borrow a neighbor until ID `18788` or a
+post-load plane probe proves the exact runtime values and normal behavior.
+
+## F-062 - Explicit settings provenance hashes the parsed byte snapshot
+
+**Status:** Confirmed by standalone file/SHA regression tests and emitted
+schema-1 CLI output
+
+Every explicit INI is opened once and measured through that open handle. One
+bounded read requests the measured bytes plus a sentinel byte; short input and
+growth/trailing input are rejected. The resulting owned byte string is both the
+only parser source and the only SHA-256 source. Ordered load metadata and
+`settings-input` events expose its exact byte count and lowercase digest.
+
+The internal dependency-free SHA-256 implementation matches the standard empty
+and `abc` vectors. Temporary-file tests verify caller order, path, count,
+digest, the 1 MiB limit, and that rewriting a path after loading cannot change
+the resolved setting or returned metadata. On Linux, `/proc/self/cmdline`
+provides a deterministic zero-reported-size/nonempty-read case that proves the
+sentinel rejects trailing bytes without a timing race. An empty `/dev/null`
+input emitted `bytes:0` and the standard empty digest in a real plan-only CLI
+run.
+
+**Consequence:** settings provenance now identifies exactly what was parsed;
+it no longer depends on a separate path inspection or post-parse reread. Native
+Skyrim.ini versus SkyrimCustom.ini precedence remains a separate unverified
+question.
+
+## F-063 - SSE grass geometry counts need only a bounded root-child parser
+
+**Status:** Confirmed for pinned serialized layouts, project-authored synthetic
+fixtures, and all 25 distinct winning Skyrim-plus-Update grass models
+
+Pinned Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`
+establishes the canonical SSE `20.2.0.7`, user `12`, stream `100` header and
+block-size tables. Those tables allow every unrelated NIF block to be skipped.
+For block-zero `NiNode` and serialization-identical stock `BSFadeNode`, the
+serialized child array is reachable after the bounded `NiObjectNET`/
+`NiAVObject` prefix. For inline `BSTriShape`,
+`BSSubIndexTriShape`, `BSMeshLODTriShape`, and `BSDynamicTriShape`, the triangle
+and vertex counts are adjacent little-endian `uint16_t` values after the common
+prefix and 64-bit vertex descriptor.
+
+The standalone `DecodeSseGrassNifGeometry` implementation follows only
+`childRefs[0]`, validates the complete root and selected shape slices, and
+returns explicit block index, type, and counts. It rejects legacy geometry,
+alternate versions, bad references and tables, inconsistent data/particle/
+subtype sizes, empty geometry, and trailing data. It does not link or copy
+Nifly and does not materialize vertices or indices.
+
+Synthetic tests reproduce all four accepted layouts, variable reference-array
+offsets, nonadjacent and multiple children, full halfword count range, malformed
+framing, both accepted root types, and every prefix truncation without
+proprietary bytes. A private read-only BSA/LZ4 integration pass resolved all 25
+distinct winning Skyrim.esm-plus-Update.esm models from `Meshes1`; every model
+parsed as `BSFadeNode` with direct child-zero `BSTriShape`. RockGrass returned
+54 triangles and 47 vertices. No decoded assets were extracted or retained.
+
+**Consequence:** NIF triangle/vertex metadata parsing is no longer an
+implementation prerequisite for logical CGID assembly, and the stock two-master
+model set is closed. A supplied modlist still fails explicitly on unsupported
+winning layouts rather than guessing.
+
+## F-064 - Geometry catalog keeps asset priority outside NIF interpretation
+
+**Status:** Confirmed by standalone ordered-provider integration tests
+
+`ResolveGrassGeometryCatalog` takes unique winning GRAS FormKeys and their raw
+MODL paths, then resolves them through asset sources supplied in explicit
+highest-to-lowest order. It preserves request order and returns the exact
+normalized virtual path, provider/archive provenance, serialized root and
+selected child types, child block index, and the triangle/vertex counts needed
+by `AssembleNgioLogicalCgid`.
+
+Path rejection, clean absence, provider failure, unsupported NIF layout, and
+invalid/duplicate FormKeys remain distinct results. The catalog neither
+discovers a mod manager nor changes provider priority, and it never searches a
+NIF scene graph after child zero.
+
+**Consequence:** mesh-count resolution now has one parser-neutral composition
+seam for loose files and BSAs. The generator CLI can consume this catalog
+without coupling cache assembly to archive parsing or silently inventing asset
+precedence.
+
+## F-065 - Generation output is explicit, non-recursive, and per-file atomic
+
+**Status:** Confirmed by standalone temporary-directory tests
+
+The output-run boundary accepts only an explicit absolute path ending in exact
+`Grass`. Existing components must be real directories, not symbolic links; the
+parent must already exist, and only the final directory may be created. Reusing
+an existing `Grass` directory never scans or deletes its other files or nested
+directories.
+
+Each cell name passes through the safe native filename builder and the existing
+validated atomic CGID publisher. No-clobber remains the default and replacement
+requires an explicit run mode. Attempted, published, failed, and published-byte
+counters are returned after every attempt, allowing the CLI and a later GUI to
+report real streaming progress without duplicating filesystem policy.
+
+**Consequence:** `--generate-grass` can stream completed cells immediately into
+one caller-selected directory without implicit Steam/Proton/mod-manager access
+or recursive cache deletion. Symlink-aware portable validation prevents
+accidental redirection; hostile concurrent path replacement remains outside the
+claimed boundary.
+
+## F-066 - Primary-LAND stock generation is oracle-exact outside the native residue word
+
+**Status:** Confirmed by a full 15,648-cell stock generation, strict corpus
+round trip, and controlled native-fixture comparison
+
+The LZ4-enabled standalone CLI generated every Skyrim.esm-plus-Update.esm LAND
+job without launching Skyrim or loading NGIO. All 27 encountered GRAS records
+across 25 distinct asset paths resolved through the caller-ordered stock BSAs.
+The final 0.2.0 run published 15,648 CGIDs and exactly 438,678,257 bytes in
+19.70 seconds, with zero failed cells or files.
+Independent strict inspection decoded and byte-round-tripped the whole corpus:
+21,465 grass-type documents, 62,174 patches, and 13,600,394 instances.
+
+The controlled Tamriel output and native fixture are both 250,410 bytes with
+seven types, 29 patches, and 7,781 instances. They have identical type order and
+metadata, patch/instance counts, and every packed instance word. Exactly 36
+bytes differ, comprising only the nine Rock patch `instanceAux` fields. Clearing
+those fields makes the files byte-identical. This is the expected deterministic
+consequence of canonical zero versus Skyrim's already-proven constructor-
+uninitialized triangle-total residue; it is not a placement discrepancy.
+
+The generator performs complete semantic/filename/size preflight before output
+preparation and repeats assembly before each write, comparing the SHA-256 of
+the complete canonical encoding. A current populated-directory rerun reported
+all 15,648 destination conflicts, attempted zero writes, and preserved the
+controlled file SHA-256.
+
+**Consequence:** the primary owning-LAND pipeline is now a functional offline
+cache generator, not only a planner. It must still be labeled a bounded mode:
+collision/cliff objects, the Soul Cairn missing-VHGT initializer, deeper surface
+fallback, zero-type omission-versus-four-byte-file behavior, and triangle-total
+consumer compatibility remain open.
+
+## F-067 - NGIO collision is an inline, stateful pre-tail scene query
+
+**Status:** Confirmed for Skyrim `1.6.1170.0` seam placement and pinned NGIO-NG
+commit `cae68b63291b221dc79d36dc2751da35735c3ed6` source control flow; runtime
+collision fixture pending
+
+Skyrim has already completed terrain, water, and base slope acceptance at the
+NGIO injection RVA `0x203E74`. NGIO then filters configured landscape textures
+and collision bodies. Default phantom overlap uses the LAND save-parent CELL's
+Havok world, while legacy rays and all cliff rays use the player's active CELL.
+A reported cliff takes priority over ordinary collision rejection. A successful
+upward relocation replaces Z and normal; an unchanged Z triggers a second query
+that ignores cliff bodies.
+
+The audited NGIO path draws no grass randomness. Density and XY draws precede
+the seam, while Skyrim's lighting, rotation, and height draws follow it. A
+collision rejection must therefore skip those three draws and shift the entire
+subsequent global sequence. Post-generation deletion cannot be exact.
+
+Cliff handling sets the shared `GrassParam::fitsToSlope` byte before four
+support rays and does not restore it when a later support check returns the
+original Z. Persistence into the recheck and later candidates is a strong
+source-backed Inference awaiting the designed runtime fixture.
+
+**Consequence:** collision belongs after slope acceptance and before packed-tail
+construction. Exact mode needs distinct owner/active scenes and mutable
+parameter-run state. Requested collision with missing or unsupported scene data
+must fail the cell; the existing no-scene primary-LAND mode remains explicitly
+bounded.
+
+## F-068 - The collision boundary is implemented but the CLI remains terrain-only
+
+**Status:** Confirmed by core implementation and project-authored tests
+
+GRAS `OBND` is decoded as signed 16-bit minima followed by signed 16-bit maxima
+and passed to the new post-slope/pre-tail `GrassSceneQuery`. Its accepted,
+rejected, relocated, unsupported, and query-error outcomes have independent
+counters. Unsupported coverage, query failures, unknown statuses, a nonfinite
+height or normal, unchanged relocation height, and a normal whose squared
+length differs from one by more than `0.001` all fail the cell.
+
+Successful relocation changes height/normal before the accepted tail and
+intrinsically persists fit-to-slope for the parameter run. A backend may also
+set that state on a rejected result, preserving the audited false-cliff seam.
+The CLI deliberately emits `scene_query_mode:"primary-terrain-only"`, supplies
+no backend, and emits zero for all six scene counters.
+
+**Consequence:** collision backends can now be added without changing candidate
+or RNG orchestration, but current CLI output still makes no NGIO collision
+compatibility claim.
+
+## F-069 - Winning placed references are inventory-ready, not scene-ready
+
+**Status:** Confirmed by schema-pinned decoding, project-authored tests, and a
+Skyrim.esm-plus-Update.esm inventory
+
+The standalone scanner now preserves CELL child groups 8, 9, and 10, while the
+REFR/ACHR decoder retains required base/transform data, optional scale,
+enable-parent, gameplay owner/rank, flags, and physical WRLD/CELL provenance.
+The winning inventory resolves all FormIDs in source-plugin context and keeps
+deleted, malformed, unresolved, missing/deleted-base, and invalid-base cases
+distinct.
+Physical WRLD/CELL links are now resolved and live-type validated before NAME
+base classification. Consequently every missing-, deleted-, or invalid-base
+entry has already established normalized physical-owner provenance; an owner
+fault takes fail-closed precedence. Each entry also retains its opaque compact
+winning-record identity for later index construction.
+
+The stock inventory contains 713,023 winners: 712,929 decoded active entries,
+93 deleted tombstones, and one invalid-base-type entry. The lone exception is
+Skyrim.esm REFR `000A9D18`, whose base is SPEL `0004D3F8` despite SPEL being
+outside xEdit's REFR base set. All other malformed/unresolved/base-failure
+counters are zero. Persistent flags and group-8 placement both total 41,488;
+group 9 totals 671,535, while group 10 and missing-group both total zero.
+
+**Consequence:** collision work now has a lossless winning plugin-data input,
+but it must not treat that vector as the runtime Havok scene. Enable-parent
+evaluation, RNAM/large-reference merging, loaded-cell attachment, NIF collision
+bodies, and deterministic hit order remain separate blockers.
+
+## F-070 - WRLD RNAM is losslessly decodable before runtime merge
+
+**Status:** Confirmed by pinned schemas, project-authored tests, and a
+Skyrim.esm-plus-Update.esm raw-definition inventory
+
+Each `RNAM` begins with signed 16-bit Y then X, followed by a 32-bit reference
+count. Each eight-byte entry is a raw REFR FormID followed by signed 16-bit Y
+then X for the cell containing that reference. The decoder requires an exact
+`8 + count * 8` payload, preserves source plugin/record/subrecord ordinals, and
+does not resolve FormIDs. Repeated grid blocks, repeated FormIDs, and repeated
+exact tuples are retained in original order and labeled on later occurrences;
+none is silently collapsed.
+
+Across raw source definitions, Skyrim.esm has 37 WRLDs, 36 with RNAM, 11,105
+blocks, and 193,424 entries. Update.esm has 13 WRLDs, four with RNAM, 228 blocks,
+and 506 entries. Neither plugin has a repeated grid block within one definition.
+Later repeated FormID occurrences total 152,723 and 374 respectively; repeated
+exact `(outer grid, FormID, containing cell)` occurrences total 24,610 and 73.
+These deliberately are not merged load-order counts.
+
+**Consequence:** an immutable raw input for future large-reference work is now
+available. CommonLib identifies full runtime-merged and filtered maps, but the
+winning/override merge order, moved-reference treatment, enable state, and
+loaded-cell attachment remain unimplemented and must not be inferred from this
+decoder or from xEdit's LOD tooling.
+
+## F-071 - Scene queries are cell-bound and payload FormIDs fail closed
+
+**Status:** Confirmed implementation policy with project-authored tests and an
+unchanged stock two-master regression
+
+A collision query now exposes an explicit WRLD FormKey, CELL FormKey, and CELL
+coordinates. `CompileBaseLandCell` validates that binding before candidate
+work, preventing the same coordinates in 34 overlapping stock worldspaces from
+selecting an ambiguous global scene. Candidate grass identity is passed as a
+non-owning pointer rather than copying its plugin-name string for every query.
+
+FormID policies are split by role. Record-header resolution retains the pinned
+current-plugin fallback used by injected records. Nonzero payload references
+instead reject full or small indices outside the source plugin's corresponding
+master/current context. This is a conservative malformed-payload policy; exact
+Skyrim tolerance of an out-of-range payload link is not claimed. Valid stock
+reference inventory and base-LAND counts remain unchanged.
+
+**Consequence:** a future query must be bound once per resolved WRLD/CELL and
+cannot infer scene identity from world coordinates. Malformed payload indices
+cannot alias an unrelated current-plugin FormKey silently.
+
+## F-072 - Placed bases require schema-gated model decoding
+
+**Status:** Confirmed by pinned schemas, project-authored tests, and a read-only
+Skyrim.esm-plus-Update.esm inventory
+
+xEdit permits 27 record types as REFR bases. Exactly 23 of them use the common
+optional generic `MODL` schema: `ACTI ADDN ALCH AMMO APPA ARTO BOOK CONT DOOR
+FLOR FURN IDLM INGR KEYM LIGH MISC MSTT SCRL SLGM STAT TACT TREE WEAP`.
+`ARMO` instead uses `MOD2`/`MOD4` world models and later reuses `MODL` for
+four-byte ARMA links; `ASPC`, `SOUN`, and `TXST` have no generic model; `NPC_`
+is the separate ACHR composite-actor base. All supported definitions share one
+required 12-byte signed `OBND` containing minima then maxima.
+
+The core now classifies these schemas before reading model fields, strictly
+decodes only the 23 generic optional paths, and preserves every special,
+malformed, unsupported, missing, or deleted outcome. Its base inventory
+deduplicates resolved FormKeys in first-reference order while retaining the
+winning plugin/record and reference-count provenance.
+
+The stock inventory requested 713,023 reference entries, skipped 93 without a
+resolved base, and produced 15,970 unique bases: 12,185 decoded generic models,
+822 generic records without `MODL`, 233 ARMO schemas, 262 no-model schemas,
+2,467 NPC_ schemas, and the known single unsupported SPEL base. All
+missing/deleted winner and malformed payload/bounds/model counters were zero.
+
+Across all five official base masters the same boundary produced 19,684 unique
+bases: 15,031 decoded models, 1,014 absent generic models, 300 ARMO, 318
+no-model, 3,019 NPC_, one unsupported SPEL, and one deleted winning base. The
+deleted FormKey `skyrim.esm:000BD6A5` is referenced once by REFR `0010C5CD` and
+is retained as a failure, not silently substituted.
+
+**Consequence:** generic static-like models can proceed to ordered asset lookup
+without misreading ARMO armature links as filenames. Armor, actor, no-model,
+absent-model, and unsupported definitions remain explicit collision-scene
+policy boundaries rather than guessed geometry.
+
+## F-073 - Winning-record lookups do not require a plugin string per entry
+
+**Status:** Confirmed by core layout assertions and project-authored tests
+
+The immutable `WinningRecordIndex` interns each exact canonical plugin name once
+and stores a winner as five 32-bit values: plugin-name ordinal, local FormID,
+type, source plugin/deleted bit, and source record index. The row is exactly 20
+bytes. Construction validates all source indices and deletion flags, rejects
+empty plugin names and duplicate FormKeys, then exposes deterministic sorted
+iteration plus missing/live/deleted and live-type lookup.
+
+A 100,000-winner, ten-plugin synthetic benchmark owned 2,000,672 estimated bytes
+inside the completed index, built in 7 ms, and completed 100,000 lookups in 3
+ms on the documented Release host. Timing is informational; exact row width,
+one owned string per plugin, validation behavior, and complete lookup coverage
+are enforced by tests.
+
+The diagnostic scanner now shares one completed index across placed-reference
+and base-object validation and releases its wide winner vector before building
+the reference inventory. Stock two-master counts are unchanged; final peak RSS
+is 725,080 KiB, down from the earlier approximately 819 MiB diagnostic.
+Resolver-bound construction also verifies each source record's resolved FormKey
+and carries an exact normalized context descriptor. Shared inventory calls
+reject a resolver whose descriptor differs, even when plugin counts match.
+Every successful lookup also returns an opaque 32-bit dense identity for its
+canonical sorted row; missing lookups return no identity. The identity can be
+stored in later compact scene rows without copying a plugin string and resolves
+back only through the owning immutable index.
+
+**Consequence:** later physical-scene construction can share the same compact read-only
+winner/type oracle rather than allocating another FormKey string per record.
+This changes storage and lookup only; it supplies no runtime attachment,
+enabled-state, model, collision-body, or Havok-order semantics.
+
+## F-074 - Runtime large-reference membership accumulates then filters RNAM
+
+**Status:** Confirmed membership/filter intent from pinned runtime structures;
+exact order and attachment timing remain unknown
+
+Skyrim's `BGSLargeRefData` retains a full outer-cell map, a FormID-to-containing-
+cell map, and a filtered map used during CELL attachment. The filtered map
+collapses duplicates and removes occurrences whose outer grid differs from the
+serialized containing cell. It is therefore incorrect to treat only the normal
+winning WRLD definition as the large-reference input.
+
+SolitudeWorld `00037EDF` provides a bounded stock corroboration: Skyrim.esm has
+38 RNAM blocks/436 entries, while Update.esm repeats REFR `00037EF1` in 16 outer
+cells. All 16 mirror master tuples; only outer/containing `(-14,25)` matches.
+Accumulation followed by filtering retains that reference once without losing
+the 420 master-only entries. Exact merge traversal, reverse-map first/last
+policy, duplicate order, moved/deleted handling, and body attachment remain a
+runtime-capture boundary.
+
+**Consequence:** raw per-definition RNAM is necessary scene input, but it must
+not be modeled as a later-wins WRLD field or used for offline attachment until
+the remaining map/order experiment closes.
+
+## F-075 - XESP describes an enable graph, not collision membership
+
+**Status:** Authoring and runtime graph structures confirmed; runtime body-state
+evaluation remains unknown
+
+XESP is an eight-byte parent FormID/flags record. Bit `0x01` means opposite of
+parent and `0x02` is Pop In. Skyrim constructs reciprocal runtime parent/child
+handle extras, while deletion is flag `0x20` and CommonLib's disabled queries
+read mutable flag `0x800`. XLKR is a separate keyword/reference table and is
+not an enable edge.
+
+NGIO evaluates none of these fields. It queries bodies already attached to the
+CELL Havok world, so reproducing only xEdit's inferred parent-state XOR formula
+cannot establish collision membership. Missing/deleted parents, Pop In,
+chains/cycles, runtime toggles, 3D timing, and body insertion/removal require the
+designed controlled fixture.
+
+**Consequence:** an offline authoring-graph inventory may preserve and classify
+XESP safely, and deleted winners may be excluded, but other references cannot
+yet receive a truthful `runtimeEnabled` scene status.
+
+## F-076 - XESP authoring topology is inventory-ready, not runtime state
+
+**Status:** Confirmed by core implementation and project-authored tests
+
+The immutable `EnableStateAuthoringGraph` accepts only active
+`PlacedReferenceInventoryEntry::DecodedRecord()` values and validates their
+kind, source provenance, and initial-disable flag against the shared compact
+winning-record index. Non-decoded entries remain counted but cannot become
+graph nodes.
+
+Each node preserves its own raw flags and initial-disable declaration. Each
+XESP relation retains the raw and resolved parent identities, opposite and
+Pop-In bits, unknown flag bits, all three trailing bytes, winning parent type/
+source/deletion provenance, and one of six target states: decoded graph node,
+valid external placed type, missing, deleted, invalid type, or live REFR/ACHR
+without an available decoded node. Arbitrarily deep chains and cycles are
+classified iteratively with decoded-parent distance, deterministic cycle
+representative, and cycle length.
+
+The graph deliberately contains no inferred XOR result, `runtimeEnabled`, CELL
+attachment, or collision inclusion field. A chain ending at a root whose
+authoring flag is clear is still only authoring topology; it does not claim a
+Havok body exists when NGIO queries the attached CELL.
+
+**Consequence:** later scene indexing can consume complete, status-bearing XESP
+structure without re-resolving winners or inventing enable state. Runtime
+propagation, Pop-In, deleted-parent fallback, and physics insertion/removal
+remain behind the controlled fixture in the focused research note.
+
+## F-077 - Stock generic collision is dominated by compressed MOPP meshes
+
+**Status:** Confirmed by a bounded read-only four-file stock inventory
+
+The 12,185 decoded Skyrim.esm-plus-Update.esm generic bases select 8,141
+distinct normalized model paths. Explicit Meshes1-then-Meshes0 lookup found
+8,135, missed six named paths, and produced zero normalization, spelling,
+archive-read, decompression, or structural NIF-framing errors. Of the found
+files, 7,051 contain `bhk*` blocks.
+
+5,540 files contain `bhkCompressedMeshShape`, its data block, and
+`bhkMoppBvTreeShape` together. The two exact otherwise-minimal chains using
+`bhkCollisionObject` and either `bhkRigidBody` or `bhkRigidBodyT` account for
+5,372 files, 7,881 base definitions, and 310,167 placed-reference uses. The
+complete inventory still contains 22 collision block types and 86 exact type-
+set signatures, including convex/box/capsule/list/transform shapes, phantoms,
+legacy triangle strips, and constraints.
+
+**Consequence:** the smallest evidence-led clean-room parser should start with
+validated NIF block directories, node transforms/collision references, and the
+two dominant compressed-MOPP chains, while failing closed for every other
+encountered signature. Prevalence does not prove runtime collision semantics;
+compressed triangle decoding, MOPP behavior, filters, scene attachment, and hit
+order remain separate blockers.
+
+## F-078 - CELL DATA, XCLC, and XCLW are fail-closed singleton fields
+
+**Status:** Confirmed by pinned schemas and project-authored tests
+
+Pinned Mutagen `Cell.xml:21-32,71-75` represents flags, grid, and water height
+as individual CELL fields. Pinned xEdit
+`wbDefinitionsTES5.pas:4193-4266` independently declares one required DATA,
+one grid, and one water height rather than repeatable arrays. Treating repeated
+copies as last-value-wins would therefore invent an unsupported conflict rule
+inside one malformed record.
+
+`DecodeCellRecord` now rejects a second DATA, XCLC, or XCLW while preserving all
+previously accepted field sizes and optional absence. Synthetic duplicate cases
+for all three fields pass under the complete exact four-job build.
+
+**Consequence:** malformed CELL records cannot silently change flags,
+coordinates, or water level by subrecord order. Winning-record override behavior
+between distinct CELL records remains unchanged.
+
+## F-079 - Collision parsing can share a parser-neutral exact NIF directory
+
+**Status:** Confirmed by pinned format sources and project-authored tests
+
+Pinned Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`
+establishes canonical SSE NIF `20.2.0.7`, user `12`, stream `100` header and
+table framing plus block-size traversal and the final root list. The standalone
+`DecodeSseNifBlockDirectory` implementation validates conservative counts,
+indices, declared string lengths, checked block extents, and exact footer
+consumption before exposing immutable type/string/group/root metadata and exact
+non-owning block spans.
+
+The directory does not assume block zero or exactly one root: empty, multiple,
+ordered, and repeated roots are retained. Group values are preserved as opaque
+metadata rather than assigned an unverified partition meaning. Synthetic tests
+cover every strict truncation prefix and malformed header, table, extent, and
+footer families. The complete exact four-job build passes all 11 tests without
+reading stock assets.
+
+A separate read-only stock cross-check then passed all 8,135 found F-077 NIFs:
+every production decode was `ready`, all 228,762 block views were consistent,
+and the root distribution matched the earlier independent inventory exactly.
+
+**Consequence:** node/collision decoders can now consume one validated directory
+without repeating framing, but no node graph, transform, collision attachment,
+body, shape, filter, compressed-mesh, MOPP, or query semantics are implied.
+
+## F-080 - Direct physical-reference authoring facts can be compact without claiming a scene
+
+**Status:** Confirmed by core implementation and project-authored tests
+
+The immutable `PhysicalReferenceIndex` requires one resolver-bound winner
+snapshot and the exact complete winning REFR/ACHR inventory, including deleted
+tombstones. It rejects count mismatches, omitted or duplicate dense identities,
+source-provenance disagreement, and a mismatched optional enable graph. Active
+rows also require finite transforms, exact raw-to-normalized WRLD/CELL/NAME
+links, matching source metadata, and the shared pinned-xEdit base-type gate.
+
+Every live winning CELL receives a dense bucket. Strict DATA/XCLC/XCLW decoding
+retains malformed CELLs as blockers, and duplicate `(worldspace,x,y)` tuples
+block every ambiguous bucket. `LookupCell` verifies dense CELL, optional dense
+WRLD, and optional coordinates together. Admitted direct declarations occupy an
+exact compile-time-asserted 44-byte row and are sorted by bucket/dense reference
+ID independently of inventory order. Checked `CellAt` iteration exposes that
+same deterministic bucket order without permitting coordinate-only selection.
+
+Nondecoded or rejected references become CELL-local blockers when their owner
+is trustworthy and a global blocker otherwise. Group 8, group 10, XESP, and
+initial-disable facts are retained but block unproven attachment or runtime
+state. Because this first slice consumes no RNAM merge, every exterior bucket
+with retained WRLD/XCLC identity unconditionally carries
+`largeReferenceMergeUnknown`; no caller Boolean can clear it.
+
+**Consequence:** later collision work can consume compact exact authoring rows
+without repeating wide FormKeys or silently losing malformed input. The index
+is not scene-ready and does not establish runtime large-reference merging,
+CELL attachment, enabled state, collision bodies, filters, or Havok query order.
+
+## F-081 - Raw RNAM occurrences can be compact without becoming a merge policy
+
+**Status:** Confirmed by pinned schemas and project-authored tests
+
+`LargeReferenceOccurrenceIndex` binds the raw per-definition RNAM decoder to
+the same nonempty resolver snapshot as `WinningRecordIndex`. Its fixed 40-byte
+definition, 28-byte block, and 36-byte occurrence rows retain every source row
+in input order, including raw IDs, record flags, signed outer/containing cells,
+all source ordinals, and the decoder's local duplicate flags. Live and deleted
+WRLD/REFR targets retain compact dense winner identities; missing, deleted,
+wrong-type, null, and out-of-source-context outcomes remain explicit rather
+than being dropped.
+
+The confirmed outer-versus-containing coordinate mismatch is a flag and
+counter only. Even a marked occurrence remains in the immutable span. Repeated
+FormIDs across definitions likewise remain separate; the index neither infers
+new duplicate flags nor performs the still-unverified runtime accumulation and
+collapse.
+
+**Consequence:** later RNAM merge research now has a compact, snapshot-bound,
+lossless occurrence input. It still cannot clear
+`PhysicalReferenceBlocker::largeReferenceMergeUnknown`: merge order, duplicate
+selection, moved/deleted handling, CELL attachment, and scene membership remain
+behind the designed runtime experiment.
+
+## F-082 - A common AV prefix and child-only topology form a safe relational NIF seam
+
+**Status:** Confirmed by pinned format sources, project-authored tests, and a
+bounded read-only stock cross-check
+
+Pinned Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`
+establishes one canonical-SSE NiObjectNET/NiAVObject prefix for the 43
+registered AV descendants and common child/effect arrays for all 19 registered
+nodes. Five node layouts are exact through their suffix: `NiNode`, `NiBone`,
+`BSFadeNode`, `BSLeafAnimNode`, and `BSTreeNode`. The other 14 known nodes retain
+their exact prefix and child edges but report an unsupported suffix; all leaf
+suffixes remain opaque.
+
+`NifSceneGraph` derives parents and reachability only from child arrays.
+Controller, extra-data, collision, effect, and tree-bone references do not form
+scene edges. It rejects invalid references, non-finite/zero-scale/exactly
+singular transforms, self or multi-node cycles, multiple parents, duplicate
+roots, roots with parents, and known non-AV children. Unknown reachable
+children/roots and reachable unsupported-node suffixes remain explicit
+incomplete blockers. `RelationallyComplete()` is deliberately narrower than
+asset, suffix, collision, attachment, or scene readiness.
+
+Synthetic tests classify all 43 AV types and cover these invariants. A private
+read-only run over the same 8,135 found F-077 assets returned 7,504 `ready` and
+631 `incompleteUnsupportedTraversal`; all 8,135 roots decoded exactly. The 631
+files expose 1,189 reachable unsupported-node suffixes across seven types and
+no malformed graph status. No asset was extracted or retained.
+
+**Consequence:** collision work now has exact local transforms and a strict
+parent/reachability seam, but the seven encountered suffix families, world
+transform composition, collision payloads, attachment, filters, and query order
+remain fail-closed prerequisites.
+
+## F-083 - Coordinate-ambiguous stock CELLs are persistent/ordinary role pairs
+
+**Status:** Authoring cause confirmed by a bounded read-only stock audit;
+runtime coordinate selection and attachment remain unknown
+
+All 68 ambiguous `PhysicalReferenceIndex` buckets form 34 `(WRLD,0,0)` pairs.
+Each pair contains exactly one persistent-major CELL and one ordinary CELL.
+Every record strictly decodes as exterior with DATA `0x2`; scanner-derived WRLD
+identity agrees with the bucket for all 68, and none is malformed. The
+ambiguity is therefore valid role-distinct authoring, not an override,
+scanner-context, or malformed-ownership defect.
+
+Persistent CELLs own all 18,551 indexed group-8 declarations. Ordinary CELLs
+own all 2,237 group-9 declarations; group 10 is absent. The 1,281 XESP links
+remain authoring facts only. Fourteen winning LANDs point exactly to ordinary
+CELL FormKeys and produce fourteen current plan jobs, but this does not prove a
+general coordinate-selection rule.
+
+**Consequence:** physical indexing must preserve both dense CELL identities and
+reject coordinate-only selection for these tuples. Exact LAND ownership may be
+used for its own job. Persistent attachment cannot be inferred from the major
+flag and remains behind the designed runtime capture.
+
+## F-084 - The dominant compressed-MOPP chain has an exact serialized boundary
+
+**Status:** Confirmed from pinned serialization sources; loader conversion and
+Havok runtime interpretation remain unknown
+
+Pinned Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`
+establishes exact canonical-SSE block layouts and reference roles for the
+dominant `bhkCollisionObject` -> `bhkRigidBody`/`bhkRigidBodyT` ->
+`bhkMoppBvTreeShape` -> `bhkCompressedMeshShape` ->
+`bhkCompressedMeshShapeData` chain. Their bounded serialized sizes are 10,
+`250 + 4*constraintCount`, `41 + dataSize`, 56, and a 54-byte fixed prefix
+followed by exact counted material, transform, vertex, triangle, and chunk
+sequences. Pointer/back-reference fields and child references are both encoded
+as little-endian `u32`, but their traversal roles are distinct.
+
+Several width and layout traps prevent treating those bytes as live Havok
+objects. Serialized `mat16` and `mat8` elements are `u32`; the serialized
+big-triangle record is 12 bytes and has no transform index; a serialized
+transform is 32 bytes and has no scale; and serialized material ID precedes its
+four-byte filter. Pinned CommonLib runtime declarations instead expose narrowed
+material arrays, a 16-byte big triangle with transform index, a 48-byte scaled
+transform, and differently arranged material/filter storage. This mismatch
+confirms that native loader conversion exists, but not how it works.
+
+**Consequence:** a clean-room decoder may expose only the exact serialized
+chain, opaque MOPP bytes, source records, references, and explicit semantic
+blockers. It cannot yet expose reconstructed triangles, runtime filters,
+world-space bodies, Havok query results, or a scene-ready claim. The focused
+[serialized-layout note](research/sse-nif-compressed-mopp-collision.md) and
+[loader-conversion experiment](experiments/sse-nif-collision-loader-conversion.md)
+define the bounded next seam.
+
+## F-085 - Exact serialized collision ownership does not imply Havok semantics
+
+**Status:** Confirmed by pinned serialization evidence, project-authored tests,
+and a bounded read-only stock cross-check
+
+`DecodeSseSerializedCollisionChain` takes one validated NIF directory and an
+explicit owner index, then derives the relational graph internally so caller-
+supplied cross-snapshot graph metadata cannot be mixed. The owner must be
+root-reachable and its local attachment must follow the exact F-084 collision-
+object, rigid-body, MOPP, compressed-shape, and compressed-data types. Pointer
+and child roles stay distinct; nonnull targets are AV-type checked but nullable
+pointers and target/owner inequality are preserved.
+
+The result owns every exact serialized fixed field, reference, opaque MOPP
+byte, material index, material/filter, transform, big vertex, big triangle, and
+chunk vector. Strict EOF, count, aggregate storage, finite scene-use float,
+Boolean, reference, cycle, and type checks fail closed. Stock proved the
+compressed-shape unknown field can contain raw sentinel `0xFFFFFFFF`, so it is
+retained as opaque bits instead of incorrectly normalized as a float. Nonzero
+constraint, named-material, and convex-piece counts preserve the parsed chain
+under precise unsupported statuses.
+
+All serialized-ready results retain mandatory conversion, association, and
+query blockers. The one-Mi top-level/MOPP, 256K nested-vector, and four-Mi
+aggregate caps are conservative allocation policy, not format claims. Across
+all 8,135 post-F-086 ready stock roots, 5,108 exact chains decoded, 1,844 had no
+root collision attachment, and 1,183 selected an explicit alternative type at
+one of three stages. No malformed, cap, or semantic-unsupported status occurred;
+maximum MOPP size was 123,867 bytes.
+
+**Consequence:** the dominant serialized chain is now safe input to a future
+loader-conversion layer, but it still supplies no reconstructed triangle,
+runtime filter/body, target/body association, world transform, attachment,
+MOPP execution, or query.
+
+## F-086 - Seven fixed node suffixes close stock relational NIF traversal
+
+**Status:** Confirmed by pinned serialization evidence, project-authored tests,
+and a bounded read-only stock cross-check
+
+Pinned Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`
+defines exact canonical-SSE suffixes for every node family reached in F-082:
+three bytes for `BSBlastNode` and inherited `BSDamageStage`, eight for
+`BSMultiBoundNode`, seventeen for `BSOrderedNode`, five for `BSValueNode`, two
+for `NiBillboardNode`, and six for `NiSwitchNode`. Multibound culling is present
+for user version `>=12`; all other subtype fields are unconditional.
+
+`NifSceneGraph` retains these raw fields in typed per-block suffix data, rejects
+strict prefixes/trailing bytes and non-finite ordered bounds, and validates the
+nullable multibound reference. It preserves unknown enum/flag/Boolean/selector
+values. The auxiliary multibound reference and switch scalar never become
+child, parent, or reachability edges.
+
+Synthetic tests pass under the exact four-job build. Reusing the F-085 bounded
+stock harness then made all 8,135 found files graph-ready with zero incomplete
+or malformed result, clearing the former 631 files and 1,189 reached suffixes.
+
+**Consequence:** canonical serialized suffix syntax no longer blocks stock
+relational traversal. Runtime child selection, range stages, billboard/value/
+ordering behavior, multibound culling, world transforms, collision attachment,
+and scene membership remain separate unknowns; relational completeness does
+not weaken those blockers.
+
+## F-087 - Scene-graph allocation is bounded across the whole decoded graph
+
+**Status:** Confirmed by code inspection and project-authored adversarial tests
+
+The former one-million-entry limit applied independently to every node
+reference array. Because `NifCollisionChain` first constructs the shared
+relational graph, a file containing several individually valid large arrays
+could allocate far beyond the chain decoder's separate four-MiB owned-payload
+budget.
+
+`NifSceneGraph` now applies one conservative eight-MiB budget to copied type and
+string metadata, block/root state, persistent parent and reachability arrays,
+all counted extra/child/effect/tree-bone references, incomplete-reference rows,
+and bounded traversal scratch storage. A distinct `decodedStorageLimit` status
+fails before the offending allocation, while `std::bad_alloc` is translated to
+an explicit `allocationFailure` result. The per-array limit remains an
+additional defense and neither value is asserted to be a NIF-format maximum.
+
+A synthetic node with three reference arrays individually below the old cap but
+collectively above the graph budget now fails deterministically. The focused
+scene-graph and collision-chain tests pass together, including the collision
+decoder's internal graph construction.
+
+**Consequence:** exact collision-chain decoding no longer has an unbounded
+metadata-allocation path through its relational prerequisite. This is memory
+hardening only; it changes no node, collision, transform, or runtime semantic
+claim.
+
+## F-088 - Ordered winning-base NIF collision assets are catalog-ready, not scene-ready
+
+**Status:** Confirmed by project-authored synthetic fixtures and the Release
+warning-as-error matrix; no proprietary asset or runtime was accessed
+
+`BuildNifCollisionAssetCatalog` consumes caller-supplied unique winning base IDs,
+model paths, and explicit ordered `AssetSource` providers. It applies the
+shared canonical virtual-path policy, preserves first-request binding order,
+deduplicates canonical paths, and resolves each distinct path once with first
+successful-source precedence. Empty providers are valid: an empty request set
+builds an empty catalog and requested paths become explicit `assetNotFound`
+entries.
+
+Each found entry retains source provenance, byte count, SHA-256, directory
+status, relational graph status, root/reachable counts, and one owned result for
+every root-reachable AV object that declares a serialized collision reference.
+Asset and owner failures remain localized and enumerable. An unrelated
+incomplete graph branch does not discard an exact local owner result. Semantic
+chain blockers remain visible with retained serialized records. Checked path,
+counter, storage, and aggregate-output policies fail closed on invalid input,
+unsafe paths, resource limits, or allocation failure.
+
+**Consequence:** the catalog is a reusable prerequisite for future collision
+loader-conversion work and diagnostics. It does not establish triangles,
+runtime Havok conversion, MOPP execution, scene membership, enable state,
+physical attachment, RNAM merge, query filters/order, or collision-ready CLI,
+generation, or GUI behavior. Those remain explicit unknowns under F-084 through
+F-087 and ADR-0015.
+
+See the [focused catalog note](research/sse-nif-collision-asset-catalog.md).

@@ -1,0 +1,341 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(
+    OfflineGrassCore
+    VERSION 0.2.1
+    LANGUAGES CXX
+)
+
+include(CTest)
+find_package(ZLIB REQUIRED)
+find_package(lz4 CONFIG QUIET)
+
+add_library(
+    offline_grass_core
+    src/AssetProvider.cpp
+    src/AssetSourceConfig.cpp
+    src/BaseObjectRecords.cpp
+    src/BsaAssetSource.cpp
+    src/BaseLandCompiler.cpp
+    src/Cgid.cpp
+    src/CgidFile.cpp
+    src/CgidOutputRun.cpp
+    src/EnableStateGraph.cpp
+    src/Half.cpp
+    src/PackedInstance.cpp
+    src/PhysicalReferenceIndex.cpp
+    src/PlacedReferenceRecords.cpp
+    src/PluginScanner.cpp
+    src/RecordReader.cpp
+    src/GrassRecords.cpp
+    src/GrassGeometryCatalog.cpp
+    src/GrassSettings.cpp
+    src/GrassCacheFilename.cpp
+    src/LandscapeGrass.cpp
+    src/LandscapeRecords.cpp
+    src/LandscapeSurface.cpp
+    src/LargeReferenceOccurrences.cpp
+    src/GrassPlacement.cpp
+    src/GrassRandom.cpp
+    src/LoadOrder.cpp
+    src/LogicalCgidAssembler.cpp
+    src/NifGeometry.cpp
+    src/NifBlockDirectory.cpp
+    src/NifCollisionAssetCatalog.cpp
+    src/NifCollisionChain.cpp
+    src/NifSceneGraph.cpp
+    src/WorldspaceRecords.cpp
+    src/WinningRecordIndex.cpp
+)
+add_library(OfflineGrass::Core ALIAS offline_grass_core)
+
+target_compile_features(offline_grass_core PUBLIC cxx_std_20)
+target_link_libraries(offline_grass_core PUBLIC ZLIB::ZLIB)
+if(TARGET lz4::lz4)
+    target_link_libraries(offline_grass_core PRIVATE lz4::lz4)
+    target_compile_definitions(offline_grass_core PRIVATE OGC_HAVE_LZ4_FRAME=1)
+elseif(TARGET LZ4::lz4)
+    target_link_libraries(offline_grass_core PRIVATE LZ4::lz4)
+    target_compile_definitions(offline_grass_core PRIVATE OGC_HAVE_LZ4_FRAME=1)
+endif()
+target_include_directories(
+    offline_grass_core
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+
+if(MSVC)
+    target_compile_options(
+        offline_grass_core
+        PRIVATE /W4 /WX /permissive- /EHsc /utf-8 /fp:strict
+    )
+else()
+    target_compile_options(
+        offline_grass_core
+        PRIVATE -Wall -Wextra -Wpedantic -Werror -ffp-contract=off
+    )
+endif()
+
+if(BUILD_TESTING)
+    add_executable(
+        offline_large_reference_occurrences_tests
+        tests/LargeReferenceOccurrencesTests.cpp
+    )
+    target_link_libraries(
+        offline_large_reference_occurrences_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_large_reference_occurrences_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_large_reference_occurrences_tests
+        COMMAND offline_large_reference_occurrences_tests
+    )
+
+    add_executable(
+        offline_physical_reference_index_tests
+        tests/PhysicalReferenceIndexTests.cpp
+    )
+    target_link_libraries(
+        offline_physical_reference_index_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_physical_reference_index_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_physical_reference_index_tests
+        COMMAND offline_physical_reference_index_tests
+    )
+
+    add_executable(
+        offline_nif_block_directory_tests
+        tests/NifBlockDirectoryTests.cpp
+    )
+    target_link_libraries(
+        offline_nif_block_directory_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_nif_block_directory_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_nif_block_directory_tests
+        COMMAND offline_nif_block_directory_tests
+    )
+
+    add_executable(
+        offline_nif_scene_graph_tests
+        tests/NifSceneGraphTests.cpp
+    )
+    target_link_libraries(
+        offline_nif_scene_graph_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_nif_scene_graph_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_nif_scene_graph_tests
+        COMMAND offline_nif_scene_graph_tests
+    )
+
+    add_executable(
+        offline_nif_collision_chain_tests
+        tests/NifCollisionChainTests.cpp
+    )
+    target_link_libraries(
+        offline_nif_collision_chain_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_nif_collision_chain_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_nif_collision_chain_tests
+        COMMAND offline_nif_collision_chain_tests
+    )
+
+    add_executable(
+        offline_nif_collision_asset_catalog_tests
+        tests/NifCollisionAssetCatalogTests.cpp
+    )
+    target_link_libraries(
+        offline_nif_collision_asset_catalog_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_nif_collision_asset_catalog_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_nif_collision_asset_catalog_tests
+        COMMAND offline_nif_collision_asset_catalog_tests
+    )
+
+    add_executable(
+        offline_enable_state_graph_tests
+        tests/EnableStateGraphTests.cpp
+    )
+    target_link_libraries(
+        offline_enable_state_graph_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_enable_state_graph_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_enable_state_graph_tests
+        COMMAND offline_enable_state_graph_tests
+    )
+
+    add_executable(
+        offline_winning_record_index_tests
+        tests/WinningRecordIndexTests.cpp
+    )
+    target_link_libraries(
+        offline_winning_record_index_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_winning_record_index_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_winning_record_index_tests
+        COMMAND offline_winning_record_index_tests
+    )
+
+    add_executable(
+        offline_base_object_records_tests
+        tests/BaseObjectRecordsTests.cpp
+    )
+    target_link_libraries(
+        offline_base_object_records_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_base_object_records_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_base_object_records_tests
+        COMMAND offline_base_object_records_tests
+    )
+
+    add_executable(
+        offline_grass_core_tests
+        tests/PackedInstanceTests.cpp
+    )
+    target_link_libraries(offline_grass_core_tests PRIVATE OfflineGrass::Core)
+    target_compile_features(offline_grass_core_tests PRIVATE cxx_std_20)
+    add_test(NAME offline_grass_core_tests COMMAND offline_grass_core_tests)
+
+    add_executable(
+        offline_grass_settings_tests
+        tests/GrassSettingsTests.cpp
+    )
+    target_link_libraries(
+        offline_grass_settings_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(offline_grass_settings_tests PRIVATE cxx_std_20)
+    add_test(
+        NAME offline_grass_settings_tests
+        COMMAND offline_grass_settings_tests
+    )
+
+    add_executable(
+        offline_nif_geometry_tests
+        tests/NifGeometryTests.cpp
+    )
+    target_link_libraries(
+        offline_nif_geometry_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(offline_nif_geometry_tests PRIVATE cxx_std_20)
+    add_test(
+        NAME offline_nif_geometry_tests
+        COMMAND offline_nif_geometry_tests
+    )
+
+    add_executable(
+        offline_asset_source_config_tests
+        tests/AssetSourceConfigTests.cpp
+    )
+    target_link_libraries(
+        offline_asset_source_config_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_asset_source_config_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_asset_source_config_tests
+        COMMAND offline_asset_source_config_tests
+    )
+
+    add_executable(
+        offline_cgid_output_run_tests
+        tests/CgidOutputRunTests.cpp
+    )
+    target_link_libraries(
+        offline_cgid_output_run_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_cgid_output_run_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_cgid_output_run_tests
+        COMMAND offline_cgid_output_run_tests
+    )
+endif()
+
+add_executable(
+    offline_grass_codec_benchmark
+    tools/CodecBenchmark.cpp
+)
+target_link_libraries(offline_grass_codec_benchmark PRIVATE OfflineGrass::Core)
+target_compile_features(offline_grass_codec_benchmark PRIVATE cxx_std_20)
+
+add_executable(
+    offline_plugin_scan
+    tools/PluginScan.cpp
+)
+target_link_libraries(offline_plugin_scan PRIVATE OfflineGrass::Core)
+target_compile_features(offline_plugin_scan PRIVATE cxx_std_20)
+
+add_executable(
+    offline_load_order_scan
+    tools/LoadOrderScan.cpp
+)
+target_link_libraries(offline_load_order_scan PRIVATE OfflineGrass::Core)
+target_compile_features(offline_load_order_scan PRIVATE cxx_std_20)
+
+add_executable(
+    offline_compile_plan
+    tools/CompilePlan.cpp
+)
+target_link_libraries(offline_compile_plan PRIVATE OfflineGrass::Core)
+target_compile_features(offline_compile_plan PRIVATE cxx_std_20)
+target_compile_definitions(
+    offline_compile_plan
+    PRIVATE OGC_VERSION="${PROJECT_VERSION}"
+)
+
+add_executable(
+    offline_cgid_inspect
+    tools/CgidInspect.cpp
+)
+target_link_libraries(offline_cgid_inspect PRIVATE OfflineGrass::Core)
+target_compile_features(offline_cgid_inspect PRIVATE cxx_std_20)

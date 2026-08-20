@@ -1,0 +1,2172 @@
+#include "ogc/BaseLandCompiler.h"
+#include "ogc/AssetSourceConfig.h"
+#include "ogc/CgidOutputRun.h"
+#include "ogc/LandscapeRecords.h"
+#include "ogc/GrassCacheFilename.h"
+#include "ogc/GrassGeometryCatalog.h"
+#include "ogc/GrassRecords.h"
+#include "ogc/GrassSettings.h"
+#include "ogc/GrassPlacement.h"
+#include "ogc/LandscapeGrass.h"
+#include "ogc/LoadOrder.h"
+#include "ogc/LogicalCgidAssembler.h"
+#include "ogc/PluginScanner.h"
+#include "ogc/PackedInstance.h"
+#include "ogc/RecordReader.h"
+#include "ogc/WorldspaceRecords.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <charconv>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace
+{
+    constexpr std::uint32_t kCell = 0x4C4C4543u;
+    constexpr std::uint32_t kGrass = 0x53415247u;
+    constexpr std::uint32_t kLandscape = 0x444E414Cu;
+    constexpr std::uint32_t kLandscapeTexture = 0x5845544Cu;
+    constexpr std::uint32_t kWorldspace = 0x444C5257u;
+
+    using Key = std::pair<std::string, std::uint32_t>;
+
+    struct PluginInput
+    {
+        std::filesystem::path path;
+        std::vector<std::byte> bytes;
+        ogc::PluginIndex index;
+        ogc::PluginHeader header;
+    };
+
+    struct PlacementTypeSummary
+    {
+        ogc::FormKey key;
+        std::uint32_t runtimeFormId{};
+        std::array<std::uint64_t, ogc::kLandscapeQuadrantCount>
+            quadrantInstances{};
+        std::uint64_t packedDigest{ ogc::kPackedWordsFnv1a64Offset };
+    };
+
+    struct CellJob
+    {
+        ogc::FormKey worldspace;
+        ogc::FormKey cell;
+        ogc::FormKey landscape;
+        std::size_t winningPluginIndex{};
+        std::size_t winningRecordIndex{};
+        std::array<std::int32_t, 2> coordinates{};
+        std::string worldspaceEditorId;
+        std::optional<std::uint16_t> cellFlags;
+        std::optional<float> cellWaterLevel;
+        std::optional<float> worldspaceDefaultWaterHeight;
+        std::optional<std::uint32_t> rawWorldspaceParentFormId;
+        std::optional<std::uint16_t> rawWorldspaceParentFlags;
+        std::optional<ogc::FormKey> resolvedWorldspaceParent;
+        ogc::WaterResolution waterResolution;
+        std::optional<ogc::FormKey> waterSourceWorldspace;
+        std::size_t layerCount{};
+        bool hasHeights{};
+        bool hasNormals{};
+        bool hasColors{};
+        std::size_t grassTextureLayers{};
+        std::size_t grassTypes{};
+        std::size_t grassLinks{};
+        std::size_t unresolvedTextureLayers{};
+        std::size_t effectiveTextureSlots{};
+        std::size_t overwrittenBaseLayers{};
+        std::size_t overwrittenAlphaLayers{};
+        std::size_t grassAnchors{};
+        std::size_t activeAnchorTextureSlots{};
+        std::size_t inactiveAlphaAnchorTextureSlots{};
+        std::size_t inactiveAlphaAnchorLinks{};
+        std::size_t selectedAnchorGrassLinks{};
+        std::size_t perTextureCappedAnchorLinks{};
+        std::size_t totalCappedAnchorLinks{};
+        std::string placementStatus{ "not-requested" };
+        std::string placementError;
+        std::size_t placementTypes{};
+        std::size_t placementParameterBatches{};
+        std::uint64_t placementCandidates{};
+        std::uint64_t placementDensityPasses{};
+        std::uint64_t placementWaterRejected{};
+        std::uint64_t placementSlopeRejected{};
+        std::uint64_t placementSceneQueries{};
+        std::uint64_t placementSceneAcceptedUnchanged{};
+        std::uint64_t placementSceneRejected{};
+        std::uint64_t placementSceneRelocated{};
+        std::uint64_t placementSceneUnsupported{};
+        std::uint64_t placementSceneErrors{};
+        std::uint64_t placementInstances{};
+        std::uint64_t placementPayloadBytes{};
+        std::vector<PlacementTypeSummary> placementTypeSummaries;
+        ogc::EffectiveLandscapeGrassLinks effectiveGrassLinks;
+        std::string assemblyStatus{ "not-requested" };
+        std::string assemblyError;
+        std::size_t assemblyTypes{};
+        std::size_t assemblyDuplicateTypes{};
+        std::size_t assemblyPatches{};
+        std::uint64_t assemblyInstances{};
+        std::size_t assemblyBytes{};
+        std::string assemblySha256;
+        std::string publicationStatus{ "not-requested" };
+        std::string publicationError;
+        std::string publishedPath;
+    };
+
+    struct WorldspaceDefinition
+    {
+        ogc::WorldspaceRecord record;
+        std::optional<ogc::FormKey> resolvedParent;
+    };
+
+    struct WorldspaceSummary
+    {
+        ogc::FormKey key;
+        std::string editorId;
+        std::size_t cells{};
+        std::array<std::int32_t, 2> minimum{};
+        std::array<std::int32_t, 2> maximum{};
+        bool initialized{};
+        std::size_t grassCells{};
+    };
+
+    std::string JsonString(std::string_view value)
+    {
+        std::ostringstream output;
+        output << '"';
+        for (const unsigned char byte : value) {
+            switch (byte) {
+            case '"': output << "\\\""; break;
+            case '\\': output << "\\\\"; break;
+            case '\b': output << "\\b"; break;
+            case '\f': output << "\\f"; break;
+            case '\n': output << "\\n"; break;
+            case '\r': output << "\\r"; break;
+            case '\t': output << "\\t"; break;
+            default:
+                if (byte < 0x20u) {
+                    output << "\\u" << std::hex << std::setw(4)
+                           << std::setfill('0') << static_cast<unsigned>(byte)
+                           << std::dec;
+                } else {
+                    output << static_cast<char>(byte);
+                }
+            }
+        }
+        output << '"';
+        return output.str();
+    }
+
+    std::string Hex64(std::uint64_t value)
+    {
+        std::ostringstream output;
+        output << std::hex << std::setw(16) << std::setfill('0') << value;
+        return output.str();
+    }
+
+    std::string FormKeyText(const ogc::FormKey& key)
+    {
+        std::ostringstream output;
+        output << key.plugin << ':' << std::uppercase << std::hex
+               << std::setw(6) << std::setfill('0') << key.localId;
+        return output.str();
+    }
+
+    std::string JsonFloat(const std::optional<float>& value)
+    {
+        if (!value || !std::isfinite(*value)) {
+            return "null";
+        }
+        std::ostringstream output;
+        output << std::setprecision(std::numeric_limits<float>::max_digits10)
+               << *value;
+        return output.str();
+    }
+
+    template <class T>
+    std::string JsonNumber(T value)
+    {
+        if constexpr (std::is_floating_point_v<T>) {
+            std::ostringstream output;
+            output << std::setprecision(
+                std::numeric_limits<T>::max_digits10) << value;
+            return output.str();
+        } else {
+            return std::to_string(value);
+        }
+    }
+
+    template <class T>
+    std::string JsonUnsigned(const std::optional<T>& value)
+    {
+        return value ? std::to_string(static_cast<std::uint64_t>(*value)) :
+                       "null";
+    }
+
+    std::string JsonFormKey(const std::optional<ogc::FormKey>& value)
+    {
+        return value ? JsonString(FormKeyText(*value)) : "null";
+    }
+
+    std::string PlacementTypeSummariesJson(
+        std::span<const PlacementTypeSummary> summaries)
+    {
+        std::string json = "[";
+        for (std::size_t index = 0; index < summaries.size(); ++index) {
+            if (index != 0) {
+                json += ',';
+            }
+            const auto& summary = summaries[index];
+            const auto total = summary.quadrantInstances[0] +
+                summary.quadrantInstances[1] +
+                summary.quadrantInstances[2] +
+                summary.quadrantInstances[3];
+            json += "{\"form_key\":" +
+                JsonString(FormKeyText(summary.key)) +
+                ",\"runtime_form_id\":" +
+                std::to_string(summary.runtimeFormId) +
+                ",\"instances\":" + std::to_string(total) +
+                ",\"quadrants\":[" +
+                std::to_string(summary.quadrantInstances[0]) + ',' +
+                std::to_string(summary.quadrantInstances[1]) + ',' +
+                std::to_string(summary.quadrantInstances[2]) + ',' +
+                std::to_string(summary.quadrantInstances[3]) +
+                "],\"packed_fnv1a64\":" +
+                JsonString(Hex64(summary.packedDigest)) + "}";
+        }
+        json += ']';
+        return json;
+    }
+
+    std::string_view WaterResolutionStatusText(
+        ogc::WaterResolutionStatus status)
+    {
+        switch (status) {
+        case ogc::WaterResolutionStatus::resolvedCell:
+            return "resolved-cell";
+        case ogc::WaterResolutionStatus::resolvedWorldspace:
+            return "resolved-worldspace";
+        case ogc::WaterResolutionStatus::noWater:
+            return "no-water";
+        case ogc::WaterResolutionStatus::interior:
+            return "interior";
+        case ogc::WaterResolutionStatus::missingCellFlags:
+            return "missing-cell-flags";
+        case ogc::WaterResolutionStatus::missingWorldspace:
+            return "missing-worldspace";
+        case ogc::WaterResolutionStatus::missingParent:
+            return "missing-parent";
+        case ogc::WaterResolutionStatus::missingWorldspaceDefault:
+            return "missing-worldspace-default";
+        case ogc::WaterResolutionStatus::parentCycle:
+            return "parent-cycle";
+        }
+        return "unknown";
+    }
+
+    std::string_view BaseLandCompileStatusText(
+        ogc::BaseLandCompileStatus status)
+    {
+        switch (status) {
+        case ogc::BaseLandCompileStatus::ready:
+            return "ready";
+        case ogc::BaseLandCompileStatus::invalidInput:
+            return "invalid-input";
+        case ogc::BaseLandCompileStatus::unsupportedWater:
+            return "unsupported-water";
+        case ogc::BaseLandCompileStatus::missingGrassDefinition:
+            return "missing-grass-definition";
+        case ogc::BaseLandCompileStatus::invalidGrassDefinition:
+            return "invalid-grass-definition";
+        case ogc::BaseLandCompileStatus::missingHeightData:
+            return "missing-height-data";
+        case ogc::BaseLandCompileStatus::missingNormalData:
+            return "missing-normal-data";
+        case ogc::BaseLandCompileStatus::invalidSurface:
+            return "invalid-surface";
+        case ogc::BaseLandCompileStatus::unsupportedSurfaceFallback:
+            return "unsupported-surface-fallback";
+        case ogc::BaseLandCompileStatus::unsupportedScene:
+            return "unsupported-scene";
+        case ogc::BaseLandCompileStatus::sceneQueryFailed:
+            return "scene-query-failed";
+        case ogc::BaseLandCompileStatus::workLimitExceeded:
+            return "work-limit-exceeded";
+        }
+        return "unknown";
+    }
+
+    std::string_view GrassLinkSelectionStatusText(const CellJob& job)
+    {
+        if (job.perTextureCappedAnchorLinks != 0 ||
+            job.totalCappedAnchorLinks != 0) {
+            return "capped";
+        }
+        if (job.selectedAnchorGrassLinks == 0) {
+            return "empty";
+        }
+        return "ready";
+    }
+
+    std::string_view LogicalCgidAssemblyStatusText(
+        ogc::LogicalCgidAssemblyStatus status)
+    {
+        switch (status) {
+        case ogc::LogicalCgidAssemblyStatus::ready:
+            return "ready";
+        case ogc::LogicalCgidAssemblyStatus::invalidPlacement:
+            return "invalid-placement";
+        case ogc::LogicalCgidAssemblyStatus::invalidInput:
+            return "invalid-input";
+        case ogc::LogicalCgidAssemblyStatus::missingGeometry:
+            return "missing-geometry";
+        case ogc::LogicalCgidAssemblyStatus::invalidGeometry:
+            return "invalid-geometry";
+        case ogc::LogicalCgidAssemblyStatus::parameterBatchTooLarge:
+            return "parameter-batch-too-large";
+        case ogc::LogicalCgidAssemblyStatus::patchConstructionFailed:
+            return "patch-construction-failed";
+        }
+        return "unknown";
+    }
+
+    std::string FoldAsciiCase(std::string_view value)
+    {
+        std::string folded(value);
+        for (auto& character : folded) {
+            if (character >= 'A' && character <= 'Z') {
+                character = static_cast<char>(character - 'A' + 'a');
+            }
+        }
+        return folded;
+    }
+
+    void Emit(std::string_view fields)
+    {
+        std::cout << "{\"schema_version\":1," << fields << "}\n"
+                  << std::flush;
+    }
+
+    void EmitError(std::string_view message)
+    {
+        Emit("\"event\":\"error\",\"message\":" + JsonString(message));
+    }
+
+    bool ReadFile(const std::filesystem::path& path, std::vector<std::byte>& bytes)
+    {
+        std::ifstream stream(path, std::ios::binary | std::ios::ate);
+        if (!stream) {
+            return false;
+        }
+        const auto end = stream.tellg();
+        if (end < 0) {
+            return false;
+        }
+        bytes.resize(static_cast<std::size_t>(end));
+        stream.seekg(0, std::ios::beg);
+        stream.read(
+            reinterpret_cast<char*>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+        return static_cast<bool>(stream) || bytes.empty();
+    }
+
+    double SecondsSince(std::chrono::steady_clock::time_point start)
+    {
+        return std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - start).count();
+    }
+
+    double EstimateRemaining(
+        double elapsed,
+        std::size_t completed,
+        std::size_t total)
+    {
+        if (completed == 0 || completed >= total) {
+            return 0.0;
+        }
+        return elapsed * static_cast<double>(total - completed) /
+            static_cast<double>(completed);
+    }
+
+    Key MakeKey(const ogc::FormKey& key)
+    {
+        return { key.plugin, key.localId };
+    }
+
+    template <class T>
+    bool ParseStrictNumber(std::string_view text, T& value)
+    {
+        if (text.empty()) {
+            return false;
+        }
+        const auto parsed = std::from_chars(
+            text.data(), text.data() + text.size(), value);
+        return parsed.ec == std::errc{} &&
+            parsed.ptr == text.data() + text.size();
+    }
+
+    template <class T>
+    bool CheckedAccumulate(T& total, T value)
+    {
+        static_assert(std::is_unsigned_v<T>);
+        if (value > (std::numeric_limits<T>::max)() - total) {
+            return false;
+        }
+        total += value;
+        return true;
+    }
+
+    std::string_view GrassSettingSourceKindText(
+        ogc::GrassSettingSourceKind kind)
+    {
+        switch (kind) {
+        case ogc::GrassSettingSourceKind::compiledDefault:
+            return "compiled-default";
+        case ogc::GrassSettingSourceKind::settingsFile:
+            return "settings-file";
+        case ogc::GrassSettingSourceKind::commandLine:
+            return "command-line";
+        }
+        return "unknown";
+    }
+}
+
+int main(int argc, char** argv)
+{
+    int firstPluginArgument = 1;
+    bool compileBaseLand = false;
+    bool generateGrass = false;
+    bool replaceExisting = false;
+    bool allowUnverifiedEmptyCgid = false;
+    std::filesystem::path outputGrassDirectory;
+    std::vector<std::string> assetSourceTexts;
+    std::vector<std::filesystem::path> settingsPaths;
+    ogc::GrassSettingsOverrides settingsOverrides;
+    while (firstPluginArgument < argc) {
+        const std::string_view option = argv[firstPluginArgument];
+        if (option == "--compile-base-land") {
+            compileBaseLand = true;
+            ++firstPluginArgument;
+        } else if (option == "--generate-grass" &&
+                   firstPluginArgument + 1 < argc) {
+            generateGrass = true;
+            compileBaseLand = true;
+            outputGrassDirectory = argv[firstPluginArgument + 1];
+            firstPluginArgument += 2;
+        } else if (option == "--asset-source" &&
+                   firstPluginArgument + 1 < argc) {
+            assetSourceTexts.emplace_back(argv[firstPluginArgument + 1]);
+            firstPluginArgument += 2;
+        } else if (option == "--replace-existing") {
+            replaceExisting = true;
+            ++firstPluginArgument;
+        } else if (option == "--allow-unverified-empty-cgid") {
+            allowUnverifiedEmptyCgid = true;
+            ++firstPluginArgument;
+        } else if (option == "--settings-ini" &&
+                   firstPluginArgument + 1 < argc) {
+            settingsPaths.emplace_back(argv[firstPluginArgument + 1]);
+            firstPluginArgument += 2;
+        } else if (option == "--min-grass-size" &&
+                   firstPluginArgument + 1 < argc) {
+            std::int32_t value{};
+            if (!ParseStrictNumber(
+                    argv[firstPluginArgument + 1], value)) {
+                EmitError("invalid --min-grass-size int32");
+                return EXIT_FAILURE;
+            }
+            settingsOverrides.minGrassSize = {
+                value,
+                "--min-grass-size",
+            };
+            firstPluginArgument += 2;
+        } else if (option == "--max-grass-types-per-texure" &&
+                   firstPluginArgument + 1 < argc) {
+            std::int32_t value{};
+            if (!ParseStrictNumber(
+                    argv[firstPluginArgument + 1], value)) {
+                EmitError(
+                    "invalid --max-grass-types-per-texure int32");
+                return EXIT_FAILURE;
+            }
+            settingsOverrides.maxGrassTypesPerTexure = {
+                value,
+                "--max-grass-types-per-texure",
+            };
+            firstPluginArgument += 2;
+        } else if (option == "--texture-pct-threshold" &&
+                   firstPluginArgument + 1 < argc) {
+            float value{};
+            if (!ParseStrictNumber(
+                    argv[firstPluginArgument + 1], value) ||
+                !std::isfinite(value)) {
+                EmitError("invalid --texture-pct-threshold float");
+                return EXIT_FAILURE;
+            }
+            settingsOverrides.texturePctThreshold = {
+                value,
+                "--texture-pct-threshold",
+            };
+            firstPluginArgument += 2;
+        } else if (option.starts_with("--")) {
+            EmitError("unknown or incomplete option: " +
+                std::string(option));
+            return EXIT_FAILURE;
+        } else {
+            break;
+        }
+    }
+    if (argc <= firstPluginArgument) {
+        EmitError(
+            "usage: offline_compile_plan [--compile-base-land] "
+            "[--generate-grass OUTPUT_GRASS_DIR] "
+            "[--asset-source loose=DATA_DIR|bsa=ARCHIVE ...] "
+            "[--replace-existing] "
+            "[--allow-unverified-empty-cgid] "
+            "[--settings-ini FILE ...] [--min-grass-size N] "
+            "[--max-grass-types-per-texure N] "
+            "[--texture-pct-threshold F] "
+            "<first.esm> [later.esp ...]");
+        return EXIT_FAILURE;
+    }
+    if ((replaceExisting || allowUnverifiedEmptyCgid ||
+            !assetSourceTexts.empty()) && !generateGrass) {
+        EmitError(
+            "generation policy and asset options require --generate-grass");
+        return EXIT_FAILURE;
+    }
+    if (generateGrass && assetSourceTexts.empty()) {
+        EmitError("--generate-grass requires at least one --asset-source");
+        return EXIT_FAILURE;
+    }
+    if (generateGrass) {
+        const auto outputError =
+            ogc::ValidateCgidOutputRunPath(outputGrassDirectory);
+        if (!outputError.empty()) {
+            EmitError("output Grass directory: " + outputError);
+            return EXIT_FAILURE;
+        }
+    }
+    const auto pluginCount = argc - firstPluginArgument;
+
+    ogc::ExplicitAssetSourcesResult assetSources;
+    if (generateGrass) {
+        std::vector<std::string_view> sourceViews;
+        sourceViews.reserve(assetSourceTexts.size());
+        for (const auto& source : assetSourceTexts) {
+            sourceViews.push_back(source);
+        }
+        const auto parsedSources =
+            ogc::ParseExplicitAssetSourceSpecs(sourceViews);
+        if (!parsedSources) {
+            EmitError(
+                "asset source " +
+                std::to_string(parsedSources.errorInputIndex.value_or(0u)) +
+                ": " + parsedSources.error);
+            return EXIT_FAILURE;
+        }
+        assetSources = ogc::CreateExplicitAssetSources(
+            parsedSources.specifications);
+        if (!assetSources) {
+            EmitError(
+                "asset source " +
+                std::to_string(assetSources.errorInputIndex.value_or(0u)) +
+                ": " + assetSources.error);
+            return EXIT_FAILURE;
+        }
+    }
+
+    const auto fileSettings =
+        ogc::LoadExplicitGrassSettingsFiles(settingsPaths);
+    if (!fileSettings) {
+        std::ostringstream message;
+        message << "settings error";
+        if (!fileSettings.errorPath.empty()) {
+            message << " in " << fileSettings.errorPath;
+        }
+        if (fileSettings.errorLine) {
+            message << ':' << *fileSettings.errorLine;
+        }
+        message << ": " << fileSettings.error;
+        EmitError(message.str());
+        return EXIT_FAILURE;
+    }
+    const auto resolvedSettings = ogc::ApplyGrassSettingsOverrides(
+        fileSettings.value.settings,
+        settingsOverrides);
+    if (!resolvedSettings) {
+        EmitError("settings error: " + resolvedSettings.error);
+        return EXIT_FAILURE;
+    }
+    if (compileBaseLand &&
+        (resolvedSettings.value.minGrassSize.effective < 1 ||
+        resolvedSettings.value.minGrassSize.effective > 256 ||
+        resolvedSettings.value.maxGrassTypesPerTexure.effective < 0)) {
+        EmitError(
+            "settings error: base-LAND mode requires iMinGrassSize 1..256 "
+            "and nonnegative iMaxGrassTypesPerTexure");
+        return EXIT_FAILURE;
+    }
+    ogc::BaseLandCompileSettings compileSettings;
+    compileSettings.minGrassSize =
+        resolvedSettings.value.minGrassSize.effective;
+    compileSettings.maxGrassTypesPerTexture =
+        resolvedSettings.value.maxGrassTypesPerTexure.effective;
+    compileSettings.textureThreshold =
+        resolvedSettings.value.texturePctThreshold.effective;
+
+    const auto started = std::chrono::steady_clock::now();
+    std::size_t totalBytes = 0;
+    for (int argument = firstPluginArgument; argument < argc; ++argument) {
+        std::error_code error;
+        const auto size = std::filesystem::file_size(argv[argument], error);
+        if (error || size > (std::numeric_limits<std::size_t>::max)() - totalBytes) {
+            EmitError(std::string("could not inspect ") + argv[argument]);
+            return EXIT_FAILURE;
+        }
+        totalBytes += static_cast<std::size_t>(size);
+    }
+    Emit(
+        "\"event\":\"start\",\"compiler_version\":" +
+        JsonString(OGC_VERSION) + ",\"plugins_total\":" +
+        std::to_string(pluginCount) + ",\"input_bytes_total\":" +
+        std::to_string(totalBytes) +
+        ",\"placement_mode\":" +
+        JsonString(generateGrass ? "base-land-cgid" :
+            (compileBaseLand ? "base-land-logical" : "plan-only")) +
+        ",\"scene_query_mode\":\"primary-terrain-only\"" +
+        ",\"estimated_output_bytes\":null,"
+        "\"estimate_status\":" +
+        JsonString(compileBaseLand ? "waiting-for-logical-placement" :
+                                     "waiting-for-placement-model") +
+        ","
+        "\"grass_anchor_model\":\"captured-inset-1-half-extent-128\","
+        "\"max_grass_types_per_texture\":" +
+        std::to_string(
+            resolvedSettings.value.maxGrassTypesPerTexure.effective) +
+        ",\"max_grass_params_per_anchor\":" +
+        std::to_string(ogc::kMaximumGrassParamsPerAnchor) +
+        ","
+        "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\"");
+    if (generateGrass) {
+        for (const auto& source : assetSources.specifications) {
+            Emit(
+                "\"event\":\"asset-source\",\"index\":" +
+                std::to_string(source.inputIndex) +
+                ",\"kind\":" + JsonString(
+                    source.kind ==
+                        ogc::ExplicitAssetSourceKind::looseDataDirectory ?
+                        "loose" : "bsa") +
+                ",\"path\":" + JsonString(source.path.string()) +
+                ",\"priority\":\"explicit-highest-to-lowest\"");
+        }
+    }
+    for (std::size_t index = 0;
+         index < fileSettings.value.inputs.size();
+         ++index) {
+        const auto& input = fileSettings.value.inputs[index];
+        Emit(
+            "\"event\":\"settings-input\",\"index\":" +
+            std::to_string(index) + ",\"path\":" +
+            JsonString(input.sourcePath) + ",\"bytes\":" +
+            std::to_string(input.bytes) + ",\"sha256\":" +
+            JsonString(input.sha256) +
+            ",\"precedence\":\"explicit-cli-order\"");
+    }
+    const auto settingJson = [&](std::string_view key,
+                             const auto& setting) {
+        return "\"event\":\"setting\",\"section\":\"Grass\",\"key\":" +
+            JsonString(key) + ",\"raw\":" +
+            JsonNumber(setting.raw) + ",\"effective\":" +
+            JsonNumber(setting.effective) + ",\"source_kind\":" +
+            JsonString(GrassSettingSourceKindText(setting.provenance.kind)) +
+            ",\"source\":" + JsonString(setting.provenance.source) +
+            ",\"source_input_index\":" +
+            (setting.provenance.inputIndex ?
+                std::to_string(*setting.provenance.inputIndex) : "null") +
+            ",\"source_line\":" +
+            (setting.provenance.line ?
+                std::to_string(*setting.provenance.line) : "null") +
+            ",\"precedence\":\"explicit-cli-order\","
+            "\"native_ini_precedence_status\":\"unverified\"";
+    };
+    Emit(settingJson(
+        ogc::kMinGrassSizeSettingKey,
+        resolvedSettings.value.minGrassSize));
+    Emit(settingJson(
+        ogc::kMaxGrassTypesPerTexureSettingKey,
+        resolvedSettings.value.maxGrassTypesPerTexure));
+    Emit(settingJson(
+        ogc::kTexturePctThresholdSettingKey,
+        resolvedSettings.value.texturePctThreshold));
+
+    std::vector<PluginInput> inputs;
+    inputs.reserve(static_cast<std::size_t>(pluginCount));
+    std::size_t scannedBytes = 0;
+    for (int argument = firstPluginArgument; argument < argc; ++argument) {
+        PluginInput input{};
+        input.path = argv[argument];
+        if (!ReadFile(input.path, input.bytes)) {
+            EmitError("could not read " + input.path.string());
+            return EXIT_FAILURE;
+        }
+        auto scan = ogc::ScanPlugin(input.bytes);
+        if (!scan) {
+            EmitError(
+                input.path.string() + ": scan failed at byte " +
+                std::to_string(scan.errorOffset) + ": " + scan.error);
+            return EXIT_FAILURE;
+        }
+        input.index = std::move(scan.index);
+        auto header = ogc::DecodePluginHeader(
+            input.bytes,
+            input.index,
+            input.path.filename().string());
+        if (!header) {
+            EmitError(input.path.string() + ": " + header.error);
+            return EXIT_FAILURE;
+        }
+        input.header = std::move(header.value);
+        Emit(
+            "\"event\":\"plugin-input\",\"index\":" +
+            std::to_string(inputs.size()) +
+            ",\"path\":" + JsonString(input.path.string()) +
+            ",\"plugin\":" + JsonString(input.header.name) +
+            ",\"bytes\":" + std::to_string(input.bytes.size()) +
+            ",\"sha256\":" +
+            JsonString(ogc::ComputeSha256(input.bytes)) +
+            ",\"precedence\":\"explicit-load-order\"");
+        scannedBytes += input.bytes.size();
+        const auto elapsed = SecondsSince(started);
+        Emit(
+            "\"event\":\"progress\",\"stage\":\"scan\","
+            "\"plugin\":" + JsonString(input.header.name) +
+            ",\"completed\":" + std::to_string(scannedBytes) +
+            ",\"total\":" + std::to_string(totalBytes) +
+            ",\"eta_seconds\":" + std::to_string(EstimateRemaining(
+                elapsed, scannedBytes, totalBytes)));
+        inputs.push_back(std::move(input));
+    }
+
+    std::vector<ogc::PluginHeader> headers;
+    std::vector<ogc::PluginIndex> indexes;
+    headers.reserve(inputs.size());
+    indexes.reserve(inputs.size());
+    for (const auto& input : inputs) {
+        headers.push_back(input.header);
+        indexes.push_back(input.index);
+    }
+    const auto winners = ogc::ResolveWinningRecords(headers, indexes);
+    if (!winners) {
+        EmitError("load-order resolution failed: " + winners.error);
+        return EXIT_FAILURE;
+    }
+    const auto resolver = ogc::FormIdResolver::Create(headers);
+    if (!resolver) {
+        EmitError("FormID resolver creation failed: " + resolver.error);
+        return EXIT_FAILURE;
+    }
+    Emit(
+        "\"event\":\"resolution\",\"winning_records\":" +
+        std::to_string(winners.value.size()));
+
+    std::map<Key, ogc::CellRecord> cellDefinitions;
+    std::map<Key, WorldspaceDefinition> worldspaceDefinitions;
+    std::map<Key, ogc::GrassRecord> grassDefinitions;
+    std::map<Key, std::vector<Key>> textureGrasses;
+    std::size_t unresolvedGrassLinks = 0;
+    for (const auto& winner : winners.value) {
+        const auto& input = inputs[winner.pluginIndex];
+        const auto& record = input.index.records[winner.recordIndex];
+        if (winner.deleted || record.type != kWorldspace) {
+            continue;
+        }
+        const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+        if (!payload) {
+            EmitError(input.path.string() + ": " + payload.error);
+            return EXIT_FAILURE;
+        }
+        const auto worldspace = ogc::DecodeWorldspaceRecord(
+            payload.bytes,
+            record);
+        if (!worldspace) {
+            EmitError(input.path.string() + ": " + worldspace.error);
+            return EXIT_FAILURE;
+        }
+        WorldspaceDefinition definition{};
+        if (worldspace.value.parent) {
+            const auto parent = resolver.value.ResolveReference(
+                winner.pluginIndex,
+                worldspace.value.parent->worldspaceFormId);
+            if (!parent) {
+                EmitError(
+                    input.path.string() +
+                    ": failed to resolve WRLD WNAM parent FormID");
+                return EXIT_FAILURE;
+            }
+            definition.resolvedParent = std::move(parent.value);
+        }
+        definition.record = std::move(worldspace.value);
+        worldspaceDefinitions.insert_or_assign(
+            MakeKey(winner.key), std::move(definition));
+    }
+    for (const auto& winner : winners.value) {
+        const auto& input = inputs[winner.pluginIndex];
+        const auto& record = input.index.records[winner.recordIndex];
+        if (!winner.deleted && record.type == kGrass) {
+            const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+            if (!payload) {
+                EmitError(input.path.string() + ": " + payload.error);
+                return EXIT_FAILURE;
+            }
+            const auto grass = ogc::DecodeGrassRecord(payload.bytes, record);
+            if (!grass) {
+                EmitError(input.path.string() + ": " + grass.error);
+                return EXIT_FAILURE;
+            }
+            grassDefinitions.insert_or_assign(
+                MakeKey(winner.key), std::move(grass.value));
+        }
+    }
+
+    std::vector<ogc::BaseLandGrassDefinition> baseLandGrassDefinitions;
+    if (compileBaseLand) {
+        baseLandGrassDefinitions.reserve(grassDefinitions.size());
+        for (const auto& [key, grass] : grassDefinitions) {
+            const ogc::FormKey formKey{ key.first, key.second };
+            const auto runtimeFormId =
+                resolver.value.EncodeRuntimeFormId(formKey);
+            if (!runtimeFormId) {
+                EmitError(
+                    "failed to encode GRAS runtime FormID for " +
+                    FormKeyText(formKey) + ": " + runtimeFormId.error);
+                return EXIT_FAILURE;
+            }
+            baseLandGrassDefinitions.push_back(
+                ogc::BaseLandGrassDefinition{
+                    formKey,
+                    &grass,
+                    runtimeFormId.value,
+                });
+        }
+    }
+
+    std::vector<Key> worldspaceNodeKeys;
+    std::vector<ogc::WorldspaceWaterNode> worldspaceWaterNodes;
+    std::map<Key, std::size_t> worldspaceNodeIndexes;
+    worldspaceNodeKeys.reserve(worldspaceDefinitions.size());
+    worldspaceWaterNodes.reserve(worldspaceDefinitions.size());
+    for (const auto& [key, definition] : worldspaceDefinitions) {
+        const auto index = worldspaceNodeKeys.size();
+        worldspaceNodeKeys.push_back(key);
+        worldspaceNodeIndexes.emplace(key, index);
+        worldspaceWaterNodes.push_back(ogc::WorldspaceWaterNode{
+            definition.record.landDefaults ?
+                std::optional<float>(
+                    definition.record.landDefaults->waterHeight) :
+                std::nullopt,
+            {},
+            definition.record.parent ? definition.record.parent->flags :
+                                       std::uint16_t{ 0 },
+            definition.record.parent.has_value(),
+        });
+    }
+    for (std::size_t index = 0; index < worldspaceNodeKeys.size(); ++index) {
+        const auto& definition = worldspaceDefinitions.at(
+            worldspaceNodeKeys[index]);
+        if (!definition.resolvedParent) {
+            continue;
+        }
+        const auto parent = worldspaceNodeIndexes.find(
+            MakeKey(*definition.resolvedParent));
+        if (parent != worldspaceNodeIndexes.end()) {
+            worldspaceWaterNodes[index].parentIndex = parent->second;
+        }
+    }
+    for (const auto& winner : winners.value) {
+        const auto& input = inputs[winner.pluginIndex];
+        const auto& record = input.index.records[winner.recordIndex];
+        if (winner.deleted || record.type != kLandscapeTexture) {
+            continue;
+        }
+        const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+        if (!payload) {
+            EmitError(input.path.string() + ": " + payload.error);
+            return EXIT_FAILURE;
+        }
+        const auto texture = ogc::DecodeLandscapeTextureRecord(
+            payload.bytes,
+            record);
+        if (!texture) {
+            EmitError(input.path.string() + ": " + texture.error);
+            return EXIT_FAILURE;
+        }
+        auto& resolvedGrasses = textureGrasses[MakeKey(winner.key)];
+        for (const auto rawGrass : texture.value.grasses) {
+            const auto grass = resolver.value.ResolveReference(
+                winner.pluginIndex,
+                rawGrass);
+            if (!grass) {
+                EmitError(input.path.string() + ": failed to resolve LTEX GNAM");
+                return EXIT_FAILURE;
+            }
+            if (!grass.value ||
+                !grassDefinitions.contains(MakeKey(*grass.value))) {
+                ++unresolvedGrassLinks;
+                continue;
+            }
+            resolvedGrasses.push_back(MakeKey(*grass.value));
+        }
+    }
+
+    std::vector<ogc::GrassGeometryMetadata> resolvedGeometry;
+    std::unique_ptr<ogc::CgidOutputRun> outputRun;
+
+    for (const auto& winner : winners.value) {
+        const auto& input = inputs[winner.pluginIndex];
+        const auto& record = input.index.records[winner.recordIndex];
+        if (winner.deleted || record.type != kCell) {
+            continue;
+        }
+        const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+        if (!payload) {
+            EmitError(input.path.string() + ": " + payload.error);
+            return EXIT_FAILURE;
+        }
+        const auto cell = ogc::DecodeCellRecord(payload.bytes, record);
+        if (!cell) {
+            EmitError(input.path.string() + ": " + cell.error);
+            return EXIT_FAILURE;
+        }
+        if (cell.value.coordinates) {
+            cellDefinitions.insert_or_assign(
+                MakeKey(winner.key), std::move(cell.value));
+        }
+    }
+
+    std::vector<CellJob> jobs;
+    jobs.reserve(cellDefinitions.size());
+    std::size_t missingCellCoordinates = 0;
+    std::size_t missingContextReferences = 0;
+    std::size_t landscapeCount = 0;
+    const auto planningStarted = std::chrono::steady_clock::now();
+    for (std::size_t position = 0; position < winners.value.size(); ++position) {
+        const auto& winner = winners.value[position];
+        const auto& input = inputs[winner.pluginIndex];
+        const auto& record = input.index.records[winner.recordIndex];
+        if (!winner.deleted && record.type == kLandscape) {
+            ++landscapeCount;
+            const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+            if (!payload) {
+                EmitError(input.path.string() + ": " + payload.error);
+                return EXIT_FAILURE;
+            }
+            const auto landscape = ogc::DecodeLandscapeRecord(
+                payload.bytes,
+                record);
+            if (!landscape) {
+                EmitError(input.path.string() + ": " + landscape.error);
+                return EXIT_FAILURE;
+            }
+            const auto effectiveTextures =
+                ogc::BuildEffectiveLandscapeTextureLayout(landscape.value);
+            if (!effectiveTextures) {
+                EmitError(input.path.string() + ": " + effectiveTextures.error);
+                return EXIT_FAILURE;
+            }
+            const auto alphaPlane =
+                ogc::ExpandLandscapeAlphaPlane(landscape.value);
+            if (!alphaPlane) {
+                EmitError(input.path.string() + ": " + alphaPlane.error);
+                return EXIT_FAILURE;
+            }
+            const auto worldspace = resolver.value.ResolveReference(
+                winner.pluginIndex,
+                landscape.value.worldspaceFormId);
+            const auto cell = resolver.value.ResolveReference(
+                winner.pluginIndex,
+                landscape.value.cellFormId);
+            if (!worldspace || !cell) {
+                EmitError(input.path.string() + ": failed to resolve LAND context");
+                return EXIT_FAILURE;
+            }
+            if (!worldspace.value || !cell.value) {
+                ++missingContextReferences;
+                Emit(
+                    "\"event\":\"landscape-failure\",\"landscape\":" +
+                    JsonString(FormKeyText(winner.key)) +
+                    ",\"status\":\"missing-context-reference\","
+                    "\"error\":\"winning LAND has an unresolved WRLD or CELL reference\"");
+            } else {
+                std::set<Key> cellGrassTypes;
+                ogc::EffectiveLandscapeGrassLinks effectiveGrassLinks{};
+                std::size_t grassTextureLayers = 0;
+                std::size_t grassLinks = 0;
+                std::size_t unresolvedTextureLayers = 0;
+                std::size_t effectiveTextureSlots = 0;
+                std::string textureResolutionError;
+                const auto resolveTexture = [&]
+                    (const std::optional<ogc::LandscapeLayer>& layer,
+                     std::optional<ogc::ResolvedGrassLinks>& destination) {
+                    if (!layer) {
+                        return true;
+                    }
+                    ++effectiveTextureSlots;
+                    const auto texture = resolver.value.ResolveReference(
+                        winner.pluginIndex,
+                        layer->textureFormId);
+                    if (!texture) {
+                        textureResolutionError =
+                            "failed to resolve LAND texture layer";
+                        return false;
+                    }
+                    if (!texture.value) {
+                        return true;
+                    }
+                    const auto found = textureGrasses.find(
+                        MakeKey(*texture.value));
+                    if (found == textureGrasses.end()) {
+                        ++unresolvedTextureLayers;
+                        return true;
+                    }
+                    destination.emplace();
+                    if (!found->second.empty()) {
+                        ++grassTextureLayers;
+                        grassLinks += found->second.size();
+                        destination->reserve(found->second.size());
+                        for (const auto& key : found->second) {
+                            destination->push_back(ogc::FormKey{
+                                key.first,
+                                key.second,
+                            });
+                        }
+                    }
+                    return true;
+                };
+                bool texturesResolved = true;
+                for (std::size_t quadrant = 0;
+                     quadrant < ogc::kLandscapeQuadrantCount;
+                     ++quadrant) {
+                    texturesResolved = resolveTexture(
+                        effectiveTextures.value.baseTextures[quadrant],
+                        effectiveGrassLinks.baseTextures[quadrant]) &&
+                        texturesResolved;
+                    for (std::size_t slot = 0;
+                         slot < ogc::kLandscapeAlphaLayerCount;
+                         ++slot) {
+                        texturesResolved = resolveTexture(
+                            effectiveTextures.value.alphaTextures[quadrant][slot],
+                            effectiveGrassLinks.alphaTextures[quadrant][slot]) &&
+                            texturesResolved;
+                    }
+                }
+                if (!texturesResolved) {
+                    EmitError(
+                        input.path.string() + ": " + textureResolutionError);
+                    return EXIT_FAILURE;
+                }
+                const auto cellDefinition = cellDefinitions.find(
+                    MakeKey(*cell.value));
+                if (cellDefinition == cellDefinitions.end() ||
+                    !cellDefinition->second.coordinates) {
+                    ++missingCellCoordinates;
+                    Emit(
+                        "\"event\":\"landscape-failure\",\"landscape\":" +
+                        JsonString(FormKeyText(winner.key)) +
+                        ",\"cell\":" +
+                        JsonString(FormKeyText(*cell.value)) +
+                        ",\"status\":\"missing-cell-coordinates\","
+                        "\"error\":\"winning LAND CELL has no usable XCLC coordinates\"");
+                } else {
+                    const auto anchors = ogc::BuildGrassPatchAnchors(
+                        *cellDefinition->second.coordinates,
+                        1,
+                        128);
+                    if (!anchors) {
+                        EmitError(
+                            input.path.string() +
+                            ": failed to construct captured inset-one grass anchors");
+                        return EXIT_FAILURE;
+                    }
+                    std::size_t activeAnchorTextureSlots = 0;
+                    std::size_t inactiveAlphaAnchorTextureSlots = 0;
+                    std::size_t inactiveAlphaAnchorLinks = 0;
+                    std::size_t selectedAnchorGrassLinks = 0;
+                    std::size_t perTextureCappedAnchorLinks = 0;
+                    std::size_t totalCappedAnchorLinks = 0;
+                    for (const auto& anchor : *anchors) {
+                        const auto selection =
+                            ogc::SelectLandscapeGrassLinksForAnchor(
+                                effectiveGrassLinks,
+                                alphaPlane.value,
+                                anchor.quadrant,
+                                anchor.landscapePosition,
+                                compileSettings.maxGrassTypesPerTexture);
+                        if (!selection) {
+                            EmitError(
+                                input.path.string() + ": " + selection.error);
+                            return EXIT_FAILURE;
+                        }
+                        activeAnchorTextureSlots +=
+                            selection.value.activeTextureSlots;
+                        inactiveAlphaAnchorTextureSlots +=
+                            selection.value.inactiveAlphaTextureSlots;
+                        inactiveAlphaAnchorLinks +=
+                            selection.value.inactiveAlphaLinks;
+                        selectedAnchorGrassLinks +=
+                            selection.value.parameters.size();
+                        perTextureCappedAnchorLinks +=
+                            selection.value.perTextureCappedLinks;
+                        totalCappedAnchorLinks +=
+                            selection.value.totalCappedLinks;
+                        for (const auto& parameter :
+                             selection.value.parameters) {
+                            cellGrassTypes.insert(MakeKey(parameter.grass));
+                        }
+                    }
+                    std::string worldspaceEditorId;
+                    std::optional<float> worldspaceDefaultWaterHeight;
+                    std::optional<std::uint32_t> rawWorldspaceParentFormId;
+                    std::optional<std::uint16_t> rawWorldspaceParentFlags;
+                    std::optional<ogc::FormKey> resolvedWorldspaceParent;
+                    const auto worldspaceDefinition =
+                        worldspaceDefinitions.find(MakeKey(*worldspace.value));
+                    if (worldspaceDefinition != worldspaceDefinitions.end()) {
+                        worldspaceEditorId =
+                            worldspaceDefinition->second.record.editorId;
+                        if (worldspaceDefinition->second.record.landDefaults) {
+                            worldspaceDefaultWaterHeight =
+                                worldspaceDefinition->second.record.landDefaults
+                                    ->waterHeight;
+                        }
+                        if (worldspaceDefinition->second.record.parent) {
+                            rawWorldspaceParentFormId =
+                                worldspaceDefinition->second.record.parent
+                                    ->worldspaceFormId;
+                            rawWorldspaceParentFlags =
+                                worldspaceDefinition->second.record.parent
+                                    ->flags;
+                        }
+                        resolvedWorldspaceParent =
+                            worldspaceDefinition->second.resolvedParent;
+                    }
+                    std::optional<std::size_t> worldspaceIndex;
+                    const auto indexedWorldspace = worldspaceNodeIndexes.find(
+                        MakeKey(*worldspace.value));
+                    if (indexedWorldspace != worldspaceNodeIndexes.end()) {
+                        worldspaceIndex = indexedWorldspace->second;
+                    }
+                    const auto waterResolution =
+                        ogc::ResolveExteriorCellWater(
+                            cellDefinition->second.flags,
+                            cellDefinition->second.waterLevel,
+                            worldspaceWaterNodes,
+                            worldspaceIndex);
+                    std::optional<ogc::FormKey> waterSourceWorldspace;
+                    if (waterResolution.sourceWorldspaceIndex &&
+                        *waterResolution.sourceWorldspaceIndex <
+                            worldspaceNodeKeys.size()) {
+                        const auto& source = worldspaceNodeKeys[
+                            *waterResolution.sourceWorldspaceIndex];
+                        waterSourceWorldspace = ogc::FormKey{
+                            source.first,
+                            source.second,
+                        };
+                    }
+
+                    std::optional<ogc::BaseLandCompileResult> placement;
+                    if (compileBaseLand) {
+                        placement = ogc::CompileBaseLandCell(
+                            ogc::LandscapeSurfaceCellView{
+                                *cellDefinition->second.coordinates,
+                                &landscape.value,
+                            },
+                            effectiveGrassLinks,
+                            baseLandGrassDefinitions,
+                            waterResolution,
+                            compileSettings);
+                    }
+
+                    CellJob job{};
+                    job.worldspace = *worldspace.value;
+                    job.cell = *cell.value;
+                    job.landscape = winner.key;
+                    job.winningPluginIndex = winner.pluginIndex;
+                    job.winningRecordIndex = winner.recordIndex;
+                    job.coordinates = *cellDefinition->second.coordinates;
+                    job.worldspaceEditorId = std::move(worldspaceEditorId);
+                    job.cellFlags = cellDefinition->second.flags;
+                    job.cellWaterLevel = cellDefinition->second.waterLevel;
+                    job.worldspaceDefaultWaterHeight =
+                        worldspaceDefaultWaterHeight;
+                    job.rawWorldspaceParentFormId =
+                        rawWorldspaceParentFormId;
+                    job.rawWorldspaceParentFlags = rawWorldspaceParentFlags;
+                    job.resolvedWorldspaceParent =
+                        std::move(resolvedWorldspaceParent);
+                    job.waterResolution = waterResolution;
+                    job.waterSourceWorldspace =
+                        std::move(waterSourceWorldspace);
+                    job.layerCount = landscape.value.layers.size();
+                    job.hasHeights = landscape.value.heightDeltas.has_value();
+                    job.hasNormals = landscape.value.normals.has_value();
+                    job.hasColors = landscape.value.colors.has_value();
+                    job.grassTextureLayers = grassTextureLayers;
+                    job.grassTypes = cellGrassTypes.size();
+                    job.grassLinks = grassLinks;
+                    job.unresolvedTextureLayers = unresolvedTextureLayers;
+                    job.effectiveTextureSlots = effectiveTextureSlots;
+                    job.overwrittenBaseLayers =
+                        effectiveTextures.value.overwrittenBaseLayers;
+                    job.overwrittenAlphaLayers =
+                        effectiveTextures.value.overwrittenAlphaLayers;
+                    job.grassAnchors = anchors->size();
+                    job.activeAnchorTextureSlots = activeAnchorTextureSlots;
+                    job.inactiveAlphaAnchorTextureSlots =
+                        inactiveAlphaAnchorTextureSlots;
+                    job.inactiveAlphaAnchorLinks = inactiveAlphaAnchorLinks;
+                    job.selectedAnchorGrassLinks = selectedAnchorGrassLinks;
+                    job.perTextureCappedAnchorLinks =
+                        perTextureCappedAnchorLinks;
+                    job.totalCappedAnchorLinks = totalCappedAnchorLinks;
+                    if (placement) {
+                        job.placementStatus = std::string(
+                            BaseLandCompileStatusText(placement->status));
+                        job.placementError = placement->error;
+                        job.placementTypes =
+                            placement->encounteredGrasses.size();
+                        job.placementParameterBatches =
+                            placement->parameterBatches.size();
+                        job.placementCandidates =
+                            placement->counters.candidatesTested;
+                        job.placementDensityPasses =
+                            placement->counters.candidatesPassingDensity;
+                        job.placementWaterRejected =
+                            placement->counters.waterRejected;
+                        job.placementSlopeRejected =
+                            placement->counters.slopeRejected;
+                        job.placementSceneQueries =
+                            placement->counters.sceneQueries;
+                        job.placementSceneAcceptedUnchanged =
+                            placement->counters.sceneAcceptedUnchanged;
+                        job.placementSceneRejected =
+                            placement->counters.sceneRejected;
+                        job.placementSceneRelocated =
+                            placement->counters.sceneRelocated;
+                        job.placementSceneUnsupported =
+                            placement->counters.sceneUnsupported;
+                        job.placementSceneErrors =
+                            placement->counters.sceneErrors;
+                        job.placementInstances =
+                            placement->counters.acceptedInstances;
+                        constexpr std::uint64_t kPackedInstanceBytes =
+                            ogc::kGrassInstanceHalfwordStride *
+                            sizeof(std::uint16_t);
+                        if (job.placementInstances >
+                            (std::numeric_limits<std::uint64_t>::max)() /
+                                kPackedInstanceBytes) {
+                            EmitError(
+                                "logical placement payload size overflowed");
+                            return EXIT_FAILURE;
+                        }
+                        job.placementPayloadBytes =
+                            job.placementInstances * kPackedInstanceBytes;
+                        job.placementTypeSummaries.reserve(
+                            placement->encounteredGrasses.size());
+                        for (const auto& encountered :
+                             placement->encounteredGrasses) {
+                            PlacementTypeSummary summary{
+                                encountered.key,
+                                encountered.runtimeFormId,
+                                {},
+                                ogc::kPackedWordsFnv1a64Offset,
+                            };
+                            for (const auto& batch :
+                                 placement->parameterBatches) {
+                                if (batch.grass == encountered.key &&
+                                    batch.quadrant <
+                                        summary.quadrantInstances.size()) {
+                                    summary.quadrantInstances[batch.quadrant] +=
+                                        batch.packedWords.size() /
+                                        ogc::kGrassInstanceHalfwordStride;
+                                    summary.packedDigest =
+                                        ogc::UpdatePackedWordsFnv1a64(
+                                            summary.packedDigest,
+                                            batch.packedWords);
+                                }
+                            }
+                            job.placementTypeSummaries.push_back(
+                                std::move(summary));
+                        }
+                        if (generateGrass && !*placement) {
+                            job.assemblyStatus = "blocked-placement";
+                            job.assemblyError = placement->error;
+                        }
+                    }
+                    job.effectiveGrassLinks = std::move(effectiveGrassLinks);
+                    jobs.push_back(std::move(job));
+                }
+            }
+        }
+        if ((position + 1) % 4096 == 0 || position + 1 == winners.value.size()) {
+            const auto elapsed = SecondsSince(planningStarted);
+            Emit(
+                "\"event\":\"progress\",\"stage\":\"plan\","
+                "\"completed\":" + std::to_string(position + 1) +
+                ",\"total\":" + std::to_string(winners.value.size()) +
+                ",\"cells_discovered\":" + std::to_string(jobs.size()) +
+                ",\"eta_seconds\":" +
+                (compileBaseLand ? std::string("null") :
+                    std::to_string(EstimateRemaining(
+                        elapsed, position + 1, winners.value.size()))));
+        }
+    }
+
+    std::ranges::sort(jobs, [](const CellJob& left, const CellJob& right) {
+        return std::tie(
+                   left.worldspace.plugin,
+                   left.worldspace.localId,
+                   left.coordinates[1],
+                   left.coordinates[0]) <
+            std::tie(
+                   right.worldspace.plugin,
+                   right.worldspace.localId,
+                   right.coordinates[1],
+                   right.coordinates[0]);
+    });
+
+    std::size_t generationFailedCells = generateGrass ?
+        missingCellCoordinates + missingContextReferences : 0u;
+    std::size_t generationBlockedCells = 0;
+    std::uint64_t generationEstimatedBytes = 0;
+    bool generationEstimateComplete = generationFailedCells == 0;
+    if (generateGrass) {
+        std::set<Key> requestedKeys;
+        std::vector<ogc::GrassGeometryRequest> requests;
+        for (const auto& job : jobs) {
+            for (const auto& summary : job.placementTypeSummaries) {
+                const auto key = MakeKey(summary.key);
+                if (!requestedKeys.insert(key).second) {
+                    continue;
+                }
+                const auto grass = grassDefinitions.find(key);
+                if (grass == grassDefinitions.end()) {
+                    EmitError(
+                        "encountered GRAS disappeared before geometry resolution");
+                    return EXIT_FAILURE;
+                }
+                requests.push_back({ summary.key, grass->second.model });
+            }
+        }
+        const auto catalog = ogc::ResolveGrassGeometryCatalog(
+            requests,
+            assetSources.sources);
+        if (!catalog) {
+            EmitError(
+                "grass geometry " + FormKeyText(catalog.grass) +
+                " at request " + std::to_string(catalog.requestIndex) +
+                ": " + catalog.error);
+            return EXIT_FAILURE;
+        }
+        resolvedGeometry.reserve(catalog.entries.size());
+        for (const auto& entry : catalog.entries) {
+            resolvedGeometry.push_back(entry.assembly);
+            const auto sourceKind = entry.provenance.kind ==
+                    ogc::AssetSourceKind::looseFile ?
+                "loose" :
+                (entry.provenance.kind == ogc::AssetSourceKind::bsaArchive ?
+                    "bsa" : "memory");
+            Emit(
+                "\"event\":\"grass-geometry\",\"grass\":" +
+                JsonString(FormKeyText(entry.assembly.grass)) +
+                ",\"model_path\":" +
+                JsonString(entry.normalizedModelPath) +
+                ",\"source_kind\":" + JsonString(sourceKind) +
+                ",\"source_name\":" +
+                JsonString(entry.provenance.sourceName) +
+                ",\"source_location\":" +
+                JsonString(entry.provenance.location) +
+                ",\"asset_bytes\":" +
+                std::to_string(entry.assetBytes) +
+                ",\"asset_sha256\":" +
+                JsonString(entry.assetSha256) +
+                ",\"root_type\":" + JsonString(entry.rootBlockType) +
+                ",\"child_type\":" + JsonString(entry.blockType) +
+                ",\"child_block_index\":" +
+                std::to_string(entry.childBlockIndex) +
+                ",\"triangle_count\":" +
+                std::to_string(entry.assembly.triangleCount) +
+                ",\"vertex_count\":" +
+                std::to_string(entry.assembly.vertexCount));
+        }
+
+        const auto assembleJob = [&](const CellJob& job) {
+            ogc::LogicalCgidAssemblyResult failed;
+            failed.status = ogc::LogicalCgidAssemblyStatus::invalidPlacement;
+            if (job.winningPluginIndex >= inputs.size()) {
+                failed.error = "winning LAND plugin index is invalid";
+                return failed;
+            }
+            const auto& input = inputs[job.winningPluginIndex];
+            if (job.winningRecordIndex >= input.index.records.size()) {
+                failed.error = "winning LAND record index is invalid";
+                return failed;
+            }
+            const auto& record =
+                input.index.records[job.winningRecordIndex];
+            const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+            if (!payload) {
+                failed.error = payload.error;
+                return failed;
+            }
+            const auto landscape = ogc::DecodeLandscapeRecord(
+                payload.bytes, record);
+            if (!landscape) {
+                failed.error = landscape.error;
+                return failed;
+            }
+            const auto placement = ogc::CompileBaseLandCell(
+                ogc::LandscapeSurfaceCellView{
+                    job.coordinates,
+                    &landscape.value,
+                },
+                job.effectiveGrassLinks,
+                baseLandGrassDefinitions,
+                job.waterResolution,
+                compileSettings);
+            return ogc::AssembleNgioLogicalCgid(
+                placement,
+                resolvedGeometry,
+                job.coordinates,
+                ogc::CgidTriangleTotalPolicy::canonicalZero);
+        };
+
+        const auto assemblyStarted = std::chrono::steady_clock::now();
+        for (std::size_t index = 0; index < jobs.size(); ++index) {
+            auto& job = jobs[index];
+            if (job.placementStatus != "ready") {
+                continue;
+            }
+            const auto assembled = assembleJob(job);
+            job.assemblyStatus = std::string(
+                LogicalCgidAssemblyStatusText(assembled.status));
+            job.assemblyError = assembled.error;
+            if (assembled) {
+                const auto encoded = ogc::EncodeCgid(assembled.file);
+                if (!encoded) {
+                    job.assemblyStatus = "encode-failed";
+                    job.assemblyError = encoded.error;
+                }
+                else {
+                    job.assemblyTypes = assembled.counters.grassTypes;
+                    job.assemblyDuplicateTypes =
+                        assembled.counters.duplicateGrassTypes;
+                    job.assemblyPatches = assembled.counters.patches;
+                    job.assemblyInstances = assembled.counters.instances;
+                    job.assemblyBytes = assembled.counters.measuredBytes;
+                    job.assemblySha256 = ogc::ComputeSha256(encoded.value);
+                    job.publicationStatus = "validated";
+                }
+            }
+            if ((index + 1u) % 256u == 0 || index + 1u == jobs.size()) {
+                const auto elapsed = SecondsSince(assemblyStarted);
+                Emit(
+                    "\"event\":\"progress\",\"stage\":\"assemble\","
+                    "\"completed\":" + std::to_string(index + 1u) +
+                    ",\"total\":" + std::to_string(jobs.size()) +
+                    ",\"current_worldspace\":" +
+                    JsonString(job.worldspaceEditorId) +
+                    ",\"current_cell\":" +
+                    JsonString(FormKeyText(job.cell)) +
+                    ",\"current_x\":" +
+                    std::to_string(job.coordinates[0]) +
+                    ",\"current_y\":" +
+                    std::to_string(job.coordinates[1]) +
+                    ",\"eta_seconds\":" + std::to_string(
+                        EstimateRemaining(elapsed, index + 1u, jobs.size())));
+            }
+        }
+
+        std::set<std::string> destinations;
+        bool preflightReady = generationFailedCells == 0;
+        for (auto& job : jobs) {
+            if (job.placementStatus != "ready" ||
+                job.assemblyStatus != "ready") {
+                job.publicationStatus = "blocked-preflight";
+                job.publicationError = job.assemblyError.empty() ?
+                    job.placementError : job.assemblyError;
+                ++generationFailedCells;
+                generationEstimateComplete = false;
+                preflightReady = false;
+                continue;
+            }
+            if (!CheckedAccumulate(
+                    generationEstimatedBytes,
+                    static_cast<std::uint64_t>(job.assemblyBytes))) {
+                job.publicationStatus = "size-overflow";
+                job.publicationError =
+                    "exact generation byte total overflowed";
+                ++generationFailedCells;
+                generationEstimateComplete = false;
+                preflightReady = false;
+                continue;
+            }
+            const auto filename = ogc::BuildGrassCacheFilename(
+                job.worldspaceEditorId,
+                job.coordinates[0],
+                job.coordinates[1]);
+            if (!filename) {
+                job.publicationStatus = "invalid-filename";
+                job.publicationError = filename.error;
+                ++generationFailedCells;
+                generationEstimateComplete = false;
+                preflightReady = false;
+                continue;
+            }
+            if (!destinations.insert(
+                    FoldAsciiCase(filename.filename)).second) {
+                job.publicationStatus = "duplicate-destination";
+                job.publicationError =
+                    "two cells map to the same CGID leaf name";
+                ++generationFailedCells;
+                generationEstimateComplete = false;
+                preflightReady = false;
+                continue;
+            }
+            if (job.assemblyTypes == 0 &&
+                !allowUnverifiedEmptyCgid) {
+                job.publicationStatus = "unverified-empty-cgid-policy";
+                job.publicationError =
+                    "zero-type cells require explicit "
+                    "--allow-unverified-empty-cgid";
+                ++generationFailedCells;
+                generationEstimateComplete = false;
+                preflightReady = false;
+            }
+        }
+
+        bool outputDirectoryExists = false;
+        if (preflightReady) {
+            std::error_code directoryError;
+            const auto directoryStatus = std::filesystem::symlink_status(
+                outputGrassDirectory, directoryError);
+            if (!directoryError &&
+                std::filesystem::exists(directoryStatus)) {
+                if (std::filesystem::is_symlink(directoryStatus) ||
+                    !std::filesystem::is_directory(directoryStatus)) {
+                    EmitError(
+                        "output Grass path exists but is not a safe directory");
+                    return EXIT_FAILURE;
+                }
+                outputDirectoryExists = true;
+            }
+            else if (directoryError &&
+                directoryError != std::errc::no_such_file_or_directory) {
+                EmitError(
+                    "could not inspect output Grass directory: " +
+                    directoryError.message());
+                return EXIT_FAILURE;
+            }
+            std::map<std::string, std::filesystem::path> existingCgidLeaves;
+            if (outputDirectoryExists) {
+                std::error_code iterationError;
+                std::filesystem::directory_iterator iterator(
+                    outputGrassDirectory, iterationError);
+                const std::filesystem::directory_iterator end;
+                while (!iterationError && iterator != end) {
+                    const auto& entry = *iterator;
+                    const auto leaf = entry.path().filename().string();
+                    if (FoldAsciiCase(entry.path().extension().string()) ==
+                        ".cgid") {
+                        std::error_code statusError;
+                        const auto status = entry.symlink_status(statusError);
+                        if (statusError ||
+                            !std::filesystem::is_regular_file(status)) {
+                            EmitError(
+                                "output contains an unsafe CGID leaf: " +
+                                entry.path().string());
+                            return EXIT_FAILURE;
+                        }
+                        if (!existingCgidLeaves.emplace(
+                                FoldAsciiCase(leaf), entry.path()).second) {
+                            EmitError(
+                                "output contains duplicate case-folded CGID leaves: " +
+                                entry.path().string());
+                            return EXIT_FAILURE;
+                        }
+                    }
+                    iterator.increment(iterationError);
+                }
+                if (iterationError) {
+                    EmitError(
+                        "could not inspect output CGID inventory: " +
+                        iterationError.message());
+                    return EXIT_FAILURE;
+                }
+            }
+            for (auto& job : jobs) {
+                const auto filename = ogc::BuildGrassCacheFilename(
+                    job.worldspaceEditorId,
+                    job.coordinates[0],
+                    job.coordinates[1]);
+                const auto existing = existingCgidLeaves.find(
+                    FoldAsciiCase(filename.filename));
+                if (existing == existingCgidLeaves.end()) {
+                    continue;
+                }
+                if (existing->second.filename().string() !=
+                    filename.filename) {
+                    job.publicationStatus = "destination-case-conflict";
+                    job.publicationError =
+                        "existing CGID spelling differs in the Windows namespace";
+                    ++generationFailedCells;
+                    generationEstimateComplete = false;
+                    preflightReady = false;
+                }
+                else if (!replaceExisting) {
+                    job.publicationStatus = "destination-exists";
+                    job.publicationError =
+                        "create-new output already contains this CGID";
+                    ++generationFailedCells;
+                    generationEstimateComplete = false;
+                    preflightReady = false;
+                }
+            }
+            for (const auto& [foldedLeaf, path] : existingCgidLeaves) {
+                if (!destinations.contains(foldedLeaf)) {
+                    EmitError(
+                        "output contains a stale unplanned CGID: " +
+                        path.string());
+                    return EXIT_FAILURE;
+                }
+            }
+        }
+
+        if (!preflightReady) {
+            for (auto& job : jobs) {
+                if (job.publicationStatus == "validated") {
+                    job.publicationStatus = "blocked-preflight";
+                    job.publicationError =
+                        "another cell or destination failed generation preflight";
+                    ++generationBlockedCells;
+                }
+            }
+        }
+
+        Emit(
+            "\"event\":\"generation-preflight\",\"cells\":" +
+            std::to_string(jobs.size()) +
+            ",\"unique_destinations\":" +
+            std::to_string(destinations.size()) +
+            ",\"failed_cells\":" +
+            std::to_string(generationFailedCells) +
+            ",\"blocked_cells\":" +
+            std::to_string(generationBlockedCells) +
+            ",\"exact_output_bytes\":" +
+            (generationEstimateComplete ?
+                std::to_string(generationEstimatedBytes) : "null") +
+            ",\"empty_cell_policy\":" + JsonString(
+                allowUnverifiedEmptyCgid ?
+                    "write-four-byte-cgid-explicit-opt-in" :
+                    "reject-unverified-empty-cgid"));
+
+        if (preflightReady) {
+            auto prepared = ogc::PrepareCgidOutputRun(
+                outputGrassDirectory,
+                replaceExisting ? ogc::CgidWriteMode::replaceExisting :
+                                  ogc::CgidWriteMode::createNew);
+            if (!prepared) {
+                EmitError("output Grass directory: " + prepared.error);
+                return EXIT_FAILURE;
+            }
+            outputRun = std::move(prepared.run);
+            Emit(
+                "\"event\":\"output\",\"path\":" +
+                JsonString(outputRun->Directory().string()) +
+                ",\"directory_created\":" +
+                (prepared.directoryCreated ? "true" : "false") +
+                ",\"write_mode\":" + JsonString(
+                    replaceExisting ? "replace-existing" : "create-new"));
+            const auto publicationStarted = std::chrono::steady_clock::now();
+            for (std::size_t index = 0; index < jobs.size(); ++index) {
+                auto& job = jobs[index];
+                const auto assembled = assembleJob(job);
+                if (!assembled) {
+                    job.publicationStatus = "repeat-assembly-failed";
+                    job.publicationError = assembled.error;
+                }
+                else {
+                    const auto encoded = ogc::EncodeCgid(assembled.file);
+                    if (!encoded) {
+                        job.publicationStatus = "repeat-encode-failed";
+                        job.publicationError = encoded.error;
+                    }
+                    else if (
+                    assembled.counters.grassTypes != job.assemblyTypes ||
+                    assembled.counters.duplicateGrassTypes !=
+                        job.assemblyDuplicateTypes ||
+                    assembled.counters.patches != job.assemblyPatches ||
+                    assembled.counters.instances != job.assemblyInstances ||
+                    assembled.counters.measuredBytes != job.assemblyBytes ||
+                    ogc::ComputeSha256(encoded.value) !=
+                        job.assemblySha256) {
+                        job.publicationStatus = "repeat-mismatch";
+                        job.publicationError =
+                            "repeated placement/assembly changed encoded bytes";
+                    }
+                    else {
+                        const auto published = outputRun->Publish(
+                            job.worldspaceEditorId,
+                            job.coordinates[0],
+                            job.coordinates[1],
+                            assembled.file);
+                        if (published) {
+                            job.publicationStatus = "published";
+                            job.publishedPath =
+                                (outputRun->Directory() /
+                                    published.filename).string();
+                        }
+                        else {
+                            job.publicationStatus = "write-failed";
+                            job.publicationError = published.error;
+                        }
+                    }
+                }
+                if (job.publicationStatus != "published") {
+                    ++generationFailedCells;
+                    for (std::size_t remaining = index + 1u;
+                         remaining < jobs.size();
+                         ++remaining) {
+                        jobs[remaining].publicationStatus =
+                            "blocked-after-write-failure";
+                        jobs[remaining].publicationError =
+                            "an earlier publication failed";
+                        ++generationBlockedCells;
+                    }
+                    break;
+                }
+                const auto elapsed = SecondsSince(publicationStarted);
+                const auto currentFilename = ogc::BuildGrassCacheFilename(
+                    job.worldspaceEditorId,
+                    job.coordinates[0],
+                    job.coordinates[1]);
+                Emit(
+                    "\"event\":\"progress\",\"stage\":\"write\","
+                    "\"completed\":" + std::to_string(index + 1u) +
+                    ",\"total\":" + std::to_string(jobs.size()) +
+                    ",\"current_worldspace\":" +
+                    JsonString(job.worldspaceEditorId) +
+                    ",\"current_cell\":" +
+                    JsonString(FormKeyText(job.cell)) +
+                    ",\"current_x\":" +
+                    std::to_string(job.coordinates[0]) +
+                    ",\"current_y\":" +
+                    std::to_string(job.coordinates[1]) +
+                    ",\"current_filename\":" +
+                    JsonString(currentFilename.filename) +
+                    ",\"bytes_written\":" + std::to_string(
+                        outputRun->Progress().bytesPublished) +
+                    ",\"estimated_output_bytes\":" +
+                    std::to_string(generationEstimatedBytes) +
+                    ",\"eta_seconds\":" + std::to_string(
+                        EstimateRemaining(elapsed, index + 1u, jobs.size())));
+            }
+        }
+    }
+
+    std::map<Key, WorldspaceSummary> worldspaces;
+    for (const auto& job : jobs) {
+        auto& world = worldspaces[MakeKey(job.worldspace)];
+        world.key = job.worldspace;
+        if (world.editorId.empty()) {
+            world.editorId = job.worldspaceEditorId;
+        }
+        ++world.cells;
+        world.grassCells += job.grassTypes != 0;
+        if (!world.initialized) {
+            world.minimum = job.coordinates;
+            world.maximum = job.coordinates;
+            world.initialized = true;
+        } else {
+            for (std::size_t axis = 0; axis < 2; ++axis) {
+                world.minimum[axis] = (std::min)(
+                    world.minimum[axis], job.coordinates[axis]);
+                world.maximum[axis] = (std::max)(
+                    world.maximum[axis], job.coordinates[axis]);
+            }
+        }
+    }
+    for (const auto& [key, world] : worldspaces) {
+        static_cast<void>(key);
+        Emit(
+            "\"event\":\"worldspace\",\"form_key\":" +
+            JsonString(FormKeyText(world.key)) +
+            ",\"editor_id\":" + JsonString(world.editorId) +
+            ",\"cells\":" + std::to_string(world.cells) +
+            ",\"grass_cells\":" + std::to_string(world.grassCells) +
+            ",\"min_x\":" + std::to_string(world.minimum[0]) +
+            ",\"min_y\":" + std::to_string(world.minimum[1]) +
+            ",\"max_x\":" + std::to_string(world.maximum[0]) +
+            ",\"max_y\":" + std::to_string(world.maximum[1]));
+    }
+    constexpr std::size_t kWaterResolutionStatusCount = 9;
+    std::array<std::size_t, kWaterResolutionStatusCount> waterStatusCounts{};
+    std::size_t invalidCacheFilenames = 0;
+    std::size_t overwrittenBaseLayers = 0;
+    std::size_t overwrittenAlphaLayers = 0;
+    std::size_t inactiveAlphaAnchorLinks = 0;
+    std::size_t selectedAnchorGrassLinks = 0;
+    std::size_t perTextureCappedAnchorLinks = 0;
+    std::size_t totalCappedAnchorLinks = 0;
+    std::size_t cappedGrassCells = 0;
+    std::size_t placementReadyCells = 0;
+    std::size_t placementFailedCells = 0;
+    std::size_t unresolvedTextureLayersTotal = 0;
+    std::size_t unresolvedTextureCells = 0;
+    std::uint64_t placementCandidates = 0;
+    std::uint64_t placementInstances = 0;
+    std::uint64_t placementPayloadBytes = 0;
+    std::uint64_t placementSceneQueries = 0;
+    std::uint64_t placementSceneAcceptedUnchanged = 0;
+    std::uint64_t placementSceneRejected = 0;
+    std::uint64_t placementSceneRelocated = 0;
+    std::uint64_t placementSceneUnsupported = 0;
+    std::uint64_t placementSceneErrors = 0;
+    for (const auto& job : jobs) {
+        const auto waterStatusIndex =
+            static_cast<std::size_t>(job.waterResolution.status);
+        if (waterStatusIndex < waterStatusCounts.size()) {
+            ++waterStatusCounts[waterStatusIndex];
+        }
+        if (!CheckedAccumulate(
+                overwrittenBaseLayers, job.overwrittenBaseLayers) ||
+            !CheckedAccumulate(
+                overwrittenAlphaLayers, job.overwrittenAlphaLayers) ||
+            !CheckedAccumulate(
+                inactiveAlphaAnchorLinks, job.inactiveAlphaAnchorLinks) ||
+            !CheckedAccumulate(
+                selectedAnchorGrassLinks, job.selectedAnchorGrassLinks) ||
+            !CheckedAccumulate(
+                perTextureCappedAnchorLinks,
+                job.perTextureCappedAnchorLinks) ||
+            !CheckedAccumulate(
+                totalCappedAnchorLinks, job.totalCappedAnchorLinks) ||
+            !CheckedAccumulate(
+                unresolvedTextureLayersTotal,
+                job.unresolvedTextureLayers) ||
+            !CheckedAccumulate(
+                unresolvedTextureCells,
+                std::size_t{ job.unresolvedTextureLayers != 0 }) ||
+            !CheckedAccumulate(
+                cappedGrassCells,
+                std::size_t{
+                    job.perTextureCappedAnchorLinks != 0 ||
+                    job.totalCappedAnchorLinks != 0 }) ||
+            !CheckedAccumulate(
+                placementReadyCells,
+                std::size_t{ job.placementStatus == "ready" }) ||
+            !CheckedAccumulate(
+                placementFailedCells,
+                std::size_t{
+                    compileBaseLand && job.placementStatus != "ready" }) ||
+            !CheckedAccumulate(
+                placementCandidates, job.placementCandidates) ||
+            !CheckedAccumulate(
+                placementSceneQueries, job.placementSceneQueries) ||
+            !CheckedAccumulate(
+                placementSceneAcceptedUnchanged,
+                job.placementSceneAcceptedUnchanged) ||
+            !CheckedAccumulate(
+                placementSceneRejected, job.placementSceneRejected) ||
+            !CheckedAccumulate(
+                placementSceneRelocated, job.placementSceneRelocated) ||
+            !CheckedAccumulate(
+                placementSceneUnsupported,
+                job.placementSceneUnsupported) ||
+            !CheckedAccumulate(
+                placementSceneErrors, job.placementSceneErrors) ||
+            !CheckedAccumulate(
+                placementInstances, job.placementInstances) ||
+            !CheckedAccumulate(
+                placementPayloadBytes, job.placementPayloadBytes)) {
+            EmitError("compile-plan aggregate counter overflowed");
+            return EXIT_FAILURE;
+        }
+        const auto cacheFilename = ogc::BuildGrassCacheFilename(
+            job.worldspaceEditorId,
+            job.coordinates[0],
+            job.coordinates[1]);
+        invalidCacheFilenames += !cacheFilename;
+        Emit(
+            "\"event\":\"cell\",\"worldspace\":" +
+            JsonString(FormKeyText(job.worldspace)) +
+            ",\"worldspace_editor_id\":" +
+            JsonString(job.worldspaceEditorId) +
+            ",\"cell\":" + JsonString(FormKeyText(job.cell)) +
+            ",\"landscape\":" + JsonString(FormKeyText(job.landscape)) +
+            ",\"x\":" + std::to_string(job.coordinates[0]) +
+            ",\"y\":" + std::to_string(job.coordinates[1]) +
+            ",\"cache_filename\":" +
+            (cacheFilename ? JsonString(cacheFilename.filename) : "null") +
+            ",\"cache_filename_status\":" +
+            JsonString(cacheFilename ? "ready" : cacheFilename.error) +
+            ",\"raw_cell_flags\":" + JsonUnsigned(job.cellFlags) +
+            ",\"raw_cell_water_level\":" + JsonFloat(job.cellWaterLevel) +
+            ",\"raw_worldspace_default_water_height\":" +
+            JsonFloat(job.worldspaceDefaultWaterHeight) +
+            ",\"raw_worldspace_parent_form_id\":" +
+            JsonUnsigned(job.rawWorldspaceParentFormId) +
+            ",\"raw_worldspace_parent_flags\":" +
+            JsonUnsigned(job.rawWorldspaceParentFlags) +
+            ",\"resolved_worldspace_parent\":" +
+            JsonFormKey(job.resolvedWorldspaceParent) +
+            ",\"effective_water_level\":" +
+            JsonFloat(job.waterResolution.waterHeight) +
+            ",\"water_resolution_status\":" +
+            JsonString(WaterResolutionStatusText(
+                job.waterResolution.status)) +
+            ",\"water_source_worldspace\":" +
+            JsonFormKey(job.waterSourceWorldspace) +
+            ",\"layers\":" + std::to_string(job.layerCount) +
+            ",\"has_heights\":" + (job.hasHeights ? "true" : "false") +
+            ",\"has_normals\":" + (job.hasNormals ? "true" : "false") +
+            ",\"has_colors\":" + (job.hasColors ? "true" : "false") +
+            ",\"grass_texture_layers\":" +
+            std::to_string(job.grassTextureLayers) +
+            ",\"grass_types\":" + std::to_string(job.grassTypes) +
+            ",\"grass_links\":" + std::to_string(job.grassLinks) +
+            ",\"unresolved_texture_layers\":" +
+            std::to_string(job.unresolvedTextureLayers) +
+            ",\"effective_texture_slots\":" +
+            std::to_string(job.effectiveTextureSlots) +
+            ",\"overwritten_base_layers\":" +
+            std::to_string(job.overwrittenBaseLayers) +
+            ",\"overwritten_alpha_layers\":" +
+            std::to_string(job.overwrittenAlphaLayers) +
+            ",\"dropped_texture_layers\":" +
+            std::to_string(
+                job.overwrittenBaseLayers + job.overwrittenAlphaLayers) +
+            ",\"grass_anchors\":" + std::to_string(job.grassAnchors) +
+            ",\"active_anchor_texture_slots\":" +
+            std::to_string(job.activeAnchorTextureSlots) +
+            ",\"inactive_alpha_anchor_texture_slots\":" +
+            std::to_string(job.inactiveAlphaAnchorTextureSlots) +
+            ",\"inactive_alpha_anchor_links\":" +
+            std::to_string(job.inactiveAlphaAnchorLinks) +
+            ",\"selected_anchor_grass_links\":" +
+            std::to_string(job.selectedAnchorGrassLinks) +
+            ",\"per_texture_capped_anchor_links\":" +
+            std::to_string(job.perTextureCappedAnchorLinks) +
+            ",\"total_capped_anchor_links\":" +
+            std::to_string(job.totalCappedAnchorLinks) +
+            ",\"grass_link_selection_status\":" +
+            JsonString(GrassLinkSelectionStatusText(job)) +
+            ",\"placement_status\":" +
+            JsonString(job.placementStatus) +
+            ",\"placement_error\":" +
+            (job.placementError.empty() ? "null" :
+                JsonString(job.placementError)) +
+            ",\"placement_types\":" +
+            std::to_string(job.placementTypes) +
+            ",\"placement_parameter_batches\":" +
+            std::to_string(job.placementParameterBatches) +
+            ",\"placement_candidates\":" +
+            std::to_string(job.placementCandidates) +
+            ",\"placement_density_passes\":" +
+            std::to_string(job.placementDensityPasses) +
+            ",\"placement_water_rejected\":" +
+            std::to_string(job.placementWaterRejected) +
+            ",\"placement_slope_rejected\":" +
+            std::to_string(job.placementSlopeRejected) +
+            ",\"placement_scene_queries\":" +
+            std::to_string(job.placementSceneQueries) +
+            ",\"placement_scene_accepted_unchanged\":" +
+            std::to_string(job.placementSceneAcceptedUnchanged) +
+            ",\"placement_scene_rejected\":" +
+            std::to_string(job.placementSceneRejected) +
+            ",\"placement_scene_relocated\":" +
+            std::to_string(job.placementSceneRelocated) +
+            ",\"placement_scene_unsupported\":" +
+            std::to_string(job.placementSceneUnsupported) +
+            ",\"placement_scene_errors\":" +
+            std::to_string(job.placementSceneErrors) +
+            ",\"placement_instances\":" +
+            std::to_string(job.placementInstances) +
+            ",\"placement_payload_bytes\":" +
+            std::to_string(job.placementPayloadBytes) +
+            ",\"placement_type_summaries\":" +
+            PlacementTypeSummariesJson(job.placementTypeSummaries) +
+            ",\"assembly_status\":" + JsonString(job.assemblyStatus) +
+            ",\"assembly_error\":" +
+            (job.assemblyError.empty() ? "null" :
+                JsonString(job.assemblyError)) +
+            ",\"assembly_types\":" +
+            std::to_string(job.assemblyTypes) +
+            ",\"assembly_duplicate_types\":" +
+            std::to_string(job.assemblyDuplicateTypes) +
+            ",\"assembly_patches\":" +
+            std::to_string(job.assemblyPatches) +
+            ",\"assembly_instances\":" +
+            std::to_string(job.assemblyInstances) +
+            ",\"assembly_bytes\":" +
+            std::to_string(job.assemblyBytes) +
+            ",\"assembly_sha256\":" +
+            (job.assemblySha256.empty() ? "null" :
+                JsonString(job.assemblySha256)) +
+            ",\"publication_status\":" +
+            JsonString(job.publicationStatus) +
+            ",\"publication_error\":" +
+            (job.publicationError.empty() ? "null" :
+                JsonString(job.publicationError)) +
+            ",\"published_path\":" +
+            (job.publishedPath.empty() ? "null" :
+                JsonString(job.publishedPath)));
+    }
+    const auto generationHasFailures =
+        generationFailedCells != 0 || generationBlockedCells != 0;
+    std::string_view generationEstimateStatus = "exact-published";
+    if (!generationEstimateComplete) {
+        generationEstimateStatus = "incomplete-preflight";
+    }
+    else if (generationHasFailures) {
+        generationEstimateStatus = outputRun &&
+                outputRun->Progress().filesPublished != 0 ?
+            "exact-publication-partial" :
+            "exact-preflight-publication-blocked";
+    }
+    Emit(
+        "\"event\":\"water-resolution\",\"resolved_cell\":" +
+        std::to_string(waterStatusCounts[static_cast<std::size_t>(
+            ogc::WaterResolutionStatus::resolvedCell)]) +
+        ",\"resolved_worldspace\":" +
+        std::to_string(waterStatusCounts[static_cast<std::size_t>(
+            ogc::WaterResolutionStatus::resolvedWorldspace)]) +
+        ",\"no_water\":" +
+        std::to_string(waterStatusCounts[static_cast<std::size_t>(
+            ogc::WaterResolutionStatus::noWater)]) +
+        ",\"interior\":" +
+        std::to_string(waterStatusCounts[static_cast<std::size_t>(
+            ogc::WaterResolutionStatus::interior)]) +
+        ",\"missing_cell_flags\":" +
+        std::to_string(waterStatusCounts[static_cast<std::size_t>(
+            ogc::WaterResolutionStatus::missingCellFlags)]) +
+        ",\"missing_worldspace\":" +
+        std::to_string(waterStatusCounts[static_cast<std::size_t>(
+            ogc::WaterResolutionStatus::missingWorldspace)]) +
+        ",\"missing_parent\":" +
+        std::to_string(waterStatusCounts[static_cast<std::size_t>(
+            ogc::WaterResolutionStatus::missingParent)]) +
+        ",\"missing_worldspace_default\":" +
+        std::to_string(waterStatusCounts[static_cast<std::size_t>(
+            ogc::WaterResolutionStatus::missingWorldspaceDefault)]) +
+        ",\"parent_cycle\":" +
+        std::to_string(waterStatusCounts[static_cast<std::size_t>(
+            ogc::WaterResolutionStatus::parentCycle)]));
+    Emit(
+        "\"event\":\"complete\",\"worldspaces_total\":" +
+        std::to_string(worldspaces.size()) +
+        ",\"cells_total\":" + std::to_string(jobs.size()) +
+        ",\"landscapes_total\":" + std::to_string(landscapeCount) +
+        ",\"grass_definitions\":" + std::to_string(grassDefinitions.size()) +
+        ",\"worldspace_definitions\":" +
+        std::to_string(worldspaceDefinitions.size()) +
+        ",\"landscape_textures\":" + std::to_string(textureGrasses.size()) +
+        ",\"unresolved_grass_links\":" +
+        std::to_string(unresolvedGrassLinks) +
+        ",\"missing_cell_coordinates\":" +
+        std::to_string(missingCellCoordinates) +
+        ",\"missing_context_references\":" +
+        std::to_string(missingContextReferences) +
+        ",\"placement_omitted_landscapes\":" +
+        std::to_string(missingCellCoordinates + missingContextReferences) +
+        ",\"unresolved_texture_layers\":" +
+        std::to_string(unresolvedTextureLayersTotal) +
+        ",\"unresolved_texture_cells\":" +
+        std::to_string(unresolvedTextureCells) +
+        ",\"invalid_cache_filenames\":" +
+        std::to_string(invalidCacheFilenames) +
+        ",\"overwritten_base_layers\":" +
+        std::to_string(overwrittenBaseLayers) +
+        ",\"overwritten_alpha_layers\":" +
+        std::to_string(overwrittenAlphaLayers) +
+        ",\"dropped_texture_layers\":" +
+        std::to_string(overwrittenBaseLayers + overwrittenAlphaLayers) +
+        ",\"inactive_alpha_anchor_links\":" +
+        std::to_string(inactiveAlphaAnchorLinks) +
+        ",\"selected_anchor_grass_links\":" +
+        std::to_string(selectedAnchorGrassLinks) +
+        ",\"per_texture_capped_anchor_links\":" +
+        std::to_string(perTextureCappedAnchorLinks) +
+        ",\"total_capped_anchor_links\":" +
+        std::to_string(totalCappedAnchorLinks) +
+        ",\"capped_grass_cells\":" + std::to_string(cappedGrassCells) +
+        ",\"placement_ready_cells\":" +
+        std::to_string(placementReadyCells) +
+        ",\"placement_failed_cells\":" +
+        std::to_string(placementFailedCells) +
+        ",\"placement_candidates\":" +
+        std::to_string(placementCandidates) +
+        ",\"placement_scene_queries\":" +
+        std::to_string(placementSceneQueries) +
+        ",\"placement_scene_accepted_unchanged\":" +
+        std::to_string(placementSceneAcceptedUnchanged) +
+        ",\"placement_scene_rejected\":" +
+        std::to_string(placementSceneRejected) +
+        ",\"placement_scene_relocated\":" +
+        std::to_string(placementSceneRelocated) +
+        ",\"placement_scene_unsupported\":" +
+        std::to_string(placementSceneUnsupported) +
+        ",\"placement_scene_errors\":" +
+        std::to_string(placementSceneErrors) +
+        ",\"placement_instances\":" +
+        std::to_string(placementInstances) +
+        ",\"placement_payload_bytes\":" +
+        std::to_string(placementPayloadBytes) +
+        ",\"generation_failed_cells\":" +
+        std::to_string(generationFailedCells) +
+        ",\"generation_blocked_cells\":" +
+        std::to_string(generationBlockedCells) +
+        ",\"files_attempted\":" + std::to_string(
+            outputRun ? outputRun->Progress().filesAttempted : 0u) +
+        ",\"files_published\":" + std::to_string(
+            outputRun ? outputRun->Progress().filesPublished : 0u) +
+        ",\"files_failed\":" + std::to_string(
+            outputRun ? outputRun->Progress().filesFailed : 0u) +
+        ",\"published_bytes\":" + std::to_string(
+            outputRun ? outputRun->Progress().bytesPublished : 0u) +
+        ",\"estimated_output_bytes\":" +
+        (generateGrass && generationEstimateComplete ?
+            std::to_string(generationEstimatedBytes) : "null") +
+        ",\"estimate_status\":" +
+        JsonString(generateGrass ?
+            generationEstimateStatus :
+            (compileBaseLand ? "waiting-for-mesh-assembly" :
+                               "waiting-for-placement-model")) +
+        ","
+        "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\","
+        "\"elapsed_seconds\":" + std::to_string(SecondsSince(started)));
+    return (compileBaseLand &&
+        (placementFailedCells != 0 || missingCellCoordinates != 0 ||
+            missingContextReferences != 0)) ||
+        (generateGrass && generationHasFailures) ?
+        EXIT_FAILURE : EXIT_SUCCESS;
+}

@@ -1,0 +1,139 @@
+#pragma once
+
+#include "ogc/GrassPlacement.h"
+#include "ogc/GrassSceneQuery.h"
+#include "ogc/LandscapeGrass.h"
+#include "ogc/LandscapeSurface.h"
+#include "ogc/WorldspaceRecords.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ogc
+{
+    inline constexpr std::uint32_t kCapturedGrassVertexInset = 1;
+    inline constexpr std::uint32_t kCapturedGrassHalfExtent = 128;
+    inline constexpr std::int32_t kCompiledDefaultMinGrassSize = 20;
+    inline constexpr std::uint32_t kGrassInstanceHalfwordStride = 16;
+    inline constexpr std::size_t kGrassQuadrantStagingBytes = 0x40000;
+
+    struct BaseLandGrassDefinition
+    {
+        FormKey key;
+        const GrassRecord* record{};
+        std::uint32_t runtimeFormId{};
+    };
+
+    struct BaseLandCompileSettings
+    {
+        std::uint32_t vertexInset{ kCapturedGrassVertexInset };
+        std::uint32_t halfExtent{ kCapturedGrassHalfExtent };
+        std::int32_t minGrassSize{ kCompiledDefaultMinGrassSize };
+        std::int32_t maxGrassTypesPerTexture{
+            kDefaultMaxGrassTypesPerTexture
+        };
+        float textureThreshold{ kGrassTextureThresholdCompiledDefault };
+        std::uint64_t maximumCandidatesPerParameter{ 1'000'000u };
+        GrassSceneQueryPolicy sceneQueryPolicy{
+            GrassSceneQueryPolicy::primaryTerrainOnly
+        };
+    };
+
+    enum class BaseLandCompileStatus
+    {
+        ready,
+        invalidInput,
+        unsupportedWater,
+        missingGrassDefinition,
+        invalidGrassDefinition,
+        missingHeightData,
+        missingNormalData,
+        invalidSurface,
+        unsupportedSurfaceFallback,
+        unsupportedScene,
+        sceneQueryFailed,
+        workLimitExceeded,
+    };
+
+    struct BaseLandCompileCounters
+    {
+        std::size_t anchors{};
+        std::size_t parameterRuns{};
+        std::size_t activeTextureSlots{};
+        std::size_t inactiveAlphaTextureSlots{};
+        std::size_t inactiveAlphaLinks{};
+        std::size_t perTextureCappedLinks{};
+        std::size_t totalCappedLinks{};
+        std::uint64_t candidatesTested{};
+        std::uint64_t candidatesPassingDensity{};
+        std::uint64_t waterRejected{};
+        std::uint64_t slopeRejected{};
+        std::uint64_t sceneQueries{};
+        std::uint64_t sceneAcceptedUnchanged{};
+        std::uint64_t sceneRejected{};
+        std::uint64_t sceneRelocated{};
+        std::uint64_t sceneUnsupported{};
+        std::uint64_t sceneErrors{};
+        std::uint64_t acceptedInstances{};
+    };
+
+    struct BaseLandEncounteredGrass
+    {
+        FormKey key;
+        GrassRecord definition;
+        std::uint32_t runtimeFormId{};
+    };
+
+    struct BaseLandParameterBatch
+    {
+        std::size_t anchorIndex{};
+        std::uint8_t quadrant{};
+        std::uint16_t landscapePosition{};
+        FormKey grass;
+        std::optional<std::uint8_t> alphaSlot;
+        std::size_t sourceLinkOrdinal{};
+        std::vector<std::uint16_t> packedWords;
+    };
+
+    struct BaseLandCompileLocation
+    {
+        std::size_t anchorIndex{};
+        std::uint8_t quadrant{};
+        std::uint16_t landscapePosition{};
+        FormKey grass;
+    };
+
+    struct BaseLandCompileResult
+    {
+        BaseLandCompileStatus status{ BaseLandCompileStatus::invalidInput };
+        std::string error;
+        BaseLandCompileLocation location;
+        BaseLandCompileCounters counters;
+        std::vector<BaseLandEncounteredGrass> encounteredGrasses;
+        std::vector<BaseLandParameterBatch> parameterBatches;
+
+        [[nodiscard]] explicit operator bool() const noexcept
+        {
+            return status == BaseLandCompileStatus::ready;
+        }
+    };
+
+    [[nodiscard]] bool CanAppendGrassQuadrantInstances(
+        std::size_t currentInstanceCount,
+        std::size_t newInstanceCount,
+        std::uint32_t halfwordStride = kGrassInstanceHalfwordStride) noexcept;
+
+    [[nodiscard]] BaseLandCompileResult CompileBaseLandCell(
+        const LandscapeSurfaceCellView& owningCell,
+        const EffectiveLandscapeGrassLinks& grassLinks,
+        std::span<const BaseLandGrassDefinition> grassDefinitions,
+        const WaterResolution& water,
+        const BaseLandCompileSettings& settings = {},
+        const GrassSceneQuery* sceneQuery = nullptr,
+        const GrassSceneCellIdentity* cellIdentity = nullptr);
+}

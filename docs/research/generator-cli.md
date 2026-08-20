@@ -1,0 +1,83 @@
+# Primary-LAND generator CLI
+
+- Status: Implemented bounded generator
+- Producer: `offline_compile_plan --generate-grass`
+- Version: `OfflineGrassCore 0.2.1`
+
+## Command contract
+
+Generation requires an absolute output path whose final component is exact
+`Grass`, one or more explicit asset sources in highest-to-lowest priority order,
+and the enabled plugin load order in first-to-last order:
+
+```bash
+./build/offline/offline_compile_plan \
+  --generate-grass "/absolute/output/Grass" \
+  --asset-source "loose=/highest/priority/Data" \
+  --asset-source "bsa=/next/archive.bsa" \
+  --asset-source "bsa=/lower/archive.bsa" \
+  [grass setting options] \
+  Skyrim.esm Update.esm [later plugins ...]
+```
+
+The CLI does not inspect `plugins.txt`, a Steam installation, Proton prefix,
+MO2/Vortex profile, registry, or user INIs. The caller owns both plugin and
+asset order. A loose source is a Data-style directory; a BSA source must be a
+named Skyrim SE version-105 archive. Compressed entries require the pinned LZ4
+dependency from `offline/vcpkg.json`.
+
+Settings retain the existing explicit contract: compiled defaults, then
+repeatable `--settings-ini` files left-to-right, then typed flags. No input is
+edited.
+
+## Safety and publication
+
+The first placement pass discovers the GRAS models that are actually
+encountered. The next pass resolves their assets, assembles every ready cell,
+validates every filename and destination collision, and computes exact total
+bytes. Output is not prepared if any semantic cell fails. Publication repeats
+placement/assembly and compares a SHA-256 of the complete canonical encoding,
+in addition to its semantic totals, before the file enters the same-directory
+atomic writer.
+
+Default mode is create-new. Every existing destination is detected before the
+first attempted write, and no file is overwritten. `--replace-existing` is the
+only replacement mode and permits replacement only when the existing leaf has
+the exact planned spelling. Both modes reject unsafe `.cgid` leaves, duplicate
+or mismatched case-folded names, and stale unplanned `.cgid` leaves before
+writing. Neither mode deletes unrelated non-CGID files or recursively cleans
+the directory. A surprise I/O failure may leave a hybrid of earlier new leaves
+and later old leaves in replacement mode, but a partial individual CGID is
+never published and remaining cells are explicitly blocked in the event
+stream.
+
+The default rejects a ready zero-type cell without preparing output because
+native file-versus-omission behavior has not yet been observed. The caller must
+explicitly supply `--allow-unverified-empty-cgid` to select the codec's
+canonical four-byte document; that selection is emitted as
+`empty_cell_policy:"write-four-byte-cgid-explicit-opt-in"`.
+
+## Progress and GUI seam
+
+Schema-1 NDJSON reports scan, plan, assembly, and write stages; explicit assets
+and resolved geometry; current worldspace/cell inventory; per-cell placement,
+assembly, publication status, and canonical SHA-256; exact preflight bytes;
+running published bytes; measured ETA; and terminal file counters. The final
+stock two-master run published 15,648 files and exactly 438,678,257 bytes in
+19.70 seconds.
+
+A future GUI should execute this command and render the stream. It should not
+reimplement load-order, asset, placement, assembly, or filesystem policy.
+
+## Accuracy boundary
+
+This mode is exact for the successful primary owning-LAND path covered by the
+controlled stock oracle. Its start event explicitly reports
+`scene_query_mode:"primary-terrain-only"`; all scene-query counters are zero
+because the CLI does not yet inject a backend. It therefore does not construct
+the loaded reference/Havok scene used by NGIO collision and cliff relocation,
+resolve the Soul Cairn
+missing-VHGT initializer, or claim support for arbitrary legacy NIF roots. The
+CGID triangle-total word is deterministic canonical zero because Skyrim's grass
+constructor supplies uninitialized allocator residue; loader/render equivalence
+still has a separate designed experiment.

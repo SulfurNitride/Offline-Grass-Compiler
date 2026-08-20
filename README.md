@@ -1,0 +1,228 @@
+# Offline Grass Compiler
+
+Research and development workspace for a faster, smoother, and cleaner
+replacement for No Grass In Objects (NGIO) cache generation.
+
+## Product goal
+
+Given an arbitrary supported Skyrim modlist, generate accurate grass cache files
+without starting Skyrim and without requiring NGIO or a prebuilt cache on the
+user's machine.
+
+The intended pipeline is:
+
+```text
+load order + winning assets + settings
+                  |
+                  v
+       effective exterior world
+                  |
+                  v
+    grass candidate generation
+                  |
+                  v
+       collision/cliff filtering
+                  |
+                  v
+        validated CGID output
+```
+
+Accuracy includes terrain-derived placement, deterministic grass selection,
+rotation/scale, water and slope rules, NGIO-equivalent collision rejection, cell
+boundary behavior, and cache compatibility with Skyrim loaders and DynDOLOD.
+
+## Current phase
+
+Stage 1.1 has crossed the first Skyrim-free boundary. `GrassOracle 0.3.37`
+confirmed the exact 16-word instance mapping, binary16 codec, terrain sampling,
+caller-side 3x3 effective-density construction, and default-texture remainder.
+`OfflineGrassCore 0.2.1` now scans the stock `Skyrim.esm`, decompresses records,
+decodes GRAS/LTEX/CELL/WRLD/LAND data, reconstructs the 33x33 terrain height grid, and
+reproduces captured terrain heights and density masks without starting Skyrim or
+loading NGIO. The density work also proved that winning load-order overrides are
+required: `Update.esm`, not `Skyrim.esm`, supplies the three captured GRAS
+densities. Full/light FormID resolution, payload-link resolution, deleted-winner
+suppression, and later-wins record indexing are now in the standalone core as
+the first arbitrary-load-order layer.
+
+The latest isolated oracle run also captured LAND `0000A772`'s complete runtime
+texture plane. The standalone sparse-VTXT expansion reproduces all 6,936 bytes
+exactly, including channel order, zero fill, and opacity quantization.
+
+The coordinate-seeded 624-word grass RNG is now standalone as well. Its first
+14 density results and the first XY, lighting, rotation, and height draws match
+the engine oracle exactly.
+
+The first full 2D candidate is standalone too. LAND layer bytes produce its
+actual 3x3 density field; the exact `trunc(density*32768)` gate, RNG draws,
+jitter, block rebase, and binary16 round trip reproduce candidate `(7,5)` at
+world XY `(8416,-57172)`. Skyrim's generated 512-entry slope table is recreated
+bit-for-bit from its mathematical initializer, and all eight GRAS water states
+now follow the decoded candidate branches without a runtime lookup table.
+
+The nested candidate grid is now standalone too. Skyrim uses a 128-unit
+half-extent and computes each form's subdivision count from its position range,
+capped by `iMinGrassSize`; the default fixture produces dimensions `8/8/6`, and
+an isolated setting sweep to 50 produces `5/5/5` exactly.
+
+Packed XY coordinates are now reproduced as well: Skyrim groups signed cell
+coordinates into 12-by-12 blocks, with toward-zero handling for negative cells,
+and stores instance XY relative to that block's 4096-unit cell origin.
+
+The candidate patch scaffold is now reproduced without Skyrim. LAND's 17-by-17
+quadrant positions map through 128-unit vertices, and the caller visits 256
+ordered 256-by-256 patches covering each exterior cell. The isolated oracle
+directly confirmed inset one and the first Y-then-X patch bases.
+
+The surface fallback's neighboring-cell rule is standalone too: world XY uses
+signed floor division by 4096, so negative boundary cells are selected exactly
+instead of truncated toward zero. The deeper surface-object contracts are still
+being decoded and are not approximated. A temporary diagnostic showed the
+observed engine normal comes from the VNML index selected in the LAND triangle
+descriptor, while a conventional interpolated-normal approximation was wrong;
+the core now reproduces the exact primary grass descriptor, closest-vertex
+selection, quadrant-to-33x33 mapping, and signed-VNML normalization. Five stock
+LAND positions match captured engine normals exactly. Selected
+VCLR RGB is standalone as well: four stock comparisons reproduce the captured
+normalized RGBA values exactly, and a vanilla missing-VCLR LAND capture confirms
+the record fallback is opaque white.
+
+The complete packed CGID container is now standalone too. A strict reader and
+lossless writer decode type tables, patch bounds, metadata, and variable-stride
+instance payloads. The isolated stock Tamriel fixture contains 7 types, 29
+patches, and 7,781 instances; semantic decode/encode reproduces all 250,410
+bytes exactly. `offline_cgid_inspect` exposes the same validation as NDJSON.
+
+The accepted-instance tail is also complete for the primary surface path.
+Weighted VCLR lighting, color-range variation and clamps, linear-sine rotation,
+default and fit-to-slope orientation matrices, height-range variation, and the
+invariant three-draw RNG order reproduce the first captured record's remaining
+11 non-position words exactly.
+
+The CLI delivery prerequisites now map origin FormKeys back to full/light
+runtime FormIDs, build CGID type metadata from winning GRAS records, generate
+safe signed-coordinate filenames, and publish only after same-directory staging
+and strict byte/semantic validation. Existing files are not overwritten unless
+replacement is explicitly requested. Whole-cell primary-LAND placement is now
+available as an opt-in logical compile mode. It retains every ordered parameter
+batch losslessly so later NIF-backed assembly can reproduce NGIO's duplicate
+type behavior instead of silently using Skyrim's staging drop.
+
+The controlled Tamriel cell is exact at the complete packed-instance layer:
+all 7,781 records, seven type IDs/order, quadrant totals, and per-type packed
+digests match the captured CGID. Skyrim plus Update compiles 88.9 million
+candidates into 13.6 million instances in about five seconds on this machine,
+without starting Skyrim. All 15,648 cells are ready. The 101 malformed official
+LTEX references across 37 cells remain visible diagnostics but are represented
+as the null fixed-slot writes Skyrim itself skips.
+
+The mesh-backed primary-LAND generator is now operational. With explicit stock
+BSA inputs it resolved all 27 encountered GRAS records across 25 distinct model
+paths, preflighted and atomically
+published 15,648 CGIDs totaling 438,678,257 bytes in 19.70 seconds. Every file
+strictly decodes and round-trips. The controlled Tamriel output matches the
+250,410-byte native fixture in every byte except the nine Rock patch
+triangle-total words, where the native writer serialized allocator residue and
+the offline writer deliberately uses canonical zero. Collision/cliff scene
+filtering, non-primary surface behavior, and that compatibility policy still
+bound the claim: this is a working base-LAND generator, not yet a full arbitrary
+NGIO replacement.
+
+The 0.2.1 core also exposes the exact post-slope, pre-tail collision-query seam
+without pretending that an absent scene is empty. Required scene mode fails
+closed; collision rejection skips accepted-tail RNG; cliff relocation replaces
+only Z/normal and persists fit-to-slope state. Queries are bound to an explicit
+resolved WRLD/CELL identity rather than ambiguous coordinates. GRAS object
+bounds, winning REFR/ACHR transform/group provenance, raw WRLD large-reference
+blocks, and schema-gated referenced base-object models are now retained as
+inputs for the still-unfinished immutable collision-scene builder.
+
+This engine-backed oracle is development instrumentation, not the product. The
+shipping compiler remains a standalone parser/generator that must not start
+Skyrim or require NGIO, SKSE, Proton, Gamescope, or Address Library.
+
+On Linux, build the probe with:
+
+```bash
+./scripts/build-container.sh
+```
+
+The build is capped at four parallel jobs and writes the ignored package to
+`dist/GrassOracle-0.3.37.zip`.
+
+Build and test the standalone core with:
+
+```bash
+./scripts/build-offline.sh
+```
+
+That build is also capped at exactly four jobs. The current scanner indexes the
+249,753,412-byte stock master and validates all GRAS, LTEX, CELL, and LAND
+records in about 0.4 seconds on this machine. The wider two-file reference/base
+diagnostic resolves `Skyrim.esm` plus `Update.esm` winners and inventories
+713,023 placed records in about 0.93 seconds at 725,080 KiB peak RSS; it is a
+research diagnostic, not the compact scene-index representation planned for
+generation.
+The CLI-first `offline_compile_plan` turns those winners into 34 worldspace and
+15,648 exterior-cell jobs for the same stock pair while emitting NDJSON progress
+and ETA inputs. Its CELL events now report raw and effective water levels,
+CommonLib-exact parent/default resolution status, and source FormKey provenance.
+Run its lossless primary-terrain placement stage with:
+
+```bash
+./build/offline/offline_compile_plan --compile-base-land \
+  "Skyrim Special Edition/Data/Skyrim.esm" \
+  "Skyrim Special Edition/Data/Update.esm"
+```
+
+The command accepts repeatable explicit `--settings-ini` inputs and typed
+`--min-grass-size`, `--max-grass-types-per-texure`, and
+`--texture-pct-threshold` overrides. It never auto-discovers or edits a Steam,
+Proton, Fluorine, or mod-manager profile. Logical payload size is exact after
+placement. Generate validated files with explicit highest-to-lowest asset
+priority and an absolute output path ending in exact `Grass`:
+
+```bash
+VCPKG_ROOT=/path/to/vcpkg ./scripts/build-offline.sh
+
+./build/offline/offline_compile_plan \
+  --generate-grass "$PWD/output/Grass" \
+  --allow-unverified-empty-cgid \
+  --asset-source "loose=/highest/priority/Data" \
+  --asset-source "bsa=$PWD/Skyrim Special Edition/Data/Skyrim - Meshes1.bsa" \
+  --asset-source "bsa=$PWD/Skyrim Special Edition/Data/Skyrim - Meshes0.bsa" \
+  "Skyrim Special Edition/Data/Skyrim.esm" \
+  "Skyrim Special Edition/Data/Update.esm"
+```
+
+Compressed stock BSA entries require the pinned LZ4 dependency supplied by the
+offline vcpkg manifest. Sources are never discovered automatically. Generation
+preflights every semantic result, filename namespace collision, and exact byte
+total before publication. Existing CGIDs are refused by default; use
+`--replace-existing` only when replacement is intentional. Generation also
+refuses zero-type cells because native omission-versus-empty-file behavior
+remains unverified. `--allow-unverified-empty-cgid` explicitly opts into valid
+four-byte CGIDs and reports that policy in the event stream.
+
+Start with [the documentation index](docs/INDEX.md) and the
+[NGIO call-path audit](docs/research/ngio-call-path.md).
+
+The core is intentionally being shaped so a later grass-LOD exporter—and,
+farther out, broader offline LOD generation—can reuse the same resolved world
+and assets. That deferred direction and its scope gates are documented in the
+[future LOD platform feasibility note](docs/research/future-lod-platform.md).
+
+## Repository layout
+
+```text
+docs/decisions/       Architectural decision records
+docs/experiments/     Reproducible experiment specifications
+docs/research/        Focused technical investigations
+research/upstream/    Ignored, pinned upstream source checkouts
+schemas/              Future machine-readable schemas
+tools/                Research and capture-validation utilities
+src/                  Development-only runtime oracle source
+offline/              Standalone C++20 parser, codec, tests, and benchmarks
+```
+
+This repository does not contain or redistribute Skyrim binaries or assets.

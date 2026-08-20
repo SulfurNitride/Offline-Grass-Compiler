@@ -1,0 +1,378 @@
+# Sources
+
+## Pinned source inputs
+
+### NGIO-NG
+
+- Repository: <https://github.com/DwemerEngineer/No-Grass-In-Objects-NG>
+- Audited commit: `cae68b63291b221dc79d36dc2751da35735c3ed6`
+- Local ignored checkout: `research/upstream/ngio-ng`
+- Primary files:
+  - `src/Hooks.cpp`
+  - `src/GidFileCache.cpp`
+  - `include/GrassControl/GidFileCache.h`
+  - `src/RaycastHelper.cpp`
+  - `src/Util.cpp`
+  - `src/ObjectHandler.cpp`
+  - `include/GrassControl/RaycastHelper.h`
+  - `include/GrassControl/ObjectHandler.h`
+  - `include/GrassControl/Main.h`
+- Exact collision/cliff citations:
+  - `src/Hooks.cpp:11-47,212-328` for wrapper argument resolution and the
+    accept/reject/cliff/false-cliff trampoline state machine.
+  - `src/RaycastHelper.cpp:49-143` for collision-layer, ignore-form, and cliff
+    collector filtering.
+  - `src/RaycastHelper.cpp:169-297` for scaled CELL-world ray queries and ray
+    result selection.
+  - `src/RaycastHelper.cpp:299-489` for capsule/box phantom construction,
+    dimensions, caching, and penetration collection.
+  - `src/RaycastHelper.cpp:521-691` for texture filtering and ordinary candidate
+    acceptance.
+  - `src/RaycastHelper.cpp:693-855` for upward cliff relocation, slope and shape
+    rules, persistent fit-to-slope mutation, and four support rays.
+  - `src/Util.cpp:54-100,103-252` for collision-body/base-form recovery and
+    rendered nearest-vertex shape selection.
+  - `src/ObjectHandler.cpp:5-134` for `_NGIO.ini` steep/allowed/blocked shape
+    parsing.
+  - `src/Config.cpp:60-73` and `include/GrassControl/Config.h:17-30` for collision
+    settings and the pinned-source `Ray-cast-mode` assignment defect.
+- Exact scheduler citations used by the direct fixture:
+  - `src/GidFileCache.cpp:633-650` for worldspace-coordinate CELL resolution.
+  - `src/GidFileCache.cpp:657-714` for cell-center construction and the native
+    load call.
+  - `src/Hooks.cpp:49-80` for main-menu scheduling and generation-mode setup.
+  - `src/Hooks.cpp:448-458` for the public `iMinGrassSize:Grass` setting.
+  - `src/DistantGrass.cpp:970-980` for Address Library ID `359421 + 8` as the
+    runtime `iMinGrassSize` value.
+  - `src/GidFileCache.cpp:657-663` for NGIO's `{}x{:04}y{:04}` cache-related
+    filename formatting.
+  - `include/GrassControl/GidFileCache.h:132-159` for native `.gid` to `.cgid`
+    save/load interception.
+
+The installed NGIO-NG `1.6.3` DLL used for one comparative runtime run is pinned
+separately by SHA-256
+`bd7d09cc7da841fd793a3e9bdc123e9198c0885226ccdebeea22b6dd0554bb65`.
+Its source is not present, and this project does not assert that the `1.6.8`
+checkout is an exact source match for that binary.
+
+### CommonLibSSE-NG
+
+- Repository: <https://github.com/CharmedBaryon/CommonLibSSE-NG>
+- Audited commit: `b93280e832f263dbef44e44cbe2936622a02f91a`
+- Local ignored checkout: `research/upstream/commonlibsse-ng`
+- Primary files:
+  - `include/RE/G/GrassParam.h`
+  - `include/RE/T/TESGrass.h`
+  - `include/RE/T/TESLandTexture.h`
+  - `include/RE/T/TESObjectLAND.h`
+  - `include/RE/B/BGSGrassManager.h`
+  - `include/RE/B/BSMultiStreamInstanceTriShape.h:13-27,38-55` for the pinned
+    `unk178` layout, virtual group API, and SE runtime-data offset.
+  - `include/RE/S/Setting.h:23-32,50-54` and
+    `include/RE/S/SettingT.h:7-14` for the setting data/name offsets, object
+    size, and collection auto-registration.
+  - `include/RE/I/INISettingCollection.h:8-26` and
+    `include/RE/I/INIPrefSettingCollection.h:7-22` for the distinct ordinary
+    and preference collections.
+  - `include/RE/Offsets_VTABLE.h:227-229` for Address Library ID `187079` as
+    `SettingT<INISettingCollection>`.
+  - `src/RE/T/TESObjectCELL.cpp:102-114` for exterior no-water/interior,
+    XCLW threshold, and WRLD fallback behavior.
+  - `include/RE/N/NiObjectNET.h:12-60`,
+    `include/RE/N/NiAVObject.h:49-171`, `include/RE/N/NiNode.h:11-86`, and
+    `include/RE/B/BSFadeNode.h:10-80` for runtime name/controller,
+    collision/local-transform, child, and node-inheritance corroboration.
+  - `include/RE/B/bhkNiCollisionObject.h:53-58`,
+    `include/RE/H/hkMoppBvTreeShapeBase.h:28-35`,
+    `include/RE/H/hkpMoppBvTreeShape.h:25-31`, and
+    `include/RE/H/hkpCompressedMeshShape.h:30-112` for loaded collision-object,
+    MOPP, compressed-shape, narrowed-array, and big-triangle runtime layouts.
+  - `include/RE/H/hkQsTransform.h:8-16`,
+    `include/RE/H/hkpMeshMaterial.h:5-11`, and
+    `include/RE/B/bhkMeshMaterial.h:8-14` for the loaded scaled transform and
+    material/filter layouts that differ from canonical serialized records.
+  - `src/RE/T/TESWorldSpace.cpp:17-24` and
+    `include/RE/T/TESWorldSpace.h:136-146` for the exact parent
+    `kUseLandData` loop and flag values.
+  - `include/RE/T/TESWorldSpace.h:100-110` for raw RNAM coordinate/FormID
+    meaning and the distinct full runtime-merged and duplicate/grid-filtered
+    large-reference maps.
+  - `include/RE/E/ExtraEnableStateParent.h:9-27`,
+    `ExtraEnableStateChildren.h:10-24`, `ExtraLinkedRef.h:12-34`,
+    `src/RE/E/ExtraDataList.cpp:223-246`, and
+    `src/RE/T/TESObjectREFR.cpp:655-658,699-702,719-722` for runtime enable
+    graph handles, XLKR separation, and mutable disabled/deleted flags.
+
+The project pin intentionally remains the primary CommonLib evidence. A newer
+CommonLibSSE-NG commit, `c995197d85a2d91547548978e91c79913264077a`, was
+inspected only as semantic corroboration. Its
+`include/RE/B/BSMultiStreamInstanceTriShape.h:25-76` names instance-group
+`+0x48` `triCount`, object `+0x178` `meshTriCount`, and the corresponding
+36-byte serialized `GroupHeader` field `triCount`. Those post-pin names do not
+replace the loaded `1.6.1170.0` instruction trace.
+
+### Mutagen
+
+- Repository: <https://github.com/Mutagen-Modding/Mutagen>
+- Audited commit: `8c353751dfe442d5bfa943f142543a2416b624e8`
+- Local ignored checkout: `research/upstream/mutagen`
+- Exact schema citations:
+  - `Mutagen.Bethesda.Skyrim/Records/Major Records/Grass.xml:3-23` for
+    the GRAS DATA field order and widths.
+  - `Mutagen.Bethesda.Skyrim/Records/Major Records/Grass.cs:5-23` for
+    water-state and behavior-flag values.
+  - `Mutagen.Bethesda.Skyrim/Records/Major Records/LandscapeTexture.xml:3-19`
+    for repeated LTEX GNAM grass links.
+  - `Mutagen.Bethesda.Skyrim/Records/Major Records/Landscape.xml:3-52` for
+    LAND 33x33 arrays, VHGT, texture layers, and VTXT entries.
+  - `Mutagen.Bethesda.Skyrim/Records/Major Records/Worldspace.xml:3-17,93-104`
+    for WRLD water links, LOD-water height, parent fields, and DNAM land/water
+    defaults.
+  - `Mutagen.Bethesda.Skyrim/Records/Major Records/Worldspace.xml:74-84` for
+    RNAM's outer coordinate, 32-bit reference count, and FormID/coordinate
+    entry layout.
+  - `Mutagen.Bethesda.Skyrim/Records/Major Records/Cell.xml:21-32` and
+    `Cell.cs:28-39` for CELL DATA flags and XCLW.
+  - `Mutagen.Bethesda.Skyrim/Records/Major Records/PlacedObject.xml:3-80`,
+    `PlacedNpc.xml:3-40`, `Common Subrecords/Placement.xml:3-7`, and
+    `Common Subrecords/EnableParent.xml:3-11` plus generated
+    `EnableParent.cs:5-10` for REFR/ACHR placement, scale, exact XESP flags,
+    enable-parent, ownership, and rank fields.
+  - `Mutagen.Bethesda.Skyrim/Records/Common Subrecords/ObjectBounds.xml:3-7`
+    and `Common Subrecords/Model.xml:3-12` for signed fixed-width `OBND` vectors
+    and generic `MODL`/`MODT`/`MODS` structure.
+  - `Mutagen.Bethesda.Core/Plugins/FormID.cs:13-75,167-193` for full/light
+    markers, masks, shifts, and encoding.
+  - `Mutagen.Bethesda.Core/Plugins/Masters/SeparatedMasterPackage.cs:296-370`
+    for style-separated decoding, null references, and current-plugin fallback.
+  - `Mutagen.Bethesda.Skyrim/Records/SkyrimModHeader.cs:14-19` for the Skyrim
+    TES4 small-master flag.
+  - `Mutagen.Bethesda.Core/Archives/Bsa/BsaReader.cs:11-49,62-128` for the BSA
+    header, named tables, SSE version selection, and folder-table traversal.
+  - `Mutagen.Bethesda.Core/Archives/Bsa/BsaFolderRecord.cs:25-80` for SSE's
+    24-byte folder records and ordered file records.
+  - `Mutagen.Bethesda.Core/Archives/Bsa/BsaFileRecord.cs:21-27,66-177` for
+    stored size/offset, default-versus-flipped compression, embedded-name
+    skipping, decoded-size prefix, and SSE LZ4-frame handling.
+
+Mutagen is used as pinned format evidence. The standalone parser is newly written
+and validates those layouts independently against synthetic records and the local
+official master.
+
+### LZ4
+
+- Repository: <https://github.com/lz4/lz4>
+- Version: `1.10.0`
+- Reproducible registry: vcpkg baseline
+  `ec62869cdd9f80413abb5e4c1d8b68688df932f4`
+- Exact port citation: `ports/lz4/portfile.cmake:1-9,39-46,58-62`; the port pins
+  upstream tag `v1.10.0` with SHA-512
+  `8c4ceb217e6dc8e7e0beba99adc736aca8963867bcf9f970d621978ba11ce92855912f8b66138037a1d2ae171e8e17beb7be99281fea840106aa60373c455b28`.
+
+Only the BSD-2-Clause library feature is requested. No CLI/tools feature is
+enabled, and no unpinned host-library fallback is accepted by CMake.
+
+### xEdit
+
+- Repository: <https://github.com/TES5Edit/TES5Edit>
+- Audited commit: `93cc0bc5a1251936c3c7859eee3150eda12a62d7`
+- Local ignored checkout: `research/upstream/xedit`
+- Exact citations:
+  - `Core/wbDefinitionsCommon.pas:4350-4367` for VTXT's 17x17 position mapping
+    and valid `0..288` range.
+  - `Core/wbDefinitionsCommon.pas:8716-8763` for LAND base/alpha layer headers
+    and VTXT position/opacity entries.
+  - `Core/wbDefinitionsTES5.pas:10645-10680` and
+    `Core/wbDefinitionsCommon.pas:9714-9734` for WRLD EDID, the parent
+    water-data flag, water links, LOD-water height, and two-float DNAM layout.
+  - `Core/wbDefinitionsCommon.pas:9737-9762` for repeatable WRLD RNAM blocks,
+    signed serialized Y/X pairs, and REFR FormIDs; and
+    `Core/wbLOD.pas:2386-2442` for xEdit LOD tooling's per-definition traversal
+    and its explicitly tool-local master/override merge behavior.
+  - `Core/wbDefinitionsTES5.pas:1703-1719,4193-4266` for the singleton CELL
+    DATA/XCLC/XCLW schema, legacy one-byte DATA expansion, and XCLW's
+    Default/Min handling.
+  - `Core/wbDefinitionsTES5.pas:873-886,7667-7699` for generic model MODL/MODT
+    and the complete GRAS model/DATA schema; it contains no triangle-total
+    source field.
+  - `Core/wbDefinitionsTES5.pas:3075-3082,3108-3204,9501-9880` for placed
+    reference fields, flags, and permitted REFR base types; and
+    `Core/wbImplementation.pas:8104-8112,8145-8152,12491-12523` for stored
+    radian angles and the absent-XSCL declared default.
+  - `Core/wbLOD.pas:3278-3295` for xEdit LOD tooling's parent-state XOR rule;
+    this is explicitly tool behavior, not Skyrim runtime enable evidence.
+  - `Core/wbDefinitionsTES5.pas:873-886,4049-4090,5258-5277,5325-5331,
+    8290-8334,9623-9625,9972-9978` for optional generic models, ARMO's distinct
+    world-model/armature fields, no-model and NPC schemas, and the exact REFR
+    base-type gate; and `Core/wbDefinitionsCommon.pas:6434-6448,9074-9090` for
+    required signed `OBND` minima and maxima.
+  - `Core/wbBSArchive.pas:1370-1418,1695-1712,1830-1871,2157-2169` for v105
+    folder/file/name ordering, SSE folder widths, compression XOR, embedded
+    names, and the decoded-size prefix.
+
+### Nifly
+
+- Repository: <https://github.com/ousnius/nifly>
+- Audited commit: `965a1da1be7bff145b7b3435def5c04d6e8c8cce`
+- Exact citations:
+  - `include/BasicTypes.hpp:135-169` and `src/BasicTypes.cpp:572-695` for the
+    SSE version tuple and header/type/size/string/group table framing;
+  - `src/NifFile.cpp:206-227,1478-1501` for block-size-based traversal and the
+    canonical root footer written after all blocks;
+  - `include/Objects.hpp:14-50`, `include/Nodes.hpp:13-68`,
+    `src/Objects.cpp:12-80`, `src/Nodes.cpp:11-56`, and
+    `include/BasicTypes.hpp:875-887` for exact SSE `NiObjectNET`, `NiAVObject`,
+    common `NiNode`, suffix-free `NiBone`/`BSFadeNode`/`BSLeafAnimNode`, exact
+    `BSTreeNode`, transform/collision/child, and reference-array layouts;
+  - `include/Nodes.hpp:33-79,117-150,198-226,284-315`,
+    `src/Nodes.cpp:33-36,59-62,84-118,129-133,185-193`, and
+    `include/BasicTypes.hpp:427-466,551-565,792-809` for the exact seven
+    stock-reached node suffix layouts, inheritance, user-version gate, and raw
+    scalar-versus-auxiliary-reference roles;
+  - `include/Object3d.hpp:89-106,488-500,1012-1035` for serialized vector,
+    row-major matrix, and translation/rotation/scale field order;
+  - `include/Geometry.hpp:266-307,431-528`, `src/Factory.cpp:69-72`, and
+    `src/Geometry.cpp:438-600,1197-1247,1518-1547` for the inline
+    `BSTriShape` family, count widths, base payload, particle data, and subtype
+    suffixes;
+  - `include/VertexData.hpp:46-96` and `src/Geometry.cpp:1071-1130` for the
+    64-bit vertex descriptor and exact data-size construction.
+  - `include/BasicTypes.hpp:282-332,447-466,551-565,792-809` for base-first
+    fixed-width transfer and pointer-versus-child reference mechanics;
+  - `include/bhk.hpp:14-26,288-338,342-458,700-719,870-975,1113-1165` and
+    `src/bhk.cpp:11-60,205-229,369-462,629-685` for exact canonical-SSE
+    collision-object, rigid-body, MOPP, compressed-shape, compressed-data,
+    packed-record, reference-role, and version-gate serialization.
+
+The pinned factory registrations plus declared inheritance produce a closed set
+of 43 registered NiAVObject descendants: 19 nodes, 20 ordinary leaves, and four
+`BSTriShape`-family leaves. The `BSTriShape` serializer manually emits the same
+canonical-SSE AV prefix through `collisionRef`; its type-specific payload begins
+afterward. This supports only prefix decoding, never leaf-suffix validation.
+
+The production parser is independently written and neither links nor copies
+Nifly. Nifly was used read-only to inspect the stock grass NIFs. No game asset is
+redistributed. The inspected `RockGrass01.nif`, SHA-256
+`7a3c9f28107847aac4491299d6b28771944d5b8062bbeac9d907eab0c0a2af6c`,
+contains one `BSTriShape` with 54 triangles and 47 vertices; neither its parsed
+fields nor its bytes supply runtime value `0x029D029C`.
+
+## Project-authored reproducible implementation evidence
+
+- `offline/src/AssetProvider.cpp:413-458` preserves caller source precedence
+  and now treats an unknown provider read status as a terminal read error
+  rather than silently converting it to a miss.
+- `offline/include/ogc/NifCollisionAssetCatalog.h:13-168` defines the
+  immutable winning-base/model binding, per-asset/per-owner statuses,
+  provenance/digest/root counters, aggregate limits, and storage report.
+- `offline/src/NifCollisionAssetCatalog.cpp:16-562` implements canonical path
+  joining, first-request deduplication, ordered provider resolution, directory/
+  graph/chain composition, reachable-owner enumeration, localized outcomes,
+  checked accounting, and allocation/resource failure translation.
+- `offline/tests/NifCollisionAssetCatalogTests.cpp:20-536` contains only
+  project-authored synthetic bytes covering source priority/read-once behavior,
+  child owners, incomplete unrelated branches, malformed/missing/read failures,
+  semantic blockers, deterministic order, empty providers, path limits,
+  counters/storage, duplicate/unsafe input, and aggregate limits.
+
+These citations establish a bounded serialized catalog only. They do not prove
+native loader conversion, triangle reconstruction, scene membership, physical
+attachment, MOPP execution, collision filtering, or query order.
+
+- `offline/include/ogc/NifCollisionChain.h:13-234` defines the exact owned
+  serialized records, statuses, conservative allocation policies, semantic
+  blockers, and directory-plus-owner API.
+- `offline/src/NifCollisionChain.cpp:14-683` implements internal relational
+  binding, local-owner validation, reference/type traversal, strict record
+  decoders, aggregate storage bounds, and unsupported-semantic preservation.
+- `offline/tests/NifCollisionChainTests.cpp:20-590` provides only project-
+  authored synthetic chain, malformed, raw-width, cap, and blocker coverage.
+
+- `offline/include/ogc/NifSceneGraph.h:17-227` defines explicit transform,
+  block, incomplete-reference, topology, and relational-completeness contracts.
+- `offline/src/NifSceneGraph.cpp:16-937` implements the closed type gates,
+  common-prefix and node-array decoders, exact transform invariants, and strict
+  child-only parent/reachability validation.
+- `offline/tests/NifSceneGraphTests.cpp:267-1044` uses only project-authored
+  fixtures to classify all 43 AV descendants and cover truncation, references,
+  transforms, roots, parents, cycles, leaves, unsupported nodes, and orphans.
+
+- `offline/include/ogc/PhysicalReferenceIndex.h:16-174` defines the immutable
+  blocker/status API, exact 44-byte direct-reference row, counters, storage
+  report, and identity-verifying lookup.
+- `offline/src/PhysicalReferenceIndex.cpp:64-628` implements bound-snapshot and
+  complete-inventory validation, strict CELL identities, ambiguity detection,
+  normalized link/source/base validation, local/global blockers, unconditional
+  exterior RNAM uncertainty, and deterministic compaction.
+- `offline/include/ogc/PlacedReferenceRecords.h:132-136` and
+  `offline/src/PlacedReferenceRecords.cpp:136-143` expose the shared
+  `IsValidPlacedReferenceBaseType` predicate from the pinned xEdit schema set.
+- `offline/tests/PhysicalReferenceIndexTests.cpp:195-501` provides only
+  project-authored synthetic coverage for these implementation claims.
+
+These citations confirm standalone implementation behavior, not Skyrim runtime
+attachment, enabled state, collision membership, or Havok ordering.
+
+### GTS Black Book cache corpus
+
+- Repository: <https://github.com/Hexanode0x0/gts-black-book>
+- Audited commit: `bec30bb03097e7d8516b8d186ed413719f85fa04`
+- Release: <https://github.com/Hexanode0x0/gts-black-book/releases/tag/Misc>
+- Asset: `GTS_-_CC_Pre-Generated_Grass.zip`, 2,273,878 bytes, SHA-256
+  `329da133cdfc81d27a68c266de53da89a21a1b53d2eeb2c7c219bf1acfb3d918`
+- Exact citation: `docs/grass-cache.md:148` links the release asset.
+
+The corpus is used only as ignored external validation input. Its CGID files are
+not redistributed by this repository.
+
+## Local stock binary evidence
+
+- Read-only stock collision-NIF inventory inputs:
+  - `Skyrim.esm`, 249,753,412 bytes, SHA-256
+    `2bbc77fdec35a70ef96b710f8c525e50a1db9e63e11a391a0eb9ee8f56d36107`;
+  - `Update.esm`, 18,874,041 bytes, SHA-256
+    `c1795e0a1218da45dbfd523f064f1857b42805c49714c46091e75277e525aed9`;
+  - `Skyrim - Meshes1.bsa`, 378,762,772 bytes, SHA-256
+    `49cc83cd6592a676481d62c8483657ac94aa51fc15c66b1a35a8f5fcbb870880`;
+    and
+  - `Skyrim - Meshes0.bsa`, 1,153,126,177 bytes, SHA-256
+    `3bcb3e42edb00aa63a06af43a6a5a092029632e9a3fdd2c90fced0cc07db5c7d`.
+  These proprietary inputs were read in place through the existing ordered BSA
+  provider. No asset was extracted, copied, or retained in the repository.
+
+- `SkyrimSE.exe` `1.6.1170.0`, SHA-256
+  `c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9`:
+  setting object RVA `0x1FD88B8`, zero data RVA `0x1FD88C0`, name pointer RVA
+  `0x1FD88C8`, and exact string `fTexturePctThreshold:Grass`.
+- Address Library `versionlib-1-6-1170-0.bin`, SHA-256
+  `c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`:
+  ID `187079` maps to RVA `0x1775178`; ID `187302`, the preference-setting
+  specialization, maps to RVA `0x1777928`.
+- Private loaded ID `18758` capture, SHA-256
+  `03c1d733e24ed4304541356a07786f26740943f26a96e759e94a297008c9f519`:
+  RVA `0x2A9FBF` reads the setting data before its confirmed normalization.
+- Private no-NGIO run `20260817T080647Z`, raw log SHA-256
+  `fd14748c5a1ecfc2f7366c83512211e800a0ccf848aa36ae79e587eabbfd1607`:
+  complete loaded ID `18842` at RVA `0x2B0D40` appends non-null LTEX GNAM
+  entries at list tail; ID `18845` at RVA `0x2B1320` returns that list at
+  `TESLandTexture +0x40`; ID `18703` at RVA `0x2A38F0` writes BTXT and ATXT
+  into fixed quadrant/slot storage with later writes replacing earlier ones;
+  and ID `18758` at RVA `0x2A9F90` visits base then alpha slots `0..5`, applies
+  the strict alpha-byte gate, inclusive local stop, and shared 16-entry cap.
+
+These proprietary/runtime inputs are used read-only and are not redistributed.
+
+## External technical references
+
+- DynDOLOD grass LOD: <https://dyndolod.info/Help/Grass-LOD>
+- DynDOLOD object LOD: <https://dyndolod.info/Help/Object-LOD>
+- DynDOLOD tree LOD: <https://dyndolod.info/Help/Tree-LOD>
+- DynDOLOD terrain and water LOD: <https://dyndolod.info/Help/Terrain-LOD-and-Water-LOD>
+- DynDOLOD LOD overview: <https://dyndolod.info/How-LOD-Works>
+- Embree: <https://github.com/RenderKit/embree>
+- Jolt Physics: <https://github.com/jrouwe/JoltPhysics>
+- Gamescope: <https://github.com/ValveSoftware/gamescope>
+
+External documentation provides context, not proof of Skyrim's internal
+candidate algorithm. Engine claims must be confirmed with source seams, captures,
+or reproducible experiments.
