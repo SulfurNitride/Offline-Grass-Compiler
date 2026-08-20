@@ -70,6 +70,18 @@
    runner-owned PID handoff/supervision change that preserves all identity and
    canonical-overlay checks. Loaded bytes and complete leaf semantics remain
    Unknown.
+   A separate metadata-only ownership census is now implemented and gated, but
+   its one post-fix run sampled 173 times without an exact overlay-image map or
+   prefix match (`no-exact-match`, zero candidates, 4,157 bounded churn skips;
+   F-099). It therefore established no descendant, process-group, session,
+   cgroup, or parent-chain relation. Whether the image is too short-lived,
+   transiently/deleted-mapped, or metadata-inaccessible remains Unknown. A
+   runner-created ownership primitive or pre-launch supervisor/cgroup scope is
+   the smallest next experiment; global name matching remains prohibited.
+   The scanner's later aggregate-budget, deadline, identity-race, and
+   intermittent-stability hardening is synthetic-test validated but was not used
+   for the recorded 173-sample result; that result remains historical diagnostic
+   evidence only.
 4. Which sex/race/equipment/template state selects ARMO and NPC_ world models,
    and which resulting bodies are present in the owning and active CELL scenes?
 5. Which winning placed-reference types and enable/deletion states enter a

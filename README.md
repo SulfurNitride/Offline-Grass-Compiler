@@ -206,6 +206,30 @@ remain invalid/non-evidence; one post-hardening retry failed closed before
 memory access with no artifact or metadata. No loaded bytes or leaf semantics
 were retained. The safe next step is a runner-owned PID handoff/supervision
 change, not a global process-name match.
+
+The separate `--diagnose-process-ownership` runner mode is metadata-only and
+mutually exclusive with the memory observer. It verifies the exact hashed
+overlay image, map device/inode and offset-zero identity, PE target containment,
+canonical Proton prefix variables, launcher UID/start-time/pidfd, and bounded
+process/thread/session/process-group/cgroup/parent relations without reading
+process memory or code bytes. Its one post-fix run sampled 173 times and found
+no file-backed exact image inode match or exact prefix match (`no-exact-match`,
+zero candidates, 4,157 bounded churn skips); no ownership relation is
+promoted. Two earlier parser-failure launches are retained as invalid
+implementation diagnostics. The smallest next
+step remains a runner-created ownership primitive or pre-launch supervisor/
+cgroup scope, not a name-based process match.
+
+The current census implementation streams numeric `/proc` entries and applies
+aggregate PID/thread/child/map/metadata/deadline budgets. It resets stability
+after a complete zero-match sample, binds parent chains to the full launcher
+identity, and rechecks candidate identity after relation collection. A capped
+or deadline-incomplete scan fails closed rather than being reported as a
+complete no-match; the historical 173-sample result predates this hardening
+and was not rerun. Remaining byte budgets are checked before reads and map/
+child counts before parser materialization. Observer-ready metadata remains
+provisional until final runner validation, hashing, and runtime cleanup; an
+abnormal trap removes it.
 The CLI-first `offline_compile_plan` turns those winners into 34 worldspace and
 15,648 exterior-cell jobs for the same stock pair while emitting NDJSON progress
 and ETA inputs. Its CELL events now report raw and effective water levels,

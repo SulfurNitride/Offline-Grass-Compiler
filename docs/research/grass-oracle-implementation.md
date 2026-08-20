@@ -118,6 +118,40 @@ smallest safe next step is runner-owned PID handoff or supervision that
 preserves these descendant, prefix, and canonical-overlay gates; a global
 process-name match remains prohibited.
 
+## Metadata-only process ownership census
+
+The runner's explicit `--diagnose-process-ownership` mode is a separate
+diagnostic, mutually exclusive with `--capture-loaded-window`. The bounded
+`tools/diagnose_process_ownership.py` helper verifies the held/hash-checked
+overlay image, exact map device/inode and offset-zero identity, PE target
+containment, both canonical Proton prefix variables, and launcher
+UID/start-time/pidfd identity. It globally samples only bounded same-UID
+process metadata, including every process thread's child list, and records
+normalized descendant, process-group, session, cgroup, and parent-chain
+relations. It writes only a transactional private `ProcessOwnership.json`; it
+has no process-memory, code-byte, disassembly, cmdline, or raw-map output path.
+
+The one post-fix isolated census run returned `no-exact-match` after 173
+samples: zero exact image observations, zero exact-prefix observations, zero
+candidates, and 4,157 bounded churn skips. Two earlier launches failed before
+metadata due implementation parser defects and are invalid diagnostics. No
+ownership relation is promoted. The smallest next experiment is a
+runner-created ownership primitive or pre-launch supervisor/cgroup scope that
+retains the existing image, prefix, identity, and no-memory gates.
+
+The scanner has since been hardened with streaming `proc`/task enumeration,
+limit+1 bounded reads, aggregate PID/thread/child/map/metadata/deadline budgets,
+launcher/candidate identity rechecks, and consecutive-sample stability that
+resets after a complete zero-match scan. Resource-capped scans are explicitly
+inconclusive. Remaining byte budgets are preflighted before reads, map/child
+counts are charged before parser materialization, and map matching checks its
+deadline within the bounded list. The runner removes observer-ready ownership
+metadata on abnormal exit until final validation, hashing, and runtime cleanup
+have set final success. Thread IDs and descendant children are inserted only
+after remaining tree capacity is reserved; child identities are processed
+incrementally without a full temporary child set. Those changes postdate the
+historical 173-sample result and do not alter it.
+
 ## Safety boundaries
 
 - SKSE metadata admits exactly runtime `1.6.1170.0`.

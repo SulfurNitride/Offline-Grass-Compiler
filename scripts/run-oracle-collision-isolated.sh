@@ -2,17 +2,21 @@
 set -euo pipefail
 
 if [[ "$#" != 2 && "$#" != 3 ]]; then
-    echo "usage: run-oracle-collision-isolated.sh RELATIVE-MESH-PATH CAPTURE-DIRECTORY [--capture-loaded-window]" >&2
+    echo "usage: run-oracle-collision-isolated.sh RELATIVE-MESH-PATH CAPTURE-DIRECTORY [--capture-loaded-window|--diagnose-process-ownership]" >&2
     exit 2
 fi
 
 capture_loaded_window=0
+diagnose_process_ownership=0
 if [[ "$#" == 3 ]]; then
-    if [[ "$3" != "--capture-loaded-window" ]]; then
-        echo "Refusing to run: unknown optional capture mode." >&2
-        exit 2
-    fi
-    capture_loaded_window=1
+    case "$3" in
+        --capture-loaded-window) capture_loaded_window=1 ;;
+        --diagnose-process-ownership) diagnose_process_ownership=1 ;;
+        *)
+            echo "Refusing to run: unknown optional capture mode." >&2
+            exit 2
+            ;;
+    esac
 fi
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -99,6 +103,7 @@ proton_log_directory="${capture_directory}/proton-logs"
 gamescope_bin="$(command -v gamescope || true)"
 headless_fixture_launcher="${project_root}/scripts/launch-headless-fixture.sh"
 capture_window_tool="${project_root}/tools/capture_process_window.py"
+ownership_diagnostic_tool="${project_root}/tools/diagnose_process_ownership.py"
 
 expected_exe_hash="c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9"
 expected_address_library_hash="c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452"
@@ -119,6 +124,11 @@ done
 if [[ "${capture_loaded_window}" == 1 &&
     ( ! -f "${capture_window_tool}" || -L "${capture_window_tool}" ) ]]; then
     echo "Required external loaded-window capture tool is missing or unsafe." >&2
+    exit 1
+fi
+if [[ "${diagnose_process_ownership}" == 1 &&
+    ( ! -f "${ownership_diagnostic_tool}" || -L "${ownership_diagnostic_tool}" ) ]]; then
+    echo "Required process-ownership diagnostic tool is missing or unsafe." >&2
     exit 1
 fi
 
@@ -178,7 +188,10 @@ proton_env=(
 launcher_pid=""
 external_capture_pid=""
 external_capture_complete=1
+runner_final_success=0
 external_error=""
+external_metadata=""
+external_mode=""
 record_external_failure()
 {
     local reason="$1"
@@ -186,48 +199,24 @@ record_external_failure()
         return
     fi
     if [[ ! -s "${external_error}" ]]; then
-        printf 'external loaded-window capture failed: %s\n' "${reason}" >"${external_error}"
+        if [[ "${external_mode}" == "loaded-window" ]]; then
+            printf 'external loaded-window capture failed: %s\n' "${reason}" >"${external_error}"
+        else
+            printf 'external process-ownership diagnostic failed: %s\n' "${reason}" >"${external_error}"
+        fi
     fi
 }
 remove_external_artifacts()
 {
-    if [[ "${capture_loaded_window}" == 1 ]]; then
-        cmake -E remove -f \
-            "${capture_directory}/LoadedCodeWindow.json" \
-            "${capture_directory}/loaded-window-00B21760.bin" >/dev/null 2>&1 || true
-    fi
+    observer_cleanup_capture_transaction \
+        "${capture_loaded_window}" "${diagnose_process_ownership}" \
+        "${capture_directory}" "${external_capture_complete}" "${runner_final_success}"
 }
 cleanup()
 {
-    if [[ -n "${external_capture_pid}" ]]; then
-        observer_wait_and_escalate "${external_capture_pid}" 20 || true
-        if [[ "${OBSERVER_WAIT_ESCALATED:-0}" == 1 ]]; then
-            record_external_failure "observer was terminated during runner cleanup"
-        fi
-        external_capture_pid=""
-    fi
-    if [[ "${capture_loaded_window}" == 1 && "${external_capture_complete}" != 1 ]]; then
-        remove_external_artifacts
-    fi
-    if [[ -n "${launcher_pid}" ]]; then
-        kill "${launcher_pid}" >/dev/null 2>&1 || true
-        for _ in $(seq 1 10); do
-            if ! kill -0 "${launcher_pid}" 2>/dev/null; then
-                break
-            fi
-            sleep 0.1
-        done
-        if kill -0 "${launcher_pid}" 2>/dev/null; then
-            kill -KILL "${launcher_pid}" >/dev/null 2>&1 || true
-        fi
-        wait "${launcher_pid}" >/dev/null 2>&1 || true
-        launcher_pid=""
-    fi
-    if [[ -d "${prefix_pfx}" ]]; then
-        WINEPREFIX="${prefix_pfx}" "${wineserver_bin}" -k >/dev/null 2>&1 || true
-    fi
+    observer_runner_cleanup "$@"
 }
-trap cleanup EXIT INT TERM
+trap 'cleanup 1' EXIT INT TERM
 
 if [[ ! -d "${prefix_pfx}" ]]; then
     "${proton_env[@]}" "${proton_bin}" run cmd.exe /c exit
@@ -328,7 +317,7 @@ cmake -E remove -f "${log_file}"
 launcher_pid="$!"
 launcher_uid=""
 launcher_starttime=""
-if [[ "${capture_loaded_window}" == 1 ]]; then
+if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]; then
 launcher_uid="$(stat -c '%u' "/proc/${launcher_pid}")"
 launcher_starttime="$(python3 - "${launcher_pid}" <<'PY'
 import pathlib
@@ -351,15 +340,22 @@ if [[ ! "${launcher_uid}" =~ ^[0-9]+$ ||
 fi
 fi
 
-if [[ "${capture_loaded_window}" == 1 ]]; then
+if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]; then
     external_capture_complete=0
-    external_metadata="${capture_directory}/LoadedCodeWindow.json"
-    external_error="${capture_directory}/LoadedCodeWindow.error"
+    if [[ "${capture_loaded_window}" == 1 ]]; then
+        external_mode="loaded-window"
+        external_metadata="${capture_directory}/LoadedCodeWindow.json"
+        external_error="${capture_directory}/LoadedCodeWindow.error"
+    else
+        external_mode="process-ownership"
+        external_metadata="${capture_directory}/ProcessOwnership.json"
+        external_error="${capture_directory}/ProcessOwnership.error"
+    fi
     if [[ -e "${external_metadata}" || -L "${external_metadata}" ||
         -e "${external_error}" || -L "${external_error}" ]]; then
         echo "Refusing to capture: external metadata output already exists." >&2
         record_external_failure "observer output already exists"
-    else
+    elif [[ "${capture_loaded_window}" == 1 ]]; then
         python3 "${capture_window_tool}" \
             --launcher-pid "${launcher_pid}" \
             --overlay-root "${overlay_game}" \
@@ -374,6 +370,23 @@ if [[ "${capture_loaded_window}" == 1 ]]; then
             --launcher-uid "${launcher_uid}" \
             --launcher-starttime "${launcher_starttime}" \
             --wait-seconds 90 \
+            > /dev/null 2> "${external_error}" &
+        external_capture_pid="$!"
+    else
+        python3 "${ownership_diagnostic_tool}" \
+            --launcher-pid "${launcher_pid}" \
+            --launcher-uid "${launcher_uid}" \
+            --launcher-starttime "${launcher_starttime}" \
+            --overlay-root "${overlay_game}" \
+            --image "${overlay_game}/SkyrimSE.exe" \
+            --expected-image-sha256 "${actual_exe_hash}" \
+            --target-rva 0x0B21760 \
+            --private-root "${captures_private_root}" \
+            --capture-directory "${capture_directory}" \
+            --metadata-file "${external_metadata}" \
+            --prefix-root "${prefix_root}" \
+            --wait-seconds 90 \
+            --sample-interval 0.1 \
             > /dev/null 2> "${external_error}" &
         external_capture_pid="$!"
     fi
@@ -392,7 +405,7 @@ for _ in $(seq 1 120); do
     sleep 1
 done
 
-if [[ "${capture_loaded_window}" == 1 ]]; then
+if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]; then
     if [[ -n "${external_capture_pid}" ]]; then
         for _ in $(seq 1 950); do
             if ! kill -0 "${external_capture_pid}" 2>/dev/null; then
@@ -418,18 +431,22 @@ if [[ "${capture_loaded_window}" == 1 ]]; then
         fi
         if [[ "${observer_rc}" == 0 &&
             -f "${external_metadata}" && ! -L "${external_metadata}" && -s "${external_metadata}" &&
-            -f "${capture_directory}/loaded-window-00B21760.bin" &&
-            ! -L "${capture_directory}/loaded-window-00B21760.bin" &&
-            -s "${capture_directory}/loaded-window-00B21760.bin" ]]; then
+            ( "${capture_loaded_window}" == 0 ||
+              ( -f "${capture_directory}/loaded-window-00B21760.bin" &&
+                ! -L "${capture_directory}/loaded-window-00B21760.bin" &&
+                -s "${capture_directory}/loaded-window-00B21760.bin" ) ) ]]; then
             external_capture_complete=1
         else
-            record_external_failure "observer did not produce both verified artifacts"
+            if [[ "${capture_loaded_window}" == 1 ]]; then
+                record_external_failure "observer did not produce both verified artifacts"
+            else
+                record_external_failure "observer did not produce the verified metadata artifact"
+            fi
         fi
     fi
 fi
 
-cleanup
-trap - EXIT INT TERM
+cleanup 0
 if [[ -f "${log_file}" ]]; then
     cmake -E copy "${log_file}" "${capture_directory}/GrassOracle.log"
 fi
@@ -453,6 +470,17 @@ if [[ "${capture_loaded_window}" == 1 &&
         remove_external_artifacts
     fi
     echo "External loaded-window capture did not complete." >&2
+    echo "Private diagnostics: ${capture_directory}" >&2
+    exit 1
+fi
+if [[ "${diagnose_process_ownership}" == 1 &&
+    "${external_capture_complete}" != 1 ]]; then
+    if [[ -e "${capture_directory}/ProcessOwnership.json" ||
+        -L "${capture_directory}/ProcessOwnership.json" ]]; then
+        record_external_failure "failed transaction left an unexpected artifact"
+        remove_external_artifacts
+    fi
+    echo "Process-ownership diagnostic did not complete." >&2
     echo "Private diagnostics: ${capture_directory}" >&2
     exit 1
 fi
@@ -508,7 +536,12 @@ if [[ "${capture_loaded_window}" == 1 ]]; then
         "${capture_directory}/LoadedCodeWindow.json" \
         "${capture_directory}/loaded-window-00B21760.bin" \
         >>"${capture_directory}/SHA256SUMS"
+elif [[ "${diagnose_process_ownership}" == 1 ]]; then
+    sha256sum "${capture_directory}/ProcessOwnership.json" \
+        >>"${capture_directory}/SHA256SUMS"
 fi
 cmake -E remove_directory "${runtime_root}"
+runner_final_success=1
+trap - EXIT INT TERM
 
 echo "Collision loader capture completed: ${capture_directory}"

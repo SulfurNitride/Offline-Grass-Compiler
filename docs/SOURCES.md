@@ -1,8 +1,36 @@
 # Sources
 
+## Project-authored metadata-only process ownership census
+
+- `tools/diagnose_process_ownership.py:1-1057` implements the separate bounded
+  ownership census. It verifies exact held image identity, PE target/map
+  containment, canonical prefix variables, launcher UID/start-time/pidfd
+  identity, bounded global process/thread enumeration, and normalized
+  session/process-group/cgroup/parent-chain relations without a process-memory
+  or raw-code operation. Its current scanner streams numeric entries and
+  charges aggregate PID/thread/child/map/metadata/deadline budgets before
+  publishing; incomplete capped scans fail closed. Private output uses the existing held-directory
+  create-new transaction and contains no raw map, environment, cmdline, or
+  model-path fields.
+- `tests/test_diagnose_process_ownership.py:1-502` covers stable exact and
+  non-descendant relations, multiple matches, no-match status, malformed stat/
+  cgroup/environment input, deleted/wrong-identity maps, caps, transaction
+  refusal, aggregate caps, preflight parser/read exhaustion, interrupted stability, identity races, and the
+  no-memory-reader boundary using synthetic proc roots only.
+- `scripts/run-oracle-collision-isolated.sh:1-547` exposes the explicit
+  mutually exclusive `--diagnose-process-ownership` mode and requires its
+  `ProcessOwnership.json` metadata artifact; it does not change normal
+  loaded-window capture behavior. The post-fix private result is recorded in
+  `docs/build-report.md`; two earlier parser-failure directories are explicitly
+  invalid implementation diagnostics.
+- `scripts/observer-process-lifecycle.sh:1-105` and
+  `tests/test_oracle_ownership_cleanup.sh:1-55` cover bounded observer
+  TERM/KILL/reap and the runner-level abnormal trap/state that removes
+  observer-ready ownership metadata before final success.
+
 ## Project-authored external loaded-window observer
 
-- `tools/capture_process_window.py:1-1018` implements the runner-controlled,
+- `tools/capture_process_window.py:1-1021` implements the runner-controlled,
   bounded same-user descendant/thread walk, launcher and candidate
   PID start-time/UID plus pidfd gates, canonical overlay/PE and
   SHA-256/device/inode gates, one-mapping executable containment check,
@@ -23,10 +51,10 @@
   unique executable mappings, safe output, branch reachability, trap and
   unknown-instruction rejection, truncation, indirect flow, and private-window
   digesting; no proprietary input is used.
-- `scripts/observer-process-lifecycle.sh:1-34` provides bounded TERM/grace/KILL
+- `scripts/observer-process-lifecycle.sh:1-105` provides bounded TERM/grace/KILL
   observer reaping, with a TERM-ignoring synthetic regression in
   `tests/test_observer_process_lifecycle.sh:1-17`.
-- `scripts/run-oracle-collision-isolated.sh:1-514` exposes only the explicit
+- `scripts/run-oracle-collision-isolated.sh:1-547` exposes only the explicit
   `--capture-loaded-window` opt-in, verifies exact overlay inputs, and
   captures the launcher's expected identity before supervising/cleaning the
   external helper; GrassOracle receives no output path and retains no raw-code
@@ -97,6 +125,10 @@
     result selection.
   - `src/RaycastHelper.cpp:299-489` for capsule/box phantom construction,
     dimensions, caching, and penetration collection.
+  - `src/RaycastHelper.cpp:323-329` for the source-visible useful-bounds
+    condition requiring only nonzero X endpoints, and
+    `src/RaycastHelper.cpp:798-815` for cliff support-width integer division
+    and the four offset rays.
   - `src/RaycastHelper.cpp:521-691` for texture filtering and ordinary candidate
     acceptance.
   - `src/RaycastHelper.cpp:693-855` for upward cliff relocation, slope and shape
@@ -135,11 +167,16 @@ checkout is an exact source match for that binary.
 - Audited commit: `b93280e832f263dbef44e44cbe2936622a02f91a`
 - Local ignored checkout: `research/upstream/commonlibsse-ng`
 - Primary files:
-  - `include/RE/G/GrassParam.h`
+  - `include/RE/G/GrassParam.h:8-39` for the runtime grass-parameter
+    declaration corroborating the fit-to-slope state boundary.
   - `include/RE/T/TESGrass.h`
   - `include/RE/T/TESLandTexture.h`
   - `include/RE/T/TESObjectLAND.h`
   - `include/RE/B/BGSGrassManager.h`
+  - `include/RE/T/TESObjectCELL.h:113-120,236` for the CELL/worldspace
+    declaration used only as
+    upstream declaration evidence. These declarations do not establish
+    native collision-scene membership or primitive-query semantics.
   - `include/RE/B/BSMultiStreamInstanceTriShape.h:13-27,38-55` for the pinned
     `unk178` layout, virtual group API, and SE runtime-data offset.
   - `include/RE/S/Setting.h:23-32,50-54` and
@@ -414,7 +451,7 @@ the 2026-08-20 research log; no proprietary paths or bytes are published.
   target prefix with a little-endian termination bit; the parser-neutral
   mirror at `tools/summarize_collision_capture.py:96-111` recomputes that
   exact encoding before accepting a private record.
-- `scripts/run-oracle-collision-isolated.sh:1-359` verifies the audited Skyrim
+- `scripts/run-oracle-collision-isolated.sh:1-547` verifies the audited Skyrim
   executable, source/overlay `GrassOracle.dll`, and Address Library hashes,
   refuses the Steam prefix and existing Skyrim processes, validates canonical
   capture/prefix/Documents containment, rejects `ready` evidence, and runs each

@@ -2325,7 +2325,7 @@ and removes every partial output on failure. It also rejects deleted or
 device/inode-mismatched image mappings, binds each candidate's same-user UID
 and `/proc` start time, checks every thread's children within bounded
 process/thread/depth limits, and requires both canonical Proton prefix
-variables when a prefix is supplied (`tools/capture_process_window.py:1-1018`,
+variables when a prefix is supplied (`tools/capture_process_window.py:1-1021`,
 `tests/test_capture_process_window.py:23-271`). The decoder uses a positive
 ordinary-instruction allowlist and strict branch/near-return handling, so
 unknown, privileged, trap, system, far-return, indirect, and out-of-window
@@ -2384,3 +2384,93 @@ hit association/order, or NGIO equivalence. The pinned NGIO source boundary is
 commit `cae68b63291b221dc79d36dc2751da35735c3ed6`; pinned CommonLibSSE-NG is
 commit `b93280e832f263dbef44e44cbe2936622a02f91a`; see the dedicated
 [normalized collision BVH note](research/offline-collision-bvh.md).
+
+## F-099 - Global metadata ownership census found no exact isolated image
+
+**Status:** The bounded diagnostic implementation and its negative result are
+**Confirmed**; the kernel ownership relation that would authorize a future
+loaded-memory read remains **Unknown**.
+
+The explicit `--diagnose-process-ownership` runner mode is separate from and
+mutually exclusive with `--capture-loaded-window`. Its census verifies the
+held/hash-checked overlay executable, exact map device/major/minor/inode,
+exactly one offset-zero image mapping, PE/image target containment, canonical
+`STEAM_COMPAT_DATA_PATH` and `WINEPREFIX`, and launcher UID/start-time identity
+with a retained pidfd. It samples bounded numeric same-UID `/proc` entries and
+walks all bounded process-thread child lists. The private metadata transaction
+retains only normalized relation booleans/counts and bounded identity metadata;
+it does not read process memory, invoke ptrace, disassemble, read cmdline, or
+retain raw map/environment text. The current implementation streams and caps
+aggregate PID/thread/child/map/metadata/deadline work, resets stability across
+zero-match samples, and revalidates launcher/candidate identities
+(`tools/diagnose_process_ownership.py:1-1057`,
+`tests/test_diagnose_process_ownership.py:1-502`,
+`scripts/run-oracle-collision-isolated.sh:1-547`).
+Remaining byte budgets are checked before each read, map/child counts are
+charged before their parsers materialize entries. Thread IDs reserve both
+aggregate and tree capacity before append; descendant child tokens are consumed
+incrementally against a persistent queued-identity set with no full child-list
+temporary. Map matching checks its deadline within the bounded list.
+Observer-ready ownership metadata remains provisional until final runner
+success; abnormal traps remove it.
+
+Two pre-fix disposable launches reached the collision completion marker but
+produced no census result: `ownership-census-01` failed because an unrelated
+deleted map was treated as fatal, and `ownership-census-02` failed because an
+unrelated map had an out-of-range (>uint32) offset that escaped the per-process
+churn boundary. They are invalid implementation diagnostics, not ownership
+evidence. The one post-fix diagnostic, `ownership-census-03`, completed with
+schema-1 status `no-exact-match`, 173 samples, `scan_capped:false`, no
+file-backed exact image inode match (zero exact image observations), zero
+exact-prefix observations, zero candidates, and 4,157 bounded churn skips. No
+metadata relation was therefore available to classify as descendant,
+process-group, session, cgroup, or parent-chain evidence.
+
+The aggregate-budget and stability hardening was added after this historical
+run. It is covered by synthetic tests but was not used to produce or modify
+the 173-sample private result; that result remains evidence only from its
+recorded implementation.
+
+**Confirmed:** this run did not find an exact fresh-prefix/overlay image by
+global metadata observation and did not weaken the observer to a process-name
+match. **Inference:** the image may be shorter-lived than the sampling window,
+mapped with transient/deleted identity, or inaccessible through one of the
+required metadata files; the aggregate does not distinguish those causes.
+**Unknown:** the safe kernel ownership relation for a future capture. The
+smallest decisive next step is a runner-created ownership primitive or
+pre-launch supervisor/cgroup scope that binds the exact process while retaining
+all existing image, prefix, UID/start-time, and no-memory gates. No loaded code,
+container child, layout, ownership, MOPP, compressed mesh, triangle, query, or
+native-equivalence claim is made.
+
+## F-100 - NGIO state machine is implemented only at a normalized synthetic provider seam
+
+**Status:** Synthetic adapter behavior is **Confirmed** by source review and
+project-authored tests; native/provider and engine equivalence remain
+**Unknown**.
+
+The bounded `NgioCollisionSceneQuery` consumes explicit provider availability,
+texture, body, hit, and visual-shape facts. It preserves the pinned owner CELL
+phantom versus active CELL ray/support roles, strict collector-order ties,
+independent minimum-fraction and maximum-Z ray fields, ordinary filtering,
+phantom cliff priority, upward cliff relocation, four support checks, and
+false-cliff recheck/fit-to-slope state. Settings collections are owned at
+construction; body metadata and rules are sorted for bounded deterministic
+lookup. Source useful-bound branching, floating phantom half-spans, integer
+support-width truncation, absent visual objects, and missing-base false-cliff
+behavior are covered by focused regressions
+(`offline/src/NgioCollisionSceneQuery.cpp:735-1350`,
+`offline/tests/NgioCollisionSceneQueryTests.cpp:218-837`).
+
+The source basis is NGIO-NG commit
+`cae68b63291b221dc79d36dc2751da35735c3ed6` (`src/Hooks.cpp:237-305`,
+`src/RaycastHelper.cpp:49-143,169-489,521-855`, `src/Util.cpp:54-252`),
+with CommonLibSSE-NG declaration evidence pinned to
+`b93280e832f263dbef44e44cbe2936622a02f91a`.
+
+**Consequence:** Unknown-by-default endpoint/backface policies, provider
+ambiguity, native NIF/Havok/MOPP conversion, scene membership, filter and
+phantom semantics, coplanar behavior, and engine/NGIO primitive or numeric
+equivalence remain fail-closed. This adapter is not wired as the production
+default; see [ADR-0018](decisions/0018-normalized-ngio-scene-provider.md) and
+the [dedicated research note](research/ngio-offline-scene-query.md).

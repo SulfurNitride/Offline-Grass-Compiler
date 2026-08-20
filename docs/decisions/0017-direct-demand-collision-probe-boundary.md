@@ -72,7 +72,7 @@ profiles or reserved large modlist target.
   normalization, digest, and redacted capture output.
 - `src/CollisionProbe.cpp:1-1540` implements deferred bounded traversal and
   fail-closed runtime type gates.
-- `scripts/run-oracle-collision-isolated.sh:1-359` provides the dedicated
+- `scripts/run-oracle-collision-isolated.sh:1-547` provides the dedicated
   isolated runner; `tools/summarize_collision_capture.py:1-541` compares
   exactly three normalized private captures.
 - CommonLibSSE-NG commit `b93280e832f263dbef44e44cbe2936622a02f91a`,

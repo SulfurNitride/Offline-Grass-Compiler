@@ -1,5 +1,95 @@
 # Reproducible build report
 
+## 2026-08-20 - Normalized NGIO scene-query adapter
+
+- Scope: synthetic, runtime-independent `GrassSceneQuery` adapter over bounded
+  provider facts. It is not wired as the production default and does not read
+  Skyrim, NIF, Havok, MOPP, Steam, Proton, or private capture inputs.
+- Implementation: owner/active CELL role separation, source-visible ordinary
+  and cliff state transitions, strict deterministic hit reduction, owned
+  settings, sorted bounded metadata, unknown-by-default policies, and explicit
+  native/provider-equivalence boundaries. Source anchors are pinned in
+  `docs/SOURCES.md` and `docs/research/ngio-offline-scene-query.md`.
+- Validation commands and results:
+
+  ```text
+  cmake --build build/offline --parallel 4                         # passed
+  ./build/offline/offline_ngio_collision_scene_query_tests         # passed
+  ctest --test-dir build/offline --parallel 4 --output-on-failure   # 18/18 passed
+  git diff --check                                                  # passed
+  ```
+
+- Combined repository validation: ownership census (17), capture-window (9),
+  decoder (8), collision summarizer (5), and PE checker (5) Python tests all
+  passed; collision-mode, observer-lifecycle, and ownership-cleanup shell tests
+  passed; the C++ collision-probe contract passed; `bash -n` passed for the
+  changed/new shell scripts; `py_compile` passed for changed/new Python files;
+  the existing private final6 exact-three summaries both passed
+  (`agreement:true`, `runs:3`). A tracked-artifact audit found no proprietary
+  executable, library, archive, capture, or game asset. Generated
+  `tests/__pycache__` and `tools/__pycache__` directories were enumerated and
+  removed after validation.
+
+## 2026-08-20 - Metadata-only isolated process ownership census
+
+- Scope: one post-fix metadata-only ownership diagnostic for the exact scaled
+  collision input, using the explicit runner mode:
+
+  ```text
+  scripts/run-oracle-collision-isolated.sh PRIVATE-MESH-PATH PRIVATE-CAPTURE-DIRECTORY --diagnose-process-ownership
+  ```
+
+  The private model path is intentionally omitted. This mode is mutually
+  exclusive with `--capture-loaded-window`; it does not open process memory,
+  read code bytes, disassemble, or invoke a second observer. It verifies the
+  hashed overlay executable and device/inode identity, exact offset-zero image
+  mapping, PE target containment, canonical Proton prefix variables, and
+  launcher UID/start-time/pidfd identity. It samples bounded global process
+  metadata and writes only normalized private ownership metadata.
+- Two pre-fix disposable launches, `ownership-census-01` and
+  `ownership-census-02`, reached the collision completion marker but failed
+  before census metadata: the first treated an unrelated deleted map as fatal;
+  the second rejected an unrelated map with an out-of-range (>uint32) offset
+  outside the per-process churn boundary. They are retained as invalid implementation
+  diagnostics, not process-ownership evidence. No memory read or code artifact
+  occurred in either run.
+- The one post-fix run, `ownership-census-03`, exited successfully and wrote
+  `ProcessOwnership.json`. Its redacted aggregate was:
+
+  ```json
+  {"status":"no-exact-match","sample_count":173,"scan_capped":false,"exact_image_observations":0,"exact_prefix_observations":0,"candidate_observations":0,"churn_count":4157,"relations_stable":false}
+  ```
+
+  No exact overlay image/prefix process was observed, so no descendant,
+  process-group, session, cgroup, or parent-chain relation was available.
+  `ProcessOwnership.json` contains no raw paths, environment, command line, or
+  process-memory bytes. The explicit runtime directory was cleaned by the
+  runner; the three private capture children remain ignored evidence.
+- The current implementation now bounds each sample's streamed PID/thread/
+  child queue, map bytes/entries, metadata bytes, and deadline. This hardening
+  was not used by the historical `ownership-census-03` run; that result remains
+  the exact old-implementation evidence above and was not rewritten or rerun.
+  A complete scan with no match remains `no-exact-match`; a sample/resource
+  cap is explicitly inconclusive and does not publish a misleading no-match.
+  The runner now separates observer-artifact readiness from final success:
+  `ProcessOwnership.json` is removed on abnormal trap/exit until the final
+  hashes and disposable-runtime cleanup complete. The runner-level synthetic
+  trap/state test publishes metadata, marks the observer ready, sends TERM,
+  reaps the observer, and verifies the metadata is removed.
+- Focused commands and results:
+
+  ```text
+  python3 tests/test_diagnose_process_ownership.py       # 17 passed
+  python3 tests/test_capture_process_window.py           # 9 passed
+  bash tests/test_oracle_collision_modes.sh              # passed
+  bash tests/test_observer_process_lifecycle.sh          # passed
+  bash tests/test_oracle_ownership_cleanup.sh             # passed (runner-level abnormal trap/state)
+  python3 tests/test_summarize_collision_capture.py     # 5 passed
+  python3 tests/test_check_pe_runtime_functions.py       # 5 passed
+  bash -n scripts/run-oracle-collision-isolated.sh scripts/observer-process-lifecycle.sh \
+    tests/test_oracle_collision_modes.sh tests/test_oracle_ownership_cleanup.sh
+  ```
+
 ## 2026-08-20 - Runner-contained loaded-window attempt
 
 - Scope: external observer only; no GrassOracle source/version change and no

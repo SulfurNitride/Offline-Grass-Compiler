@@ -13,6 +13,7 @@
 - [NGIO-to-Skyrim grass call path](research/ngio-call-path.md)
 - [NGIO collision and cliff-relocation boundary](research/ngio-collision-cliff-boundary.md)
 - [Offline normalized collision geometry and BVH](research/offline-collision-bvh.md)
+- [NGIO offline scene-query adapter](research/ngio-offline-scene-query.md)
 - [Winning placed-reference inventory](research/placed-reference-inventory.md)
 - [Winning base-object definition inventory](research/base-object-definition-inventory.md)
 - [Compact winning-record index](research/winning-record-index.md)
@@ -79,6 +80,7 @@
 - [ADR-0015: Fail-closed post-slope collision scene query](decisions/0015-fail-closed-collision-scene-query.md)
 - [ADR-0016: Exact resume policy](decisions/0016-exact-resume-policy.md)
 - [ADR-0017: Opt-in direct `BSModelDB::Demand` collision probe](decisions/0017-direct-demand-collision-probe-boundary.md)
+- [ADR-0018: Normalized NGIO scene-provider state machine](decisions/0018-normalized-ngio-scene-provider.md)
 
 ## Evidence policy
 

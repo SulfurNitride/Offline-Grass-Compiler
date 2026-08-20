@@ -1,10 +1,10 @@
 # SSE NIF collision loader-conversion experiment
 
 - Status: **Phase A selector/catalog complete; direct Demand capture and
-  inherited-container boundary run; hardened external loaded-window retry
-  remains blocked before memory access**
+  inherited-container boundary run; metadata ownership census complete;
+  loaded-memory capture remains blocked before memory access**
 - Evidence basis: **F-084, F-085, F-086, F-087, F-088, F-091, F-092, F-093,
-  F-094, F-095, F-096, F-097**
+  F-094, F-095, F-096, F-097, F-099**
 - Runtime target: Skyrim SE `1.6.1170.0`
 
 ## Objective
@@ -202,6 +202,51 @@ supervision arrangement that preserves the descendant and canonical-overlay
 identity gates. A process-name/global scan is not an acceptable substitute.
 This remains an offline/native-loader evidence boundary only; it does not
 establish MOPP execution, triangles, scene membership, attachment, or queries.
+
+## Metadata-only process ownership census
+
+**Confirmed implementation:** The explicit
+`--diagnose-process-ownership` runner mode is separate from and mutually
+exclusive with `--capture-loaded-window`. It verifies the held/hash-checked
+overlay executable, exact map device/major/minor/inode identity, one
+offset-zero image base, PE/image target containment, canonical Proton prefix
+variables, and launcher UID/start-time/pidfd identity. It samples bounded
+same-UID global `/proc` entries and complete bounded process-thread child lists,
+then records only normalized descendant, process-group, session, cgroup, and
+parent-chain relations. It does not read process memory, disassemble, invoke
+unknown code, or emit raw mapping/environment/cmdline data.
+
+**Controlled result:** Two pre-fix disposable launches reached the collision
+completion marker but failed before producing census metadata: one treated an
+unrelated deleted map as fatal and the other rejected an unrelated map with an
+out-of-range (>uint32) offset outside per-process churn handling. These are
+retained as invalid implementation diagnostics. The one post-fix run completed
+with schema-1 `no-exact-match`, 173 samples, no file-backed exact image inode
+match (zero exact image observations), zero exact-prefix observations, zero
+candidates, `scan_capped:false`, and 4,157 bounded churn skips. Its private `ProcessOwnership.json` contains no raw paths,
+environment, command line, or memory bytes. No kernel ownership relation was
+observed.
+
+The current diagnostic implementation additionally streams `/proc` entries and
+charges aggregate PID/thread/child/map/metadata/deadline budgets, resets
+stability after zero-match samples, verifies the full launcher record in parent
+chains, and rechecks candidate identity after collecting relation fields. A
+resource/deadline cap is explicitly inconclusive rather than a complete
+`no-exact-match`. These hardening changes postdate the 173-sample run; that
+historical private result remains unchanged and was not rerun. Remaining byte
+budgets are preflighted before reads, map/child counts are charged before
+parser materialization, and the runner removes observer-ready metadata on an
+abnormal trap until final validation and cleanup establish success.
+
+**Conclusion:** **Confirmed:** global metadata sampling did not find the exact
+fresh-prefix/overlay image in this run, and no process-name match was used.
+**Unknown:** whether the image was too short-lived, mapped under transient or
+deleted identity, or inaccessible through required metadata files. The smallest
+next experiment is a runner-created ownership primitive or pre-launch
+supervisor/cgroup scope that binds the exact process while preserving all image,
+prefix, UID/start-time, and no-memory gates. This census does not establish
+loaded code, container child/layout, native ownership, MOPP, compressed mesh,
+triangles, queries, or loader equivalence.
 
 ## Prerequisites
 

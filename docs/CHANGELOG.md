@@ -5,6 +5,31 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Added the explicit metadata-only `--diagnose-process-ownership` runner mode
+  and bounded `tools/diagnose_process_ownership.py` census. It verifies the
+  held/hash-checked overlay image, exact device/inode and offset-zero mapping,
+  canonical Proton prefix variables, launcher UID/start-time/pidfd identity,
+  and bounded global `/proc` process/thread/session/process-group/cgroup/parent
+  relations without reading process memory or code bytes. Its private
+  `ProcessOwnership.json` result is transactionally create-new and records
+  `no-exact-match` rather than weakening the capture observer to a name match.
+  Two pre-fix launches failed before producing a census result due bounded
+  parser defects: one rejected an unrelated deleted mapping and one rejected an
+  unrelated map with an out-of-range (>uint32) offset. The post-fix run
+  completed with 173 samples, no file-backed exact image inode match, zero
+  exact image observations, zero candidates, and 4,157 bounded churn skips. No loaded bytes
+  or ownership relation was promoted; the smallest next design remains a
+  runner-owned kernel ownership primitive. Synthetic census and mode tests pass.
+- Hardened the census boundary after review: `/proc` enumeration and reads are
+  streamed with limit+1 checks, sample-wide PID/thread/child/map/metadata and
+  deadline budgets, explicit capped/inconclusive status, full launcher and
+  candidate identity revalidation, and actual intermittent-match sample
+  indices. Added synthetic cap/race/stability coverage and a signal-after-
+  metadata cleanup lifecycle regression (`tools/diagnose_process_ownership.py:1-1057`,
+  `tests/test_diagnose_process_ownership.py:1-502`,
+  `tests/test_oracle_ownership_cleanup.sh:1-55`). Observer-ready metadata is
+  retained only after final runner success; abnormal exits remove it. This
+  hardening was not used to rewrite the historical ownership-census-03 evidence.
 - Added the deterministic normalized-triangle collision geometry/BVH milestone:
   finite binary32 inputs, explicit AABBs and stable identities, deterministic
   split/tie/leaf ordering, binary64 internal arithmetic, bounded fail-closed
@@ -15,6 +40,18 @@ yet a release-version changelog.
   endpoint/backface/coplanar, or NGIO-equivalence claim. See
   `docs/research/offline-collision-bvh.md` and pinned NGIO commit
   `cae68b63291b221dc79d36dc2751da35735c3ed6` / CommonLib commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a`.
+- Added the synthetic, runtime-independent NGIO collision/cliff scene-query
+  adapter. Confirmed source control flow is encoded against explicit provider
+  facts: owner CELL phantom queries versus active CELL ray/support queries,
+  ordinary filtering, strict min-fraction/max-Z reduction, cliff relocation,
+  false-cliff recheck, visual-shape rules, and persistent fit-to-slope state.
+  Settings collections are owned, provider/body work is bounded and sorted, and
+  unknown endpoint/backface/native scene semantics remain fail-closed. The
+  adapter is not wired as a production default and makes no native
+  NIF/Havok/MOPP or engine-equivalence claim. See
+  `docs/research/ngio-offline-scene-query.md` and ADR-0018, pinned to NGIO
+  `cae68b63291b221dc79d36dc2751da35735c3ed6` and CommonLib
   `b93280e832f263dbef44e44cbe2936622a02f91a`.
 - Added a runner-controlled, opt-in external loaded-memory observer for the
   exact scaled `GetContainer` target at RVA `0x0B21760`. The runner passes the

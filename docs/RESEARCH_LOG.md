@@ -1,5 +1,63 @@
 # Research log
 
+## 2026-08-20 - Metadata-only isolated process ownership census
+
+**Question:** Why does the exact isolated Skyrim image not appear in the
+runner-owned descendant tree, and can a bounded kernel-visible relation be
+recorded without weakening the loaded-memory observer?
+
+**Implementation (Confirmed):** The explicit
+`--diagnose-process-ownership` runner mode uses
+`tools/diagnose_process_ownership.py` and is mutually exclusive with
+`--capture-loaded-window`. It hashes and holds the exact overlay executable,
+requires the exact device/major/minor/inode and one offset-zero image mapping,
+checks the target RVA against the PE/image mapping without reading it, requires
+canonical `STEAM_COMPAT_DATA_PATH` and `WINEPREFIX`, and binds launcher
+UID/start-time with a retained pidfd. It globally samples only bounded numeric
+same-UID `/proc` entries, walks every bounded process thread's children, and
+  records only normalized session, process-group, cgroup, parent-chain, and
+  descendant relation fields in a held-directory create-new private metadata
+  transaction. Its current implementation streams and caps aggregate
+  PID/thread/child/map/metadata work, checks deadlines during enumeration,
+  resets stability across zero-match samples, and revalidates launcher and
+  candidate identities. It contains no process-memory, ptrace, code-window,
+  cmdline, or raw-map output path (`tools/diagnose_process_ownership.py:1-1057`,
+  `tests/test_diagnose_process_ownership.py:1-502`).
+
+The bounded read path preflights remaining aggregate byte budget before every
+read, counts map lines and child tokens before invoking their parsers, reserves
+thread/tree capacity before append, incrementally queues child identities, and
+checks deadlines inside map matching. The runner keeps observer-ready metadata
+provisional until final validation, hashing, and runtime cleanup; abnormal
+traps remove it. These boundaries are synthetic-test validated only.
+
+**Controlled evidence (Confirmed):** Two pre-fix disposable launches
+(`ownership-census-01` and `ownership-census-02`) reached the isolated
+collision completion marker but failed before producing a census result: the
+first treated an unrelated deleted map as fatal, and the second rejected an
+unrelated map with an out-of-range (>uint32) offset outside the per-process
+churn boundary. They are retained as invalid implementation diagnostics, not
+ownership observations. The post-fix launch (`ownership-census-03`) completed
+the metadata-only census and wrote a private `ProcessOwnership.json`. It
+sampled 173 times with `scan_capped:false`, observed no file-backed exact image
+inode match (zero exact image observations), zero exact-prefix observations,
+zero candidates, and 4,157 bounded churn skips; no process-memory read or code
+artifact was attempted.
+
+The aggregate streaming/deadline hardening and stability regressions below
+were added after that historical run. The 173-sample result is preserved as
+evidence from its exact implementation and was not rerun or retroactively
+attributed to the newer caps.
+
+**Conclusion:** **Confirmed:** the global metadata census did not observe an
+exact image/prefix match during this run and therefore recorded no descendant,
+session, process-group, cgroup, or parent relation. **Unknown:** whether the
+Wine image is too short-lived, mapped under a transient/deleted identity, or
+environment-inaccessible to this global observer. The smallest next experiment
+is a runner-created ownership primitive or pre-launch supervisor/cgroup scope
+that can bind the exact process without global name matching. Existing
+descendant, image, prefix, and no-memory gates remain mandatory.
+
 ## 2026-08-20 - Deterministic normalized collision geometry and BVH
 
 **Question:** Can the standalone compiler provide a deterministic, bounded
@@ -44,6 +102,48 @@ backface, or coplanar rules. Native NIF/Havok/MOPP conversion, scene
 membership, filters, phantom overlap, and engine numeric/ordering equivalence
 remain Unknown. The dedicated boundary is pinned in
 `docs/research/offline-collision-bvh.md:9-60`.
+
+## 2026-08-20 - Synthetic NGIO collision/cliff scene-query adapter
+
+**Question:** Can the pinned NGIO ordinary-collision and cliff-relocation
+state machine be represented as a deterministic offline `GrassSceneQuery`
+without inventing native scene extraction or Havok primitive behavior?
+
+**Source evidence (Confirmed):** NGIO-NG commit
+`cae68b63291b221dc79d36dc2751da35735c3ed6` supplies the source-visible
+ordinary/cliff ordering, owner-versus-active CELL roles, strict fraction and
+height reductions, visual-shape branches, 600-unit upward ray, immediate
+higher-cliff slope checks, and four support rays
+(`src/Hooks.cpp:237-305`, `src/RaycastHelper.cpp:49-143,169-489,521-855`,
+`src/Util.cpp:54-252`). CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` is runtime declaration evidence,
+not native conversion proof.
+
+**Adapter behavior (Confirmed by implementation/tests):**
+`NgioCollisionSceneQuery` consumes only explicit synthetic provider results.
+It owns settings spans and visual names, requires sorted stable body metadata,
+preserves collector order, bounds provider/settings work, and rejects unknown
+or malformed policies and provider facts. It distinguishes owner phantom
+queries from active legacy/upward/support rays, preserves independent ray
+minimum-fraction and maximum-Z selections, handles phantom cliff priority and
+legacy visual `hitCliff` source-undefined control flow, and retains
+fit-to-slope state through support/recheck failure. Source useful bounds,
+floating phantom dimensions, integer-truncated support offsets, absent visual
+objects, and missing-base false-cliff behavior are regression-tested in
+`offline/src/NgioCollisionSceneQuery.cpp:735-1350` and
+`offline/tests/NgioCollisionSceneQueryTests.cpp:218-837`.
+
+**Validation (Confirmed):** `cmake --build build/offline --parallel 4`, the
+focused scene-query executable, and the complete 18-test offline CTest suite
+pass. The dedicated design note is
+`docs/research/ngio-offline-scene-query.md:8-166`.
+
+**Boundary (Unknown):** This is a normalized state-machine/provider seam only.
+Native NIF/Havok/MOPP extraction and conversion, scene membership, filters,
+phantom cache behavior, endpoint/backface/
+coplanar semantics, and engine primitive, numeric, collector, or NGIO
+equivalence remain unknown. The adapter is not wired as the production default;
+future providers must resolve those boundaries explicitly.
 
 ## 2026-08-20 - External loaded-memory window attempt
 

@@ -184,7 +184,7 @@ def _validate_regular_stat(
         raise ObservationError(f"{label} has an unexpected size")
 
 
-def parse_maps(text: str) -> list[MapEntry]:
+def parse_maps(text: str, reject_deleted: bool = True) -> list[MapEntry]:
     if not isinstance(text, str) or len(text) > MAX_MAP_BYTES:
         raise ObservationError("process maps exceed the bounded input")
     entries: list[MapEntry] = []
@@ -206,7 +206,7 @@ def parse_maps(text: str) -> list[MapEntry]:
             raise ObservationError("process maps contain an invalid device") from error
         inode = int(match.group("inode"), 10)
         path = match.group("path") or ""
-        if path.endswith(" (deleted)"):
+        if reject_deleted and path.endswith(" (deleted)"):
             raise ObservationError("process maps contain a deleted image")
         if (
             begin >= end
@@ -384,6 +384,7 @@ def verify_capture_root(
     private_root: str | Path,
     capture_directory: str | Path,
     metadata_file: str | Path,
+    metadata_name: str = "LoadedCodeWindow.json",
 ) -> tuple[Path, Path, Path]:
     private_input = Path(private_root)
     capture_input = Path(capture_directory)
@@ -396,7 +397,8 @@ def verify_capture_root(
         not private.is_dir()
         or capture.parent != private
         or capture == private
-        or metadata.name != "LoadedCodeWindow.json"
+        or metadata_name != Path(metadata_name).name
+        or metadata.name != metadata_name
     ):
         raise ObservationError("capture directory is not one canonical private child")
     if not capture.is_dir() or capture.is_symlink():
@@ -416,9 +418,10 @@ def open_capture_directories(
     private_root: str | Path,
     capture_directory: str | Path,
     metadata_file: str | Path,
+    metadata_name: str = "LoadedCodeWindow.json",
 ) -> CaptureDirectories:
     private, capture, metadata = verify_capture_root(
-        private_root, capture_directory, metadata_file
+        private_root, capture_directory, metadata_file, metadata_name
     )
     del metadata
     private_fd = -1
