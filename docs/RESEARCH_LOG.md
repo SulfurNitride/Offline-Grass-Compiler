@@ -157,8 +157,8 @@ legacy visual `hitCliff` source-undefined control flow, and retains
 fit-to-slope state through support/recheck failure. Source useful bounds,
 floating phantom dimensions, integer-truncated support offsets, absent visual
 objects, and missing-base false-cliff behavior are regression-tested in
-`offline/src/NgioCollisionSceneQuery.cpp:735-1350` and
-`offline/tests/NgioCollisionSceneQueryTests.cpp:218-837`.
+`offline/src/NgioCollisionSceneQuery.cpp:735-1494` and
+`offline/tests/NgioCollisionSceneQueryTests.cpp:218-895`.
 
 **Validation (Confirmed):** `cmake --build build/offline --parallel 4`, the
 focused scene-query executable, and the complete 18-test offline CTest suite
@@ -171,6 +171,53 @@ phantom cache behavior, endpoint/backface/
 coplanar semantics, and engine primitive, numeric, collector, or NGIO
 equivalence remain unknown. The adapter is not wired as the production default;
 future providers must resolve those boundaries explicitly.
+
+## 2026-08-20 - Normalized collision scene provider ray adapter
+
+**Question:** Can the normalized triangle/BVH core provide a bounded,
+deterministic ray path to the accepted NGIO state machine without conflating
+unknown scenes with empty collision?
+
+**Implementation (Confirmed):** `NormalizedCollisionSceneProvider` deep-owns
+scene identities, triangle data, optional FormKeys, and body metadata. Builds
+are all-or-nothing: identities are canonically ordered, bodies are sorted and
+validated, every triangle body has metadata, orphan metadata is rejected, and
+one `CollisionBvh` is built per nonempty scene. A successful build with a
+zero-triangle scene reports that identity as ready/no-hit; an unbuilt provider
+or unknown identity reports unsupported. Checked scene/input/query limits,
+stable hit/body ordering, and one preallocated bounded hit workspace are
+implemented in `offline/include/ogc/NormalizedCollisionSceneProvider.h:20-163`
+and `offline/src/NormalizedCollisionSceneProvider.cpp:1-715`.
+
+**Adapter boundary (Confirmed):** Ray requests must be finite, explicitly
+ray-shaped, zero-extents, distinct endpoints, and carry a positive finite
+vertical span; endpoints are authoritative rather than being compared against
+a recomputed difference at large float coordinates. Hits use
+the explicit project normalized inclusive/two-sided policy from
+`MakeNormalizedCollisionRayQueryOptions()`; this is not a claim about
+Skyrim/Havok endpoint or backface behavior. Provider-owned identity pointers
+and returned spans are borrowed until the next provider operation, including
+Build/rebuild, and the provider is intentionally not reentrant or thread-safe.
+Texture sampling, phantom overlap, and visual-shape
+classification return explicit unsupported results with known/unknown scene
+identity preserved.
+
+**Validation (Confirmed):** Project-authored tests cover rollback, deep
+ownership, shuffled-input determinism, duplicate/missing/orphan metadata,
+malformed geometry and requests, resource caps, unknown versus explicit empty
+scenes, hit/body/collector ordering, unsupported operations, owner/active
+scene routing through `NgioCollisionSceneQuery`, and 2,000 repeated queries
+without workspace growth (`offline/tests/NormalizedCollisionSceneProviderTests.cpp:1-536`).
+The provider does not wire NIF/Havok/MOPP extraction, asset catalogs,
+production scene construction, BaseLand compilation, or the CLI.
+
+**Evidence boundary (Unknown):** NGIO-NG commit
+`cae68b63291b221dc79d36dc2751da35735c3ed6` (`src/Hooks.cpp:237-305`,
+`src/RaycastHelper.cpp:49-143,169-489,521-855`) and CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` support the surrounding source
+contract and declaration pin only. Native scene membership/filtering,
+collector order, primitive overlap, endpoint/backface/coplanar behavior,
+world transforms, and numeric or engine equivalence remain unknown.
 
 ## 2026-08-20 - External loaded-memory window attempt
 

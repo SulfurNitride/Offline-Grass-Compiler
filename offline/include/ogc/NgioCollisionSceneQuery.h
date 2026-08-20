@@ -28,8 +28,11 @@ namespace ogc
     struct NgioSceneAvailabilityResult
     {
         NgioProviderStatus status{ NgioProviderStatus::invalidInput };
-        GrassSceneCellIdentity reportedIdentity{};
-        bool identityKnown{};
+        // Borrowed identity; null means that the provider does not know the
+        // requested scene. It is provider-owned and remains valid only until
+        // the next provider operation; Build/rebuild/destruction also
+        // invalidate all borrowed results.
+        const GrassSceneCellIdentity* reportedIdentity{};
         std::string error;
     };
 
@@ -54,9 +57,14 @@ namespace ogc
 
     struct NgioHitBatchResult
     {
+        // The reported identity pointer and hits/bodies are borrowed
+        // provider-owned results. The normalized provider contract keeps them
+        // valid until the next provider operation; Build/rebuild/destruction
+        // also invalidate them. Callers must consume them before another
+        // operation. Providers are not required to be reentrant or
+        // thread-safe unless they state a stronger contract.
         NgioProviderStatus status{ NgioProviderStatus::invalidInput };
-        GrassSceneCellIdentity reportedIdentity{};
-        bool identityKnown{};
+        const GrassSceneCellIdentity* reportedIdentity{};
         std::span<const NgioRawHit> hits;
         std::span<const NgioBodyMetadata> bodies;
         std::string error;
@@ -65,8 +73,9 @@ namespace ogc
     struct NgioTextureSampleResult
     {
         NgioProviderStatus status{ NgioProviderStatus::invalidInput };
-        GrassSceneCellIdentity reportedIdentity{};
-        bool identityKnown{};
+        // Borrowed provider-owned identity; null means unknown/unavailable.
+        // Build/rebuild/destruction invalidate it.
+        const GrassSceneCellIdentity* reportedIdentity{};
         std::optional<FormKey> texture;
         std::string error;
     };

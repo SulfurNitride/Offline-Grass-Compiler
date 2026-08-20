@@ -70,6 +70,7 @@ namespace
         std::string visualName{ "shape" };
         bool visualPresent{ true };
         bool mismatchAvailability{};
+        GrassSceneCellIdentity mismatchIdentity = Identity(99);
         mutable std::size_t ordinaryRayCalls{};
         mutable std::size_t phantomCalls{};
         mutable std::size_t rayCalls{};
@@ -84,8 +85,7 @@ namespace
         {
             queriedScenes.push_back(identity);
             return { availabilityStatus,
-                mismatchAvailability ? Identity(99) : identity,
-                true,
+                mismatchAvailability ? &mismatchIdentity : OwnedIdentity(identity),
                 availabilityStatus == NgioProviderStatus::ready ? "" :
                     "fixture scene unavailable" };
         }
@@ -96,7 +96,8 @@ namespace
         {
             texturePositions.push_back(position);
             if (textureStatus != NgioProviderStatus::ready) {
-                return { textureStatus, identity, true, {}, "fixture texture failure" };
+                return { textureStatus, OwnedIdentity(identity), {},
+                    "fixture texture failure" };
             }
             std::optional<FormKey> textureKey;
             if (!texture.bodies.empty() && texture.bodies.front().base) {
@@ -104,7 +105,7 @@ namespace
             } else {
                 textureKey = Key("Landscape.esm", 3u);
             }
-            return { NgioProviderStatus::ready, identity, true,
+            return { NgioProviderStatus::ready, OwnedIdentity(identity),
                 std::move(textureKey), {} };
         }
 
@@ -157,11 +158,26 @@ namespace
         }
 
     private:
-        [[nodiscard]] static NgioHitBatchResult MakeBatch(
-            const GrassSceneCellIdentity& identity,
-            const Batch& batch)
+        [[nodiscard]] const GrassSceneCellIdentity* OwnedIdentity(
+            const GrassSceneCellIdentity& identity) const noexcept
         {
-            return { batch.status, identity, true, batch.hits, batch.bodies,
+            if (identity == owner) {
+                return &owner;
+            }
+            if (identity == active) {
+                return &active;
+            }
+            if (identity == mismatchIdentity) {
+                return &mismatchIdentity;
+            }
+            return nullptr;
+        }
+
+        [[nodiscard]] NgioHitBatchResult MakeBatch(
+            const GrassSceneCellIdentity& identity,
+            const Batch& batch) const
+        {
+            return { batch.status, OwnedIdentity(identity), batch.hits, batch.bodies,
                 batch.error };
         }
     };
@@ -839,6 +855,24 @@ namespace
         Require(nonfinite.status == GrassSceneQueryStatus::unsupported,
             "nonfinite provider hit must fail closed");
     }
+
+    void TestProviderOwnedIdentityPointers()
+    {
+        Fixture fixture;
+        const auto ownerCopy = fixture.owner;
+        const auto owned = fixture.CheckScene(ownerCopy);
+        Require(owned.reportedIdentity == &fixture.owner,
+            "fixture reports its owned owner identity, not the argument address");
+
+        const auto unknown = fixture.CheckScene(Identity(777));
+        Require(unknown.reportedIdentity == nullptr,
+            "fixture does not return a dangling identity for an unknown copy");
+
+        fixture.mismatchAvailability = true;
+        const auto mismatch = fixture.CheckScene(fixture.owner);
+        Require(mismatch.reportedIdentity == &fixture.mismatchIdentity,
+            "fixture mismatch uses an owned identity");
+    }
 }
 
 int main()
@@ -852,6 +886,7 @@ int main()
         TestCliffRelocationAndForceFit();
         TestCliffSelectionAndSupportFailures();
         TestProviderFailuresAndNonfinite();
+        TestProviderOwnedIdentityPointers();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

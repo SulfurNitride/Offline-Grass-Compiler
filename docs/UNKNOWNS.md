@@ -120,10 +120,13 @@
 2. Can simultaneous grass jobs interleave the now-confirmed process-global RNG,
    and does every generation context use the same coordinate-product reseed?
 3. Which intermediate terrain and mesh data are safe to cache by content hash?
-4. Is the now-implemented normalized triangle/BVH backend semantically
-   sufficient, or are exact primitive overlap behaviors required? F-098 covers
-   deterministic geometry/query behavior only; native primitive overlap and
-   engine equivalence remain Unknown.
+4. Is the now-implemented normalized triangle/BVH backend and its ray-only
+   scene-provider seam semantically sufficient, or are exact primitive overlap
+   behaviors required? F-098/F-102 cover deterministic geometry/query and
+   synthetic provider behavior only; native scene membership, primitive
+   overlap, collector ordering, endpoint/backface rules, and engine
+   equivalence remain Unknown. The provider intentionally returns unsupported
+   for phantom, texture, and visual-shape operations.
 5. Beyond the confirmed effective texture/GNAM/type insertion and quadrant-group
    order, which cross-cell/file ordering constraints matter to Skyrim and
    DynDOLOD consumers?

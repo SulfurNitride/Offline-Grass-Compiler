@@ -45,6 +45,9 @@ provider contract. It accepts only finite hit geometry, nonzero stable body
 identities, strictly increasing collector order, collision layers 0--63,
 explicit scene identities, and bounded hit/body spans. Provider statuses are
 `ready`, `noHit`, `unsupported`, `queryError`, and `invalidInput`. Missing
+scene result identities are provider-owned borrowed pointers, with null meaning
+unknown; hit, body, and identity results are consumed before the next provider
+operation. Build/rebuild and destruction invalidate borrowed results.
 metadata required by a configured filter or relocation decision fails closed;
 the one source-visible exception is a support ray, where a missing selected
 base is a failed support check and preserves the fit flag for rechecking. In
@@ -159,8 +162,8 @@ and deterministic; it is not a native collision oracle.
 Implementation anchors: the provider/settings contract is in
 `offline/include/ogc/NgioCollisionSceneQuery.h:15-226`; settings ownership,
 validation, and bounded indexes are in
-`offline/src/NgioCollisionSceneQuery.cpp:15-760`, ordinary dimensions and
+`offline/src/NgioCollisionSceneQuery.cpp:15-800`, ordinary dimensions and
 reduction/routing in `offline/src/NgioCollisionSceneQuery.cpp:840-1115`, and
-cliff/support transitions in `offline/src/NgioCollisionSceneQuery.cpp:1117-1350`.
+cliff/support transitions in `offline/src/NgioCollisionSceneQuery.cpp:1117-1494`.
 The deterministic fixture coverage is in
-`offline/tests/NgioCollisionSceneQueryTests.cpp:218-837`.
+`offline/tests/NgioCollisionSceneQueryTests.cpp:218-895`.

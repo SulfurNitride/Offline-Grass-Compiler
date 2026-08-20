@@ -142,6 +142,34 @@
   `docs/experiments/sse-nif-collision-loader-conversion.md` under “Schema-4
   loaded-code boundary result”.
 
+## Project-authored normalized collision scene provider
+
+- `offline/include/ogc/NormalizedCollisionSceneProvider.h:20-163` defines the
+  owned scene/build contract, bounded limits, explicit ray-only provider
+  boundary, and borrowed-result lifetime rule.
+- `offline/src/NormalizedCollisionSceneProvider.cpp:1-715` implements
+  canonical identity/body ordering, all-or-nothing scene/BVH construction,
+  unknown-versus-empty identity handling, bounded binary-search metadata
+  lookup, normalized ray mapping, and explicit unsupported operations.
+- Ready batches borrow the owned scene identity and sorted body table; the
+  `maximumReturnedBodies` cap prevents a provider result from exceeding the
+  existing NGIO batch limits without copying optional FormKey strings during
+  each query.
+- `offline/tests/NormalizedCollisionSceneProviderTests.cpp:1-536` provides
+  synthetic rollback, ownership, shuffled-input, malformed/cap, routing,
+  ordering, unsupported-operation, and repeated-query coverage. These tests
+  confirm only this normalized adapter behavior; they do not establish native
+  scene membership or Havok equivalence.
+- NGIO-NG commit
+  `cae68b63291b221dc79d36dc2751da35735c3ed6`, especially
+  `src/Hooks.cpp:237-305` and
+  `src/RaycastHelper.cpp:49-143,169-489,521-855`, is the pinned source basis
+  for the surrounding state-machine scene roles and hit reduction. CommonLibSSE-NG
+  commit `b93280e832f263dbef44e44cbe2936622a02f91a`, including its runtime
+  declarations used by the existing adapter, is declaration evidence only;
+  neither pin proves native conversion, collector, endpoint/backface, or
+  primitive equivalence.
+
 ## Pinned source inputs
 
 ### NGIO-NG

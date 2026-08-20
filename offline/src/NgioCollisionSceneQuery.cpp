@@ -642,7 +642,8 @@ namespace ogc
                               ProviderError(operation, std::move(result.error))),
                     {} };
             }
-            if (!result.identityKnown || result.reportedIdentity != expected) {
+            if (result.reportedIdentity == nullptr ||
+                *result.reportedIdentity != expected) {
                 return { false, Failure(GrassSceneQueryStatus::unsupported,
                               std::string(operation) +
                                   " reported an unknown or mismatched scene identity"),
@@ -814,7 +815,8 @@ namespace ogc
                               ProviderError("scene availability", availability.error)),
                     {}, {} };
             }
-            if (!availability.identityKnown || availability.reportedIdentity != scene) {
+            if (availability.reportedIdentity == nullptr ||
+                *availability.reportedIdentity != scene) {
                 return { false, Failure(GrassSceneQueryStatus::unsupported,
                               "scene provider returned a mismatched scene identity"),
                     {}, {} };
@@ -1062,7 +1064,8 @@ namespace ogc
             const auto sample = [&](const std::array<float, 3>& point)
                 -> GrassSceneQueryResult {
                 const auto result = provider.SampleLandscapeTexture(owner, point);
-                if (!result.identityKnown || result.reportedIdentity != owner) {
+                if (result.reportedIdentity == nullptr ||
+                    *result.reportedIdentity != owner) {
                     return Failure(GrassSceneQueryStatus::unsupported,
                         "landscape texture provider returned a mismatched scene identity");
                 }
@@ -1150,7 +1153,8 @@ namespace ogc
                               ProviderError("active cliff scene availability", availability.error)),
                     false, {}, {}, false };
             }
-            if (!availability.identityKnown || availability.reportedIdentity != active) {
+            if (availability.reportedIdentity == nullptr ||
+                *availability.reportedIdentity != active) {
                 return { false, Failure(GrassSceneQueryStatus::unsupported,
                               "active cliff scene identity mismatched the bound identity"),
                     false, {}, {}, false };

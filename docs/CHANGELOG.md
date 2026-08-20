@@ -63,6 +63,17 @@ yet a release-version changelog.
   `docs/research/ngio-offline-scene-query.md` and ADR-0018, pinned to NGIO
   `cae68b63291b221dc79d36dc2751da35735c3ed6` and CommonLib
   `b93280e832f263dbef44e44cbe2936622a02f91a`.
+- Added the deterministic `NormalizedCollisionSceneProvider` ray adapter. It
+  deep-owns canonical scene identities, normalized triangles, and sorted body
+  metadata; distinguishes unbuilt/unknown scenes from explicit empty scenes;
+  builds bounded CollisionBvh instances all-or-nothing; preallocates one
+  bounded query workspace; and maps stable hit/body records into the accepted
+  NGIO scene-query seam. Phantom, texture, visual-shape, native scene
+  membership, endpoint/backface equivalence, and NIF/Havok/MOPP conversion
+  remain explicit unsupported boundaries. See the dedicated provider note and
+  ADR-0020, with source pins to NGIO
+  `cae68b63291b221dc79d36dc2751da35735c3ed6` and CommonLib
+  `b93280e832f263dbef44e44cbe2936622a02f91a`.
 - Added a runner-controlled, opt-in external loaded-memory observer for the
   exact scaled `GetContainer` target at RVA `0x0B21760`. The runner passes the
   launcher's expected UID/start-time immediately after spawn; the observer

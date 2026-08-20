@@ -2459,8 +2459,8 @@ construction; body metadata and rules are sorted for bounded deterministic
 lookup. Source useful-bound branching, floating phantom half-spans, integer
 support-width truncation, absent visual objects, and missing-base false-cliff
 behavior are covered by focused regressions
-(`offline/src/NgioCollisionSceneQuery.cpp:735-1350`,
-`offline/tests/NgioCollisionSceneQueryTests.cpp:218-837`).
+(`offline/src/NgioCollisionSceneQuery.cpp:735-1494`,
+`offline/tests/NgioCollisionSceneQueryTests.cpp:218-895`).
 
 The source basis is NGIO-NG commit
 `cae68b63291b221dc79d36dc2751da35735c3ed6` (`src/Hooks.cpp:237-305`,
@@ -2517,3 +2517,30 @@ composition, native shape keys, materials or filters, MOPP execution/order,
 scene membership, world-space attachment, native triangle omission/order,
 collision queries, or engine equivalence. The decoder is not wired to the
 asset catalog, provider, compiler, or CLI; ADR-0019 preserves that boundary.
+
+## F-102 - Normalized triangles now have a bounded deterministic ray-provider seam
+
+**Status:** Synthetic provider and integration behavior are **Confirmed** by
+project-authored tests. Native scene, primitive, and engine equivalence remain
+**Unknown**.
+
+`NormalizedCollisionSceneProvider` deep-owns canonical scene identities,
+normalized triangles, optional FormKeys, and sorted body metadata. Its build is
+all-or-nothing, rejects duplicate or orphan identities, requires every
+triangle body to be described, builds one `CollisionBvh` per nonempty scene,
+and preallocates a bounded hit workspace. A successful known empty
+scene returns `noHit`; an unbuilt provider or unknown identity returns explicit
+`unsupported`. Ray outputs preserve deterministic normalized hit order,
+strictly increasing collector order, and the already-owned sorted scene body
+table; the per-scene returned-body cap keeps that inherited batch bounded.
+
+This provider uses the project’s explicit normalized inclusive/two-sided ray
+policy only. It does not decode native NIF/Havok/MOPP, infer scene membership,
+perform phantom overlap, sample landscape textures, classify visual shapes, or
+claim Skyrim/Havok endpoint, backface, coplanar, collector, numeric, or filter
+equivalence. Borrowed identity pointers and result spans are valid only until
+the next provider operation, including Build/rebuild, and the provider is
+intentionally single-query-at-a-time. The source
+and implementation boundary is recorded in
+[`docs/research/normalized-collision-scene-provider.md`](research/normalized-collision-scene-provider.md)
+and [ADR-0020](decisions/0020-normalized-collision-scene-provider.md).

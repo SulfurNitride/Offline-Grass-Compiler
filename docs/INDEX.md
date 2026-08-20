@@ -14,6 +14,7 @@
 - [NGIO collision and cliff-relocation boundary](research/ngio-collision-cliff-boundary.md)
 - [Offline normalized collision geometry and BVH](research/offline-collision-bvh.md)
 - [NGIO offline scene-query adapter](research/ngio-offline-scene-query.md)
+- [Normalized collision scene provider](research/normalized-collision-scene-provider.md)
 - [Winning placed-reference inventory](research/placed-reference-inventory.md)
 - [Winning base-object definition inventory](research/base-object-definition-inventory.md)
 - [Compact winning-record index](research/winning-record-index.md)
@@ -83,6 +84,7 @@
 - [ADR-0017: Opt-in direct `BSModelDB::Demand` collision probe](decisions/0017-direct-demand-collision-probe-boundary.md)
 - [ADR-0018: Normalized NGIO scene-provider state machine](decisions/0018-normalized-ngio-scene-provider.md)
 - [ADR-0019: CMSD-local geometry/native collision boundary](decisions/0019-cmsd-local-geometry-native-boundary.md)
+- [ADR-0020: Normalized collision scene-provider lifetime and ray policy](decisions/0020-normalized-collision-scene-provider.md)
 
 ## Evidence policy
 

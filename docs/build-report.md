@@ -67,6 +67,42 @@
   `tests/__pycache__` and `tools/__pycache__` directories were enumerated and
   removed after validation.
 
+## 2026-08-20 - Normalized collision scene provider ray adapter
+
+- Scope: synthetic normalized triangles and explicit body metadata only. The
+  provider is not wired to the CLI, BaseLandCompiler, asset catalog, NIF,
+  Havok, MOPP, Skyrim, Steam, Proton, or private captures. It owns all scene
+  inputs, distinguishes unknown from explicit empty scenes, and exposes a
+  deterministic ray-only `NgioCollisionSceneProvider` implementation.
+- Standard offline validation:
+
+  ```text
+  cmake -S offline -B build/offline                         # passed
+  cmake --build build/offline --parallel 4                  # passed
+  ./build/offline/offline_normalized_collision_scene_provider_tests # passed
+  ctest --test-dir build/offline --parallel 4 --output-on-failure # 20/20 passed
+  git diff --check                                          # passed
+  ```
+
+- Existing pinned-LZ4 tree validation:
+
+  ```text
+  cmake -S offline -B build/offline-lz4                    # passed
+  cmake --build build/offline-lz4 --parallel 4              # passed
+  ctest --test-dir build/offline-lz4 --parallel 4 --output-on-failure # 20/20 passed
+  ```
+
+- Focused coverage includes all-or-nothing build rollback, deep ownership,
+  canonical shuffled input, malformed and duplicate metadata, bounded query
+  workspace/resource failures, exact hit/body/collector ordering, unknown
+  versus explicit empty scenes, unsupported phantom/texture/visual operations,
+  owner/active scene routing through the NGIO state machine, and 2,000 stable
+  repeated queries. The normalized inclusive/two-sided policy is explicit
+  project convention only; native primitive and engine equivalence remain
+  Unknown. Source pins are NGIO-NG
+  `cae68b63291b221dc79d36dc2751da35735c3ed6` and CommonLibSSE-NG
+  `b93280e832f263dbef44e44cbe2936622a02f91a`.
+
 ## 2026-08-20 - Metadata-only isolated process ownership census
 
 - Scope: one post-fix metadata-only ownership diagnostic for the exact scaled

@@ -50,6 +50,7 @@ add_library(
     src/NifCollisionAssetSelector.cpp
     src/NifSceneGraph.cpp
     src/NgioCollisionSceneQuery.cpp
+    src/NormalizedCollisionSceneProvider.cpp
     src/WorldspaceRecords.cpp
     src/WinningRecordIndex.cpp
 )
@@ -342,6 +343,23 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_ngio_collision_scene_query_tests
         COMMAND offline_ngio_collision_scene_query_tests
+    )
+
+    add_executable(
+        offline_normalized_collision_scene_provider_tests
+        tests/NormalizedCollisionSceneProviderTests.cpp
+    )
+    target_link_libraries(
+        offline_normalized_collision_scene_provider_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_normalized_collision_scene_provider_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_normalized_collision_scene_provider_tests
+        COMMAND offline_normalized_collision_scene_provider_tests
     )
 
     add_executable(

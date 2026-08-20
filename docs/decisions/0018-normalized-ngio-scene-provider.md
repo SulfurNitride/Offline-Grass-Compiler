@@ -40,6 +40,12 @@ it does not resolve the effective ray mode or native engine semantics. Both
 features disabled is an explicit no-op. Unsupported or ambiguous provider
 facts fail closed.
 
+Scene-result identities are borrowed pointers rather than copied FormKey
+values; a null pointer is unknown and a non-null pointer is consumed before
+the next provider operation. Build/rebuild and destruction invalidate these
+borrowed results. This keeps the provider result seam allocation-free
+for owned normalized records while retaining the immediate identity check.
+
 ## Consequences
 
 - Source-visible ordinary filtering, phantom cliff priority, upward relocation,
@@ -66,8 +72,8 @@ facts fail closed.
   declarations only.
 - Provider/query contract and implementation:
   `offline/include/ogc/NgioCollisionSceneQuery.h:15-226` and
-  `offline/src/NgioCollisionSceneQuery.cpp:735-1350`.
+  `offline/src/NgioCollisionSceneQuery.cpp:735-1494`.
 - Deterministic synthetic coverage:
-  `offline/tests/NgioCollisionSceneQueryTests.cpp:218-837`.
+  `offline/tests/NgioCollisionSceneQueryTests.cpp:218-895`.
 - Design boundary:
   `docs/research/ngio-offline-scene-query.md:8-166`.
