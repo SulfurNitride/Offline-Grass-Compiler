@@ -1,5 +1,96 @@
 # Reproducible build report
 
+## GrassOracle 0.3.40 scaled-shape boundary and static evidence
+
+- Date: 2026-08-20
+- The reconciled 0.3.40 probe build was produced with
+  `./scripts/build-container.sh` using the pinned container and `--parallel 4`.
+  It completed successfully and emitted `build/GrassOracle-0.3.40.zip`.
+  The reconciled artifact hashes are DLL
+  `225f6f9479cc748efc45df26780826369b7d7cc43725c4a1d8d9980466e85083` and
+  ZIP
+  `3091e7fa6983008181c554f23116adc5a991f70c4f94b6b28a1e16829d1519f4`.
+  The six final5 capture manifests independently bind the same capture-build
+  source/overlay `GrassOracle.dll` SHA-256
+  `7f6cd77a7d3a53b8b76608fc5c000f88dc4888bff48ac1ffa0ad9e744b2ae2d6`.
+  This is the plugin hash used by those private captures and is distinct from
+  the reconciled artifact hashes above.
+  The pinned cross-toolchain prints its existing unused `/Zc:preprocessor`
+  argument warning; no project warning-as-error failure occurred.
+- Static verification commands:
+
+  ```text
+  sha256sum 'Skyrim Special Edition/SkyrimSE.exe'
+  objdump -h 'Skyrim Special Edition/SkyrimSE.exe'
+  objdump -s --start-address=0x1419f2438 --stop-address=0x1419f2538 \
+    'Skyrim Special Edition/SkyrimSE.exe'
+  ```
+
+  Result: **passed**. The executable hash is
+  `c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9`;
+  RVA `0x19f2438` is in `.rdata`, and the 15 pointer entries map to the
+  bounded target list recorded in the research log. The first 14 targets map
+  to `.text`; the final `0x1bc85f8` maps to `.rdata` and is the observed
+  non-executable prefix terminator.
+- A bounded Python PE/RVA parser independently checked the COL at
+  `0x1bc8550`, type descriptor at `0x20ca3d8`, class hierarchy at `0x1bc8578`,
+  and all seven base names/PMD values. Read-only target inspection at the
+  target RVAs yielded packed/invalid instruction streams, so no constructor,
+  destructor, allocation-size, child-offset, or ownership claim is made.
+  No executable bytes or private disassembly were added to the repository.
+- Focused host checks, run after the source reconciliation:
+
+  ```text
+  g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -Isrc \
+    src/CollisionProbeContract.cpp tests/CollisionProbeContractTests.cpp \
+    -o /tmp/grass_oracle_collision_probe_contract_tests && \
+    /tmp/grass_oracle_collision_probe_contract_tests
+  python3 tests/test_summarize_collision_capture.py
+  python3 -m py_compile tools/summarize_collision_capture.py
+  bash -n scripts/run-oracle-collision-isolated.sh scripts/build.sh
+  ```
+
+  Result: **passed** — the C++ contract tests report
+  `All collision probe contract tests passed`; Python reports 5 tests passed;
+  shell syntax and Python syntax checks pass. The pinned cross-toolchain emits
+  only its existing unused `/Zc:preprocessor` warning; no project
+  warning-as-error failure occurred.
+- The six existing final boundary captures were not rerun because the source
+  reconciliation only removed an unexecuted child-read path; their emitted
+  unmatched-container records remain schema-compatible. Exact-three
+  summarizer commands were rerun for both groups and `jq -e
+  '.agreement == true and .runs == 3'` passed for each. Both groups remained
+  `unsupported-type`, with diagnostic/normalized-summary digests:
+
+  | Group | Runs | Status | Diagnostic digest | Normalized summary digest |
+  |---|---:|---|---|---|
+  | Boundary input 0 | 3 | `unsupported-type` | `c0eb0da079623726864dc62305dafe93126a2707d284f489915b2d0f2b4b5d5a` | `05638d0876225e69fcd65c52b116216f50378c33d01e1bdf52f2a29b15c12c9c` |
+  | Boundary input 1 | 3 | `unsupported-type` | `a7995dada0119694709ee0f6b9585f4b7ddfc994e7620396047ef8f6337265e1` | `2aa86180b2b82263f51940ea6cfec795e8e570df5d762d7bc4a638fb47023791` |
+
+  The exact commands were:
+
+  ```text
+  python3 tools/summarize_collision_capture.py \
+    captures/private/20260820-nif-collision-boundary-final5-0-08/GrassOracle.log \
+    captures/private/20260820-nif-collision-boundary-final5-0-09/GrassOracle.log \
+    captures/private/20260820-nif-collision-boundary-final5-0-10/GrassOracle.log \
+    >/tmp/boundary-group0-summary.json
+  python3 tools/summarize_collision_capture.py \
+    captures/private/20260820-nif-collision-boundary-final5-1-01/GrassOracle.log \
+    captures/private/20260820-nif-collision-boundary-final5-1-02/GrassOracle.log \
+    captures/private/20260820-nif-collision-boundary-final5-1-03/GrassOracle.log \
+    >/tmp/boundary-group1-summary.json
+  jq -e '.agreement == true and .runs == 3' \
+    /tmp/boundary-group0-summary.json /tmp/boundary-group1-summary.json
+  ```
+
+  `jq` returned `true` for both files. The private inputs remain ignored; no
+  model paths or raw bytes were published.
+- This checkpoint did not launch Skyrim or access any mod-manager/profile path.
+  No offline matrix was rerun because only the GrassOracle source, focused
+  tests, and research documentation changed; the pinned container build and
+  host warning-as-error checks passed.
+
 ## GrassOracle 0.3.39 direct-Demand native MOPP identity capture
 
 - Date: 2026-08-20

@@ -26,7 +26,7 @@ def capture_record() -> dict[str, object]:
         for name in summarizer.ARRAY_NAMES
     }
     record = {
-        "schema": 2,
+        "schema": 3,
         "event": "collision-loader-capture",
         "status": "unsupported-type",
         "model_path": "meshes/private/selected.nif",
@@ -63,6 +63,19 @@ def capture_record() -> dict[str, object]:
                 "attributes": 0,
             }
         ],
+        "native_root_shape_container_present": True,
+        "native_root_shape_container_type": "unmatched",
+        "native_root_shape_container_vtable_rva": 0xEE6360,
+        "native_root_shape_container_vtable_match": "unmatched",
+        "native_root_shape_container_offset": 0,
+        "native_root_shape_container_child_offset": 0,
+        "native_root_shape_child_present": False,
+        "native_root_shape_child_runtime_type": 0,
+        "native_root_shape_child_vtable_rva": 0,
+        "native_root_shape_child_vtable_match": "",
+        "native_root_shape_child_user_data_present": False,
+        "native_root_shape_child_user_data_vtable_rva": 0,
+        "native_root_shape_child_user_data_vtable_match": "",
         "collision_scene_object_matches": True,
         "body_world_null": True,
         "body_user_data_null": False,
@@ -86,6 +99,37 @@ def capture_record() -> dict[str, object]:
     record["native_root_shape_vtable_digest"] = summarizer.vtable_target_digest(
         record["native_root_shape_vtable_targets"],
         record["native_root_shape_vtable_targets_complete"],
+    )
+    return record
+
+
+def ready_capture_record() -> dict[str, object]:
+    record = capture_record()
+    record.update(
+        {
+            "status": "ready",
+            "semantic_digest": digest("b"),
+            "mopp_type": "hkpMoppBvTreeShape",
+            "compressed_shape_type": "hkpCompressedMeshShape",
+            "mopp_data_bytes": 1,
+            "mopp_digest": digest("a"),
+            "mopp_child_present": True,
+            "compressed_wrapper_present": True,
+            "compressed_data_present": True,
+            "native_root_shape_vtable_match": "hkScaledMoppBvTreeShape",
+            "native_root_shape_container_type": "hkpSingleShapeContainer",
+            "native_root_shape_container_vtable_rva": 0x17A9028,
+            "native_root_shape_container_vtable_match": "hkpSingleShapeContainer",
+            "native_root_shape_container_offset": 0x50,
+            "native_root_shape_container_child_offset": 8,
+            "native_root_shape_child_present": True,
+            "native_root_shape_child_runtime_type": 15,
+            "native_root_shape_child_vtable_rva": 0x1862750,
+            "native_root_shape_child_vtable_match": "hkpCompressedMeshShape",
+            "native_root_shape_child_user_data_present": True,
+            "native_root_shape_child_user_data_vtable_rva": 0x1832250,
+            "native_root_shape_child_user_data_vtable_match": "bhkCompressedMeshShape",
+        }
     )
     return record
 
@@ -116,6 +160,27 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
             self.assertTrue(result["agreement"])
             self.assertNotIn("model_path", json.dumps(result))
 
+    def test_unmatched_container_is_retained_as_partial_evidence(self) -> None:
+        records = [capture_record() for _ in range(3)]
+        for record in records:
+            record["native_root_shape_container_type"] = "unmatched"
+            record["native_root_shape_container_vtable_match"] = "unmatched"
+            record["native_root_shape_container_vtable_rva"] = 0xEE6360
+            record["native_root_shape_container_offset"] = 0
+            record["native_root_shape_container_child_offset"] = 0
+            record["native_root_shape_child_present"] = False
+            record["native_root_shape_child_vtable_rva"] = 0
+            record["native_root_shape_child_vtable_match"] = ""
+            record["native_root_shape_child_user_data_present"] = False
+            record["native_root_shape_child_user_data_vtable_rva"] = 0
+            record["native_root_shape_child_user_data_vtable_match"] = ""
+        result = summarizer.summarize_records(records)
+        self.assertTrue(result["agreement"])
+        self.assertEqual(
+            result["summary"]["native_root_shape_container_type"],
+            "unmatched",
+        )
+
     def test_forged_identical_digest_does_not_hide_field_difference(self) -> None:
         first = capture_record()
         second = copy.deepcopy(first)
@@ -139,6 +204,30 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         second["native_root_shape_vtable_rva"] += 1
         with self.assertRaisesRegex(ValueError, "normalized fields disagree"):
             summarizer.summarize_records([first, second, third])
+
+        malformed = ready_capture_record()
+        malformed["native_root_shape_container_offset"] = 0x1001
+        with self.assertRaisesRegex(ValueError, "malformed scaled MOPP"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = ready_capture_record()
+        malformed["native_root_shape_container_type"] = "hkpShapeContainer"
+        malformed["native_root_shape_container_vtable_match"] = "unmatched"
+        with self.assertRaisesRegex(ValueError, "malformed scaled MOPP"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = ready_capture_record()
+        malformed["native_root_shape_child_user_data_vtable_match"] = "unmatched"
+        with self.assertRaisesRegex(
+            ValueError, "malformed scaled MOPP child wrapper"
+        ):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
 
     def test_different_status_or_digest_fails(self) -> None:
         first = capture_record()

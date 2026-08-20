@@ -202,6 +202,11 @@ namespace grass_oracle::collision_probe
             output.append(reinterpret_cast<const char*>(&value), sizeof(value));
         }
 
+        void AppendI64(std::string& output, std::int64_t value)
+        {
+            output.append(reinterpret_cast<const char*>(&value), sizeof(value));
+        }
+
         void AppendBool(std::string& output, bool value)
         {
             output.push_back(value ? '\x01' : '\x00');
@@ -571,6 +576,29 @@ namespace grass_oracle::collision_probe
             result.error = "capture lacks bounded native shape identity evidence";
             return result;
         }
+        if (capture.nativeRootShapeVtableMatch ==
+            "hkScaledMoppBvTreeShape") {
+            if (!capture.nativeRootShapeContainerPresent ||
+                capture.nativeRootShapeContainerType !=
+                    "hkpSingleShapeContainer" ||
+                capture.nativeRootShapeContainerVtableRva == 0u ||
+                capture.nativeRootShapeContainerVtableMatch !=
+                    "hkpSingleShapeContainer" ||
+                capture.nativeRootShapeContainerOffset < 0 ||
+                capture.nativeRootShapeContainerOffset > 0x1000 ||
+                capture.nativeRootShapeContainerChildOffset != 0x8u ||
+                !capture.nativeRootShapeChildPresent ||
+                capture.nativeRootShapeChildVtableRva == 0u ||
+                capture.nativeRootShapeChildVtableMatch.empty() ||
+                capture.nativeRootShapeChildVtableMatch == "unmatched" ||
+                !capture.nativeRootShapeChildUserDataPresent ||
+                capture.nativeRootShapeChildUserDataVtableRva == 0u ||
+                capture.nativeRootShapeChildUserDataVtableMatch !=
+                    "bhkCompressedMeshShape") {
+                result.error = "capture lacks scaled MOPP child boundary evidence";
+                return result;
+            }
+        }
         for (const auto& target : capture.nativeRootShapeVtableTargets) {
             if (target.rva == 0u || target.classification.empty()) {
                 result.error = "capture has malformed native vtable target evidence";
@@ -677,6 +705,19 @@ namespace grass_oracle::collision_probe
         AppendString(canonical, capture.nativeRootShapeVtableDigest);
         AppendString(canonical, capture.nativeRootShapeRttiType);
         AppendRttiBases(canonical, capture.nativeRootShapeRttiBases);
+        AppendBool(canonical, capture.nativeRootShapeContainerPresent);
+        AppendString(canonical, capture.nativeRootShapeContainerType);
+        AppendU64(canonical, capture.nativeRootShapeContainerVtableRva);
+        AppendString(canonical, capture.nativeRootShapeContainerVtableMatch);
+        AppendI64(canonical, capture.nativeRootShapeContainerOffset);
+        AppendU32(canonical, capture.nativeRootShapeContainerChildOffset);
+        AppendBool(canonical, capture.nativeRootShapeChildPresent);
+        AppendU32(canonical, capture.nativeRootShapeChildRuntimeType);
+        AppendU64(canonical, capture.nativeRootShapeChildVtableRva);
+        AppendString(canonical, capture.nativeRootShapeChildVtableMatch);
+        AppendBool(canonical, capture.nativeRootShapeChildUserDataPresent);
+        AppendU64(canonical, capture.nativeRootShapeChildUserDataVtableRva);
+        AppendString(canonical, capture.nativeRootShapeChildUserDataVtableMatch);
         AppendBool(canonical, capture.collisionSceneObjectMatches);
         AppendBool(canonical, capture.bodyWorldNull);
         AppendBool(canonical, capture.bodyUserDataNull);
@@ -783,6 +824,33 @@ namespace grass_oracle::collision_probe
                    capture.nativeRootShapeRttiType);
         output.append(",\"native_root_shape_rtti_bases\":");
         AppendJsonRttiBases(output, capture.nativeRootShapeRttiBases);
+        output.append(",\"native_root_shape_container_present\":");
+        AppendJsonBool(output, capture.nativeRootShapeContainerPresent);
+        appendType("native_root_shape_container_type",
+                   capture.nativeRootShapeContainerType);
+        output.append(",\"native_root_shape_container_vtable_rva\":");
+        output.append(std::to_string(capture.nativeRootShapeContainerVtableRva));
+        appendType("native_root_shape_container_vtable_match",
+                   capture.nativeRootShapeContainerVtableMatch);
+        output.append(",\"native_root_shape_container_offset\":");
+        output.append(std::to_string(capture.nativeRootShapeContainerOffset));
+        output.append(",\"native_root_shape_container_child_offset\":");
+        output.append(std::to_string(capture.nativeRootShapeContainerChildOffset));
+        output.append(",\"native_root_shape_child_present\":");
+        AppendJsonBool(output, capture.nativeRootShapeChildPresent);
+        output.append(",\"native_root_shape_child_runtime_type\":");
+        output.append(std::to_string(capture.nativeRootShapeChildRuntimeType));
+        output.append(",\"native_root_shape_child_vtable_rva\":");
+        output.append(std::to_string(capture.nativeRootShapeChildVtableRva));
+        appendType("native_root_shape_child_vtable_match",
+                   capture.nativeRootShapeChildVtableMatch);
+        output.append(",\"native_root_shape_child_user_data_present\":");
+        AppendJsonBool(output, capture.nativeRootShapeChildUserDataPresent);
+        output.append(",\"native_root_shape_child_user_data_vtable_rva\":");
+        output.append(std::to_string(
+            capture.nativeRootShapeChildUserDataVtableRva));
+        appendType("native_root_shape_child_user_data_vtable_match",
+                   capture.nativeRootShapeChildUserDataVtableMatch);
         output.append(",\"collision_scene_object_matches\":");
         AppendJsonBool(output, capture.collisionSceneObjectMatches);
         output.append(",\"body_world_null\":");

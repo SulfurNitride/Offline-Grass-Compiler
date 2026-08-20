@@ -67,10 +67,10 @@ profiles or reserved large modlist target.
 
 - `src/BSModelDBDemand.h:21-27` and `src/BSModelDBDemand.cpp:5-14` implement
   the pinned call boundary.
-- `src/CollisionProbeContract.h:11-234` and
-  `src/CollisionProbeContract.cpp:445-861` define bounded validation,
+- `src/CollisionProbeContract.h:11-247` and
+  `src/CollisionProbeContract.cpp:445-929` define bounded validation,
   normalization, digest, and redacted capture output.
-- `src/CollisionProbe.cpp:1-1377` implements deferred bounded traversal and
+- `src/CollisionProbe.cpp:1-1540` implements deferred bounded traversal and
   fail-closed runtime type gates.
 - `scripts/run-oracle-collision-isolated.sh:1-359` provides the dedicated
   isolated runner; `tools/summarize_collision_capture.py:1-541` compares

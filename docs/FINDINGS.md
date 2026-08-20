@@ -2161,3 +2161,61 @@ prove the scaled object's member layout or safe base-compatible offsets.
 post-processing path, including child ownership. The next decisive experiment
 must establish that layout and link through pinned runtime code/data-flow before
 any field cast; no vtable proximity or RTTI inheritance shortcut is allowed.
+
+## F-093 - The scaled root's inherited container accessor is repeatable but its concrete container is unidentified
+
+**Status:** The inherited accessor result is **Confirmed** by the pinned ABI,
+project-authored bounded contract tests, and six valid fresh isolated runtime
+captures; the concrete container layout and child ownership remain **Unknown**.
+
+The 0.3.40 development probe calls only the exact `hkpShape::GetContainer`
+virtual slot after matching the root's exact `hkScaledMoppBvTreeShape` vtable.
+It checks the call target against audited module code, validates a readable
+`hkpShapeContainer` prefix, and records only a module-relative returned
+container-vtable RVA. An exact pinned `hkpSingleShapeContainer` is the only
+identity that could permit a future child read; this probe stops before that
+read and never treats RTTI, vtable proximity, or a base-name resemblance as a
+substitute for that identity. Schema-3 partial records retain an unmatched
+container identity without becoming ready.
+
+The six final boundary captures (three fresh processes per selected private
+input) all reproduced root vtable RVA `0x19F2438`, AE ID `240701`, RTTI
+`.?AVhkScaledMoppBvTreeShape@@`, and container vtable RVA `0xEE6360`. That RVA
+matched neither pinned `hkpSingleShapeContainer` AE ID `227229` nor
+`hkpShapeContainer` AE ID `227227`; every run remained `unsupported-type` and
+reported no child. The exact-three normalized-summary digests are
+`05638d0876225e69fcd65c52b116216f50378c33d01e1bdf52f2a29b15c12c9c` and
+`2aa86180b2b82263f51940ea6cfec795e8e570df5d762d7bc4a638fb47023791`.
+
+**Inference:** the stable mismatch is evidence of a concrete Skyrim/runtime
+container implementation not represented by the pinned candidate headers, not
+evidence of an owned child offset. **Unknown:** its class identity, size,
+child accessor/ownership, scaled wrapper layout, and serialized conversion
+boundary. The next decisive work is bounded loaded-code capture covering two
+independent constructor/destructor/accessor paths for the scaled/container
+objects, with module-relative RVAs and hashes; no concrete read is promoted
+from this result.
+
+## F-094 - Static image confirms scaled RTTI/vtable identity but cannot prove layout
+
+**Status:** Exact PE vtable/RTTI metadata is **Confirmed** by the audited
+`SkyrimSE.exe` hash and bounded parser output; constructor/data-flow/layout
+evidence remains **Unknown** because the on-disk target windows are packed.
+
+The audited executable (`c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9`)
+maps vtable RVA `0x19F2438` to `.rdata` file offset `0x19F1238`. Its 15
+entries exactly match the module-relative target prefix reproduced by the
+runtime identity captures: 14 `.text` targets and one `.rdata` terminator.
+The preceding COL at RVA `0x1BC8550` has strict x64 signature `1`, exact self
+RVA, and the type name `.?AVhkScaledMoppBvTreeShape@@`; its seven hierarchy
+descriptors name the scaled class through the expected MOPP/BvTree/shape base
+chain, all with zero `mdisp` and `vdisp` and `pdisp=-1`.
+
+**Confirmed:** this independently verifies the identity metadata and target
+ordering in the image. **Unknown:** no reliable constructor, destructor,
+allocation-size, child-pointer, scale-field, or ownership semantics can be
+read from the packed target windows. **Inference:** the exact runtime object
+must be analyzed from loaded executable code, not these on-disk bytes. The
+smallest next step is a controlled loaded-code capture covering two independent
+paths (for example constructor write plus destructor/accessor read); until both
+agree, no layout read is safe.

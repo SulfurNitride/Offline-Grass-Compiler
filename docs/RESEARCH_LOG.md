@@ -1,5 +1,102 @@
 # Research log
 
+## 2026-08-20 - Static PE packet for the scaled-MOPP vtable
+
+**Question:** Does the audited on-disk Skyrim image expose enough exact code
+and data-flow evidence to prove the `hkScaledMoppBvTreeShape` object size,
+base relationship, immediate child offset, or ownership boundary?
+
+**Confirmed image mapping:** The explicit `Skyrim Special Edition/SkyrimSE.exe`
+has SHA-256
+`c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9`.
+Its PE image base is `0x140000000`; RVA `0x19f2438` lies in `.rdata` and maps
+to file offset `0x19f1238`. The 15 pointer entries are, in order:
+`0x0EED7A0`, `0x0A88860`, `0x0B24AE0`, `0x0B1A060`, `0x0B21760`,
+`0x02F5DD0`, `0x0B24B40`, `0x0B246E0`, `0x0B24700`, `0x0B24840`,
+`0x0B24970`, `0x0B244F0`, `0x0B24550`, `0x0B244B0`, and `0x1BC85F8`.
+Entries 0-13 map to the PE `.text` section; entry 14 maps to `.rdata` and is
+the same non-executable terminator observed by the identity capture. The
+0x80-byte on-disk vtable window SHA-256 is
+`8f0b5711bf1d25a8f6685ce92b09f9117c4488c95512ac1229a4a666a46a5199`.
+
+**Confirmed RTTI:** The vtable's preceding complete-object-locator pointer is
+at RVA `0x19f2430` and resolves to COL RVA `0x1BC8550`. The COL has x64
+signature `1`, `offset=0`, `cdOffset=0`, type-descriptor RVA `0x20CA3D8`,
+class-hierarchy RVA `0x1BC8578`, and self RVA `0x1BC8550`. The type descriptor
+is `.?AVhkScaledMoppBvTreeShape@@`. The seven bounded hierarchy entries are
+`hkScaledMoppBvTreeShape`, `hkpMoppBvTreeShape`, `hkMoppBvTreeShapeBase`,
+`hkpBvTreeShape`, `hkpShape`, `hkReferencedObject`, and `hkBaseObject`, each
+with observed `mdisp=0`, `pdisp=-1`, and `vdisp=0`. This independently matches
+the runtime RTTI result, but RTTI inheritance still does not establish member
+layout or safe base-compatible access.
+
+**Static limitation:** Read-only `objdump` inspection of the on-disk target
+windows at RVAs `0x0A88860` and `0x0B24AE0` does not produce trustworthy x64
+function bodies and yields invalid/implausible instruction streams. The
+image's packed on-disk code therefore cannot support constructor,
+destructor, allocation-size, child-pointer, scale-field, or ownership claims.
+No code-range XREF or second independent write/read path can be established
+from this image. **Unknown:** the exact scaled-object size and every immediate
+child/ownership offset. **Next decisive experiment:** capture bounded loaded
+code windows for at least two independent constructor/destructor/accessor paths
+in an isolated process, with module-relative RVAs and hashes, before promoting
+any runtime field read.
+
+## 2026-08-20 - Direct-Demand scaled-shape container boundary
+
+**Question:** Does the exact scaled native root expose a proven immediate
+container and owned child through the inherited runtime ABI, without requiring
+an unproven headerless scaled-object layout?
+
+**Implementation:** `GrassOracle 0.3.40` raises the development capture schema
+to 3. After the exact `hkScaledMoppBvTreeShape` identity check, the probe reads
+the inherited `hkpShape::GetContainer` virtual slot (slot `04`) through a
+checked vtable read and calls only an in-module target. It requires a readable
+`hkpShapeContainer` prefix, normalizes the returned container vtable to a
+module-relative RVA, and compares it against the pinned
+`hkpSingleShapeContainer` and `hkpShapeContainer` vtable candidates. The pinned
+single-container declaration identifies the only candidate that could
+authorize a future `+0x8` child read and later compressed-shape/wrapper checks,
+but this milestone stops at container identity. An unmatched container is
+retained as partial diagnostic evidence and remains non-ready; no scaled-class
+cast, container child offset, MOPP field, or compressed-shape field is read.
+
+**Pinned evidence:** CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` declares `hkpShape::GetContainer`
+at `include/RE/H/hkpShape.h:103-110`, the base container ABI and size at
+`include/RE/H/hkpShapeContainer.h:5-29`, the exact single-container child at
+`include/RE/H/hkpSingleShapeContainer.h:9-24`, and the exact `hkpShape` prefix
+at `include/RE/H/hkpShape.h:104-118`. Its candidate vtable IDs are
+`hkpShapeContainer` AE `227227` and `hkpSingleShapeContainer` AE `227229` at
+`include/RE/Offsets_VTABLE.h:4950-4951`; the compressed-shape candidates are
+AE `241470`/`241472` at `include/RE/Offsets_VTABLE.h:6025` and the Skyrim
+wrapper is AE `240660` at `include/RE/Offsets_VTABLE.h:5933`.
+
+**Controlled result:** Six sequential fresh isolated processes, three per
+private selected input, completed through the hardened runner. All six
+reproduced root type `10` (`kMOPP`), exact root vtable RVA `0x19F2438`,
+`hkScaledMoppBvTreeShape`/AE `240701`, the same bounded vtable-target digest
+`e55ec130ae4e7853a28ae5ba6ed8ad89ca5e7c282d82593016e1811e00cc22a4`, and the
+same root RTTI type. The inherited call returned a readable container, but its
+observed vtable RVA was `0xEE6360`, matching neither pinned container
+candidate. The container was therefore recorded as `present:true` and
+`unmatched`, and no child was read. Exact-three independent summaries agree;
+the group normalized-summary SHA-256 values are
+`05638d0876225e69fcd65c52b116216f50378c33d01e1bdf52f2a29b15c12c9c` and
+`2aa86180b2b82263f51940ea6cfec795e8e570df5d762d7bc4a638fb47023791`.
+
+**Conclusion:** **Confirmed:** the inherited slot is callable in these fresh
+processes and produces a stable readable container pointer whose vtable is not
+one of the pinned single/base container identities. **Inference:** the
+returned object is likely a Skyrim-specific or otherwise unrepresented
+container implementation, but no class name or layout is inferred from the
+RVA alone. **Unknown:** the concrete container layout, immediate child
+ownership, scaled-object size, serialized-wrapper/post-processing path, and
+all MOPP/compressed-mesh mappings. The smallest next experiment is bounded
+loaded-code capture covering two independent constructor/destructor/accessor
+paths for the scaled/container objects, with module-relative RVAs and hashes;
+until those paths agree, no child offset or field cast is safe.
+
 ## 2026-08-20 - Direct-Demand native MOPP identity capture
 
 **Question:** What exact runtime class produces the stable native root that

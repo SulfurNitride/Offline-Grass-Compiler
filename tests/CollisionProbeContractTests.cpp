@@ -59,6 +59,21 @@ namespace
         capture.nativeRootShapeRttiBases.push_back(
             RttiBaseSummary{
                 ".?AVhkpMoppBvTreeShape@@", 0, -1, 0, 0u });
+        capture.nativeRootShapeContainerPresent = true;
+        capture.nativeRootShapeContainerType = "hkpSingleShapeContainer";
+        capture.nativeRootShapeContainerVtableRva = 0x17A9028u;
+        capture.nativeRootShapeContainerVtableMatch =
+            "hkpSingleShapeContainer";
+        capture.nativeRootShapeContainerOffset = 0x50;
+        capture.nativeRootShapeContainerChildOffset = 0x8u;
+        capture.nativeRootShapeChildPresent = true;
+        capture.nativeRootShapeChildRuntimeType = 15u;
+        capture.nativeRootShapeChildVtableRva = 0x1862750u;
+        capture.nativeRootShapeChildVtableMatch = "hkpCompressedMeshShape";
+        capture.nativeRootShapeChildUserDataPresent = true;
+        capture.nativeRootShapeChildUserDataVtableRva = 0x1832250u;
+        capture.nativeRootShapeChildUserDataVtableMatch =
+            "bhkCompressedMeshShape";
         capture.collisionSceneObjectMatches = true;
         capture.bodyWorldNull = true;
         capture.bodyUserDataNull = true;
@@ -133,8 +148,8 @@ namespace
             "differing semantic field rejects run agreement");
         const auto json = ToJson(first);
         Require(
-            json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":2") != std::string::npos &&
+                json.find("collision-loader-capture") != std::string::npos &&
+                json.find("\"schema\":3") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -289,6 +304,38 @@ namespace
         Require(
             !ValidateCapture(missingIdentity).valid,
             "ready capture without shape identity fails closed");
+
+        auto malformedBoundary = ReadyCapture();
+        malformedBoundary.nativeRootShapeVtableMatch =
+            "hkScaledMoppBvTreeShape";
+        malformedBoundary.nativeRootShapeContainerOffset = 0x1001;
+        Require(
+            !ValidateCapture(malformedBoundary).valid,
+            "ready capture with out-of-range scaled child offset fails closed");
+
+        malformedBoundary = ReadyCapture();
+        malformedBoundary.nativeRootShapeVtableMatch =
+            "hkScaledMoppBvTreeShape";
+        malformedBoundary.nativeRootShapeContainerVtableMatch = "unmatched";
+        Require(
+            !ValidateCapture(malformedBoundary).valid,
+            "ready capture with wrong scaled container identity fails closed");
+
+        malformedBoundary = ReadyCapture();
+        malformedBoundary.nativeRootShapeVtableMatch =
+            "hkScaledMoppBvTreeShape";
+        malformedBoundary.nativeRootShapeChildVtableMatch = "unmatched";
+        Require(
+            !ValidateCapture(malformedBoundary).valid,
+            "ready capture with wrong scaled child identity fails closed");
+
+        malformedBoundary = ReadyCapture();
+        malformedBoundary.nativeRootShapeVtableMatch =
+            "hkScaledMoppBvTreeShape";
+        malformedBoundary.nativeRootShapeChildUserDataVtableMatch = "unmatched";
+        Require(
+            !ValidateCapture(malformedBoundary).valid,
+            "ready capture with wrong scaled wrapper identity fails closed");
 
         auto malformedTarget = ReadyCapture();
         malformedTarget.nativeRootShapeVtableTargets[0].rva = 0u;

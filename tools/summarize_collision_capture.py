@@ -15,7 +15,7 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 2
+CAPTURE_SCHEMA = 3
 MAX_LOG_BYTES = 8 * 1024 * 1024
 MAX_ARRAY_ELEMENTS = 1 << 20
 MAX_DETAIL_ELEMENTS = 8192
@@ -57,7 +57,13 @@ INT_FIELDS = (
     "mopp_data_bytes",
     "native_root_shape_vtable_rva",
     "native_root_shape_vtable_address_library_id",
+    "native_root_shape_container_vtable_rva",
+    "native_root_shape_container_child_offset",
+    "native_root_shape_child_runtime_type",
+    "native_root_shape_child_vtable_rva",
+    "native_root_shape_child_user_data_vtable_rva",
 )
+SIGNED_INT_FIELDS = ("native_root_shape_container_offset",)
 BOOL_FIELDS = (
     "root_present",
     "root_parent_null",
@@ -71,6 +77,9 @@ BOOL_FIELDS = (
     "compressed_wrapper_present",
     "compressed_data_present",
     "native_root_shape_vtable_targets_complete",
+    "native_root_shape_container_present",
+    "native_root_shape_child_present",
+    "native_root_shape_child_user_data_present",
 )
 STRING_FIELDS = (
     "collision_object_type",
@@ -84,6 +93,10 @@ STRING_FIELDS = (
     "native_root_shape_vtable_match",
     "native_root_shape_vtable_digest",
     "native_root_shape_rtti_type",
+    "native_root_shape_container_type",
+    "native_root_shape_container_vtable_match",
+    "native_root_shape_child_vtable_match",
+    "native_root_shape_child_user_data_vtable_match",
 )
 
 
@@ -132,6 +145,18 @@ def _require_u64(record: dict[str, object], name: str) -> int:
         or value > UINT64_MAX
     ):
         raise ValueError(f"capture field {name!r} is not a bounded integer")
+    return value
+
+
+def _require_i64(record: dict[str, object], name: str) -> int:
+    value = record.get(name)
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or value < -(1 << 63)
+        or value > (1 << 63) - 1
+    ):
+        raise ValueError(f"capture field {name!r} is not a bounded signed integer")
     return value
 
 
@@ -203,6 +228,8 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
             if name == "native_root_shape_vtable_rva"
             else _require_int(record, name)
         )
+    for name in SIGNED_INT_FIELDS:
+        normalized[name] = _require_i64(record, name)
     for name in BOOL_FIELDS:
         normalized[name] = _require_bool(record, name)
     for name in STRING_FIELDS:
@@ -235,6 +262,78 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     if normalized["native_root_shape_vtable_digest"] != expected_vtable_digest:
         raise ValueError("native vtable target digest disagrees with prefix")
     normalized["rtti_bases"] = _bounded_rtti_bases(record)
+    if normalized["native_root_shape_container_present"]:
+        if normalized["native_root_shape_container_type"] == "unmatched":
+            if (
+                normalized["status"] == "ready"
+                or normalized["native_root_shape_container_vtable_match"]
+                != "unmatched"
+                or normalized["native_root_shape_container_vtable_rva"] == 0
+            ):
+                raise ValueError("malformed scaled MOPP container identity")
+        elif normalized["native_root_shape_container_type"] == "hkpShapeContainer":
+            if (
+                normalized["native_root_shape_container_vtable_match"]
+                != "hkpShapeContainer"
+                or normalized["native_root_shape_container_vtable_rva"] == 0
+            ):
+                raise ValueError("malformed scaled MOPP container identity")
+        elif normalized["native_root_shape_container_type"] == (
+            "hkpSingleShapeContainer"
+        ):
+            if (
+                normalized["native_root_shape_container_vtable_match"]
+                != "hkpSingleShapeContainer"
+                or normalized["native_root_shape_container_vtable_rva"] == 0
+            ):
+                raise ValueError("malformed scaled MOPP container identity")
+            if normalized["native_root_shape_child_present"] and (
+                not 0 <= normalized["native_root_shape_container_offset"] <= 0x1000
+                or normalized["native_root_shape_container_child_offset"] != 8
+            ):
+                raise ValueError("malformed scaled MOPP child boundary")
+        else:
+            raise ValueError("malformed scaled MOPP container identity")
+        if normalized["native_root_shape_child_present"] and (
+            normalized["native_root_shape_child_vtable_rva"] == 0
+            or not normalized["native_root_shape_child_vtable_match"]
+            or normalized["native_root_shape_child_vtable_match"] == "unmatched"
+        ):
+            raise ValueError("malformed scaled MOPP child boundary")
+        if normalized["native_root_shape_child_user_data_present"] and (
+            normalized["native_root_shape_child_user_data_vtable_rva"] == 0
+            or normalized["native_root_shape_child_user_data_vtable_match"]
+            != "bhkCompressedMeshShape"
+        ):
+            raise ValueError("malformed scaled MOPP child wrapper boundary")
+    else:
+        if (
+            normalized["native_root_shape_container_type"]
+            or normalized["native_root_shape_container_vtable_rva"]
+            or normalized["native_root_shape_container_vtable_match"]
+            or normalized["native_root_shape_container_offset"]
+            or normalized["native_root_shape_container_child_offset"]
+            or normalized["native_root_shape_child_present"]
+            or normalized["native_root_shape_child_runtime_type"]
+            or normalized["native_root_shape_child_vtable_rva"]
+            or normalized["native_root_shape_child_vtable_match"]
+            or normalized["native_root_shape_child_user_data_present"]
+            or normalized["native_root_shape_child_user_data_vtable_rva"]
+            or normalized["native_root_shape_child_user_data_vtable_match"]
+        ):
+            raise ValueError("malformed unpopulated scaled MOPP boundary")
+    if normalized["status"] != "ready" and (
+        normalized["native_root_shape_container_offset"]
+        or normalized["native_root_shape_container_child_offset"]
+        or normalized["native_root_shape_child_present"]
+        or normalized["native_root_shape_child_runtime_type"]
+        or normalized["native_root_shape_child_vtable_rva"]
+        or normalized["native_root_shape_child_vtable_match"]
+        or normalized["native_root_shape_child_user_data_present"]
+        or normalized["native_root_shape_child_user_data_vtable_rva"]
+        or normalized["native_root_shape_child_user_data_vtable_match"]
+    ):
+        raise ValueError("partial scaled MOPP boundary contains child data")
     arrays: dict[str, object] = {}
     for name in ARRAY_NAMES:
         value = record.get(name)
@@ -429,6 +528,45 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "native_root_shape_rtti_base_count": len(
             record["native_root_shape_rtti_bases"]
         ),
+        "native_root_shape_container_present": record[
+            "native_root_shape_container_present"
+        ],
+        "native_root_shape_container_type": record[
+            "native_root_shape_container_type"
+        ],
+        "native_root_shape_container_vtable_rva": record[
+            "native_root_shape_container_vtable_rva"
+        ],
+        "native_root_shape_container_vtable_match": record[
+            "native_root_shape_container_vtable_match"
+        ],
+        "native_root_shape_container_offset": record[
+            "native_root_shape_container_offset"
+        ],
+        "native_root_shape_container_child_offset": record[
+            "native_root_shape_container_child_offset"
+        ],
+        "native_root_shape_child_present": record[
+            "native_root_shape_child_present"
+        ],
+        "native_root_shape_child_runtime_type": record[
+            "native_root_shape_child_runtime_type"
+        ],
+        "native_root_shape_child_vtable_rva": record[
+            "native_root_shape_child_vtable_rva"
+        ],
+        "native_root_shape_child_vtable_match": record[
+            "native_root_shape_child_vtable_match"
+        ],
+        "native_root_shape_child_user_data_present": record[
+            "native_root_shape_child_user_data_present"
+        ],
+        "native_root_shape_child_user_data_vtable_rva": record[
+            "native_root_shape_child_user_data_vtable_rva"
+        ],
+        "native_root_shape_child_user_data_vtable_match": record[
+            "native_root_shape_child_user_data_vtable_match"
+        ],
     }
 
 
@@ -510,6 +648,25 @@ def _validate_ready_record(record: dict[str, object]) -> None:
         or not record["rtti_bases"]
     ):
         raise ValueError("ready capture lacks native shape identity evidence")
+    if record["native_root_shape_vtable_match"] == "hkScaledMoppBvTreeShape" and (
+        not record["native_root_shape_container_present"]
+        or record["native_root_shape_container_type"]
+        != "hkpSingleShapeContainer"
+        or record["native_root_shape_container_vtable_rva"] == 0
+        or record["native_root_shape_container_vtable_match"]
+        != "hkpSingleShapeContainer"
+        or not 0 <= record["native_root_shape_container_offset"] <= 0x1000
+        or record["native_root_shape_container_child_offset"] != 8
+        or not record["native_root_shape_child_present"]
+        or record["native_root_shape_child_vtable_rva"] == 0
+        or not record["native_root_shape_child_vtable_match"]
+        or record["native_root_shape_child_vtable_match"] == "unmatched"
+        or not record["native_root_shape_child_user_data_present"]
+        or record["native_root_shape_child_user_data_vtable_rva"] == 0
+        or record["native_root_shape_child_user_data_vtable_match"]
+        != "bhkCompressedMeshShape"
+    ):
+        raise ValueError("ready capture lacks scaled MOPP child boundary evidence")
     arrays = record["arrays"]
     assert isinstance(arrays, dict)
     for name in ("materials32", "materials16", "materials8", "transforms",

@@ -10,7 +10,7 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 2u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 3u;
     inline constexpr std::size_t kMaximumModelPathBytes = 512u;
     inline constexpr std::size_t kMaximumSceneObjects = 4096u;
     inline constexpr std::size_t kMaximumSceneDepth = 128u;
@@ -176,6 +176,19 @@ namespace grass_oracle::collision_probe
         std::string nativeRootShapeRttiType;
         std::vector<RttiBaseSummary> nativeRootShapeRttiBases;
         std::string nativeRootShapeIdentityError;
+        bool nativeRootShapeContainerPresent{};
+        std::string nativeRootShapeContainerType;
+        std::uint64_t nativeRootShapeContainerVtableRva{};
+        std::string nativeRootShapeContainerVtableMatch;
+        std::int64_t nativeRootShapeContainerOffset{};
+        std::uint32_t nativeRootShapeContainerChildOffset{};
+        bool nativeRootShapeChildPresent{};
+        std::uint32_t nativeRootShapeChildRuntimeType{};
+        std::uint64_t nativeRootShapeChildVtableRva{};
+        std::string nativeRootShapeChildVtableMatch;
+        bool nativeRootShapeChildUserDataPresent{};
+        std::uint64_t nativeRootShapeChildUserDataVtableRva{};
+        std::string nativeRootShapeChildUserDataVtableMatch;
         bool collisionSceneObjectMatches{};
         bool bodyWorldNull{};
         bool bodyUserDataNull{};

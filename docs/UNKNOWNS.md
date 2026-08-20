@@ -45,10 +45,13 @@
    additional repeat differed in a diagnostic collision flag and is excluded.
    Each valid root reports runtime `hkpShapeType::kMOPP` and the exact
    headerless
-   `hkScaledMoppBvTreeShape` vtable/RTTI identity (AE ID `240701`), but no
-   scaled layout is present in the pinned checkout. The link-complete
+   `hkScaledMoppBvTreeShape` vtable/RTTI identity (AE ID `240701`). The
+   inherited `GetContainer` slot is callable and returns a stable readable
+   container whose vtable RVA is `0xEE6360`, but that RVA matches neither the
+   pinned `hkpShapeContainer` nor `hkpSingleShapeContainer` candidate. No
+   child offset or scaled layout is therefore proven. The link-complete
    conversion, child ownership, post-processing path, and all field mappings
-   therefore remain Unknown; no guessed hook or cast is promoted.
+   remain Unknown; no guessed hook or cast is promoted.
 4. Which sex/race/equipment/template state selects ARMO and NPC_ world models,
    and which resulting bodies are present in the owning and active CELL scenes?
 5. Which winning placed-reference types and enable/deletion states enter a

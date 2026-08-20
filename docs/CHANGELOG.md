@@ -5,6 +5,29 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Added a bounded static PE evidence packet for the exact native
+  `hkScaledMoppBvTreeShape` vtable. The audited `SkyrimSE.exe` hash remains
+  `c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9`;
+  on-disk RVA `0x19f2438` maps to the 15 target RVAs already reproduced by
+  runtime captures, and its strict MSVC x64 complete-object-locator/RTTI
+  hierarchy names the scaled type and six bases. The executable's target
+  windows are packed and do not provide trustworthy function bodies on disk, so
+  no constructor, object size, child offset, scale field, or ownership relation
+  is promoted. The smallest
+  decisive next evidence is a bounded loaded-code capture of the relevant
+  constructor/destructor/accessor path in a controlled process.
+- Bumped the development probe to `GrassOracle 0.3.40` and extended the
+  direct-Demand collision boundary to invoke the pinned inherited
+  `hkpShape::GetContainer` slot only after exact scaled-MOPP identity. The
+  returned container pointer is retained as bounded partial evidence, with
+  checked module-relative vtable normalization and no scaled-object cast or
+  child-layout read. Six fresh isolated runs (three per selected private
+  input) reproduced the same `hkScaledMoppBvTreeShape` root and the same
+  unmatched container vtable RVA `0xEE6360`; both groups remain
+  `unsupported-type`. The concrete container type/child ownership and
+  post-processing boundary remain Unknown. Collision capture schema is now 3,
+  and synthetic C++/Python tests cover the new boundary and partial-record
+  validation.
 - Bumped the development probe to `GrassOracle 0.3.39` and added bounded
   identity-only capture for the previously unidentified native `kMOPP` root.
   Across two selected inputs and three fresh processes each, the exact vtable

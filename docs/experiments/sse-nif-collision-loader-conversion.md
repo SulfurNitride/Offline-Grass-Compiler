@@ -1,8 +1,8 @@
 # SSE NIF collision loader-conversion experiment
 
-- Status: **Phase A selector/catalog complete; direct Demand capture run;
-  link-complete native MOPP chain blocked**
-- Evidence basis: **F-084, F-085, F-086, F-087, F-088, F-091, F-092**
+- Status: **Phase A selector/catalog complete; direct Demand capture and
+  inherited-container boundary run; link-complete native MOPP chain blocked**
+- Evidence basis: **F-084, F-085, F-086, F-087, F-088, F-091, F-092, F-093**
 - Runtime target: Skyrim SE `1.6.1170.0`
 
 ## Objective
@@ -76,6 +76,56 @@ step is an exact runtime identity or loader post-processing boundary for this
 `kMOPP` root. A guessed vtable cast/hook, MOPP execution, triangle
 reconstruction, scene attachment, collision query, or query-order claim is
 explicitly out of scope.
+
+## Immediate scaled-root container boundary
+
+**Confirmed:** `GrassOracle 0.3.40` extends the identity-only record with a
+bounded inherited-container probe. After exact `hkScaledMoppBvTreeShape`
+identity, it reads virtual slot `04` (`hkpShape::GetContainer`), requires the
+target to be in audited Skyrim code, calls it without attaching or mutating the
+returned graph, and checks a readable `hkpShapeContainer` prefix. It compares
+the returned module-relative vtable against the pinned
+`hkpSingleShapeContainer` (AE `227229`) and `hkpShapeContainer` (AE `227227`)
+candidates. The pinned single-container declaration identifies the only
+candidate that could authorize a future `+0x8` child read and later
+compressed-wrapper checks; this milestone stops at container identity.
+
+**Controlled result:** Six sequential fresh processes (three per selected
+private serialized-ready input) agree on root identity and return a readable
+container pointer with container vtable RVA `0xEE6360`. That vtable matches
+neither pinned candidate. The probe records `container_present:true` with an
+`unmatched` type/match, emits `unsupported-type`, and does not read a child,
+scaled fields, MOPP bytes, or compressed-shape fields. The exact-three
+normalized-summary SHA-256 values are
+`05638d0876225e69fcd65c52b116216f50378c33d01e1bdf52f2a29b15c12c9c` and
+`2aa86180b2b82263f51940ea6cfec795e8e570df5d762d7bc4a638fb47023791`.
+
+**Conclusion:** **Confirmed:** the inherited accessor is callable and its
+returned container identity is stable across the six fresh processes.
+**Unknown:** the concrete class/layout behind RVA `0xEE6360`, child ownership,
+scaled-object size, and the serialized-wrapper/post-processing boundary. The
+smallest decisive next step is bounded loaded-code capture covering two
+independent constructor/destructor/accessor paths for the scaled/container
+objects, with module-relative RVAs and hashes; no vtable proximity or
+base-layout assumption is safe. This result does not establish Havok semantics,
+triangles, scene membership, attachment, or query behavior.
+
+## Static scaled-shape image packet
+
+**Confirmed:** The audited `SkyrimSE.exe` hash is
+`c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9`. PE RVA
+`0x19F2438` is the exact `.rdata` vtable whose 15 entries match the runtime
+target prefix. Its preceding strict x64 COL at RVA `0x1BC8550` names
+`.?AVhkScaledMoppBvTreeShape@@` and seven bases through `hkpShape`, with
+`mdisp=0`, `pdisp=-1`, and `vdisp=0` for every listed descriptor.
+
+**Unknown:** The 14 on-disk `.text` target windows are packed and do not yield
+trustworthy x64 instruction streams, so no constructor/destructor, allocation
+size, child offset, scale field, or ownership relation is promoted. The exact
+static evidence requirement remains open: capture two independent loaded-code
+paths with module-relative RVAs/hashes and matching field semantics before any
+runtime layout read. This packet does not establish conversion, MOPP semantics,
+triangles, scene membership, attachment, or queries.
 
 ## Prerequisites
 

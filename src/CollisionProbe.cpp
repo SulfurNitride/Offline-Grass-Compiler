@@ -444,6 +444,151 @@ namespace grass_oracle
                     canonical.data(), canonical.size())));
         }
 
+        bool ReadVtableSlot(
+            const void* object,
+            std::size_t index,
+            std::uintptr_t& target)
+        {
+            const auto address = reinterpret_cast<std::uintptr_t>(object);
+            std::uintptr_t vtable{};
+            if (!object || !ReadPointer(address, vtable) ||
+                index > UINTPTR_MAX / sizeof(std::uintptr_t) ||
+                vtable > UINTPTR_MAX - index * sizeof(std::uintptr_t)) {
+                return false;
+            }
+            return ReadPointer(
+                vtable + index * sizeof(std::uintptr_t),
+                target);
+        }
+
+        template <class VariantArray>
+        std::uint64_t CandidateVtableRva(
+            const VariantArray& vtable,
+            const ModuleBounds& module)
+        {
+            for (const auto& variant : vtable) {
+                const auto normalized = collision_probe::NormalizeModuleRva(
+                    module.base,
+                    module.end,
+                    variant.address());
+                if (normalized.valid) {
+                    return normalized.rva;
+                }
+            }
+            return 0u;
+        }
+
+        bool CaptureScaledShapeBoundary(
+            const RE::hkpShape* shape,
+            const ModuleBounds& module,
+            CaptureRecord& capture,
+            std::string& error)
+        {
+            if (capture.nativeRootShapeVtableMatch !=
+                "hkScaledMoppBvTreeShape") {
+                error = "native root shape has no proven GetContainer ABI";
+                capture.status = CaptureStatus::unsupportedType;
+                return false;
+            }
+
+            std::uintptr_t getContainerTarget{};
+            if (!ReadVtableSlot(shape, 4u, getContainerTarget)) {
+                error = "native root GetContainer vtable slot is unreadable";
+                capture.status = CaptureStatus::unreadable;
+                return false;
+            }
+            if (!(IsInRange(
+                      getContainerTarget,
+                      module.textBegin,
+                      module.textEnd) ||
+                  IsInRange(
+                      getContainerTarget,
+                      module.writableTextBegin,
+                      module.writableTextEnd))) {
+                const auto targetRva = collision_probe::NormalizeModuleRva(
+                    module.base,
+                    module.end,
+                    getContainerTarget);
+                error = targetRva.valid ?
+                    "native root GetContainer target is outside code at module RVA " +
+                    std::to_string(targetRva.rva) : targetRva.error;
+                capture.status = CaptureStatus::unreadable;
+                return false;
+            }
+            using GetContainerFn = const RE::hkpShapeContainer* (
+                *)(const RE::hkpShape*);
+            const auto container = reinterpret_cast<GetContainerFn>(
+                getContainerTarget)(shape);
+            if (!container || !IsReadableRange(
+                    reinterpret_cast<std::uintptr_t>(container),
+                    sizeof(RE::hkpShapeContainer))) {
+                error = "native root GetContainer returned no readable container";
+                capture.status = CaptureStatus::unsupportedType;
+                return false;
+            }
+
+            std::uintptr_t containerVtable{};
+            if (!ReadVtableSlot(container, 0u, containerVtable)) {
+                error = "native shape container vtable is unreadable";
+                capture.status = CaptureStatus::unreadable;
+                return false;
+            }
+            const auto containerVtableRva = collision_probe::NormalizeModuleRva(
+                module.base,
+                module.end,
+                containerVtable);
+            if (!containerVtableRva.valid) {
+                error = containerVtableRva.error;
+                capture.status = CaptureStatus::unsupportedType;
+                return false;
+            }
+            capture.nativeRootShapeContainerVtableRva = containerVtableRva.rva;
+            capture.nativeRootShapeContainerPresent = true;
+            capture.nativeRootShapeContainerType = "unmatched";
+            capture.nativeRootShapeContainerVtableMatch = "unmatched";
+            const std::array<collision_probe::MoppVtableCandidate, 2>
+                containerCandidates{
+                    collision_probe::MoppVtableCandidate{
+                        CandidateVtableRva(
+                            RE::VTABLE_hkpSingleShapeContainer,
+                            module),
+                        "hkpSingleShapeContainer",
+                        227229u,
+                    },
+                    collision_probe::MoppVtableCandidate{
+                        CandidateVtableRva(
+                            RE::VTABLE_hkpShapeContainer,
+                            module),
+                        "hkpShapeContainer",
+                        227227u,
+                    },
+                };
+            const auto containerMatch = collision_probe::MatchMoppVtableRva(
+                containerVtableRva.rva,
+                containerCandidates);
+            if (containerMatch.kind ==
+                collision_probe::MoppVtableMatchKind::ambiguous) {
+                error = "native root container matches multiple pinned types";
+                capture.status = CaptureStatus::unsupportedType;
+                return false;
+            }
+            if (containerMatch.kind !=
+                collision_probe::MoppVtableMatchKind::unique) {
+                error = "native root container is not an exact pinned type";
+                capture.status = CaptureStatus::unsupportedType;
+                return false;
+            }
+            capture.nativeRootShapeContainerType =
+                std::string(containerMatch.name);
+            capture.nativeRootShapeContainerVtableMatch =
+                std::string(containerMatch.name);
+            // The pinned single-container declaration would authorize a future
+            // child read, but this boundary intentionally stops at identity.
+            // In particular, do not infer a child offset from a class name or
+            // read beyond the checked hkpShapeContainer prefix here.
+            return true;
+        }
+
         bool CaptureMoppIdentity(
             const void* shape,
             CaptureRecord& capture,
@@ -992,6 +1137,25 @@ namespace grass_oracle
                 rootShape->type);
             if (!CaptureMoppIdentity(rootShape, capture, error)) {
                 return false;
+            }
+            if (capture.nativeRootShapeVtableMatch ==
+                "hkScaledMoppBvTreeShape") {
+                const auto module = AuditedModuleBounds();
+                if (!module) {
+                    error = "audited Skyrim module bounds are unavailable";
+                    capture.status = CaptureStatus::unreadable;
+                    return false;
+                }
+                if (!CaptureScaledShapeBoundary(
+                        rootShape,
+                        *module,
+                        capture,
+                        error)) {
+                    if (capture.status == CaptureStatus::ready) {
+                        capture.status = CaptureStatus::unsupportedType;
+                    }
+                    return false;
+                }
             }
             if (!VtableMatchesAt(
                     rootShape,
