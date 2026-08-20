@@ -1,5 +1,98 @@
 # Research log
 
+## 2026-08-20 - Deterministic normalized collision geometry and BVH
+
+**Question:** Can the standalone compiler provide a deterministic, bounded
+triangle query primitive without guessing native NIF/Havok/MOPP conversion or
+Skyrim ray semantics?
+
+**Implementation (Confirmed):** `CollisionTriangle` validates finite binary32
+vertices, enclosing AABBs, exact nonzero area, and stable `(body, triangle)`
+identities (`offline/src/CollisionGeometry.cpp:35-114`). `CollisionBvh`
+canonicalizes by identity, chooses the largest centroid extent with fixed
+X/Y/Z tie order, stable-sorts ties by identity, and emits deterministic
+pre-order leaves (`offline/src/CollisionBvh.cpp:522-667`). Internal geometry,
+centroid, intersection, and normal arithmetic is explicit binary64, guarded by
+compile-time IEEE binary32/binary64 checks
+(`offline/include/ogc/CollisionGeometry.h:11-21`).
+
+**Fail-closed boundary (Confirmed):** Queries require a completed successful
+build; default-constructed, empty-build, and failed-build instances return
+`unsupported` rather than treating missing geometry as empty space
+(`offline/src/CollisionBvh.cpp:457-485,698-709`). Endpoint and backface options
+default to `unknown`; callers must select
+`MakeNormalizedCollisionRayQueryOptions()` or another explicit policy. Unknown
+and out-of-range enum values fail closed through exhaustive validation
+(`offline/include/ogc/CollisionBvh.h:66-83`,
+`offline/src/CollisionBvh.cpp:102-158`).
+
+**Validation (Confirmed):** Deterministic repeated/shuffled builds, endpoint and
+backface policies, malformed/degenerate/extreme geometry, state gating, invalid
+enum casts, and output bounds are covered by
+`offline/tests/CollisionBvhTests.cpp:80-350`. The fixed-seed differential corpus
+deliberately includes 32 broad stacked interior triangles and requires at least
+4,096 actual ordered hits while comparing BVH and brute-force results
+(`offline/tests/CollisionBvhTests.cpp:353-417`). The focused test and complete
+offline CTest suite pass under the four-job build.
+
+**Evidence boundary (Confirmed/Unknown):** NGIO source commit
+`cae68b63291b221dc79d36dc2751da35735c3ed6` records minimum-fraction versus
+independent maximum-Z behavior and separate scene ownership, while pinned
+CommonLibSSE-NG commit `b93280e832f263dbef44e44cbe2936622a02f91a` supplies
+runtime declarations; neither establishes this primitive's endpoint,
+backface, or coplanar rules. Native NIF/Havok/MOPP conversion, scene
+membership, filters, phantom overlap, and engine numeric/ordering equivalence
+remain Unknown. The dedicated boundary is pinned in
+`docs/research/offline-collision-bvh.md:9-60`.
+
+## 2026-08-20 - External loaded-memory window attempt
+
+**Question:** Can a separately controlled runner capture a bounded loaded-code
+window for the exact scaled `GetContainer` leaf without restoring plugin raw
+code output?
+
+**Implementation (Confirmed):** `tools/capture_process_window.py` is an
+external, opt-in helper. The runner records and passes the launcher's expected
+UID/start time immediately after spawn. The helper binds that identity before
+filesystem/image work, retains a root pidfd where available, and revalidates
+the same root identity before, during, and after every bounded same-user
+descendant/thread traversal. It requires both matching Proton prefix variables
+when a prefix is supplied, and one canonical overlay `SkyrimSE.exe` mapping at
+offset zero with matching device/minor/inode identity. It derives the loaded PE
+base from that mapping, requires the target window to fit wholly inside one
+readable/executable image mapping and PE image bound, reads at most 4096 bytes
+through read-only `/proc/<pid>/mem`, and revalidates process/map/image identity
+after the read. Private output is a transaction through held no-follow
+directory descriptors with fixed create-new, mode-0600 files, fsync,
+post-write validation, and rollback.
+`tools/analyze_loaded_window.py` provides a bounded private reachability
+analysis. It uses a positive allowlist of ordinary data/control instructions,
+strict direct branches and near returns, and rejects unknown, privileged,
+trap, system, far-return, indirect, truncated, or out-of-window flow. Neither
+helper gives the plugin an output path or writes public/raw code. The runner's
+observer lifecycle escalates TERM to KILL after a bounded grace period before
+waiting for the child.
+
+**Controlled result (Confirmed):** The three sequential `final7-0-01` through
+`final7-0-03` attempts predate these hardening changes and are explicitly
+invalid/non-evidence. One fresh post-hardening retry (`final7-hardened-01`)
+reached the collision completion marker but failed closed before a memory read;
+it retained the explicit diagnostic `expected one descendant image process,
+found 0`, no loaded-window binary, and no metadata. The explicit disposable
+process/runtime target was cleaned after the run; no global process was
+matched by name.
+
+**Conclusion:** **Confirmed:** the hardened observer and decoder fail closed
+before retaining an unverified process/window, and synthetic tests cover maps,
+thread-complete bounded process trees, identity gates, safe transactional
+output, branch reachability, trap/system rejection, truncation, indirect
+control flow, and digesting. **Unknown:** loaded GetContainer bytes and
+complete leaf semantics remain unavailable; no code range, child, ownership,
+MOPP, or compressed-mesh result is promoted. The smallest decisive next
+experiment is a runner-owned PID handoff or supervision change that keeps the
+process a verified descendant and canonical overlay image. Weakening the gate
+to a name/global process match would be unsafe.
+
 ## 2026-08-20 - Loaded-code range boundary for the scaled/container probe
 
 **Question:** Can the exact scaled-root GetContainer path and the returned

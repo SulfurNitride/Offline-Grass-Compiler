@@ -2266,3 +2266,121 @@ follow-up is to establish a runtime-function range for the exact accessor (or
 an equivalently audited loaded-code boundary), then capture a second
 independent constructor/destructor/accessor path. MOPP bytes, compressed mesh,
 triangles, queries, and loader mapping remain explicitly unverified.
+
+## F-096 - Runner-contained loaded-window capture is blocked at process identity
+
+**Status:** The external observer boundary and failure are **Confirmed**;
+loaded bytes and complete leaf semantics remain **Unknown**.
+
+The historical pre-hardening opt-in
+`scripts/run-oracle-collision-isolated.sh` path started the separate
+`tools/capture_process_window.py` observer immediately after the isolated
+launcher and gave it only the launcher PID, canonical overlay root/image,
+fresh Proton prefix root, expected executable digest, target RVA `0x0B21760`,
+and a 4096-byte cap. The current runner additionally passes the launcher's
+expected UID/start-time immediately after spawn and the observer retains a
+root pidfd where available; those protections are documented in F-097. The
+observer requires a bounded same-user descendant tree, exactly one offset-zero
+mapping for the canonical overlay image, PE image-range containment, and one
+readable/executable mapping containing the entire window. It performs no name-
+only process match, and the plugin remains raw-output-free.
+
+Three pre-hardening fresh opt-in attempts reached the collision completion
+marker, but all three failed closed before producing an artifact because no
+unique descendant overlay-image process was available. Two retained the
+diagnostic
+`expected one descendant image process, found 0`; the third error file was
+empty during runner teardown. They produced no loaded-window binary or
+metadata and therefore no public window hash or instruction semantics. The
+bounded private decoder and project-authored tests are present, but have no
+proprietary input to analyze.
+
+These three records predate the later transaction, identity, and thread-tree
+hardening and are retained only as invalid/non-evidence history.
+
+**Confirmed:** the safety boundary prevents attaching to an unrelated or
+reparented process and preserves the no-raw-output policy; the third attempt
+did not leave a verified process/window result. **Unknown:** the
+loaded target bytes, complete GetContainer semantics, container identity,
+child offset, and ownership remain unestablished. The smallest decisive next
+step is a runner-owned PID handoff or supervision arrangement that preserves
+descendant and canonical-overlay verification; a global process-name match is
+not an acceptable substitute. No constructor/destructor, MOPP, compressed
+mesh, triangle, query, or ready claim is made.
+
+## F-097 - Hardened external observer remains blocked before memory access
+
+**Status:** The post-hardening transaction/identity boundary and its blocked
+controlled retry are **Confirmed**; loaded bytes and complete leaf semantics
+remain **Unknown**.
+
+The runner records and passes the launcher's expected UID/start time immediately
+after spawn. The observer binds that root identity before filesystem/image
+work, retains a root pidfd where available, and revalidates it before, during,
+and after every bounded process/thread traversal. It holds the canonical
+private-root and exact capture-child directory descriptors, rejects
+symlink/escape/replacement linkage, publishes only fixed derived basenames with
+`O_NOFOLLOW|O_EXCL` mode `0600`, validates and fsyncs both files/directories,
+and removes every partial output on failure. It also rejects deleted or
+device/inode-mismatched image mappings, binds each candidate's same-user UID
+and `/proc` start time, checks every thread's children within bounded
+process/thread/depth limits, and requires both canonical Proton prefix
+variables when a prefix is supplied (`tools/capture_process_window.py:1-1018`,
+`tests/test_capture_process_window.py:23-271`). The decoder uses a positive
+ordinary-instruction allowlist and strict branch/near-return handling, so
+unknown, privileged, trap, system, far-return, indirect, and out-of-window
+control flow fail closed (`tools/analyze_loaded_window.py:1-407`,
+`tests/test_analyze_loaded_window.py:23-152`). The runner escalates observer
+termination from TERM to KILL after a bounded grace period before waiting.
+
+The three `final7-0-*` attempts documented by F-096 predate these changes and
+remain invalid/non-evidence. One fresh post-hardening retry reached the
+collision completion marker but failed closed with the explicit diagnostic
+`expected one descendant image process, found 0`; it produced neither the
+loaded-window binary nor metadata. The explicit disposable runtime/process
+target was cleaned after the run. No memory read, window hash, or instruction
+semantics can therefore be claimed.
+
+**Confirmed:** the hardened observer preserves the no-raw-output policy and
+does not substitute a global process-name match. **Unknown:** loaded target
+bytes, complete GetContainer semantics, container identity, child offset, and
+ownership remain unestablished. The smallest decisive next step is a
+runner-owned PID handoff/supervision arrangement that preserves all identity
+and containment gates. No constructor/destructor, MOPP, compressed mesh,
+triangle, query, or ready claim is made.
+
+## F-098 - Normalized triangle BVH is deterministic and fail-closed, not native scene semantics
+
+**Status:** The standalone geometry/query primitive is **Confirmed** by source
+inspection, project-authored tests, and the complete offline CTest suite; native
+collision conversion and engine equivalence remain **Unknown**.
+
+`CollisionTriangle` accepts only finite binary32 vertices, enclosing AABBs, and
+unique stable `(body, triangle)` identities. Exact zero-area triangles,
+malformed bounds, duplicate identities, non-finite values, and resource-limit
+violations fail closed (`offline/src/CollisionGeometry.cpp:35-114`). The BVH
+canonicalizes by identity, selects the largest centroid extent with fixed
+X/Y/Z tie order, stable-sorts centroid ties by identity, and emits deterministic
+pre-order leaves; internal arithmetic is checked IEEE binary64
+(`offline/src/CollisionBvh.cpp:522-667`,
+`offline/include/ogc/CollisionGeometry.h:11-21`).
+
+Readiness is explicit: only a completed successful build may query, while a
+default-constructed, empty-build, or failed-build BVH returns `unsupported`
+instead of silently representing empty space (`offline/src/CollisionBvh.cpp:
+457-485,698-709`). Endpoint and backface semantics default to `unknown`; callers
+must choose `MakeNormalizedCollisionRayQueryOptions()` or another explicit
+policy. Exhaustive validation rejects unknown and out-of-range enum values
+(`offline/include/ogc/CollisionBvh.h:66-83`,
+`offline/src/CollisionBvh.cpp:102-158`). Fixed-seed tests exercise deterministic
+repeated/shuffled layout, endpoint/backface behavior, malformed and extreme
+inputs, and a hit-heavy BVH-vs-brute corpus with at least 4,096 actual hits
+(`offline/tests/CollisionBvhTests.cpp:80-350,353-417`).
+
+**Consequence:** this is a reusable normalized geometry primitive only. It does
+not decode native NIF/Havok/MOPP data or claim scene membership, body/filter
+selection, phantom overlap, engine endpoint/backface/coplanar behavior, native
+hit association/order, or NGIO equivalence. The pinned NGIO source boundary is
+commit `cae68b63291b221dc79d36dc2751da35735c3ed6`; pinned CommonLibSSE-NG is
+commit `b93280e832f263dbef44e44cbe2936622a02f91a`; see the dedicated
+[normalized collision BVH note](research/offline-collision-bvh.md).

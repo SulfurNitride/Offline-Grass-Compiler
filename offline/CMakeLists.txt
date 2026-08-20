@@ -20,6 +20,8 @@ add_library(
     src/Cgid.cpp
     src/CgidFile.cpp
     src/CgidOutputRun.cpp
+    src/CollisionBvh.cpp
+    src/CollisionGeometry.cpp
     src/CompilePlanCli.cpp
     src/EnableStateGraph.cpp
     src/Half.cpp
@@ -287,6 +289,23 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_nif_geometry_tests
         COMMAND offline_nif_geometry_tests
+    )
+
+    add_executable(
+        offline_collision_bvh_tests
+        tests/CollisionBvhTests.cpp
+    )
+    target_link_libraries(
+        offline_collision_bvh_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_collision_bvh_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_collision_bvh_tests
+        COMMAND offline_collision_bvh_tests
     )
 
     add_executable(

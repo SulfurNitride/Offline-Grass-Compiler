@@ -9,14 +9,11 @@
 ## Purpose
 
 The local Steam executable's packed on-disk code cannot be used as the primary
-static-analysis image. `GrassOracle` is a development-only SKSE probe that first
-captures selected loaded-code regions, then instruments the candidate and commit
-seams for one controlled exterior cell.
-
-The implementation borrows only the already-proven diagnostic pattern from the
-local Preloader project: validate a bounded mapped range, read it without changing
-protection, and log fixed-size hexadecimal lines. It does not reuse Preloader's
-engine hooks or operational modules.
+static-analysis image. `GrassOracle` is a development-only SKSE probe for one
+controlled exterior cell and the separate collision-loader diagnostic. The
+probe itself does not write loaded code. A new runner-controlled helper can
+attempt one bounded external observation without giving the plugin an output
+path.
 
 ## Opt-in collision-loader mode
 
@@ -90,6 +87,36 @@ container method, child field, cast, MOPP byte, compressed mesh, triangle, or
 query operation was added. The smallest next experiment is an exact loaded-code
 boundary for that accessor followed by an independent constructor/destructor or
 child-access path.
+
+## External loaded-window observer
+
+`tools/capture_process_window.py` is an opt-in runner-side helper. The runner
+passes the launcher's expected UID/start time immediately after spawn; the
+helper binds that root identity, retains a root pidfd where available, and
+revalidates it across every bounded same-user descendant/thread traversal. It
+requires matching `STEAM_COMPAT_DATA_PATH` and `WINEPREFIX` values when a
+prefix is supplied, verifies the canonical overlay `SkyrimSE.exe` digest plus
+device/inode identity, requires one offset-zero image mapping and one wholly
+contained readable/executable mapping for the `0x0B21760` target, then reads at
+most 4096 bytes through read-only `/proc/<pid>/mem`. It revalidates the process
+and image identities after the read. Private output is a transaction through
+held no-follow directory descriptors with fixed create-new mode-0600 files,
+fsync, and rollback; the plugin remains raw-output-free.
+`tools/analyze_loaded_window.py` is a bounded private decoder using a positive
+ordinary-instruction allowlist. It requires every reachable direct branch to
+remain inside the window and reach a near return; unknown, privileged,
+indirect, truncation, trap/system/far-return instructions, and fallthrough
+beyond the cap fail closed. The runner escalates observer termination from
+TERM to KILL after a bounded grace period before waiting.
+
+The three `final7-0-*` attempts predate these hardening changes and remain
+invalid/non-evidence. One post-hardening retry also failed closed before any
+memory read, retaining only an explicit `expected one descendant image
+process, found 0` diagnostic and no artifact or metadata. Consequently no
+window hash, complete leaf semantics, or loaded-code range is claimed. The
+smallest safe next step is runner-owned PID handoff or supervision that
+preserves these descendant, prefix, and canonical-overlay gates; a global
+process-name match remains prohibited.
 
 ## Safety boundaries
 

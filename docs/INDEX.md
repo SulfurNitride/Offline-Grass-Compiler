@@ -12,6 +12,7 @@
 
 - [NGIO-to-Skyrim grass call path](research/ngio-call-path.md)
 - [NGIO collision and cliff-relocation boundary](research/ngio-collision-cliff-boundary.md)
+- [Offline normalized collision geometry and BVH](research/offline-collision-bvh.md)
 - [Winning placed-reference inventory](research/placed-reference-inventory.md)
 - [Winning base-object definition inventory](research/base-object-definition-inventory.md)
 - [Compact winning-record index](research/winning-record-index.md)

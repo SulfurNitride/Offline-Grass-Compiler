@@ -1,5 +1,43 @@
 # Sources
 
+## Project-authored external loaded-window observer
+
+- `tools/capture_process_window.py:1-1018` implements the runner-controlled,
+  bounded same-user descendant/thread walk, launcher and candidate
+  PID start-time/UID plus pidfd gates, canonical overlay/PE and
+  SHA-256/device/inode gates, one-mapping executable containment check,
+  read-only `/proc/<pid>/mem` read, strict Proton-prefix environment check,
+  post-read identity recheck, and held-FD private create-new/no-follow
+  transactional artifact writes with rollback.
+  It emits no process IDs, absolute addresses, map paths, or raw bytes to the
+  public metadata.
+- `tools/analyze_loaded_window.py:1-407` bounds private x86-64 decoder input,
+  uses a positive ordinary-instruction allowlist, and requires every reachable
+  direct branch to remain in-window and reach a near return; unknown,
+  privileged, indirect, trap/system/far-return control flow, truncation, and
+  external targets fail closed.
+- `tests/test_capture_process_window.py:1-271` and
+  `tests/test_analyze_loaded_window.py:1-152` are project-authored synthetic
+  coverage for maps, complete thread-aware process trees, PID/prefix/image
+  identity including launcher reuse, held-directory transactions/rollback,
+  unique executable mappings, safe output, branch reachability, trap and
+  unknown-instruction rejection, truncation, indirect flow, and private-window
+  digesting; no proprietary input is used.
+- `scripts/observer-process-lifecycle.sh:1-34` provides bounded TERM/grace/KILL
+  observer reaping, with a TERM-ignoring synthetic regression in
+  `tests/test_observer_process_lifecycle.sh:1-17`.
+- `scripts/run-oracle-collision-isolated.sh:1-514` exposes only the explicit
+  `--capture-loaded-window` opt-in, verifies exact overlay inputs, and
+  captures the launcher's expected identity before supervising/cleaning the
+  external helper; GrassOracle receives no output path and retains no raw-code
+  capability.
+- The pre-hardening `final7-0-*` attempts and the one post-hardening retry are
+  recorded in `docs/build-report.md` under “Runner-contained loaded-window
+  attempt”, with interpretation in `docs/RESEARCH_LOG.md`,
+  `docs/FINDINGS.md:F-096`/`F-097`, and the loader-conversion experiment. No
+  loaded-window hash exists because the retry failed before a unique verified
+  descendant image process and produced no artifact or metadata.
+
 ## Project-authored 0.3.41 loaded-code boundary
 
 - `src/CollisionProbe.cpp:481-760,785-860` implements the audited-module

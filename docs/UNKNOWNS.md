@@ -57,6 +57,19 @@
    identity in six fresh runs. The smallest next step is an exact loaded-code
    range source followed by two independent constructor/destructor/accessor
    paths; fixed-length scans and unknown virtual calls remain prohibited.
+   A separate runner-controlled 4096-byte external observer then failed closed
+   in three pre-hardening fresh opt-in attempts; those records are explicitly
+   invalid/non-evidence. After held-directory transactions, launch-root
+   UID/start-time binding with pidfd retention, complete process/thread
+   descendant enumeration, prefix-variable, candidate PID, and executable
+   device/inode gates were added, one fresh retry still failed closed before
+   memory access with `expected one descendant image process, found 0` and no
+   artifacts. Its decoder now rejects unknown/privileged/trap/system/far-return
+   flow, and observer TERM handling has bounded KILL escalation. It did not
+   match a global process by name. The smallest safe follow-up is a
+   runner-owned PID handoff/supervision change that preserves all identity and
+   canonical-overlay checks. Loaded bytes and complete leaf semantics remain
+   Unknown.
 4. Which sex/race/equipment/template state selects ARMO and NPC_ world models,
    and which resulting bodies are present in the owning and active CELL scenes?
 5. Which winning placed-reference types and enable/deletion states enter a
@@ -87,8 +100,10 @@
 2. Can simultaneous grass jobs interleave the now-confirmed process-global RNG,
    and does every generation context use the same coordinate-product reseed?
 3. Which intermediate terrain and mesh data are safe to cache by content hash?
-4. Is a triangle/BVH backend semantically sufficient, or are exact primitive
-   overlap behaviors required?
+4. Is the now-implemented normalized triangle/BVH backend semantically
+   sufficient, or are exact primitive overlap behaviors required? F-098 covers
+   deterministic geometry/query behavior only; native primitive overlap and
+   engine equivalence remain Unknown.
 5. Beyond the confirmed effective texture/GNAM/type insertion and quadrant-group
    order, which cross-cell/file ordering constraints matter to Skyrim and
    DynDOLOD consumers?

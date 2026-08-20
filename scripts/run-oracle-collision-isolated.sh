@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ "$#" != 2 ]]; then
-    echo "usage: run-oracle-collision-isolated.sh RELATIVE-MESH-PATH CAPTURE-DIRECTORY" >&2
+if [[ "$#" != 2 && "$#" != 3 ]]; then
+    echo "usage: run-oracle-collision-isolated.sh RELATIVE-MESH-PATH CAPTURE-DIRECTORY [--capture-loaded-window]" >&2
     exit 2
 fi
 
+capture_loaded_window=0
+if [[ "$#" == 3 ]]; then
+    if [[ "$3" != "--capture-loaded-window" ]]; then
+        echo "Refusing to run: unknown optional capture mode." >&2
+        exit 2
+    fi
+    capture_loaded_window=1
+fi
+
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "${project_root}/scripts/observer-process-lifecycle.sh"
 source_game="${project_root}/Skyrim Special Edition"
 model_path="$1"
 capture_directory_input="$2"
@@ -88,6 +98,7 @@ log_file="${oracle_log_directory}/GrassOracle.log"
 proton_log_directory="${capture_directory}/proton-logs"
 gamescope_bin="$(command -v gamescope || true)"
 headless_fixture_launcher="${project_root}/scripts/launch-headless-fixture.sh"
+capture_window_tool="${project_root}/tools/capture_process_window.py"
 
 expected_exe_hash="c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9"
 expected_address_library_hash="c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452"
@@ -105,6 +116,11 @@ for required in \
         exit 1
     fi
 done
+if [[ "${capture_loaded_window}" == 1 &&
+    ( ! -f "${capture_window_tool}" || -L "${capture_window_tool}" ) ]]; then
+    echo "Required external loaded-window capture tool is missing or unsafe." >&2
+    exit 1
+fi
 
 for immutable_input in \
     "${source_game}/SkyrimSE.exe" \
@@ -148,6 +164,7 @@ fi
 proton_env=(
     env
     STEAM_COMPAT_DATA_PATH="${prefix_root}"
+    WINEPREFIX="${prefix_pfx}"
     STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_client}"
     STEAM_COMPAT_APP_ID=489830
     SteamAppId=489830
@@ -159,8 +176,39 @@ proton_env=(
 )
 
 launcher_pid=""
+external_capture_pid=""
+external_capture_complete=1
+external_error=""
+record_external_failure()
+{
+    local reason="$1"
+    if [[ -z "${external_error}" || -L "${external_error}" ]]; then
+        return
+    fi
+    if [[ ! -s "${external_error}" ]]; then
+        printf 'external loaded-window capture failed: %s\n' "${reason}" >"${external_error}"
+    fi
+}
+remove_external_artifacts()
+{
+    if [[ "${capture_loaded_window}" == 1 ]]; then
+        cmake -E remove -f \
+            "${capture_directory}/LoadedCodeWindow.json" \
+            "${capture_directory}/loaded-window-00B21760.bin" >/dev/null 2>&1 || true
+    fi
+}
 cleanup()
 {
+    if [[ -n "${external_capture_pid}" ]]; then
+        observer_wait_and_escalate "${external_capture_pid}" 20 || true
+        if [[ "${OBSERVER_WAIT_ESCALATED:-0}" == 1 ]]; then
+            record_external_failure "observer was terminated during runner cleanup"
+        fi
+        external_capture_pid=""
+    fi
+    if [[ "${capture_loaded_window}" == 1 && "${external_capture_complete}" != 1 ]]; then
+        remove_external_artifacts
+    fi
     if [[ -n "${launcher_pid}" ]]; then
         kill "${launcher_pid}" >/dev/null 2>&1 || true
         for _ in $(seq 1 10); do
@@ -278,6 +326,58 @@ cmake -E remove -f "${log_file}"
         "${proton_bin}" "${overlay_game}" "${log_file}"
 ) >"${capture_directory}/gamescope.log" 2>&1 &
 launcher_pid="$!"
+launcher_uid=""
+launcher_starttime=""
+if [[ "${capture_loaded_window}" == 1 ]]; then
+launcher_uid="$(stat -c '%u' "/proc/${launcher_pid}")"
+launcher_starttime="$(python3 - "${launcher_pid}" <<'PY'
+import pathlib
+import sys
+
+text = pathlib.Path(f"/proc/{int(sys.argv[1])}/stat").read_text(encoding="ascii")
+close = text.rfind(")")
+if close < 0:
+    raise SystemExit(1)
+fields = text[close + 2 :].split()
+if len(fields) <= 19:
+    raise SystemExit(1)
+print(fields[19])
+PY
+)"
+if [[ ! "${launcher_uid}" =~ ^[0-9]+$ ||
+    ! "${launcher_starttime}" =~ ^[0-9]+$ ]]; then
+    echo "Refusing to capture: launcher identity could not be bound." >&2
+    exit 1
+fi
+fi
+
+if [[ "${capture_loaded_window}" == 1 ]]; then
+    external_capture_complete=0
+    external_metadata="${capture_directory}/LoadedCodeWindow.json"
+    external_error="${capture_directory}/LoadedCodeWindow.error"
+    if [[ -e "${external_metadata}" || -L "${external_metadata}" ||
+        -e "${external_error}" || -L "${external_error}" ]]; then
+        echo "Refusing to capture: external metadata output already exists." >&2
+        record_external_failure "observer output already exists"
+    else
+        python3 "${capture_window_tool}" \
+            --launcher-pid "${launcher_pid}" \
+            --overlay-root "${overlay_game}" \
+            --image "${overlay_game}/SkyrimSE.exe" \
+            --expected-image-sha256 "${actual_exe_hash}" \
+            --target-rva 0x0B21760 \
+            --window-size 4096 \
+            --private-root "${captures_private_root}" \
+            --capture-directory "${capture_directory}" \
+            --metadata-file "${external_metadata}" \
+            --prefix-root "${prefix_root}" \
+            --launcher-uid "${launcher_uid}" \
+            --launcher-starttime "${launcher_starttime}" \
+            --wait-seconds 90 \
+            > /dev/null 2> "${external_error}" &
+        external_capture_pid="$!"
+    fi
+fi
 
 capture_complete=0
 for _ in $(seq 1 120); do
@@ -292,6 +392,42 @@ for _ in $(seq 1 120); do
     sleep 1
 done
 
+if [[ "${capture_loaded_window}" == 1 ]]; then
+    if [[ -n "${external_capture_pid}" ]]; then
+        for _ in $(seq 1 950); do
+            if ! kill -0 "${external_capture_pid}" 2>/dev/null; then
+                break
+            fi
+            sleep 0.1
+        done
+        observer_timeout_reason=""
+        if kill -0 "${external_capture_pid}" 2>/dev/null; then
+            observer_timeout_reason="observer timed out and was terminated"
+        fi
+        observer_wait_and_escalate "${external_capture_pid}" 20
+        observer_rc="${OBSERVER_WAIT_STATUS}"
+        if [[ "${observer_timeout_reason}" != "" ]]; then
+            if [[ "${OBSERVER_WAIT_ESCALATED}" == 1 ]]; then
+                observer_timeout_reason="${observer_timeout_reason}; observer ignored TERM and was killed"
+            fi
+            record_external_failure "${observer_timeout_reason}"
+        fi
+        external_capture_pid=""
+        if [[ "${observer_timeout_reason}" == "" && "${observer_rc}" != 0 ]]; then
+            record_external_failure "observer exited without a verified window (status ${observer_rc})"
+        fi
+        if [[ "${observer_rc}" == 0 &&
+            -f "${external_metadata}" && ! -L "${external_metadata}" && -s "${external_metadata}" &&
+            -f "${capture_directory}/loaded-window-00B21760.bin" &&
+            ! -L "${capture_directory}/loaded-window-00B21760.bin" &&
+            -s "${capture_directory}/loaded-window-00B21760.bin" ]]; then
+            external_capture_complete=1
+        else
+            record_external_failure "observer did not produce both verified artifacts"
+        fi
+    fi
+fi
+
 cleanup
 trap - EXIT INT TERM
 if [[ -f "${log_file}" ]]; then
@@ -304,6 +440,19 @@ cmake -E copy_if_different \
 
 if [[ "${capture_complete}" != 1 ]]; then
     echo "Collision loader did not report a complete capture." >&2
+    echo "Private diagnostics: ${capture_directory}" >&2
+    exit 1
+fi
+if [[ "${capture_loaded_window}" == 1 &&
+    "${external_capture_complete}" != 1 ]]; then
+    if [[ -e "${capture_directory}/LoadedCodeWindow.json" ||
+        -e "${capture_directory}/loaded-window-00B21760.bin" ||
+        -L "${capture_directory}/LoadedCodeWindow.json" ||
+        -L "${capture_directory}/loaded-window-00B21760.bin" ]]; then
+        record_external_failure "failed transaction left an unexpected artifact"
+        remove_external_artifacts
+    fi
+    echo "External loaded-window capture did not complete." >&2
     echo "Private diagnostics: ${capture_directory}" >&2
     exit 1
 fi
@@ -354,6 +503,12 @@ printf '%s  %s\n' \
     "${overlay_plugin_hash_after}" "GrassOracle.dll.overlay" \
     "${actual_address_library_hash}" "versionlib-1-6-1170-0.bin.source-overlay" \
     >>"${capture_directory}/SHA256SUMS"
+if [[ "${capture_loaded_window}" == 1 ]]; then
+    sha256sum \
+        "${capture_directory}/LoadedCodeWindow.json" \
+        "${capture_directory}/loaded-window-00B21760.bin" \
+        >>"${capture_directory}/SHA256SUMS"
+fi
 cmake -E remove_directory "${runtime_root}"
 
 echo "Collision loader capture completed: ${capture_directory}"

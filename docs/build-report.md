@@ -1,5 +1,79 @@
 # Reproducible build report
 
+## 2026-08-20 - Runner-contained loaded-window attempt
+
+- Scope: external observer only; no GrassOracle source/version change and no
+  plugin raw-code output capability. The target was the exact scaled
+  `GetContainer` leaf RVA `0x0B21760`, with a fixed 4096-byte maximum window.
+  Immediately after spawn the runner records and passes the launcher's expected
+  UID/start-time. The observer retains a root pidfd where available and
+  revalidates that root across every bounded process/thread traversal. It also
+  requires both Proton prefix variables when a prefix is supplied, verifies
+  candidate and executable device/inode plus SHA-256 identity before/after
+  reading, uses a positive decoder allowlist, and publishes through held private
+  directory FDs with fsync/rollback. Observer termination is bounded TERM,
+  grace polling, KILL if needed, then wait.
+- The opt-in command shape was:
+
+  ```text
+  scripts/run-oracle-collision-isolated.sh PRIVATE-MESH-PATH PRIVATE-CAPTURE-DIRECTORY --capture-loaded-window
+  ```
+
+  The private model path and capture roots are intentionally omitted from this
+  public report. The controlled retry used one selected input; no second-input
+  runtime claim was made. The historical pre-hardening runner supplied the
+  observer only a launcher PID, canonical overlay image/root, fresh Proton
+  prefix root, audited executable SHA-256, target RVA, and private capture
+  child. The current runner additionally passes the launcher's expected UID and
+  start-time immediately after spawn and retains a root pidfd where available;
+  the three `final7-0-*` records below predate those protections.
+- The three sequential `final7-0-01`, `final7-0-02`, and `final7-0-03`
+  attempts predate the hardening above and are invalid/non-evidence. They
+  reached the collision completion marker but failed closed before producing an
+  artifact. Two retained the following observer error (the third error file
+  was empty during runner teardown):
+
+  ```text
+  external loaded-window capture failed: expected one descendant image process, found 0
+  ```
+
+- Exit outcome for the historical attempts: collision probe completed, external
+  capture failed; no `LoadedCodeWindow.json` or `loaded-window-00B21760.bin` was
+  created. No process memory was read, so there is no window SHA-256, decoded
+  instruction digest, or complete-leaf result to report.
+- One fresh post-hardening retry (`final7-hardened-01`) reached the collision
+  completion marker and exited with the same explicit observer diagnostic:
+
+  ```text
+  external loaded-window capture failed: expected one descendant image process, found 0
+  ```
+
+  It produced no artifact or metadata. The runner terminated and waited for the
+  observer; the explicit disposable runtime/process target was cleaned after
+  the run. It did not substitute a global name match for the runner-owned
+  descendant/overlay identity gate.
+- Focused synthetic commands and results:
+
+  ```text
+  g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -Isrc src/CollisionProbeContract.cpp tests/CollisionProbeContractTests.cpp -o /tmp/grass_oracle_collision_probe_contract_tests && /tmp/grass_oracle_collision_probe_contract_tests # passed
+  python3 tests/test_capture_process_window.py       # 9 passed
+  python3 tests/test_analyze_loaded_window.py       # 8 passed
+  bash tests/test_observer_process_lifecycle.sh      # passed
+  python3 tests/test_summarize_collision_capture.py # 5 passed
+  python3 tests/test_check_pe_runtime_functions.py   # 5 passed
+  python3 -m py_compile tools/capture_process_window.py tools/analyze_loaded_window.py tools/summarize_collision_capture.py tools/check_pe_runtime_functions.py
+  find tools tests -type f -path '*/__pycache__/*' -print -delete
+  bash -n scripts/run-oracle-collision-isolated.sh scripts/observer-process-lifecycle.sh scripts/build.sh tests/test_observer_process_lifecycle.sh
+  git diff --check
+  ```
+
+  Result: host contract reported `All collision probe contract tests passed`;
+  the observer/decoder/summarizer/PE Python suites passed (27 tests total), and
+  the TERM-ignoring observer lifecycle regression passed; syntax, bytecode cleanup,
+  and whitespace checks passed. No build was required because the
+  plugin source and version were unchanged. The two new tools are private/raw-
+  input consumers only and do not add proprietary files to the repository.
+
 ## GrassOracle 0.3.41 loaded-code boundary packet
 
 - Date: 2026-08-20
@@ -69,9 +143,22 @@
   `85450e129992e2d2eadf64fe6204571e43f8d4229aa310c9b9232522f216f3d0`.
   Other current attempts with a differing diagnostic `collision_flags` were
   excluded by the exact-three policy; no disagreement was hidden.
-- Extracting each selected log's single capture object and running
+- Extracting each selected log's single capture object by stripping the
+  timestamped logger prefix and running
   `jq -e 'select(.schema == 4 and .event == "collision-loader-capture" and
-  .status == "unsupported-type")'` passed for all six selected records.
+  .status == "unsupported-type")'` passed for all six selected records:
+
+  ```text
+  for f in captures/private/20260820-nif-collision-code-final6-0-02/GrassOracle.log \
+           captures/private/20260820-nif-collision-code-final6-0-04/GrassOracle.log \
+           captures/private/20260820-nif-collision-code-final6-0-05/GrassOracle.log \
+           captures/private/20260820-nif-collision-code-final6-1-01/GrassOracle.log \
+           captures/private/20260820-nif-collision-code-final6-1-03/GrassOracle.log \
+           captures/private/20260820-nif-collision-code-final6-1-04/GrassOracle.log; do
+    sed -n 's/^.* \({"schema":.*\)$/\1/p' "$f" |
+      jq -e 'select(.schema == 4 and .event == "collision-loader-capture" and .status == "unsupported-type")' >/dev/null
+  done
+  ```
 - The plugin has no raw-code output path: `raw_dump_written` is permanently
   `false`, the runner has no dump-directory/env/hash plumbing, and no loaded
   code bytes were written. The proven

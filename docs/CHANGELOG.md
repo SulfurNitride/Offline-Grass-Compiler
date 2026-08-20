@@ -5,6 +5,36 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Added the deterministic normalized-triangle collision geometry/BVH milestone:
+  finite binary32 inputs, explicit AABBs and stable identities, deterministic
+  split/tie/leaf ordering, binary64 internal arithmetic, bounded fail-closed
+  build/query state, unknown-by-default endpoint/backface policies with an
+  explicit normalized factory, invalid-policy rejection, and hit-heavy BVH vs
+  brute-force differential tests. This is a reusable geometry primitive only;
+  it makes no native NIF/Havok/MOPP, scene-membership, filter, phantom,
+  endpoint/backface/coplanar, or NGIO-equivalence claim. See
+  `docs/research/offline-collision-bvh.md` and pinned NGIO commit
+  `cae68b63291b221dc79d36dc2751da35735c3ed6` / CommonLib commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a`.
+- Added a runner-controlled, opt-in external loaded-memory observer for the
+  exact scaled `GetContainer` target at RVA `0x0B21760`. The runner passes the
+  launcher's expected UID/start-time immediately after spawn; the observer
+  retains a root pidfd where available and revalidates that identity across
+  every bounded process/thread traversal. It also validates both canonical
+  Proton-prefix variables when supplied, candidate PID identity, executable
+  SHA-256/device/inode identity, one wholly contained readable/executable
+  mapping, and a fixed read-only `/proc/<pid>/mem` window. Private artifacts are
+  published only through held no-follow directory FDs using create-new mode-0600
+  files, post-write checks, fsync, and exact rollback; they are never emitted by
+  the plugin. Decoder control flow now uses a positive ordinary-instruction
+  allowlist with strict branches/near returns, and observer termination is
+  bounded TERM-then-KILL. The three earlier `final7-0-*` attempts predate these
+  hardening changes and remain invalid/non-evidence. One post-hardening retry
+  still failed closed with an explicit zero-candidate diagnostic and no window
+  artifacts. No loaded bytes, complete leaf semantics, constructor/destructor
+  path, child, ownership, MOPP, or compressed-mesh claim is made. A runner-owned
+  PID handoff/supervision change that preserves these gates remains the smallest
+  safe next step; matching a process by name alone is prohibited.
 - Bumped the development probe to `GrassOracle 0.3.41` and added a schema-4,
   collision-only loaded-code evidence boundary. For the exact scaled root and
   returned container vtable, the probe records only ASLR-normalized bounded

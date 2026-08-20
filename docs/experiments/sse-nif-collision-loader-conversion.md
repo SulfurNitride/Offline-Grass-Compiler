@@ -1,9 +1,10 @@
 # SSE NIF collision loader-conversion experiment
 
 - Status: **Phase A selector/catalog complete; direct Demand capture and
-  inherited-container boundary run; exact loaded-code range currently blocked**
+  inherited-container boundary run; hardened external loaded-window retry
+  remains blocked before memory access**
 - Evidence basis: **F-084, F-085, F-086, F-087, F-088, F-091, F-092, F-093,
-  F-094, F-095**
+  F-094, F-095, F-096, F-097**
 - Runtime target: Skyrim SE `1.6.1170.0`
 
 ## Objective
@@ -162,6 +163,45 @@ the accessor, followed by a second independent loaded-code path. Fixed-length
 scans, `ret` heuristics, packed on-disk bytes, unknown virtual calls, casts,
 child reads, MOPP execution, triangle reconstruction, and collision queries
 remain out of scope.
+
+## External loaded-memory window attempt
+
+**Confirmed:** The runner now has a separate opt-in observer,
+`tools/capture_process_window.py`, for the exact GetContainer target at RVA
+`0x0B21760`. It is not a plugin dump path. Immediately after spawn the runner
+passes the launcher's expected UID/start time; the observer binds that root
+identity, retains a root pidfd where available, and revalidates the root across
+every bounded same-user descendant/thread traversal. It requires both matching
+Proton prefix variables when a prefix is supplied, verifies the canonical
+overlay image and audited executable device/inode plus SHA-256, derives the
+loaded PE base from one offset-zero image mapping, requires the complete fixed
+window to fit inside one readable/executable image mapping, and reads at most
+4096 bytes through read-only `/proc/<pid>/mem`. It rechecks the process/map/image
+identity before creating a mode-0600, no-follow, create-new private artifact
+through held directory descriptors with fsync and rollback. The private
+decoder uses a positive ordinary-instruction allowlist and accepts a complete
+leaf only when all reachable direct branches are decoded in-window and
+terminate at a near return; unknown, privileged, trap/system, far-return,
+indirect, or truncated flow fails closed. Observer termination escalates from
+TERM to KILL after a bounded grace period before waiting.
+
+**Controlled result:** The three sequential `final7-0-01` through `final7-0-03`
+attempts predate this hardening and remain invalid/non-evidence. One fresh
+post-hardening retry (`final7-hardened-01`) reached the collision completion
+marker but failed closed before any memory read, retaining only the diagnostic
+`expected one descendant image process, found 0`. It produced no loaded-window
+binary or metadata; no bytes, window hash, leaf semantics, or function boundary
+are claimed. The explicit disposable process/runtime target was cleaned after
+the run, and the observer did not match an unrelated global process by name.
+**Unknown:** the loaded accessor
+bytes, complete leaf semantics, concrete container, child ownership, and
+conversion mapping remain unestablished.
+
+The smallest decisive next experiment is a runner-owned PID handoff or
+supervision arrangement that preserves the descendant and canonical-overlay
+identity gates. A process-name/global scan is not an acceptable substitute.
+This remains an offline/native-loader evidence boundary only; it does not
+establish MOPP execution, triangles, scene membership, attachment, or queries.
 
 ## Prerequisites
 

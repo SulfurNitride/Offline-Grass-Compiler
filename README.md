@@ -191,6 +191,21 @@ loaded bytes, child/layout read, or ownership claim is promoted. This is
 direct-loader identity evidence only; it is not wired into the offline compiler
 and does not establish native conversion, MOPP execution, triangles,
 attachment, or queries.
+
+An additional opt-in runner observer attempts a bounded external read of the
+`0x0B21760` GetContainer window without giving the plugin a raw-output path.
+The observer now binds the launcher's expected UID/start-time immediately after
+spawn, retains a root pidfd where available, revalidates that root across every
+bounded process/thread traversal, and also checks prefix environment,
+candidate PID start-time/UID, executable device/inode/digest, and transactional
+private output. Its decoder allows only classified ordinary data/branch/near-
+return instructions; unknown or privileged/trap/system instructions fail
+closed, and observer termination escalates from TERM to KILL within a bound.
+The three earlier `final7-0-*` attempts predate these hardening changes and
+remain invalid/non-evidence; one post-hardening retry failed closed before
+memory access with no artifact or metadata. No loaded bytes or leaf semantics
+were retained. The safe next step is a runner-owned PID handoff/supervision
+change, not a global process-name match.
 The CLI-first `offline_compile_plan` turns those winners into 34 worldspace and
 15,648 exterior-cell jobs for the same stock pair while emitting NDJSON progress
 and ETA inputs. Its CELL events now report raw and effective water levels,
