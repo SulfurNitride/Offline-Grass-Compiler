@@ -1,6 +1,7 @@
 #include "ogc/BaseLandCompiler.h"
 #include "ogc/AssetSourceConfig.h"
 #include "ogc/CgidOutputRun.h"
+#include "ogc/CompilePlanCli.h"
 #include "ogc/LandscapeRecords.h"
 #include "ogc/GrassCacheFilename.h"
 #include "ogc/GrassGeometryCatalog.h"
@@ -413,18 +414,6 @@ namespace
     }
 
     template <class T>
-    bool ParseStrictNumber(std::string_view text, T& value)
-    {
-        if (text.empty()) {
-            return false;
-        }
-        const auto parsed = std::from_chars(
-            text.data(), text.data() + text.size(), value);
-        return parsed.ec == std::errc{} &&
-            parsed.ptr == text.data() + text.size();
-    }
-
-    template <class T>
     bool CheckedAccumulate(T& total, T value)
     {
         static_assert(std::is_unsigned_v<T>);
@@ -452,112 +441,29 @@ namespace
 
 int main(int argc, char** argv)
 {
-    int firstPluginArgument = 1;
-    bool compileBaseLand = false;
-    bool generateGrass = false;
-    bool replaceExisting = false;
-    bool allowUnverifiedEmptyCgid = false;
-    std::filesystem::path outputGrassDirectory;
-    std::vector<std::string> assetSourceTexts;
-    std::vector<std::filesystem::path> settingsPaths;
-    ogc::GrassSettingsOverrides settingsOverrides;
-    while (firstPluginArgument < argc) {
-        const std::string_view option = argv[firstPluginArgument];
-        if (option == "--compile-base-land") {
-            compileBaseLand = true;
-            ++firstPluginArgument;
-        } else if (option == "--generate-grass" &&
-                   firstPluginArgument + 1 < argc) {
-            generateGrass = true;
-            compileBaseLand = true;
-            outputGrassDirectory = argv[firstPluginArgument + 1];
-            firstPluginArgument += 2;
-        } else if (option == "--asset-source" &&
-                   firstPluginArgument + 1 < argc) {
-            assetSourceTexts.emplace_back(argv[firstPluginArgument + 1]);
-            firstPluginArgument += 2;
-        } else if (option == "--replace-existing") {
-            replaceExisting = true;
-            ++firstPluginArgument;
-        } else if (option == "--allow-unverified-empty-cgid") {
-            allowUnverifiedEmptyCgid = true;
-            ++firstPluginArgument;
-        } else if (option == "--settings-ini" &&
-                   firstPluginArgument + 1 < argc) {
-            settingsPaths.emplace_back(argv[firstPluginArgument + 1]);
-            firstPluginArgument += 2;
-        } else if (option == "--min-grass-size" &&
-                   firstPluginArgument + 1 < argc) {
-            std::int32_t value{};
-            if (!ParseStrictNumber(
-                    argv[firstPluginArgument + 1], value)) {
-                EmitError("invalid --min-grass-size int32");
-                return EXIT_FAILURE;
-            }
-            settingsOverrides.minGrassSize = {
-                value,
-                "--min-grass-size",
-            };
-            firstPluginArgument += 2;
-        } else if (option == "--max-grass-types-per-texure" &&
-                   firstPluginArgument + 1 < argc) {
-            std::int32_t value{};
-            if (!ParseStrictNumber(
-                    argv[firstPluginArgument + 1], value)) {
-                EmitError(
-                    "invalid --max-grass-types-per-texure int32");
-                return EXIT_FAILURE;
-            }
-            settingsOverrides.maxGrassTypesPerTexure = {
-                value,
-                "--max-grass-types-per-texure",
-            };
-            firstPluginArgument += 2;
-        } else if (option == "--texture-pct-threshold" &&
-                   firstPluginArgument + 1 < argc) {
-            float value{};
-            if (!ParseStrictNumber(
-                    argv[firstPluginArgument + 1], value) ||
-                !std::isfinite(value)) {
-                EmitError("invalid --texture-pct-threshold float");
-                return EXIT_FAILURE;
-            }
-            settingsOverrides.texturePctThreshold = {
-                value,
-                "--texture-pct-threshold",
-            };
-            firstPluginArgument += 2;
-        } else if (option.starts_with("--")) {
-            EmitError("unknown or incomplete option: " +
-                std::string(option));
-            return EXIT_FAILURE;
-        } else {
-            break;
-        }
+    const auto parsedCli = ogc::ParseCompilePlanCliArguments(argc, argv);
+    if (parsedCli.status == ogc::CompilePlanCliStatus::help) {
+        std::cout << ogc::CompilePlanCliHelpText() << std::flush;
+        return EXIT_SUCCESS;
     }
-    if (argc <= firstPluginArgument) {
-        EmitError(
-            "usage: offline_compile_plan [--compile-base-land] "
-            "[--generate-grass OUTPUT_GRASS_DIR] "
-            "[--asset-source loose=DATA_DIR|bsa=ARCHIVE ...] "
-            "[--replace-existing] "
-            "[--allow-unverified-empty-cgid] "
-            "[--settings-ini FILE ...] [--min-grass-size N] "
-            "[--max-grass-types-per-texure N] "
-            "[--texture-pct-threshold F] "
-            "<first.esm> [later.esp ...]");
+    if (parsedCli.status == ogc::CompilePlanCliStatus::version) {
+        std::cout << ogc::CompilePlanCliVersionText() << std::flush;
+        return EXIT_SUCCESS;
+    }
+    if (!parsedCli) {
+        EmitError(parsedCli.error);
         return EXIT_FAILURE;
     }
-    if ((replaceExisting || allowUnverifiedEmptyCgid ||
-            !assetSourceTexts.empty()) && !generateGrass) {
-        EmitError(
-            "generation policy and asset options require --generate-grass");
-        return EXIT_FAILURE;
-    }
-    if (generateGrass && assetSourceTexts.empty()) {
-        EmitError("--generate-grass requires at least one --asset-source");
-        return EXIT_FAILURE;
-    }
+    const auto& cli = parsedCli.options;
+    const bool compileBaseLand = cli.compileBaseLand;
+    const bool generateGrass = cli.generateGrass;
+    const bool replaceExisting = cli.replaceExisting;
+    const bool allowUnverifiedEmptyCgid = cli.allowUnverifiedEmptyCgid;
+    const auto& outputGrassDirectory = cli.outputGrassDirectory;
+    const auto& assetSourceTexts = cli.assetSourceTexts;
+    const auto& settingsPaths = cli.settingsPaths;
+    const auto& settingsOverrides = cli.settingsOverrides;
+    const auto& pluginPaths = cli.pluginPaths;
     if (generateGrass) {
         const auto outputError =
             ogc::ValidateCgidOutputRunPath(outputGrassDirectory);
@@ -566,7 +472,7 @@ int main(int argc, char** argv)
             return EXIT_FAILURE;
         }
     }
-    const auto pluginCount = argc - firstPluginArgument;
+    const auto pluginCount = pluginPaths.size();
 
     ogc::ExplicitAssetSourcesResult assetSources;
     if (generateGrass) {
@@ -636,11 +542,11 @@ int main(int argc, char** argv)
 
     const auto started = std::chrono::steady_clock::now();
     std::size_t totalBytes = 0;
-    for (int argument = firstPluginArgument; argument < argc; ++argument) {
+    for (const auto& pluginPath : pluginPaths) {
         std::error_code error;
-        const auto size = std::filesystem::file_size(argv[argument], error);
+        const auto size = std::filesystem::file_size(pluginPath, error);
         if (error || size > (std::numeric_limits<std::size_t>::max)() - totalBytes) {
-            EmitError(std::string("could not inspect ") + argv[argument]);
+            EmitError(std::string("could not inspect ") + pluginPath.string());
             return EXIT_FAILURE;
         }
         totalBytes += static_cast<std::size_t>(size);
@@ -722,9 +628,9 @@ int main(int argc, char** argv)
     std::vector<PluginInput> inputs;
     inputs.reserve(static_cast<std::size_t>(pluginCount));
     std::size_t scannedBytes = 0;
-    for (int argument = firstPluginArgument; argument < argc; ++argument) {
+    for (const auto& pluginPath : pluginPaths) {
         PluginInput input{};
-        input.path = argv[argument];
+        input.path = pluginPath;
         if (!ReadFile(input.path, input.bytes)) {
             EmitError("could not read " + input.path.string());
             return EXIT_FAILURE;

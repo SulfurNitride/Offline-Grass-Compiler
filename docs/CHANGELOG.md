@@ -5,6 +5,14 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Extracted a testable, parser-only control boundary for `offline_compile_plan`.
+  Successful `--help`/`-h` and `--version` are human-readable no-I/O control
+  paths using the configured `OfflineGrassCore` version; execution parsing still
+  emits one schema-1 error object on failure. The boundary preserves option
+  ordering, generation/source constraints, strict numeric validation, and exact
+  provenance for both the corrected and historical max-grass CLI spellings.
+  Project-authored direct contract tests cover the complete option surface and
+  plugin boundary. This changes no generation, collision, scene, or GUI claim.
 - Completed the bounded immutable NIF collision-asset catalog. It canonicalizes
   and deduplicates caller-supplied winning base/model requests in first-request
   order, honors explicit asset-source precedence with one read per distinct

@@ -485,6 +485,17 @@ context joins in about 0.50 seconds. It reports `estimated_output_bytes: null`
 until accurate placement supplies exact counts; presenting a fabricated size
 estimate would violate the evidence policy.
 
+Its control plane is parser-only and directly testable. `--help`/`-h` and
+`--version` return zero with human-readable output tied to `OGC_VERSION` and do
+not inspect plugins, settings, assets, or output directories. These successful
+control responses are not schema-1 NDJSON; execution and execution-error runs
+retain the one-object-per-line schema-1 contract. Options must precede the
+explicit plugin order, `--generate-grass` implies base-LAND compilation, and
+generation still requires both an explicit asset source and at least one plugin.
+The preferred max-grass flag is `--max-grass-types-per-texture`; the historical
+`--max-grass-types-per-texure` alias remains accepted with exact spelling
+provenance for Skyrim's `iMaxGrassTypesPerTexure` setting.
+
 ## Generator boundary
 
 `offline_compile_plan --generate-grass` now resolves caller-ordered loose/BSA

@@ -12,6 +12,12 @@ worldspace inventory, sorted cell inventory, aggregate water resolution, then
 completion. An `error` event terminates the run with a nonzero process result,
 including option/settings failures before `start`.
 
+Successful `offline_compile_plan --help`/`-h` and `--version` are control-plane
+responses: they return zero and print human-readable text rather than schema-1
+NDJSON, without reading plugins, settings, assets, or output directories. This
+exception applies only to successful control output; execution and
+execution-error runs retain the one-object-per-line schema-1 contract.
+
 ## Events
 
 | Event | Stable purpose | Principal fields |
@@ -39,7 +45,10 @@ unavailable. Effective water status distinguishes valid no-water from malformed
 or unresolved input rather than overloading `null`.
 
 The start event's `max_grass_types_per_texture` is the resolved value of
-Skyrim's unusually spelled `[Grass] iMaxGrassTypesPerTexure`. The inclusive
+Skyrim's unusually spelled `[Grass] iMaxGrassTypesPerTexure`. The CLI accepts
+the preferred `--max-grass-types-per-texture` and historical
+`--max-grass-types-per-texure` spellings; both resolve the same value while
+setting provenance retains the exact caller spelling. The inclusive
 local stop means value two admits up to three non-null GNAM occurrences from
 one texture. `max_grass_params_per_anchor:16` is the independent hard total.
 `scheduling_policy:"deterministic-offline-worldspace-y-x"` describes only the

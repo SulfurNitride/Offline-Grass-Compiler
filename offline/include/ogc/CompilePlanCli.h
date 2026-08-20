@@ -1,0 +1,63 @@
+#pragma once
+
+#include "ogc/GrassSettings.h"
+
+#include <filesystem>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ogc
+{
+    enum class CompilePlanCliStatus
+    {
+        ready,
+        help,
+        version,
+        invalidInput,
+        allocationFailure,
+    };
+
+    struct CompilePlanCliOptions
+    {
+        bool compileBaseLand{};
+        bool generateGrass{};
+        bool replaceExisting{};
+        bool allowUnverifiedEmptyCgid{};
+        std::filesystem::path outputGrassDirectory;
+        std::vector<std::string> assetSourceTexts;
+        std::vector<std::filesystem::path> settingsPaths;
+        GrassSettingsOverrides settingsOverrides;
+        std::vector<std::filesystem::path> pluginPaths;
+    };
+
+    struct CompilePlanCliParseResult
+    {
+        CompilePlanCliStatus status{
+            CompilePlanCliStatus::invalidInput
+        };
+        CompilePlanCliOptions options;
+        std::string error;
+        std::size_t errorArgumentIndex{};
+
+        [[nodiscard]] explicit operator bool() const noexcept
+        {
+            return status == CompilePlanCliStatus::ready;
+        }
+    };
+
+    // Parses only command-line control input. It does not inspect plugins,
+    // settings, asset sources, or output directories.
+    [[nodiscard]] CompilePlanCliParseResult ParseCompilePlanCliArguments(
+        std::span<const std::string_view> arguments);
+
+    // Convenience entry point for the executable's argv. argv[0] is the
+    // executable name and is ignored by the parser.
+    [[nodiscard]] CompilePlanCliParseResult ParseCompilePlanCliArguments(
+        int argc,
+        char* const* argv);
+
+    [[nodiscard]] std::string CompilePlanCliHelpText();
+    [[nodiscard]] std::string CompilePlanCliVersionText();
+}

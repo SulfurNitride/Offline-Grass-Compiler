@@ -1,0 +1,298 @@
+#include "ogc/CompilePlanCli.h"
+
+#include <charconv>
+#include <cmath>
+#include <cstddef>
+#include <cstdlib>
+#include <limits>
+#include <new>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace ogc
+{
+    namespace
+    {
+        constexpr std::string_view kUsage =
+            "Usage: offline_compile_plan [OPTIONS] PLUGIN...\n"
+            "\n"
+            "Options:\n"
+            "  -h, --help                         Show this help and exit.\n"
+            "      --version                      Show the compiler version and exit.\n"
+            "      --compile-base-land             Enable base-LAND placement.\n"
+            "      --generate-grass OUTPUT_GRASS_DIR\n"
+            "                                      Generate CGID files (implies base-LAND).\n"
+            "      --asset-source SPEC              Explicit loose=DIR or bsa=ARCHIVE source;\n"
+            "                                      repeat in highest-to-lowest priority order.\n"
+            "      --replace-existing              Permit replacement of exact planned leaves.\n"
+            "      --allow-unverified-empty-cgid   Opt into the unverified empty-cell document.\n"
+            "      --settings-ini FILE             Read an explicit settings file; repeatable.\n"
+            "      --min-grass-size N              Override iMinGrassSize with int32 N.\n"
+            "      --max-grass-types-per-texture N Override the grass-type limit with int32 N.\n"
+            "                                      Compatibility alias: --max-grass-types-per-texure\n"
+            "                                      (engine key: iMaxGrassTypesPerTexure).\n"
+            "      --texture-pct-threshold F       Override fTexturePctThreshold with finite float F.\n"
+            "\n"
+            "Options must precede the explicit plugin load order. Execution requires at\n"
+            "least one plugin. Generation requires --generate-grass and at least one\n"
+            "--asset-source. Successful help/version output is human-readable control\n"
+            "output; schema-1 NDJSON applies to execution and execution-error runs.\n";
+
+        template <class T>
+        bool ParseStrictNumber(std::string_view text, T& value)
+        {
+            if (text.empty()) {
+                return false;
+            }
+            const auto parsed = std::from_chars(
+                text.data(), text.data() + text.size(), value);
+            return parsed.ec == std::errc{} &&
+                parsed.ptr == text.data() + text.size();
+        }
+
+        CompilePlanCliParseResult Failure(
+            CompilePlanCliStatus status,
+            std::size_t argumentIndex,
+            std::string message)
+        {
+            CompilePlanCliParseResult result;
+            result.status = status;
+            result.errorArgumentIndex = argumentIndex;
+            result.error = std::move(message);
+            return result;
+        }
+
+        CompilePlanCliParseResult Invalid(
+            std::size_t argumentIndex,
+            std::string message)
+        {
+            return Failure(
+                CompilePlanCliStatus::invalidInput,
+                argumentIndex,
+                std::move(message));
+        }
+
+        CompilePlanCliParseResult AllocationFailure()
+        {
+            return Failure(
+                CompilePlanCliStatus::allocationFailure,
+                0,
+                "command-line parsing allocation failure");
+        }
+
+        bool IsValueMissing(
+            std::span<const std::string_view> arguments,
+            std::size_t index)
+        {
+            return index + 1u >= arguments.size() ||
+                arguments[index + 1u].empty();
+        }
+    }
+
+    CompilePlanCliParseResult ParseCompilePlanCliArguments(
+        std::span<const std::string_view> arguments)
+    {
+        try {
+            CompilePlanCliParseResult result;
+            result.status = CompilePlanCliStatus::ready;
+            auto& options = result.options;
+
+            std::size_t index = 0;
+            while (index < arguments.size()) {
+                const auto option = arguments[index];
+                if (option == "-h" || option == "--help") {
+                    result.status = CompilePlanCliStatus::help;
+                    return result;
+                }
+                if (option == "--version") {
+                    result.status = CompilePlanCliStatus::version;
+                    return result;
+                }
+                if (option == "--compile-base-land") {
+                    options.compileBaseLand = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--generate-grass") {
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(
+                            index,
+                            "option --generate-grass requires a non-empty output directory");
+                    }
+                    options.generateGrass = true;
+                    options.compileBaseLand = true;
+                    options.outputGrassDirectory = arguments[index + 1u];
+                    index += 2u;
+                    continue;
+                }
+                if (option == "--asset-source") {
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(
+                            index,
+                            "option --asset-source requires a non-empty source specification");
+                    }
+                    options.assetSourceTexts.emplace_back(arguments[index + 1u]);
+                    index += 2u;
+                    continue;
+                }
+                if (option == "--replace-existing") {
+                    options.replaceExisting = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--allow-unverified-empty-cgid") {
+                    options.allowUnverifiedEmptyCgid = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--settings-ini") {
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(
+                            index,
+                            "option --settings-ini requires a non-empty file path");
+                    }
+                    options.settingsPaths.emplace_back(arguments[index + 1u]);
+                    index += 2u;
+                    continue;
+                }
+                if (option == "--min-grass-size") {
+                    if (index + 1u >= arguments.size()) {
+                        return Invalid(
+                            index,
+                            "option --min-grass-size requires an int32 value");
+                    }
+                    std::int32_t value{};
+                    if (!ParseStrictNumber(arguments[index + 1u], value)) {
+                        return Invalid(index, "invalid --min-grass-size int32");
+                    }
+                    options.settingsOverrides.minGrassSize = {
+                        value,
+                        "--min-grass-size",
+                    };
+                    index += 2u;
+                    continue;
+                }
+                if (option == "--max-grass-types-per-texture" ||
+                    option == "--max-grass-types-per-texure") {
+                    if (index + 1u >= arguments.size()) {
+                        return Invalid(
+                            index,
+                            "option " + std::string(option) +
+                                " requires an int32 value");
+                    }
+                    std::int32_t value{};
+                    if (!ParseStrictNumber(arguments[index + 1u], value)) {
+                        return Invalid(
+                            index,
+                            "invalid " + std::string(option) + " int32");
+                    }
+                    options.settingsOverrides.maxGrassTypesPerTexure = {
+                        value,
+                        std::string(option),
+                    };
+                    index += 2u;
+                    continue;
+                }
+                if (option == "--texture-pct-threshold") {
+                    if (index + 1u >= arguments.size()) {
+                        return Invalid(
+                            index,
+                            "option --texture-pct-threshold requires a finite float value");
+                    }
+                    float value{};
+                    if (!ParseStrictNumber(arguments[index + 1u], value) ||
+                        !std::isfinite(value)) {
+                        return Invalid(
+                            index,
+                            "invalid --texture-pct-threshold float");
+                    }
+                    options.settingsOverrides.texturePctThreshold = {
+                        value,
+                        "--texture-pct-threshold",
+                    };
+                    index += 2u;
+                    continue;
+                }
+                if (option.starts_with("--")) {
+                    return Invalid(
+                        index,
+                        "unknown or incomplete option: " +
+                            std::string(option));
+                }
+
+                // The first non-option starts the explicit plugin load order.
+                // Preserve every remaining token as a plugin path, including
+                // option-looking names.
+                for (; index < arguments.size(); ++index) {
+                    if (arguments[index].empty()) {
+                        return Invalid(index, "plugin path must not be empty");
+                    }
+                    options.pluginPaths.emplace_back(arguments[index]);
+                }
+                break;
+            }
+
+            if (options.pluginPaths.empty()) {
+                return Invalid(
+                    arguments.size(),
+                    "at least one plugin input is required");
+            }
+            if ((options.replaceExisting ||
+                    options.allowUnverifiedEmptyCgid ||
+                    !options.assetSourceTexts.empty()) &&
+                !options.generateGrass) {
+                return Invalid(
+                    arguments.size(),
+                    "generation policy and asset options require --generate-grass");
+            }
+            if (options.generateGrass && options.assetSourceTexts.empty()) {
+                return Invalid(
+                    arguments.size(),
+                    "--generate-grass requires at least one --asset-source");
+            }
+            return result;
+        } catch (const std::bad_alloc&) {
+            return AllocationFailure();
+        }
+    }
+
+    CompilePlanCliParseResult ParseCompilePlanCliArguments(
+        int argc,
+        char* const* argv)
+    {
+        if (argc < 0 || (argc > 0 && argv == nullptr)) {
+            return Invalid(0, "invalid argv input");
+        }
+        try {
+            if (argc <= 1) {
+                return ParseCompilePlanCliArguments(
+                    std::span<const std::string_view>{});
+            }
+            std::vector<std::string_view> arguments;
+            arguments.reserve(static_cast<std::size_t>(argc - 1));
+            for (int index = 1; index < argc; ++index) {
+                if (argv[index] == nullptr) {
+                    return Invalid(
+                        static_cast<std::size_t>(index),
+                        "invalid null argv entry");
+                }
+                arguments.emplace_back(argv[index]);
+            }
+            return ParseCompilePlanCliArguments(arguments);
+        } catch (const std::bad_alloc&) {
+            return AllocationFailure();
+        }
+    }
+
+    std::string CompilePlanCliHelpText()
+    {
+        return "OfflineGrassCore " + std::string(OGC_VERSION) + "\n\n" +
+            std::string(kUsage);
+    }
+
+    std::string CompilePlanCliVersionText()
+    {
+        return "OfflineGrassCore " + std::string(OGC_VERSION) + "\n";
+    }
+}

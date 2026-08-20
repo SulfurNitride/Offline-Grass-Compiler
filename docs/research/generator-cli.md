@@ -4,6 +4,22 @@
 - Producer: `offline_compile_plan --generate-grass`
 - Version: `OfflineGrassCore 0.2.1`
 
+## Control-plane contract
+
+`offline_compile_plan --help` (or `-h`) prints stable human-readable usage and
+returns zero without inspecting plugins, settings, asset sources, or output
+directories. `--version` likewise returns zero and reports the configured
+`OfflineGrassCore` version. These successful control paths are not schema-1
+NDJSON; schema-1 framing applies to execution and execution-error runs.
+
+Execution options must precede the explicit plugin load order. The first
+non-option starts that order, so later option-looking tokens are plugin paths.
+`--generate-grass` implies `--compile-base-land`, generation policy/source flags
+are rejected without generation, generation requires at least one explicit
+`--asset-source`, and every execution requires at least one plugin. Unknown or
+malformed execution options remain one schema-1 `error` object with a nonzero
+exit status.
+
 ## Command contract
 
 Generation requires an absolute output path whose final component is exact
@@ -27,8 +43,11 @@ named Skyrim SE version-105 archive. Compressed entries require the pinned LZ4
 dependency from `offline/vcpkg.json`.
 
 Settings retain the existing explicit contract: compiled defaults, then
-repeatable `--settings-ini` files left-to-right, then typed flags. No input is
-edited.
+repeatable `--settings-ini` files left-to-right, then typed flags. The preferred
+CLI spelling is `--max-grass-types-per-texture`; the historical
+`--max-grass-types-per-texure` remains accepted for compatibility with Skyrim's
+`iMaxGrassTypesPerTexure` key. Both set the same value while event provenance
+retains the exact spelling used. No input is edited.
 
 ## Safety and publication
 

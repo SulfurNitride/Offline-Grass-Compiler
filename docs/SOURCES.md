@@ -279,6 +279,24 @@ These citations establish a bounded serialized catalog only. They do not prove
 native loader conversion, triangle reconstruction, scene membership, physical
 attachment, MOPP execution, collision filtering, or query order.
 
+- `offline/include/ogc/CompilePlanCli.h:10-60` defines the parser-only CLI
+  status, typed options, plugin-boundary result, and no-I/O control contract.
+- `offline/src/CompilePlanCli.cpp:14-295` implements deterministic option
+  parsing, strict numeric validation, generation/source guards, exact alias
+  provenance, allocation-failure translation, and human-readable help/version
+  output from `OGC_VERSION`.
+- `offline/tools/CompilePlan.cpp:435-485` delegates control parsing while
+  retaining output validation, settings/asset/plugin I/O, and all execution
+  events after the parser boundary.
+- `offline/tests/CompilePlanCliTests.cpp:20-255` provides project-authored
+  direct coverage for help/version, every option and boundary, typed failures,
+  generation constraints, and corrected/historical alias provenance.
+
+These citations establish CLI control behavior only. They do not establish
+automatic discovery, collision-aware generation, loader conversion, triangles,
+scene membership, physical attachment, MOPP execution, query behavior, or GUI
+integration.
+
 - `offline/include/ogc/NifCollisionChain.h:13-234` defines the exact owned
   serialized records, statuses, conservative allocation policies, semantic
   blockers, and directory-plus-owner API.

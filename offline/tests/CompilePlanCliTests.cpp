@@ -1,0 +1,261 @@
+#include "ogc/CompilePlanCli.h"
+
+#include <array>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+    void Require(bool condition, const char* message)
+    {
+        if (!condition) {
+            std::cerr << "FAILED: " << message << '\n';
+            std::exit(EXIT_FAILURE);
+        }
+    }
+
+    ogc::CompilePlanCliParseResult Parse(
+        std::initializer_list<std::string_view> arguments)
+    {
+        const std::vector<std::string_view> values(arguments);
+        return ogc::ParseCompilePlanCliArguments(values);
+    }
+
+    bool Contains(std::string_view value, std::string_view needle)
+    {
+        return value.find(needle) != std::string_view::npos;
+    }
+
+    void TestControlOutput()
+    {
+        const auto help = Parse({ "--help", "/does/not/exist.esm" });
+        Require(
+            help.status == ogc::CompilePlanCliStatus::help,
+            "--help is a successful control result without plugin I/O");
+        const auto helpText = ogc::CompilePlanCliHelpText();
+        Require(
+            Contains(helpText, "OfflineGrassCore " OGC_VERSION) &&
+                Contains(helpText, "-h, --help") &&
+                Contains(helpText, "--version") &&
+                Contains(helpText, "--max-grass-types-per-texture") &&
+                Contains(helpText, "--max-grass-types-per-texure") &&
+                Contains(helpText, "iMaxGrassTypesPerTexure") &&
+                Contains(helpText, "schema-1 NDJSON"),
+            "help text contains stable control essentials");
+
+        const auto shortHelp = Parse({ "-h" });
+        Require(
+            shortHelp.status == ogc::CompilePlanCliStatus::help,
+            "-h is an equivalent successful control result");
+
+        const auto version = Parse({ "--version", "/does/not/exist.esm" });
+        Require(
+            version.status == ogc::CompilePlanCliStatus::version,
+            "--version is a successful control result without plugin I/O");
+        Require(
+            ogc::CompilePlanCliVersionText() ==
+                std::string("OfflineGrassCore ") + OGC_VERSION + '\n',
+            "version output uses the configured project version");
+    }
+
+    void TestRequiredPluginsAndBoundaries()
+    {
+        const auto noArguments = Parse({});
+        Require(
+            noArguments.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(noArguments.error, "plugin input"),
+            "empty execution input requires a plugin");
+
+        const auto noPlugin = Parse({ "--compile-base-land" });
+        Require(
+            noPlugin.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(noPlugin.error, "plugin input"),
+            "control options without a plugin fail closed");
+
+        const auto boundary = Parse({
+            "--compile-base-land",
+            "first.esm",
+            "--help",
+            "--asset-source",
+        });
+        Require(
+            static_cast<bool>(boundary) &&
+                boundary.options.compileBaseLand &&
+                boundary.options.pluginPaths.size() == 3u &&
+                boundary.options.pluginPaths[1] == "--help" &&
+                boundary.options.pluginPaths[2] == "--asset-source",
+            "the first non-option fixes the plugin boundary");
+    }
+
+    void TestAllExecutionOptions()
+    {
+        const auto parsed = Parse({
+            "--generate-grass", "/absolute/output/Grass",
+            "--asset-source", "loose=/highest/Data",
+            "--asset-source", "bsa=/lower/archive.bsa",
+            "--replace-existing",
+            "--allow-unverified-empty-cgid",
+            "--settings-ini", "/explicit/settings.ini",
+            "--min-grass-size", "-7",
+            "--max-grass-types-per-texture", "11",
+            "--texture-pct-threshold", "0.75",
+            "first.esm", "later.esp",
+        });
+        Require(static_cast<bool>(parsed), "all execution options parse");
+        Require(
+            parsed.options.compileBaseLand && parsed.options.generateGrass &&
+                parsed.options.replaceExisting &&
+                parsed.options.allowUnverifiedEmptyCgid,
+            "generation implies base-LAND and retains policy flags");
+        Require(
+            parsed.options.outputGrassDirectory == "/absolute/output/Grass" &&
+                parsed.options.assetSourceTexts.size() == 2u &&
+                parsed.options.settingsPaths.size() == 1u &&
+                parsed.options.pluginPaths.size() == 2u,
+            "path and repeatable option ordering is retained");
+        Require(
+            parsed.options.settingsOverrides.minGrassSize->value == -7 &&
+                parsed.options.settingsOverrides.maxGrassTypesPerTexure->value == 11 &&
+                parsed.options.settingsOverrides.texturePctThreshold->value == 0.75F,
+            "typed settings values are retained exactly");
+    }
+
+    void TestAliasProvenance()
+    {
+        const auto corrected = Parse({
+            "--max-grass-types-per-texture", "4", "plugin.esm",
+        });
+        Require(
+            static_cast<bool>(corrected) &&
+                corrected.options.settingsOverrides.maxGrassTypesPerTexure->value == 4 &&
+                corrected.options.settingsOverrides.maxGrassTypesPerTexure->source ==
+                    "--max-grass-types-per-texture",
+            "corrected max-grass alias retains exact provenance");
+
+        const auto compatibility = Parse({
+            "--max-grass-types-per-texure", "5", "plugin.esm",
+        });
+        Require(
+            static_cast<bool>(compatibility) &&
+                compatibility.options.settingsOverrides.maxGrassTypesPerTexure->value == 5 &&
+                compatibility.options.settingsOverrides.maxGrassTypesPerTexure->source ==
+                    "--max-grass-types-per-texure",
+            "historical max-grass alias retains exact provenance");
+
+        const auto ordered = Parse({
+            "--max-grass-types-per-texure", "2",
+            "--max-grass-types-per-texture", "3", "plugin.esm",
+        });
+        Require(
+            static_cast<bool>(ordered) &&
+                ordered.options.settingsOverrides.maxGrassTypesPerTexure->value == 3 &&
+                ordered.options.settingsOverrides.maxGrassTypesPerTexure->source ==
+                    "--max-grass-types-per-texture",
+            "last repeated setting flag wins while preserving spelling");
+    }
+
+    void TestValidationFailures()
+    {
+        const std::array missingValueOptions{
+            std::string_view("--generate-grass"),
+            std::string_view("--asset-source"),
+            std::string_view("--settings-ini"),
+            std::string_view("--min-grass-size"),
+            std::string_view("--max-grass-types-per-texture"),
+            std::string_view("--max-grass-types-per-texure"),
+            std::string_view("--texture-pct-threshold"),
+        };
+        for (const auto option : missingValueOptions) {
+            const auto result = Parse({ option });
+            Require(
+                result.status == ogc::CompilePlanCliStatus::invalidInput,
+                "missing option value fails as invalid input");
+        }
+
+        const std::array<std::pair<std::string_view, std::string_view>, 6u>
+            invalidNumbers{
+            std::pair<std::string_view, std::string_view>{
+                "--min-grass-size", "1x" },
+            std::pair<std::string_view, std::string_view>{
+                "--max-grass-types-per-texture", "2147483648" },
+            std::pair<std::string_view, std::string_view>{
+                "--texture-pct-threshold", "nan" },
+            std::pair<std::string_view, std::string_view>{
+                "--texture-pct-threshold", "inf" },
+            std::pair<std::string_view, std::string_view>{
+                "--texture-pct-threshold", "-inf" },
+            std::pair<std::string_view, std::string_view>{
+                "--texture-pct-threshold", "0.5junk" },
+        };
+        for (const auto [option, value] : invalidNumbers) {
+            const auto result = Parse({
+                option,
+                value,
+                std::string_view("plugin.esm"),
+            });
+            Require(
+                result.status == ogc::CompilePlanCliStatus::invalidInput,
+                "invalid typed option value fails closed");
+        }
+
+        const auto unknown = Parse({ "--not-an-option", "plugin.esm" });
+        Require(
+            unknown.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(unknown.error, "unknown or incomplete option"),
+            "unknown option is a deterministic parse error");
+    }
+
+    void TestGenerationConstraints()
+    {
+        const auto sourceWithoutGeneration = Parse({
+            "--asset-source", "loose=/Data", "plugin.esm",
+        });
+        const auto replaceWithoutGeneration = Parse({
+            "--replace-existing", "plugin.esm",
+        });
+        const auto emptyPolicyWithoutGeneration = Parse({
+            "--allow-unverified-empty-cgid", "plugin.esm",
+        });
+        for (const auto* result : {
+                 &sourceWithoutGeneration,
+                 &replaceWithoutGeneration,
+                 &emptyPolicyWithoutGeneration,
+             }) {
+            Require(
+                result->status == ogc::CompilePlanCliStatus::invalidInput &&
+                    Contains(result->error, "require --generate-grass"),
+                "generation-only policy is rejected without generation");
+        }
+
+        const auto noSource = Parse({
+            "--generate-grass", "/absolute/output/Grass", "plugin.esm",
+        });
+        Require(
+            noSource.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(noSource.error, "at least one --asset-source"),
+            "generation requires an explicit asset source");
+
+        const auto noPlugin = Parse({
+            "--generate-grass", "/absolute/output/Grass",
+            "--asset-source", "loose=/Data",
+        });
+        Require(
+            noPlugin.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(noPlugin.error, "plugin input"),
+            "generation still requires an explicit plugin load order");
+    }
+}
+
+int main()
+{
+    TestControlOutput();
+    TestRequiredPluginsAndBoundaries();
+    TestAllExecutionOptions();
+    TestAliasProvenance();
+    TestValidationFailures();
+    TestGenerationConstraints();
+    return EXIT_SUCCESS;
+}

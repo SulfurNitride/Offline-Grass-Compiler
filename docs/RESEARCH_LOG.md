@@ -1,5 +1,37 @@
 # Research log
 
+## 2026-08-20 - Testable compile-plan CLI control boundary
+
+**Question:** Can the standalone `offline_compile_plan` control plane expose
+deterministic help/version behavior and a directly testable execution parser
+without changing plugin, settings, asset, generation, or schema-1 semantics?
+
+**Implementation:** Added `CompilePlanCli` as a parser-only boundary. It retains
+the explicit option-before-plugin grammar, generation-implies-base-LAND rule,
+generation-only policy/source guards, required plugin/source inputs, strict
+int32/finite-float parsing, and exact command-line provenance. The correctly
+spelled `--max-grass-types-per-texture` and historical
+`--max-grass-types-per-texure` aliases share one typed setting while preserving
+the caller's spelling. `--help`/`-h` and `--version` are successful human-readable
+control results tied to the configured `OGC_VERSION`; they do no plugin,
+settings, asset, or output-directory work. The executable now delegates only
+control parsing to this boundary and retains all later I/O and generation
+behavior.
+
+**Validation:** `CompilePlanCliTests` uses only project-authored argument values
+and covers control output, every option and missing/invalid value, option order
+and plugin boundary, generation constraints, alias provenance, nonfinite
+threshold rejection, and empty execution input. Process probes show successful
+help/version output without schema-1 framing and one schema-1 error object with
+nonzero status for an unknown execution option. The standard and pinned-LZ4
+Release matrices pass with the new dedicated target (15/15 each).
+
+**Conclusion:** CLI control behavior is now reusable and diagnosable without
+claiming automatic discovery, collision readiness, scene construction, loader
+conversion, triangles, or GUI integration. Schema-1 NDJSON remains the
+execution/error-run contract; successful help/version are explicit control
+output.
+
 ## 2026-08-20 - Bounded NIF collision-asset catalog
 
 **Question:** Can caller-selected winning base/model requests be joined to

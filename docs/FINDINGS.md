@@ -1984,3 +1984,30 @@ generation, or GUI behavior. Those remain explicit unknowns under F-084 through
 F-087 and ADR-0015.
 
 See the [focused catalog note](research/sse-nif-collision-asset-catalog.md).
+
+## F-089 - Compile-plan control parsing is reusable, but execution remains explicit
+
+**Status:** Confirmed by project-authored parser tests, process probes, and the
+Release warning-as-error matrices
+
+`CompilePlanCli` is a parser-only boundary. It preserves the options-before-
+plugin grammar, first non-option plugin boundary, explicit plugin/source
+requirements, generation-implies-base-LAND behavior, generation-only policy
+guards, strict typed numeric values, and exact command-line provenance. The
+correctly spelled `--max-grass-types-per-texture` and compatibility
+`--max-grass-types-per-texure` flags resolve to the same typed setting while
+retaining the exact caller spelling. It performs no plugin, settings, asset, or
+output-directory I/O.
+
+Successful `--help`/`-h` and `--version` return human-readable control output
+using the configured `OGC_VERSION`. Actual execution and execution failures
+retain the existing schema-1 NDJSON framing; a malformed execution invocation
+still yields one `error` object and a nonzero process result. Direct synthetic
+tests cover the complete option surface, boundaries, missing/invalid values,
+nonfinite threshold rejection, generation constraints, and alias precedence.
+
+**Consequence:** the CLI control plane is directly reusable and diagnosable, but
+this does not establish automatic plugin/asset discovery, collision-aware
+generation, loader conversion, triangles, scene membership, physical
+attachment, MOPP execution, query behavior, or GUI integration. Those remain
+explicit boundaries under F-068, F-084--F-088, ADR-0006, and ADR-0015.

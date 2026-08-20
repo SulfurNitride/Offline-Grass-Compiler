@@ -1258,3 +1258,56 @@ tree regenerated its test files. Both trees used at most four build/test jobs.
 The tests use only project-authored synthetic bytes and do not establish native
 loader conversion, triangles, Havok semantics, scene membership, attachment,
 MOPP execution, collision queries, or query ordering.
+
+## Offline Grass Core 0.2.1 — compile-plan CLI control boundary
+
+- Date: 2026-08-20
+- Result: Successful Release build, parser target, process probes, and full
+  synthetic validation
+- Runtime launch: none
+- Proprietary game/plugin/archive/NIF/profile/capture access: none
+
+The dedicated parser/control target was built and run with at most four jobs:
+
+```text
+cmake --build build/offline --parallel 4 --target offline_compile_plan_cli_tests offline_compile_plan
+build/offline/offline_compile_plan_cli_tests
+```
+
+The focused target passed. Process probes were:
+
+```text
+build/offline/offline_compile_plan --help
+build/offline/offline_compile_plan -h
+build/offline/offline_compile_plan --version
+build/offline/offline_compile_plan --unknown-option
+```
+
+The first three exited zero and printed human-readable control text, including
+`OfflineGrassCore 0.2.1`; the unknown-option probe exited nonzero and emitted
+exactly one schema-1 `error` object. Help/version probes used intentionally
+nonexistent trailing paths and performed no plugin, settings, asset, or output
+directory I/O.
+
+The required standard matrix was run exactly as:
+
+```text
+./scripts/build-offline.sh
+```
+
+It completed successfully with 15/15 CTest targets passing, including
+`offline_compile_plan_cli_tests`, under the repository's warning-as-error
+policy. The configured pinned-LZ4 tree was also usable and was validated with:
+
+```text
+cmake --build build/offline-lz4 --parallel 4
+ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4
+```
+
+That matrix completed successfully with 15/15 CTest targets passing. The direct
+tests use only project-authored command-line values and assert strict numeric,
+generation-policy, plugin-boundary, control-output, and alias-provenance
+behavior. This validation establishes CLI control behavior only; it does not
+establish automatic discovery, collision-aware generation, loader conversion,
+triangles, scene membership, physical attachment, MOPP execution, query
+behavior, or GUI integration.

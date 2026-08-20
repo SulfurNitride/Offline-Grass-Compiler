@@ -20,6 +20,7 @@ add_library(
     src/Cgid.cpp
     src/CgidFile.cpp
     src/CgidOutputRun.cpp
+    src/CompilePlanCli.cpp
     src/EnableStateGraph.cpp
     src/Half.cpp
     src/PackedInstance.cpp
@@ -50,6 +51,10 @@ add_library(
 add_library(OfflineGrass::Core ALIAS offline_grass_core)
 
 target_compile_features(offline_grass_core PUBLIC cxx_std_20)
+target_compile_definitions(
+    offline_grass_core
+    PUBLIC OGC_VERSION="${PROJECT_VERSION}"
+)
 target_link_libraries(offline_grass_core PUBLIC ZLIB::ZLIB)
 if(TARGET lz4::lz4)
     target_link_libraries(offline_grass_core PRIVATE lz4::lz4)
@@ -299,6 +304,23 @@ if(BUILD_TESTING)
         NAME offline_cgid_output_run_tests
         COMMAND offline_cgid_output_run_tests
     )
+
+    add_executable(
+        offline_compile_plan_cli_tests
+        tests/CompilePlanCliTests.cpp
+    )
+    target_link_libraries(
+        offline_compile_plan_cli_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_compile_plan_cli_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_compile_plan_cli_tests
+        COMMAND offline_compile_plan_cli_tests
+    )
 endif()
 
 add_executable(
@@ -328,10 +350,6 @@ add_executable(
 )
 target_link_libraries(offline_compile_plan PRIVATE OfflineGrass::Core)
 target_compile_features(offline_compile_plan PRIVATE cxx_std_20)
-target_compile_definitions(
-    offline_compile_plan
-    PRIVATE OGC_VERSION="${PROJECT_VERSION}"
-)
 
 add_executable(
     offline_cgid_inspect

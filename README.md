@@ -176,8 +176,13 @@ Run its lossless primary-terrain placement stage with:
 ```
 
 The command accepts repeatable explicit `--settings-ini` inputs and typed
-`--min-grass-size`, `--max-grass-types-per-texure`, and
-`--texture-pct-threshold` overrides. It never auto-discovers or edits a Steam,
+`--min-grass-size`, `--max-grass-types-per-texture`, and
+`--texture-pct-threshold` overrides. The historical
+`--max-grass-types-per-texure` spelling remains accepted for Skyrim's
+`iMaxGrassTypesPerTexure` key, with the exact spelling retained in provenance.
+`--help`/`-h` and `--version` return successful human-readable control output
+without plugin, settings, asset, or output-directory I/O; schema-1 NDJSON is
+the execution and execution-error contract. It never auto-discovers or edits a Steam,
 Proton, Fluorine, or mod-manager profile. Logical payload size is exact after
 placement. Generate validated files with explicit highest-to-lowest asset
 priority and an absolute output path ending in exact `Grass`:
