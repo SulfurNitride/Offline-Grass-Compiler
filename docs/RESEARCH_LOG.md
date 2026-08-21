@@ -3131,3 +3131,53 @@ attacker race.
 properties. They do not establish filesystem directory-entry durability on a
 crash, native collision attachment, transforms, MOPP/Havok behavior, or
 scene/query readiness.
+
+## 2026-08-20 - Large-reference authoring audit without native merge selection
+
+**Question:** Can serialized RNAM occurrences be joined to final winning
+REFR/direct-CELL metadata for deterministic authoring diagnostics while
+refusing to select native merge winners or attach collision scenes?
+
+**Confirmed implementation evidence:** `LargeReferenceAuditIndex` preserves one
+row per occurrence in source order and groups only live resolved pairs. It
+retains raw definition/block/source provenance, final direct link statuses,
+placed status, physical raw/effective blockers, RNAM/XCLC and position-floor
+comparisons, and independent group/state flags
+(`offline/src/LargeReferenceAudit.cpp:245-560,590-1144`; API rows at
+`offline/include/ogc/LargeReferenceAudit.h:171-295`). Synthetic coverage is
+`offline/tests/LargeReferenceAuditTests.cpp:103-551`; parser/help/version
+coverage is `offline/tests/LoadOrderScanCliTests.cpp:1-115`; bounded,
+transactional numeric JSONL serialization is
+`offline/include/ogc/LargeReferenceAuditJson.h:1-48` and
+`offline/src/LargeReferenceAuditJson.cpp:1-172`.
+
+**Confirmed correction coverage:** worldspace-not-live and reference-not-live
+are independent facts even when both are present; serialized RNAM worldspace
+must agree separately with direct and physical worldspace identities before a
+unique authoring label; retained output capacities are preflighted before
+reservation; simultaneous scratch-vector capacities are included in the
+caller work-byte cap; and JSON serialization returns no partial document when
+its 512 MiB logical-byte cap is narrowed. Allocation/length catch paths in the
+serializer, audit builder, CLI parser, and bounded `ReadFile` return empty
+owned errors without assigning new strings; callers use fixed fallback
+messages. `ReadFile` catches bounded resize/read allocation and length
+failures and reports them as CLI errors.
+
+**Confirmed public-source evidence:** CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`,
+`include/RE/T/TESWorldSpace.h:100-112,228` (BSD-3-Clause), distinguishes full,
+reverse, and filtered map declarations and CELL-attach filtering comments.
+xEdit commit `93cc0bc5a1251936c3c7859eee3150eda12a62d7`,
+`Core/wbLOD.pas:2386-2422,2432-2442,2730-2732` (MPL-2.0), shows a
+tool-local master/override walk and moved/duplicate checks. Mutagen commit
+`8c353751dfe442d5bfa943f142543a2416b624e8`,
+`Mutagen.Bethesda.Skyrim/Records/Major Records/Worldspace.xml:74-84`
+(GPL-3.0), records RNAM layout. These facts do not establish native merge
+precedence, reverse-map ordering, moved-override choice, attach timing, or
+runtime collision membership.
+
+**Conclusion:** The bounded serialized-to-final authoring comparison is
+**Confirmed** by synthetic tests. Native merge winner selection,
+parent-worldspace inheritance, enable-state evaluation, neighborhood behavior,
+collision-body creation, and scene/query readiness remain **Unknown** and are
+not wired. See ADR-0022 and `docs/research/large-reference-audit.md`.

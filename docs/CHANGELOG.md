@@ -801,6 +801,24 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Added the bounded `LargeReferenceAuditIndex` and the opt-in
+  `--private-large-reference-audit` load-order diagnostic. It preserves one
+  row per serialized RNAM occurrence, groups only canonical live pairs, and
+  compares direct REFR/CELL, physical blockers, RNAM coordinates, and
+  position-derived cells without selecting native merge winners or claiming
+  runtime/scene membership. Plugin reads are bounded to 512 MiB per file and
+  1 GiB aggregate. Added ADR-0022, the focused research note/experiment,
+  synthetic audit tests, and parser/help/version coverage.
+- Hardened the large-reference audit correction boundary: independently retain
+  worldspace-not-live and reference-not-live facts; compare serialized RNAM
+  worldspace separately with final direct and physical worldspaces before
+  permitting the local `uniqueAuthoringMatch` label; preflight retained output
+  and simultaneous scratch-vector capacities against caller caps; and expose
+  actual scratch-storage diagnostics. The private numeric JSONL serializer is
+  now transactional with a hard 512 MiB logical-byte cap and the CLI refuses
+  to invoke its writer after serialization or bounded plugin-read failure.
+  Allocation/length catch paths return empty owned errors and fixed caller
+  fallbacks, avoiding error-string allocation while handling resource failure.
 - Added the bounded `CollisionAuthoringInventory` join between physical placed
   references and the NIF collision-asset catalog. It evaluates each distinct
   asset once, preserves CMSD-local geometry/semantic blockers, and classifies

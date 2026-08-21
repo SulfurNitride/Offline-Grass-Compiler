@@ -1,27 +1,38 @@
 #include "ogc/BaseObjectRecords.h"
 #include "ogc/EnableStateGraph.h"
 #include "ogc/GrassRecords.h"
+#include "ogc/LargeReferenceAudit.h"
+#include "ogc/LargeReferenceAuditJson.h"
 #include "ogc/LargeReferenceOccurrences.h"
 #include "ogc/LandscapeRecords.h"
 #include "ogc/LoadOrder.h"
+#include "ogc/LoadOrderScanCli.h"
 #include "ogc/PhysicalReferenceIndex.h"
 #include "ogc/PlacedReferenceRecords.h"
+#include "ogc/PrivateOutput.h"
 #include "ogc/PluginScanner.h"
 #include "ogc/RecordReader.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <map>
+#include <new>
 #include <optional>
+#include <stdexcept>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 namespace
 {
+    constexpr std::size_t kMaximumPluginBytes = 512u * 1024u * 1024u;
+    constexpr std::size_t kMaximumAggregatePluginBytes = 1024u * 1024u * 1024u;
+
     struct PluginInput
     {
         std::filesystem::path path;
@@ -30,22 +41,70 @@ namespace
         ogc::PluginHeader header;
     };
 
-    bool ReadFile(const std::filesystem::path& path, std::vector<std::byte>& bytes)
+    bool ReadFile(
+        const std::filesystem::path& path,
+        std::vector<std::byte>& bytes,
+        std::size_t remainingBytes,
+        std::string& error)
     {
-        std::ifstream stream(path, std::ios::binary | std::ios::ate);
-        if (!stream) {
+        error.clear();
+        try {
+            std::error_code statusError;
+            const auto status = std::filesystem::status(path, statusError);
+            if (statusError || !std::filesystem::is_regular_file(status)) {
+                error = "input is not a regular file";
+                return false;
+            }
+            const auto size = std::filesystem::file_size(path, statusError);
+            if (statusError) {
+                error = "could not determine file size";
+                return false;
+            }
+            if (size > kMaximumPluginBytes || size > remainingBytes) {
+                error = "plugin input exceeds the bounded file policy";
+                return false;
+            }
+            std::ifstream stream(path, std::ios::binary | std::ios::ate);
+            if (!stream) {
+                error = "could not open file";
+                return false;
+            }
+            const auto end = stream.tellg();
+            if (end < 0) {
+                error = "could not determine stream size";
+                return false;
+            }
+            if (static_cast<std::uintmax_t>(end) > kMaximumPluginBytes ||
+                static_cast<std::uintmax_t>(end) > remainingBytes) {
+                error = "plugin input exceeds the bounded file policy";
+                return false;
+            }
+            std::vector<std::byte> loaded;
+            loaded.resize(static_cast<std::size_t>(end));
+            if (loaded.size() > kMaximumPluginBytes ||
+                loaded.size() > remainingBytes) {
+                error = "plugin input exceeds the bounded file policy";
+                return false;
+            }
+            stream.seekg(0, std::ios::beg);
+            if (!loaded.empty()) {
+                stream.read(
+                    reinterpret_cast<char*>(loaded.data()),
+                    static_cast<std::streamsize>(loaded.size()));
+            }
+            if (!static_cast<bool>(stream) && !loaded.empty()) {
+                error = "could not read complete file";
+                return false;
+            }
+            bytes = std::move(loaded);
+            return true;
+        } catch (const std::bad_alloc&) {
+            error.clear();
+            return false;
+        } catch (const std::length_error&) {
+            error.clear();
             return false;
         }
-        const auto end = stream.tellg();
-        if (end < 0) {
-            return false;
-        }
-        bytes.resize(static_cast<std::size_t>(end));
-        stream.seekg(0, std::ios::beg);
-        stream.read(
-            reinterpret_cast<char*>(bytes.data()),
-            static_cast<std::streamsize>(bytes.size()));
-        return static_cast<bool>(stream) || bytes.empty();
     }
 
     std::string_view BaseObjectStatusName(ogc::BaseObjectRecordStatus status)
@@ -71,20 +130,55 @@ namespace
 
 int main(int argc, char** argv)
 {
-    if (argc < 2) {
-        std::cerr << "usage: offline_load_order_scan <first.esm> [later.esp ...]\n";
+    const auto parsed = ogc::ParseLoadOrderScanCliArguments(argc, argv);
+    if (parsed.status == ogc::LoadOrderScanCliStatus::help) {
+        std::cout << ogc::LoadOrderScanCliHelpText();
+        return EXIT_SUCCESS;
+    }
+    if (parsed.status == ogc::LoadOrderScanCliStatus::version) {
+        std::cout << ogc::LoadOrderScanCliVersionText();
+        return EXIT_SUCCESS;
+    }
+    if (!parsed) {
+        std::cerr << "command-line error: ";
+        if (!parsed.error.empty())
+            std::cerr << parsed.error;
+        else
+            std::cerr << "command-line allocation/length failure";
+        std::cerr << '\n';
         return EXIT_FAILURE;
     }
 
     std::vector<PluginInput> inputs;
-    inputs.reserve(static_cast<std::size_t>(argc - 1));
-    for (int argument = 1; argument < argc; ++argument) {
+    inputs.reserve(parsed.options.pluginPaths.size());
+    std::size_t aggregatePluginBytes = 0u;
+    for (const auto& pluginPath : parsed.options.pluginPaths) {
         PluginInput input{};
-        input.path = argv[argument];
-        if (!ReadFile(input.path, input.bytes)) {
-            std::cerr << "could not read " << input.path << '\n';
+        input.path = pluginPath;
+        if (aggregatePluginBytes > kMaximumAggregatePluginBytes) {
+            std::cerr << "aggregate plugin input exceeds the bounded file policy\n";
             return EXIT_FAILURE;
         }
+        std::string readError;
+        if (!ReadFile(
+                input.path,
+                input.bytes,
+                kMaximumAggregatePluginBytes - aggregatePluginBytes,
+                readError)) {
+            std::cerr << "could not read " << input.path;
+            if (!readError.empty())
+                std::cerr << ": " << readError;
+            else
+                std::cerr << ": bounded input allocation/length failure";
+            std::cerr << '\n';
+            return EXIT_FAILURE;
+        }
+        if (input.bytes.size() >
+            kMaximumAggregatePluginBytes - aggregatePluginBytes) {
+            std::cerr << "aggregate plugin input exceeds the bounded file policy\n";
+            return EXIT_FAILURE;
+        }
+        aggregatePluginBytes += input.bytes.size();
         auto scan = ogc::ScanPlugin(input.bytes);
         if (!scan) {
             std::cerr << input.path << ": scan failed at 0x" << std::hex
@@ -320,40 +414,45 @@ int main(int argc, char** argv)
                   << placedReferences.error << '\n';
         return EXIT_FAILURE;
     }
+    std::optional<ogc::EnableStateAuthoringGraph> enableState;
+    std::optional<ogc::PhysicalReferenceIndex> physicalReferences;
     ogc::EnableStateGraphCounters enable{};
     ogc::PhysicalReferenceIndexCounters physical{};
     ogc::PhysicalReferenceIndexStorage physicalStorage{};
     auto physicalGlobalBlockers = ogc::PhysicalReferenceBlocker::none;
     {
-        const auto enableState = ogc::EnableStateAuthoringGraph::Create(
+        const auto createdEnableState = ogc::EnableStateAuthoringGraph::Create(
             placedReferences.value,
             winningIndex.value);
-        if (!enableState) {
+        if (!createdEnableState) {
             std::cerr << "enable-state authoring graph failed: "
-                      << enableState.error << '\n';
+                      << createdEnableState.error << '\n';
             return EXIT_FAILURE;
         }
-        const auto physicalReferences = ogc::PhysicalReferenceIndex::Create(
+        enableState = std::move(createdEnableState.value);
+        const auto createdPhysicalReferences = ogc::PhysicalReferenceIndex::Create(
             pluginViews,
             indexes,
             formIds.value,
             winningIndex.value,
             placedReferences.value,
-            &enableState.value);
-        if (!physicalReferences) {
+            &*enableState);
+        if (!createdPhysicalReferences) {
             std::cerr << "physical-reference index failed: "
-                      << physicalReferences.error << '\n';
+                      << createdPhysicalReferences.error << '\n';
             return EXIT_FAILURE;
         }
-        enable = enableState.value.Counters();
-        physical = physicalReferences.value.Counters();
-        physicalStorage = physicalReferences.value.Storage();
+        physicalReferences = std::move(createdPhysicalReferences.value);
+        enable = enableState->Counters();
+        physical = physicalReferences->Counters();
+        physicalStorage = physicalReferences->Storage();
         physicalGlobalBlockers =
-            physicalReferences.value.GlobalBlockers();
+            physicalReferences->GlobalBlockers();
     }
 
     ogc::LargeReferenceOccurrenceCounters large{};
     ogc::LargeReferenceOccurrenceStorage largeStorage{};
+    std::optional<ogc::LargeReferenceOccurrenceIndex> largeReferenceIndex;
     {
         std::vector<ogc::WorldspaceLargeReferenceDefinition>
             largeReferenceDefinitions;
@@ -402,8 +501,29 @@ int main(int argc, char** argv)
                       << largeReferences.error << '\n';
             return EXIT_FAILURE;
         }
-        large = largeReferences.value.Counters();
-        largeStorage = largeReferences.value.Storage();
+        largeReferenceIndex = std::move(largeReferences.value);
+        large = largeReferenceIndex->Counters();
+        largeStorage = largeReferenceIndex->Storage();
+    }
+
+    const auto largeAudit = ogc::BuildLargeReferenceAuditIndex(
+        *largeReferenceIndex,
+        placedReferences.value,
+        *physicalReferences,
+        winningIndex.value);
+    if (!largeAudit) {
+        std::cerr << "large-reference audit failed: ";
+        if (!largeAudit.error.empty())
+            std::cerr << largeAudit.error;
+        else if (largeAudit.status == ogc::LargeReferenceAuditStatus::resourceLimit)
+            std::cerr << "resource limit";
+        else if (largeAudit.status ==
+            ogc::LargeReferenceAuditStatus::allocationFailure)
+            std::cerr << "allocation/length failure";
+        else
+            std::cerr << "invalid input";
+        std::cerr << '\n';
+        return EXIT_FAILURE;
     }
 
     const auto baseObjects = ogc::BuildWinningBaseObjectInventory(
@@ -578,6 +698,60 @@ int main(int argc, char** argv)
               << " large-logical-used-bytes="
               << largeStorage.logicalUsedBytes
               << '\n';
+    const auto& auditCounters = largeAudit.audit.Counters();
+    const auto& auditStorage = largeAudit.audit.Storage();
+    std::cout << "large-audit-occurrences=" << auditCounters.occurrences
+              << " large-audit-comparable-pairs="
+              << auditCounters.comparablePairs
+              << " large-audit-groups=" << auditCounters.groups
+              << " large-audit-same-definition-duplicates="
+              << auditCounters.sameDefinitionDuplicates
+              << " large-audit-cross-definition-duplicates="
+              << auditCounters.crossDefinitionDuplicates
+              << " large-audit-unique-authoring-matches="
+              << auditCounters.uniqueAuthoringMatches
+              << " large-audit-authoring-mismatches="
+              << auditCounters.authoringMismatches
+              << " large-audit-not-comparable=" << auditCounters.notComparable
+              << " large-audit-worldspace-not-live="
+              << auditCounters.worldspaceNotLiveRows
+              << " large-audit-reference-not-live="
+              << auditCounters.referenceNotLiveRows
+              << " large-audit-placed-missing=" << auditCounters.placedEntriesMissing
+              << " large-audit-physical-missing=" << auditCounters.physicalMissing
+              << " large-audit-physical-ambiguous=" << auditCounters.physicalAmbiguous
+              << " large-audit-physical-blocked=" << auditCounters.physicalBlockedRows
+              << " large-audit-rnam-direct-worldspace-mismatches="
+              << auditCounters.occurrenceDirectWorldspaceMismatches
+              << " large-audit-rnam-physical-worldspace-mismatches="
+              << auditCounters.occurrencePhysicalWorldspaceMismatches
+              << " large-audit-owned-bytes=" << auditStorage.estimatedOwnedBytes
+              << " large-audit-native-merge-unknown=1"
+              << " large-audit-runtime-membership-unknown=1\n";
+    if (!parsed.options.privateLargeReferenceAudit.empty()) {
+        std::string privateError;
+        const auto privateJson = ogc::SerializeLargeReferenceAuditJsonl(
+            largeAudit.audit);
+        if (!ogc::WriteLargeReferenceAuditJsonl(
+                privateJson,
+                parsed.options.privateLargeReferenceAudit,
+                privateError)) {
+            std::cerr << "large-reference audit private output failed: ";
+            if (!privateError.empty()) {
+                std::cerr << privateError;
+            } else if (privateJson.status ==
+                ogc::LargeReferenceAuditJsonStatus::resourceLimit) {
+                std::cerr << "serialization resource limit";
+            } else if (privateJson.status ==
+                ogc::LargeReferenceAuditJsonStatus::allocationFailure) {
+                std::cerr << "serialization allocation/length failure";
+            } else {
+                std::cerr << "atomic private output failure";
+            }
+            std::cerr << '\n';
+            return EXIT_FAILURE;
+        }
+    }
     const auto& base = baseObjects.value.counters;
     std::cout << "base-object-requests=" << base.requestedReferences
               << " base-object-skipped=" << base.skippedReferenceEntries

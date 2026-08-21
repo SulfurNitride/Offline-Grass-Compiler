@@ -512,6 +512,48 @@ attachment, MOPP execution, collision filtering, or query order.
   establish only the project-authored diagnostic boundary;
   native Havok/MOPP/query behavior remains Unknown.
 
+- `offline/include/ogc/LargeReferenceAudit.h:1-370` defines the bounded
+  occurrence-order audit rows/groups/cells, independent comparison/status
+  bits, native/runtime unknown nonclaims, caller limits, and storage report.
+  `offline/src/LargeReferenceAudit.cpp:245-1144` validates occurrence,
+  winning-record, placed-inventory, and physical-index relationships; groups
+  only live resolved pairs; computes independent RNAM/direct/physical
+  worldspace and direct-cell/position comparisons; preflights retained output
+  and simultaneous scratch-vector work capacities; and fails transactionally
+  on invalid input, caps, overflow, or allocation failure.
+  `offline/tests/LargeReferenceAuditTests.cpp:1-551` uses only synthetic
+  records to cover order, grouping, dual non-live targets, two-live-WRLD
+  mismatches, missing physical and placed data, unknown bits, empty inputs,
+  caller narrowing, and bounded JSON failure.
+- `offline/include/ogc/LoadOrderScanCli.h:1-56` and
+  `offline/src/LoadOrderScanCli.cpp:12-186` provide the testable help/version,
+  explicit-plugin, `--`, and opt-in private-audit parser. The upgraded
+  `offline/tools/LoadOrderScan.cpp:1-807` bounds regular-file
+  reads to 512 MiB per plugin/1 GiB aggregate, retains inputs for the audit,
+  reports aggregate counters, catches bounded read allocation/length failures,
+  and writes deterministic numeric JSONL only after successful bounded,
+  transactional serialization on explicit request.
+  `offline/tests/LoadOrderScanCliTests.cpp:1-115` covers parser controls,
+  errors, option forms, trust/file-bound help text, and failed-serialization
+  destination preservation through the factored CLI handoff.
+- `offline/include/ogc/LargeReferenceAuditJson.h:1-48` and
+  `offline/src/LargeReferenceAuditJson.cpp:1-172` provide the factored numeric
+  JSONL serializer used by the CLI and audit tests; it emits no path or asset
+  bytes, is deterministic by row order, applies a hard 512 MiB logical byte
+  cap, and returns no partial document on resource/allocation failure. Its
+  allocation/length catch paths leave owned error text empty; CLI callers use
+  fixed literals for those statuses rather than allocating while reporting.
+
+Pinned public-source facts used only for evidence classification:
+CommonLibSSE-NG commit `b93280e832f263dbef44e44cbe2936622a02f91a`,
+`include/RE/T/TESWorldSpace.h:100-112,228` (BSD-3-Clause); xEdit commit
+`93cc0bc5a1251936c3c7859eee3150eda12a62d7`, `Core/wbLOD.pas:2386-2422,
+2432-2442,2730-2732` (MPL-2.0); and Mutagen commit
+`8c353751dfe442d5bfa943f142543a2416b624e8`,
+`Mutagen.Bethesda.Skyrim/Records/Major Records/Worldspace.xml:74-84`
+(GPL-3.0). These establish declarations/tool behavior/serialized layout only;
+native merge winners and attachment remain Unknown.
+
 These selector citations establish reproducible request construction and
 diagnostic catalog binding only. The controlled stock aggregate is recorded in
 the 2026-08-20 research log; no proprietary paths or bytes are published.

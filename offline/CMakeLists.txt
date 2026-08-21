@@ -39,7 +39,10 @@ add_library(
     src/LandscapeGrass.cpp
     src/LandscapeRecords.cpp
     src/LandscapeSurface.cpp
+    src/LargeReferenceAudit.cpp
+    src/LargeReferenceAuditJson.cpp
     src/LargeReferenceOccurrences.cpp
+    src/LoadOrderScanCli.cpp
     src/GrassPlacement.cpp
     src/GrassRandom.cpp
     src/LoadOrder.cpp
@@ -106,6 +109,40 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_large_reference_occurrences_tests
         COMMAND offline_large_reference_occurrences_tests
+    )
+
+    add_executable(
+        offline_large_reference_audit_tests
+        tests/LargeReferenceAuditTests.cpp
+    )
+    target_link_libraries(
+        offline_large_reference_audit_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_large_reference_audit_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_large_reference_audit_tests
+        COMMAND offline_large_reference_audit_tests
+    )
+
+    add_executable(
+        offline_load_order_scan_cli_tests
+        tests/LoadOrderScanCliTests.cpp
+    )
+    target_link_libraries(
+        offline_load_order_scan_cli_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_load_order_scan_cli_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_load_order_scan_cli_tests
+        COMMAND offline_load_order_scan_cli_tests
     )
 
     add_executable(

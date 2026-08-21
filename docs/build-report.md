@@ -1,5 +1,46 @@
 # Reproducible build report
 
+## 2026-08-20 - Large-reference authoring audit
+
+- Added the bounded occurrence-order audit, parser, CLI aggregate counters,
+  and opt-in private numeric JSONL. Focused synthetic targets passed:
+
+  ```text
+  cmake --build build/offline --target offline_large_reference_audit_tests offline_load_order_scan_cli_tests offline_load_order_scan --parallel 4  # passed
+  build/offline/offline_large_reference_audit_tests       # passed
+  build/offline/offline_load_order_scan_cli_tests         # passed
+  build/offline/offline_load_order_scan --help            # passed; trust/file bounds shown
+  build/offline/offline_load_order_scan --version         # passed
+  ```
+
+- The audit tests cover source-order retention, same-definition duplicate
+  grouping, missing placed/physical data, empty inputs, caller occurrence and
+  group limits, independent dual non-live targets, a two-live-WRLD RNAM
+  mismatch, a unique authoring match that retains native/runtime unknown bits,
+  actual direct-CELL synthetic metadata and physical-found counter,
+  retained-capacity/work preflight, and bounded JSON failure. The parser tests cover option forms, `--`,
+  duplicate/missing/unknown errors, and help text. `ReadFile` catches bounded
+  resize/read allocation and length failures. `SerializeLargeReferenceAuditJsonl`
+  is factored into the core and covered for deterministic one-row JSONL shape,
+  raw-control exclusion, and transactional narrow-limit failure. The factored
+  `WriteLargeReferenceAuditJsonl` handoff test proves a failed serialization
+  preserves an existing destination without invoking atomic replacement;
+  allocation/length catch paths leave owned errors empty and use fixed caller
+  fallbacks.
+- Full matrices and process smokes passed:
+
+  ```text
+  cmake --build build/offline --parallel 4                         # passed
+  ctest --test-dir build/offline --output-on-failure --parallel 4   # 25/25 passed
+  cmake --build build/offline-lz4 --parallel 4                     # passed
+  ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4 # 25/25 passed
+  ```
+
+  Both trees accepted `--help`/`--version`; explicit private-audit process
+  smokes rejected a missing plugin and created no private output. `git diff
+  --check` passed. This milestone makes no native merge, attachment,
+  world-transform, Havok/MOPP, or scene/query claim.
+
 ## 2026-08-20 - Collision authoring hardening correction
 
 - Standard focused targets passed after the exclusive temporary-file and

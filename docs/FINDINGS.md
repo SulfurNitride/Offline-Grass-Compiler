@@ -2581,3 +2581,41 @@ DACL; the explicit mode 0600 guarantee applies only to POSIX.
 
 See [ADR-0021](decisions/0021-collision-authoring-inventory-boundary.md) and
 [the focused research note](research/collision-authoring-inventory.md).
+
+## F-104 - Large-reference occurrences remain an authoring audit, not a merge
+
+**Status:** Serialized-to-final comparison and deterministic grouping are
+**Confirmed** by project-authored synthetic tests. Native merge precedence,
+attachment, and runtime collision membership remain **Unknown**.
+
+`LargeReferenceAuditIndex` emits one row per occurrence in original order and
+groups only live canonical worldspace/reference pairs. It reports total pair
+occurrences, distinct source-definition count, same-definition/cross-definition
+duplicates, direct worldspace/CELL resolution, physical raw/effective blockers,
+RNAM/XCLC and position-floor comparisons, group/state facts, and unconditional
+`runtimeMembershipUnknown`/`nativeMergeUnknown` bits
+(`offline/include/ogc/LargeReferenceAudit.h:171-295`,
+`offline/src/LargeReferenceAudit.cpp:245-1144`). A
+`uniqueAuthoringMatch` is only a strict authoring comparison label; it does not
+select a native winner or establish attachment, filtering, runtime readiness,
+scene membership, or query readiness.
+
+The load-order CLI exposes aggregate counters and writes numeric private JSONL
+only with explicit `--private-large-reference-audit`; bounded regular-file
+reads and the trusted-directory private-output contract are documented in
+`offline/tools/LoadOrderScan.cpp:1-807` and
+`offline/src/LoadOrderScanCli.cpp:12-186`. Exact pinned public-source facts
+and licenses are recorded in `docs/SOURCES.md` and
+`docs/research/large-reference-audit.md`; they distinguish CommonLib
+declarations, xEdit tool behavior, Mutagen serialized layout, and Unknown
+native merge behavior.
+
+The correction is also **Confirmed** by synthetic tests: worldspace-not-live
+and reference-not-live are independent flags/counters; RNAM/definition
+worldspace identity is compared separately with direct and physical
+worldspaces and all must agree for the local label; retained output vectors
+are preflighted before reservation; and the numeric JSONL serializer enforces
+a transactional 512 MiB logical-byte cap. `offline/tests/LargeReferenceAuditTests.cpp:103-551`
+contains these regressions. The scratch cap counts simultaneous vector element
+capacities (locator, physical facts/order, pair members, and group indices),
+not allocator metadata or stack frames.
