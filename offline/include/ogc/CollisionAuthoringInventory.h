@@ -71,6 +71,9 @@ namespace ogc
         std::size_t maximumInputBytes{ kMaximumCollisionAuthoringInputBytes };
         std::size_t maximumRetainedBytes{
             kMaximumCollisionAuthoringRetainedBytes };
+        // Placement mode opts into retaining exact raw DATA/XSCL bits aligned
+        // with ReferencesForCell. Default inventory behavior remains off.
+        bool retainPhysicalPlacementBits{};
     };
 
     struct CollisionAuthoringOwner
@@ -187,6 +190,7 @@ namespace ogc
         std::size_t referenceEntryBytes{};
         std::size_t stringBytes{};
         std::size_t triangleBytes{};
+        std::size_t placementBitsBytes{};
         // Sum of the retained capacities above; a successful build never
         // returns this above the caller's retained-byte limit.
         std::size_t estimatedOwnedBytes{};
@@ -212,6 +216,8 @@ namespace ogc
         [[nodiscard]] const CollisionAuthoringInventoryStorage& Storage()
             const noexcept;
         [[nodiscard]] PhysicalReferenceBlocker GlobalBlockers() const noexcept;
+        [[nodiscard]] std::span<const std::array<std::uint32_t, 7>>
+            PhysicalPlacementBitsForCell(std::size_t index) const noexcept;
 
     private:
         friend struct CollisionAuthoringInventoryResult;
@@ -228,6 +234,7 @@ namespace ogc
         CollisionAuthoringInventoryStorage storage_;
         PhysicalReferenceBlocker globalBlockers_{
             PhysicalReferenceBlocker::none };
+        std::vector<std::array<std::uint32_t, 7>> physicalPlacementBits_;
     };
 
     enum class CollisionAuthoringInventoryStatus : std::uint8_t

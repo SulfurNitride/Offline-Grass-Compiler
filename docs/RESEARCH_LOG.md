@@ -3215,3 +3215,38 @@ numerically equivalent.
 behavior, body association, world/CELL/scene membership, and query readiness.
 The private manifest is opt-in; public schema-2 output and compiler/CGID
 behavior remain unchanged.
+
+## 2026-08-20 - Normalized REFR collision placement diagnostic
+
+**Confirmed project evidence:** `PlaceNifCollisionReference` consumes the
+existing `PhysicalReferenceRow` raw DATA/XSCL bits and normalized owner-space
+attachment, applies the explicitly project-owned active right-handed
+`Rz * Ry * Rx` convention with binary64 intermediates, validates final finite
+binary32 coordinates, recomputes exact AABBs, preserves triangle keys/order,
+and emits a canonical digest. `BuildNifCollisionReferencePlacementIndex`
+joins CELL/reference/base/asset identity, checks an opt-in exact raw DATA/XSCL
+provenance snapshot aligned to each reference, preserves raw/effective
+physical and NIF semantic blockers, and
+retains summaries only. Evidence is at
+`offline/src/NifCollisionReferencePlacement.cpp` and
+`offline/tests/NifCollisionReferencePlacementTests.cpp`.
+
+**Confirmed serialized evidence:** Mutagen commit
+`8c353751dfe442d5bfa943f142543a2416b624e8`,
+`Mutagen.Bethesda.Skyrim/Records/Major Records/PlacedObject.xml:3-80` and
+`Common Subrecords/Placement.xml:3-7`, provides the serialized DATA/XSCL
+layout; xEdit commit `93cc0bc5a1251936c3c7859eee3150eda12a62d7`,
+`Core/wbInterface.pas:8104-8112,8145-8152`,
+`Core/wbDefinitionsCommon.pas:6501-6515` and
+`Core/wbDefinitionsTES5.pas:4193-4225` (rotation/CELL schema), plus
+`Core/wbInterface.pas:300,5339-5348` (4096-unit/floor position-to-grid
+mapping), provides the pinned angle-display and authoring-cell facts.
+The existing Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce` remains
+limited to NIF owner-space algebra.
+
+**Inference:** radians are retained as serialized/project inputs, and
+`Rz * Ry * Rx` is a deterministic project convention. **Unknown:** native
+Euler order/handedness, REFR-to-body and world/CELL attachment, RNAM merge,
+enable/parent semantics, rigid/MOPP/CMSD transforms, body identity,
+filters/materials, scene/query readiness, and native numeric equivalence.
+See ADR-0024 and `docs/research/nif-collision-reference-placement.md`.

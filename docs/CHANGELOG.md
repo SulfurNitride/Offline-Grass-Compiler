@@ -821,6 +821,20 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Added the bounded, opt-in-ready normalized REFR placement diagnostic. The
+  project-owned `normalized-reference-space-v1-rz-ry-rx` adapter preserves raw
+  DATA/XSCL bits, applies binary64 placement with final binary32 validation,
+  exact AABBs, stable keys/order/digests, semantic blockers, and transactional
+  limits. The summary index joins CELL/reference/base/asset identity with an
+  exact opt-in raw DATA/XSCL snapshot, evaluates direct candidates one at a time, and
+  retains no placed triangles. Added ADR-0024, the placement research note,
+  and synthetic experiment; native/world/scene equivalence remains unknown.
+  Added the separately opt-in `--private-reference-placement-manifest` JSONL
+  output (512 MiB logical cap, ready-only geometry metadata, trusted atomic
+  delivery), three-output alias preflight, and help/version/missing-input
+  safety tests. Existing public schema-2 and two older private outputs remain
+  unchanged; owner content provenance is retained only in placement mode.
+
 - Added the bounded `LargeReferenceAuditIndex` and the opt-in
   `--private-large-reference-audit` load-order diagnostic. It preserves one
   row per serialized RNAM occurrence, groups only canonical live pairs, and

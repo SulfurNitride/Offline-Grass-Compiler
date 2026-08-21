@@ -8,11 +8,17 @@
 
 namespace ogc
 {
-    // Validates that two optional private outputs do not resolve to the same
+    // Validates that optional private outputs do not resolve to the same
     // lexical, symlink, or hardlink target. Empty optional values are valid.
     [[nodiscard]] bool ValidatePrivateOutputPaths(
         const std::optional<std::filesystem::path>& legacy,
         const std::optional<std::filesystem::path>& references,
+        std::string& error);
+
+    [[nodiscard]] bool ValidatePrivateOutputPaths(
+        const std::optional<std::filesystem::path>& legacy,
+        const std::optional<std::filesystem::path>& references,
+        const std::optional<std::filesystem::path>& placement,
         std::string& error);
 
     // Requires the caller to place `target` in a caller-controlled directory

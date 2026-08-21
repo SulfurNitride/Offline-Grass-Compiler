@@ -8,6 +8,7 @@
 #include <new>
 #include <bit>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace ogc
@@ -37,6 +38,36 @@ namespace ogc
                 right > (std::numeric_limits<std::size_t>::max)() / left)
                 return false;
             result = left * right;
+            return true;
+        }
+
+        [[nodiscard]] std::uint8_t HexNibble(char value) noexcept
+        {
+            if (value >= '0' && value <= '9')
+                return static_cast<std::uint8_t>(value - '0');
+            if (value >= 'a' && value <= 'f')
+                return static_cast<std::uint8_t>(value - 'a' + 10);
+            if (value >= 'A' && value <= 'F')
+                return static_cast<std::uint8_t>(value - 'A' + 10);
+            return 0xFFu;
+        }
+
+        [[nodiscard]] bool ParseSha256(
+            std::string_view text,
+            std::array<std::uint8_t, 32>& result) noexcept
+        {
+            if (text.empty()) {
+                result = {};
+                return false;
+            }
+            if (text.size() != 64u) return false;
+            for (std::size_t index = 0u; index < result.size(); ++index) {
+                const auto high = HexNibble(text[index * 2u]);
+                const auto low = HexNibble(text[index * 2u + 1u]);
+                if (high == 0xFFu || low == 0xFFu) return false;
+                result[index] = static_cast<std::uint8_t>(
+                    (high << 4u) | low);
+            }
             return true;
         }
 
@@ -529,6 +560,19 @@ namespace ogc
         return index < entries_.size() ? &entries_[index] : nullptr;
     }
 
+    const NifCollisionOwnerAttachmentProvenance*
+        NifCollisionOwnerAttachmentIndex::Provenance(
+            std::size_t index) const noexcept
+    {
+        return index < provenances_.size() ? &provenances_[index] : nullptr;
+    }
+
+    std::span<const NifCollisionOwnerAttachmentProvenance>
+        NifCollisionOwnerAttachmentIndex::Provenances() const noexcept
+    {
+        return provenances_;
+    }
+
     const NifCollisionOwnerAttachmentCounters&
         NifCollisionOwnerAttachmentIndex::Counters() const noexcept
     {
@@ -587,6 +631,22 @@ namespace ogc
             }
             index.storage_.entryBytes = entryBytes;
             std::size_t used = entryBytes;
+            if (limits.retainAssetContentProvenance) {
+                index.provenances_.reserve(catalog.Assets().size());
+                if (!MultiplyChecked(
+                        index.provenances_.capacity(),
+                        sizeof(NifCollisionOwnerAttachmentProvenance),
+                        index.storage_.provenanceBytes) ||
+                    !AddChecked(
+                        used, index.storage_.provenanceBytes, used) ||
+                    used > limits.maximumRetainedBytes) {
+                    result.status =
+                        NifCollisionOwnerAttachmentIndexStatus::resourceLimit;
+                    result.error =
+                        "owner attachment provenance storage exceeds policy";
+                    return result;
+                }
+            }
             std::size_t triangleTotal = 0u;
             for (std::size_t assetIndex = 0u;
                  assetIndex < catalog.Assets().size(); ++assetIndex) {
@@ -611,7 +671,24 @@ namespace ogc
                 }
                 NifCollisionOwnerAttachmentEntry entry;
                 entry.assetIndex = assetIndex;
+                NifCollisionOwnerAttachmentProvenance provenance;
                 entry.localGeometryStatus = inventoryAsset->localGeometryStatus;
+                if (limits.retainAssetContentProvenance) {
+                    provenance.assetBytes = inventoryAsset->assetBytes;
+                    provenance.catalogStatus = inventoryAsset->catalogStatus;
+                    provenance.hasAssetSha256 = ParseSha256(
+                        inventoryAsset->assetSha256, provenance.assetSha256);
+                    if (!inventoryAsset->assetSha256.empty() &&
+                        !provenance.hasAssetSha256) {
+                        result.status =
+                            NifCollisionOwnerAttachmentIndexStatus::invalidInput;
+                        result.assetIndex = assetIndex;
+                        result.error = "asset SHA-256 provenance is malformed";
+                        return result;
+                    }
+                    provenance.localGeometryStatus =
+                        inventoryAsset->localGeometryStatus;
+                }
                 entry.attachment.semanticBlockers = inventoryAsset->semanticBlockers;
                 if (inventoryAsset->localGeometryStatus ==
                     CollisionAuthoringLocalGeometryStatus::ready) {
@@ -728,6 +805,8 @@ namespace ogc
                 }
                 index.counters_.triangles = triangleTotal;
                 index.entries_.push_back(std::move(entry));
+                if (limits.retainAssetContentProvenance)
+                    index.provenances_.push_back(std::move(provenance));
             }
             index.storage_.estimatedOwnedBytes = used;
             result.status = NifCollisionOwnerAttachmentIndexStatus::ready;

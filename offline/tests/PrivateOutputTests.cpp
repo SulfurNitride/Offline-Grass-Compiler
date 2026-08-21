@@ -50,6 +50,7 @@ int main()
     std::filesystem::create_directories(root);
     const auto first = root / "legacy.jsonl";
     const auto second = root / "references.jsonl";
+    const auto placement = root / "placement.jsonl";
     std::string error;
     Require(
         !ogc::ValidatePrivateOutputPaths(
@@ -84,6 +85,31 @@ int main()
     Require(
         ogc::ValidatePrivateOutputPaths(first, second, error),
         "distinct private outputs are accepted");
+    Require(
+        ogc::ValidatePrivateOutputPaths(
+            first, second, placement, error),
+        "three distinct private outputs are accepted");
+    Require(
+        !ogc::ValidatePrivateOutputPaths(
+            first, second, root / "./legacy.jsonl", error),
+        "third private output lexical alias is rejected");
+    {
+        Require(
+            !ogc::ValidatePrivateOutputPaths(
+                first, second, root / "hardlink.jsonl", error),
+            "third private output hardlink alias is rejected");
+    }
+    {
+        std::error_code thirdSymlinkError;
+        std::filesystem::create_symlink(
+            first, root / "placement-symlink.jsonl", thirdSymlinkError);
+        if (!thirdSymlinkError) {
+            Require(
+                !ogc::ValidatePrivateOutputPaths(
+                    first, second, root / "placement-symlink.jsonl", error),
+                "third private output symlink alias is rejected");
+        }
+    }
     Require(
         ogc::WriteAtomicPrivateFile(first, "new", error),
         "atomic private output succeeds");

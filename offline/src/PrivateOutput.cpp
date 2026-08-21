@@ -1,6 +1,7 @@
 #include "ogc/PrivateOutput.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -386,14 +387,32 @@ namespace ogc
         const std::optional<std::filesystem::path>& references,
         std::string& error)
     {
-        if (!legacy || !references) return true;
-        bool aliases = false;
-        if (!PrivateOutputPathsAlias(*legacy, *references, aliases, error)) {
-            return false;
-        }
-        if (aliases) {
-            error = "private manifest outputs resolve to the same target";
-            return false;
+        return ValidatePrivateOutputPaths(legacy, references, std::nullopt, error);
+    }
+
+    bool ValidatePrivateOutputPaths(
+        const std::optional<std::filesystem::path>& legacy,
+        const std::optional<std::filesystem::path>& references,
+        const std::optional<std::filesystem::path>& placement,
+        std::string& error)
+    {
+        const std::array<const std::optional<std::filesystem::path>*, 3> paths{
+            &legacy, &references, &placement };
+        for (std::size_t first = 0u; first < paths.size(); ++first) {
+            if (!*paths[first]) continue;
+            for (std::size_t second = first + 1u;
+                 second < paths.size(); ++second) {
+                if (!*paths[second]) continue;
+                bool aliases = false;
+                if (!PrivateOutputPathsAlias(
+                        **paths[first], **paths[second], aliases, error)) {
+                    return false;
+                }
+                if (aliases) {
+                    error = "private manifest outputs resolve to the same target";
+                    return false;
+                }
+            }
         }
         return true;
     }

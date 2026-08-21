@@ -2273,3 +2273,29 @@ bytes total (approximately 438 MB of cache bytes and 614 MB including logs).
 The generated corpus is unrecoverable except by rerunning the command. No
 Skyrim process, NGIO, mod-manager/profile state, reserved modded-game path, or
 private capture was accessed.
+
+## 2026-08-20 - Normalized REFR placement diagnostic validation
+
+The bounded placement implementation now includes the separately opt-in
+`--private-reference-placement-manifest` JSONL serializer and trusted atomic
+delivery. It validates lexical/symlink/hardlink aliases across all three
+private outputs before plugin reads, builds exact placement and owner-content
+provenance only for placement mode, and prepares placement JSON before any
+private writer is invoked. The serializer is capped at 512 MiB logical bytes,
+emits all summary rows, and emits AABB/digest/triangle count only for
+normalized-ready rows. CLI CTest covers help/version, missing/duplicate option,
+alias, and missing-plugin no-output safety; focused index tests cover shared
+assets, semantic failures, aggregate work, provenance joins, and transactional
+caps. Existing public schema-2 and two older private outputs remain unchanged.
+Validation completed with `cmake --build build/offline --parallel 4` and
+`ctest --test-dir build/offline --output-on-failure --parallel 4`: 28/28
+tests passed. The pinned-LZ4 configuration likewise completed
+`cmake --build build/offline-lz4 --parallel 4` and CTest 28/28 passed. Safe
+CLI smokes returned success for help/version and failure for missing or
+duplicate placement paths and a missing plugin without creating an output.
+The pure test deliberately avoids pinning libm-dependent half-pi residual bits;
+the defensive binary64-overflow status is unreachable with validated finite
+binary32 inputs, while reachable binary32 range overflow is covered. Failure
+diagnostics also suppress error text when its capacity cannot fit the caller's
+retained-byte limit; focused tests cover tiny-cap preflight and zero-scale
+failures.

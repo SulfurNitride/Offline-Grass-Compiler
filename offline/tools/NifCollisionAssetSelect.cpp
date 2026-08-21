@@ -7,6 +7,8 @@
 #include "ogc/NifCollisionAssetSelector.h"
 #include "ogc/PhysicalReferenceIndex.h"
 #include "ogc/NifCollisionOwnerAttachment.h"
+#include "ogc/NifCollisionReferencePlacement.h"
+#include "ogc/NifCollisionReferencePlacementJson.h"
 #include "ogc/PlacedReferenceRecords.h"
 #include "ogc/PrivateOutput.h"
 #include "ogc/PluginScanner.h"
@@ -99,8 +101,25 @@ namespace
         std::vector<std::string> assetSourceInputs;
         std::optional<std::filesystem::path> privateManifest;
         std::optional<std::filesystem::path> privateReferenceManifest;
+        std::optional<std::filesystem::path> privateReferencePlacementManifest;
+        bool help{};
+        bool version{};
         std::vector<std::filesystem::path> plugins;
     };
+
+    [[nodiscard]] std::string HelpText()
+    {
+        return "OfflineGrassCore " OGC_VERSION
+            "\nUsage: offline_nif_collision_asset_select [options]"
+            " --asset-source <loose=DIR|bsa=FILE> PLUGIN...\n"
+            "Options:\n"
+            "  -h, --help\n"
+            "  --version\n"
+            "  --asset-source <loose=DIR|bsa=FILE>\n"
+            "  --private-manifest PATH\n"
+            "  --private-reference-manifest PATH\n"
+            "  --private-reference-placement-manifest PATH\n";
+    }
 
     [[nodiscard]] std::string JsonString(std::string_view value)
     {
@@ -295,7 +314,11 @@ namespace
                 result.plugins.emplace_back(value);
                 continue;
             }
-            if (value == "--asset-source") {
+            if (value == "-h" || value == "--help") {
+                result.help = true;
+            } else if (value == "--version") {
+                result.version = true;
+            } else if (value == "--asset-source") {
                 if (++argument >= argc) {
                     error = "--asset-source requires loose=<dir> or bsa=<archive>";
                     return false;
@@ -324,6 +347,32 @@ namespace
                 result.privateReferenceManifest = std::filesystem::path(
                     value.substr(std::string_view(
                         "--private-reference-manifest=").size()));
+            } else if (value == "--private-reference-placement-manifest") {
+                if (result.privateReferencePlacementManifest) {
+                    error = "--private-reference-placement-manifest may occur only once";
+                    return false;
+                }
+                if (++argument >= argc ||
+                    std::string_view(argv[argument]).empty() ||
+                    std::string_view(argv[argument]).starts_with('-')) {
+                    error = "--private-reference-placement-manifest requires an output path";
+                    return false;
+                }
+                result.privateReferencePlacementManifest =
+                    std::filesystem::path(argv[argument]);
+            } else if (value.starts_with("--private-reference-placement-manifest=")) {
+                if (result.privateReferencePlacementManifest) {
+                    error = "--private-reference-placement-manifest may occur only once";
+                    return false;
+                }
+                const auto path = value.substr(std::string_view(
+                    "--private-reference-placement-manifest=").size());
+                if (path.empty()) {
+                    error = "--private-reference-placement-manifest requires an output path";
+                    return false;
+                }
+                result.privateReferencePlacementManifest =
+                    std::filesystem::path(path);
             } else if (!value.empty() && value.front() == '-') {
                 error = "unknown option before plugin inputs: " + std::string(value);
                 return false;
@@ -332,6 +381,7 @@ namespace
                 result.plugins.emplace_back(value);
             }
         }
+        if (result.help || result.version) return true;
         if (result.plugins.empty()) {
             error = "at least one explicit plugin input is required";
             return false;
@@ -679,6 +729,16 @@ namespace
             throw std::runtime_error(error);
         }
     }
+
+    void WritePrivateReferencePlacementManifest(
+        const std::filesystem::path& path,
+        std::string_view serialized)
+    {
+        std::string error;
+        if (!ogc::WriteAtomicPrivateFile(path, serialized, error)) {
+            throw std::runtime_error(error);
+        }
+    }
 }
 
 int main(int argc, char** argv)
@@ -688,6 +748,23 @@ int main(int argc, char** argv)
         std::string error;
         if (!ParseArguments(argc, argv, arguments, error)) {
             std::cerr << "offline_nif_collision_asset_select: " << error << '\n';
+            return EXIT_FAILURE;
+        }
+        if (arguments.help) {
+            std::cout << HelpText();
+            return EXIT_SUCCESS;
+        }
+        if (arguments.version) {
+            std::cout << "OfflineGrassCore " OGC_VERSION << '\n';
+            return EXIT_SUCCESS;
+        }
+        if (!ogc::ValidatePrivateOutputPaths(
+                arguments.privateManifest,
+                arguments.privateReferenceManifest,
+                arguments.privateReferencePlacementManifest,
+                error)) {
+            std::cerr << "private manifest output validation failed: "
+                      << error << '\n';
             return EXIT_FAILURE;
         }
 
@@ -835,27 +912,28 @@ int main(int argc, char** argv)
                       << physicalReferences.error << '\n';
             return EXIT_FAILURE;
         }
+        auto authoringLimits = ogc::CollisionAuthoringInventoryLimits{};
+        authoringLimits.retainPhysicalPlacementBits =
+            arguments.privateReferencePlacementManifest.has_value();
         const auto authoring = ogc::BuildCollisionAuthoringInventory(
             physicalReferences.value,
-            catalog.catalog);
+            catalog.catalog,
+            authoringLimits);
         if (!authoring) {
             std::cerr << "collision authoring inventory failed: "
                       << authoring.error << '\n';
             return EXIT_FAILURE;
         }
-        if (!ogc::ValidatePrivateOutputPaths(
-                arguments.privateManifest,
-                arguments.privateReferenceManifest,
-                error)) {
-            std::cerr << "private manifest output validation failed: "
-                      << error << '\n';
-            return EXIT_FAILURE;
-        }
         std::optional<ogc::NifCollisionOwnerAttachmentIndex> ownerAttachment;
-        if (arguments.privateManifest) {
+        std::optional<std::string> placementJson;
+        if (arguments.privateManifest ||
+            arguments.privateReferencePlacementManifest) {
+            auto attachmentLimits = ogc::NifCollisionOwnerAttachmentLimits{};
+            attachmentLimits.retainAssetContentProvenance =
+                arguments.privateReferencePlacementManifest.has_value();
             const auto attachmentResult =
                 ogc::BuildNifCollisionOwnerAttachmentIndex(
-                    authoring.inventory, catalog.catalog);
+                    authoring.inventory, catalog.catalog, attachmentLimits);
             if (!attachmentResult) {
                 std::cerr << "normalized owner-space attachment failed at asset "
                           << attachmentResult.assetIndex << ": "
@@ -863,16 +941,50 @@ int main(int argc, char** argv)
                 return EXIT_FAILURE;
             }
             ownerAttachment.emplace(std::move(attachmentResult.index));
-            WritePrivateManifest(
-                *arguments.privateManifest,
-                catalog.catalog,
-                winningIndex.value,
-                *ownerAttachment);
+            if (arguments.privateReferencePlacementManifest) {
+                const auto placement =
+                    ogc::BuildNifCollisionReferencePlacementIndex(
+                        physicalReferences.value,
+                        authoring.inventory,
+                        *ownerAttachment);
+                if (!placement) {
+                    std::cerr << "normalized reference placement failed at cell "
+                              << placement.cellIndex << ", reference "
+                              << placement.referenceIndex << ": "
+                              << placement.error << '\n';
+                    return EXIT_FAILURE;
+                }
+                const auto serialized =
+                    ogc::SerializeNifCollisionReferencePlacementJsonl(
+                        placement.index);
+                if (!serialized) {
+                    throw std::runtime_error(
+                        serialized.error.empty() ?
+                            "private reference placement manifest serialization failed" :
+                            serialized.error);
+                }
+                placementJson.emplace(serialized.jsonl);
+            }
+            if (arguments.privateManifest) {
+                WritePrivateManifest(
+                    *arguments.privateManifest,
+                    catalog.catalog,
+                    winningIndex.value,
+                    *ownerAttachment);
+            }
         }
         if (arguments.privateReferenceManifest) {
             WritePrivateReferenceManifest(
                 *arguments.privateReferenceManifest,
                 authoring.inventory);
+        }
+        if (arguments.privateReferencePlacementManifest) {
+            if (!placementJson)
+                throw std::runtime_error(
+                    "private reference placement serialization was not prepared");
+            WritePrivateReferencePlacementManifest(
+                *arguments.privateReferencePlacementManifest,
+                *placementJson);
         }
 
         const auto& counts = catalog.catalog.Counters();

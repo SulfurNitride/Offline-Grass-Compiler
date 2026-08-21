@@ -1,5 +1,7 @@
 #include "ogc/CollisionAuthoringInventory.h"
 #include "ogc/NifCollisionOwnerAttachment.h"
+#include "ogc/NifCollisionReferencePlacement.h"
+#include "ogc/NifCollisionReferencePlacementJson.h"
 #include "ogc/EnableStateGraph.h"
 #include "ogc/GrassSettings.h"
 #include "ogc/LandscapeRecords.h"
@@ -705,6 +707,449 @@ int main()
             mixedOwnerAttachments.index.Entries()[8].attachment.semanticBlockers ==
                 inventory.inventory.Assets()[8].semanticBlockers,
         "non-ready local geometry remains explicit and does not receive a digest");
+
+    auto placementInventoryLimits = ogc::CollisionAuthoringInventoryLimits{};
+    placementInventoryLimits.retainPhysicalPlacementBits = true;
+    const auto placementInventory = ogc::BuildCollisionAuthoringInventory(
+        physical.value, catalog.catalog, placementInventoryLimits);
+    Require(
+        placementInventory &&
+            placementInventory.inventory.Storage().placementBitsBytes != 0u &&
+            placementInventory.inventory.PhysicalPlacementBitsForCell(0u).size() == 5u,
+        "placement mode retains exact raw DATA/XSCL provenance");
+    auto placementOwnerLimits = ogc::NifCollisionOwnerAttachmentLimits{};
+    placementOwnerLimits.retainAssetContentProvenance = true;
+    const auto placementOwners = ogc::BuildNifCollisionOwnerAttachmentIndex(
+        placementInventory.inventory, catalog.catalog, placementOwnerLimits);
+    Require(
+        placementOwners &&
+            placementOwners.index.Provenances().size() ==
+                placementInventory.inventory.Assets().size() &&
+            placementOwners.index.Storage().provenanceBytes ==
+                placementOwners.index.Provenances().size() *
+                    sizeof(ogc::NifCollisionOwnerAttachmentProvenance) &&
+            placementOwners.index.Storage().estimatedOwnedBytes ==
+                placementOwners.index.Storage().entryBytes +
+                    placementOwners.index.Storage().provenanceBytes +
+                    placementOwners.index.Storage().pathBytes +
+                    placementOwners.index.Storage().triangleBytes +
+                    placementOwners.index.Storage().stringBytes,
+        "placement owner index accounts optional exact provenance capacity");
+    const auto defaultPlacementOwners =
+        ogc::BuildNifCollisionOwnerAttachmentIndex(
+            placementInventory.inventory, catalog.catalog);
+    Require(
+        defaultPlacementOwners &&
+            defaultPlacementOwners.index.Provenances().empty(),
+        "owner content provenance remains opt-in for existing private mode");
+    const auto missingPlacementProvenance =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            physical.value,
+            placementInventory.inventory,
+            defaultPlacementOwners.index);
+    Require(
+        !missingPlacementProvenance &&
+            missingPlacementProvenance.status ==
+                ogc::NifCollisionReferencePlacementIndexStatus::invalidInput,
+        "placement rejects owner indexes without exact content provenance");
+    const auto placementIndex =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            physical.value,
+            placementInventory.inventory,
+            placementOwners.index);
+    Require(
+        placementIndex && placementIndex.index.Rows().size() == 6u &&
+            placementIndex.index.Rows()[0].reference == fixture.Id(0x300u) &&
+            placementIndex.index.Rows()[1].reference == fixture.Id(0x301u) &&
+            placementIndex.index.Rows()[5].reference == fixture.Id(0x305u),
+        "placement index preserves canonical CELL/reference order");
+    const auto& placementRows = placementIndex.index.Rows();
+    Require(
+        placementRows[0].status ==
+                ogc::NifCollisionReferencePlacementStatus::unsupportedMembership &&
+            placementRows[1].status ==
+                ogc::NifCollisionReferencePlacementStatus::physicalBlocked &&
+            placementRows[2].status ==
+                ogc::NifCollisionReferencePlacementStatus::unsupportedMembership &&
+            placementRows[3].status ==
+                ogc::NifCollisionReferencePlacementStatus::unsupportedMembership &&
+            placementRows[4].status ==
+                ogc::NifCollisionReferencePlacementStatus::unsupportedMembership &&
+            placementRows[5].status ==
+                ogc::NifCollisionReferencePlacementStatus::assetUnavailable &&
+            placementRows[0].ownerSemanticBlockers !=
+                ogc::NifCollisionSemanticBlocker::none &&
+            placementRows[1].rawPhysicalBlockers !=
+                ogc::PhysicalReferenceBlocker::none &&
+            placementRows[1].effectivePhysicalBlockers !=
+                ogc::PhysicalReferenceBlocker::none &&
+            placementRows[1].geometryDigest.empty() &&
+            placementRows[1].bounds == std::nullopt,
+        "placement index keeps unsupported classes, blockers, and null geometry");
+    const auto placementJson =
+        ogc::SerializeNifCollisionReferencePlacementJsonl(placementIndex.index);
+    Require(
+        placementJson && placementJson.jsonl.find(
+            "\"geometry_sha256\":null") != std::string::npos &&
+            placementJson.jsonl.find("\"raw_placement_bits\"") !=
+                std::string::npos,
+        "placement JSONL serializes deterministic non-ready rows");
+    const auto ownerDigestBefore =
+        placementOwners.index.Entries()[0].attachment.geometryDigest;
+    const auto ownerVertexBefore =
+        placementOwners.index.Entries()[0].attachment.triangles[0].vertices[1];
+    const auto ownerPlaced = ogc::PlaceNifCollisionReference(
+        physical.value.CellAt(1u)->directReferences[0],
+        placementOwners.index.Entries()[0].attachment);
+    Require(
+        ownerPlaced &&
+            placementOwners.index.Entries()[0].attachment.geometryDigest ==
+                ownerDigestBefore &&
+            placementOwners.index.Entries()[0].attachment.triangles[0].vertices[1] ==
+                ownerVertexBefore,
+        "per-reference placement does not mutate shared owner geometry");
+
+    auto shiftedReferences = references;
+    shiftedReferences.entries[4].record->transform->position[0] = 1.0F;
+    const auto shiftedGraph = ogc::EnableStateAuthoringGraph::Create(
+        shiftedReferences, fixture.winners);
+    Require(static_cast<bool>(shiftedGraph), "shifted transform enable graph");
+    const auto shiftedPhysical = ogc::PhysicalReferenceIndex::Create(
+        pluginViews,
+        std::array<ogc::PluginIndex, 1>{ fixture.index },
+        fixture.resolver,
+        fixture.winners,
+        shiftedReferences,
+        &shiftedGraph.value);
+    Require(static_cast<bool>(shiftedPhysical), "shifted transform physical index");
+    const auto rawMismatch =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            shiftedPhysical.value,
+            placementInventory.inventory,
+            placementOwners.index);
+    Require(
+        !rawMismatch &&
+            rawMismatch.status ==
+                ogc::NifCollisionReferencePlacementIndexStatus::invalidInput,
+        "placement rejects exact raw DATA/XSCL transform mismatch");
+
+    auto baseMismatchReferences = references;
+    baseMismatchReferences.entries[4].record->baseFormId = 0x201u;
+    baseMismatchReferences.entries[4].base =
+        ogc::FormKey{ "synthetic.esm", 0x201u };
+    baseMismatchReferences.entries[4].baseType = Type("STAT");
+    const auto baseMismatchGraph = ogc::EnableStateAuthoringGraph::Create(
+        baseMismatchReferences, fixture.winners);
+    Require(static_cast<bool>(baseMismatchGraph), "base mismatch enable graph");
+    const auto baseMismatchPhysical = ogc::PhysicalReferenceIndex::Create(
+        pluginViews,
+        std::array<ogc::PluginIndex, 1>{ fixture.index },
+        fixture.resolver,
+        fixture.winners,
+        baseMismatchReferences,
+        &baseMismatchGraph.value);
+    Require(static_cast<bool>(baseMismatchPhysical), "base mismatch physical index");
+    const auto baseMismatch =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            baseMismatchPhysical.value,
+            placementInventory.inventory,
+            placementOwners.index);
+    Require(
+        !baseMismatch &&
+            baseMismatch.status ==
+                ogc::NifCollisionReferencePlacementIndexStatus::invalidInput,
+        "placement rejects reference/base identity mismatch");
+
+    auto cellMismatchReferences = references;
+    cellMismatchReferences.entries[4].record->cellFormId = 0x101u;
+    cellMismatchReferences.entries[4].cell =
+        ogc::FormKey{ "synthetic.esm", 0x101u };
+    const auto cellMismatchGraph = ogc::EnableStateAuthoringGraph::Create(
+        cellMismatchReferences, fixture.winners);
+    Require(static_cast<bool>(cellMismatchGraph), "CELL mismatch enable graph");
+    const auto cellMismatchPhysical = ogc::PhysicalReferenceIndex::Create(
+        pluginViews,
+        std::array<ogc::PluginIndex, 1>{ fixture.index },
+        fixture.resolver,
+        fixture.winners,
+        cellMismatchReferences,
+        &cellMismatchGraph.value);
+    Require(static_cast<bool>(cellMismatchPhysical), "CELL mismatch physical index");
+    const auto cellMismatch =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            cellMismatchPhysical.value,
+            placementInventory.inventory,
+            placementOwners.index);
+    Require(
+        !cellMismatch &&
+            cellMismatch.status ==
+                ogc::NifCollisionReferencePlacementIndexStatus::invalidInput,
+        "placement rejects CELL identity and bucket mismatch");
+
+    auto alternateSource = std::make_shared<Source>(*source);
+    alternateSource->entries["meshes/ready.nif"].push_back(std::byte{ 1 });
+    const std::array<ogc::AssetSourcePtr, 1> alternateSources{
+        alternateSource };
+    const auto alternateCatalog =
+        ogc::BuildNifCollisionAssetCatalog(requests, alternateSources);
+    Require(static_cast<bool>(alternateCatalog), "alternate content catalog");
+    auto alternateInventoryLimits = ogc::CollisionAuthoringInventoryLimits{};
+    alternateInventoryLimits.retainPhysicalPlacementBits = true;
+    const auto alternateInventory = ogc::BuildCollisionAuthoringInventory(
+        physical.value, alternateCatalog.catalog, alternateInventoryLimits);
+    Require(static_cast<bool>(alternateInventory), "alternate content inventory");
+    auto alternateOwnerLimits = ogc::NifCollisionOwnerAttachmentLimits{};
+    alternateOwnerLimits.retainAssetContentProvenance = true;
+    const auto alternateOwners = ogc::BuildNifCollisionOwnerAttachmentIndex(
+        alternateInventory.inventory,
+        alternateCatalog.catalog,
+        alternateOwnerLimits);
+    Require(static_cast<bool>(alternateOwners), "alternate content owner index");
+    const auto ownerContentMismatch =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            physical.value,
+            placementInventory.inventory,
+            alternateOwners.index);
+    Require(
+        !ownerContentMismatch &&
+            ownerContentMismatch.status ==
+                ogc::NifCollisionReferencePlacementIndexStatus::invalidInput,
+        "placement rejects unrelated owner content provenance");
+
+    auto referenceCap = ogc::NifCollisionReferencePlacementIndexLimits{};
+    referenceCap.maximumReferences = 1u;
+    const auto referenceLimited =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            physical.value, placementInventory.inventory,
+            placementOwners.index, referenceCap);
+    Require(
+        !referenceLimited &&
+            referenceLimited.status ==
+                ogc::NifCollisionReferencePlacementIndexStatus::resourceLimit,
+        "placement reference cap fails transactionally");
+    auto perReferenceCap = ogc::NifCollisionReferencePlacementIndexLimits{};
+    perReferenceCap.maximumTrianglesPerReference = 0u;
+    const auto perReferenceLimited =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            physical.value, placementInventory.inventory,
+            placementOwners.index, perReferenceCap);
+    Require(
+        !perReferenceLimited &&
+            perReferenceLimited.status ==
+                ogc::NifCollisionReferencePlacementIndexStatus::resourceLimit,
+        "placement per-reference triangle cap is enforced");
+    auto retainedCap = ogc::NifCollisionReferencePlacementIndexLimits{};
+    retainedCap.maximumRetainedBytes =
+        placementIndex.index.Storage().rowBytes - 1u;
+    const auto retainedLimited =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            physical.value, placementInventory.inventory,
+            placementOwners.index, retainedCap);
+    Require(
+        !retainedLimited &&
+            retainedLimited.status ==
+                ogc::NifCollisionReferencePlacementIndexStatus::resourceLimit,
+        "placement retained summary cap fails transactionally");
+
+    auto mismatchedPlacementOwners = placementOwners.index;
+    const auto mismatchedPlacement =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            physical.value,
+            placementInventory.inventory,
+            mismatchedPlacementOwners);
+    Require(
+        static_cast<bool>(mismatchedPlacement),
+        "same owner index content remains reusable without mutation");
+
+    Fixture readyFixture;
+    readyFixture.Add(Type("WRLD"), 0x3Cu);
+    readyFixture.Add(Type("CELL"), 0x100u, 0u, 0u, 0u, InteriorCell());
+    readyFixture.Add(Type("STAT"), 0x200u);
+    readyFixture.Add(Type("REFR"), 0x300u, 0u, 0x100u, 9u);
+    readyFixture.Finalize();
+    ogc::PlacedReferenceInventory readyReferences;
+    readyReferences.entries.push_back(
+        Reference(readyFixture, 0x300u, 0x200u, 0x100u, 9u));
+    const auto readyGraph = ogc::EnableStateAuthoringGraph::Create(
+        readyReferences, readyFixture.winners);
+    Require(static_cast<bool>(readyGraph), "ready placement enable graph");
+    const auto readyPhysical = ogc::PhysicalReferenceIndex::Create(
+        std::array<std::span<const std::byte>, 1>{
+            std::span<const std::byte>(readyFixture.plugin) },
+        std::array<ogc::PluginIndex, 1>{ readyFixture.index },
+        readyFixture.resolver,
+        readyFixture.winners,
+        readyReferences,
+        &readyGraph.value);
+    Require(static_cast<bool>(readyPhysical), "ready placement physical index");
+    const std::array readyRequests{
+        ogc::NifCollisionAssetRequest{ readyFixture.Id(0x200u), "ready.nif" } };
+    const auto readyCatalog = ogc::BuildNifCollisionAssetCatalog(
+        readyRequests, sources);
+    Require(static_cast<bool>(readyCatalog), "ready placement catalog");
+    auto readyLimits = ogc::CollisionAuthoringInventoryLimits{};
+    readyLimits.retainPhysicalPlacementBits = true;
+    const auto readyInventory = ogc::BuildCollisionAuthoringInventory(
+        readyPhysical.value, readyCatalog.catalog, readyLimits);
+    Require(static_cast<bool>(readyInventory), "ready placement inventory");
+    auto readyOwnerLimits = ogc::NifCollisionOwnerAttachmentLimits{};
+    readyOwnerLimits.retainAssetContentProvenance = true;
+    const auto readyOwners = ogc::BuildNifCollisionOwnerAttachmentIndex(
+        readyInventory.inventory, readyCatalog.catalog, readyOwnerLimits);
+    Require(static_cast<bool>(readyOwners), "ready placement owner index");
+    const auto readyPlacement =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            readyPhysical.value,
+            readyInventory.inventory,
+            readyOwners.index);
+    Require(
+        readyPlacement && readyPlacement.index.Rows().size() == 1u &&
+            readyPlacement.index.Rows()[0].status ==
+                ogc::NifCollisionReferencePlacementStatus::
+                    normalizedReferenceSpaceReady &&
+            readyPlacement.index.Rows()[0].bounds.has_value() &&
+            !readyPlacement.index.Rows()[0].geometryDigest.empty() &&
+            readyPlacement.index.Rows()[0].triangleCount == 1u,
+        "direct ready placement retains bounded summary geometry metadata");
+    const auto readyJson =
+        ogc::SerializeNifCollisionReferencePlacementJsonl(readyPlacement.index);
+    const auto readyJsonAgain =
+        ogc::SerializeNifCollisionReferencePlacementJsonl(readyPlacement.index);
+    Require(
+        readyJson && readyJsonAgain && readyJson.jsonl == readyJsonAgain.jsonl &&
+            readyJson.jsonl.find("\"geometry_sha256\":\"") !=
+                std::string::npos &&
+            readyJson.jsonl.find("\"aabb\":{") != std::string::npos,
+        "ready placement JSONL is deterministic with digest and AABB");
+    auto tinyJsonLimits = ogc::NifCollisionReferencePlacementJsonLimits{};
+    tinyJsonLimits.maximumBytes = readyJson.jsonl.size() - 1u;
+    const auto tinyJson =
+        ogc::SerializeNifCollisionReferencePlacementJsonl(
+            readyPlacement.index, tinyJsonLimits);
+    Require(
+        !tinyJson && tinyJson.jsonl.empty() &&
+            tinyJson.status ==
+                ogc::NifCollisionReferencePlacementJsonStatus::resourceLimit,
+        "placement JSON logical cap is transactional");
+
+    Fixture sharedFixture;
+    sharedFixture.Add(Type("WRLD"), 0x3Cu);
+    sharedFixture.Add(
+        Type("CELL"), 0x100u, 0u, 0u, 0u, InteriorCell());
+    sharedFixture.Add(Type("STAT"), 0x200u);
+    sharedFixture.Add(Type("REFR"), 0x300u, 0u, 0x100u, 9u);
+    sharedFixture.Add(Type("REFR"), 0x301u, 0u, 0x100u, 9u);
+    sharedFixture.Finalize();
+    ogc::PlacedReferenceInventory sharedReferences;
+    sharedReferences.entries.push_back(
+        Reference(sharedFixture, 0x301u, 0x200u, 0x100u, 9u));
+    sharedReferences.entries.push_back(
+        Reference(sharedFixture, 0x300u, 0x200u, 0x100u, 9u));
+    sharedReferences.entries[0].record->transform->position[1] = 3.0F;
+    sharedReferences.entries[1].record->transform->position[0] = 2.0F;
+    const auto sharedGraph = ogc::EnableStateAuthoringGraph::Create(
+        sharedReferences, sharedFixture.winners);
+    Require(static_cast<bool>(sharedGraph), "shared-asset enable graph");
+    const auto sharedPhysical = ogc::PhysicalReferenceIndex::Create(
+        std::array<std::span<const std::byte>, 1>{
+            std::span<const std::byte>(sharedFixture.plugin) },
+        std::array<ogc::PluginIndex, 1>{ sharedFixture.index },
+        sharedFixture.resolver,
+        sharedFixture.winners,
+        sharedReferences,
+        &sharedGraph.value);
+    Require(static_cast<bool>(sharedPhysical), "shared-asset physical index");
+    const std::array sharedRequests{
+        ogc::NifCollisionAssetRequest{ sharedFixture.Id(0x200u), "ready.nif" } };
+    const auto sharedCatalog = ogc::BuildNifCollisionAssetCatalog(
+        sharedRequests, sources);
+    Require(static_cast<bool>(sharedCatalog), "shared-asset catalog");
+    auto sharedInventoryLimits = ogc::CollisionAuthoringInventoryLimits{};
+    sharedInventoryLimits.retainPhysicalPlacementBits = true;
+    const auto sharedInventory = ogc::BuildCollisionAuthoringInventory(
+        sharedPhysical.value, sharedCatalog.catalog, sharedInventoryLimits);
+    Require(static_cast<bool>(sharedInventory), "shared-asset inventory");
+    auto sharedOwnerLimits = ogc::NifCollisionOwnerAttachmentLimits{};
+    sharedOwnerLimits.retainAssetContentProvenance = true;
+    const auto sharedOwners = ogc::BuildNifCollisionOwnerAttachmentIndex(
+        sharedInventory.inventory, sharedCatalog.catalog, sharedOwnerLimits);
+    Require(static_cast<bool>(sharedOwners), "shared-asset owner index");
+    const auto sharedOwnerDigest =
+        sharedOwners.index.Entries()[0].attachment.geometryDigest;
+    const auto sharedOwnerVertex =
+        sharedOwners.index.Entries()[0].attachment.triangles[0].vertices[1];
+    const auto sharedPlacement = ogc::BuildNifCollisionReferencePlacementIndex(
+        sharedPhysical.value, sharedInventory.inventory, sharedOwners.index);
+    Require(
+        sharedPlacement && sharedPlacement.index.Rows().size() == 2u &&
+            sharedPlacement.index.Rows()[0].reference == sharedFixture.Id(0x300u) &&
+            sharedPlacement.index.Rows()[1].reference == sharedFixture.Id(0x301u) &&
+            sharedPlacement.index.Rows()[0].status ==
+                ogc::NifCollisionReferencePlacementStatus::
+                    normalizedReferenceSpaceReady &&
+            sharedPlacement.index.Rows()[1].status ==
+                ogc::NifCollisionReferencePlacementStatus::
+                    normalizedReferenceSpaceReady &&
+            sharedPlacement.index.Rows()[0].geometryDigest !=
+                sharedPlacement.index.Rows()[1].geometryDigest &&
+            sharedPlacement.index.Rows()[0].bounds !=
+                sharedPlacement.index.Rows()[1].bounds &&
+            sharedPlacement.index.Counters().work == 2u &&
+            sharedPlacement.index.Counters().transformedTriangles == 2u &&
+            sharedOwners.index.Entries()[0].attachment.geometryDigest ==
+                sharedOwnerDigest &&
+            sharedOwners.index.Entries()[0].attachment.triangles[0].vertices[1] ==
+                sharedOwnerVertex,
+        "two references sharing one asset transform independently in canonical order");
+
+    auto zeroScaleReferences = sharedReferences;
+    zeroScaleReferences.entries[1].record->declaredScale = 0.0F;
+    const auto zeroScaleGraph = ogc::EnableStateAuthoringGraph::Create(
+        zeroScaleReferences, sharedFixture.winners);
+    Require(static_cast<bool>(zeroScaleGraph), "zero-scale enable graph");
+    const auto zeroScalePhysical = ogc::PhysicalReferenceIndex::Create(
+        std::array<std::span<const std::byte>, 1>{
+            std::span<const std::byte>(sharedFixture.plugin) },
+        std::array<ogc::PluginIndex, 1>{ sharedFixture.index },
+        sharedFixture.resolver,
+        sharedFixture.winners,
+        zeroScaleReferences,
+        &zeroScaleGraph.value);
+    Require(static_cast<bool>(zeroScalePhysical), "zero-scale physical index");
+    auto zeroScaleInventoryLimits = ogc::CollisionAuthoringInventoryLimits{};
+    zeroScaleInventoryLimits.retainPhysicalPlacementBits = true;
+    const auto zeroScaleInventory = ogc::BuildCollisionAuthoringInventory(
+        zeroScalePhysical.value, sharedCatalog.catalog,
+        zeroScaleInventoryLimits);
+    Require(static_cast<bool>(zeroScaleInventory), "zero-scale inventory");
+    const auto zeroScalePlacement =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            zeroScalePhysical.value,
+            zeroScaleInventory.inventory,
+            sharedOwners.index);
+    Require(
+        zeroScalePlacement && zeroScalePlacement.index.Rows().size() == 2u &&
+            zeroScalePlacement.index.Rows()[0].status ==
+                ogc::NifCollisionReferencePlacementStatus::zeroScale &&
+            zeroScalePlacement.index.Rows()[1].status ==
+                ogc::NifCollisionReferencePlacementStatus::
+                    normalizedReferenceSpaceReady &&
+            zeroScalePlacement.index.Counters().work == 2u &&
+            zeroScalePlacement.index.Counters().transformedTriangles == 1u,
+        "zero-scale semantic failure remains a row and consumes attempted work");
+    auto narrowWork = ogc::NifCollisionReferencePlacementIndexLimits{};
+    narrowWork.maximumWork = 1u;
+    const auto narrowWorkResult =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            zeroScalePhysical.value,
+            zeroScaleInventory.inventory,
+            sharedOwners.index,
+            narrowWork);
+    Require(
+        !narrowWorkResult &&
+            narrowWorkResult.status ==
+                ogc::NifCollisionReferencePlacementIndexStatus::resourceLimit,
+        "aggregate attempted work cap fails after semantic row transactionally");
 
     const std::array swappedRequests{
         ogc::NifCollisionAssetRequest{ fixture.Id(0x20Au), "triangle-b.nif" },

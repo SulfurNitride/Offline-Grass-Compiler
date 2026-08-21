@@ -1,6 +1,7 @@
 #include "ogc/CollisionAuthoringInventory.h"
 
 #include <algorithm>
+#include <bit>
 #include <limits>
 #include <map>
 #include <new>
@@ -33,6 +34,19 @@ namespace ogc
             }
             result = left * right;
             return true;
+        }
+
+        [[nodiscard]] std::array<std::uint32_t, 7> PlacementBits(
+            const PhysicalReferenceRow& row) noexcept
+        {
+            std::array<std::uint32_t, 7> result{};
+            for (std::size_t axis = 0u; axis < 3u; ++axis) {
+                result[axis] = std::bit_cast<std::uint32_t>(row.position[axis]);
+                result[axis + 3u] = std::bit_cast<std::uint32_t>(
+                    row.rotationRadians[axis]);
+            }
+            result[6u] = std::bit_cast<std::uint32_t>(row.scale);
+            return result;
         }
 
         [[nodiscard]] CollisionAuthoringInventoryResult Failure(
@@ -262,6 +276,7 @@ namespace ogc
             const std::vector<CollisionAuthoringAsset>& assets,
             const std::vector<CollisionAuthoringCell>& cells,
             const std::vector<CollisionAuthoringReference>& references,
+            const std::vector<std::array<std::uint32_t, 7>>& placementBits,
             CollisionAuthoringInventoryStorage& storage) noexcept
         {
             storage = {};
@@ -273,7 +288,11 @@ namespace ogc
                     storage.cellEntryBytes) ||
                 !MultiplyChecked(
                     references.capacity(), sizeof(CollisionAuthoringReference),
-                    storage.referenceEntryBytes)) {
+                    storage.referenceEntryBytes) ||
+                !MultiplyChecked(
+                    placementBits.capacity(),
+                    sizeof(std::array<std::uint32_t, 7>),
+                    storage.placementBitsBytes)) {
                 return false;
             }
             for (const auto& asset : assets) {
@@ -321,7 +340,8 @@ namespace ogc
                      storage.cellEntryBytes,
                      storage.referenceEntryBytes,
                      storage.stringBytes,
-                     storage.triangleBytes }) {
+                     storage.triangleBytes,
+                     storage.placementBitsBytes }) {
                 if (!AddChecked(total, category, total)) return false;
             }
             storage.estimatedOwnedBytes = total;
@@ -380,6 +400,17 @@ namespace ogc
         const noexcept
     {
         return globalBlockers_;
+    }
+
+    std::span<const std::array<std::uint32_t, 7>>
+    CollisionAuthoringInventory::PhysicalPlacementBitsForCell(
+        std::size_t index) const noexcept
+    {
+        if (index >= cells_.size() || physicalPlacementBits_.empty()) return {};
+        const auto& cell = cells_[index];
+        return std::span<const std::array<std::uint32_t, 7>>(
+            physicalPlacementBits_).subspan(
+            cell.firstReference, cell.referenceCount);
     }
 
     CollisionAuthoringInventoryResult BuildCollisionAuthoringInventory(
@@ -553,6 +584,9 @@ namespace ogc
             result.assets_.reserve(collisionAssets.Assets().size());
             result.cells_.reserve(cellCount);
             result.references_.reserve(referenceCount);
+            if (limits.retainPhysicalPlacementBits) {
+                result.physicalPlacementBits_.reserve(referenceCount);
+            }
             if (!AddCapacity(
                     budget, result.storage_.assetEntryBytes,
                     result.assets_.capacity(), sizeof(CollisionAuthoringAsset)) ||
@@ -569,6 +603,19 @@ namespace ogc
                     0u,
                     0u,
                     "collision authoring inventory fixed capacity exceeds byte limit");
+            }
+            if (limits.retainPhysicalPlacementBits &&
+                !AddCapacity(
+                    budget,
+                    result.storage_.placementBitsBytes,
+                    result.physicalPlacementBits_.capacity(),
+                    sizeof(std::array<std::uint32_t, 7>))) {
+                return Failure(
+                    CollisionAuthoringInventoryStatus::resourceLimit,
+                    0u,
+                    0u,
+                    0u,
+                    "collision authoring placement provenance exceeds byte limit");
             }
             result.counters_.assets = collisionAssets.Assets().size();
             result.counters_.cells = cellCount;
@@ -930,6 +977,8 @@ namespace ogc
                         }
                     }
                     result.references_.push_back(std::move(reference));
+                    if (limits.retainPhysicalPlacementBits)
+                        result.physicalPlacementBits_.push_back(PlacementBits(row));
                 }
                 const auto count = result.references_.size() -
                     static_cast<std::size_t>(cell.firstReference);
@@ -948,6 +997,7 @@ namespace ogc
             CollisionAuthoringInventoryStorage actualStorage;
             if (!MeasureActualStorage(
                     result.assets_, result.cells_, result.references_,
+                    result.physicalPlacementBits_,
                     actualStorage) ||
                 actualStorage.estimatedOwnedBytes > limits.maximumRetainedBytes) {
                 return Failure(

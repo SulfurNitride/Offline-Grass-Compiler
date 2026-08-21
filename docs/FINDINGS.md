@@ -2655,3 +2655,29 @@ float-equivalent arithmetic. No native runtime application was observed.
 See [ADR-0023](decisions/0023-normalized-nif-owner-space-diagnostic.md), the
 [research note](research/nif-collision-owner-space-attachment.md), and the
 [synthetic experiment](experiments/nif-collision-owner-space-normalization.md).
+
+## F-106 - Normalized REFR placement remains a project diagnostic
+
+Status: The bounded per-reference placement adapter and summary join are
+**Confirmed** by synthetic tests. They do not establish native/world/scene
+collision equivalence.
+
+The adapter uses raw finite binary32 DATA position/rotation radians and XSCL,
+the named project convention `normalized-reference-space-v1-rz-ry-rx`,
+binary64 intermediates, final binary32 checks, exact AABBs, stable key/order,
+and canonical digest. The summary index emits every authoring reference in
+CELL/reference order, transforms only direct candidates, retains blockers, and
+releases placed triangles after each row. Placement mode retains an exact raw
+DATA/XSCL bit snapshot aligned with each authoring reference, guarding against
+joining a different transform snapshot with matching IDs. Fixed asset byte
+count/SHA-256/status provenance similarly guards against a same-sized
+unrelated owner-attachment index; neither is a native body identity.
+
+This is project-authored behavior. Native Euler order/handedness,
+REFR-to-body composition, CELL/world attachment, RNAM merge,
+enable/XESP/XATR/parent-worldspace semantics, rigid/MOPP/CMSD transforms,
+body association, filters/materials, scene membership/order/query readiness,
+and native numeric equivalence are **Unknown**. See
+[ADR-0024](decisions/0024-normalized-reference-placement-diagnostic.md), the
+[research note](research/nif-collision-reference-placement.md), and the
+[synthetic experiment](experiments/nif-collision-reference-placement.md).

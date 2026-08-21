@@ -63,6 +63,9 @@ namespace ogc
             kMaximumNifCollisionOwnerAttachmentTriangles };
         std::size_t maximumRetainedBytes{
             kMaximumNifCollisionOwnerAttachmentRetainedBytes };
+        // Placement mode opts into fixed content provenance kept in a
+        // parallel vector, preserving the default entry layout and budget.
+        bool retainAssetContentProvenance{};
     };
 
     struct NifCollisionOwnerAttachmentStorage
@@ -127,6 +130,18 @@ namespace ogc
         NifCollisionOwnerAttachmentResult attachment;
     };
 
+    struct NifCollisionOwnerAttachmentProvenance
+    {
+        // Exact source-content provenance; this is not a native body identity.
+        std::size_t assetBytes{};
+        std::array<std::uint8_t, 32> assetSha256{};
+        bool hasAssetSha256{};
+        NifCollisionAssetStatus catalogStatus{
+            NifCollisionAssetStatus::assetNotFound };
+        CollisionAuthoringLocalGeometryStatus localGeometryStatus{
+            CollisionAuthoringLocalGeometryStatus::notAttempted };
+    };
+
     struct NifCollisionOwnerAttachmentCounters
     {
         std::size_t assets{};
@@ -146,6 +161,7 @@ namespace ogc
         std::size_t entryBytes{};
         std::size_t pathBytes{};
         std::size_t triangleBytes{};
+        std::size_t provenanceBytes{};
         std::size_t stringBytes{};
         std::size_t estimatedOwnedBytes{};
     };
@@ -159,6 +175,10 @@ namespace ogc
             const noexcept;
         [[nodiscard]] const NifCollisionOwnerAttachmentEntry* Entry(
             std::size_t index) const noexcept;
+        [[nodiscard]] const NifCollisionOwnerAttachmentProvenance* Provenance(
+            std::size_t index) const noexcept;
+        [[nodiscard]] std::span<const NifCollisionOwnerAttachmentProvenance>
+            Provenances() const noexcept;
         [[nodiscard]] const NifCollisionOwnerAttachmentCounters& Counters()
             const noexcept;
         [[nodiscard]] const NifCollisionOwnerAttachmentIndexStorage& Storage()
@@ -173,6 +193,7 @@ namespace ogc
                 const NifCollisionOwnerAttachmentLimits&);
 
         std::vector<NifCollisionOwnerAttachmentEntry> entries_;
+        std::vector<NifCollisionOwnerAttachmentProvenance> provenances_;
         NifCollisionOwnerAttachmentCounters counters_;
         NifCollisionOwnerAttachmentIndexStorage storage_;
     };

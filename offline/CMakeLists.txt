@@ -53,6 +53,8 @@ add_library(
     src/NifCollisionAssetCatalog.cpp
     src/NifCollisionChain.cpp
     src/NifCollisionOwnerAttachment.cpp
+    src/NifCollisionReferencePlacement.cpp
+    src/NifCollisionReferencePlacementJson.cpp
     src/NifCompressedMeshGeometry.cpp
     src/NifCollisionAssetSelector.cpp
     src/NifSceneGraph.cpp
@@ -300,6 +302,23 @@ if(BUILD_TESTING)
     )
 
     add_executable(
+        offline_nif_collision_reference_placement_tests
+        tests/NifCollisionReferencePlacementTests.cpp
+    )
+    target_link_libraries(
+        offline_nif_collision_reference_placement_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_nif_collision_reference_placement_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_nif_collision_reference_placement_tests
+        COMMAND offline_nif_collision_reference_placement_tests
+    )
+
+    add_executable(
         offline_json_tests
         tests/JsonTests.cpp
     )
@@ -538,6 +557,15 @@ target_link_libraries(
     PRIVATE OfflineGrass::Core
 )
 target_compile_features(offline_nif_collision_asset_select PRIVATE cxx_std_20)
+
+if(BUILD_TESTING)
+    add_test(
+        NAME offline_nif_collision_asset_select_cli_tests
+        COMMAND ${CMAKE_COMMAND}
+            -DCLI=$<TARGET_FILE:offline_nif_collision_asset_select>
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/NifCollisionAssetSelectCliTests.cmake
+    )
+endif()
 
 add_executable(
     offline_compile_plan

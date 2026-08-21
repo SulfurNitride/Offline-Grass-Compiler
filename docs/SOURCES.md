@@ -790,6 +790,31 @@ These proprietary/runtime inputs are used read-only and are not redistributed.
 
 ## External technical references
 
+### REFR placement evidence
+
+- Mutagen.Bethesda.Skyrim, audited commit
+  `8c353751dfe442d5bfa943f142543a2416b624e8`:
+  `Mutagen.Bethesda.Skyrim/Records/Major Records/PlacedObject.xml:3-80`
+  and `Common Subrecords/Placement.xml:3-7` (serialized REFR/ACHR DATA
+  position/rotation and optional XSCL layout).
+- xEdit, audited commit
+  `93cc0bc5a1251936c3c7859eee3150eda12a62d7`:
+  `Core/wbInterface.pas:8104-8112,8145-8152` (`wbFloatAngle` scale and
+  radians normalizer), `Core/wbDefinitionsCommon.pas:6501-6515`
+  (three DATA rotation angles), and `Core/wbDefinitionsTES5.pas:4193-4225`
+  plus `Core/wbDefinitionsCommon.pas:8416-8432` (serialized XCLC CELL
+  schema). The 4096-unit/floor position-to-grid mapping is
+  `Core/wbInterface.pas:300,5339-5348`.
+- Nifly, audited commit
+  `965a1da1be7bff145b7b3435def5c04d6e8c8cce`:
+  `include/Objects.hpp`, `include/Object3d.hpp`, `src/Objects.cpp`, and
+  `src/Object3d.cpp` for the existing serialized NIF owner-space algebra only.
+
+These sources do not establish Skyrim's REFR Euler order, handedness,
+REFR-to-body composition, world/CELL attachment, runtime scene membership,
+or native numeric equivalence. The `Rz * Ry * Rx` placement used by this
+repository is a project convention and is labeled as such.
+
 - DynDOLOD grass LOD: <https://dyndolod.info/Help/Grass-LOD>
 - DynDOLOD object LOD: <https://dyndolod.info/Help/Object-LOD>
 - DynDOLOD tree LOD: <https://dyndolod.info/Help/Tree-LOD>
