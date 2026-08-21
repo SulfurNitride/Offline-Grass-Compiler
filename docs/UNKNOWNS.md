@@ -99,17 +99,18 @@ order alone is insufficient.
    confirmed. No existing private retry was reread, no new runtime capture was
    made, and native Euler/REFR-to-body semantics remain **Unknown**.
 
-   One 2026-08-21 controlled schema-2 capture is **Confirmed** as operational
-   `partial-code` evidence: 295 samples, six normalized ranges, complete
-   sample selection, and incomplete direct-callee/control-flow completeness.
-   Both existing exact fallbacks were accepted; the `0x153B7A0..0x153B7F8`
-   range still failed `branch_out_of_range` at reachable E9 tails targeting
-   `0x153C450`. The exact third envelope is REL `109668→109669`,
-   `0x153C450..0x153CD10`; its post-change runtime acceptance remains
-   **Unknown**. The endpoint is not a function-end claim, and the exact
-   three-entry allowlist preserves the existing Zydis proof and completeness
-   gate. Missing X-only input and zero exact matrix classes keep promotion
-   blocked; no repeat was justified.
+   One post-edit 2026-08-21 controlled schema-2 capture is **Confirmed** as
+   operational `partial-code` evidence: 295 samples, six normalized ranges,
+   complete sample selection, and incomplete direct-callee/control-flow
+   completeness. Both prior exact fallbacks were accepted; the
+   `0x153B7A0..0x153B7F8` range still failed `branch_out_of_range` at reachable
+   E9 tails targeting `0x153C450`, and no third range appeared. Bounded PE
+   metadata confirms that target is covered by the exact unwind interval
+   `0x153C450..0x153CD10`; it is not a leaf fallback. Loaded unwind lookup and
+   post-edit tail closure remain **Unknown** until a future capture. External
+   conditional branches remain conservative partial edges. Missing X-only
+   input and zero exact matrix classes keep promotion blocked; no repeat was
+   justified.
 
 1. How do the now-exact range/damage, switch, billboard, value, ordered, and
    multibound node fields affect active children, world transforms, culling,

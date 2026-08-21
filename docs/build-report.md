@@ -1,9 +1,56 @@
 # Reproducible build report
 
-## 2026-08-21 - Third exact leaf-range post-edit rebuild
+## 2026-08-21 - Direct tail-transfer closure final-source rebuild
+
+- Fresh pinned-container Debug (`build/refr-debug-tail-final`) and
+  Release/NDEBUG (`build/refr-release-tail-final`) trees were configured from
+  the direct-tail
+  closure sources with `BUILD_TESTING=ON` and built with no more than four
+  parallel jobs. Both compiled the Zydis-linked control-flow test and the
+  `GrassOracle.dll` plugin. The pinned container reused
+  `build/refr-release-leaf/vcpkg_installed` with manifest installation
+  disabled; no dependency or private files were changed. Debug used the
+  disposable release-CRT project include because debug CRT import libraries
+  are unavailable in the container.
+- Exact Debug command: `podman run --rm --entrypoint bash -v
+  "$PWD:/work:Z" grass-oracle-builder -lc 'set -euo pipefail; export
+  VCPKG_MAX_CONCURRENCY=4; cmake -S /work -B /work/build/refr-debug-tail-final -G
+  Ninja -DCMAKE_BUILD_TYPE=Debug
+  -DCMAKE_TOOLCHAIN_FILE="${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
+  -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=/work/cmake/windows-msvc-clang.cmake
+  -DVCPKG_APPLOCAL_DEPS=OFF -DVCPKG_OVERLAY_TRIPLETS=/work/cmake/triplets
+  -DVCPKG_TARGET_TRIPLET=x64-windows-clang-linux
+  -DVCPKG_HOST_TRIPLET=x64-linux
+  -DVCPKG_INSTALLED_DIR=/work/build/refr-release-leaf/vcpkg_installed
+  -DVCPKG_MANIFEST_INSTALL=OFF
+  -DCMAKE_PROJECT_INCLUDE=/work/build/refr-review-runtime.cmake
+  -DBUILD_TESTING=ON; cmake --build /work/build/refr-debug-tail-final --parallel 4'`.
+  Release used the same command with `refr-release-tail-final`,
+  `-DCMAKE_BUILD_TYPE=Release`, and without
+  `-DCMAKE_PROJECT_INCLUDE=/work/build/refr-review-runtime.cmake`.
+- The latest C++ source/test was
+  `tests/RefrTransformControlFlowTests.cpp` at
+  `2026-08-21 15:52:22.703162928 -0500`. Debug control-flow and collision
+  test artifacts were at `15:57:54`; Debug `GrassOracle.dll` was at
+  `15:57:58`; Release test artifacts were at `15:58:07`; and Release
+  `GrassOracle.dll` was at `15:58:12`. Every listed Windows artifact
+  postdates the complete C++ source/test set. The later PE checker source and
+  Python regression test edit at `16:03:57.321542820 -0500` was validated by
+  the focused/full Python checks below; no C++ rebuild was needed.
+- `ctest -N` registered four tests in each tree. The Windows test executables
+  were not run because Wine is unavailable in this Linux container. The strict
+  native control-flow test was compiled and executed against pinned Zydis
+  4.1.1 with `-std=c++20 -Wall -Wextra -Wpedantic -Werror` and passed.
+- Python discovery passed 69/69, including the exact expected PE interval and
+  path-free CLI error contract tests. The focused PE checker suite passed 7/7.
+  `compileall`, shell syntax checks, and `git diff --check`
+  passed. No Skyrim process, capture, private bytes, final modlist, or
+  proprietary artifact was accessed.
+
+## 2026-08-21 - Third exact leaf-range post-edit rebuild (superseded)
 
 - Fresh pinned-container Debug (`build/refr-debug-third`) and Release/NDEBUG
-  (`build/refr-release-third`) trees were configured from the current
+  (`build/refr-release-third`) trees were configured from the then-current
   third-envelope source edits with `BUILD_TESTING=ON` and built with
   `cmake --build ... --parallel 4`. The pinned container reused the existing
   Zydis/CommonLib `vcpkg_installed` tree at
@@ -33,7 +80,7 @@
   non-runnable without Wine; strict native Zydis tests and repository checks
   were rerun after the source edits.
 
-## 2026-08-21 - Final post-review Windows rebuild
+## 2026-08-21 - Prior post-review Windows rebuild (superseded)
 
 - Fresh pinned-container Debug (`build/refr-debug-final`) and Release/NDEBUG
   (`build/refr-release-final`) trees were configured from the current

@@ -5,15 +5,15 @@ yet a release-version changelog.
 
 ## 2026-08-21
 
-- Recorded one new normalized schema-2 capture boundary: six code ranges,
-  295 samples, and complete sample selection, with both existing exact leaf
-  fallbacks accepted. The captured `0x153B7A0..0x153B7F8` envelope remains
-  partial because reachable E9 tails at `0x153B7C8` and `0x153B7F1` target
-  `0x153C450`; the controlled mapping for that third tail envelope is
-  `109668→109669`, `0x153C450..0x153CD10`. Added only that exact allowlist
-  entry; acceptance of its runtime envelope remains an Inference/design until
-  a future capture. The capture remains `partial-code`, is not promotable,
-  and no repeat was justified.
+- Corrected the mistaken third unwind-less leaf interpretation. The bounded
+  PE exception metadata confirms RVA `0x153C450` is covered by the exact
+  unwind-backed interval `0x153C450..0x153CD10`; it is not added to the leaf
+  allowlist. Reachable external direct unconditional relative JMPs now emit
+  structured tail-transfer edges and enter the same bounded exact unwind
+  closure as direct CALLs, while external conditional branches remain partial.
+  The controlled capture remains `partial-code` with six ranges and incomplete
+  direct-callee/control-flow evidence because the second range still has two
+  E9 tail jumps to that target. No promotion or repeat was justified.
 - Added demand-filtered CMSD local-geometry materialization to the collision
   authoring inventory. A bounded physical-reference prepass now marks an asset
   demanded only when a bound reference is an eligible direct CELL candidate;

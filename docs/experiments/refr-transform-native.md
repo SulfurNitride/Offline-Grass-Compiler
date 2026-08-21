@@ -1,6 +1,6 @@
 # Native REFR transform experiment
 
-## 2026-08-21 controlled capture and third tail-envelope design
+## 2026-08-21 controlled capture and direct-tail closure correction
 
 **Confirmed capture evidence:** One isolated schema-2 capture completed
 operationally with owner-only artifacts and an exact manifest. It was
@@ -12,13 +12,16 @@ fallbacks were accepted. `0x3A8DF0..0x3A8E10` was CFG-complete, while
 input and had zero exact matrix classes, so it is not promotable and no repeat
 was justified.
 
-**Confirmed mapping / Inference implementation:** The exact third envelope is
-REL `109668→109669`, bounded by `0x153C450..0x153CD10` (`0x8C0` bytes). The
-next ID is an envelope endpoint only. The implementation adds this one exact
-entry to the existing allowlist and retains all target/start, ID/RVA, module,
-readable/executable, cap, and whole-envelope no-unwind-overlap checks. Its
-runtime acceptance remains an **Inference/design** until a future capture;
-accepted bytes still must pass the existing Zydis CFG from the exact start.
+**Confirmed PE metadata / Inference runtime behavior:** Bounded exception
+metadata identifies exactly one x64 unwind interval
+`0x153C450..0x153CD10` (length `0x8C0`) covering the observed E9 tail target;
+it is not a third leaf and is not added to the allowlist. The implementation
+now emits reachable external direct unconditional JMPs as structured tail
+edges, resolves them through the existing exact unwind closure, and requires
+exact unwind-begin, module, overlap, cap, and arithmetic checks. External
+conditional branches remain partial when out of range. Matching loaded unwind
+lookup and post-edit runtime closure remain **Inference/design** until a future
+capture.
 
 ## 2026-08-21 initial cfg01 leaf-range fallback design (historical)
 

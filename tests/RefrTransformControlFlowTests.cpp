@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <iostream>
 #include <initializer_list>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -13,7 +14,9 @@ using grass_oracle::refr_control_flow::FailureReason;
 using grass_oracle::refr_control_flow::Scan;
 using grass_oracle::refr_control_flow::kMaximumFunctionBytes;
 using grass_oracle::refr_control_flow::kMaximumDirectCalls;
+using grass_oracle::refr_control_flow::kMaximumDirectTailJumps;
 using grass_oracle::refr_control_flow::kMaximumInstructions;
+using grass_oracle::refr_control_flow::AddSignedAddress;
 using grass_oracle::refr_leaf_range::Candidate;
 using grass_oracle::refr_leaf_range::FindSpec;
 using grass_oracle::refr_leaf_range::Spec;
@@ -63,38 +66,20 @@ namespace
     void LeafRangeFallbackContract()
     {
         const auto specs = SupportedSpecs();
-        CHECK(specs.size() == 3u);
+        CHECK(specs.size() == 2u);
         const auto first = FindSpec(24374u, 24375u);
         const auto second = FindSpec(109629u, 109630u);
-        const auto third = FindSpec(109668u, 109669u);
         CHECK(first.has_value());
         CHECK(second.has_value());
-        CHECK(third.has_value());
         CHECK(first->expectedStartRva == 0x3A8DF0u);
         CHECK(first->expectedEndRva == 0x3A8E10u);
         CHECK(second->expectedStartRva == 0x153B7A0u);
         CHECK(second->expectedEndRva == 0x153B7F8u);
-        CHECK(third->expectedStartRva == 0x153C450u);
-        CHECK(third->expectedEndRva == 0x153CD10u);
         CHECK(!FindSpec(24374u, 24376u).has_value());
         CHECK(!FindSpec(24375u, 24374u).has_value());
-        CHECK(!FindSpec(109668u, 109670u).has_value());
-        CHECK(!FindSpec(109667u, 109669u).has_value());
 
         CHECK(Validate(*first, ValidLeafCandidate(*first)).accepted);
         CHECK(Validate(*second, ValidLeafCandidate(*second)).accepted);
-        CHECK(Validate(*third, ValidLeafCandidate(*third)).accepted);
-
-        auto thirdStartMismatch = ValidLeafCandidate(*third);
-        ++thirdStartMismatch.resolvedStart;
-        thirdStartMismatch.targetAddress = thirdStartMismatch.resolvedStart;
-        CHECK(Validate(*third, thirdStartMismatch).reason ==
-            LeafFailureReason::start_rva_mismatch);
-
-        auto thirdEndMismatch = ValidLeafCandidate(*third);
-        ++thirdEndMismatch.resolvedEnd;
-        CHECK(Validate(*third, thirdEndMismatch).reason ==
-            LeafFailureReason::end_rva_mismatch);
 
         auto targetMismatch = ValidLeafCandidate(*first);
         ++targetMismatch.targetAddress;
@@ -151,7 +136,7 @@ namespace
         CHECK(Validate(*first, overlapping).reason ==
             LeafFailureReason::unwind_overlap);
 
-        const auto escaping = Scan(Bytes({ 0xEB, 0x20, 0xC3 }));
+        const auto escaping = Scan(Bytes({ 0x75, 0x20, 0xC3 }));
         CHECK(!escaping.complete);
         CHECK(escaping.reason == FailureReason::branch_out_of_range);
         const auto failing = Scan(Bytes({ 0x0F }));
@@ -222,6 +207,110 @@ namespace
         CHECK(duplicateResult.directCalls[1].destinationOffset == 16);
     }
 
+    void DirectTailJumpsAreReturnedAtBoundaries()
+    {
+        const auto shortTail = Bytes({ 0xEB, 0x03, 0xFF, 0xD0, 0xC3 });
+        const auto shortResult = Scan(shortTail);
+        CHECK(shortResult.complete);
+        CHECK(!shortResult.unsafe);
+        CHECK(shortResult.directCalls.empty());
+        CHECK(shortResult.directTailJumps.size() == 1u);
+        CHECK(shortResult.directTailJumps[0].offset == 0u);
+        CHECK(shortResult.directTailJumps[0].length == 2u);
+        CHECK(shortResult.directTailJumps[0].displacement == 3);
+        CHECK(shortResult.directTailJumps[0].destinationOffset == 5);
+
+        const auto nearTail = Bytes({
+            0xE9, 0x7F, 0x00, 0x00, 0x00, 0xFF, 0xD0, 0xC3 });
+        const auto nearResult = Scan(nearTail);
+        CHECK(nearResult.complete);
+        CHECK(nearResult.directTailJumps.size() == 1u);
+        CHECK(nearResult.directTailJumps[0].offset == 0u);
+        CHECK(nearResult.directTailJumps[0].length == 5u);
+        CHECK(nearResult.directTailJumps[0].displacement == 127);
+        CHECK(nearResult.directTailJumps[0].destinationOffset == 132);
+
+        const auto inRange = Scan(Bytes({ 0xEB, 0x00, 0xC3 }));
+        CHECK(inRange.complete);
+        CHECK(inRange.directTailJumps.empty());
+
+        // An unconditional tail has no fallthrough requirement. The bytes
+        // after it are unreachable and include an unsafe indirect transfer.
+        const auto noFallthrough = Scan(
+            Bytes({ 0xEB, 0x03, 0xFF, 0xD0, 0x90 }));
+        CHECK(noFallthrough.complete);
+        CHECK(noFallthrough.directTailJumps.size() == 1u);
+
+        // Both conditional paths reach one shared external tail. Worklist
+        // deduplication keeps one deterministic edge record.
+        const auto duplicateInput = Bytes({
+            0x75, 0x06, 0x75, 0x04, 0x90, 0x90, 0x90, 0x90,
+            0xE9, 0x7F, 0x00, 0x00, 0x00 });
+        const auto duplicate = Scan(duplicateInput);
+        const auto duplicateAgain = Scan(duplicateInput);
+        CHECK(duplicate.complete);
+        CHECK(duplicate.directTailJumps.size() == 1u);
+        CHECK(duplicate.directTailJumps[0].offset == 8u);
+        CHECK(duplicate.directTailJumps.size() ==
+            duplicateAgain.directTailJumps.size());
+        CHECK(duplicateAgain.complete);
+        CHECK(duplicateAgain.directTailJumps[0].offset ==
+            duplicate.directTailJumps[0].offset);
+        CHECK(duplicateAgain.directTailJumps[0].length ==
+            duplicate.directTailJumps[0].length);
+        CHECK(duplicateAgain.directTailJumps[0].displacement ==
+            duplicate.directTailJumps[0].displacement);
+        CHECK(duplicateAgain.directTailJumps[0].destinationOffset ==
+            duplicate.directTailJumps[0].destinationOffset);
+
+        const auto conditionalOutside = Scan(Bytes({ 0x75, 0x7F, 0xC3 }));
+        CHECK(!conditionalOutside.complete);
+        CHECK(conditionalOutside.reason == FailureReason::branch_out_of_range);
+        CHECK(conditionalOutside.directTailJumps.empty());
+
+        // A reachable conditional chain exposes more than the separate tail
+        // cap while remaining below the instruction and byte caps.
+        const auto count = kMaximumDirectTailJumps + 1u;
+        const auto conditionBytes = count * 6u;
+        const auto tailBase = conditionBytes;
+        std::vector<std::byte> manyTails(
+            conditionBytes + count * 5u,
+            static_cast<std::byte>(0x90));
+        for (std::size_t index = 0u; index < count; ++index) {
+            const auto condition = index * 6u;
+            const auto tail = tailBase + index * 5u;
+            const auto displacement = static_cast<std::int32_t>(
+                tail - condition - 6u);
+            manyTails[condition] = static_cast<std::byte>(0x0F);
+            manyTails[condition + 1u] = static_cast<std::byte>(0x85);
+            const auto encoded = static_cast<std::uint32_t>(displacement);
+            for (std::size_t byte = 0u; byte < 4u; ++byte) {
+                manyTails[condition + 2u + byte] = static_cast<std::byte>(
+                    (encoded >> (byte * 8u)) & 0xFFu);
+            }
+            manyTails[tail] = static_cast<std::byte>(0xE9);
+            manyTails[tail + 1u] = static_cast<std::byte>(0xFF);
+            manyTails[tail + 2u] = static_cast<std::byte>(0xFF);
+            manyTails[tail + 3u] = static_cast<std::byte>(0xFF);
+            manyTails[tail + 4u] = static_cast<std::byte>(0x7F);
+        }
+        const auto tailCapped = Scan(manyTails);
+        CHECK(!tailCapped.complete);
+        CHECK(tailCapped.reason == FailureReason::tail_jump_cap);
+    }
+
+    void CheckedTailAddressArithmetic()
+    {
+        CHECK(AddSignedAddress(0x1000u, 0x1000).value() == 0x2000u);
+        CHECK(AddSignedAddress(0x1000u, -0x1000).value() == 0u);
+        CHECK(!AddSignedAddress(
+            std::numeric_limits<std::uintptr_t>::max(), 1).has_value());
+        CHECK(!AddSignedAddress(0u, -1).has_value());
+        CHECK(!AddSignedAddress(
+            std::numeric_limits<std::uintptr_t>::max(),
+            std::numeric_limits<std::int64_t>::max()).has_value());
+    }
+
     void InvalidAndOutOfRangeEdgesFailClosed()
     {
         const auto truncated = Bytes({ 0x0F });
@@ -230,7 +319,7 @@ namespace
         CHECK(truncatedResult.truncated);
         CHECK(truncatedResult.reason == FailureReason::decode_failed);
 
-        const auto outside = Bytes({ 0xEB, 0x7F, 0xC3 });
+        const auto outside = Bytes({ 0x75, 0x7F, 0xC3 });
         const auto outsideResult = Scan(outside);
         CHECK(!outsideResult.complete);
         CHECK(outsideResult.reason == FailureReason::branch_out_of_range);
@@ -373,6 +462,8 @@ int main()
     StraightLineAndConcreteShortJump();
     ForwardBackwardAndConditionalBranches();
     DirectCallsAreReturnedAtBoundaries();
+    DirectTailJumpsAreReturnedAtBoundaries();
+    CheckedTailAddressArithmetic();
     InvalidAndOutOfRangeEdgesFailClosed();
     IndirectAndFarTransfersFailClosed();
     UnreachableUnsafeBytesAndImmediateDataAreIgnored();

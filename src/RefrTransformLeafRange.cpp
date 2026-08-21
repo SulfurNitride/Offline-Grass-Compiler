@@ -9,10 +9,9 @@ namespace grass_oracle::refr_leaf_range
         // These are the only controlled no-unwind leaves. The end IDs provide
         // bounded readable/executable envelopes, not independently proven
         // Windows function boundaries.
-        constexpr std::array<Spec, 3u> kSupportedSpecs{
+        constexpr std::array<Spec, 2u> kSupportedSpecs{
             Spec{ 24374u, 24375u, 0x3A8DF0u, 0x3A8E10u },
             Spec{ 109629u, 109630u, 0x153B7A0u, 0x153B7F8u },
-            Spec{ 109668u, 109669u, 0x153C450u, 0x153CD10u },
         };
     }
 

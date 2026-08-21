@@ -5,8 +5,8 @@ Date: 2026-08-20
 Revision: 2026-08-21 — instruction-boundary-aware control-flow completeness,
 exact unwind-entry enforcement and review corrections, canonical candidate
 aliases, explicit schema-1 partial import, descriptor-backed
-private runner hardening, bounded diagnostic finalization, and the third exact
-unwind-less tail envelope.
+private runner hardening, bounded diagnostic finalization, and the bounded
+direct tail-transfer closure.
 
 ## Status
 
@@ -45,16 +45,22 @@ rejected alongside `UD2`; transaction instructions remain unresolved. Zydis
 are both explored.
 Pending closure items are copied before vector growth. No arbitrary-entry
 coverage is claimed.
-The only unwind-less fallback is the exact controlled three-entry allowlist:
-`24374→24375` (`0x3A8DF0..0x3A8E10`), `109629→109630`
-(`0x153B7A0..0x153B7F8`), and `109668→109669`
-(`0x153C450..0x153CD10`). All endpoints are resolved with `REL::ID`; each
+The only unwind-less fallback is the exact controlled two-entry allowlist:
+`24374→24375` (`0x3A8DF0..0x3A8E10`) and `109629→109630`
+(`0x153B7A0..0x153B7F8`). Both endpoints are resolved with `REL::ID`; each
 next ID is only a bounded read envelope. The fallback requires exact target,
 RVA, ordering, module, readable/executable, and no-unwind-overlap checks, then
 reuses the same Zydis CFG from the leaf start. It is scoped by the existing
 isolated executable/plugin/address-library identity gates and is not a generic
-nearest-ID rule. The third envelope's runtime acceptance remains unconfirmed
-until a future authorized capture.
+nearest-ID rule.
+
+Reachable direct unconditional near/short JMPs that leave their current exact
+range are structured tail-transfer edges. They have no local fallthrough and
+are resolved through the same bounded closure as direct CALLs, with primary
+`RtlLookupFunctionEntry`, exact unwind-begin enforcement, overlap/cap/overflow
+checks, and explicit unresolved diagnostics. External conditional branches
+remain partial. The legacy schema-2 `direct_callee_complete` field covers
+both bounded direct CALL and unconditional tail-transfer closure.
 Private raw bytes/logs remain under ignored `captures/private/`. A public
 summary requires exactly three distinct fresh process tokens, identical
 normalized semantics, complete direct-callee/control-flow evidence, and
@@ -99,8 +105,10 @@ fallbacks were accepted; `0x3A8DF0..0x3A8E10` was CFG-complete, while
 `0x153B7A0..0x153B7F8` failed `branch_out_of_range` at reachable E9 sites
 `0x153B7C8` and `0x153B7F1`, both targeting `0x153C450`. The capture lacked
 X-only input and had zero exact matrix classes, so it was not promotable and
-no repeat was justified. The third envelope mapping is confirmed, but its
-post-change runtime acceptance remains an inference until a future capture.
+no repeat was justified. Bounded PE metadata confirms the target interval is
+unwind-backed, not a third leaf. Matching loaded unwind lookup and successful
+post-change tail-closure runtime behavior remain inferences until a future
+capture.
 
 ## Consequences
 

@@ -2,7 +2,8 @@
 """Check bounded PE32+ exception-directory/runtime-function metadata.
 
 The checker intentionally reports only aggregate metadata and whether a target
-RVA is covered. It never emits section bytes, function bounds, or file paths.
+RVA is covered. It never emits section bytes, discovered function bounds, or
+file paths. An optional expected interval contract reports only a match flag.
 """
 
 from __future__ import annotations
@@ -71,13 +72,27 @@ def _section_for_range(
     return section
 
 
-def parse_pe_runtime_functions(data: bytes, target_rva: int) -> dict[str, int]:
-    """Validate a PE32+ exception directory and return aggregate metadata."""
+def parse_pe_runtime_functions(
+    data: bytes,
+    target_rva: int,
+    expected_begin_rva: int | None = None,
+    expected_end_rva: int | None = None,
+) -> dict[str, int | bool]:
+    """Validate PE32+ metadata and optionally require one exact target interval."""
 
     if len(data) == 0 or len(data) > MAX_IMAGE_BYTES:
         raise PeFormatError("PE image is empty or exceeds the input cap")
     if target_rva < 0 or target_rva > 0xFFFFFFFF:
         raise PeFormatError("target RVA is outside uint32")
+    if (expected_begin_rva is None) != (expected_end_rva is None):
+        raise PeFormatError("expected interval requires both bounds")
+    if expected_begin_rva is not None and expected_end_rva is not None:
+        if not 0 <= expected_begin_rva <= 0xFFFFFFFF:
+            raise PeFormatError("expected begin RVA is outside uint32")
+        if not 0 <= expected_end_rva <= 0xFFFFFFFF:
+            raise PeFormatError("expected end RVA is outside uint32")
+        if expected_begin_rva >= expected_end_rva:
+            raise PeFormatError("expected interval is empty or reversed")
     if len(data) < 0x40 or data[:2] != b"MZ":
         raise PeFormatError("DOS header is malformed")
     pe_offset = _u32(data, 0x3C)
@@ -168,6 +183,8 @@ def parse_pe_runtime_functions(data: bytes, target_rva: int) -> dict[str, int]:
     previous_begin = -1
     previous_end = -1
     covering = 0
+    covering_begin = -1
+    covering_end = -1
     for index in range(function_count):
         entry = exception_offset + index * 12
         begin = _u32(data, entry)
@@ -182,27 +199,55 @@ def parse_pe_runtime_functions(data: bytes, target_rva: int) -> dict[str, int]:
             raise PeFormatError("runtime-function range is not executable")
         if begin <= target_rva < end:
             covering += 1
+            covering_begin = begin
+            covering_end = end
         previous_begin = begin
         previous_end = end
-    return {
+    result: dict[str, int | bool] = {
         "exception_directory_rva": exception_rva,
         "exception_directory_size": exception_size,
         "pdata_entries": function_count,
         "target_rva": target_rva,
         "covering_entries": covering,
     }
+    if expected_begin_rva is not None and expected_end_rva is not None:
+        if covering != 1:
+            raise PeFormatError(
+                "expected interval does not have one covering entry"
+            )
+        if covering_begin != expected_begin_rva or covering_end != expected_end_rva:
+            raise PeFormatError("expected interval does not match covering entry")
+        result.update(
+            {
+                "expected_interval_match": True,
+            }
+        )
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--target-rva", required=True, type=lambda value: int(value, 0))
+    parser.add_argument("--expected-begin-rva", type=lambda value: int(value, 0))
+    parser.add_argument("--expected-end-rva", type=lambda value: int(value, 0))
     args = parser.parse_args(argv)
     try:
         with args.image.open("rb") as stream:
             image = stream.read(MAX_IMAGE_BYTES + 1)
-        result = parse_pe_runtime_functions(image, args.target_rva)
-    except (OSError, PeFormatError, ValueError) as error:
+        result = parse_pe_runtime_functions(
+            image,
+            args.target_rva,
+            args.expected_begin_rva,
+            args.expected_end_rva,
+        )
+    except OSError:
+        print(
+            "PE runtime-function check failed: input unavailable",
+            file=sys.stderr,
+        )
+        return 1
+    except (PeFormatError, ValueError) as error:
         print(f"PE runtime-function check failed: {error}", file=sys.stderr)
         return 1
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))

@@ -1,33 +1,39 @@
 # Research log
 
-## 2026-08-21 - Controlled capture establishes the third tail envelope
+## 2026-08-21 - Direct tail-transfer closure correction
 
-**Confirmed capture evidence:** One isolated schema-2 capture completed
-operationally with owner-only artifacts and an exact manifest. Its normalized
-result is `partial-code` with 295 samples, six code ranges, complete sample
-selection, and incomplete direct-callee/control-flow completeness. Both
-previously supported exact leaf fallbacks were accepted. The
-`0x3A8DF0..0x3A8E10` envelope was CFG-complete. The
-`0x153B7A0..0x153B7F8` envelope failed `branch_out_of_range`: reachable E9
-tail jumps at site RVAs `0x153B7C8` and `0x153B7F1` both target `0x153C450`.
-These are normalized facts only; private raw bytes, paths, and unapproved
-hashes are not retained.
+**Confirmed capture evidence:** One post-edit isolated schema-2 capture
+completed operationally with owner-only artifacts and an exact manifest in 19
+seconds. Its normalized result is `partial-code` with 295 samples, six code
+ranges, complete sample selection, and incomplete direct-callee/control-flow
+completeness. Both prior exact leaf fallbacks were accepted. The
+`0x153B7A0..0x153B7F8` range still failed `branch_out_of_range` because
+reachable E9 tail jumps at site RVAs `0x153B7C8` and `0x153B7F1` both target
+`0x153C450`; no third range appeared. The observation remains non-promotable:
+the X-only input was false and the exact matrix-class count was zero. No repeat
+was justified.
 
-**Confirmed mapping and implementation:** The audited Address Library maps
-REL `109668` to start RVA `0x153C450` and REL `109669` to exclusive envelope
-end RVA `0x153CD10`, a bounded `0x8C0`-byte envelope. The exact
-`RefrTransformLeafRange` allowlist now contains three entries. The existing
-target/start, exact-ID/RVA, module, ordering/cap, readable/executable, and
-whole-envelope no-unwind-overlap checks are unchanged; the next ID remains
-only an envelope endpoint. Accepted envelopes still enter the existing
-reachable Zydis CFG from the exact start, so the observed tail escapes remain
-partial until separately resolved by a future exact range.
+**Confirmed PE metadata:** Read-only bounded exception-directory analysis of
+the already pinned controlled executable identifies exactly one x64
+`RUNTIME_FUNCTION` interval covering RVA `0x153C450`, exactly
+`[0x153C450,0x153CD10)`, length `0x8C0`. This is unwind-backed metadata, not a
+third unwind-less leaf. The project PE checker now optionally verifies an
+exact expected covering interval while emitting only aggregate metadata.
 
-**Inference/design status:** The third runtime envelope is not yet
-capture-accepted because this change follows the capture; its contract is
-synthetic-test validated and remains fail-closed. The capture lacked X-only
-input and had zero exact matrix classes, so it is not promotable and no repeat
-was justified. No final modlist was inspected.
+**Confirmed implementation:** Reachable direct unconditional near/short JMPs
+that leave their current range now produce structured tail-transfer edges
+without local fallthrough. The bounded closure resolves each through primary
+`RtlLookupFunctionEntry`, requires the exact unwind begin, deduplicates exact
+intervals, rejects overlap/cap/overflow/unresolved edges, and preserves the
+two-entry no-unwind leaf fallback only for its original targets. Direct
+conditional branches remain conservative: an out-of-range target is partial.
+The legacy schema-2 `direct_callee_complete` field now covers bounded direct
+CALL and unconditional tail-transfer closure.
+
+**Inference status:** Matching loaded `RtlLookupFunctionEntry` behavior and
+post-edit tail-closure runtime success remain **Inference** until a future
+authorized capture. No private raw bytes, paths, final modlist, or promotion
+were accessed.
 
 ## 2026-08-21 - Demand-filtered CMSD authoring materialization
 

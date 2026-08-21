@@ -131,11 +131,11 @@
   hashes; it has no loaded-code dump plumbing. The selected private final6
   capture manifests record source/overlay plugin SHA-256
   `161cddee6ad07bd57087f8e0618204b91afbef0aa53cf105a4fa1d0896c66e57`.
-- `tools/check_pe_runtime_functions.py:1-212` and
-  `tests/test_check_pe_runtime_functions.py:1-164` provide a bounded,
+- `tools/check_pe_runtime_functions.py:1-258` and
+  `tests/test_check_pe_runtime_functions.py:1-233` provide a bounded,
   synthetic-testable PE32+ exception-directory/runtime-function checker that
-  emits only aggregate counts and target coverage. It does not emit image
-  bytes or function bounds.
+  emits only aggregate counts and target coverage, with an optional exact
+  expected-interval contract. It does not emit image bytes or file paths.
 - The reproducible command/result record is in
   `docs/build-report.md:3-100`; interpretation and remaining Unknowns are in
   `docs/RESEARCH_LOG.md:3-57`, `docs/FINDINGS.md:F-095`, and
@@ -886,21 +886,26 @@ validated; no proprietary bytes are tracked.
 
 ### Controlled cfg01 leaf-range fallback
 
-- Existing normalized cfg01 evidence and the 2026-08-21 controlled capture
-  identify the exact fallback envelope set: REL `24374` with endpoint REL
-  `24375` at `0x3A8DF0..0x3A8E10`, REL `109629` with endpoint REL `109630` at
-  `0x153B7A0..0x153B7F8`, and the newly mapped REL `109668` with endpoint REL
-  `109669` at `0x153C450..0x153CD10`. These IDs/RVAs are controlled project
-  evidence, not an upstream source, and no raw code bytes are retained here.
-- `src/RefrTransformLeafRange.cpp` is the project-authored exact three-entry
-  contract. Endpoint IDs are bounded read-envelope sources only; runtime
-  acceptance additionally requires exact target/RVA, module, readable,
-  executable, and no-Windows-unwind-overlap checks before Zydis analysis.
-- The capture was `partial-code` with 295 samples and six normalized ranges;
-  both existing fallbacks were accepted, the first was CFG-complete, and the
-  second failed at reachable tail branches to `0x153C450`. The third
-  envelope's post-change runtime acceptance remains an inference until a
-  future capture; the capture lacked X-only input and exact matrix classes.
+- Existing normalized cfg01 evidence identifies the two exact no-unwind leaf
+  fallbacks: REL `24374` with endpoint REL `24375` at
+  `0x3A8DF0..0x3A8E10`, and REL `109629` with endpoint REL `109630` at
+  `0x153B7A0..0x153B7F8`. These IDs/RVAs are controlled project evidence, not
+  an upstream source, and no raw code bytes are retained here.
+- Read-only bounded PE exception metadata separately confirms exactly one
+  x64 `RUNTIME_FUNCTION` covering RVA `0x153C450` at
+  `0x153C450..0x153CD10` (length `0x8C0`). This is an unwind-backed target,
+  not a leaf fallback or an Address Library adjacency claim.
+- `src/RefrTransformLeafRange.cpp` remains the project-authored exact
+  two-entry no-unwind contract. `src/RefrTransformControlFlow.{h,cpp}` now
+  reports reachable external direct unconditional tail JMPs; the plugin
+  resolves them through the same bounded unwind closure as direct CALLs.
+  The legacy `direct_callee_complete` field covers both edge types. External
+  conditional branches remain partial when their target leaves the range.
+- The current capture was `partial-code` with 295 samples and six normalized
+  ranges; both prior fallbacks were accepted, the second failed at reachable
+  tail branches to `0x153C450`, and no third range appeared. Loaded unwind
+  lookup and post-edit tail-closure runtime success remain Inference until a
+  future capture; X-only input was false and exact matrix classes were zero.
 
 ### REFR placement evidence
 

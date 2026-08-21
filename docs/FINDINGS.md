@@ -2968,24 +2968,28 @@ fields. No units, transforms, native MOPP execution, scene
 membership beyond the existing classifier, queries, or collision generation
 are inferred.
 
-## F-113 - The controlled capture establishes a third exact tail envelope
+## F-113 - Direct unconditional tail transfers require bounded closure
 
-**Status:** The normalized capture and Address Library mapping are
-**Confirmed**; runtime acceptance of the newly added envelope remains
-**Inference/design** until a future authorized capture.
+**Status:** The normalized capture outcome and PE exception metadata are
+**Confirmed**; matching loaded unwind lookup and post-edit tail-closure
+runtime success remain **Inference** until a future authorized capture.
 
-One isolated schema-2 capture completed operationally with owner-only artifacts
-and an exact manifest. It is `partial-code` with 295 samples, six normalized
-code ranges, complete sample selection, and incomplete direct-callee and
-control-flow completeness. Both existing leaf fallbacks were accepted. The
-`0x3A8DF0..0x3A8E10` range was CFG-complete; the
-`0x153B7A0..0x153B7F8` range failed `branch_out_of_range` because reachable E9
-tail jumps at site RVAs `0x153B7C8` and `0x153B7F1` both target `0x153C450`.
+One post-edit schema-2 capture completed operationally with owner-only
+artifacts and an exact manifest. It was `partial-code` with 295 samples, six
+normalized ranges, complete sample selection, and incomplete direct-callee and
+control-flow completeness. Both prior exact leaf fallbacks were accepted. The
+`0x153B7A0..0x153B7F8` range still failed `branch_out_of_range` because
+reachable E9 tail jumps at `0x153B7C8` and `0x153B7F1` both target
+`0x153C450`; no third range appeared.
 
-The exact third envelope is REL `109668→109669`, resolving
-`0x153C450..0x153CD10` with length `0x8C0`. The next ID is a bounded read
-endpoint, not a function-end claim. The production allowlist retains the same
-exact target/start, ID/RVA, module, cap, readable/executable, and whole-range
-unwind-overlap gates before Zydis analysis. No generic nearest-ID fallback or
-promotion path was added. The capture lacked X-only input and had zero exact
-matrix classes, so it is not promotable and no repeat was justified.
+Bounded PE exception metadata identifies exactly one x64 `RUNTIME_FUNCTION`
+covering `0x153C450..0x153CD10` (length `0x8C0`). This target is therefore
+unwind-backed, not a third leaf and not an Address Library adjacency claim.
+The scanner now emits reachable external direct unconditional JMPs as
+structured tail-transfer edges without fallthrough. The production closure
+resolves them through primary unwind lookup, requires exact begin equality,
+checks arithmetic/cap/overlap/unresolved edges, and preserves the two-entry
+no-unwind fallback only for its original leaves. External conditional branches
+remain partial. The legacy schema-2 `direct_callee_complete` field covers both
+direct CALL and unconditional tail-transfer closure. X-only input was false,
+exact matrix classes were zero, and no repeat or promotion was justified.

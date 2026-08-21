@@ -5,7 +5,6 @@
 #include "RefrTransformLeafRange.h"
 
 #include <cmath>
-#include <limits>
 
 namespace grass_oracle
 {
@@ -68,25 +67,6 @@ namespace grass_oracle
             const FunctionRange& right)
         {
             return left.begin < right.end && right.begin < left.end;
-        }
-
-        std::optional<std::uintptr_t> AddSigned(
-            std::uintptr_t base,
-            std::int64_t offset)
-        {
-            if (offset >= 0) {
-                const auto positive = static_cast<std::uint64_t>(offset);
-                if (positive > static_cast<std::uint64_t>(
-                        std::numeric_limits<std::uintptr_t>::max() - base)) {
-                    return std::nullopt;
-                }
-                return base + static_cast<std::uintptr_t>(positive);
-            }
-            const auto magnitude = static_cast<std::uint64_t>(-(offset + 1)) + 1u;
-            if (magnitude > static_cast<std::uint64_t>(base)) {
-                return std::nullopt;
-            }
-            return base - static_cast<std::uintptr_t>(magnitude);
         }
 
         struct Sample
@@ -685,6 +665,112 @@ namespace grass_oracle
             pending.push_back(PendingFunction{ targetAddress, *target });
             bool calleeComplete = true;
             bool controlFlowComplete = true;
+
+            const auto queueClosureEdge =
+                [&](const PendingFunction& function,
+                    std::size_t siteOffset,
+                    std::int64_t destinationOffset,
+                    const char* edgeName) {
+                    const auto siteAddress = function.range.begin + siteOffset;
+                    const auto destinationAddress =
+                        refr_control_flow::AddSignedAddress(
+                        function.range.begin,
+                        destinationOffset);
+                    if (!destinationAddress) {
+                        calleeComplete = false;
+                        controlFlowComplete = false;
+                        SKSE::log::warn(
+                            "REFR transform direct {} address overflow: "
+                            "site-rva=0x{:X}",
+                            edgeName,
+                            siteAddress - module->base);
+                        return;
+                    }
+
+                    auto callee = LookupFunction(
+                        *destinationAddress,
+                        *module);
+                    if (!callee) {
+                        callee = LookupLeafFunction(
+                            *destinationAddress,
+                            *module);
+                        if (callee) {
+                            SKSE::log::info(
+                                "REFR transform exact leaf fallback accepted: "
+                                "target-rva=0x{:X} site-rva=0x{:X} edge={}",
+                                destinationAddress.value() - module->base,
+                                siteAddress - module->base,
+                                edgeName);
+                        }
+                    }
+                    if (!callee) {
+                        calleeComplete = false;
+                        controlFlowComplete = false;
+                        SKSE::log::warn(
+                            "REFR transform direct {} unresolved: "
+                            "site-rva=0x{:X} target-rva=0x{:X}",
+                            edgeName,
+                            siteAddress - module->base,
+                            destinationAddress.value() - module->base);
+                        return;
+                    }
+                    if (*destinationAddress != callee->begin) {
+                        calleeComplete = false;
+                        controlFlowComplete = false;
+                        SKSE::log::warn(
+                            "REFR transform direct {} rejected: "
+                            "site-rva=0x{:X} entry-rva=0x{:X} "
+                            "unwind-begin-rva=0x{:X}",
+                            edgeName,
+                            siteAddress - module->base,
+                            destinationAddress.value() - module->base,
+                            callee->begin - module->base);
+                        return;
+                    }
+
+                    const PendingFunction candidate{
+                        *destinationAddress,
+                        *callee };
+                    bool duplicate = false;
+                    for (const auto& existing : pending) {
+                        if (SameFunction(existing, candidate)) {
+                            duplicate = true;
+                            break;
+                        }
+                    }
+                    if (!duplicate) {
+                        for (const auto& existing : pending) {
+                            if (Overlaps(existing.range, candidate.range)) {
+                                calleeComplete = false;
+                                controlFlowComplete = false;
+                                duplicate = true;
+                                SKSE::log::warn(
+                                    "REFR transform inconsistent overlapping "
+                                    "{} ranges: existing-rva=0x{:X} "
+                                    "candidate-rva=0x{:X}",
+                                    edgeName,
+                                    existing.entry - module->base,
+                                    candidate.entry - module->base);
+                                break;
+                            }
+                        }
+                    }
+                    if (duplicate) {
+                        return;
+                    }
+                    if (pending.size() >= kMaximumDirectCallees + 1u) {
+                        calleeComplete = false;
+                        controlFlowComplete = false;
+                        SKSE::log::warn(
+                            "REFR transform direct closure cap reached: "
+                            "edge={} site-rva=0x{:X}",
+                            edgeName,
+                            siteAddress - module->base);
+                        return;
+                    }
+                    pending.push_back(candidate);
+                };
+
             for (std::size_t pendingIndex = 0u;
                  pendingIndex < pending.size();
                  ++pendingIndex) {
@@ -730,87 +816,20 @@ namespace grass_oracle
                         static_cast<std::uint32_t>(analysis.reason));
                 }
                 for (const auto& call : analysis.directCalls) {
-                    if (call.inRange) {
-                        continue;
+                    if (!call.inRange) {
+                        queueClosureEdge(
+                            function,
+                            call.offset,
+                            call.destinationOffset,
+                            "callee");
                     }
-                    const auto callSite = function.range.begin + call.offset;
-                    const auto calleeAddress = AddSigned(
-                        function.range.begin,
-                        call.destinationOffset);
-                    if (!calleeAddress) {
-                        calleeComplete = false;
-                        controlFlowComplete = false;
-                        SKSE::log::warn(
-                            "REFR transform direct callee address overflow: "
-                            "call-rva=0x{:X}",
-                            callSite - module->base);
-                        continue;
-                    }
-                    auto callee = LookupFunction(*calleeAddress, *module);
-                    if (!callee) {
-                        callee = LookupLeafFunction(*calleeAddress, *module);
-                        if (callee) {
-                            SKSE::log::info(
-                                "REFR transform exact leaf fallback accepted: "
-                                "target-rva=0x{:X} call-rva=0x{:X}",
-                                calleeAddress.value() - module->base,
-                                callSite - module->base);
-                        }
-                    }
-                    if (!callee) {
-                        calleeComplete = false;
-                        controlFlowComplete = false;
-                        SKSE::log::warn(
-                            "REFR transform direct callee unresolved: "
-                            "call-rva=0x{:X}",
-                            callSite - module->base);
-                        continue;
-                    }
-                    if (*calleeAddress != callee->begin) {
-                        calleeComplete = false;
-                        controlFlowComplete = false;
-                        SKSE::log::warn(
-                            "REFR transform direct callee rejected: "
-                            "call-rva=0x{:X} entry-rva=0x{:X} "
-                            "unwind-begin-rva=0x{:X}",
-                            callSite - module->base,
-                            *calleeAddress - module->base,
-                            callee->begin - module->base);
-                        continue;
-                    }
-                    const PendingFunction candidate{ *calleeAddress, *callee };
-                    bool duplicate = false;
-                    for (const auto& existing : pending) {
-                        if (SameFunction(existing, candidate)) {
-                            duplicate = true;
-                            break;
-                        }
-                    }
-                    if (!duplicate) {
-                        for (const auto& existing : pending) {
-                            if (Overlaps(existing.range, candidate.range)) {
-                                calleeComplete = false;
-                                controlFlowComplete = false;
-                                duplicate = true;
-                                SKSE::log::warn(
-                                    "REFR transform inconsistent overlapping "
-                                    "callee ranges: existing-rva=0x{:X} "
-                                    "candidate-rva=0x{:X}",
-                                    existing.entry - module->base,
-                                    candidate.entry - module->base);
-                                break;
-                            }
-                        }
-                    }
-                    if (duplicate) {
-                        continue;
-                    }
-                    if (pending.size() >= kMaximumDirectCallees + 1u) {
-                        calleeComplete = false;
-                        controlFlowComplete = false;
-                        break;
-                    }
-                    pending.push_back(candidate);
+                }
+                for (const auto& tail : analysis.directTailJumps) {
+                    queueClosureEdge(
+                        function,
+                        tail.offset,
+                        tail.destinationOffset,
+                        "tail jump");
                 }
             }
             for (const auto& range : ranges) {

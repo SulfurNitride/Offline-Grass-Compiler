@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import struct
+import subprocess
 import sys
 import unittest
 
@@ -101,6 +102,28 @@ def synthetic_pe(
 
 
 class RuntimeFunctionCheckerTests(unittest.TestCase):
+    def test_cli_missing_input_does_not_echo_path(self) -> None:
+        marker = "/definitely/missing/grass_oracle_pe_checker_marker_7f3a"
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS / "check_pe_runtime_functions.py"),
+                marker,
+                "--target-rva",
+                "0x1130",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertEqual(completed.stdout, "")
+        self.assertEqual(
+            completed.stderr.strip(),
+            "PE runtime-function check failed: input unavailable",
+        )
+        self.assertNotIn(marker, completed.stdout + completed.stderr)
+
     def test_valid_target_coverage_and_no_coverage(self) -> None:
         parsed = checker.parse_pe_runtime_functions(synthetic_pe(), 0x1130)
         self.assertEqual(parsed["pdata_entries"], 2)
@@ -109,6 +132,46 @@ class RuntimeFunctionCheckerTests(unittest.TestCase):
             checker.parse_pe_runtime_functions(synthetic_pe(), 0x1200)["covering_entries"],
             0,
         )
+
+    def test_exact_expected_interval_contract(self) -> None:
+        parsed = checker.parse_pe_runtime_functions(
+            synthetic_pe(),
+            0x1130,
+            expected_begin_rva=0x1120,
+            expected_end_rva=0x1140,
+        )
+        self.assertTrue(parsed["expected_interval_match"])
+        self.assertNotIn("expected_begin_rva", parsed)
+        self.assertNotIn("expected_end_rva", parsed)
+
+        for expected_begin, expected_end in (
+            (0x1100, 0x1120),
+            (0x1120, 0x1130),
+        ):
+            with self.assertRaises(checker.PeFormatError):
+                checker.parse_pe_runtime_functions(
+                    synthetic_pe(),
+                    0x1130,
+                    expected_begin,
+                    expected_end,
+                )
+
+        with self.assertRaises(checker.PeFormatError):
+            checker.parse_pe_runtime_functions(
+                synthetic_pe(),
+                0x1200,
+                0x1120,
+                0x1140,
+            )
+        with self.assertRaises(checker.PeFormatError):
+            checker.parse_pe_runtime_functions(
+                synthetic_pe(
+                    entries=[(0x1100, 0x1140, 0x4000), (0x1120, 0x1160, 0x4010)]
+                ),
+                0x1130,
+                0x1100,
+                0x1140,
+            )
 
     def test_bad_headers_and_truncation_fail_closed(self) -> None:
         for mutate in (

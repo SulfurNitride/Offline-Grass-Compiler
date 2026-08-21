@@ -15,7 +15,7 @@ namespace grass_oracle::refr_control_flow
         struct AnalysisState
         {
             ScanResult result{
-                true, false, false, false, FailureReason::none, {} };
+                true, false, false, false, FailureReason::none, {}, {} };
             std::vector<int> owners;
             std::vector<bool> queued;
             std::queue<std::size_t> worklist;
@@ -188,6 +188,50 @@ namespace grass_oracle::refr_control_flow
             }
             return Queue(state, destination);
         }
+
+        bool QueueDirectTailJump(
+            AnalysisState& state,
+            std::size_t offset,
+            std::size_t length,
+            std::int64_t displacement)
+        {
+            if (state.result.directTailJumps.size() >=
+                kMaximumDirectTailJumps) {
+                Fail(state, FailureReason::tail_jump_cap);
+                return false;
+            }
+            std::int64_t destinationOffset{};
+            if (!RelativeDestinationOffset(
+                    offset, length, displacement, destinationOffset)) {
+                Fail(state, FailureReason::branch_overflow);
+                return false;
+            }
+            state.result.directTailJumps.push_back(DirectTailJump{
+                offset,
+                length,
+                static_cast<std::int32_t>(displacement),
+                destinationOffset });
+            return true;
+        }
+    }
+
+    std::optional<std::uintptr_t> AddSignedAddress(
+        std::uintptr_t base,
+        std::int64_t offset) noexcept
+    {
+        if (offset >= 0) {
+            const auto positive = static_cast<std::uint64_t>(offset);
+            if (positive > static_cast<std::uint64_t>(
+                    std::numeric_limits<std::uintptr_t>::max() - base)) {
+                return std::nullopt;
+            }
+            return base + static_cast<std::uintptr_t>(positive);
+        }
+        const auto magnitude = static_cast<std::uint64_t>(-(offset + 1)) + 1u;
+        if (magnitude > static_cast<std::uint64_t>(base)) {
+            return std::nullopt;
+        }
+        return base - static_cast<std::uintptr_t>(magnitude);
     }
 
     ScanResult Scan(std::span<const std::byte> bytes)
@@ -334,8 +378,7 @@ namespace grass_oracle::refr_control_flow
                 continue;
             }
 
-            if (IsConditionalRelativeBranch(instruction) ||
-                category == ZYDIS_CATEGORY_UNCOND_BR) {
+            if (IsConditionalRelativeBranch(instruction)) {
                 if (instruction.meta.branch_type == ZYDIS_BRANCH_TYPE_FAR) {
                     Fail(state, FailureReason::far_jump);
                     break;
@@ -346,7 +389,7 @@ namespace grass_oracle::refr_control_flow
                     Fail(
                         state,
                         IsConditionalRelativeBranch(instruction) ?
-                            FailureReason::unresolved_transfer :
+                        FailureReason::unresolved_transfer :
                             FailureReason::indirect_jump);
                     break;
                 }
@@ -359,8 +402,48 @@ namespace grass_oracle::refr_control_flow
                         destination)) {
                     break;
                 }
-                if (IsConditionalRelativeBranch(instruction) &&
-                    !QueueFallthrough(state, end)) {
+                if (!QueueFallthrough(state, end)) {
+                    break;
+                }
+                continue;
+            }
+
+            if (category == ZYDIS_CATEGORY_UNCOND_BR) {
+                if (instruction.meta.branch_type == ZYDIS_BRANCH_TYPE_FAR) {
+                    Fail(state, FailureReason::far_jump);
+                    break;
+                }
+                if ((instruction.meta.branch_type != ZYDIS_BRANCH_TYPE_SHORT &&
+                     instruction.meta.branch_type != ZYDIS_BRANCH_TYPE_NEAR) ||
+                    !IsRelativeImmediate(instruction, operands)) {
+                    Fail(state, FailureReason::indirect_jump);
+                    break;
+                }
+                const auto displacement = operands[0].imm.value.s;
+                std::int64_t destinationOffset{};
+                if (!RelativeDestinationOffset(
+                        offset,
+                        instruction.length,
+                        displacement,
+                        destinationOffset)) {
+                    Fail(state, FailureReason::branch_overflow);
+                    break;
+                }
+                std::size_t destination{};
+                if (RelativeDestination(
+                        offset,
+                        instruction.length,
+                        displacement,
+                        bytes.size(),
+                        destination)) {
+                    if (!Queue(state, destination)) {
+                        break;
+                    }
+                } else if (!QueueDirectTailJump(
+                               state,
+                               offset,
+                               instruction.length,
+                               displacement)) {
                     break;
                 }
                 continue;
