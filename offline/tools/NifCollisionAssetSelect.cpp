@@ -30,6 +30,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -102,6 +103,7 @@ namespace
         std::optional<std::filesystem::path> privateManifest;
         std::optional<std::filesystem::path> privateReferenceManifest;
         std::optional<std::filesystem::path> privateReferencePlacementManifest;
+        bool catalogOnly{};
         bool help{};
         bool version{};
         std::vector<std::filesystem::path> plugins;
@@ -118,7 +120,9 @@ namespace
             "  --asset-source <loose=DIR|bsa=FILE>\n"
             "  --private-manifest PATH\n"
             "  --private-reference-manifest PATH\n"
-            "  --private-reference-placement-manifest PATH\n";
+            "  --private-reference-placement-manifest PATH\n"
+            "  --catalog-only (emit bounded catalog aggregates and skip authoring;\n"
+            "                mutually exclusive with all private-output options)\n";
     }
 
     [[nodiscard]] std::string JsonString(std::string_view value)
@@ -206,6 +210,9 @@ namespace
         case Status::unsupportedConstraints: return "unsupported-constraints";
         case Status::unsupportedNamedMaterials: return "unsupported-named-materials";
         case Status::unsupportedConvexPieces: return "unsupported-convex-pieces";
+        case Status::unsupportedPrimitiveShapeTopology:
+            return "unsupported-primitive-shape-topology";
+        case Status::unsupportedPrimitiveShape: return "unsupported-primitive-shape";
         }
         return "unknown";
     }
@@ -301,6 +308,27 @@ namespace
         return "unknown";
     }
 
+    [[nodiscard]] bool ValidateModeCompatibility(
+        const Arguments& arguments,
+        std::string& error)
+    {
+        if (arguments.catalogOnly && arguments.privateManifest) {
+            error = "--catalog-only cannot be combined with --private-manifest";
+            return false;
+        }
+        if (arguments.catalogOnly && arguments.privateReferenceManifest) {
+            error =
+                "--catalog-only cannot be combined with --private-reference-manifest";
+            return false;
+        }
+        if (arguments.catalogOnly && arguments.privateReferencePlacementManifest) {
+            error = "--catalog-only cannot be combined with "
+                    "--private-reference-placement-manifest";
+            return false;
+        }
+        return true;
+    }
+
     [[nodiscard]] bool ParseArguments(
         int argc,
         char** argv,
@@ -318,6 +346,8 @@ namespace
                 result.help = true;
             } else if (value == "--version") {
                 result.version = true;
+            } else if (value == "--catalog-only") {
+                result.catalogOnly = true;
             } else if (value == "--asset-source") {
                 if (++argument >= argc) {
                     error = "--asset-source requires loose=<dir> or bsa=<archive>";
@@ -381,6 +411,7 @@ namespace
                 result.plugins.emplace_back(value);
             }
         }
+        if (!ValidateModeCompatibility(result, error)) return false;
         if (result.help || result.version) return true;
         if (result.plugins.empty()) {
             error = "at least one explicit plugin input is required";
@@ -481,6 +512,49 @@ namespace
                << static_cast<std::uint32_t>(chain.semanticBlockers);
     }
 
+    [[nodiscard]] std::string_view PrimitiveShapeName(
+        const ogc::NifPrimitiveShape& shape) noexcept
+    {
+        return std::visit(
+            [](const auto& value) -> std::string_view {
+                using Shape = std::decay_t<decltype(value)>;
+                if constexpr (std::is_same_v<Shape, ogc::NifBoxShapeRecord>)
+                    return "box";
+                if constexpr (std::is_same_v<Shape, ogc::NifSphereShapeRecord>)
+                    return "sphere";
+                if constexpr (std::is_same_v<Shape, ogc::NifCapsuleShapeRecord>)
+                    return "capsule";
+                return "convex-vertices";
+            },
+            shape);
+    }
+
+    void WritePrimitiveChain(
+        std::ostream& output,
+        const ogc::NifSerializedPrimitiveCollisionChain& chain)
+    {
+        output << ",\"primitive_collision_object\":"
+               << chain.collisionObject.blockIndex
+               << ",\"primitive_rigid_body\":"
+               << chain.rigidBody.blockIndex
+               << ",\"primitive_rigid_type\":"
+               << JsonString(chain.rigidBody.type)
+               << ",\"primitive_shape\":{\"kind\":"
+               << JsonString(PrimitiveShapeName(chain.shape));
+        std::visit(
+            [&output](const auto& shape) {
+                output << ",\"block\":" << shape.blockIndex
+                       << ",\"material\":" << shape.material;
+                if constexpr (requires { shape.verts; shape.normals; }) {
+                    output << ",\"verts\":" << shape.verts.size()
+                           << ",\"normals\":" << shape.normals.size();
+                }
+            },
+            chain.shape);
+        output << "},\"primitive_semantic_blockers\":"
+               << static_cast<std::uint32_t>(chain.semanticBlockers);
+    }
+
     void WritePrivateManifest(
         const std::filesystem::path& path,
         const ogc::NifCollisionAssetCatalog& catalog,
@@ -497,7 +571,8 @@ namespace
                 throw std::runtime_error(
                     "catalog binding lacks a winning record or asset entry");
             }
-            output << "{\"base_plugin\":" << JsonString(winner->plugin)
+            output << "{\"manifest_schema\":2,\"base_plugin\":"
+                   << JsonString(winner->plugin)
                    << ",\"base_local_id\":" << winner->localId
                    << ",\"winning_record_id\":" << binding.base.value
                    << ",\"model_path\":"
@@ -525,7 +600,14 @@ namespace
                 if (owner.chain) {
                     WriteChain(output, *owner.chain);
                 }
-                output << ",\"error\":" << JsonString(owner.error) << '}';
+                output << ",\"primitive_chain_status\":"
+                       << JsonString(ChainStatusName(owner.primitiveStatus));
+                if (owner.primitiveChain) {
+                    WritePrimitiveChain(output, *owner.primitiveChain);
+                }
+                output << ",\"error\":" << JsonString(owner.error)
+                       << ",\"primitive_error\":"
+                       << JsonString(owner.primitiveError) << '}';
             }
             output << "]";
             const auto* attachment = attachments.Entry(binding.assetIndex);
@@ -892,6 +974,43 @@ int main(int argc, char** argv)
                       << catalog.requestIndex << ": " << catalog.error << '\n';
             return EXIT_FAILURE;
         }
+        if (arguments.catalogOnly) {
+            const auto& counts = catalog.catalog.Counters();
+            std::cout << "{\"diagnostic_schema\":3,\"event\":\"collision-asset-catalog\""
+                      << ",\"decoded_models\":"
+                      << selection.counters.decodedModels
+                      << ",\"selected_requests\":"
+                      << selection.counters.selectedRequests
+                      << ",\"distinct_assets\":" << counts.distinctAssets
+                      << ",\"assets_decoded\":" << counts.assetsDecoded
+                      << ",\"assets_incomplete\":" << counts.assetsIncomplete
+                      << ",\"assets_not_found\":" << counts.assetsNotFound
+                      << ",\"asset_read_failures\":" << counts.assetReadFailures
+                      << ",\"invalid_directories\":" << counts.invalidDirectories
+                      << ",\"invalid_scene_graphs\":" << counts.invalidSceneGraphs
+                      << ",\"reachable_av_objects\":"
+                      << counts.reachableAvObjects
+                      << ",\"collision_owners\":" << counts.collisionOwners
+                      << ",\"serialized_ready_owners\":"
+                      << counts.serializedReadyOwners
+                      << ",\"primitive_shape_owners\":"
+                      << counts.primitiveShapeOwners
+                      << ",\"primitive_serialized_ready_owners\":"
+                      << counts.primitiveSerializedReadyOwners
+                      << ",\"primitive_box_owners\":"
+                      << counts.primitiveBoxOwners
+                      << ",\"primitive_sphere_owners\":"
+                      << counts.primitiveSphereOwners
+                      << ",\"primitive_capsule_owners\":"
+                      << counts.primitiveCapsuleOwners
+                      << ",\"primitive_convex_vertices_owners\":"
+                      << counts.primitiveConvexVerticesOwners
+                      << ",\"primitive_unsupported_shape_owners\":"
+                      << counts.primitiveUnsupportedShapeOwners
+                      << ",\"catalog_owned_bytes\":"
+                      << catalog.catalog.Storage().estimatedOwnedBytes << "}\n";
+            return EXIT_SUCCESS;
+        }
         const auto enableState = ogc::EnableStateAuthoringGraph::Create(
             references.value,
             winningIndex.value);
@@ -989,7 +1108,7 @@ int main(int argc, char** argv)
 
         const auto& counts = catalog.catalog.Counters();
         const auto& authoringCounts = authoring.inventory.Counters();
-        std::cout << "{\"diagnostic_schema\":2,\"event\":\"collision-asset-selection\""
+        std::cout << "{\"diagnostic_schema\":3,\"event\":\"collision-asset-selection\""
                   << ",\"plugin_count\":" << inputs.size()
                   << ",\"winning_records\":" << winners.value.size()
                   << ",\"placed_reference_entries\":"
@@ -1012,6 +1131,20 @@ int main(int argc, char** argv)
                   << ",\"collision_owners\":" << counts.collisionOwners
                   << ",\"serialized_ready_owners\":"
                   << counts.serializedReadyOwners
+                  << ",\"primitive_shape_owners\":"
+                  << counts.primitiveShapeOwners
+                  << ",\"primitive_serialized_ready_owners\":"
+                  << counts.primitiveSerializedReadyOwners
+                  << ",\"primitive_box_owners\":"
+                  << counts.primitiveBoxOwners
+                  << ",\"primitive_sphere_owners\":"
+                  << counts.primitiveSphereOwners
+                  << ",\"primitive_capsule_owners\":"
+                  << counts.primitiveCapsuleOwners
+                  << ",\"primitive_convex_vertices_owners\":"
+                  << counts.primitiveConvexVerticesOwners
+                  << ",\"primitive_unsupported_shape_owners\":"
+                  << counts.primitiveUnsupportedShapeOwners
                   << ",\"catalog_owned_bytes\":"
                   << catalog.catalog.Storage().estimatedOwnedBytes
                   << ",\"authoring_assets\":" << authoringCounts.assets

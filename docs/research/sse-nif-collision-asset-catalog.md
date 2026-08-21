@@ -1,6 +1,6 @@
 # Bounded SSE NIF collision-asset catalog
 
-- Findings: **F-088** and **F-091**
+- Findings: **F-088**, **F-091**, and **F-108**
 - Status: Catalog and selector **Confirmed** by project-authored synthetic
   fixtures, the warning-as-error Release matrices, and a read-only pinned-LZ4
   stock diagnostic; native loader conversion remains **Unknown**
@@ -51,6 +51,15 @@ base IDs, unsafe paths, null providers, and disabled resource policies fail at
 the catalog result boundary. Allocation failure is translated to an explicit
 catalog status. These are defensive policies, not Skyrim format limits.
 
+The parallel primitive diagnostic retains exact direct
+`bhkBoxShape`/`bhkSphereShape`/`bhkCapsuleShape`/`bhkConvexVerticesShape`
+records beside each owner result. Primitive-only owners do not change existing
+MOPP fields/counters and are not accepted by CMSD triangle authoring or CGID.
+Its direct layout and explicit unsupported wrappers are documented in the
+[primitive catalog note](sse-nif-primitive-shape-catalog.md), with source
+evidence pinned to Nifly commit
+`965a1da1be7bff145b7b3435def5c04d6e8c8cce`.
+
 The API and storage/counter contract are in
 `offline/include/ogc/NifCollisionAssetCatalog.h:13-201`; the ordered join,
 deduplication, bounded paths, per-asset decode, owner enumeration, checked
@@ -74,7 +83,10 @@ aggregate/private-manifest diagnostic is
 The pinned-LZ4 stock run used two explicit masters and Meshes1 before Meshes0.
 It reported 12,185 decoded model requests, 8,141 distinct assets, 8,135
 decoded assets, six missing assets, 49,175 reachable AV objects, 7,917
-collision owners, and 5,722 serialized-ready owners. A private ignored
+collision owners, and 5,722 serialized-ready owners. The additive primitive
+catalog reported 1,896 direct owners (362 box, 18 sphere, 214 capsule, 1,302
+convex-vertices), with 1,719 serialized-ready direct results and 177 exact
+payloads carrying semantic-unsupported status. A private ignored
 manifest records two serialized-ready dominant-chain inputs with distinct
 rigid wrapper names, MOPP opaque sizes/hashes/offset bits, and compressed
 transform/chunk counts. Public evidence retains only aggregate/property
@@ -92,7 +104,7 @@ transforms, three chunks, and chunk transform indices `0,1,2`. The pair has
 zero serialized material-width arrays, named materials, and convex pieces;
 these summaries do not establish runtime conversion.
 
-## Collision authoring inventory and CLI schema 2
+## Collision authoring inventory and CLI schema 3
 
 `BuildCollisionAuthoringInventory` is the next bounded, parser-neutral join.
 It consumes the physical placed-reference index and this catalog, evaluates
@@ -101,15 +113,21 @@ separate from direct-reference membership. The focused synthetic contract is
 in `offline/include/ogc/CollisionAuthoringInventory.h` and
 `offline/tests/CollisionAuthoringInventoryTests.cpp`.
 
-`offline_nif_collision_asset_select` now emits diagnostic schema `2`, retaining
+`offline_nif_collision_asset_select` now emits diagnostic schema `3`, retaining
 all prior catalog counters and adding `authoring_*` aggregate counts for local
 asset statuses, membership classifications, CMSD triangles/input work, and
-the inventory retained-byte estimate. The opt-in
+the inventory retained-byte estimate. It also reports aggregate direct
+primitive counts (`box`, `sphere`, `capsule`, and `convex_vertices`) while
+keeping primitive-only owners out of CMSD geometry. `--catalog-only` emits this
+bounded catalog aggregate before authoring limits can obscure stock coverage.
+The opt-in
 `--private-reference-manifest <path>` writes deterministic JSONL, one line per
 physical cell in index order, with raw/effective blockers and direct-reference
 membership plus asset-local status details. No reference inventory is emitted
-without that option; the existing `--private-manifest` asset output is
-unchanged. Neither output claims native scene or query readiness.
+without that option. The opt-in `--private-manifest` now writes
+`manifest_schema:2` entries and bounded typed primitive status/kind/count and
+blocker fields; it does not write raw primitive bytes. Neither output claims
+native scene or query readiness.
 
 ## Explicit non-claims
 

@@ -8,6 +8,7 @@
 #include <set>
 #include <string_view>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 namespace ogc
@@ -114,6 +115,46 @@ namespace ogc
                 }
             }
             return true;
+        }
+
+        [[nodiscard]] bool MeasurePrimitiveChain(
+            const NifSerializedPrimitiveCollisionChain& chain,
+            std::size_t& logicalBytes,
+            std::size_t& elementCapacityBytes) noexcept
+        {
+            logicalBytes = sizeof(NifSerializedPrimitiveCollisionChain);
+            elementCapacityBytes = 0u;
+            std::size_t next{};
+            if (!AddChecked(logicalBytes, chain.rigidBody.type.size(), next))
+                return false;
+            logicalBytes = next;
+            if (!AddVectorBytes<std::uint32_t>(
+                    chain.rigidBody.constraintChildReferences.size(),
+                    logicalBytes)) {
+                return false;
+            }
+            const auto addElements = [&elementCapacityBytes](
+                                         std::size_t count,
+                                         std::size_t elementSize) noexcept {
+                std::size_t bytes{};
+                std::size_t nextBytes{};
+                return MultiplyChecked(count, elementSize, bytes) &&
+                    AddChecked(elementCapacityBytes, bytes, nextBytes) &&
+                    (elementCapacityBytes = nextBytes, true);
+            };
+            const auto addVector = [&addElements](const auto& values) noexcept {
+                using Value = typename std::decay_t<decltype(values)>::value_type;
+                return addElements(values.capacity(), sizeof(Value));
+            };
+            return std::visit(
+                [&addVector](const auto& shape) noexcept {
+                    if constexpr (requires { shape.verts; shape.normals; }) {
+                        return addVector(shape.verts) && addVector(shape.normals);
+                    } else {
+                        return true;
+                    }
+                },
+                chain.shape);
         }
 
         [[nodiscard]] NifCollisionAssetCatalogResult Failure(
@@ -611,6 +652,10 @@ namespace ogc
                 auto decoded = DecodeSseSerializedCollisionChain(
                     directory.directory,
                     block.index);
+                auto primitiveDecoded =
+                    DecodeSseSerializedPrimitiveCollisionChain(
+                        directory.directory,
+                        block.index);
                 std::size_t chainBytes{};
                 if (decoded.chain &&
                     (!MeasureChain(*decoded.chain, chainBytes) ||
@@ -621,6 +666,21 @@ namespace ogc
                         context.firstBase,
                         "decoded collision chains exceed the aggregate owned-byte limit");
                 }
+                std::size_t primitiveChainBytes{};
+                std::size_t primitiveElementCapacityBytes{};
+                if (primitiveDecoded.chain &&
+                    (!MeasurePrimitiveChain(
+                         *primitiveDecoded.chain,
+                         primitiveChainBytes,
+                         primitiveElementCapacityBytes) ||
+                     !budget.Consume(primitiveChainBytes) ||
+                     !budget.Consume(primitiveElementCapacityBytes))) {
+                    return Failure(
+                        NifCollisionAssetCatalogStatus::resourceLimit,
+                        context.firstRequestIndex,
+                        context.firstBase,
+                        "decoded primitive collision chains exceed the aggregate owned-byte limit");
+                }
                 if (!ConsumeString(budget, catalog.storage_, decoded.error)) {
                     return Failure(
                         NifCollisionAssetCatalogStatus::resourceLimit,
@@ -628,11 +688,22 @@ namespace ogc
                         context.firstBase,
                         "collision owner metadata exceeds the aggregate owned-byte limit");
                 }
+                if (!ConsumeString(
+                        budget, catalog.storage_, primitiveDecoded.error)) {
+                    return Failure(
+                        NifCollisionAssetCatalogStatus::resourceLimit,
+                        context.firstRequestIndex,
+                        context.firstBase,
+                        "primitive collision owner metadata exceeds the aggregate owned-byte limit");
+                }
                 NifCollisionOwnerResult ownerResult;
                 ownerResult.ownerBlockIndex = block.index;
                 ownerResult.status = decoded.status;
                 ownerResult.chain = std::move(decoded.chain);
                 ownerResult.error = std::move(decoded.error);
+                ownerResult.primitiveStatus = primitiveDecoded.status;
+                ownerResult.primitiveChain = std::move(primitiveDecoded.chain);
+                ownerResult.primitiveError = std::move(primitiveDecoded.error);
                 std::size_t pathCount{};
                 ownerResult.pathStatus = CountOwnerPath(
                     graph.graph,
@@ -737,10 +808,52 @@ namespace ogc
                         context.firstBase,
                         "collision owner storage overflows the accounting range");
                 }
+                if (!AddStorageBytes(
+                        catalog.storage_.primitiveChainLogicalBytes,
+                        primitiveChainBytes) ||
+                    !AddStorageBytes(
+                        catalog.storage_.primitiveShapeElementBytes,
+                        primitiveElementCapacityBytes)) {
+                    return Failure(
+                        NifCollisionAssetCatalogStatus::resourceLimit,
+                        context.firstRequestIndex,
+                        context.firstBase,
+                        "primitive collision owner storage overflows the accounting range");
+                }
                 ++catalog.counters_.collisionOwners;
                 if (entry.collisionOwners.back().status ==
                     NifCollisionChainStatus::serializedReady) {
                     ++catalog.counters_.serializedReadyOwners;
+                }
+                const auto& retainedOwner = entry.collisionOwners.back();
+                if (retainedOwner.primitiveChain) {
+                    ++catalog.counters_.primitiveShapeOwners;
+                    if (retainedOwner.primitiveStatus ==
+                        NifCollisionChainStatus::serializedReady) {
+                        ++catalog.counters_.primitiveSerializedReadyOwners;
+                    }
+                    std::visit(
+                        [&catalog](const auto& shape) {
+                            using Shape = std::decay_t<decltype(shape)>;
+                            if constexpr (std::is_same_v<
+                                              Shape, NifBoxShapeRecord>) {
+                                ++catalog.counters_.primitiveBoxOwners;
+                            } else if constexpr (std::is_same_v<
+                                                     Shape, NifSphereShapeRecord>) {
+                                ++catalog.counters_.primitiveSphereOwners;
+                            } else if constexpr (std::is_same_v<
+                                                     Shape, NifCapsuleShapeRecord>) {
+                                ++catalog.counters_.primitiveCapsuleOwners;
+                            } else {
+                                ++catalog.counters_.primitiveConvexVerticesOwners;
+                            }
+                        },
+                        retainedOwner.primitiveChain->shape);
+                } else if (retainedOwner.primitiveStatus ==
+                           NifCollisionChainStatus::unsupportedPrimitiveShapeTopology ||
+                           retainedOwner.primitiveStatus ==
+                               NifCollisionChainStatus::unsupportedPrimitiveShape) {
+                    ++catalog.counters_.primitiveUnsupportedShapeOwners;
                 }
             }
         }

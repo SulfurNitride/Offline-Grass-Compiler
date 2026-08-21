@@ -26,8 +26,9 @@ in catalog order over the existing local inventory. Non-ready local geometry
 remains an explicit status; membership remains in `CollisionAuthoringInventory`
 and is not consumed as a scene attachment. The asset-select CLI constructs the
 index only for the opt-in `--private-manifest`; default public execution keeps
-its prior resource/failure boundary. Normalized geometry is not added to
-public schema-2 output or wired to a provider/compiler.
+its prior resource/failure boundary. Normalized geometry is not added to the
+public diagnostic schema 3 (which only adds aggregate primitive counters) or
+wired to a provider/compiler.
 
 ## Evidence and precision
 

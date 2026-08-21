@@ -13,6 +13,9 @@ endif()
 if(NOT help_output MATCHES "--private-reference-placement-manifest")
     message(FATAL_ERROR "--help omitted the placement manifest option")
 endif()
+if(NOT help_output MATCHES "--catalog-only")
+    message(FATAL_ERROR "--help omitted the bounded catalog-only diagnostic option")
+endif()
 
 execute_process(
     COMMAND "${CLI}" --version
@@ -25,6 +28,70 @@ endif()
 if(NOT version_output MATCHES "OfflineGrassCore")
     message(FATAL_ERROR "--version omitted the product version")
 endif()
+
+execute_process(
+    COMMAND "${CLI}" --catalog-only --help
+    RESULT_VARIABLE catalog_help_result
+    OUTPUT_VARIABLE catalog_help_output
+    ERROR_VARIABLE catalog_help_error)
+if(NOT catalog_help_result EQUAL 0)
+    message(FATAL_ERROR "standalone --catalog-only --help failed: ${catalog_help_error}")
+endif()
+if(NOT catalog_help_output MATCHES "--catalog-only")
+    message(FATAL_ERROR "standalone --catalog-only --help omitted the option")
+endif()
+
+function(check_catalog_only_private_conflict label option_name equals expected)
+    set(output_path "${CMAKE_CURRENT_BINARY_DIR}/ogc-catalog-only-${label}.jsonl")
+    file(REMOVE "${output_path}")
+    if(equals)
+        set(private_option "--${option_name}=${output_path}")
+        execute_process(
+            COMMAND "${CLI}" --catalog-only "${private_option}"
+            RESULT_VARIABLE conflict_result
+            OUTPUT_VARIABLE conflict_output
+            ERROR_VARIABLE conflict_error)
+    else()
+        execute_process(
+            COMMAND "${CLI}" --catalog-only "--${option_name}" "${output_path}"
+            RESULT_VARIABLE conflict_result
+            OUTPUT_VARIABLE conflict_output
+            ERROR_VARIABLE conflict_error)
+    endif()
+    if(conflict_result EQUAL 0)
+        message(FATAL_ERROR "catalog-only accepted incompatible ${option_name}")
+    endif()
+    if(NOT conflict_error MATCHES "${expected}")
+        message(FATAL_ERROR
+            "catalog-only/${option_name} produced the wrong error: ${conflict_error}")
+    endif()
+    if(NOT conflict_output STREQUAL "")
+        message(FATAL_ERROR "catalog-only/${option_name} unexpectedly wrote stdout")
+    endif()
+    if(EXISTS "${output_path}")
+        message(FATAL_ERROR
+            "catalog-only/${option_name} unexpectedly created a private output")
+    endif()
+endfunction()
+
+check_catalog_only_private_conflict(
+    legacy-separated private-manifest FALSE
+    "--catalog-only cannot be combined with --private-manifest")
+check_catalog_only_private_conflict(
+    legacy-equals private-manifest TRUE
+    "--catalog-only cannot be combined with --private-manifest")
+check_catalog_only_private_conflict(
+    reference-separated private-reference-manifest FALSE
+    "--catalog-only cannot be combined with --private-reference-manifest")
+check_catalog_only_private_conflict(
+    reference-equals private-reference-manifest TRUE
+    "--catalog-only cannot be combined with --private-reference-manifest")
+check_catalog_only_private_conflict(
+    placement-separated private-reference-placement-manifest FALSE
+    "--catalog-only cannot be combined with --private-reference-placement-manifest")
+check_catalog_only_private_conflict(
+    placement-equals private-reference-placement-manifest TRUE
+    "--catalog-only cannot be combined with --private-reference-placement-manifest")
 
 execute_process(
     COMMAND "${CLI}" --private-reference-placement-manifest

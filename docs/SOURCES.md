@@ -469,10 +469,15 @@ enabled, and no unpinned host-library fallback is accepted by CMake.
     64-bit vertex descriptor and exact data-size construction.
   - `include/BasicTypes.hpp:282-332,447-466,551-565,792-809` for base-first
     fixed-width transfer and pointer-versus-child reference mechanics;
-  - `include/bhk.hpp:14-26,288-338,342-458,700-719,870-975,1113-1165` and
-    `src/bhk.cpp:11-60,205-229,369-462,629-685` for exact canonical-SSE
-    collision-object, rigid-body, MOPP, compressed-shape, compressed-data,
-    packed-record, reference-role, and version-gate serialization.
+  - `include/bhk.hpp:14-26,288-338,342-458,531-578,610-642,684-698,700-719,870-975,1113-1165`,
+    `include/Object3d.hpp:89-106`, `include/BasicTypes.hpp:551-649`, and
+    `src/bhk.cpp:11-60,111-117,151-163,196-202,205-229,369-462,629-685` for exact
+    canonical-SSE collision-object, rigid-body, MOPP, compressed-shape,
+    compressed-data, and direct primitive `bhkBoxShape`, `bhkSphereShape`,
+    `bhkCapsuleShape`, and `bhkConvexVerticesShape` base-first serialization.
+    The cited `hkWorldObjCInfoProperty`, `NiVector<Vector4>`, finite-vector,
+    opaque-padding, material, radius, endpoint, and property-word fields are
+    retained by the project parser without unit conversion or Havok semantics.
 
 The pinned factory registrations plus declared inheritance produce a closed set
 of 43 registered NiAVObject descendants: 19 nodes, 20 ordinary leaves, and four
@@ -482,7 +487,9 @@ afterward. This supports only prefix decoding, never leaf-suffix validation.
 
 The production parser is independently written and neither links nor copies
 Nifly. Nifly was used read-only to inspect the stock grass NIFs. No game asset is
-redistributed. The inspected `RockGrass01.nif`, SHA-256
+redistributed. The audited checkout is disposable/ignored under
+`research/upstream/nifly/`; its repository `LICENSE` is GPLv3 and no Nifly
+source is copied into production. The inspected `RockGrass01.nif`, SHA-256
 `7a3c9f28107847aac4491299d6b28771944d5b8062bbeac9d907eab0c0a2af6c`,
 contains one `BSTriShape` with 54 triangles and 47 vertices; neither its parsed
 fields nor its bytes supply runtime value `0x029D029C`.

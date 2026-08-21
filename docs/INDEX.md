@@ -28,6 +28,7 @@
 - [CMSD-local compressed-mesh geometry](research/nif-compressed-mesh-local-geometry.md)
 - [Serialized SSE compressed-MOPP chain core](research/sse-nif-collision-chain-core.md)
 - [Bounded SSE NIF collision-asset catalog](research/sse-nif-collision-asset-catalog.md)
+- [Exact SSE direct primitive collision-shape catalog](research/sse-nif-primitive-shape-catalog.md)
 - [Collision authoring/local-geometry inventory](research/collision-authoring-inventory.md)
 - [Large-reference authoring audit](research/large-reference-audit.md)
 - [Normalized NIF owner-space attachment diagnostic](research/nif-collision-owner-space-attachment.md)
@@ -71,6 +72,7 @@
 - [Large-reference authoring comparison](experiments/large-reference-audit-authoring-comparison.md)
 - [Normalized NIF owner-space convention](experiments/nif-collision-owner-space-normalization.md)
 - [Native REFR transform](experiments/refr-transform-native.md)
+- [SSE direct primitive leaf framing](experiments/sse-nif-primitive-shape-catalog.md)
 
 ## Decisions
 
@@ -99,6 +101,7 @@
 - [ADR-0023: Project-normalized NIF owner-space diagnostic](decisions/0023-normalized-nif-owner-space-diagnostic.md)
 - [ADR-0024: Project-normalized REFR collision placement diagnostic](decisions/0024-normalized-reference-placement-diagnostic.md)
 - [ADR-0025: Bounded native REFR transform probe](decisions/0025-native-refr-transform-probe.md)
+- [ADR-0026: Exact direct primitive collision catalog boundary](decisions/0026-exact-direct-primitive-catalog-boundary.md)
 
 ## Evidence policy
 

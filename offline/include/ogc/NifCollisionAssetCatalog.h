@@ -70,6 +70,13 @@ namespace ogc
             NifCollisionChainStatus::invalidDirectory };
         std::optional<NifSerializedCollisionChain> chain;
         std::string error;
+        // Parallel direct-primitive diagnostic. It never changes the MOPP
+        // status/chain above and is intentionally not consumed by the
+        // triangle/CMSD authoring path.
+        NifCollisionChainStatus primitiveStatus{
+            NifCollisionChainStatus::invalidDirectory };
+        std::optional<NifSerializedPrimitiveCollisionChain> primitiveChain;
+        std::string primitiveError;
         NifCollisionOwnerPathStatus pathStatus{
             NifCollisionOwnerPathStatus::notAttempted };
         std::vector<NifCollisionOwnerPathElement> rootToOwnerPath;
@@ -119,6 +126,13 @@ namespace ogc
         std::size_t reachableAvObjects{};
         std::size_t collisionOwners{};
         std::size_t serializedReadyOwners{};
+        std::size_t primitiveShapeOwners{};
+        std::size_t primitiveSerializedReadyOwners{};
+        std::size_t primitiveBoxOwners{};
+        std::size_t primitiveSphereOwners{};
+        std::size_t primitiveCapsuleOwners{};
+        std::size_t primitiveConvexVerticesOwners{};
+        std::size_t primitiveUnsupportedShapeOwners{};
     };
 
     struct NifCollisionAssetCatalogStorage
@@ -131,6 +145,8 @@ namespace ogc
         std::size_t ownerEntryBytes{};
         std::size_t stringBytes{};
         std::size_t serializedChainLogicalBytes{};
+        std::size_t primitiveChainLogicalBytes{};
+        std::size_t primitiveShapeElementBytes{};
         std::size_t ownerPathElementBytes{};
         // Sum of all budget charges above, including fixed entry/object
         // storage and retained string/chain payloads. This is an estimate of

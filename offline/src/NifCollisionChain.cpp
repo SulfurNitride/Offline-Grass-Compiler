@@ -1,6 +1,7 @@
 #include "ogc/NifCollisionChain.h"
 #include "ogc/NifSceneGraph.h"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <limits>
@@ -80,10 +81,16 @@ namespace ogc
         class StorageBudget
         {
         public:
+            explicit StorageBudget(
+                std::size_t maximum = kMaximumNifCollisionOwnedBytes) noexcept
+                : maximum_(maximum)
+            {
+            }
+
             [[nodiscard]] NifCollisionChainStatus Consume(
                 std::size_t bytes) noexcept
             {
-                if (bytes > kMaximumNifCollisionOwnedBytes - used_) {
+                if (used_ > maximum_ || bytes > maximum_ - used_) {
                     return NifCollisionChainStatus::decodedStorageLimit;
                 }
                 used_ += bytes;
@@ -91,6 +98,7 @@ namespace ogc
             }
 
         private:
+            std::size_t maximum_{};
             std::size_t used_{};
         };
 
@@ -111,6 +119,19 @@ namespace ogc
         [[nodiscard]] NifCollisionChainStatus ReadVector4(
             Cursor& cursor,
             NifCollisionVector4& value) noexcept
+        {
+            for (auto& component : value) {
+                const auto status = ReadFloat(cursor, component);
+                if (status != NifCollisionChainStatus::serializedReady) {
+                    return status;
+                }
+            }
+            return NifCollisionChainStatus::serializedReady;
+        }
+
+        [[nodiscard]] NifCollisionChainStatus ReadVector3(
+            Cursor& cursor,
+            NifCollisionVector3& value) noexcept
         {
             for (auto& component : value) {
                 const auto status = ReadFloat(cursor, component);
@@ -342,10 +363,15 @@ namespace ogc
             std::size_t minimumSize,
             std::vector<Value>& values,
             StorageBudget& budget,
-            ReadValue readValue)
+            ReadValue readValue,
+            std::uint32_t maximumElements =
+                kMaximumNifCollisionArrayElements)
         {
             std::uint32_t count{};
             if (!cursor.Read(count)) return NifCollisionChainStatus::truncatedBlock;
+            if (count > maximumElements) {
+                return NifCollisionChainStatus::excessiveCount;
+            }
             const auto status = ValidateCount(count, minimumSize, cursor.Remaining());
             if (status != NifCollisionChainStatus::serializedReady) return status;
             std::size_t ownedBytes{};
@@ -366,6 +392,109 @@ namespace ogc
                 values.push_back(std::move(value));
             }
             return NifCollisionChainStatus::serializedReady;
+        }
+
+        [[nodiscard]] NifCollisionChainStatus ParsePrimitiveShape(
+            const NifBlockView& view,
+            NifPrimitiveShape& shape,
+            StorageBudget& budget,
+            std::uint32_t maximumVertexElements)
+        {
+            Cursor cursor(view.bytes);
+            std::uint32_t material{};
+            float radius{};
+            if (!cursor.Read(material)) {
+                return NifCollisionChainStatus::truncatedBlock;
+            }
+            auto status = ReadFloat(cursor, radius);
+            if (status != NifCollisionChainStatus::serializedReady) {
+                return status;
+            }
+            if (view.type == "bhkBoxShape") {
+                NifBoxShapeRecord record;
+                record.blockIndex = view.index;
+                record.material = material;
+                record.radius = radius;
+                if (!cursor.Read(record.opaquePadding))
+                    return NifCollisionChainStatus::truncatedBlock;
+                status = ReadVector3(cursor, record.dimensions);
+                if (status != NifCollisionChainStatus::serializedReady)
+                    return status;
+                status = ReadFloat(cursor, record.radius2);
+                if (status != NifCollisionChainStatus::serializedReady)
+                    return status;
+                shape = std::move(record);
+                return Finish(cursor);
+            }
+            if (view.type == "bhkSphereShape") {
+                NifSphereShapeRecord record;
+                record.blockIndex = view.index;
+                record.material = material;
+                record.radius = radius;
+                shape = std::move(record);
+                return Finish(cursor);
+            }
+            if (view.type == "bhkCapsuleShape") {
+                NifCapsuleShapeRecord record;
+                record.blockIndex = view.index;
+                record.material = material;
+                record.radius = radius;
+                if (!cursor.Read(record.opaquePadding))
+                    return NifCollisionChainStatus::truncatedBlock;
+                status = ReadVector3(cursor, record.point1);
+                if (status != NifCollisionChainStatus::serializedReady)
+                    return status;
+                status = ReadFloat(cursor, record.radius1);
+                if (status != NifCollisionChainStatus::serializedReady)
+                    return status;
+                status = ReadVector3(cursor, record.point2);
+                if (status != NifCollisionChainStatus::serializedReady)
+                    return status;
+                status = ReadFloat(cursor, record.radius2);
+                if (status != NifCollisionChainStatus::serializedReady)
+                    return status;
+                shape = std::move(record);
+                return Finish(cursor);
+            }
+            if (view.type == "bhkConvexVerticesShape") {
+                NifConvexVerticesShapeRecord record;
+                record.blockIndex = view.index;
+                record.material = material;
+                record.radius = radius;
+                for (auto& value : record.vertsProperty) {
+                    if (!cursor.Read(value))
+                        return NifCollisionChainStatus::truncatedBlock;
+                }
+                for (auto& value : record.normalsProperty) {
+                    if (!cursor.Read(value))
+                        return NifCollisionChainStatus::truncatedBlock;
+                }
+                status = ReadStructuredVector(
+                    cursor,
+                    sizeof(NifCollisionVector4),
+                    record.verts,
+                    budget,
+                    [](Cursor& input, NifCollisionVector4& value) {
+                        return ReadVector4(input, value);
+                    },
+                    maximumVertexElements);
+                if (status != NifCollisionChainStatus::serializedReady)
+                    return status;
+                status = ReadStructuredVector(
+                    cursor,
+                    sizeof(NifCollisionVector4),
+                    record.normals,
+                    budget,
+                    [](Cursor& input, NifCollisionVector4& value) {
+                        return ReadVector4(input, value);
+                    },
+                    maximumVertexElements);
+                if (status != NifCollisionChainStatus::serializedReady)
+                    return status;
+                shape = std::move(record);
+                return Finish(cursor);
+            }
+            return NifCollisionChainStatus::wrongBlockType;
         }
 
         [[nodiscard]] NifCollisionChainStatus ParseCompressedMeshData(
@@ -532,6 +661,56 @@ namespace ogc
                 " failed with status " +
                 std::to_string(static_cast<unsigned>(status));
         }
+
+        [[nodiscard]] NifPrimitiveCollisionChainResult PrimitiveFailure(
+            NifCollisionChainStatus status,
+            std::string error,
+            std::optional<NifSerializedPrimitiveCollisionChain> chain =
+                std::nullopt)
+        {
+            return { status, std::move(chain), std::move(error) };
+        }
+
+        [[nodiscard]] NifCollisionChainStatus ResolvePrimitiveShape(
+            const NifBlockDirectory& directory,
+            std::uint32_t reference,
+            std::array<std::uint32_t, 6>& chainIndices,
+            std::size_t& chainIndexCount,
+            NifBlockView& view) noexcept
+        {
+            if (reference == kNifNoReference)
+                return NifCollisionChainStatus::nullRequiredReference;
+            if (reference >= directory.Blocks().size())
+                return NifCollisionChainStatus::invalidBlockReference;
+            for (std::size_t index = 0; index < chainIndexCount; ++index) {
+                if (chainIndices[index] == reference)
+                    return NifCollisionChainStatus::cyclicRequiredReference;
+            }
+            const auto candidate = directory.Block(reference);
+            if (!candidate) return NifCollisionChainStatus::invalidDirectory;
+            constexpr std::array directTypes{
+                std::string_view("bhkBoxShape"),
+                std::string_view("bhkSphereShape"),
+                std::string_view("bhkCapsuleShape"),
+                std::string_view("bhkConvexVerticesShape") };
+            for (const auto type : directTypes) {
+                if (candidate->type == type) {
+                    if (chainIndexCount >= chainIndices.size())
+                        return NifCollisionChainStatus::arithmeticOverflow;
+                    chainIndices[chainIndexCount++] = reference;
+                    view = *candidate;
+                    return NifCollisionChainStatus::serializedReady;
+                }
+            }
+            // Known Havok shape topologies are deliberately not traversed in
+            // this exact direct-leaf slice. Unknown non-Havok references stay
+            // a regular wrong-type failure rather than being guessed as a
+            // wrapper.
+            if (candidate->type.starts_with("bhk")) {
+                return NifCollisionChainStatus::unsupportedPrimitiveShapeTopology;
+            }
+            return NifCollisionChainStatus::wrongBlockType;
+        }
     }
 
     NifCollisionChainResult DecodeSseSerializedCollisionChain(
@@ -674,6 +853,125 @@ namespace ogc
             return Failure(
                 NifCollisionChainStatus::unsupportedConvexPieces,
                 "compressed-mesh convex-piece conversion is unsupported",
+                std::move(chain));
+        }
+        return {
+            NifCollisionChainStatus::serializedReady,
+            std::move(chain),
+            {},
+        };
+    }
+
+    NifPrimitiveCollisionChainResult
+        DecodeSseSerializedPrimitiveCollisionChain(
+            const NifBlockDirectory& directory,
+            std::uint32_t ownerBlockIndex,
+            const NifPrimitiveCollisionDecodeLimits& limits)
+    {
+        if (directory.InputSize() == 0u) {
+            return PrimitiveFailure(
+                NifCollisionChainStatus::invalidDirectory,
+                "serialized primitive collision chain requires a decoded NIF directory");
+        }
+        if (limits.maximumOwnedBytes == 0u ||
+            limits.maximumVertexElements == 0u) {
+            return PrimitiveFailure(
+                NifCollisionChainStatus::decodedStorageLimit,
+                "serialized primitive collision chain limits are disabled");
+        }
+        const auto relational = DecodeNifSceneGraph(directory);
+        if (relational.status != NifSceneGraphStatus::ready &&
+            relational.status !=
+                NifSceneGraphStatus::incompleteUnsupportedTraversal) {
+            return PrimitiveFailure(
+                NifCollisionChainStatus::invalidSceneGraph,
+                "serialized primitive collision chain requires a relationally complete graph");
+        }
+        const auto& relationalGraph = relational.graph;
+        const auto* owner = relationalGraph.Block(ownerBlockIndex);
+        if (!owner || !owner->avObject) {
+            return PrimitiveFailure(
+                NifCollisionChainStatus::invalidOwner,
+                "primitive collision owner is not a decoded NiAVObject prefix");
+        }
+        if (relationalGraph.ReachableFromRoots()[ownerBlockIndex] == 0u) {
+            return PrimitiveFailure(
+                NifCollisionChainStatus::ownerNotReachable,
+                "primitive collision owner is not root-reachable through child references");
+        }
+        const auto collisionReference = owner->avObject->collisionReference;
+        if (collisionReference == kNifNoReference) {
+            return PrimitiveFailure(
+                NifCollisionChainStatus::absentCollisionAttachment,
+                "primitive collision owner has no serialized collision attachment");
+        }
+
+        NifSerializedPrimitiveCollisionChain chain;
+        chain.ownerBlockIndex = ownerBlockIndex;
+        chain.semanticBlockers =
+            NifPrimitiveSemanticBlocker::filterConversionUnknown |
+            NifPrimitiveSemanticBlocker::rigidBodyUnitConversionUnknown |
+            NifPrimitiveSemanticBlocker::primitiveConversionUnknown |
+            NifPrimitiveSemanticBlocker::materialConversionUnknown |
+            NifPrimitiveSemanticBlocker::worldTransformCompositionUnknown |
+            NifPrimitiveSemanticBlocker::targetBodyAssociationUnknown |
+            NifPrimitiveSemanticBlocker::sceneMembershipUnknown |
+            NifPrimitiveSemanticBlocker::querySemanticsUnknown |
+            NifPrimitiveSemanticBlocker::nativeNumericEquivalenceUnknown;
+
+        const auto maximumOwnedBytes = (std::min)(
+            limits.maximumOwnedBytes, kMaximumNifCollisionOwnedBytes);
+        StorageBudget budget(maximumOwnedBytes);
+        auto status = budget.Consume(sizeof(chain));
+        if (status != NifCollisionChainStatus::serializedReady)
+            return PrimitiveFailure(status, StatusError(status, "fixed storage"));
+
+        std::array<std::uint32_t, 6> chainIndices{};
+        chainIndices[0] = ownerBlockIndex;
+        std::size_t chainIndexCount = 1u;
+        NifBlockView collisionView;
+        constexpr std::array collisionTypes{
+            std::string_view("bhkCollisionObject") };
+        status = ResolveRequiredChild(
+            directory, collisionReference, collisionTypes, chainIndices,
+            chainIndexCount, collisionView);
+        if (status != NifCollisionChainStatus::serializedReady)
+            return PrimitiveFailure(status, StatusError(status, "collision reference"));
+        status = ParseCollisionObject(collisionView, chain.collisionObject);
+        if (status != NifCollisionChainStatus::serializedReady)
+            return PrimitiveFailure(status, StatusError(status, "bhkCollisionObject"));
+        status = ValidateAvPointer(
+            relationalGraph, chain.collisionObject.targetPointerReference);
+        if (status != NifCollisionChainStatus::serializedReady)
+            return PrimitiveFailure(status, StatusError(status, "collision target pointer"));
+
+        NifBlockView rigidView;
+        constexpr std::array rigidTypes{
+            std::string_view("bhkRigidBody"), std::string_view("bhkRigidBodyT") };
+        status = ResolveRequiredChild(
+            directory, chain.collisionObject.bodyChildReference, rigidTypes,
+            chainIndices, chainIndexCount, rigidView);
+        if (status != NifCollisionChainStatus::serializedReady)
+            return PrimitiveFailure(status, StatusError(status, "rigid-body reference"));
+        status = ParseRigidBody(rigidView, chain.rigidBody, budget);
+        if (status != NifCollisionChainStatus::serializedReady)
+            return PrimitiveFailure(status, StatusError(status, "rigid body"));
+
+        NifBlockView shapeView;
+        status = ResolvePrimitiveShape(
+            directory, chain.rigidBody.shapeChildReference, chainIndices,
+            chainIndexCount, shapeView);
+        if (status != NifCollisionChainStatus::serializedReady)
+            return PrimitiveFailure(status, StatusError(status, "primitive shape reference"));
+        status = ParsePrimitiveShape(
+            shapeView, chain.shape, budget, limits.maximumVertexElements);
+        if (status != NifCollisionChainStatus::serializedReady)
+            return PrimitiveFailure(status, StatusError(status, "primitive shape"));
+
+        if (!chain.rigidBody.constraintChildReferences.empty()) {
+            return PrimitiveFailure(
+                NifCollisionChainStatus::unsupportedConstraints,
+                "rigid-body constraint conversion is unsupported",
                 std::move(chain));
         }
         return {

@@ -2404,3 +2404,91 @@ binary32 inputs, while reachable binary32 range overflow is covered. Failure
 diagnostics also suppress error text when its capacity cannot fit the caller's
 retained-byte limit; focused tests cover tiny-cap preflight and zero-scale
 failures.
+## 2026-08-21 — Direct primitive collision catalog checkpoint
+
+## Offline exact serialized primitive slice
+
+- Result: **Confirmed** project-authored parser/catalog tests; no game launch.
+- Build directory: disposable `/tmp/ogc-primitive-build-make` (Unix Makefiles,
+  Debug, `BUILD_TESTING=ON`); no build artifacts were added to the repository.
+- Focused build:
+
+```text
+cmake --build /tmp/ogc-primitive-build-make --parallel 4 \
+  --target offline_nif_collision_chain_tests \
+          offline_nif_collision_asset_catalog_tests \
+          offline_nif_collision_asset_select
+```
+
+The direct chain and catalog executables passed. The complete synthetic CTest
+matrix passed 28/28 with `ctest --test-dir /tmp/ogc-primitive-build-make
+--output-on-failure --parallel 4`. Fixtures cover both rigid-body names, all
+four direct leaves, non-adjacent indices, nullable pointers, truncation,
+trailing bytes, non-finite values, invalid counts, caller caps, wrong/null/
+wrapper references, deterministic typed variants, catalog joins, and retained
+capacity accounting. Existing MOPP/CMSD and authoring tests remain green.
+
+The controlled read-only stock census used the project `Skyrim Special
+Edition/Data/Skyrim.esm`, `Update.esm`, `Skyrim - Meshes1.bsa`, and `Skyrim -
+Meshes0.bsa` sources with the existing pinned-LZ4 tree and the new bounded
+`--catalog-only` diagnostic (no authoring inventory, private manifest, asset
+extraction, or runtime launch):
+
+```text
+build/offline-lz4/offline_nif_collision_asset_select --catalog-only \
+  --asset-source "bsa=$PWD/Skyrim Special Edition/Data/Skyrim - Meshes1.bsa" \
+  --asset-source "bsa=$PWD/Skyrim Special Edition/Data/Skyrim - Meshes0.bsa" \
+  "$PWD/Skyrim Special Edition/Data/Skyrim.esm" \
+  "$PWD/Skyrim Special Edition/Data/Update.esm"
+```
+
+The reproducible schema-3 aggregate was: 12,185 selected requests, 8,141
+distinct assets, 8,135 decoded assets, 6 not found, 49,175 reachable AV
+objects, 7,917 collision owners, 5,722 serialized MOPP-ready owners, and
+1,896 parsed direct primitive owners. Primitive kinds were 362 box, 18 sphere,
+214 capsule, and 1,302 convex-vertices; 1,719 direct primitive results were
+serialized-ready and 177 retained exact payloads with semantic unsupported
+status. The primitive slice therefore adds 1,719 exact direct serialized
+owner results to this controlled stock catalog census; it does not claim native
+collision/query or triangle coverage. Catalog retained bytes were 66,848,549.
+
+The standard non-LZ4 build was not used for this census because compressed BSA
+entries correctly fail closed without the optional decoder. No runtime process
+was launched or touched.
+
+The public collision-selection diagnostic is schema 3 and reports aggregate
+primitive shape/status counters only. The opt-in private manifest now labels
+each JSONL entry `manifest_schema:2` and emits typed primitive summaries and
+blocker bits without raw NIF payloads. Native units,
+transforms, wrappers, Havok overlap/ray behavior, scene membership, and CGID
+promotion remain unsupported/Unknown.
+
+## 2026-08-21 — Direct primitive recovery verification
+
+- Corrected the parser boundary so `--catalog-only` rejects each private-output
+  option immediately after argument parsing. The focused CLI test covers both
+  separated and `=` forms for all three options, standalone catalog-only help,
+  stable nonzero errors, empty stdout, and no private output creation.
+- Expanded the direct-chain fixtures to exhaustive truncation prefixes,
+  trailing-byte, and representative non-finite tests for box, sphere, capsule,
+  and convex leaves. Malformed and resource-limit paths assert no partial
+  primitive chain. Catalog fixtures dynamically cover all four kind counters,
+  preserve MOPP `serializedReadyOwners` behavior, and verify deterministic
+  retained storage.
+- Validation (all with at most four build jobs):
+
+  ```text
+  cmake --build build/offline --parallel 4                         # passed
+  ctest --test-dir build/offline --output-on-failure --parallel 4   # 28/28 passed
+  cmake --build build/offline-lz4 --parallel 4                     # passed
+  ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4 # 28/28 passed
+  cmake --build build/offline --parallel 4 --target offline_nif_collision_chain_tests offline_nif_collision_asset_catalog_tests offline_nif_collision_asset_select # passed, Release/NDEBUG
+  ctest --test-dir build/offline --output-on-failure -R 'offline_nif_collision_chain_tests|offline_nif_collision_asset_catalog_tests|offline_nif_collision_asset_select_cli_tests' # 3/3 passed
+  python3 -m unittest discover -s tests -p 'test_*.py' -q          # 56/56 passed
+  python3 -m compileall -q tools tests                              # passed
+  bash -n scripts/build.sh scripts/build-container.sh               # passed
+  git diff --check                                                   # passed
+  ```
+
+  No game process, profile, proprietary asset, runtime capture, upstream
+  artifact, or private output was accessed or created.

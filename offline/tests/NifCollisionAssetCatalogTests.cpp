@@ -124,6 +124,60 @@ namespace
         return bytes;
     }
 
+    std::vector<std::byte> BuildPrimitiveBoxShape()
+    {
+        std::vector<std::byte> bytes;
+        Append(bytes, std::uint32_t{ 0x11223344u });
+        AppendFloat(bytes, 1.25F);
+        Append(bytes, std::uint64_t{ 0x8877665544332211ull });
+        AppendFloat(bytes, 2.0F);
+        AppendFloat(bytes, 3.0F);
+        AppendFloat(bytes, 4.0F);
+        AppendFloat(bytes, 5.0F);
+        return bytes;
+    }
+
+    std::vector<std::byte> BuildPrimitiveSphereShape()
+    {
+        std::vector<std::byte> bytes;
+        Append(bytes, std::uint32_t{ 0x22334455u });
+        AppendFloat(bytes, 2.25F);
+        return bytes;
+    }
+
+    std::vector<std::byte> BuildPrimitiveCapsuleShape()
+    {
+        std::vector<std::byte> bytes;
+        Append(bytes, std::uint32_t{ 0x33445566u });
+        AppendFloat(bytes, 3.25F);
+        Append(bytes, std::uint64_t{ 0x0102030405060708ull });
+        AppendFloat(bytes, 4.0F);
+        AppendFloat(bytes, 5.0F);
+        AppendFloat(bytes, 6.0F);
+        AppendFloat(bytes, 0.75F);
+        AppendFloat(bytes, 7.0F);
+        AppendFloat(bytes, 8.0F);
+        AppendFloat(bytes, 9.0F);
+        AppendFloat(bytes, 1.25F);
+        return bytes;
+    }
+
+    std::vector<std::byte> BuildPrimitiveConvexVerticesShape()
+    {
+        std::vector<std::byte> bytes;
+        Append(bytes, std::uint32_t{ 0x55667788u });
+        AppendFloat(bytes, 2.5F);
+        for (std::uint32_t value = 1u; value <= 6u; ++value)
+            Append(bytes, value);
+        Append(bytes, std::uint32_t{ 2u });
+        for (std::uint32_t value = 0u; value < 8u; ++value)
+            AppendFloat(bytes, static_cast<float>(value));
+        Append(bytes, std::uint32_t{ 1u });
+        for (std::uint32_t value = 8u; value < 12u; ++value)
+            AppendFloat(bytes, static_cast<float>(value));
+        return bytes;
+    }
+
     std::vector<std::byte> BuildData(bool unsupportedNamedMaterial = false)
     {
         std::vector<std::byte> bytes;
@@ -145,15 +199,20 @@ namespace
         bool wrongChain = false,
         bool unrelatedIncomplete = false,
         bool unsupportedNamedMaterial = false,
-        bool invalidGraph = false)
+        bool invalidGraph = false,
+        bool primitiveShape = false,
+        std::string primitiveType = "bhkBoxShape")
     {
         std::vector<std::string> types{
             "NiNode", "bhkCollisionObject", "bhkRigidBody",
             "bhkMoppBvTreeShape", "bhkCompressedMeshShape",
             "bhkCompressedMeshShapeData" };
         if (unrelatedIncomplete) types.emplace_back("BSWeakReferenceNode");
+        if (primitiveShape) types.push_back(primitiveType);
         const auto collisionReference = !attachment ? ogc::kNifNoReference :
             wrongChain ? 3u : 2u;
+        auto rigid = BuildRigid();
+        if (primitiveShape) rigid[0] = std::byte{ 5u };
         std::vector<std::vector<std::byte>> blocks{
             BuildNode(
                 ogc::kNifNoReference,
@@ -161,16 +220,27 @@ namespace
                 invalidGraph ? 0.0F : 1.0F),
             BuildNode(collisionReference),
             BuildCollision(),
-            BuildRigid(),
+            std::move(rigid),
             BuildMopp(),
-            BuildShape(),
+            primitiveShape ?
+                primitiveType == "bhkBoxShape" ?
+                    BuildPrimitiveBoxShape() :
+                primitiveType == "bhkSphereShape" ?
+                    BuildPrimitiveSphereShape() :
+                primitiveType == "bhkCapsuleShape" ?
+                    BuildPrimitiveCapsuleShape() :
+                BuildPrimitiveConvexVerticesShape() :
+                BuildShape(),
             BuildData(unsupportedNamedMaterial),
         };
-        std::vector<std::uint16_t> typeIndices{ 0u, 0u, 1u, 2u, 3u, 4u, 5u };
+        std::vector<std::uint16_t> typeIndices{
+            0u, 0u, 1u, 2u, 3u,
+            static_cast<std::uint16_t>(primitiveShape ? 6u : 4u), 5u };
         std::vector<std::uint32_t> roots{ 0u };
         if (unrelatedIncomplete) {
             blocks.push_back(BuildNode(ogc::kNifNoReference));
-            typeIndices.push_back(6u);
+            typeIndices.push_back(
+                static_cast<std::uint16_t>(primitiveShape ? 7u : 6u));
             roots.push_back(7u);
         }
 
@@ -301,6 +371,9 @@ namespace
                 attached.collisionOwners[0].status ==
                     ogc::NifCollisionChainStatus::serializedReady &&
                 attached.collisionOwners[0].chain &&
+                attached.collisionOwners[0].primitiveStatus ==
+                    ogc::NifCollisionChainStatus::unsupportedPrimitiveShapeTopology &&
+                !attached.collisionOwners[0].primitiveChain &&
                 attached.collisionOwners[0].pathStatus ==
                     ogc::NifCollisionOwnerPathStatus::complete &&
                 attached.collisionOwners[0].rootToOwnerPath.size() == 2u &&
@@ -320,6 +393,8 @@ namespace
                 catalog.Counters().distinctAssets == 2u &&
                 catalog.Counters().collisionOwners == 1u &&
                 catalog.Counters().serializedReadyOwners == 1u &&
+                catalog.Counters().primitiveShapeOwners == 0u &&
+                catalog.Counters().primitiveUnsupportedShapeOwners == 1u &&
                 catalog.Storage().serializedChainLogicalBytes > 0u &&
                 catalog.Storage().estimatedOwnedBytes >
                     catalog.Storage().serializedChainLogicalBytes,
@@ -331,7 +406,9 @@ namespace
                         catalog.Storage().ownerEntryBytes +
                         catalog.Storage().ownerPathElementBytes +
                         catalog.Storage().stringBytes +
-                        catalog.Storage().serializedChainLogicalBytes,
+                        catalog.Storage().serializedChainLogicalBytes +
+                        catalog.Storage().primitiveChainLogicalBytes +
+                        catalog.Storage().primitiveShapeElementBytes,
             "reported aggregate storage equals every accounted output category");
         std::size_t expectedPathBytes = 0u;
         for (const auto& assetEntry : catalog.Assets()) {
@@ -358,6 +435,116 @@ namespace
                 repeated.catalog.Assets()[0].collisionOwners[0].status ==
                     catalog.Assets()[0].collisionOwners[0].status,
             "repeating the same request set preserves catalog ordering and accounting");
+    }
+
+    void TestPrimitiveCatalogJoinAndCounters()
+    {
+        auto source = Source("primitive");
+        source->entries.emplace(
+            "meshes/primitive-box.nif",
+            BuildNif(true, false, false, false, false, true, "bhkBoxShape"));
+        source->entries.emplace(
+            "meshes/primitive-sphere.nif",
+            BuildNif(true, false, false, false, false, true, "bhkSphereShape"));
+        source->entries.emplace(
+            "meshes/primitive-capsule.nif",
+            BuildNif(true, false, false, false, false, true, "bhkCapsuleShape"));
+        source->entries.emplace(
+            "meshes/primitive-convex.nif",
+            BuildNif(
+                true,
+                false,
+                false,
+                false,
+                false,
+                true,
+                "bhkConvexVerticesShape"));
+        const std::array<ogc::AssetSourcePtr, 1> sources{ source };
+        const std::array requests{
+            ogc::NifCollisionAssetRequest{ { 100u }, "primitive-box.nif" },
+            ogc::NifCollisionAssetRequest{ { 101u }, "primitive-sphere.nif" },
+            ogc::NifCollisionAssetRequest{
+                { 102u }, "primitive-capsule.nif" },
+            ogc::NifCollisionAssetRequest{
+                { 103u }, "primitive-convex.nif" } };
+        const auto result = ogc::BuildNifCollisionAssetCatalog(requests, sources);
+        Require(
+            static_cast<bool>(result),
+            "primitive catalog fixture builds");
+        const auto& catalog = result.catalog;
+        Require(catalog.Assets().size() == 4u, "each primitive kind is retained");
+        for (std::size_t index = 0u; index < catalog.Assets().size(); ++index) {
+            const auto& owners = catalog.Assets()[index].collisionOwners;
+            Require(owners.size() == 1u, "each primitive fixture has one owner");
+            const auto& owner = owners[0];
+            Require(
+                owner.status == ogc::NifCollisionChainStatus::wrongBlockType &&
+                    !owner.chain &&
+                    owner.primitiveStatus ==
+                        ogc::NifCollisionChainStatus::serializedReady &&
+                    owner.primitiveChain,
+                "primitive result joins independently without changing the MOPP result");
+            Require(
+                owner.primitiveChain->collisionObject.blockIndex == 2u &&
+                    owner.primitiveChain->rigidBody.blockIndex == 3u,
+                "primitive chain retains the existing MOPP-prefix block indices");
+        }
+        const auto* box = std::get_if<ogc::NifBoxShapeRecord>(
+            &catalog.Assets()[0].collisionOwners[0].primitiveChain->shape);
+        Require(
+            box != nullptr && box->blockIndex == 5u &&
+                box->material == 0x11223344u,
+            "catalog retains the typed box direct primitive leaf");
+        const auto* sphere = std::get_if<ogc::NifSphereShapeRecord>(
+            &catalog.Assets()[1].collisionOwners[0].primitiveChain->shape);
+        Require(
+            sphere != nullptr && sphere->material == 0x22334455u &&
+                sphere->radius == 2.25F,
+            "catalog retains the typed sphere direct primitive leaf");
+        const auto* capsule = std::get_if<ogc::NifCapsuleShapeRecord>(
+            &catalog.Assets()[2].collisionOwners[0].primitiveChain->shape);
+        Require(
+            capsule != nullptr && capsule->material == 0x33445566u &&
+                capsule->opaquePadding == 0x0102030405060708ull &&
+                capsule->point1 == ogc::NifCollisionVector3{ 4.0F, 5.0F, 6.0F } &&
+                capsule->radius1 == 0.75F &&
+                capsule->point2 == ogc::NifCollisionVector3{ 7.0F, 8.0F, 9.0F } &&
+                capsule->radius2 == 1.25F,
+            "catalog retains the typed capsule direct primitive leaf");
+        const auto* convexShape = std::get_if<ogc::NifConvexVerticesShapeRecord>(
+            &catalog.Assets()[3].collisionOwners[0].primitiveChain->shape);
+        Require(
+            convexShape != nullptr && convexShape->verts.size() == 2u &&
+                convexShape->normals.size() == 1u,
+            "catalog retains independent convex vertex and normal vectors");
+        Require(
+            catalog.Counters().collisionOwners == 4u &&
+                catalog.Counters().serializedReadyOwners == 0u &&
+                catalog.Counters().primitiveShapeOwners == 4u &&
+                catalog.Counters().primitiveSerializedReadyOwners == 4u &&
+                catalog.Counters().primitiveBoxOwners == 1u &&
+                catalog.Counters().primitiveSphereOwners == 1u &&
+                catalog.Counters().primitiveCapsuleOwners == 1u &&
+                catalog.Counters().primitiveConvexVerticesOwners == 1u &&
+                catalog.Counters().primitiveUnsupportedShapeOwners == 0u &&
+                catalog.Storage().primitiveChainLogicalBytes > 0u &&
+                catalog.Storage().primitiveShapeElementBytes ==
+                    3u * sizeof(ogc::NifCollisionVector4),
+            "primitive counters and retained vector capacity accounting are deterministic");
+        const auto repeated = ogc::BuildNifCollisionAssetCatalog(requests, sources);
+        Require(
+            repeated &&
+                repeated.catalog.Counters().primitiveBoxOwners == 1u &&
+                repeated.catalog.Counters().primitiveSphereOwners == 1u &&
+                repeated.catalog.Counters().primitiveCapsuleOwners == 1u &&
+                repeated.catalog.Counters().primitiveConvexVerticesOwners == 1u &&
+                repeated.catalog.Storage().estimatedOwnedBytes ==
+                    catalog.Storage().estimatedOwnedBytes &&
+                repeated.catalog.Storage().primitiveChainLogicalBytes ==
+                    catalog.Storage().primitiveChainLogicalBytes &&
+                repeated.catalog.Storage().primitiveShapeElementBytes ==
+                    catalog.Storage().primitiveShapeElementBytes,
+            "repeating all primitive kinds preserves deterministic counters and storage");
     }
 
     void TestLocalizedAssetAndChainOutcomes()
@@ -564,6 +751,7 @@ namespace
 int main()
 {
     TestDedupOrderingChildOwnerAndProvenance();
+    TestPrimitiveCatalogJoinAndCounters();
     TestLocalizedAssetAndChainOutcomes();
     TestFatalInputAndAggregateLimits();
     TestEmptyProvidersAndCanonicalPathLimit();

@@ -26,6 +26,23 @@
 
 ## Priority 1 - Blocks arbitrary modlists
 
+### Direct primitive collision semantics
+
+The exact serialized catalog now covers four direct primitive leaves, but the
+following remain **Unknown** and block any native collision/CGID promotion:
+
+- Skyrim/Havok unit conversion and primitive conversion/query semantics;
+- filter and material mapping, rigid-body ownership, and owner/world transform
+  composition;
+- scene membership/order, wrapper/nested shape traversal, and overlap/ray
+  behavior; and
+- native numeric equivalence for primitive values and transforms.
+
+List, transform, convex-transform, phantom, nested, and MOPP layouts remain
+explicit unsupported in this bounded slice. The project must first obtain
+primary runtime/source evidence for each missing layer; serialized Nifly field
+order alone is insufficient.
+
 0. Does Skyrim 1.6.1170's `TESObjectREFR::GetTransform` use one uniquely
    identifiable Euler order/handedness convention for collision placement?
    The opt-in ID-19753 probe and strict three-run comparator are implemented.

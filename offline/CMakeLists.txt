@@ -203,6 +203,9 @@ if(BUILD_TESTING)
         offline_nif_collision_chain_tests
         tests/NifCollisionChainTests.cpp
     )
+    # The chain fixture target also covers the additive exact direct-primitive
+    # leaves; keeping it beside the dominant MOPP tests preserves one CTest
+    # regression boundary for both parsers.
     target_link_libraries(
         offline_nif_collision_chain_tests
         PRIVATE OfflineGrass::Core

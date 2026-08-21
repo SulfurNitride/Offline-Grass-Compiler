@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace ogc
@@ -19,6 +20,10 @@ namespace ogc
     inline constexpr std::uint32_t kMaximumNifMoppBytes = 1024u * 1024u;
     inline constexpr std::size_t kMaximumNifCollisionOwnedBytes =
         4u * 1024u * 1024u;
+    // A caller-narrowable policy for each independently serialized
+    // bhkConvexVerticesShape vector. This is not a NIF format limit.
+    inline constexpr std::uint32_t kMaximumNifPrimitiveVertexElements =
+        256u * 1024u;
 
     enum class NifCollisionChainStatus : std::uint8_t
     {
@@ -42,6 +47,8 @@ namespace ogc
         unsupportedConstraints,
         unsupportedNamedMaterials,
         unsupportedConvexPieces,
+        unsupportedPrimitiveShapeTopology,
+        unsupportedPrimitiveShape,
     };
 
     enum class NifCollisionSemanticBlocker : std::uint32_t
@@ -56,6 +63,29 @@ namespace ogc
         worldTransformCompositionUnknown = 1u << 6u,
         targetBodyAssociationUnknown = 1u << 7u,
     };
+
+    enum class NifPrimitiveSemanticBlocker : std::uint32_t
+    {
+        none = 0u,
+        filterConversionUnknown = 1u << 0u,
+        rigidBodyUnitConversionUnknown = 1u << 1u,
+        primitiveConversionUnknown = 1u << 2u,
+        materialConversionUnknown = 1u << 3u,
+        worldTransformCompositionUnknown = 1u << 4u,
+        targetBodyAssociationUnknown = 1u << 5u,
+        sceneMembershipUnknown = 1u << 6u,
+        querySemanticsUnknown = 1u << 7u,
+        nativeNumericEquivalenceUnknown = 1u << 8u,
+    };
+
+    [[nodiscard]] constexpr NifPrimitiveSemanticBlocker operator|(
+        NifPrimitiveSemanticBlocker left,
+        NifPrimitiveSemanticBlocker right) noexcept
+    {
+        return static_cast<NifPrimitiveSemanticBlocker>(
+            static_cast<std::uint32_t>(left) |
+            static_cast<std::uint32_t>(right));
+    }
 
     [[nodiscard]] constexpr NifCollisionSemanticBlocker operator|(
         NifCollisionSemanticBlocker left,
@@ -79,6 +109,7 @@ namespace ogc
     };
 
     using NifCollisionVector4 = std::array<float, 4>;
+    using NifCollisionVector3 = std::array<float, 3>;
 
     struct NifCollisionObjectRecord
     {
@@ -215,6 +246,93 @@ namespace ogc
             NifCollisionSemanticBlocker::none };
     };
 
+    struct NifBoxShapeRecord
+    {
+        std::uint32_t blockIndex{};
+        std::uint32_t material{};
+        float radius{};
+        std::uint64_t opaquePadding{};
+        NifCollisionVector3 dimensions{};
+        float radius2{};
+    };
+
+    struct NifSphereShapeRecord
+    {
+        std::uint32_t blockIndex{};
+        std::uint32_t material{};
+        float radius{};
+    };
+
+    struct NifCapsuleShapeRecord
+    {
+        std::uint32_t blockIndex{};
+        std::uint32_t material{};
+        float radius{};
+        std::uint64_t opaquePadding{};
+        NifCollisionVector3 point1{};
+        float radius1{};
+        NifCollisionVector3 point2{};
+        float radius2{};
+    };
+
+    struct NifConvexVerticesShapeRecord
+    {
+        std::uint32_t blockIndex{};
+        std::uint32_t material{};
+        float radius{};
+        std::array<std::uint32_t, 3> vertsProperty{};
+        std::array<std::uint32_t, 3> normalsProperty{};
+        std::vector<NifCollisionVector4> verts;
+        std::vector<NifCollisionVector4> normals;
+    };
+
+    enum class NifPrimitiveShapeKind : std::uint8_t
+    {
+        box,
+        sphere,
+        capsule,
+        convexVertices,
+    };
+
+    using NifPrimitiveShape = std::variant<
+        NifBoxShapeRecord,
+        NifSphereShapeRecord,
+        NifCapsuleShapeRecord,
+        NifConvexVerticesShapeRecord>;
+
+    struct NifSerializedPrimitiveCollisionChain
+    {
+        std::uint32_t ownerBlockIndex{};
+        NifCollisionObjectRecord collisionObject;
+        NifRigidBodyRecord rigidBody;
+        NifPrimitiveShape shape;
+        NifPrimitiveSemanticBlocker semanticBlockers{
+            NifPrimitiveSemanticBlocker::none };
+    };
+
+    struct NifPrimitiveCollisionDecodeLimits
+    {
+        std::size_t maximumOwnedBytes{ kMaximumNifCollisionOwnedBytes };
+        std::uint32_t maximumVertexElements{
+            kMaximumNifPrimitiveVertexElements };
+    };
+
+    struct NifPrimitiveCollisionChainResult
+    {
+        NifCollisionChainStatus status{
+            NifCollisionChainStatus::invalidDirectory };
+        std::optional<NifSerializedPrimitiveCollisionChain> chain;
+        std::string error;
+
+        // True means exact serialized framing of the rigid-body prefix and
+        // direct primitive leaf only. No native geometry/query readiness is
+        // implied; semantic blockers remain mandatory.
+        [[nodiscard]] explicit operator bool() const noexcept
+        {
+            return status == NifCollisionChainStatus::serializedReady;
+        }
+    };
+
     struct NifCollisionChainResult
     {
         NifCollisionChainStatus status{ NifCollisionChainStatus::invalidDirectory };
@@ -232,4 +350,10 @@ namespace ogc
     [[nodiscard]] NifCollisionChainResult DecodeSseSerializedCollisionChain(
         const NifBlockDirectory& directory,
         std::uint32_t ownerBlockIndex);
+
+    [[nodiscard]] NifPrimitiveCollisionChainResult
+        DecodeSseSerializedPrimitiveCollisionChain(
+            const NifBlockDirectory& directory,
+            std::uint32_t ownerBlockIndex,
+            const NifPrimitiveCollisionDecodeLimits& limits = {});
 }

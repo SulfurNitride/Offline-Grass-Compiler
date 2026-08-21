@@ -317,6 +317,128 @@ namespace
             directory.directory, 0u);
     }
 
+    struct PrimitivePayloadSet
+    {
+        std::vector<std::byte> owner;
+        std::vector<std::byte> collision;
+        std::vector<std::byte> rigid;
+        std::vector<std::byte> shape;
+        std::string shapeType;
+        std::size_t rigidShapeOffset{};
+    };
+
+    std::vector<std::byte> BuildPrimitiveShape(std::string_view shapeType)
+    {
+        std::vector<std::byte> bytes;
+        Append(bytes, std::uint32_t{ 0x11223344u }); // material
+        AppendFloat(bytes, 1.25F); // bhkConvexShape radius
+        if (shapeType == "bhkBoxShape") {
+            Append(bytes, std::uint64_t{ 0x8877665544332211ull });
+            AppendFloat(bytes, 2.0F);
+            AppendFloat(bytes, 3.0F);
+            AppendFloat(bytes, 4.0F);
+            AppendFloat(bytes, 5.0F);
+        } else if (shapeType == "bhkSphereShape") {
+            // The exact direct sphere leaf has no additional fields.
+        } else if (shapeType == "bhkCapsuleShape") {
+            Append(bytes, std::uint64_t{ 0x0102030405060708ull });
+            AppendFloat(bytes, 2.0F);
+            AppendFloat(bytes, 3.0F);
+            AppendFloat(bytes, 4.0F);
+            AppendFloat(bytes, 0.5F);
+            AppendFloat(bytes, 5.0F);
+            AppendFloat(bytes, 6.0F);
+            AppendFloat(bytes, 7.0F);
+            AppendFloat(bytes, 0.75F);
+        } else if (shapeType == "bhkConvexVerticesShape") {
+            for (std::uint32_t value = 1u; value <= 6u; ++value)
+                Append(bytes, value);
+            Append(bytes, std::uint32_t{ 2u });
+            AppendVector4(bytes, 10.0F);
+            AppendVector4(bytes, 20.0F);
+            Append(bytes, std::uint32_t{ 1u });
+            AppendVector4(bytes, 30.0F);
+        }
+        return bytes;
+    }
+
+    PrimitivePayloadSet BuildPrimitivePayloads(
+        std::string shapeType = "bhkBoxShape",
+        std::string rigidType = "bhkRigidBody")
+    {
+        PrimitivePayloadSet result;
+        result.shapeType = std::move(shapeType);
+        result.owner = BuildNode(2u);
+        Append(result.collision, ogc::kNifNoReference);
+        Append(result.collision, std::uint16_t{ 0x2468u });
+        Append(result.collision, std::uint32_t{ 4u });
+        result.rigid = BuildPayloads().rigid;
+        result.rigidShapeOffset = 0u;
+        Write(result.rigid, result.rigidShapeOffset, std::uint32_t{ 6u });
+        result.shape = BuildPrimitiveShape(result.shapeType);
+        (void)rigidType;
+        return result;
+    }
+
+    std::vector<std::byte> BuildPrimitiveNif(
+        const PrimitivePayloadSet& payloads,
+        std::string rigidType = "bhkRigidBody",
+        std::string shapeType = {})
+    {
+        if (shapeType.empty()) shapeType = payloads.shapeType;
+        const std::vector<std::string> types{
+            "NiNode", "bhkCollisionObject", std::move(rigidType), shapeType };
+        const std::vector<std::vector<std::byte>> blocks{
+            payloads.owner,
+            BuildNode(ogc::kNifNoReference),
+            payloads.collision,
+            BuildNode(ogc::kNifNoReference),
+            payloads.rigid,
+            BuildNode(ogc::kNifNoReference),
+            payloads.shape,
+        };
+        const std::array<std::uint16_t, 7> typeIndices{
+            0u, 0u, 1u, 0u, 2u, 0u, 3u };
+        std::vector<std::byte> bytes;
+        AppendText(bytes, kHeader);
+        Append(bytes, std::uint32_t{ 0x14020007u });
+        Append(bytes, std::uint8_t{ 1u });
+        Append(bytes, std::uint32_t{ 12u });
+        Append(bytes, static_cast<std::uint32_t>(blocks.size()));
+        Append(bytes, std::uint32_t{ 100u });
+        Append(bytes, std::uint8_t{ 0u });
+        Append(bytes, std::uint8_t{ 0u });
+        Append(bytes, std::uint8_t{ 0u });
+        Append(bytes, static_cast<std::uint16_t>(types.size()));
+        for (const auto& type : types) AppendSizedText(bytes, type);
+        for (const auto type : typeIndices) Append(bytes, type);
+        for (const auto& block : blocks)
+            Append(bytes, static_cast<std::uint32_t>(block.size()));
+        Append(bytes, std::uint32_t{ 0u });
+        Append(bytes, std::uint32_t{ 0u });
+        Append(bytes, std::uint32_t{ 0u });
+        for (const auto& block : blocks)
+            bytes.insert(bytes.end(), block.begin(), block.end());
+        Append(bytes, std::uint32_t{ 1u });
+        Append(bytes, std::uint32_t{ 0u });
+        return bytes;
+    }
+
+    ogc::NifPrimitiveCollisionChainResult DecodePrimitive(
+        const PrimitivePayloadSet& payloads,
+        std::string rigidType = "bhkRigidBody",
+        std::string shapeType = {})
+    {
+        const auto bytes = BuildPrimitiveNif(
+            payloads, std::move(rigidType), std::move(shapeType));
+        const auto directory = ogc::DecodeSseNifBlockDirectory(bytes);
+        Require(
+            static_cast<bool>(directory),
+            "synthetic primitive directory decodes");
+        return ogc::DecodeSseSerializedPrimitiveCollisionChain(
+            directory.directory, 0u);
+    }
+
     void RequireStatus(
         const PayloadSet& payloads,
         ogc::NifCollisionChainStatus status,
@@ -579,6 +701,213 @@ namespace
                     ogc::NifCollisionChainStatus::unsupportedConvexPieces,
             "nonzero convex-piece count returns precise unsupported status");
     }
+
+    void TestDirectPrimitiveShapes()
+    {
+        for (const auto* rigidType : { "bhkRigidBody", "bhkRigidBodyT" }) {
+            for (const auto* shapeType : {
+                     "bhkBoxShape", "bhkSphereShape", "bhkCapsuleShape",
+                     "bhkConvexVerticesShape" }) {
+                const auto result = DecodePrimitive(
+                    BuildPrimitivePayloads(shapeType, rigidType), rigidType);
+                Require(
+                    result && result.chain,
+                    "each exact direct primitive and rigid subtype decodes");
+                const auto& chain = *result.chain;
+                Require(
+                    chain.ownerBlockIndex == 0u &&
+                        chain.collisionObject.blockIndex == 2u &&
+                        chain.rigidBody.blockIndex == 4u &&
+                        chain.rigidBody.type == rigidType,
+                    "primitive chain preserves non-adjacent prefix indices and subtype");
+                Require(
+                    chain.collisionObject.targetPointerReference ==
+                            ogc::kNifNoReference &&
+                        chain.semanticBlockers !=
+                            ogc::NifPrimitiveSemanticBlocker::none,
+                    "primitive nullable pointer and conservative blockers survive");
+                if (shapeType == std::string_view("bhkBoxShape")) {
+                    const auto* shape = std::get_if<ogc::NifBoxShapeRecord>(
+                        &chain.shape);
+                    Require(
+                        shape != nullptr && shape->blockIndex == 6u &&
+                            shape->material == 0x11223344u &&
+                            shape->opaquePadding == 0x8877665544332211ull &&
+                            shape->dimensions == ogc::NifCollisionVector3{
+                                2.0F, 3.0F, 4.0F } &&
+                            shape->radius2 == 5.0F,
+                        "box base and leaf fields retain exact serialized values");
+                } else if (shapeType == std::string_view("bhkSphereShape")) {
+                    const auto* shape = std::get_if<ogc::NifSphereShapeRecord>(
+                        &chain.shape);
+                    Require(
+                        shape != nullptr && shape->material == 0x11223344u &&
+                            shape->radius == 1.25F,
+                        "sphere retains its exact base-only convex payload");
+                } else if (shapeType == std::string_view("bhkCapsuleShape")) {
+                    const auto* shape = std::get_if<ogc::NifCapsuleShapeRecord>(
+                        &chain.shape);
+                    Require(
+                        shape != nullptr &&
+                            shape->opaquePadding == 0x0102030405060708ull &&
+                            shape->point1 == ogc::NifCollisionVector3{
+                                2.0F, 3.0F, 4.0F } &&
+                            shape->radius1 == 0.5F &&
+                            shape->point2 == ogc::NifCollisionVector3{
+                                5.0F, 6.0F, 7.0F } &&
+                            shape->radius2 == 0.75F,
+                        "capsule base, padding, endpoints, and radii are exact");
+                } else {
+                    const auto* shape = std::get_if<
+                        ogc::NifConvexVerticesShapeRecord>(&chain.shape);
+                    Require(
+                        shape != nullptr && shape->vertsProperty[0] == 1u &&
+                            shape->vertsProperty[2] == 3u &&
+                            shape->normalsProperty[2] == 6u &&
+                            shape->verts.size() == 2u &&
+                            shape->normals.size() == 1u &&
+                            shape->verts[1][0] == 20.0F &&
+                            shape->normals[0][3] == 33.0F,
+                        "convex-vertices properties and independent vectors are exact");
+                }
+            }
+        }
+    }
+
+    void TestPrimitiveMalformedAndUnsupported()
+    {
+        struct PrimitiveMalformedCase
+        {
+            std::string_view shapeType;
+            std::size_t nonFiniteOffset;
+        };
+        constexpr std::array cases{
+            PrimitiveMalformedCase{ "bhkBoxShape", 16u },
+            PrimitiveMalformedCase{ "bhkSphereShape", 4u },
+            PrimitiveMalformedCase{ "bhkCapsuleShape", 16u },
+            PrimitiveMalformedCase{ "bhkConvexVerticesShape", 36u },
+        };
+        for (const auto& testCase : cases) {
+            const auto complete = BuildPrimitivePayloads(
+                std::string(testCase.shapeType));
+            for (std::size_t size = 0u; size < complete.shape.size(); ++size) {
+                auto truncated = complete;
+                truncated.shape.resize(size);
+                const auto result = DecodePrimitive(truncated);
+                Require(
+                    !result && !result.chain && result.status !=
+                        ogc::NifCollisionChainStatus::serializedReady,
+                    "every direct primitive payload prefix fails closed without a partial chain");
+            }
+            auto trailing = complete;
+            trailing.shape.push_back(std::byte{ 0 });
+            const auto trailingResult = DecodePrimitive(trailing);
+            Require(
+                !trailingResult && !trailingResult.chain &&
+                    trailingResult.status ==
+                        ogc::NifCollisionChainStatus::trailingBlockBytes,
+                "every direct primitive leaf rejects trailing bytes without a partial chain");
+
+            auto nonFinite = complete;
+            Write(nonFinite.shape, testCase.nonFiniteOffset,
+                std::bit_cast<std::uint32_t>(
+                    std::numeric_limits<float>::infinity()));
+            const auto nonFiniteResult = DecodePrimitive(nonFinite);
+            Require(
+                !nonFiniteResult && !nonFiniteResult.chain &&
+                    nonFiniteResult.status ==
+                        ogc::NifCollisionChainStatus::nonFiniteFloat,
+                "every direct primitive leaf rejects representative non-finite fields");
+        }
+
+        const auto complete = BuildPrimitivePayloads("bhkConvexVerticesShape");
+        auto excessive = complete;
+        Write(excessive.shape, 32u,
+            std::uint32_t{ ogc::kMaximumNifPrimitiveVertexElements + 1u });
+        const auto excessiveResult = DecodePrimitive(excessive);
+        Require(
+            !excessiveResult && !excessiveResult.chain &&
+                excessiveResult.status ==
+                ogc::NifCollisionChainStatus::excessiveCount,
+            "convex vertex count is bounded before allocation without a partial chain");
+
+        auto narrow = ogc::NifPrimitiveCollisionDecodeLimits{};
+        narrow.maximumVertexElements = 1u;
+        const auto narrowResult =
+            ogc::DecodeSseSerializedPrimitiveCollisionChain(
+                ogc::DecodeSseNifBlockDirectory(
+                    BuildPrimitiveNif(complete)).directory,
+                0u,
+                narrow);
+        Require(
+            !narrowResult && !narrowResult.chain && narrowResult.status ==
+                ogc::NifCollisionChainStatus::excessiveCount,
+            "caller-narrowed convex vector cap fails closed without a partial chain");
+
+        const auto wrapper = DecodePrimitive(
+            BuildPrimitivePayloads("bhkTransformShape"));
+        Require(
+            !wrapper && wrapper.status ==
+                ogc::NifCollisionChainStatus::unsupportedPrimitiveShapeTopology,
+            "shape wrappers remain explicit unsupported topology");
+        const auto wrong = DecodePrimitive(
+            BuildPrimitivePayloads("UnparsedShape"),
+            "bhkRigidBody",
+            "UnparsedShape");
+        Require(
+            !wrong && wrong.status == ogc::NifCollisionChainStatus::wrongBlockType,
+            "non-Havok shape reference remains wrong-type rather than guessed");
+
+        auto nullShape = complete;
+        Write(nullShape.rigid, 0u, ogc::kNifNoReference);
+        const auto nullResult = DecodePrimitive(nullShape);
+        Require(
+            !nullResult && nullResult.status ==
+                ogc::NifCollisionChainStatus::nullRequiredReference,
+            "null primitive shape reference fails closed");
+
+        auto validTarget = complete;
+        Write(validTarget.collision, 0u, std::uint32_t{ 1u });
+        const auto validTargetResult = DecodePrimitive(validTarget);
+        Require(
+            validTargetResult && validTargetResult.chain &&
+                validTargetResult.chain->collisionObject.targetPointerReference == 1u,
+            "valid AV target pointer remains distinct from child references");
+        auto wrongTarget = complete;
+        Write(wrongTarget.collision, 0u, std::uint32_t{ 4u });
+        const auto wrongTargetResult = DecodePrimitive(wrongTarget);
+        Require(
+            !wrongTargetResult && wrongTargetResult.status ==
+                ogc::NifCollisionChainStatus::wrongBlockType,
+            "collision target pointer rejects a non-AV block");
+        auto range = complete;
+        Write(range.rigid, 0u, std::uint32_t{ 99u });
+        const auto rangeResult = DecodePrimitive(range);
+        Require(
+            !rangeResult && rangeResult.status ==
+                ogc::NifCollisionChainStatus::invalidBlockReference,
+            "out-of-range primitive child reference fails closed");
+        auto cycle = complete;
+        Write(cycle.rigid, 0u, std::uint32_t{ 2u });
+        const auto cycleResult = DecodePrimitive(cycle);
+        Require(
+            !cycleResult && cycleResult.status ==
+                ogc::NifCollisionChainStatus::cyclicRequiredReference,
+            "primitive child cycle fails before shape decoding");
+
+        auto tinyBudget = ogc::NifPrimitiveCollisionDecodeLimits{};
+        tinyBudget.maximumOwnedBytes = 1u;
+        const auto budgetResult =
+            ogc::DecodeSseSerializedPrimitiveCollisionChain(
+                ogc::DecodeSseNifBlockDirectory(
+                    BuildPrimitiveNif(complete)).directory,
+                0u,
+                tinyBudget);
+        Require(
+            !budgetResult && !budgetResult.chain && budgetResult.status ==
+                ogc::NifCollisionChainStatus::decodedStorageLimit,
+            "caller-narrowed primitive owned budget fails closed without a partial chain");
+    }
 }
 
 int main()
@@ -587,6 +916,8 @@ int main()
     TestReferenceAndOwnerValidation();
     TestStrictPayloadFailures();
     TestExplicitUnsupportedSemanticCounts();
+    TestDirectPrimitiveShapes();
+    TestPrimitiveMalformedAndUnsupported();
     std::cout << "All NIF collision-chain tests passed\n";
     return EXIT_SUCCESS;
 }

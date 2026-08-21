@@ -2745,3 +2745,44 @@ residue on detected replacement; adversarial same-UID concurrent namespace
 mutation is outside this Python API's guarantee.
 
 REFR-to-NiAV/root and collision-body composition remain **Unknown**.
+
+## F-108 - Direct primitive collision leaves are serialized prerequisites only
+
+**Status:** Exact direct-leaf framing and catalog retention are **Confirmed**
+for project-authored canonical SSE fixtures. Native collision readiness remains
+**Unknown**.
+
+The parallel primitive chain retains the exact base-first
+`bhkCollisionObject -> bhkRigidBody|bhkRigidBodyT` prefix and four Nifly-pinned
+leaves: `bhkBoxShape`, `bhkSphereShape`, `bhkCapsuleShape`, and
+`bhkConvexVerticesShape`. Material/radius prefixes, opaque padding/property
+words, finite Vector3/Vector4 fields, independent bounded vectors, exact EOF,
+and deterministic typed alternatives are tested. The catalog reports typed
+primitive counts and actual retained vector capacity separately from existing
+MOPP/CMSD accounting.
+
+The aggregate-only `--catalog-only` diagnostic is deliberately incompatible
+with every private-output option. This compatibility check runs immediately
+after argument parsing, before plugin/asset-source requirements, private-path
+validation, or catalog work; focused CLI tests cover both option syntaxes and
+verify that no private destination is created.
+
+Primitive-only owners remain unavailable to CMSD triangle/local geometry and
+CGID. List/transform/convex-transform/phantom/nested/MOPP layouts are explicit
+unsupported topology. Filter/material conversion, rigid-body units, primitive
+conversion, owner/world composition, target/body association, scene
+membership/order, Havok overlap/ray behavior, and native numeric equivalence
+are **Unknown**. Evidence is pinned to Nifly commit
+`965a1da1be7bff145b7b3435def5c04d6e8c8cce`,
+`include/bhk.hpp:531-578,610-642,684-698`, and
+`src/bhk.cpp:111-117,151-163,196-202`.
+
+See [ADR-0026](decisions/0026-exact-direct-primitive-catalog-boundary.md), the
+[research note](research/sse-nif-primitive-shape-catalog.md), and the
+[synthetic experiment](experiments/sse-nif-primitive-shape-catalog.md).
+
+The controlled pinned-LZ4 stock census is also **Confirmed** as an aggregate
+serialized result: 1,896 direct primitive owners (362 box, 18 sphere, 214
+capsule, 1,302 convex-vertices), of which 1,719 were serialized-ready, beside
+5,722 serialized-ready MOPP owners. This delta is not a native collision,
+triangle, scene, query, or CGID coverage claim.

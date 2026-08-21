@@ -1,5 +1,47 @@
 # Research log
 
+## 2026-08-21 - Exact direct primitive collision-shape catalog
+
+**Confirmed:** The pinned Nifly commit
+`965a1da1be7bff145b7b3435def5c04d6e8c8cce` establishes base-first serialized
+layouts for `bhkBoxShape`, `bhkSphereShape`, `bhkCapsuleShape`, and
+`bhkConvexVerticesShape` at `include/bhk.hpp:531-578,610-642,684-698` and
+`src/bhk.cpp:111-117,151-163,196-202`, with Vector3/Vector4 and NiVector details at
+`include/Object3d.hpp:89-106` and `include/BasicTypes.hpp:606-649`.
+
+**Implementation confirmed:** A parallel exact primitive chain decodes the
+existing collision-object/rigid-body prefix and direct leaves only. It retains
+material/radius, opaque padding/property bits, finite vectors, independently
+bounded convex vertex/normal vectors, and exact block EOF. Null/range/cycle/
+wrong references, wrappers, truncation, trailing bytes, non-finite values,
+invalid counts, caller-narrowed caps, and aggregate storage failures remain
+fail-closed. The catalog joins optional typed primitive results and counters
+without changing MOPP/CMSD statuses, triangle readiness, or CGID inputs.
+
+**CLI contract confirmed:** Aggregate-only catalog mode is mutually exclusive
+with `--private-manifest`, `--private-reference-manifest`, and
+`--private-reference-placement-manifest`. The parser reports a stable
+nonzero error immediately after argument parsing, before required plugin or
+asset-source checks, private-path validation, or plugin/catalog work. Focused
+CTest coverage exercises both separated and `=` option forms for all three
+private outputs, standalone catalog-only help parsing, and the absence of
+private output files.
+
+**Unknown:** Havok/native units, filter/material conversion, primitive shape
+conversion, owner/world/body composition, scene membership/order, overlap/ray
+semantics, and native numeric equivalence. No runtime or proprietary capture
+was needed; stock aggregate validation remains a separate offline-only census.
+
+**Confirmed stock census:** The pinned-LZ4, read-only `--catalog-only` command
+over the documented project `Skyrim.esm`, `Update.esm`, `Skyrim - Meshes1.bsa`,
+and `Skyrim - Meshes0.bsa` sources decoded 8,135 of 8,141 distinct selected
+assets and found 7,917 collision owners. Existing MOPP decoding yielded 5,722
+serialized-ready owners. The primitive catalog retained 1,896 direct owners:
+362 boxes, 18 spheres, 214 capsules, and 1,302 convex-vertices; 1,719 were
+serialized-ready and 177 were exact payloads with semantic-unsupported status.
+This is serialized coverage only and does not promote native collision,
+triangle, scene, query, or CGID behavior.
+
 ## 2026-08-21 - Corrected native REFR evidence boundary
 
 **Confirmed:** Review corrections now project only approved nested sample

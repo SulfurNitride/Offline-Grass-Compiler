@@ -39,7 +39,9 @@ geometry inventory; membership and physical CELL classification are unchanged.
 The existing opt-in private asset manifest reports owner path metadata,
 normalized status, blockers, counts, and a canonical geometry digest. Digest
 work and private serialization are bounded and transactional. Default CLI
-aggregate JSON remains schema 2 and unchanged. The CLI builds this diagnostic
+aggregate JSON is now schema 3 because the additive primitive catalog counters
+are exposed; the owner-space fields and existing MOPP counters remain
+backward-compatible. The CLI builds this diagnostic
 index only for `--private-manifest`; default execution does not add its
 allocation/failure boundary. No normalized triangles are wired to
 `NormalizedCollisionSceneProvider` or any compiler/CGID path.

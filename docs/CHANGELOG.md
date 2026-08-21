@@ -5,6 +5,22 @@ yet a release-version changelog.
 
 ## 2026-08-21
 
+- Added the exact serialized direct-primitive collision catalog slice for
+  `bhkBoxShape`, `bhkSphereShape`, `bhkCapsuleShape`, and
+  `bhkConvexVerticesShape` behind a parallel per-owner result. The catalog
+  retains base-first fields, opaque words, bounded independent convex arrays,
+  typed blockers, aggregate kind/status counters, and retained-capacity
+  accounting while leaving MOPP/CMSD readiness, authoring, and CGID behavior
+  unchanged. Schema-3 public diagnostics expose aggregate counts only; wrappers,
+  units, transforms, Havok queries, scene membership, and native equivalence
+  remain explicit Unknown/unsupported boundaries. Added bounded
+  `--catalog-only` output for the documented stock census: 1,896 direct
+  primitive owners (1,719 serialized-ready) across 362 boxes, 18 spheres, 214
+  capsules, and 1,302 convex-vertices records. See ADR-0026 and the pinned
+  Nifly evidence note. Catalog-only parsing now rejects all three private
+  output options before plugin requirements, private-path validation, or heavy
+  work; CLI regression coverage exercises separated and `=` forms with no
+  private output creation.
 - Closed the native REFR review boundary: public summarization now projects
   only the approved nested sample schema, canonicalizes the
   `(order,signs,transpose)~(reverse(order),-signs,!transpose)` aliases, and
