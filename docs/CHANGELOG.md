@@ -5,6 +5,37 @@ yet a release-version changelog.
 
 ## 2026-08-21
 
+- Tightened the post-capture runner contract after the valid retry: cleanup now
+  has finite wineserver/graceful/TERM/KILL/reap deadlines and never removes a
+  still-owned runtime child. Metadata and `SHA256SUMS` writes are secure,
+  readback-verified, exact-set checked, and independently required for
+  success; any failure returns nonzero and leaves the outcome non-success.
+  Preflight refusals can retain a truthful `not-launched` record when the
+  capture child is initialized. `proton-logs` is an optional diagnostic tree
+  outside the success manifest. Executable fixtures cover missing artifacts,
+  metadata/hash write failures, signals, abnormal exit, hanging cleanup, and
+  bounded Oracle discovery. A same-UID namespace race between path checks is
+  explicitly outside the portable path API guarantee.
+- Hardened native REFR isolated-capture finalization: Gamescope output now
+  drains through a bounded graceful shutdown window, Oracle logs are discovered
+  with bounded no-follow validation under the dedicated Documents root, and
+  incomplete outcomes attempt to preserve safe diagnostics with explicit
+  metadata and an exact existing-artifact hash list. One fresh corrected-schema retry completed
+  with a valid schema-2 record and complete cleanup/artifact metadata. The
+  record is `partial-code` (295 samples, three ranges, complete direct-callee
+  and sample-selection flags but incomplete control-flow/target-range data),
+  so it was intentionally not promoted or sent to the strict three-run
+  analyzer. A separate guard-refused invocation launched no game: it had
+  already created a disposable owner-only runtime child, which cleanup removed;
+  only the empty owner-only capture directory remains.
+- Attempted one fresh corrected-schema native `TESObjectREFR::GetTransform`
+  capture after the pre-existing-process guard was clear. The isolated
+  executable/plugin launch was contained, but no completion record arrived
+  within the bounded run; the runner failed closed while handling its missing
+  `gamescope.log` artifact. The retained private diagnostic is explicitly
+  invalid/non-evidence, no analyzer comparison or native promotion was made,
+  and offline placement/collision/CGID behavior remains unchanged pending a
+  runner failure-path correction.
 - Added the exact serialized direct-primitive collision catalog slice for
   `bhkBoxShape`, `bhkSphereShape`, `bhkCapsuleShape`, and
   `bhkConvexVerticesShape` behind a parallel per-owner result. The catalog

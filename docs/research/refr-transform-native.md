@@ -84,3 +84,36 @@ particular, the existing `normalized-reference-space-v1-rz-ry-rx` placement
 adapter remains a project diagnostic even if a future native matrix matches
 its candidate. A noncommuting-root fixture and exact collision-body identity
 are the smallest follow-up for later layers.
+
+## Pre-hardening corrected-schema attempt
+
+**Confirmed safe failure:** After clean-tree and hash preflight with no
+pre-existing Skyrim process, one fresh isolated launch loaded SkyrimSE and the
+rebuilt 0.3.43 plugin according to private diagnostics, but emitted no
+schema-2 record or completion marker within the bounded wait. The runner
+cleaned the child and failed closed while snapshotting a missing
+`gamescope.log`. This is invalid/non-evidence and was not sent to the
+analyzer; no native or offline behavior changed. The smallest follow-up is to
+repair and independently exercise the incomplete-capture artifact path, then
+repeat three fresh sequential runs.
+
+## Latest corrected-schema retry
+
+**Confirmed:** The runner finalization contract now attempts to preserve safe
+existing diagnostics for incomplete outcomes, records an explicit bounded
+failure stage and artifact booleans, hashes exactly the existing expected
+top-level artifacts, and discovers one validated owner-only Oracle log under
+the dedicated Documents root without following symlinks. Metadata and manifest
+writes are readback-verified; failure cannot claim success. `proton-logs` is
+optional diagnostic output outside the success manifest. The first post-hardening
+invocation was refused when an unrelated Skyrim process appeared between
+read-only checks. It launched no game: the disposable owner-only runtime child
+created before refusal was removed by cleanup, leaving only the empty capture
+directory. After that process exited naturally, one new child was the sole actual game launch and
+completed with `capture_complete=true`, complete metadata/artifact validation,
+a schema-2 record, and dedicated runtime cleanup. Its normalized record is
+`partial-code` with 295 samples and three ranges,
+`direct_callee_complete=true`, `sample_selection_complete=true`, and
+`control_flow_complete=false`; the target range is incomplete while both
+direct-callee ranges are complete. This is one valid record only; the strict
+three-run analyzer and native promotion gate remain intentionally unrun.

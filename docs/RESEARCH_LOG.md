@@ -1,5 +1,102 @@
 # Research log
 
+## 2026-08-21 - REFR runner finalization hardening correction
+
+**Confirmed implementation:** The post-capture state machine now bounds the
+dedicated wineserver shutdown, launcher graceful/TERM/KILL windows, and child
+reaping. It removes a runtime child only after exact owned-process cleanup is
+observed; otherwise it retains residue and returns nonzero. Normal and
+abnormal/signal exits use the same bounded finalization path where initialized.
+Preflight refusals write a truthful `not-launched` record when the capture child
+and identity snapshot are available.
+
+**Confirmed security contract:** Metadata and `SHA256SUMS` are secure-written,
+readback identity/hash verified, and the manifest is checked against exactly
+the existing expected top-level artifacts (the manifest itself excluded).
+`proton-logs` remains optional diagnostic output and is intentionally outside
+the success manifest. A success status requires the completion/schema gates,
+required artifact preservation, cleanup, verified metadata, and verified exact
+manifest; write/readback failure is explicit non-success.
+
+**Confirmed executable validation:** Synthetic fixtures cover missing artifacts,
+metadata and manifest write failures, TERM/abnormal exits, a hanging
+wineserver/launcher path with a finite deadline, and exact manifest checks.
+Discovery tests cover historical/standard candidates, unsafe modes, bounds,
+hardlinks, oversize files, and the rule that any observed symlink prevents a
+valid result even if another candidate exists. A hostile same-UID namespace
+replacement between path checks remains outside the portable path API
+guarantee; identity revalidation still rejects ordinary replacement.
+
+## 2026-08-21 - REFR runner finalization recovery and one valid retry
+
+**Historical implementation note:** The isolated REFR runner now redirects Gamescope
+output to its dedicated runtime child and waits through a bounded graceful
+shutdown window before TERM/KILL escalation. Its finalizer runs best-effort,
+discovers exactly one owner-only regular `GrassOracle.log` under the isolated
+Documents root without following symlinks, attempts to preserve safe
+Oracle/Gamescope/INI artifacts, writes explicit outcome/boolean metadata when
+initialized, and hashes exactly the existing expected top-level artifacts.
+Missing, multiple, symlink, hardlink,
+oversize, unsafe, and changed log candidates are explicit failure statuses.
+
+The earlier validation counts in this historical entry predate the finalization
+fixture correction. The earlier completed schema-1 runs' shared
+Proton/GStreamer warnings are not assigned causal significance; they were
+present in successful bounded captures as well.
+
+**Confirmed retry sequence:** The first post-hardening invocation was refused
+by the runner after an unrelated Skyrim process appeared between read-only
+checks. No game launch occurred: a disposable owner-only runtime child had
+already been created and cleanup removed it, leaving only the empty owner-only
+capture directory as retained no-launch, non-evidence. After that process exited
+naturally, the next new child was the
+only actual game launch in this recovery and completed with
+`capture_complete=true`, `failure_stage=complete`, and true launch, Oracle-log
+discovery/preservation, completion-marker, schema-record, Gamescope, INI,
+required-artifact, and cleanup booleans. Its exact expected artifact hash list
+verified successfully with owner-only regular files and no symlinks; no runtime
+child remained after cleanup.
+
+**Normalized single-run result:** The valid retry's schema-2 record has
+`status=partial-code`, 295 samples, three code ranges,
+`direct_callee_complete=true`, `sample_selection_complete=true`, and
+`control_flow_complete=false`; the target range is incomplete while both
+direct-callee ranges are complete. This is valid partial evidence for the
+runner/capture boundary, not a promotion input. The strict three-run analyzer
+was not run across this single record, and no semantic digest, candidate class,
+or native promotion is claimed.
+
+## 2026-08-21 - Corrected-schema native REFR capture safe-failure boundary
+
+**Confirmed preflight:** The tracked tree was clean at commit
+`32c7da4f8543a1fdd649a189ab812badbc7863a8`; the pinned Skyrim executable and
+Address Library hashes matched the runner contract, the project container
+rebuild produced the current `GrassOracle` 0.3.43 plugin, and the focused
+summarizer/runner-containment tests passed 12/12. The runner's pre-existing
+Skyrim-process refusal guard was clear before launch.
+
+**Confirmed private diagnostic:** One fresh isolated launch copied only the
+authorized executable/plugin/Address Library inputs into a new owner-only
+runtime child. The private Proton diagnostic shows SkyrimSE and the rebuilt
+plugin loaded, but the controlled fixture did not emit a schema-2 capture
+record or completion marker within the runner's bounded 120-second wait. The
+runner cleaned the dedicated runtime/process and then failed closed while
+trying to snapshot the absent `gamescope.log` artifact.
+
+**Invalid/non-evidence:** This attempt has no valid capture record, so it was
+not passed to the default three-run analyzer. No schema-2 metrics, semantic
+digest, observation shape, candidate class, or promotion result can be
+claimed. No second or third launch was attempted after the runner failure.
+
+**Unknown/blocked:** The native transform convention remains Unknown and
+`normalized-reference-space-v1-rz-ry-rx`, owner/reference placement,
+collision, and CGID behavior remain unchanged. The smallest decisive next
+step is to correct or independently validate the runner's incomplete-capture
+artifact path (including bounded UI/fixture startup diagnostics), then repeat
+three fresh sequential schema-2 launches under the same refusal and cleanup
+guards. No game process was touched outside the dedicated child, and no
+private path, raw log, or raw code is promoted into public evidence.
+
 ## 2026-08-21 - Exact direct primitive collision-shape catalog
 
 **Confirmed:** The pinned Nifly commit

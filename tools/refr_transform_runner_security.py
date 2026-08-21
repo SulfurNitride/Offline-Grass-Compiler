@@ -27,6 +27,31 @@ class SecurityError(ValueError):
     """A path, identity, ownership, or permission check failed."""
 
 
+ORACLE_LOG_MAX_BYTES = 16 * 1024 * 1024
+ORACLE_LOG_DISCOVERY_CODES = {
+    "found": 0,
+    "missing": 3,
+    "multiple": 4,
+    "symlink": 5,
+    "hardlink": 6,
+    "oversize": 7,
+    "unsafe": 8,
+}
+
+
+@dataclasses.dataclass(frozen=True)
+class OracleLogDiscovery:
+    """Result of bounded, no-follow GrassOracle.log discovery."""
+
+    status: str
+    path: Path | None = None
+    identity: "Identity | None" = None
+
+    @property
+    def exit_code(self) -> int:
+        return ORACLE_LOG_DISCOVERY_CODES[self.status]
+
+
 @dataclasses.dataclass(frozen=True)
 class Identity:
     device: int
@@ -147,6 +172,182 @@ def require_private_file(
         raise SecurityError(f"private input cannot be inspected safely: {path}") from error
     finally:
         os.close(descriptor)
+
+
+def _oracle_log_candidate_status(path: Path, max_bytes: int) -> str:
+    """Classify a discovered log without following its final path component."""
+    try:
+        value = path.lstat()
+    except FileNotFoundError:
+        return "missing"
+    except OSError as error:
+        raise SecurityError(f"Oracle log candidate cannot be inspected safely: {path}") from error
+    if stat.S_ISLNK(value.st_mode):
+        return "symlink"
+    if not stat.S_ISREG(value.st_mode):
+        return "unsafe"
+    if value.st_nlink != 1:
+        return "hardlink"
+    if value.st_size > max_bytes:
+        return "oversize"
+    if value.st_uid != os.getuid() or value.st_mode & 0o077:
+        return "unsafe"
+    return "found"
+
+
+def discover_oracle_log(
+    documents: Path,
+    *,
+    max_bytes: int = ORACLE_LOG_MAX_BYTES,
+    max_entries: int = 4096,
+    max_depth: int = 12,
+) -> OracleLogDiscovery:
+    """Find exactly one safe GrassOracle.log below a private Documents root.
+
+    The walk is deliberately bounded and uses no-follow directory-entry
+    checks.  Any observed symlink below the root is reported as an unsafe
+    discovery boundary, even when a separate valid candidate exists.  The
+    final identity validation closes the ordinary replacement window; a
+    hostile same-UID namespace race between directory-entry checks remains
+    outside this path-based API's guarantee.  This supports both the
+    historical ``My Games/Skyrim.INI/SKSE`` path and the standard Skyrim
+    ``My Games/Skyrim Special Edition/SKSE`` path without trusting either path
+    as a hard-coded runtime contract.
+    """
+    if max_bytes <= 0 or max_entries <= 0 or max_depth < 0:
+        raise SecurityError("Oracle log discovery bounds are invalid")
+    try:
+        if documents.resolve(strict=True) != Path(os.path.abspath(documents)):
+            raise SecurityError("Oracle log Documents root escapes via symlink")
+    except OSError as error:
+        raise SecurityError("Oracle log Documents root cannot be resolved safely") from error
+    require_private_dir(documents)
+    candidates: list[Path] = []
+    saw_symlink = False
+    saw_unsafe = False
+    entry_count = 0
+    pending: list[tuple[Path, int]] = [(documents, 0)]
+    while pending:
+        directory, depth = pending.pop()
+        try:
+            entries = sorted(os.scandir(directory), key=lambda entry: entry.name)
+        except OSError as error:
+            raise SecurityError(f"Oracle log directory cannot be opened safely: {directory}") from error
+        for entry in entries:
+            entry_count += 1
+            if entry_count > max_entries:
+                raise SecurityError("Oracle log discovery exceeded its entry bound")
+            entry_path = Path(entry.path)
+            try:
+                is_symlink = entry.is_symlink()
+                is_directory = entry.is_dir(follow_symlinks=False)
+                is_regular = entry.is_file(follow_symlinks=False)
+            except OSError as error:
+                raise SecurityError(
+                    f"Oracle log candidate cannot be inspected safely: {entry_path}"
+                ) from error
+            if is_symlink:
+                saw_symlink = True
+                if entry.name == "GrassOracle.log":
+                    candidates.append(entry_path)
+                continue
+            if entry.name == "GrassOracle.log":
+                if not is_regular:
+                    saw_unsafe = True
+                candidates.append(entry_path)
+                continue
+            if is_directory:
+                if depth >= max_depth:
+                    raise SecurityError("Oracle log discovery exceeded its depth bound")
+                try:
+                    directory_stat = entry.stat(follow_symlinks=False)
+                except OSError as error:
+                    raise SecurityError(
+                        f"Oracle log directory cannot be inspected safely: {entry_path}"
+                    ) from error
+                if directory_stat.st_uid != os.getuid() or directory_stat.st_mode & 0o077:
+                    saw_unsafe = True
+                    continue
+                pending.append((entry_path, depth + 1))
+
+    candidates.sort()
+    if len(candidates) > 1:
+        return OracleLogDiscovery("multiple")
+    if not candidates:
+        if saw_symlink:
+            return OracleLogDiscovery("symlink")
+        if saw_unsafe:
+            return OracleLogDiscovery("unsafe")
+        return OracleLogDiscovery("missing")
+    candidate = candidates[0]
+    if saw_symlink:
+        return OracleLogDiscovery("symlink", candidate)
+    if saw_unsafe:
+        return OracleLogDiscovery("unsafe", candidate)
+    status = _oracle_log_candidate_status(candidate, max_bytes)
+    if status != "found":
+        return OracleLogDiscovery(status, candidate)
+    try:
+        identity = require_private_file(candidate, expected_sha256=None, owner_only=True)
+    except SecurityError:
+        return OracleLogDiscovery("unsafe", candidate)
+    return OracleLogDiscovery("found", candidate, identity)
+
+
+def validate_oracle_log(
+    path: Path,
+    *,
+    max_bytes: int = ORACLE_LOG_MAX_BYTES,
+    expected: Identity | None = None,
+) -> Identity:
+    """Validate a discovered log identity before polling or secure copying."""
+    status = _oracle_log_candidate_status(path, max_bytes)
+    if status == "missing":
+        raise SecurityError(f"Oracle log is missing: {path}")
+    if status != "found":
+        raise SecurityError(f"Oracle log is not safe ({status}): {path}")
+    return require_private_file(path, expected=expected, owner_only=True)
+
+
+def verify_manifest(manifest: Path, root: Path, expected_names: list[str]) -> None:
+    """Verify an owner-only SHA256SUMS file over exactly expected siblings."""
+    if manifest.parent != root or manifest.name != "SHA256SUMS":
+        raise SecurityError(f"manifest is outside its private root: {manifest}")
+    require_private_file(manifest, owner_only=True)
+    if not expected_names or len(set(expected_names)) != len(expected_names):
+        raise SecurityError("manifest expected artifact names are not unique")
+    if any(
+        not name
+        or Path(name).name != name
+        or name in {".", "..", "SHA256SUMS"}
+        for name in expected_names
+    ):
+        raise SecurityError("manifest artifact name is not a single safe component")
+    try:
+        lines = manifest.read_text(encoding="ascii").splitlines()
+    except (OSError, UnicodeDecodeError) as error:
+        raise SecurityError(f"manifest cannot be read safely: {manifest}") from error
+    entries: dict[str, str] = {}
+    for line in lines:
+        fields = line.split(maxsplit=1)
+        if len(fields) != 2 or len(fields[0]) != 64:
+            raise SecurityError("manifest line is malformed")
+        digest, path_text = fields
+        name = Path(path_text).name
+        if path_text != name or name in entries:
+            raise SecurityError("manifest path is not a unique private sibling")
+        if any(character not in "0123456789abcdefABCDEF" for character in digest):
+            raise SecurityError("manifest digest is malformed")
+        entries[name] = digest.lower()
+    if set(entries) != set(expected_names):
+        raise SecurityError("manifest artifact set is not exact")
+    for name in expected_names:
+        artifact = root / name
+        identity = require_private_file(artifact, owner_only=True)
+        del identity
+        digest = sha256_open_nofollow(artifact)
+        if digest != entries[name]:
+            raise SecurityError(f"manifest digest changed: {artifact}")
 
 
 def sha256_open_nofollow(path: Path) -> str:
@@ -486,6 +687,17 @@ def main(argv: list[str]) -> int:
     snapshot.add_argument("path", type=Path)
     private_snapshot = subparsers.add_parser("snapshot-private-file")
     private_snapshot.add_argument("path", type=Path)
+    discover_log = subparsers.add_parser("discover-oracle-log")
+    discover_log.add_argument("path", type=Path)
+    discover_log.add_argument("--max-bytes", type=int, default=ORACLE_LOG_MAX_BYTES)
+    validate_log = subparsers.add_parser("validate-oracle-log")
+    validate_log.add_argument("path", type=Path)
+    validate_log.add_argument("snapshot")
+    validate_log.add_argument("--max-bytes", type=int, default=ORACLE_LOG_MAX_BYTES)
+    manifest = subparsers.add_parser("verify-manifest")
+    manifest.add_argument("manifest", type=Path)
+    manifest.add_argument("root", type=Path)
+    manifest.add_argument("names", nargs="+")
     for command in ("verify-file", "verify-private-file"):
         verify = subparsers.add_parser(command)
         verify.add_argument("path", type=Path)
@@ -528,6 +740,19 @@ def main(argv: list[str]) -> int:
             print(json.dumps(require_private_file(args.path, owner_only=False).as_dict(), sort_keys=True))
         elif args.command == "snapshot-private-file":
             print(json.dumps(require_private_file(args.path, owner_only=True).as_dict(), sort_keys=True))
+        elif args.command == "discover-oracle-log":
+            result = discover_oracle_log(args.path, max_bytes=args.max_bytes)
+            if result.path is not None and result.status == "found":
+                print(result.path)
+            return result.exit_code
+        elif args.command == "validate-oracle-log":
+            validate_oracle_log(
+                args.path,
+                max_bytes=args.max_bytes,
+                expected=_load_identity(args.snapshot),
+            )
+        elif args.command == "verify-manifest":
+            verify_manifest(args.manifest, args.root, args.names)
         elif args.command in {"verify-file", "verify-private-file"}:
             require_private_file(
                 args.path,

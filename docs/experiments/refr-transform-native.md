@@ -1,5 +1,50 @@
 # Native REFR transform experiment
 
+## 2026-08-21 pre-hardening safe-failure update
+
+**Status:** No native evidence was produced by the pre-hardening attempt. One
+fresh corrected-schema isolated launch passed the pre-existing-process guard
+and loaded the pinned Skyrim executable/plugin inputs, but it did not emit the
+fixture completion marker or a schema-2 record within the bounded wait. The runner then failed
+closed while snapshotting its missing `gamescope.log` failure artifact and
+cleaned the dedicated runtime child. The private diagnostic is retained as
+invalid/non-evidence; no analyzer result or promotion claim is made. Further
+launches wait for a runner failure-path/startup correction.
+
+## 2026-08-21 finalization recovery and one valid retry
+
+**Confirmed:** The private runner now performs bounded, no-follow discovery of
+exactly one owner-only `GrassOracle.log` below the dedicated Documents root,
+accepting both the historical and standard Skyrim candidate locations. It
+redirects Gamescope output to the dedicated runtime child, allows graceful
+output completion after prefix shutdown, and attempts metadata and hash-list
+finalization for incomplete outcomes when the initialized state permits it.
+Missing, multiple, symlink,
+hardlink, oversize, and unsafe candidates are explicit failure statuses. Any
+observed symlink anywhere below the root blocks a valid candidate, while a
+same-UID namespace race between path checks remains outside the portable API
+guarantee. Incomplete outcomes only *attempt* to preserve safe diagnostics:
+metadata and `SHA256SUMS` are readback-verified, exact-set checked, and any
+write failure is non-success. `proton-logs` is optional and outside the success
+manifest; a live owned child is retained if bounded cleanup cannot prove it is
+gone.
+
+The first post-hardening invocation was refused after an unrelated Skyrim
+process appeared between read-only checks. It launched no game: the disposable
+owner-only runtime child created before refusal was removed by cleanup, leaving
+only the empty retained capture directory. After that process exited naturally,
+one new child was the sole actual game launch and completed with
+`capture_complete=true`, `failure_stage=complete`, and all diagnostic booleans
+true: launch observed, Oracle log found and preserved, completion marker and
+schema-2 record found, Gamescope and both INI artifacts preserved, required
+artifacts valid, and cleanup complete. Its normalized record is `partial-code`
+with 295 samples and three code ranges; direct-callee and sample-selection
+completeness are true, while control-flow completeness is false because the
+target range is incomplete (both direct-callee ranges are complete). The one
+valid record is not sent to the three-run analyzer and cannot promote the
+native convention; further repeats await Sol review and a classifier-boundary
+decision.
+
 Status: bounded opt-in runtime experiment; native evidence is not yet
 promoted.
 

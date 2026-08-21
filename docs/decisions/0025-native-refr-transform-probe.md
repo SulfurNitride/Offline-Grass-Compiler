@@ -3,8 +3,8 @@
 Date: 2026-08-20
 
 Revision: 2026-08-21 — conservative control-flow completeness, canonical
-candidate aliases, explicit schema-1 partial import, and descriptor-backed
-private runner hardening.
+candidate aliases, explicit schema-1 partial import, descriptor-backed
+private runner hardening, and bounded diagnostic finalization.
 
 ## Status
 
@@ -41,7 +41,26 @@ cannot satisfy the promotion gate.
 The private runner quarantines its fresh runtime child under a randomized
 name, revalidates identity before deletion, and leaves residue on detected
 replacement. Adversarial same-UID concurrent namespace mutation is outside
-the guarantee of the portable Python API.
+the guarantee of the portable Python API. Its finalization redirects Gamescope
+output into the dedicated child, waits for graceful output completion after
+prefix shutdown before escalation, discovers exactly one owner-only Oracle log
+under the isolated Documents root without following symlinks, and always
+attempts owner-only metadata/hash preservation for incomplete outcomes when
+the initialized state permits it. The
+metadata and exact existing-artifact manifest are readback-verified; write or
+cleanup failure cannot claim success. `proton-logs` is optional diagnostic
+output outside the success manifest, and a still-owned child is retained. A
+successful record additionally requires the completion marker, schema-2 record,
+all expected artifacts, and complete runtime cleanup; a single valid record is
+not sufficient for native promotion.
+
+The first valid corrected-schema retry is retained as `partial-code`: it has
+295 samples and three ranges, complete direct-callee and sample-selection
+flags, but incomplete control-flow data because the target range is
+incomplete. This boundary is evidence for the capture contract only. The next
+implementation milestone is an evidence-backed instruction-boundary-aware
+control-flow decoder or a narrower proven target-range rule; repeated runs
+must not weaken the existing false-complete gate.
 
 ## Consequences
 

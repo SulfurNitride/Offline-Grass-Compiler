@@ -185,11 +185,19 @@
   exposes the opt-in `--legacy-schema-1-partial` migration for the bounded
   archived schema-1 shape, and requires exact-three-run agreement and the
   stronger promotion gate.
-  `tools/refr_transform_runner_security.py:1-571` and
-  `tests/test_refr_transform_runner_containment.py:1-152` implement/test
-  owner-only no-follow inputs, hardlink rejection, held descriptor copies,
-  directory identity revalidation, containment, and quarantine cleanup that
-  leaves a detected basename replacement untouched.
+  `tools/refr_transform_runner_security.py:1-742` and
+  `tests/test_refr_transform_runner_containment.py` implement/test
+  owner-only no-follow inputs, bounded exact-one Oracle-log discovery,
+  hardlink/oversize rejection, held descriptor copies, directory identity
+  revalidation, containment, and quarantine cleanup that leaves a detected
+  basename replacement untouched. The isolated runner's finalization also
+  records incomplete outcomes on a best-effort basis and hashes exactly the
+  existing expected artifacts without requiring optional diagnostics to exist.
+  `proton-logs` is explicitly outside the success manifest. Metadata and hash
+  writes are readback-verified; bounded cleanup retains an owned child when it
+  cannot prove termination. Oracle discovery rejects any observed symlink
+  anywhere below its root; same-UID namespace races between path checks remain
+  outside the portable path API guarantee.
 - The upstream runtime declaration evidence is pinned to CommonLibSSE-NG
   commit `b93280e832f263dbef44e44cbe2936622a02f91a` at
   `include/RE/T/TESObjectREFR.h:73-81,428` and

@@ -46,6 +46,20 @@ order alone is insufficient.
 0. Does Skyrim 1.6.1170's `TESObjectREFR::GetTransform` use one uniquely
    identifiable Euler order/handedness convention for collision placement?
    The opt-in ID-19753 probe and strict three-run comparator are implemented.
+   One fresh corrected-schema launch was attempted after the runner's
+   pre-existing-process guard was clear, but startup produced no completion
+   record within the bounded wait and the runner failed closed while handling
+   a missing `gamescope.log` failure artifact. That attempt is invalid/non-
+   evidence; the default analyzer was not run and no second/third launch was
+   attempted. The next step is a runner failure-path/startup correction before
+   repeating three sequential fresh runs.
+   The runner finalization contract was subsequently corrected and one fresh
+   retry completed with a valid schema-2 record plus complete artifact and
+   cleanup metadata. Its normalized status is `partial-code` with 295 samples,
+   three ranges, complete direct-callee/sample-selection flags, but incomplete
+   control-flow and target-range data. This is only one run, so the strict
+   three-run analyzer and native promotion gate remain unrun; the conservative
+   classifier boundary requires review before any further repeats.
    The archived three repeats have a genuinely noncommuting XYZ case but lack
    an X-only case. Their older records lack corrected control-flow metadata;
    conservative migration therefore leaves them partial/inconclusive. The
@@ -55,8 +69,11 @@ order alone is insufficient.
    collision-body transform identity remain separate Unknown layers. The
    runner detects identity/symlink replacement at its held-copy/write/launch
    and quarantine boundaries and leaves residue on a detected cleanup
-   replacement; protection against an adversarial same-UID namespace race is
-   explicitly Unknown.
+   replacement; protection against an adversarial same-UID namespace race
+   between path checks is explicitly Unknown. Oracle discovery conservatively
+   rejects any observed symlink below its root. `proton-logs` is optional
+   diagnostic output and is not part of the success hash manifest; only the
+   required top-level artifacts are covered by that exact set.
 
 1. How do the now-exact range/damage, switch, billboard, value, ordered, and
    multibound node fields affect active children, world transforms, culling,

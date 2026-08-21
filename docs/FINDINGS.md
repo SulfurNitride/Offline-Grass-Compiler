@@ -2744,6 +2744,40 @@ cleanup uses randomized quarantine plus identity revalidation and leaves
 residue on detected replacement; adversarial same-UID concurrent namespace
 mutation is outside this Python API's guarantee.
 
+A fresh corrected-schema launch was attempted after the pre-existing-process
+guard was clear. The contained Skyrim/plugin startup reached the private
+diagnostic, but no capture completion marker or schema-2 record arrived within
+the bounded wait. The runner failed closed while snapshotting a missing
+`gamescope.log` failure artifact, then cleaned its dedicated runtime child.
+This attempt is invalid/non-evidence; no analyzer output or native promotion
+is inferred, and additional launches are held pending correction of that
+failure path.
+
+The runner finalization contract was then corrected without changing native
+capture semantics: Gamescope output is held in the dedicated runtime child
+until graceful shutdown, Oracle-log discovery is bounded and no-follow under
+the isolated Documents root, and incomplete outcomes attempt to preserve each
+safe existing artifact plus owner-only metadata and an exact existing-artifact
+hash list. Metadata/hash write or readback failure is explicit non-success;
+`proton-logs` is optional diagnostic output outside that success manifest.
+Cleanup deadlines are finite, and a still-owned runtime child is retained.
+Any observed symlink below the discovery root blocks a valid candidate; a
+same-UID namespace race between path checks remains outside the portable API
+guarantee.
+The first post-hardening invocation was refused after an unrelated Skyrim
+process appeared between read-only checks. It launched no game: the disposable
+owner-only runtime child created before refusal was removed by cleanup, leaving
+only the empty retained capture directory. After that process exited naturally,
+one new child was the sole actual game launch and completed with all metadata
+completion/artifact/cleanup booleans true and one valid schema-2 record. That
+record is `partial-code` with 295 samples and three ranges,
+`direct_callee_complete=true`, `sample_selection_complete=true`, and
+`control_flow_complete=false`; the target range is incomplete while both
+direct-callee ranges are complete. It is not enough for the strict three-run
+analyzer or promotion gate; the native convention and downstream
+placement/collision/CGID behavior remain unchanged pending a
+classifier-boundary decision and Sol review.
+
 REFR-to-NiAV/root and collision-body composition remain **Unknown**.
 
 ## F-108 - Direct primitive collision leaves are serialized prerequisites only

@@ -1,5 +1,64 @@
 # Reproducible build report
 
+## 2026-08-21 - REFR runner finalization correction
+
+- The shared runner finalizer now bounds wineserver shutdown, launcher
+  graceful/TERM/KILL escalation, and reaping. It removes the dedicated runtime
+  child only after exact cleanup is observed; otherwise it retains residue and
+  returns nonzero. Signal/abnormal-exit paths use the same bounded route when
+  initialized, while preflight refusal can emit truthful `not-launched`
+  metadata.
+- Metadata and `SHA256SUMS` use secure write plus readback/identity
+  verification. The manifest contains exactly the existing expected top-level
+  artifacts and excludes itself; `proton-logs` is optional diagnostic output
+  outside the success manifest. No success is reported if either write,
+  verification, required artifact, marker/schema, or cleanup gate fails.
+- Executable fixture tests cover metadata/manifest write failure, missing
+  artifacts, TERM/abnormal exit, hanging cleanup, exact manifest validation,
+  and bounded Oracle discovery. No Skyrim launch or process action was made
+  for this correction.
+
+## 2026-08-21 - REFR runner finalization recovery and one valid retry
+
+- The runner finalizer was hardened without changing native capture semantics:
+  Gamescope output is redirected into the dedicated runtime child and allowed
+  a bounded graceful-exit window after prefix shutdown; Oracle-log discovery
+  is bounded/no-follow and accepts exactly one validated owner-only candidate;
+  incomplete outcomes attempt safe diagnostic preservation, explicit metadata
+  booleans, and an exact hash list of existing expected artifacts. Metadata and
+  hash writes are now independently required and verified for success.
+- Full Python discovery passed 60/60, focused containment passed 9/9, and
+  shell syntax, compileall, and `git diff --check` passed. No offline or
+  plugin rebuild was needed for this runner-only change.
+- The first post-hardening invocation was refused when an unrelated Skyrim
+  process appeared between read-only checks. It launched no game: the
+  disposable owner-only runtime child created before refusal was removed by
+  cleanup, leaving only the empty retained owner-only capture directory. After
+  that process exited naturally, one new child was the sole actual game launch and completed with
+  `capture_complete=true`, all artifact/completion/cleanup booleans true, and
+  verified owner-only artifacts with no residual runtime child. Its normalized
+  schema-2 record is `partial-code` with 295 samples and three ranges,
+  `direct_callee_complete=true`, `sample_selection_complete=true`, and
+  `control_flow_complete=false`; the target range is incomplete while both
+  direct-callee ranges are complete. It was not sent to the strict three-run
+  analyzer and does not promote native behavior.
+
+## 2026-08-21 - Corrected-schema native REFR capture safe failure
+
+- Preflight was clean at commit `32c7da4f8543a1fdd649a189ab812badbc7863a8`;
+  pinned executable and Address Library hashes matched, and the container
+  rebuilt the 0.3.43 plugin with at most four jobs. Focused REFR Python tests
+  passed 12/12 and the runner's pre-existing-process guard was clear.
+- One fresh isolated launch loaded the pinned executable and rebuilt plugin
+  according to private diagnostics, but emitted no completion marker or
+  schema-2 record within the bounded 120-second wait. The runner cleaned the
+  isolated child/process and then failed closed because `gamescope.log` was
+  absent while handling the incomplete capture.
+- The attempt is invalid/non-evidence. The analyzer was not run because there
+  were not three valid schema-2 runs; no normalized metrics, digest, candidate,
+  or promotion result exists. No additional launches or offline matrix
+  rebuilds were performed pending runner failure-path correction.
+
 ## 2026-08-21 - Native REFR review recovery
 
 - Closed the corrected-schema/security review boundary without a live launch.

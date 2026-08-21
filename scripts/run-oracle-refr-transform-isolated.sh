@@ -58,29 +58,6 @@ if [[ "${runtime_root}" != "${runtime_private}/"* ||
     exit 1
 fi
 
-remove_runtime_root()
-{
-    if [[ ! -d "${runtime_root}" || -L "${runtime_root}" ]]; then
-        return 0
-    fi
-    local resolved
-    resolved="$(realpath -e -- "${runtime_root}" 2>/dev/null || true)"
-    if [[ "${resolved}" == "${runtime_private}/"* &&
-        "$(dirname -- "${resolved}")" == "${runtime_private}" ]]; then
-        security remove-child "${runtime_private}" "${resolved}" \
-            "${runtime_private_snapshot}" "${runtime_root_snapshot}" >/dev/null 2>&1 || true
-    fi
-}
-
-cleanup_all()
-{
-    if declare -F cleanup >/dev/null 2>&1; then
-        cleanup
-    fi
-    remove_runtime_root
-}
-trap cleanup_all EXIT INT TERM
-
 prefix_root="${runtime_root}/compatdata"
 prefix_pfx="${prefix_root}/pfx"
 overlay_game="${runtime_root}/game-overlay"
@@ -93,12 +70,55 @@ address_default="${runtime_private}/game-overlay/Data/SKSE/Plugins/versionlib-1-
 address_source="${GRASS_ORACLE_ADDRESS_LIBRARY_SOURCE:-${address_default}}"
 gamescope_bin="$(command -v gamescope || true)"
 launcher="${project_root}/scripts/launch-headless-fixture.sh"
+timeout_bin="$(command -v timeout || true)"
+process_cleanup_complete=1
+runtime_cleanup_complete=0
+finalization_started=0
+finalization_done=0
+termination_reason=""
+# Defaults keep the EXIT trap diagnostic-safe if a bounded preflight refusal
+# happens before the launch-specific paths and identities are initialized.
+exe_hash=""
+address_hash=""
+documents=""
+ini_directory=""
+gamescope_output_file="${runtime_root}/gamescope-output.log"
+gamescope_log="${capture_directory}/gamescope.log"
+oracle_log_max_bytes=16777216
+oracle_log_path=""
+oracle_log_identity=""
+oracle_discovery_status="not-started"
+oracle_log_found=0
+oracle_log_preserved=0
+completion_marker_found=0
+schema_record_found=0
+gamescope_log_found=0
+ini_found=0
+prefs_found=0
+required_artifacts_valid=0
+launcher_pid=""
+launcher_status=125
+launch_observed=0
+cleanup_status=125
+capture_complete=false
+manifest_complete=false
+run_failure_stage="preflight-abort"
+if [[ ! -f "${project_root}/scripts/refr-transform-runner-finalization.sh" ||
+    -L "${project_root}/scripts/refr-transform-runner-finalization.sh" ]]; then
+    echo "Refusing to run: runner finalization helper is missing or symlinked." >&2
+    exit 1
+fi
+source "${project_root}/scripts/refr-transform-runner-finalization.sh"
 if [[ ! -f "${security_tool}" || -L "${security_tool}" ]]; then
     echo "Refusing to run: runner security helper is missing or symlinked." >&2
     exit 1
 fi
 expected_exe_hash="c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9"
 expected_address_hash="c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452"
+if [[ -z "${timeout_bin}" || ! -x "${timeout_bin}" ]]; then
+    echo "Refusing to run: bounded timeout utility is unavailable." >&2
+    exit 1
+fi
 
 if [[ -L "${address_source}" ]]; then
     echo "Refusing to run: Address Library input must not be a symlink." >&2
@@ -136,13 +156,16 @@ exe_hash="${expected_exe_hash}"
 address_hash="${expected_address_hash}"
 documents="${prefix_pfx}/drive_c/users/steamuser/Documents"
 ini_directory="${documents}/My Games/Skyrim Special Edition"
-oracle_log_directory="${documents}/My Games/Skyrim.INI/SKSE"
-log_file="${oracle_log_directory}/GrassOracle.log"
+oracle_log_directories=(
+    "${documents}/My Games/Skyrim.INI/SKSE"
+    "${documents}/My Games/Skyrim Special Edition/SKSE"
+)
+oracle_log_hint="${oracle_log_directories[0]}/GrassOracle.log"
 mkdir -p "${prefix_root}" "${overlay_game}/Data/SKSE/Plugins" \
-    "${capture_directory}/proton-logs"
+    "${capture_directory}/proton-logs" "${oracle_log_directories[@]}"
 chmod 700 "${prefix_root}" "${overlay_game}" "${overlay_game}/Data" \
     "${overlay_game}/Data/SKSE" "${overlay_game}/Data/SKSE/Plugins" \
-    "${capture_directory}/proton-logs"
+    "${capture_directory}/proton-logs" "${oracle_log_directories[@]}"
 overlay_root_snapshot="$(security snapshot-dir "${overlay_game}")"
 plugin_directory_snapshot="$(security snapshot-dir "${overlay_game}/Data/SKSE/Plugins")"
 security verify-dir "${captures_root}" "${captures_root_snapshot}"
@@ -221,8 +244,8 @@ security verify-file "${overlay_game}/Data/SKSE/Plugins/GrassOracle.dll" \
     "${plugin_overlay_identity}" "${plugin_hash}"
 security verify-private-file "${overlay_game}/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin" \
     "${address_overlay_identity}" "${expected_address_hash}"
-mkdir -p "${ini_directory}" "${oracle_log_directory}"
-chmod 700 "${ini_directory}" "${oracle_log_directory}"
+mkdir -p "${ini_directory}"
+chmod 700 "${ini_directory}"
 ini_source="${project_root}/config/test/Skyrim.ini"
 prefs_source="${project_root}/config/test/SkyrimPrefs.ini"
 ini_hash="$(sha256sum "${ini_source}" | cut -d' ' -f1)"
@@ -237,11 +260,6 @@ security secure-copy "${ini_source}" "${ini_directory}/Skyrim.ini" \
 security secure-copy "${prefs_source}" "${ini_directory}/SkyrimPrefs.ini" \
     "${ini_directory}" "$(security snapshot-dir "${ini_directory}")" \
     "${prefs_identity}" "${prefs_hash}" >/dev/null
-if [[ -L "${log_file}" ]]; then
-    echo "Refusing to run: Oracle log path is a symlink." >&2
-    exit 1
-fi
-
 # Launch-boundary identity check: the copied executable, plugin, and private
 # Address Library are held by device/inode snapshots and are never reopened
 # through an unchecked post-hash path.
@@ -257,92 +275,117 @@ security verify-private-file "${overlay_game}/Data/SKSE/Plugins/versionlib-1-6-1
     "${address_overlay_identity}" "${expected_address_hash}"
 
 launcher_pid=""
-cleanup()
-{
-    WINEPREFIX="${prefix_pfx}" "${wineserver_bin}" -k >/dev/null 2>&1 || true
-    if [[ -n "${launcher_pid}" ]]; then
-        kill "${launcher_pid}" >/dev/null 2>&1 || true
-        for _ in $(seq 1 10); do
-            kill -0 "${launcher_pid}" >/dev/null 2>&1 || break
-            sleep 0.1
-        done
-        kill -KILL "${launcher_pid}" >/dev/null 2>&1 || true
-        wait "${launcher_pid}" >/dev/null 2>&1 || true
-    fi
-}
+launcher_status=125
+launch_observed=0
+process_cleanup_complete=1
+runtime_cleanup_complete=0
+gamescope_output_file="${runtime_root}/gamescope-output.log"
 gamescope_log="${capture_directory}/gamescope.log"
+oracle_log_max_bytes=16777216
+oracle_log_path=""
+oracle_log_identity=""
+oracle_discovery_status="missing"
+oracle_log_found=0
+oracle_log_preserved=0
+completion_marker_found=0
+schema_record_found=0
+gamescope_log_found=0
+ini_found=0
+prefs_found=0
+required_artifacts_valid=0
+
+discover_oracle_log()
+{
+    local discovery_output discovery_status
+    discovery_output="$(security discover-oracle-log "${documents}" \
+        --max-bytes "${oracle_log_max_bytes}" 2>/dev/null)"
+    discovery_status=$?
+    case "${discovery_status}" in
+        0)
+            if [[ -z "${discovery_output}" ||
+                "${discovery_output}" != "${documents}/"* ||
+                -L "${discovery_output}" ]]; then
+                oracle_discovery_status="escape"
+                return 1
+            fi
+            if oracle_log_identity="$(security snapshot-private-file "${discovery_output}" 2>/dev/null)"; then
+                oracle_log_path="${discovery_output}"
+                oracle_log_found=1
+                oracle_discovery_status="found"
+                return 0
+            fi
+            oracle_discovery_status="changed"
+            return 1
+            ;;
+        3) oracle_discovery_status="missing" ;;
+        4) oracle_discovery_status="multiple" ;;
+        5) oracle_discovery_status="symlink" ;;
+        6) oracle_discovery_status="hardlink" ;;
+        7) oracle_discovery_status="oversize" ;;
+        8) oracle_discovery_status="unsafe" ;;
+        *) oracle_discovery_status="error" ;;
+    esac
+    oracle_log_path=""
+    oracle_log_identity=""
+    oracle_log_found=0
+    return 1
+}
+
+poll_oracle_log()
+{
+    if ! discover_oracle_log; then
+        return 1
+    fi
+    if ! security validate-oracle-log "${oracle_log_path}" \
+        "${oracle_log_identity}" --max-bytes "${oracle_log_max_bytes}" >/dev/null 2>&1; then
+        oracle_discovery_status="changed"
+        oracle_log_found=0
+        return 1
+    fi
+    if grep -q 'REFR transform capture complete' "${oracle_log_path}"; then
+        completion_marker_found=1
+        if grep -Eq '"schema"[[:space:]]*:[[:space:]]*2' "${oracle_log_path}"; then
+            schema_record_found=1
+        fi
+        return 0
+    fi
+    return 1
+}
+
+if ! security secure-write "${gamescope_output_file}" "${runtime_root}" \
+    "${runtime_root_snapshot}" </dev/null >/dev/null 2>&1 ||
+    [[ -L "${gamescope_output_file}" ]]; then
+    echo "Refusing to launch: gamescope output file cannot be created safely." >&2
+    exit 1
+fi
 (
     cd "${overlay_game}"
-    set +e
-    gamescope_output="$("${gamescope_bin}" --backend headless --output-width 854 --output-height 480 \
+    exec "${gamescope_bin}" --backend headless --output-width 854 --output-height 480 \
         --nested-width 854 --nested-height 480 --nested-refresh 30 -- \
-        "${proton_env[@]}" bash "${launcher}" "${proton_bin}" "${overlay_game}" "${log_file}" 2>&1)"
-    gamescope_status=$?
-    printf '%s' "${gamescope_output}" | security secure-write "${gamescope_log}" \
-        "${capture_directory}" "${capture_directory_snapshot}" >/dev/null
-    exit "${gamescope_status}"
+        "${proton_env[@]}" bash "${launcher}" "${proton_bin}" "${overlay_game}" "${oracle_log_hint}" \
+        >"${gamescope_output_file}" 2>&1
 ) &
 launcher_pid="$!"
-complete=0
+launch_observed=1
 for _ in $(seq 1 120); do
-    if [[ -f "${log_file}" && ! -L "${log_file}" ]] &&
-        grep -q 'REFR transform capture complete' "${log_file}"; then
-        complete=1
+    if poll_oracle_log; then
         break
     fi
-    kill -0 "${launcher_pid}" >/dev/null 2>&1 || break
+    if ! kill -0 "${launcher_pid}" >/dev/null 2>&1; then
+        break
+    fi
     sleep 1
 done
-cleanup
-gamescope_log_snapshot="$(security snapshot-file "${gamescope_log}")"
-security verify-dir "${captures_root}" "${captures_root_snapshot}"
-security verify-dir "${capture_directory}" "${capture_directory_snapshot}"
-security verify-dir "${runtime_private}" "${runtime_private_snapshot}"
-security verify-dir "${runtime_root}" "${runtime_root_snapshot}"
-security verify-file "${gamescope_log}" "${gamescope_log_snapshot}" "$(sha256sum "${gamescope_log}" | cut -d' ' -f1)"
-if [[ -f "${log_file}" && ! -L "${log_file}" ]]; then
-    oracle_log_hash="$(sha256sum "${log_file}" | cut -d' ' -f1)"
-    oracle_log_identity="$(security snapshot-file "${log_file}")"
-    security secure-copy "${log_file}" "${capture_directory}/GrassOracle.log" \
-        "${capture_directory}" "${capture_directory_snapshot}" \
-        "${oracle_log_identity}" "${oracle_log_hash}" >/dev/null
+finalization_started=1
+if finalize_capture; then
+    finalization_status=0
+else
+    finalization_status=$?
 fi
-ini_capture_hash="$(sha256sum "${ini_directory}/Skyrim.ini" | cut -d' ' -f1)"
-ini_capture_identity="$(security snapshot-file "${ini_directory}/Skyrim.ini")"
-prefs_capture_hash="$(sha256sum "${ini_directory}/SkyrimPrefs.ini" | cut -d' ' -f1)"
-prefs_capture_identity="$(security snapshot-file "${ini_directory}/SkyrimPrefs.ini")"
-security secure-copy "${ini_directory}/Skyrim.ini" "${capture_directory}/Skyrim.ini" \
-    "${capture_directory}" "${capture_directory_snapshot}" \
-    "${ini_capture_identity}" "${ini_capture_hash}" >/dev/null
-security secure-copy "${ini_directory}/SkyrimPrefs.ini" "${capture_directory}/SkyrimPrefs.ini" \
-    "${capture_directory}" "${capture_directory_snapshot}" \
-    "${prefs_capture_identity}" "${prefs_capture_hash}" >/dev/null
-metadata="$(printf '{"runtime":"1.6.1170.0","executable_sha256":"%s","address_library_sha256":"%s","capture_complete":%s}\n' \
-    "${exe_hash}" "${address_hash}" "${complete}")"
-printf '%s' "${metadata}" | security secure-write "${capture_directory}/RunnerMetadata.json" \
-    "${capture_directory}" "${capture_directory_snapshot}" >/dev/null
-if [[ "${complete}" != 1 ]]; then
-    echo "REFR transform capture did not complete; private diagnostics: ${capture_directory}" >&2
-    exit 1
-fi
-security verify-dir "${capture_directory}" "${capture_directory_snapshot}"
-hash_inputs=(
-    "${capture_directory}/gamescope.log"
-    "${capture_directory}/RunnerMetadata.json"
-    "${capture_directory}/Skyrim.ini"
-    "${capture_directory}/SkyrimPrefs.ini"
-)
-if [[ -f "${capture_directory}/GrassOracle.log" &&
-    ! -L "${capture_directory}/GrassOracle.log" ]]; then
-    hash_inputs+=("${capture_directory}/GrassOracle.log")
-fi
-hashes="$(sha256sum "${hash_inputs[@]}")"
-printf '%s\n' "${hashes}" | security secure-write "${capture_directory}/SHA256SUMS" \
-    "${capture_directory}" "${capture_directory_snapshot}" >/dev/null
-remove_runtime_root
-if [[ -e "${runtime_root}" || -L "${runtime_root}" ]]; then
-    echo "Refusing to report success: isolated runtime cleanup failed." >&2
-    exit 1
-fi
+finalization_done=1
 trap - EXIT INT TERM
+if [[ "${finalization_status}" != 0 ]]; then
+    echo "REFR transform capture incomplete (${run_failure_stage}); private diagnostics: ${capture_directory}" >&2
+    exit 1
+fi
 echo "REFR transform capture completed: ${capture_directory}"
