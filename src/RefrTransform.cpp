@@ -4,6 +4,7 @@
 #include "RefrTransformControlFlow.h"
 
 #include <cmath>
+#include <limits>
 
 namespace grass_oracle
 {
@@ -29,6 +30,12 @@ namespace grass_oracle
             std::uintptr_t end{};
         };
 
+        struct PendingFunction
+        {
+            std::uintptr_t entry{};
+            FunctionRange range{};
+        };
+
         struct LoadedModule
         {
             std::uintptr_t base{};
@@ -45,6 +52,41 @@ namespace grass_oracle
             std::string module;
             bool complete{};
         };
+
+        bool SameFunction(
+            const PendingFunction& left,
+            const PendingFunction& right)
+        {
+            return left.entry == right.entry &&
+                left.range.begin == right.range.begin &&
+                left.range.end == right.range.end;
+        }
+
+        bool Overlaps(
+            const FunctionRange& left,
+            const FunctionRange& right)
+        {
+            return left.begin < right.end && right.begin < left.end;
+        }
+
+        std::optional<std::uintptr_t> AddSigned(
+            std::uintptr_t base,
+            std::int64_t offset)
+        {
+            if (offset >= 0) {
+                const auto positive = static_cast<std::uint64_t>(offset);
+                if (positive > static_cast<std::uint64_t>(
+                        std::numeric_limits<std::uintptr_t>::max() - base)) {
+                    return std::nullopt;
+                }
+                return base + static_cast<std::uintptr_t>(positive);
+            }
+            const auto magnitude = static_cast<std::uint64_t>(-(offset + 1)) + 1u;
+            if (magnitude > static_cast<std::uint64_t>(base)) {
+                return std::nullopt;
+            }
+            return base - static_cast<std::uintptr_t>(magnitude);
+        }
 
         struct Sample
         {
@@ -553,89 +595,138 @@ namespace grass_oracle
                     target.has_value());
                 return;
             }
+            if (targetAddress != target->begin) {
+                SKSE::log::critical(
+                    "REFR transform target rejected: target-rva=0x{:X} "
+                    "is inside unwind interval beginning at rva=0x{:X}",
+                    targetRva,
+                    target->begin - module->base);
+                return;
+            }
 
-            const auto functionSize = target->end - target->begin;
-            std::vector<std::byte> bytes(functionSize);
-            std::memcpy(
-                bytes.data(),
-                reinterpret_cast<const void*>(target->begin),
-                bytes.size());
             std::vector<CodeRange> ranges;
-            ranges.push_back(CodeRange{
-                targetRva,
-                target->begin - module->base,
-                target->end - module->base,
-                static_cast<std::uint32_t>(functionSize),
-                Sha256Hex(std::span<const std::byte>(bytes.data(), bytes.size())),
-                "SkyrimSE.exe",
-                false });
+            std::vector<PendingFunction> pending;
+            pending.reserve(kMaximumDirectCallees + 1u);
+            pending.push_back(PendingFunction{ targetAddress, *target });
             bool calleeComplete = true;
-            const auto targetControlFlow = refr_control_flow::Scan(
-                std::span<const std::byte>(bytes.data(), bytes.size()));
-            bool controlFlowComplete = targetControlFlow.complete;
-            ranges.front().complete = targetControlFlow.complete;
-            for (std::size_t offset = 0u; offset + 2u <= bytes.size(); ++offset) {
-                const auto opcode = std::to_integer<std::uint8_t>(bytes[offset]);
-                if (opcode == 0xFFu && offset + 1u < bytes.size()) {
-                    // A bounded byte scan cannot resolve an indirect or far
-                    // call target without interpreting its ModRM/addressing
-                    // mode. Treat FF /2 and /3 as incomplete rather than
-                    // allowing an apparently complete direct-call set to be
-                    // mistaken for complete data-flow evidence.
-                    const auto modrm = std::to_integer<std::uint8_t>(
-                        bytes[offset + 1u]);
-                    const auto group = (modrm >> 3u) & 0x07u;
-                    if (group == 0x02u || group == 0x03u) {
-                        calleeComplete = false;
-                    }
-                }
-                if (opcode != 0xE8u || offset + 5u > bytes.size()) {
-                    continue;
-                }
-                std::int32_t displacement{};
-                std::memcpy(&displacement, bytes.data() + offset + 1u, sizeof(displacement));
-                const auto callSite = target->begin + offset;
-                const auto calleeAddress = static_cast<std::uintptr_t>(
-                    static_cast<std::intptr_t>(callSite + 5u) + displacement);
-                const auto callee = LookupFunction(calleeAddress, *module);
-                if (!callee) {
+            bool controlFlowComplete = true;
+            for (std::size_t pendingIndex = 0u;
+                 pendingIndex < pending.size();
+                 ++pendingIndex) {
+                if (pendingIndex >= kMaximumDirectCallees + 1u) {
                     calleeComplete = false;
-                    SKSE::log::warn(
-                        "REFR transform direct callee unresolved: call-rva=0x{:X}",
-                        callSite - module->base);
-                    continue;
-                }
-                const auto calleeRva = calleeAddress - module->base;
-                bool alreadyCaptured = false;
-                for (const auto& existing : ranges) {
-                    alreadyCaptured = existing.targetRva == calleeRva;
-                    if (alreadyCaptured) break;
-                }
-                if (alreadyCaptured) continue;
-                if (ranges.size() >= kMaximumDirectCallees + 1u) {
-                    calleeComplete = false;
+                    controlFlowComplete = false;
                     break;
                 }
-                const auto size = callee->end - callee->begin;
-                std::vector<std::byte> calleeBytes(size);
+                const PendingFunction function = pending[pendingIndex];
+                const auto size = function.range.end - function.range.begin;
+                if (size == 0u || size > kMaximumFunctionBytes ||
+                    !IsExecutableRange(function.range.begin, size) ||
+                    !IsReadableRange(function.range.begin, size)) {
+                    calleeComplete = false;
+                    controlFlowComplete = false;
+                    break;
+                }
+                std::vector<std::byte> functionBytes(size);
                 std::memcpy(
-                    calleeBytes.data(),
-                    reinterpret_cast<const void*>(callee->begin),
+                    functionBytes.data(),
+                    reinterpret_cast<const void*>(function.range.begin),
                     size);
-                const auto calleeControlFlow = refr_control_flow::Scan(
+                const auto analysis = refr_control_flow::Scan(
                     std::span<const std::byte>(
-                        calleeBytes.data(), calleeBytes.size()));
-                controlFlowComplete =
-                    controlFlowComplete && calleeControlFlow.complete;
+                        functionBytes.data(), functionBytes.size()));
+                const auto functionRva = function.entry - module->base;
                 ranges.push_back(CodeRange{
-                    calleeRva,
-                    callee->begin - module->base,
-                    callee->end - module->base,
+                    functionRva,
+                    function.range.begin - module->base,
+                    function.range.end - module->base,
                     static_cast<std::uint32_t>(size),
                     Sha256Hex(std::span<const std::byte>(
-                        calleeBytes.data(), calleeBytes.size())),
+                        functionBytes.data(), functionBytes.size())),
                     "SkyrimSE.exe",
-                    calleeControlFlow.complete });
+                    analysis.complete });
+                controlFlowComplete = controlFlowComplete && analysis.complete;
+                if (!analysis.complete) {
+                    calleeComplete = false;
+                    SKSE::log::warn(
+                        "REFR transform control-flow analysis incomplete: "
+                        "target-rva=0x{:X} reason={}",
+                        functionRva,
+                        static_cast<std::uint32_t>(analysis.reason));
+                }
+                for (const auto& call : analysis.directCalls) {
+                    if (call.inRange) {
+                        continue;
+                    }
+                    const auto callSite = function.range.begin + call.offset;
+                    const auto calleeAddress = AddSigned(
+                        function.range.begin,
+                        call.destinationOffset);
+                    if (!calleeAddress) {
+                        calleeComplete = false;
+                        controlFlowComplete = false;
+                        SKSE::log::warn(
+                            "REFR transform direct callee address overflow: "
+                            "call-rva=0x{:X}",
+                            callSite - module->base);
+                        continue;
+                    }
+                    const auto callee = LookupFunction(*calleeAddress, *module);
+                    if (!callee) {
+                        calleeComplete = false;
+                        controlFlowComplete = false;
+                        SKSE::log::warn(
+                            "REFR transform direct callee unresolved: "
+                            "call-rva=0x{:X}",
+                            callSite - module->base);
+                        continue;
+                    }
+                    if (*calleeAddress != callee->begin) {
+                        calleeComplete = false;
+                        controlFlowComplete = false;
+                        SKSE::log::warn(
+                            "REFR transform direct callee rejected: "
+                            "call-rva=0x{:X} entry-rva=0x{:X} "
+                            "unwind-begin-rva=0x{:X}",
+                            callSite - module->base,
+                            *calleeAddress - module->base,
+                            callee->begin - module->base);
+                        continue;
+                    }
+                    const PendingFunction candidate{ *calleeAddress, *callee };
+                    bool duplicate = false;
+                    for (const auto& existing : pending) {
+                        if (SameFunction(existing, candidate)) {
+                            duplicate = true;
+                            break;
+                        }
+                    }
+                    if (!duplicate) {
+                        for (const auto& existing : pending) {
+                            if (Overlaps(existing.range, candidate.range)) {
+                                calleeComplete = false;
+                                controlFlowComplete = false;
+                                duplicate = true;
+                                SKSE::log::warn(
+                                    "REFR transform inconsistent overlapping "
+                                    "callee ranges: existing-rva=0x{:X} "
+                                    "candidate-rva=0x{:X}",
+                                    existing.entry - module->base,
+                                    candidate.entry - module->base);
+                                break;
+                            }
+                        }
+                    }
+                    if (duplicate) {
+                        continue;
+                    }
+                    if (pending.size() >= kMaximumDirectCallees + 1u) {
+                        calleeComplete = false;
+                        controlFlowComplete = false;
+                        break;
+                    }
+                    pending.push_back(candidate);
+                }
             }
             for (const auto& range : ranges) {
                 SKSE::log::info(

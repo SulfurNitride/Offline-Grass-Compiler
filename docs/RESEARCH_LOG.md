@@ -1,5 +1,73 @@
 # Research log
 
+## 2026-08-21 - Instruction-aware REFR review corrections
+
+**Confirmed implementation:** Undefined Zydis mnemonics `UD0` and `UD1` now
+fail closed with the existing privileged/undefined reason alongside `UD2`.
+Transaction instructions are explicit conservative edges: `XBEGIN` and
+`XEND` report unsupported control flow and `XABORT` reports an unresolved
+transfer. Zydis 4.1.1 classifies `JRCXZ`, `LOOP`, `LOOPE`, and `LOOPNE` as
+`ZYDIS_CATEGORY_COND_BR` with short branch type; the analyzer explicitly
+covers these forms as conditional target-plus-fallthrough paths.
+
+**Confirmed entry invariant:** The native probe now rejects the Address
+Library target unless it equals the exact `RtlLookupFunctionEntry` begin. Each
+resolved out-of-range direct call must likewise resolve to the unwind begin;
+an interior/funclet target marks both completeness flags false and is not
+queued. The pending closure copies its work item before possible vector growth,
+eliminating the prior reference-invalidation hazard. No arbitrary interior
+entry coverage is claimed.
+
+**Confirmed validation:** Added non-elidable UD0/UD1, transaction, JRCXZ/LOOP,
+and reverse worklist-order middle-target tests. Fresh pinned-container Debug
+and Release/NDEBUG `BUILD_TESTING=ON` trees built the plugin and all four
+registered CTest targets (Windows test execution is unavailable without Wine).
+The final native strict-Werror Zydis test passed; Python discovery passed
+67/67, compileall, shell syntax, and `git diff --check` passed. Existing
+private retry bytes were not reread; no Skyrim process, capture, final modlist,
+or promotion was used.
+
+## 2026-08-21 - Instruction-boundary-aware native REFR control-flow analysis
+
+**Confirmed implementation:** `src/RefrTransformControlFlow.cpp` now decodes
+reachable x86-64 long-mode instructions with Zydis 4.1.1, claims exact byte
+boundaries, and explores a bounded worklist from range offset zero. Conditional
+relative branches enqueue both in-range target and fallthrough; unconditional
+relative branches enqueue only the target; near relative calls are returned
+with call-site offset/length/displacement/destination and enqueue both the
+in-range callee entry and fallthrough. A relative destination must remain in
+the exact range and land on a decoded boundary. Near `RET` is terminal.
+
+**Confirmed fail-closed behavior:** Decode failure/truncation, branch overflow
+or outside-range destinations, middle-of-instruction targets, overlapping
+claims, instruction/worklist/range caps, indirect or far calls/jumps, far or
+privileged returns, interrupt/syscall/system/undefined transfers, and
+unclassified branch categories report deterministic `FailureReason` evidence
+and cannot complete. Loops are bounded by boundary ownership and queue
+deduplication. Only reachable instructions are decoded; unreachable padding is
+not treated as execution evidence.
+
+**Confirmed integration:** `RefrTransform.cpp` no longer scans raw bytes for
+`E8`/`FF`. It processes each exact unwind range through the analyzer and
+recursively resolves decoded out-of-range direct calls through a bounded
+64-callee closure. Exact `(entry,begin,end)` duplicates are deduplicated;
+inconsistent overlaps, unresolved calls, caps, and unsafe analyzed ranges
+fail both closure and control-flow completeness. Schema 2, sample selection,
+capture runner, promotion requirements, and offline placement/collision/CGID
+behavior remain unchanged.
+
+**Confirmed evidence and validation:** The vcpkg baseline
+`ec62869cdd9f80413abb5e4c1d8b68688df932f4` selects Zydis port tree
+`6851f43c4942dfc1a44c43336e8f2febf1775138`, version 4.1.1 port-version 1.
+Official Zydis tag commit `a2278f1d254e492f6a6b39f6cb5d1f5d515659dc`
+defines `ZydisDecoderDecodeFull` at `include/Zydis/Decoder.h:257-259`,
+branch types and instruction metadata at `include/Zydis/DecoderTypes.h:416-438`
+and `:1066-1088`, and operand kinds at `include/Zydis/SharedTypes.h:203-234`.
+The pinned container installed/link-checked `zycore` and Zydis, built the
+plugin package, and standalone strict-Werror control-flow tests passed against
+the same official API. No Skyrim process, profile, final modlist, or runtime
+capture was accessed.
+
 ## 2026-08-21 - REFR runner finalization hardening correction
 
 **Confirmed implementation:** The post-capture state machine now bounds the

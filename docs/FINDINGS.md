@@ -2815,8 +2815,68 @@ See [ADR-0026](decisions/0026-exact-direct-primitive-catalog-boundary.md), the
 [research note](research/sse-nif-primitive-shape-catalog.md), and the
 [synthetic experiment](experiments/sse-nif-primitive-shape-catalog.md).
 
+## F-109 - Native REFR control-flow completeness is instruction-boundary-aware
+
+**Status:** The decoder boundary and synthetic CFG behavior are **Confirmed**;
+native promotion remains **Unknown** because no new capture was performed.
+
+The target and every recursively captured direct-callee unwind range are now
+analyzed from entry offset zero with the official Zydis 4.1.1 x86-64 long-mode
+decoder. A reachable instruction must claim a non-overlapping exact boundary.
+Direct conditional branches follow both target and fallthrough, direct
+unconditional branches follow only their in-range target, and direct near
+relative calls are returned as structured call edges while their fallthrough
+and in-range entry are modeled. Near `RET` is terminal. The observed internal
+short jump pattern containing `EB 0A` is therefore complete when its target
+decodes to `RET`, while opcode-like bytes in skipped padding/immediates do not
+create edges.
+
+**Confirmed fail-closed boundary:** Outside-range/overflow branches,
+middle-of-instruction or overlapping targets, invalid/truncated decode,
+indirect/far call/jump, far/interrupt/syscall/system/undefined returns or
+transfers, unclassified control-flow categories, and deterministic range,
+instruction, or worklist caps mark the range unsafe. Reachability is explicit:
+unreachable bytes are not required to decode, but every reachable path must be
+resolved. The bounded closure deduplicates exact entry/interval identities and
+rejects inconsistent overlaps or unresolved/capped/unsafe edges.
+
+This evidence changes only the diagnostic completeness result. Schema 2,
+sample selection, capture isolation, analyzer/promotion gates, normalized
+placement, collision, and CGID behavior are unchanged. The existing valid
+private retry was not reread, no new runtime capture was made, and no final
+modlist was inspected. Evidence is pinned to Zydis tag commit
+`a2278f1d254e492f6a6b39f6cb5d1f5d515659dc`,
+`include/Zydis/Decoder.h:257-259`,
+`include/Zydis/DecoderTypes.h:416-438,1066-1088`,
+`include/Zydis/SharedTypes.h:203-234`, and vcpkg baseline
+`ec62869cdd9f80413abb5e4c1d8b68688df932f4` Zydis port tree
+`6851f43c4942dfc1a44c43336e8f2febf1775138`.
+
 The controlled pinned-LZ4 stock census is also **Confirmed** as an aggregate
 serialized result: 1,896 direct primitive owners (362 box, 18 sphere, 214
 capsule, 1,302 convex-vertices), of which 1,719 were serialized-ready, beside
 5,722 serialized-ready MOPP owners. This delta is not a native collision,
 triangle, scene, query, or CGID coverage claim.
+
+## F-110 - Native REFR entries must be exact unwind begins
+
+**Status:** **Confirmed** by implementation and focused synthetic/build
+validation; native promotion remains **Unknown**.
+
+The instruction-aware analyzer proves only offset-zero reachability, and the
+native integration now enforces the matching runtime invariant: Address
+Library ID 19753 must equal the exact `RtlLookupFunctionEntry` begin, and every
+decoded out-of-range direct call must resolve to the callee unwind begin.
+Interior/funclet entries are rejected as partial rather than silently scanning
+an interval from a different entry. Pending closure items are copied before
+vector growth, so transitive closure processing does not retain an invalidated
+vector reference.
+
+**Confirmed fail-closed decoder coverage:** UD0/UD1/UD2, transaction
+instructions, indirect/far/system transfers, and both worklist orders for
+middle-of-instruction targets are covered. Zydis 4.1.1 classifies JRCXZ, LOOP,
+LOOPE, and LOOPNE as `ZYDIS_CATEGORY_COND_BR` short branches; these forms are
+explicitly validated as conditional target-plus-fallthrough paths. No
+arbitrary-entry coverage or native target-completeness claim is made. Existing
+private retry bytes were not reread; no new capture, modlist validation, or
+promotion occurred.

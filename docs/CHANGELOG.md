@@ -5,6 +5,24 @@ yet a release-version changelog.
 
 ## 2026-08-21
 
+- Closed independent review gaps in the instruction-aware REFR analyzer:
+  UD0/UD1 now fail closed like UD2; transaction instructions are explicit
+  unresolved edges while JRCXZ/LOOP follow both paths; branch-order coverage
+  now rejects a later target into an already decoded multi-byte instruction.
+  The native probe requires the Address Library target and every queued direct
+  callee to equal its exact unwind-range begin, and copies pending work items
+  before vector growth. Fresh Debug/Release/NDEBUG Zydis builds and strict
+  native tests passed; no private bytes, capture, modlist, or promotion was
+  used.
+- Replaced the native REFR transform byte-prefix control-flow scan with a
+  pinned Zydis 4.1.1 x86-64 instruction-boundary CFG. Reachable direct
+  branches now require in-range decoded boundaries, near returns are terminal,
+  unsafe/indirect/far/system edges fail closed, and direct relative calls feed
+  a bounded recursively analyzed unwind-range closure. Added deterministic
+  cap/reason APIs and synthetic coverage for the observed `EB 0A`, loops,
+  conditional paths, call extraction, data-byte false positives, and unsafe
+  transfers. Schema 2 and promotion gates remain unchanged; no capture,
+  modlist, runtime, placement, collision, or CGID behavior was promoted.
 - Tightened the post-capture runner contract after the valid retry: cleanup now
   has finite wineserver/graceful/TERM/KILL/reap deadlines and never removes a
   still-owned runtime child. Metadata and `SHA256SUMS` writes are secure,

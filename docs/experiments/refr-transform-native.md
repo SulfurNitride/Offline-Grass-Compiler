@@ -1,5 +1,53 @@
 # Native REFR transform experiment
 
+## 2026-08-21 instruction-boundary-aware control-flow milestone
+
+**Status:** Synthetic/offline implementation evidence only. No Skyrim launch,
+private capture reread, final modlist validation, or native promotion occurred.
+
+The former raw byte-prefix classifier was replaced by a pinned Zydis 4.1.1
+decoder. It explores only instructions reachable from unwind-range entry zero,
+claims non-overlapping exact boundaries, requires every resolved relative
+branch destination to remain inside the range and land on a boundary, follows
+conditional target plus fallthrough, follows unconditional target only, and
+treats near `RET` as terminal. Near relative calls are structured edges with
+call offset/length/displacement/destination; in-range calls are modeled in the
+same graph and out-of-range calls enter the bounded recursive unwind-range
+closure.
+
+The concrete reachable `EB 0A` pattern is now complete when its destination is
+the decoded return boundary. Unsafe/truncated/invalid, outside or overflowing
+branches, middle/overlapping targets, indirect/far calls or jumps,
+far/privileged/system/interrupt/syscall/undefined transfers, unclassified
+control-flow categories, and deterministic range/instruction/worklist/direct-
+call caps remain incomplete. Unreachable bytes are deliberately outside the proof
+boundary, so opcode-like bytes in padding/immediates do not create edges.
+The closure deduplicates exact `(entry,begin,end)` ranges and marks
+unresolved/capped/unsafe/overlapping closure edges incomplete. Schema 2,
+capture isolation, sample selection, strict three-run analyzer, promotion
+requirements, and offline placement/collision/CGID behavior are unchanged.
+
+The review correction requires the target and every queued direct callee to
+equal its exact unwind-range begin; interior/funclet entries are partial and
+are not analyzed. Pending work items are copied before closure-vector growth.
+UD0/UD1 now fail closed alongside UD2. XBEGIN/XEND/XABORT remain unresolved;
+Zydis 4.1.1 classifies JRCXZ/LOOP/LOOPE/LOOPNE as short
+`ZYDIS_CATEGORY_COND_BR` forms, and both conditional paths are explored. A
+reverse worklist-order fixture proves
+that a later path cannot branch into a previously decoded multi-byte
+instruction.
+
+**Evidence:** Zydis tag commit
+`a2278f1d254e492f6a6b39f6cb5d1f5d515659dc` provides the full decoder at
+`include/Zydis/Decoder.h:257-259`, branch metadata at
+`include/Zydis/DecoderTypes.h:416-438,1066-1088`, and operand metadata at
+`include/Zydis/SharedTypes.h:203-234`. vcpkg baseline
+`ec62869cdd9f80413abb5e4c1d8b68688df932f4` selects port tree
+`6851f43c4942dfc1a44c43336e8f2febf1775138` (Zydis 4.1.1 port-version 1).
+The pinned container package/link build and strict-Werror synthetic C++ test
+passed. Native target completeness is still Unknown until a future authorized
+capture supplies decoded bytes; this milestone did not require or perform one.
+
 ## 2026-08-21 pre-hardening safe-failure update
 
 **Status:** No native evidence was produced by the pre-hardening attempt. One

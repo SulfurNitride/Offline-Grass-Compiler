@@ -9,6 +9,7 @@ project(
 include(CTest)
 
 find_package(CommonLibSSE CONFIG REQUIRED)
+find_package(Zydis CONFIG REQUIRED)
 
 add_commonlibsse_plugin(
     ${PROJECT_NAME}
@@ -27,6 +28,7 @@ add_commonlibsse_plugin(
 )
 
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
+target_link_libraries(${PROJECT_NAME} PRIVATE Zydis::Zydis)
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
 target_compile_definitions(
     ${PROJECT_NAME}
@@ -105,6 +107,10 @@ if(BUILD_TESTING)
     target_include_directories(
         grass_oracle_refr_transform_control_flow_tests
         PRIVATE src
+    )
+    target_link_libraries(
+        grass_oracle_refr_transform_control_flow_tests
+        PRIVATE Zydis::Zydis
     )
     if(MSVC)
         target_compile_options(

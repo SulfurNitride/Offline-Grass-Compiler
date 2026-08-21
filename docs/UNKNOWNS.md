@@ -75,6 +75,14 @@ order alone is insufficient.
    diagnostic output and is not part of the success hash manifest; only the
    required top-level artifacts are covered by that exact set.
 
+   The instruction-boundary-aware Zydis analyzer removes the prior false
+   partial caused solely by a reachable in-range `EB 0A` when its destination
+   is a proven boundary, but this is **not** native evidence. Its reachable
+   entry-only policy, fail-closed system/indirect/far edges, bounded direct-call
+   closure, and treatment of unreachable range bytes are synthetic-test
+   confirmed. No existing private retry was reread, no new runtime capture was
+   made, and native Euler/REFR-to-body semantics remain **Unknown**.
+
 1. How do the now-exact range/damage, switch, billboard, value, ordered, and
    multibound node fields affect active children, world transforms, culling,
    and collision-scene membership at runtime? Serialized layout and child-only

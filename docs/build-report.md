@@ -1,5 +1,55 @@
 # Reproducible build report
 
+## 2026-08-21 - Instruction-aware REFR review corrections
+
+- Fresh pinned-container trees `build/refr-debug-review2` (Debug, using the
+  disposable project-include `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL`
+  override because debug CRT import libraries are absent) and
+  `build/refr-release-review2` (Release/NDEBUG) were configured with
+  `BUILD_TESTING=ON` and built with `cmake --build ... --parallel 4`. Each
+  compiled `GrassOracle.dll` and both C++ test executables. Source mtimes
+  precede the final plugin/test binary mtimes, confirming post-fix rebuilds.
+- Both fresh trees register four CTest targets. The cross-built Windows tests
+  were not executed because Wine is unavailable; the final source was instead
+  compiled and executed natively against official pinned Zydis 4.1.1 with
+  `-Wall -Wextra -Wpedantic -Werror`, and the focused analyzer test passed.
+  Coverage includes UD0/UD1, transaction/JRCXZ/LOOP metadata assumptions,
+  exact unwind-entry review invariants in source, and both branch worklist
+  orders for middle targets.
+- Python discovery passed 67/67; `compileall`, shell syntax, and `git diff
+  --check` passed. No retry02/private bytes were reread, and no Skyrim
+  process, capture, final modlist, promotion, or proprietary artifact was
+  accessed.
+
+## 2026-08-21 - Instruction-boundary-aware native REFR analyzer
+
+- The pinned container configured and built fresh root `BUILD_TESTING=ON`
+  Debug (`build/refr-debug-zydis`) and Release/NDEBUG
+  (`build/refr-release-zydis2`) trees with no more than four jobs. Both built
+  the GrassOracle plugin and Zydis-linked control-flow and collision contract
+  test executables; the Release tree also rebuilt `GrassOracle.dll` after the
+  final analyzer changes. The initial Debug container lacks debug CRT import
+  libraries, so the read-only validation used a disposable project-include
+  override selecting the available release CRT; the project sources and test
+  target still compiled as Debug. No tracked build workaround was added.
+- The pinned container package install resolved `zycore 1.5.2` and Zydis
+  `4.1.1#1` from vcpkg port tree
+  `6851f43c4942dfc1a44c43336e8f2febf1775138`, and the plugin linked
+  `Zydis::Zydis` successfully. Cross-built Windows test executables cannot run
+  in this Linux container (Wine is unavailable); the same control-flow source
+  was compiled and executed natively with strict `-Wall -Wextra -Wpedantic
+  -Werror` against official Zydis v4.1.1 and passed.
+- Focused C++ coverage now exercises straight-line/RET, the observed `EB 0A`,
+  forward/backward branches, conditional dual paths, loops, direct-call
+  extraction/in-range and duplicates, invalid/truncated/outside/middle edges,
+  indirect/far/system transfers, unreachable unsafe bytes, immediate-data
+  false positives, caps, and repeat determinism. Python discovery passed
+  67/67; `compileall`, shell syntax, and `git diff --check` passed.
+- No Skyrim process, final modlist, private retry bytes, new runtime capture,
+  profile, Steam/Proton/Fluorine state, or proprietary artifact was accessed.
+  Schema 2, capture isolation, promotion gates, and offline
+  placement/collision/CGID behavior remain unchanged.
+
 ## 2026-08-21 - REFR runner finalization correction
 
 - The shared runner finalizer now bounds wineserver shutdown, launcher

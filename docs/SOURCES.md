@@ -838,6 +838,34 @@ These proprietary/runtime inputs are used read-only and are not redistributed.
 
 ## External technical references
 
+### Native REFR control-flow decoder
+
+- Zydis, tag `v4.1.1`, commit
+  `a2278f1d254e492f6a6b39f6cb5d1f5d515659dc`:
+  `include/Zydis/Decoder.h:257-259` defines the full bounded instruction and
+  operand decoder; `include/Zydis/DecoderTypes.h:416-438,1066-1088,1237-1315`
+  defines short/near/far branch types, instruction categories, lengths, and
+  visible operand counts; and `include/Zydis/SharedTypes.h:203-234` defines
+  register, memory, pointer, and immediate operand kinds. The generated
+  category/definition tables at
+  `include/Zydis/Generated/EnumInstructionCategory.h:27-108` and
+  `src/Generated/InstructionDefinitions.inc:178-184,642-650,1549-1552,1804-1812,1843`
+  establish the CALL/JMP/RET/system/undefined classifications used by the
+  fail-closed analyzer. Repository:
+  <https://github.com/zyantific/zydis>
+- Microsoft vcpkg baseline commit
+  `ec62869cdd9f80413abb5e4c1d8b68688df932f4`,
+  `ports/zydis/vcpkg.json:2-14` and `versions/z-/zydis.json:3-8`, selects
+  Zydis `4.1.1` port-version `1` from port tree
+  `6851f43c4942dfc1a44c43336e8f2febf1775138`. The project links
+  `Zydis::Zydis` in both plugin and control-flow test targets. Repository:
+  <https://github.com/microsoft/vcpkg>
+
+These sources establish decoder metadata/API behavior, not Skyrim's native
+execution paths. The project analyzer's reachable-entry boundary, caps,
+closure policy, and failure reasons are project-authored and synthetic-test
+validated; no proprietary bytes are tracked.
+
 ### REFR placement evidence
 
 - Mutagen.Bethesda.Skyrim, audited commit

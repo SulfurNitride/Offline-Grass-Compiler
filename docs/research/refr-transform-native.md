@@ -1,5 +1,48 @@
 # Native TESObjectREFR transform boundary
 
+## 2026-08-21 instruction-boundary-aware control-flow update
+
+**Confirmed implementation:** Native code-range completeness now uses the
+pinned Zydis 4.1.1 x86-64 long-mode decoder. It starts at unwind-range entry
+zero, decodes only reachable instructions, claims non-overlapping exact
+boundaries, follows both paths of direct conditional branches, follows only
+the target of direct unconditional branches, and treats ordinary near `RET`
+as terminal. Direct near relative calls are emitted with structured
+call-site/length/displacement/destination data; in-range destinations are
+modeled in the graph and out-of-range destinations feed the bounded recursive
+direct-callee closure.
+
+The resolved target of every in-range relative branch must remain inside the
+exact range and land on a valid boundary. Overflow, outside-range or
+middle-of-instruction targets, invalid/truncated/overlapping decode,
+indirect/far calls or jumps, far/privileged/system/interrupt/syscall/undefined
+transfers, unclassified control-flow categories, and deterministic range,
+instruction, worklist, and direct-call caps fail closed. Unreachable bytes in
+the unwind range are not execution evidence, so
+the observed legitimate `EB 0A` no longer causes a false partial when it lands
+on a reachable boundary. The analyzer returns deterministic failure reasons;
+schema 2 and aggregate completeness fields remain unchanged.
+
+The runtime integration enforces the same entry boundary: the Address Library
+target must be the exact unwind begin, and each out-of-range direct callee must
+resolve to its unwind begin before it can enter the closure. Interior/funclet
+entries fail partial and are not queued. UD0/UD1, transaction instructions,
+and both worklist orders for middle targets are covered by synthetic tests;
+Zydis 4.1.1 classifies JRCXZ/LOOP/LOOPE/LOOPNE as short
+`ZYDIS_CATEGORY_COND_BR` forms, explicitly modeled as conditional relative
+transfers. Pending closure items are copied before vector growth.
+
+This is synthetic/offline evidence only. The existing private corrected retry
+was not reread, no Skyrim process or new capture was used, no final modlist was
+validated, and native transform/placement/collision/CGID promotion remains
+**Unknown**. Upstream evidence is pinned to Zydis tag commit
+`a2278f1d254e492f6a6b39f6cb5d1f5d515659dc`,
+`include/Zydis/Decoder.h:257-259`,
+`include/Zydis/DecoderTypes.h:416-438,1066-1088`, and
+`include/Zydis/SharedTypes.h:203-234`; vcpkg baseline
+`ec62869cdd9f80413abb5e4c1d8b68688df932f4` selects port tree
+`6851f43c4942dfc1a44c43336e8f2febf1775138` (4.1.1 port-version 1).
+
 ## Scope
 
 This note defines the smallest safe runtime observation needed before the

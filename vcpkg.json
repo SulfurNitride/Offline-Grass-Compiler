@@ -3,7 +3,7 @@
   "name": "grass-oracle",
   "version-string": "0.1.0",
   "dependencies": [
-    "commonlibsse-ng"
+    "commonlibsse-ng",
+    "zydis"
   ]
 }
-

@@ -1,68 +1,397 @@
 #include "RefrTransformControlFlow.h"
 
+#include <Zydis/Zydis.h>
+
 #include <cstdint>
+#include <limits>
+#include <queue>
+#include <utility>
+#include <vector>
 
 namespace grass_oracle::refr_control_flow
 {
+    namespace
+    {
+        struct AnalysisState
+        {
+            ScanResult result{
+                true, false, false, false, FailureReason::none, {} };
+            std::vector<int> owners;
+            std::vector<bool> queued;
+            std::queue<std::size_t> worklist;
+            std::size_t instructions{};
+        };
+
+        void Fail(
+            AnalysisState& state,
+            FailureReason reason,
+            bool truncated = false,
+            bool rangeCapped = false)
+        {
+            state.result.complete = false;
+            state.result.unsafe = true;
+            state.result.truncated = state.result.truncated || truncated;
+            state.result.rangeCapped = state.result.rangeCapped || rangeCapped;
+            if (state.result.reason == FailureReason::none) {
+                state.result.reason = reason;
+            }
+        }
+
+        bool Queue(AnalysisState& state, std::size_t offset)
+        {
+            if (offset >= state.owners.size()) {
+                Fail(state, FailureReason::branch_out_of_range);
+                return false;
+            }
+            const auto owner = state.owners[offset];
+            if (owner >= 0 && static_cast<std::size_t>(owner) != offset) {
+                Fail(state, FailureReason::branch_target_not_boundary);
+                return false;
+            }
+            if (state.queued[offset]) {
+                return true;
+            }
+            if (state.worklist.size() >= kMaximumWorklistEntries) {
+                Fail(state, FailureReason::worklist_cap);
+                return false;
+            }
+            state.queued[offset] = true;
+            state.worklist.push(offset);
+            return true;
+        }
+
+        bool RelativeDestinationOffset(
+            std::size_t offset,
+            std::size_t length,
+            std::int64_t displacement,
+            std::int64_t& destination)
+        {
+            if (offset > static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max()) ||
+                length > static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max()) - offset) {
+                return false;
+            }
+            const auto next = static_cast<std::int64_t>(offset + length);
+            if ((displacement > 0 &&
+                 next > std::numeric_limits<std::int64_t>::max() - displacement) ||
+                (displacement < 0 &&
+                 next < std::numeric_limits<std::int64_t>::min() - displacement)) {
+                return false;
+            }
+            destination = next + displacement;
+            return true;
+        }
+
+        bool RelativeDestination(
+            std::size_t offset,
+            std::size_t length,
+            std::int64_t displacement,
+            std::size_t rangeSize,
+            std::size_t& destination)
+        {
+            std::int64_t resolved{};
+            if (!RelativeDestinationOffset(offset, length, displacement, resolved)) {
+                return false;
+            }
+            if (resolved < 0 || resolved >= static_cast<std::int64_t>(rangeSize)) {
+                return false;
+            }
+            destination = static_cast<std::size_t>(resolved);
+            return true;
+        }
+
+        bool IsRelativeImmediate(
+            const ZydisDecodedInstruction& instruction,
+            const ZydisDecodedOperand* operands)
+        {
+            return instruction.operand_count_visible == 1u &&
+                operands[0].type == ZYDIS_OPERAND_TYPE_IMMEDIATE &&
+                operands[0].imm.is_relative;
+        }
+
+        bool IsDangerousCategory(const ZydisDecodedInstruction& instruction)
+        {
+            switch (instruction.meta.category) {
+            case ZYDIS_CATEGORY_SGX:
+            case ZYDIS_CATEGORY_UINTR:
+            case ZYDIS_CATEGORY_INTERRUPT:
+            case ZYDIS_CATEGORY_SYSCALL:
+            case ZYDIS_CATEGORY_SYSRET:
+            case ZYDIS_CATEGORY_SYSTEM:
+                return true;
+            case ZYDIS_CATEGORY_CET:
+                return instruction.mnemonic != ZYDIS_MNEMONIC_ENDBR32 &&
+                    instruction.mnemonic != ZYDIS_MNEMONIC_ENDBR64;
+            default:
+                break;
+            }
+            switch (instruction.mnemonic) {
+            case ZYDIS_MNEMONIC_UD0:
+            case ZYDIS_MNEMONIC_UD1:
+            case ZYDIS_MNEMONIC_UD2:
+            case ZYDIS_MNEMONIC_IRET:
+            case ZYDIS_MNEMONIC_IRETD:
+            case ZYDIS_MNEMONIC_IRETQ:
+            case ZYDIS_MNEMONIC_RSM:
+                return true;
+            default:
+                return false;
+            }
+        }
+
+        bool IsConditionalRelativeBranch(
+            const ZydisDecodedInstruction& instruction)
+        {
+            if (instruction.meta.category == ZYDIS_CATEGORY_COND_BR) {
+                return true;
+            }
+            switch (instruction.mnemonic) {
+            case ZYDIS_MNEMONIC_JRCXZ:
+            case ZYDIS_MNEMONIC_LOOP:
+            case ZYDIS_MNEMONIC_LOOPE:
+            case ZYDIS_MNEMONIC_LOOPNE:
+                return true;
+            default:
+                return false;
+            }
+        }
+
+        bool QueueFallthrough(AnalysisState& state, std::size_t end)
+        {
+            if (end >= state.owners.size()) {
+                Fail(state, FailureReason::branch_out_of_range);
+                return false;
+            }
+            return Queue(state, end);
+        }
+
+        bool QueueRelativeTarget(
+            AnalysisState& state,
+            std::size_t offset,
+            std::size_t length,
+            std::int64_t displacement,
+            std::size_t& destination)
+        {
+            if (!RelativeDestination(
+                    offset,
+                    length,
+                    displacement,
+                    state.owners.size(),
+                    destination)) {
+                std::int64_t ignored{};
+                if (!RelativeDestinationOffset(
+                        offset, length, displacement, ignored)) {
+                    Fail(state, FailureReason::branch_overflow);
+                } else {
+                    Fail(state, FailureReason::branch_out_of_range);
+                }
+                return false;
+            }
+            return Queue(state, destination);
+        }
+    }
+
     ScanResult Scan(std::span<const std::byte> bytes)
     {
         if (bytes.empty()) {
-            return ScanResult{ false, true, false, true };
+            ScanResult result{};
+            result.truncated = true;
+            result.unsafe = true;
+            result.reason = FailureReason::empty_range;
+            return result;
         }
         if (bytes.size() > kMaximumFunctionBytes) {
-            return ScanResult{ false, false, true, true };
+            ScanResult result{};
+            result.rangeCapped = true;
+            result.unsafe = true;
+            result.reason = FailureReason::range_capped;
+            return result;
         }
 
-        ScanResult result{ true, false, false };
-        for (std::size_t offset = 0u; offset < bytes.size(); ++offset) {
-            const auto opcode = std::to_integer<std::uint8_t>(bytes[offset]);
-            switch (opcode) {
-            case 0xE8u:  // CALL rel32; resolved by the direct-callee pass.
-                if (bytes.size() - offset < 5u) {
-                    result.complete = false;
-                    result.truncated = true;
-                    result.unsafe = true;
-                }
+        ZydisDecoder decoder{};
+        if (!ZYAN_SUCCESS(ZydisDecoderInit(
+                &decoder,
+                ZYDIS_MACHINE_MODE_LONG_64,
+                ZYDIS_STACK_WIDTH_64))) {
+            ScanResult result{};
+            result.unsafe = true;
+            result.reason = FailureReason::decoder_initialization;
+            return result;
+        }
+
+        AnalysisState state{};
+        state.owners.assign(bytes.size(), -1);
+        state.queued.assign(bytes.size(), false);
+        Queue(state, 0u);
+        while (!state.worklist.empty()) {
+            const auto offset = state.worklist.front();
+            state.worklist.pop();
+            if (state.instructions >= kMaximumInstructions) {
+                Fail(state, FailureReason::instruction_cap);
                 break;
-            case 0xE9u:  // JMP rel32; destination needs instruction proof.
-                result.complete = false;
-                result.unsafe = true;
-                if (bytes.size() - offset < 5u) {
-                    result.truncated = true;
-                }
+            }
+            if (offset >= bytes.size()) {
+                Fail(state, FailureReason::branch_out_of_range);
                 break;
-            case 0xEBu:  // JMP rel8; destination needs instruction proof.
-                result.complete = false;
-                result.unsafe = true;
-                if (bytes.size() - offset < 2u) {
-                    result.truncated = true;
-                }
+            }
+            if (state.owners[offset] >= 0 &&
+                static_cast<std::size_t>(state.owners[offset]) != offset) {
+                Fail(state, FailureReason::branch_target_not_boundary);
                 break;
-            case 0xFFu:
-                if (bytes.size() - offset < 2u) {
-                    result.complete = false;
-                    result.truncated = true;
-                    result.unsafe = true;
+            }
+
+            ZydisDecodedInstruction instruction{};
+            ZydisDecodedOperand operands[ZYDIS_MAX_OPERAND_COUNT]{};
+            const auto status = ZydisDecoderDecodeFull(
+                &decoder,
+                bytes.data() + offset,
+                bytes.size() - offset,
+                &instruction,
+                operands);
+            if (!ZYAN_SUCCESS(status) || instruction.length == 0u ||
+                instruction.length > bytes.size() - offset) {
+                Fail(
+                    state,
+                    FailureReason::decode_failed,
+                    status == ZYDIS_STATUS_NO_MORE_DATA ||
+                        instruction.length > bytes.size() - offset);
+                break;
+            }
+
+            const auto end = offset + static_cast<std::size_t>(instruction.length);
+            for (std::size_t index = offset; index < end; ++index) {
+                if (state.owners[index] >= 0 &&
+                    static_cast<std::size_t>(state.owners[index]) != offset) {
+                    Fail(state, FailureReason::instruction_overlap);
                     break;
                 }
-                // /2 CALL r/m64, /3 CALL far m16:64, /4 JMP r/m64, and
-                // /5 JMP far m16:64.
-                // Without ModRM/SIB decoding, all are incomplete evidence.
-                {
-                    const auto modrm = std::to_integer<std::uint8_t>(
-                        bytes[offset + 1u]);
-                    const auto group = static_cast<std::uint8_t>(
-                        (modrm >> 3u) & 0x07u);
-                    if (group == 2u || group == 3u || group == 4u || group == 5u) {
-                        result.complete = false;
-                        result.unsafe = true;
-                    }
-                }
+            }
+            if (!state.result.complete) {
+                break;
+            }
+            for (std::size_t index = offset; index < end; ++index) {
+                state.owners[index] = static_cast<int>(offset);
+            }
+            ++state.instructions;
+
+            const auto category = instruction.meta.category;
+            switch (instruction.mnemonic) {
+            case ZYDIS_MNEMONIC_XBEGIN:
+            case ZYDIS_MNEMONIC_XEND:
+                Fail(state, FailureReason::unsupported_control_flow);
+                break;
+            case ZYDIS_MNEMONIC_XABORT:
+                Fail(state, FailureReason::unresolved_transfer);
                 break;
             default:
                 break;
             }
+            if (!state.result.complete) {
+                break;
+            }
+            if (category == ZYDIS_CATEGORY_CALL) {
+                if (instruction.meta.branch_type == ZYDIS_BRANCH_TYPE_FAR) {
+                    Fail(state, FailureReason::far_call);
+                    break;
+                }
+                if (instruction.meta.branch_type != ZYDIS_BRANCH_TYPE_NEAR ||
+                    !IsRelativeImmediate(instruction, operands)) {
+                    Fail(state, FailureReason::indirect_call);
+                    break;
+                }
+                const auto immediate = operands[0].imm.value.s;
+                std::int64_t destinationOffset{};
+                if (!RelativeDestinationOffset(
+                        offset,
+                        instruction.length,
+                        immediate,
+                        destinationOffset)) {
+                    Fail(state, FailureReason::branch_overflow);
+                    break;
+                }
+                std::size_t destination{};
+                const bool inRange = RelativeDestination(
+                    offset,
+                    instruction.length,
+                    immediate,
+                    bytes.size(),
+                    destination);
+                if (state.result.directCalls.size() >= kMaximumDirectCalls) {
+                    Fail(state, FailureReason::call_cap);
+                    break;
+                }
+                state.result.directCalls.push_back(DirectCall{
+                    offset,
+                    instruction.length,
+                    static_cast<std::int32_t>(immediate),
+                    destinationOffset,
+                    inRange });
+                if (!QueueFallthrough(state, end)) {
+                    break;
+                }
+                if (inRange && !Queue(state, destination)) {
+                    break;
+                }
+                continue;
+            }
+
+            if (IsConditionalRelativeBranch(instruction) ||
+                category == ZYDIS_CATEGORY_UNCOND_BR) {
+                if (instruction.meta.branch_type == ZYDIS_BRANCH_TYPE_FAR) {
+                    Fail(state, FailureReason::far_jump);
+                    break;
+                }
+                if ((instruction.meta.branch_type != ZYDIS_BRANCH_TYPE_SHORT &&
+                     instruction.meta.branch_type != ZYDIS_BRANCH_TYPE_NEAR) ||
+                    !IsRelativeImmediate(instruction, operands)) {
+                    Fail(
+                        state,
+                        IsConditionalRelativeBranch(instruction) ?
+                            FailureReason::unresolved_transfer :
+                            FailureReason::indirect_jump);
+                    break;
+                }
+                std::size_t destination{};
+                if (!QueueRelativeTarget(
+                        state,
+                        offset,
+                        instruction.length,
+                        operands[0].imm.value.s,
+                        destination)) {
+                    break;
+                }
+                if (IsConditionalRelativeBranch(instruction) &&
+                    !QueueFallthrough(state, end)) {
+                    break;
+                }
+                continue;
+            }
+
+            if (category == ZYDIS_CATEGORY_RET) {
+                if (instruction.mnemonic == ZYDIS_MNEMONIC_RET &&
+                    instruction.meta.branch_type == ZYDIS_BRANCH_TYPE_NEAR) {
+                    continue;
+                }
+                Fail(
+                    state,
+                    instruction.meta.branch_type == ZYDIS_BRANCH_TYPE_FAR ?
+                        FailureReason::far_return :
+                        FailureReason::privileged_transfer);
+                break;
+            }
+
+            if (instruction.meta.branch_type != ZYDIS_BRANCH_TYPE_NONE) {
+                Fail(state, FailureReason::unsupported_control_flow);
+                break;
+            }
+            if (IsDangerousCategory(instruction)) {
+                Fail(state, FailureReason::privileged_transfer);
+                break;
+            }
+            if (!QueueFallthrough(state, end)) {
+                break;
+            }
         }
-        return result;
+
+        return std::move(state.result);
     }
 }

@@ -2,8 +2,9 @@
 
 Date: 2026-08-20
 
-Revision: 2026-08-21 — conservative control-flow completeness, canonical
-candidate aliases, explicit schema-1 partial import, descriptor-backed
+Revision: 2026-08-21 — instruction-boundary-aware control-flow completeness,
+exact unwind-entry enforcement and review corrections, canonical candidate
+aliases, explicit schema-1 partial import, descriptor-backed
 private runner hardening, and bounded diagnostic finalization.
 
 ## Status
@@ -23,10 +24,26 @@ user modlist.
 
 Capture records contain only stable fixture/form identities, raw input/output
 binary32 bits, normalized code-range RVAs, per-range control-flow completeness
-flags, aggregate completeness flags, and hashes. The conservative classifier
-fails partial for unsafe/truncated relative transfers and indirect/far
-`FF /2`, `FF /3`, `FF /4`, or `FF /5` forms; false partial is preferred to
-false complete.
+flags, aggregate completeness flags, and hashes. The code-range classifier is
+the pinned Zydis 4.1.1 x86-64 long-mode decoder. It proves only instructions
+reachable from range entry zero, claims exact non-overlapping boundaries,
+requires in-range relative branch destinations to land on boundaries, follows
+conditional target/fallthrough and unconditional target edges, models
+in-range near-call entries plus fallthrough, and treats near `RET` as terminal.
+It returns direct near relative calls for the bounded closure. Unsafe,
+truncated, unresolved, indirect/far/system/privileged, branch-out-of-range,
+middle-target, overlap, and deterministic cap conditions fail closed; the
+observed legitimate `EB 0A` is not partial when its target is a proven
+boundary. Unreachable bytes are outside this entry-reachability proof.
+The Address Library target must equal the exact unwind-range begin, and every
+out-of-range direct call must resolve to its callee unwind begin; interior or
+funclet entries fail partial and are never queued. Undefined `UD0`/`UD1` are
+rejected alongside `UD2`; transaction instructions remain unresolved. Zydis
+4.1.1 classifies `JRCXZ`, `LOOP`, `LOOPE`, and `LOOPNE` as short
+`ZYDIS_CATEGORY_COND_BR` forms, and their conditional target/fallthrough paths
+are both explored.
+Pending closure items are copied before vector growth. No arbitrary-entry
+coverage is claimed.
 Private raw bytes/logs remain under ignored `captures/private/`. A public
 summary requires exactly three distinct fresh process tokens, identical
 normalized semantics, complete direct-callee/control-flow evidence, and
@@ -57,10 +74,10 @@ not sufficient for native promotion.
 The first valid corrected-schema retry is retained as `partial-code`: it has
 295 samples and three ranges, complete direct-callee and sample-selection
 flags, but incomplete control-flow data because the target range is
-incomplete. This boundary is evidence for the capture contract only. The next
-implementation milestone is an evidence-backed instruction-boundary-aware
-control-flow decoder or a narrower proven target-range rule; repeated runs
-must not weaken the existing false-complete gate.
+incomplete. This boundary is evidence for the capture contract only. This
+milestone supplies the instruction-boundary-aware decoder and recursively
+analyzes the bounded direct-call closure; no new capture or promotion is
+implied, and repeated runs must not weaken the existing false-complete gate.
 
 ## Consequences
 

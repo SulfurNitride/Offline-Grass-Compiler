@@ -1,11 +1,50 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
+#include <vector>
 
 namespace grass_oracle::refr_control_flow
 {
     inline constexpr std::size_t kMaximumFunctionBytes = 256u * 1024u;
+
+    inline constexpr std::size_t kMaximumInstructions = 65536u;
+    inline constexpr std::size_t kMaximumWorklistEntries = 131072u;
+    inline constexpr std::size_t kMaximumDirectCalls = 8192u;
+
+    enum class FailureReason : std::uint8_t
+    {
+        none,
+        empty_range,
+        range_capped,
+        instruction_cap,
+        worklist_cap,
+        call_cap,
+        decoder_initialization,
+        decode_failed,
+        instruction_overlap,
+        branch_overflow,
+        branch_out_of_range,
+        branch_target_not_boundary,
+        indirect_call,
+        far_call,
+        indirect_jump,
+        far_jump,
+        far_return,
+        unresolved_transfer,
+        privileged_transfer,
+        unsupported_control_flow,
+    };
+
+    struct DirectCall
+    {
+        std::size_t offset{};
+        std::size_t length{};
+        std::int32_t displacement{};
+        std::int64_t destinationOffset{};
+        bool inRange{};
+    };
 
     struct ScanResult
     {
@@ -13,12 +52,14 @@ namespace grass_oracle::refr_control_flow
         bool truncated{};
         bool rangeCapped{};
         bool unsafe{};
+        FailureReason reason{ FailureReason::none };
+        std::vector<DirectCall> directCalls;
     };
 
-    // This is intentionally a conservative opcode-prefix scan, not an x86
-    // decoder. Any possible unconditional/tail transfer marks the exact
-    // target incomplete until instruction boundaries and destinations are
-    // independently proven. E8 is retained for the direct-callee pass.
-    // FF /2 and /3 calls are also unresolved data-flow edges.
-    ScanResult Scan(std::span<const std::byte> bytes);
+    // Decode only instructions reachable from range offset zero in x86-64 long
+    // mode. Completeness is a proof of those reachable paths, not arbitrary
+    // decoding of padding or other unreachable bytes in the unwind range.
+    // Relative calls are reported even when their destinations leave this
+    // range; callers may resolve those destinations through a bounded closure.
+    [[nodiscard]] ScanResult Scan(std::span<const std::byte> bytes);
 }
