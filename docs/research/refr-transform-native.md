@@ -78,12 +78,15 @@ stable FormID, form type, and parent CELL identity. The bounded sample set is
 the lowest FormID set up to its cap, rather than traversal-order dependent; a
 visited-reference bound is reported and causes a partial status if reached.
 The target function and any bounded in-module direct-callee ranges are
-hashed; each range carries the result of a conservative control-flow scan,
-and raw bytes remain private. An unresolved direct call, an unsafe/truncated
-relative transfer (`E9`/`EB`), or an indirect/far `CALL`/`JMP` (`FF /2`,
-`FF /3`, `FF /4`, or conservatively `FF /5`) marks the relevant range and
-capture partial. This byte-prefix classifier is not an x86 decoder or a
-complete data-flow proof, so false partial is preferred to false complete.
+hashed; each range carries the result of the instruction-boundary-aware Zydis
+control-flow proof, and raw bytes remain private. The general unwind lookup is
+primary. For cfg01's two established unwind-less leaf targets only, the exact
+REL start/end pairs are resolved into bounded envelopes and accepted only
+after target/RVA, module, readable/executable, and per-address unwind-overlap
+checks. An accepted envelope is still required to pass Zydis from its exact
+start; any unresolved fallback, unsafe/truncated relative transfer, indirect/
+far `CALL`/`JMP`, envelope escape, or cap marks capture partial. The fallback
+does not infer a function end from the next Address Library ID.
 
 `scripts/run-oracle-refr-transform-isolated.sh` requires the audited executable
 and Address Library hashes, creates a fresh `runtime/private` Proton prefix and

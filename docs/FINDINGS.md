@@ -2880,3 +2880,25 @@ explicitly validated as conditional target-plus-fallthrough paths. No
 arbitrary-entry coverage or native target-completeness claim is made. Existing
 private retry bytes were not reread; no new capture, modlist validation, or
 promotion occurred.
+
+## F-111 - cfg01's two missing unwind leaves have an exact bounded fallback
+
+**Status:** The cfg01 unresolved-target facts and pure contract behavior are
+**Confirmed**; native fallback acceptance remains **Inference** until an
+authorized post-change capture exercises it.
+
+The only two unresolved direct-call destinations are covered by an exact
+two-entry allowlist: REL `24374→24375` bounds
+`0x3A8DF0..0x3A8E10`, and REL `109629→109630` bounds
+`0x153B7A0..0x153B7F8`. The next IDs are read-envelope endpoints, not inferred
+function ends. Runtime acceptance requires exact direct-target/start and
+start/end RVA matches, valid ordering, a bounded in-module interval,
+readable/executable bytes, and no address in the envelope belonging to a
+Windows unwind entry. The general unwind lookup remains primary; no generic
+nearest-ID rule exists.
+
+An accepted leaf still passes the existing reachable-entry Zydis CFG from its
+exact start. A branch/fallthrough escape, invalid transfer, decode failure, or
+cap remains incomplete. Schema 2, sample selection, promotion gates, and
+offline placement/collision/CGID behavior are unchanged. No raw cfg01 bytes,
+private paths, new capture, final modlist validation, or promotion was used.

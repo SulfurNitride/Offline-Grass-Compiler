@@ -44,6 +44,15 @@ rejected alongside `UD2`; transaction instructions remain unresolved. Zydis
 are both explored.
 Pending closure items are copied before vector growth. No arbitrary-entry
 coverage is claimed.
+The only unwind-less fallback is the exact controlled pair allowlist
+`24374→24375` (`0x3A8DF0..0x3A8E10`) and `109629→109630`
+(`0x153B7A0..0x153B7F8`). Both endpoints are resolved with `REL::ID`; the
+next ID is only a bounded read envelope. The fallback requires exact target,
+RVA, ordering, module, readable/executable, and no-unwind-overlap checks, then
+reuses the same Zydis CFG from the leaf start. It is scoped by the existing
+isolated executable/plugin/address-library identity gates and is not a generic
+nearest-ID rule. Its acceptance remains unconfirmed until a future authorized
+capture.
 Private raw bytes/logs remain under ignored `captures/private/`. A public
 summary requires exactly three distinct fresh process tokens, identical
 normalized semantics, complete direct-callee/control-flow evidence, and

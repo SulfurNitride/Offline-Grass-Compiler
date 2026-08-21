@@ -24,6 +24,7 @@ add_commonlibsse_plugin(
         src/Plugin.cpp
         src/RefrTransform.cpp
         src/RefrTransformControlFlow.cpp
+        src/RefrTransformLeafRange.cpp
         src/BSModelDBDemand.cpp
 )
 
@@ -98,6 +99,7 @@ if(BUILD_TESTING)
     add_executable(
         grass_oracle_refr_transform_control_flow_tests
         src/RefrTransformControlFlow.cpp
+        src/RefrTransformLeafRange.cpp
         tests/RefrTransformControlFlowTests.cpp
     )
     target_compile_features(

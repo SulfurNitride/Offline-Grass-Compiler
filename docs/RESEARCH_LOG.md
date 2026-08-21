@@ -1,5 +1,34 @@
 # Research log
 
+## 2026-08-21 - Exact cfg01 leaf-range fallback boundary
+
+**Confirmed cfg01 evidence:** The final instruction-aware decoder proved the
+target and all four captured code ranges individually complete. Transitive
+closure still had exactly two unresolved direct-call destinations because
+Windows unwind lookup returned no entry: REL `24374` resolves the expected
+start RVA `0x3A8DF0` and REL `24375` supplies expected exclusive envelope end
+RVA `0x3A8E10`; REL `109629` resolves `0x153B7A0` and REL `109630` supplies
+`0x153B7F8`. The observed call-site RVAs are `0xD198ED`, `0xD19930`,
+`0xD1998E`, and `0x3BF521`. These are normalized private-capture facts; raw
+bytes and private paths are not retained here.
+
+**Confirmed implementation contract:** `RefrTransformLeafRange` contains an
+exact two-entry allowlist and a pure validator. Runtime fallback resolution
+uses both CommonLib `REL::ID` endpoints, requires the direct target to equal
+the resolved and expected start, checks exact expected RVAs and ordering,
+bounded module/readable/executable state, and rejects any address in the
+envelope covered by a Windows unwind entry. The next-ID endpoint is treated
+only as a bounded envelope. Accepted envelopes are then analyzed from their
+exact start by the existing Zydis CFG; any escape, decode failure, or cap stays
+partial. The general `RtlLookupFunctionEntry` path remains primary.
+
+**Inference/design status:** The fallback is intentionally scoped to the
+controlled pinned executable/Address Library/plugin identity gates; its
+allowlist is not a generic nearest-ID or arbitrary unwind-less fallback. Pure
+tests cover both exact specs, every validator rejection, and CFG escape/failure.
+The design is not native-capture-confirmed until a future authorized capture
+uses it; no capture, final modlist, or promotion was performed.
+
 ## 2026-08-21 - Instruction-aware REFR review corrections
 
 **Confirmed implementation:** Undefined Zydis mnemonics `UD0` and `UD1` now

@@ -1,5 +1,22 @@
 # Native REFR transform experiment
 
+## 2026-08-21 exact cfg01 leaf-range fallback design
+
+**Status:** The cfg01 unresolved-target facts are **Confirmed** from existing
+normalized evidence. The fallback acceptance path is an **Inference/design**
+awaiting an authorized post-change capture; no launch, private-byte reread,
+final modlist validation, or promotion occurred.
+
+The two and only two supported unwind-less leaves are REL `24374→24375`,
+bounded by `0x3A8DF0..0x3A8E10`, and REL `109629→109630`, bounded by
+`0x153B7A0..0x153B7F8`. The endpoint IDs provide bounded read envelopes only.
+The runtime path resolves both IDs with CommonLib, requires exact target/start
+and start/end RVA matches, checks module/readable/executable bounds, and scans
+every envelope address for a Windows unwind overlap. Only an accepted exact
+leaf enters the existing Zydis CFG at its exact start; CFG escape, decode
+failure, unsafe transfer, or cap remains partial. The general unwind lookup is
+still primary and no nearest-ID fallback is permitted.
+
 ## 2026-08-21 instruction-boundary-aware control-flow milestone
 
 **Status:** Synthetic/offline implementation evidence only. No Skyrim launch,

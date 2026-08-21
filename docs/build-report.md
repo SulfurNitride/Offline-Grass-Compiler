@@ -1,5 +1,55 @@
 # Reproducible build report
 
+## 2026-08-21 - Final post-review Windows rebuild
+
+- Fresh pinned-container Debug (`build/refr-debug-final`) and Release/NDEBUG
+  (`build/refr-release-final`) trees were configured from the current
+  checkout with `BUILD_TESTING=ON` and built with `cmake --build ...
+  --parallel 4`. The configure used the pinned container's existing
+  Zydis-containing `vcpkg_installed` tree with manifest installation disabled;
+  no dependency or source files were changed. Debug used the disposable
+  release-CRT project include because the container lacks debug CRT import
+  libraries.
+- The effective configure/build commands were `cmake -S /work -B
+  /work/build/refr-debug-final -G Ninja -DCMAKE_BUILD_TYPE=Debug
+  -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake
+  -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=/work/cmake/windows-msvc-clang.cmake
+  -DVCPKG_APPLOCAL_DEPS=OFF -DVCPKG_OVERLAY_TRIPLETS=/work/cmake/triplets
+  -DVCPKG_TARGET_TRIPLET=x64-windows-clang-linux -DVCPKG_HOST_TRIPLET=x64-linux
+  -DVCPKG_INSTALLED_DIR=/work/build/refr-release-leaf/vcpkg_installed
+  -DVCPKG_MANIFEST_INSTALL=OFF -DCMAKE_PROJECT_INCLUDE=/work/build/refr-review-runtime.cmake
+  -DBUILD_TESTING=ON` followed by `cmake --build
+  /work/build/refr-debug-final --parallel 4`; Release used the same command
+  with `refr-release-final` and `-DCMAKE_BUILD_TYPE=Release`, without the
+  Debug CRT include.
+- The final relevant source timestamp was
+  `src/RefrTransformLeafRange.cpp` at `13:24:55.901828919 -0500`. All final
+  plugin and test artifacts postdate it: Debug control-flow/collision tests
+  at `13:38:48`/`13:38:48`, Debug `GrassOracle.dll` at `13:38:52`, Release
+  control-flow/collision tests at `13:39:02`/`13:39:02`, and Release
+  `GrassOracle.dll` at `13:39:07` (all on 2026-08-21).
+- Each final tree registers four CTest targets. Cross-built Windows tests
+  remain non-runnable here because Wine is unavailable; strict native Zydis
+  tests and the repository checks were rerun after these builds.
+
+## 2026-08-21 - Exact cfg01 leaf-range fallback (superseded build)
+
+- An earlier pinned-container Debug (`build/refr-debug-leaf`) and Release/NDEBUG
+  (`build/refr-release-leaf`) run configured trees with `BUILD_TESTING=ON`
+  and built with no more than four jobs. Each compiled the plugin DLL,
+  Zydis-linked control-flow tests, and the new pure leaf-range contract code.
+  Debug used the disposable release-CRT project include because the container
+  lacks debug CRT import libraries; no tracked workaround was added.
+- Those artifacts predate the final source timestamps and are retained only as
+  historical evidence; the final-source build evidence is in the post-review
+  rebuild above.
+- The strict native test now covers both exact allowlist pairs, target/start/
+  end/spec mismatches, invalid ordering, cap, module/readability/executable/
+  unwind-overlap rejection, and CFG escape/decode failure. Cross-built Windows
+  tests remain non-runnable here because Wine is unavailable.
+- No private cfg01 bytes were reread, no Skyrim process/capture/final modlist
+  was accessed, and no promotion or proprietary artifact was produced.
+
 ## 2026-08-21 - Instruction-aware REFR review corrections
 
 - Fresh pinned-container trees `build/refr-debug-review2` (Debug, using the
@@ -7,8 +57,8 @@
   override because debug CRT import libraries are absent) and
   `build/refr-release-review2` (Release/NDEBUG) were configured with
   `BUILD_TESTING=ON` and built with `cmake --build ... --parallel 4`. Each
-  compiled `GrassOracle.dll` and both C++ test executables. Source mtimes
-  precede the final plugin/test binary mtimes, confirming post-fix rebuilds.
+  compiled `GrassOracle.dll` and both C++ test executables. Those artifacts
+  are superseded for final-source evidence by the post-review rebuild above.
 - Both fresh trees register four CTest targets. The cross-built Windows tests
   were not executed because Wine is unavailable; the final source was instead
   compiled and executed natively against official pinned Zydis 4.1.1 with

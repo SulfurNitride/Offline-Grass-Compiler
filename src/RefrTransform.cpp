@@ -2,6 +2,7 @@
 
 #include "CollisionProbeContract.h"
 #include "RefrTransformControlFlow.h"
+#include "RefrTransformLeafRange.h"
 
 #include <cmath>
 #include <limits>
@@ -261,6 +262,80 @@ namespace grass_oracle
                 return std::nullopt;
             }
             return FunctionRange{ begin, end };
+        }
+
+        bool HasUnwindOverlap(
+            std::uintptr_t begin,
+            std::uintptr_t end,
+            const LoadedModule& module)
+        {
+            for (auto address = begin; address < end; ++address) {
+                DWORD64 imageBase = static_cast<DWORD64>(module.base);
+                const auto* entry = RtlLookupFunctionEntry(
+                    static_cast<DWORD64>(address),
+                    &imageBase,
+                    nullptr);
+                if (!entry) {
+                    continue;
+                }
+                if (imageBase != static_cast<DWORD64>(module.base) ||
+                    entry->BeginAddress >= entry->EndAddress ||
+                    imageBase > UINTPTR_MAX - entry->BeginAddress ||
+                    imageBase > UINTPTR_MAX - entry->EndAddress) {
+                    return true;
+                }
+                const auto unwindBegin = static_cast<std::uintptr_t>(
+                    imageBase + entry->BeginAddress);
+                const auto unwindEnd = static_cast<std::uintptr_t>(
+                    imageBase + entry->EndAddress);
+                if (unwindBegin < end && begin < unwindEnd) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        std::optional<FunctionRange> LookupLeafFunction(
+            std::uintptr_t target,
+            const LoadedModule& module)
+        {
+            for (const auto& spec : refr_leaf_range::SupportedSpecs()) {
+                REL::Relocation<std::uintptr_t> startRelocation{
+                    REL::ID(spec.startId) };
+                REL::Relocation<std::uintptr_t> endRelocation{
+                    REL::ID(spec.endId) };
+                const auto resolvedStart = startRelocation.address();
+                const auto resolvedEnd = endRelocation.address();
+                const bool boundedSpan = resolvedStart < resolvedEnd &&
+                    resolvedEnd - resolvedStart <=
+                        refr_leaf_range::kMaximumEnvelopeBytes;
+                const auto size = boundedSpan ?
+                    resolvedEnd - resolvedStart : 0u;
+                const bool moduleSpan = boundedSpan &&
+                    resolvedStart >= module.base &&
+                    resolvedEnd <= module.end;
+                const bool readable = moduleSpan &&
+                    IsReadableRange(resolvedStart, size);
+                const bool executable = moduleSpan &&
+                    IsExecutableRange(resolvedStart, size);
+                const bool unwindOverlap = moduleSpan &&
+                    HasUnwindOverlap(resolvedStart, resolvedEnd, module);
+                const auto validation = refr_leaf_range::Validate(
+                    spec,
+                    refr_leaf_range::Candidate{
+                        target,
+                        resolvedStart,
+                        resolvedEnd,
+                        module.base,
+                        module.end,
+                        readable,
+                        executable,
+                        unwindOverlap });
+                if (validation.accepted) {
+                    return FunctionRange{ resolvedStart, resolvedEnd };
+                }
+            }
+            return std::nullopt;
         }
 
         std::string HexBytes(std::uintptr_t address, std::size_t size)
@@ -671,7 +746,17 @@ namespace grass_oracle
                             callSite - module->base);
                         continue;
                     }
-                    const auto callee = LookupFunction(*calleeAddress, *module);
+                    auto callee = LookupFunction(*calleeAddress, *module);
+                    if (!callee) {
+                        callee = LookupLeafFunction(*calleeAddress, *module);
+                        if (callee) {
+                            SKSE::log::info(
+                                "REFR transform exact leaf fallback accepted: "
+                                "target-rva=0x{:X} call-rva=0x{:X}",
+                                calleeAddress.value() - module->base,
+                                callSite - module->base);
+                        }
+                    }
                     if (!callee) {
                         calleeComplete = false;
                         controlFlowComplete = false;

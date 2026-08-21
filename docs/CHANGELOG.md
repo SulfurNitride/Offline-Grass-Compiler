@@ -5,6 +5,14 @@ yet a release-version changelog.
 
 ## 2026-08-21
 
+- Added the exact, hash-scoped two-entry leaf-range fallback needed for the
+  two unresolved cfg01 direct-call targets: IDs `24374→24375` at RVAs
+  `0x3A8DF0..0x3A8E10` and `109629→109630` at `0x153B7A0..0x153B7F8`.
+  The next-ID values are bounded read envelopes only, never inferred function
+  ends. Runtime acceptance requires exact target/RVA matches, safe module
+  bounds, readable/executable bytes, and no Windows unwind overlap before the
+  existing Zydis CFG proof runs. The fallback is designed and synthetic-test
+  validated; no new capture, modlist access, or promotion occurred.
 - Closed independent review gaps in the instruction-aware REFR analyzer:
   UD0/UD1 now fail closed like UD2; transaction instructions are explicit
   unresolved edges while JRCXZ/LOOP follow both paths; branch-order coverage

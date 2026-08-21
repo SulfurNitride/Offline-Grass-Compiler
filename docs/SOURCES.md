@@ -866,6 +866,18 @@ execution paths. The project analyzer's reachable-entry boundary, caps,
 closure policy, and failure reasons are project-authored and synthetic-test
 validated; no proprietary bytes are tracked.
 
+### Controlled cfg01 leaf-range fallback
+
+- Existing normalized cfg01 evidence identifies only two unresolved direct-call
+  leaf targets: REL `24374` with endpoint REL `24375` at
+  `0x3A8DF0..0x3A8E10`, and REL `109629` with endpoint REL `109630` at
+  `0x153B7A0..0x153B7F8`. These IDs/RVAs are controlled project evidence, not
+  an upstream source, and no raw code bytes are retained here.
+- `src/RefrTransformLeafRange.cpp` is the project-authored exact two-entry
+  contract. Endpoint IDs are bounded read-envelope sources only; runtime
+  acceptance additionally requires exact target/RVA, module, readable,
+  executable, and no-Windows-unwind-overlap checks before Zydis analysis.
+
 ### REFR placement evidence
 
 - Mutagen.Bethesda.Skyrim, audited commit

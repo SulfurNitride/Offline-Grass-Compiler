@@ -83,6 +83,13 @@ order alone is insufficient.
    confirmed. No existing private retry was reread, no new runtime capture was
    made, and native Euler/REFR-to-body semantics remain **Unknown**.
 
+   cfg01 establishes two exact unwind-less leaf targets and their pinned
+   Address Library start/end IDs/RVAs, but acceptance of the new bounded
+   fallback in a live loaded image remains **Unknown** until an authorized
+   post-change capture. The next-ID values are not treated as function ends;
+   the fallback remains limited to the two exact pairs and preserves the
+   existing Zydis proof and completeness gate.
+
 1. How do the now-exact range/damage, switch, billboard, value, ordered, and
    multibound node fields affect active children, world transforms, culling,
    and collision-scene membership at runtime? Serialized layout and child-only

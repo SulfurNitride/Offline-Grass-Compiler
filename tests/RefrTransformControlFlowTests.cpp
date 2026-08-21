@@ -1,4 +1,5 @@
 #include "RefrTransformControlFlow.h"
+#include "RefrTransformLeafRange.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -13,6 +14,13 @@ using grass_oracle::refr_control_flow::Scan;
 using grass_oracle::refr_control_flow::kMaximumFunctionBytes;
 using grass_oracle::refr_control_flow::kMaximumDirectCalls;
 using grass_oracle::refr_control_flow::kMaximumInstructions;
+using grass_oracle::refr_leaf_range::Candidate;
+using grass_oracle::refr_leaf_range::FindSpec;
+using grass_oracle::refr_leaf_range::Spec;
+using grass_oracle::refr_leaf_range::SupportedSpecs;
+using grass_oracle::refr_leaf_range::Validate;
+using grass_oracle::refr_leaf_range::kMaximumEnvelopeBytes;
+using LeafFailureReason = grass_oracle::refr_leaf_range::FailureReason;
 
 namespace
 {
@@ -36,6 +44,102 @@ namespace
             result.push_back(static_cast<std::byte>(value));
         }
         return result;
+    }
+
+    Candidate ValidLeafCandidate(const Spec& spec)
+    {
+        constexpr std::uintptr_t moduleBase = 0x10000000u;
+        return Candidate{
+            moduleBase + spec.expectedStartRva,
+            moduleBase + spec.expectedStartRva,
+            moduleBase + spec.expectedEndRva,
+            moduleBase,
+            moduleBase + 0x20000000u,
+            true,
+            true,
+            false };
+    }
+
+    void LeafRangeFallbackContract()
+    {
+        const auto specs = SupportedSpecs();
+        CHECK(specs.size() == 2u);
+        const auto first = FindSpec(24374u, 24375u);
+        const auto second = FindSpec(109629u, 109630u);
+        CHECK(first.has_value());
+        CHECK(second.has_value());
+        CHECK(first->expectedStartRva == 0x3A8DF0u);
+        CHECK(first->expectedEndRva == 0x3A8E10u);
+        CHECK(second->expectedStartRva == 0x153B7A0u);
+        CHECK(second->expectedEndRva == 0x153B7F8u);
+        CHECK(!FindSpec(24374u, 24376u).has_value());
+        CHECK(!FindSpec(24375u, 24374u).has_value());
+
+        CHECK(Validate(*first, ValidLeafCandidate(*first)).accepted);
+        CHECK(Validate(*second, ValidLeafCandidate(*second)).accepted);
+
+        auto targetMismatch = ValidLeafCandidate(*first);
+        ++targetMismatch.targetAddress;
+        CHECK(Validate(*first, targetMismatch).reason ==
+            LeafFailureReason::target_mismatch);
+
+        auto startMismatch = ValidLeafCandidate(*first);
+        ++startMismatch.resolvedStart;
+        startMismatch.targetAddress = startMismatch.resolvedStart;
+        CHECK(Validate(*first, startMismatch).reason ==
+            LeafFailureReason::start_rva_mismatch);
+
+        auto endMismatch = ValidLeafCandidate(*first);
+        ++endMismatch.resolvedEnd;
+        CHECK(Validate(*first, endMismatch).reason ==
+            LeafFailureReason::end_rva_mismatch);
+
+        const Spec invalidOrder{ 1u, 2u, 0x100u, 0x100u };
+        auto invalidOrderCandidate = ValidLeafCandidate(invalidOrder);
+        CHECK(Validate(invalidOrder, invalidOrderCandidate).reason ==
+            LeafFailureReason::invalid_order);
+
+        const Spec oversized{
+            1u,
+            2u,
+            0u,
+            static_cast<std::uint64_t>(kMaximumEnvelopeBytes) + 1u };
+        auto oversizedCandidate = ValidLeafCandidate(oversized);
+        CHECK(Validate(oversized, oversizedCandidate).reason ==
+            LeafFailureReason::range_capped);
+
+        auto outside = ValidLeafCandidate(*first);
+        outside.moduleEnd = outside.resolvedEnd - 1u;
+        CHECK(Validate(*first, outside).reason ==
+            LeafFailureReason::outside_module);
+
+        auto invalidModule = ValidLeafCandidate(*first);
+        invalidModule.moduleBase = 0u;
+        CHECK(Validate(*first, invalidModule).reason ==
+            LeafFailureReason::invalid_module);
+
+        auto unreadable = ValidLeafCandidate(*first);
+        unreadable.readable = false;
+        CHECK(Validate(*first, unreadable).reason ==
+            LeafFailureReason::unreadable);
+
+        auto nonExecutable = ValidLeafCandidate(*first);
+        nonExecutable.executable = false;
+        CHECK(Validate(*first, nonExecutable).reason ==
+            LeafFailureReason::non_executable);
+
+        auto overlapping = ValidLeafCandidate(*first);
+        overlapping.unwindOverlap = true;
+        CHECK(Validate(*first, overlapping).reason ==
+            LeafFailureReason::unwind_overlap);
+
+        const auto escaping = Scan(Bytes({ 0xEB, 0x20, 0xC3 }));
+        CHECK(!escaping.complete);
+        CHECK(escaping.reason == FailureReason::branch_out_of_range);
+        const auto failing = Scan(Bytes({ 0x0F }));
+        CHECK(!failing.complete);
+        CHECK(failing.truncated);
+        CHECK(failing.reason == FailureReason::decode_failed);
     }
 
     void StraightLineAndConcreteShortJump()
@@ -247,6 +351,7 @@ namespace
 
 int main()
 {
+    LeafRangeFallbackContract();
     StraightLineAndConcreteShortJump();
     ForwardBackwardAndConditionalBranches();
     DirectCallsAreReturnedAtBoundaries();
