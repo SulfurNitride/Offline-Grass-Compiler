@@ -1,5 +1,61 @@
 # Research log
 
+## 2026-08-21 - Demand-filtered CMSD authoring materialization
+
+**Confirmed:** `BuildCollisionAuthoringInventory` now performs a bounded,
+deterministic demand prepass over the immutable `PhysicalReferenceIndex`.
+Only a bound reference classified as `directCellCandidate` marks its asset for
+CMSD local-geometry work. NPC rows, blocked cells, persistent group 8,
+visible-distant group 10, unsupported groups, and missing bindings never create
+demand. A shared asset is still decoded at most once when any eligible row
+demands it. Asset demand is retained directly from that prepass even when a
+catalog/owner structural failure prevents decoding; each reference instead
+reports raw demand only when it is itself an eligible bound direct candidate.
+
+**Confirmed:** Structural asset diagnostics are retained regardless of demand.
+Only an otherwise decoded, sole-owner, serialized-ready MOPP/CMSD chain can be
+skipped, and it receives explicit `notDemanded` status. Skipped assets add zero
+CMSD input elements/bytes, triangles, or retained geometry capacity. A direct
+candidate cannot observe `notDemanded`; an internal mismatch is transactional
+`invalidInput`. Existing caller input/triangle/retained-byte caps remain
+unchanged, and a demanded over-cap chain still fails at the prior limit.
+
+**Confirmed CLI contract:** The full `collision-asset-selection` diagnostic is
+now schema 5 and distinguishes raw demanded asset ordinals from
+`authoring_assets_geometry_decode_attempted` and
+`authoring_assets_geometry_decode_skipped_not_demanded` counts for otherwise
+decodable sole-owner assets, alongside requested CMSD input-work totals. The
+aggregate `--catalog-only` event remains schema 3.
+Private reference output exposes reference demand and prefixed asset demand/
+status fields. These facts describe only bounded offline authoring work; they
+do not establish units, native MOPP execution, transforms, runtime membership,
+queries, or collision generation.
+
+**Confirmed stock evidence:** The authorized pinned-LZ4 two-master selection
+(`Skyrim.esm`, `Update.esm`, `Meshes1.bsa`, and `Meshes0.bsa`) completed twice
+with byte-identical schema-5 public output (SHA-256
+`a3c7c50acbf72df610a2d7785cb191e5afd9b7232d6cbabe25ff8f8f1321a03e`; 2,986
+bytes). It reported 8,141 distinct assets, 8,135 decoded assets, 7,917
+collision owners, 5,722 serialized-ready MOPP owners, and the unchanged exact
+primitive catalog totals of 1,896 owners / 1,719 serialized-ready owners
+(362 box, 18 sphere, 214 capsule, 1,302 convex-vertices). Of 5,290 otherwise
+valid sole-owner CMSD assets, 311 asset ordinals were raw-demanded, 205 decode
+attempts were made, and 5,085 were skipped as `notDemanded`. Structurally
+failed bound direct candidates remain raw-demanded but are not decode attempts;
+reference demand is independently true only for bound direct candidates. The
+attempted set requested 307,276 input elements / 669,268 bytes. All 205
+attempted assets then retained the existing `unsupportedTransform` blocker, so
+the authoring result had zero materialized triangles and zero ready assets.
+Primitive serialized authoring asset statuses were ready 1,161, catalog
+unavailable 6, zero owners 1,084, multiple owners 417, and owner-not-ready
+5,473. Primitive serialized reference statuses were ready 155,850, catalog
+unavailable 11, zero owners 152,305, multiple owners 23,273, owner-not-ready
+331,581, and missing binding 49,909; typed reference kinds were 14,974 box,
+618 sphere, 40,310 capsule, and 99,948 convex-vertices.
+This demonstrates work filtering and deterministic output, not native
+collision or query readiness. The final two runs took 2.64 s and 2.62 s; no private
+manifest or runtime process was used.
+
 ## 2026-08-21 - Exact cfg01 leaf-range fallback boundary
 
 **Confirmed cfg01 evidence:** The final instruction-aware decoder proved the
@@ -270,7 +326,7 @@ malformed catalog cases. The same fixture invokes the production private
 reference serializer and asserts both raw and aggregate primitive status fields.
 
 **Confirmed CLI contract:** The public `collision-asset-selection` event is
-now diagnostic schema 4 and adds only aggregate fields with explicit
+now diagnostic schema 5 and adds only aggregate fields with explicit
 `primitive_serialized_*` names. The aggregate-only `collision-asset-catalog`
 event remains schema 3. The opt-in private reference manifest includes
 per-reference, asset, and owner primitive status/blocker/kind/error metadata;

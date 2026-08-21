@@ -39,7 +39,7 @@ geometry inventory; membership and physical CELL classification are unchanged.
 The existing opt-in private asset manifest reports owner path metadata,
 normalized status, blockers, counts, and a canonical geometry digest. Digest
 work and private serialization are bounded and transactional. The full
-selection event is schema 4 because the additive primitive-authoring counters
+selection event is schema 5 because the additive primitive-authoring counters
 are exposed; `--catalog-only` remains its schema-3 aggregate event. The
 owner-space fields and existing MOPP counters remain backward-compatible. The CLI builds this diagnostic
 index only for `--private-manifest`; default execution does not add its

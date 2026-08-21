@@ -2577,7 +2577,8 @@ owner/ready/kind/unsupported source catalog counters before retaining output
 and rejects malformed counter, status, chain, or kind accounting
 transactionally. Existing MOPP/CMSD results remain unchanged.
 
-The public `collision-asset-selection` event is diagnostic schema 4 with
+At that checkpoint the public `collision-asset-selection` event was diagnostic
+schema 4 (superseded by schema 5 in the demand-filtered report below) with
 explicit `primitive_serialized_*` aggregate asset/reference fields. The
 aggregate-only `collision-asset-catalog` event remains schema 3. The private
 reference manifest includes the bounded primitive metadata at reference,
@@ -2698,3 +2699,52 @@ promotion remain unsupported/Unknown.
 
   No game process, profile, proprietary asset, runtime capture, upstream
   artifact, or private output was accessed or created.
+
+## 2026-08-21 — Demand-filtered CMSD authoring materialization
+
+**Result:** Confirmed by production inventory fixtures and the full validation
+matrices. `BuildCollisionAuthoringInventory` now performs a deterministic
+physical-reference demand prepass before any CMSD input measurement or local
+decode. Only bound `directCellCandidate` rows demand geometry; valid
+sole-owner serialized-ready assets without demand receive `notDemanded` and
+consume zero CMSD input/triangle/retained-geometry work. Structural catalog and
+owner statuses remain unchanged, and shared assets are decoded once.
+
+The full `collision-asset-selection` event is diagnostic schema 5 and reports
+raw `authoring_assets_geometry_demanded` ordinals plus
+`authoring_assets_geometry_decode_attempted`,
+`authoring_assets_geometry_decode_skipped_not_demanded`,
+`authoring_requested_input_elements`, and
+`authoring_requested_input_bytes`. Catalog-only remains schema 3. Private
+reference output includes independent reference demand and prefixed asset
+demand/status fields. Existing limits were not raised; a demanded over-cap
+chain still returns transactional `resourceLimit`, while the same undemanded
+chain skips successfully. No units, native MOPP execution, transforms, native
+membership, queries, or generation behavior were enabled.
+
+Focused executable coverage now includes NPC, blocked, persistent, visible,
+unsupported-group, missing-binding, no-reference, shared-demand, deterministic
+repeat, and over-cap demanded/undemanded cases. Existing owner-attachment and
+reference-placement tests remain green for eligible direct references.
+
+The authorized pinned-LZ4 two-master full selection (`Skyrim.esm`, `Update.esm`,
+`Meshes1.bsa`, and `Meshes0.bsa`) completed twice with byte-identical 2,986-byte
+schema-5 output (SHA-256
+`a3c7c50acbf72df610a2d7785cb191e5afd9b7232d6cbabe25ff8f8f1321a03e`). The
+public result contained 8,141 distinct assets, 8,135 decoded assets, 7,917
+collision owners, 5,722 serialized-ready MOPP owners, and 1,896 direct
+primitive owners / 1,719 serialized-ready primitive owners (362 box, 18
+sphere, 214 capsule, 1,302 convex-vertices). Demand filtering marked 311 raw-
+demanded asset ordinals, attempted 205 otherwise-decodable sole-owner assets,
+and skipped 5,085 as `notDemanded`, requesting 307,276 CMSD input elements /
+669,268 bytes. Structurally failed bound direct candidates are raw-demanded
+but not decode attempts, and reference demand is independently true only for
+bound direct candidates. All 205 attempted assets retained the existing
+`unsupportedTransform` blocker, yielding zero ready assets and zero
+materialized triangles. Primitive serialized authoring asset statuses were
+ready 1,161 / catalog-unavailable 6 / zero-owner 1,084 / multiple-owner 417 /
+owner-not-ready 5,473; reference statuses were ready 155,850 /
+catalog-unavailable 11 / zero-owner 152,305 / multiple-owner 23,273 /
+owner-not-ready 331,581 / missing-binding 49,909. This is evidence of bounded
+demand filtering only; it does not promote native collision, transforms,
+queries, or generation.

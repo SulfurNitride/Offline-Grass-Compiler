@@ -224,6 +224,7 @@ namespace
         switch (status) {
         case Status::notAttempted: return "not-attempted";
         case Status::ready: return "ready";
+        case Status::notDemanded: return "not-demanded";
         case Status::catalogUnavailable: return "catalog-unavailable";
         case Status::zeroCollisionOwners: return "zero-collision-owners";
         case Status::multipleCollisionOwners: return "multiple-collision-owners";
@@ -791,6 +792,8 @@ namespace
                 output << ",\"local_geometry_status\":"
                        << JsonString(LocalGeometryStatusName(
                               reference.localGeometryStatus));
+                output << ",\"local_geometry_demanded\":"
+                       << (reference.localGeometryDemanded ? "true" : "false");
                 output << ",\"primitive_serialized_status\":"
                        << JsonString(PrimitiveAuthoringStatusName(
                               reference.primitiveSerializedStatus));
@@ -806,6 +809,11 @@ namespace
                            << JsonString(AssetStatusName(asset->catalogStatus))
                            << ",\"decoder_status\":"
                            << static_cast<unsigned>(asset->decoderStatus)
+                           << ",\"asset_local_geometry_status\":"
+                           << JsonString(LocalGeometryStatusName(
+                                  asset->localGeometryStatus))
+                           << ",\"asset_local_geometry_demanded\":"
+                           << (asset->localGeometryDemanded ? "true" : "false")
                            << ",\"local_geometry_error\":"
                            << JsonString(asset->localGeometryError)
                            << ",\"semantic_blockers\":"
@@ -1174,7 +1182,7 @@ int main(int argc, char** argv)
 
         const auto& counts = catalog.catalog.Counters();
         const auto& authoringCounts = authoring.inventory.Counters();
-        std::cout << "{\"diagnostic_schema\":4,\"event\":\"collision-asset-selection\""
+        std::cout << "{\"diagnostic_schema\":5,\"event\":\"collision-asset-selection\""
                   << ",\"plugin_count\":" << inputs.size()
                   << ",\"winning_records\":" << winners.value.size()
                   << ",\"placed_reference_entries\":"
@@ -1240,6 +1248,16 @@ int main(int argc, char** argv)
                   << authoringCounts.assetsDegenerateGeometry
                   << ",\"authoring_assets_geometry_arithmetic_overflows\":"
                   << authoringCounts.assetsGeometryArithmeticOverflows
+                  << ",\"authoring_assets_geometry_demanded\":"
+                  << authoringCounts.assetsGeometryDemanded
+                  << ",\"authoring_assets_geometry_decode_attempted\":"
+                  << authoringCounts.assetsGeometryDecodeAttempted
+                  << ",\"authoring_assets_geometry_decode_skipped_not_demanded\":"
+                  << authoringCounts.assetsGeometryDecodeSkippedNotDemanded
+                  << ",\"authoring_requested_input_elements\":"
+                  << authoringCounts.requestedInputElements
+                  << ",\"authoring_requested_input_bytes\":"
+                  << authoringCounts.requestedInputBytes
                   << ",\"primitive_serialized_assets_ready\":"
                   << authoringCounts.assetsPrimitiveSerializedReady
                   << ",\"primitive_serialized_assets_catalog_unavailable\":"

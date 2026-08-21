@@ -61,13 +61,23 @@ such as `unsupportedNamedMaterials` and `unsupportedConvexPieces` are not
 valid primitive combinations.
 
 The public `collision-asset-catalog` diagnostic reports aggregate primitive
-counts under schema 3. The full `collision-asset-selection` event is schema 4
+counts under schema 3. The full `collision-asset-selection` event is schema 5
 and adds only explicitly prefixed `primitive_serialized_*` authoring asset and
 reference counters. The immutable authoring join preserves status, chain
 presence, blocker bits, bounded errors, and typed kind without copying shape
 arrays. The opt-in private reference manifest emits those per-reference,
 asset, and owner summaries; it does not emit raw NIF bytes. Private paths
 remain subject to the existing private-manifest policy.
+
+The same authoring event reports demand-filtered CMSD work separately. Asset
+demand is the raw prepass bit for any bound direct CELL candidate, including
+structurally unavailable/non-ready assets; reference demand is independently
+true only for that reference's eligible bound membership. A valid sole-owner
+MOPP/CMSD asset can be `notDemanded` when no eligible direct CELL reference
+binds it; it then contributes no local input/triangle work. Schema-5 raw,
+decode-attempted, and decode-skipped-not-demanded counters keep those facts
+separate. This is an offline workload boundary, not a native scene or query
+claim.
 
 ## Reproducible project evidence
 

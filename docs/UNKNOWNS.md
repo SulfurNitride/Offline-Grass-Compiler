@@ -38,6 +38,15 @@ the owner/reference locally convertible or query-ready.
 The decoder's retained `unsupportedConstraints` chain is typed evidence with
 an explicit non-ready aggregate status, not an exception to that boundary.
 
+CMSD local geometry is now materialized only for assets demanded by an eligible
+`directCellCandidate`; asset demand retains the raw prepass bit even for
+structurally unavailable/non-ready assets, while each reference reports its
+own eligible-bound demand. Valid sole-owner chains without asset demand are
+explicitly `notDemanded` and consume no local geometry work. This is an
+offline authoring workload policy, not evidence about which references Skyrim
+actually attaches to a native scene. Native membership, MOPP execution,
+transforms, and query behavior remain **Unknown**.
+
 - Skyrim/Havok unit conversion and primitive conversion/query semantics;
 - filter and material mapping, rigid-body ownership, and owner/world transform
   composition;

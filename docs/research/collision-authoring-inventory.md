@@ -22,6 +22,21 @@ group 9 is a direct CELL candidate only with an empty effective blocker set;
 other groups are unsupported group provenance. Raw bucket blockers and the
 effective bucket-plus-global blocker set are retained for auditability.
 
+**Confirmed:** local CMSD geometry is demand-filtered by a bounded prepass over
+those same immutable rows. Only a bound `directCellCandidate` marks an asset
+demanded. The asset retains that raw bit even when catalog/owner structure
+prevents decoding; each reference independently reports demand only when its
+own membership is `directCellCandidate` and binding exists. NPC, blocked,
+persistent, visible-distant, unsupported-group, and missing-binding rows do not
+create raw demand. A shared asset is decoded once when any eligible row demands
+it. An otherwise valid sole-owner serialized-ready asset with no demand is
+explicitly `notDemanded` and contributes no CMSD input, triangle, or retained
+local-geometry capacity. Schema-5 counters distinguish raw demanded ordinals
+from decode attempts and decode-skipped-not-demanded viable assets. Structural
+catalog/owner statuses are preserved, and a direct candidate seeing
+`notDemanded` fails transactionally
+(`offline/src/CollisionAuthoringInventory.cpp:734-790,1000-1180`).
+
 **Confirmed:** binding validation rejects out-of-range asset indices, duplicate
 base bindings, and catalog/index count inconsistencies before output is
 published. Caller-narrowable caps bound assets, cells, references, CMSD input
@@ -84,7 +99,7 @@ conversion, execute MOPP/Havok, or claim scene/query readiness. A local-ready
 CMSD triangle set is not passed to `NormalizedCollisionSceneProvider`.
 
 The behavior is established by project-authored synthetic tests
-(`offline/tests/CollisionAuthoringInventoryTests.cpp:404-840`) and existing
+(`offline/tests/CollisionAuthoringInventoryTests.cpp:479-1121`) and existing
 boundaries in [the physical-reference index](physical-reference-index.md),
 [the collision asset catalog](sse-nif-collision-asset-catalog.md), and [the
 CMSD local decoder](nif-compressed-mesh-local-geometry.md). Native attachment,

@@ -47,7 +47,7 @@ and kind from owner to asset to four bound references; MOPP-only, unavailable,
 zero-owner, multiple-owner, and missing-binding rows remain explicit. The
 source catalog's primitive owner/ready/kind/unsupported counters are
 recomputed before output, and malformed status/chain/counter cases fail
-transactionally. Public selection diagnostics use schema 4 with
+transactionally. Public selection diagnostics use schema 5 with
 `primitive_serialized_*` aggregate fields; `--catalog-only` remains schema 3.
 No primitive payload arrays are copied and no conversion/query/generation
 readiness is implied.
@@ -56,4 +56,11 @@ The constrained variant is also covered: a non-empty rigid-body constraint
 vector produces raw `unsupportedConstraints` with the typed chain retained,
 while authoring status is `ownerNotReady`, ready counters remain zero, and
 typed kind counters remain one. The production private-reference serializer
-emits both `primitive_chain_status` and `primitive_serialized_status`.
+emits both `primitive_chain_status` and `primitive_serialized_status`. The
+separate authoring CMSD materialization policy reports raw asset demand
+explicitly, while each reference reports its own eligible-bound demand. A
+valid asset can be `notDemanded` for local geometry when no eligible direct
+CELL reference requires CMSD work; schema-5 decode-attempted and
+decode-skipped-not-demanded counters cover only otherwise-decodable sole-owner
+assets. This does not alter primitive serialized-catalog status or imply native
+collision use.

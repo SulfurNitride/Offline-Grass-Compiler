@@ -5,6 +5,22 @@ yet a release-version changelog.
 
 ## 2026-08-21
 
+- Added demand-filtered CMSD local-geometry materialization to the collision
+  authoring inventory. A bounded physical-reference prepass now marks an asset
+  demanded only when a bound reference is an eligible direct CELL candidate;
+  valid sole-owner MOPP/CMSD assets otherwise receive explicit
+  `notDemanded` status and consume no CMSD input, triangle, or geometry
+  retention budget. Structural catalog/owner diagnostics remain unchanged,
+  shared assets decode once, and direct candidates fail closed if an internal
+  demand/status inconsistency appears. Schema-5 selection output now
+  distinguishes raw `authoring_assets_geometry_demanded` ordinals from
+  viable-asset `authoring_assets_geometry_decode_attempted` and
+  `authoring_assets_geometry_decode_skipped_not_demanded` counts; catalog-only
+  remains schema 3. Reference demand is independent of the bound asset's
+  aggregate demand. Synthetic tests cover structural direct candidates,
+  shared ineligible references, missing bindings, all membership blockers,
+  over-cap skipped/demanded chains, and deterministic storage. No limits were
+  raised and no native/query/generation behavior was enabled.
 - Added the exact, hash-scoped two-entry leaf-range fallback needed for the
   two unresolved cfg01 direct-call targets: IDs `24374→24375` at RVAs
   `0x3A8DF0..0x3A8E10` and `109629→109630` at `0x153B7A0..0x153B7F8`.
@@ -86,8 +102,10 @@ yet a release-version changelog.
   CMSD/MOPP behavior. The intentional `unsupportedConstraints` decoder result
   retains its typed chain and counts as typed but not serialized-ready; all
   other primitive failures are chainless, and CMSD-only statuses are rejected
-  transactionally. The public selection event is schema 4 while catalog-only
-  remains schema 3. Focused fixtures cover all four kinds, constrained-chain
+  transactionally. At that checkpoint the public selection event was schema 4
+  (superseded by schema 5 for demand-filtered authoring below), while
+  catalog-only remains schema 3. Focused fixtures cover all four kinds,
+  constrained-chain
   propagation, missing/ambiguous/unavailable cases, deterministic storage,
   malformed catalog accounting, and production private-manifest serialization.
   No conversion, transform, scene, query, or generation readiness is implied.

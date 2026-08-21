@@ -2839,7 +2839,7 @@ accounting before retaining output. Counter disagreement, impossible primitive
 status/chain combinations (including CMSD-only statuses), a serialized-ready
 status without a chain, chain/status mismatch, or kind overflow is
 transactional `invalidInput`; existing MOPP/CMSD authoring results are
-unchanged. The public selection event is schema 4 with explicitly prefixed
+unchanged. The public selection event is schema 5 with explicitly prefixed
 aggregate fields, while catalog-only remains schema 3. The private reference
 manifest exposes both raw chain status and aggregate serialized status under
 its existing opt-in private boundary.
@@ -2931,3 +2931,35 @@ exact start. A branch/fallthrough escape, invalid transfer, decode failure, or
 cap remains incomplete. Schema 2, sample selection, promotion gates, and
 offline placement/collision/CGID behavior are unchanged. No raw cfg01 bytes,
 private paths, new capture, final modlist validation, or promotion was used.
+
+## F-112 - CMSD local geometry is demand-filtered by eligible references
+
+**Status:** Demand classification, skip accounting, and fail-closed caps are
+**Confirmed** by production inventory fixtures. Native scene membership,
+collision conversion, and query readiness remain **Unknown**.
+
+The authoring inventory performs one pure prepass over physical CELL rows and
+marks an asset demanded only when a bound row is `directCellCandidate`. NPC,
+blocked, persistent, visible-distant, unsupported-group, and missing-binding
+rows do not create raw asset demand. The raw asset bit survives structural
+catalog/owner failure; each reference independently reports demand only for
+its own eligible bound membership. A shared asset is materialized once if any
+eligible row demands it; ineligible rows retain their independent membership
+and bound asset diagnostics.
+
+An otherwise valid sole-owner serialized-ready CMSD asset with no eligible
+demand is explicitly `notDemanded`. It contributes no input-work totals,
+triangles, or retained local geometry capacity. Catalog-unavailable,
+zero-owner, multiple-owner, and owner-not-ready states remain structural
+statuses and are never relabeled as skipped geometry. A direct candidate
+observing `notDemanded` is an internal invalid-input condition. Existing input,
+triangle, and retained-byte policies are unchanged: over-cap work succeeds
+when undemanded and fails transactionally when demanded.
+
+The full selection event is diagnostic schema 5 with raw demanded-ordinal,
+decode-attempted, and decode-skipped-not-demanded asset counts plus requested
+CMSD input-work totals; catalog-only remains schema 3. The private reference
+manifest exposes independent reference demand plus prefixed asset demand/status
+fields. No units, transforms, native MOPP execution, scene
+membership beyond the existing classifier, queries, or collision generation
+are inferred.

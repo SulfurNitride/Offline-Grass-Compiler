@@ -34,6 +34,9 @@ namespace ogc
     {
         notAttempted,
         ready,
+        // A sole serialized-ready CMSD chain exists, but no physically
+        // eligible direct-cell reference demands local materialization.
+        notDemanded,
         catalogUnavailable,
         zeroCollisionOwners,
         multipleCollisionOwners,
@@ -133,6 +136,7 @@ namespace ogc
         std::optional<NifPrimitiveShapeKind> soleOwnerPrimitiveKind;
         CollisionAuthoringLocalGeometryStatus localGeometryStatus{
             CollisionAuthoringLocalGeometryStatus::notAttempted };
+        bool localGeometryDemanded{};
         NifCompressedMeshGeometryStatus decoderStatus{
             NifCompressedMeshGeometryStatus::invalidInput };
         std::string localGeometryError;
@@ -159,6 +163,7 @@ namespace ogc
         std::optional<std::size_t> assetIndex;
         CollisionAuthoringLocalGeometryStatus localGeometryStatus{
             CollisionAuthoringLocalGeometryStatus::catalogUnavailable };
+        bool localGeometryDemanded{};
         CollisionAuthoringPrimitiveStatus primitiveSerializedStatus{
             CollisionAuthoringPrimitiveStatus::catalogUnavailable };
     };
@@ -193,6 +198,16 @@ namespace ogc
         std::size_t assetsNonFiniteGeometry{};
         std::size_t assetsDegenerateGeometry{};
         std::size_t assetsGeometryArithmeticOverflows{};
+        // Raw demand is the number of catalog ordinals marked by the
+        // physical-reference prepass, including assets whose structural
+        // catalog/owner status prevents CMSD decoding.
+        std::size_t assetsGeometryDemanded{};
+        // These counters classify only otherwise-decodable sole-owner,
+        // serialized-ready CMSD assets.
+        std::size_t assetsGeometryDecodeAttempted{};
+        std::size_t assetsGeometryDecodeSkippedNotDemanded{};
+        std::size_t requestedInputElements{};
+        std::size_t requestedInputBytes{};
         std::size_t assetsPrimitiveSerializedReady{};
         std::size_t assetsPrimitiveCatalogUnavailable{};
         std::size_t assetsPrimitiveZeroOwners{};

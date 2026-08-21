@@ -5,7 +5,7 @@ Status: project-authored boundary portion executed; native behavior remains
 
 The offline experiment uses project-authored NIF and plugin fixtures to verify
 that local CMSD geometry and reference membership remain separate. The focused
-test `offline/tests/CollisionAuthoringInventoryTests.cpp:404-840` varies owner
+test `offline/tests/CollisionAuthoringInventoryTests.cpp:479-1121` varies owner
 count, owner-chain status, CMSD transform/reference/malformed/index fields,
 physical cell groups, and local/global blockers. It also exercises two-ready-
 asset aggregate triangle/input/retained-byte caps. The observed result is
@@ -34,3 +34,23 @@ This experiment does not launch Skyrim and does not use proprietary assets.
 Until a separately designed runtime capture establishes native collision
 attachment, transforms, MOPP execution, and query behavior, those semantics
 must remain unsupported by the inventory.
+
+## Demand-filtered materialization checkpoint
+
+**Confirmed:** The production inventory now performs a physical-reference
+prepass before CMSD work. Only bound group-9 rows with no effective blocker
+(`directCellCandidate`) demand local geometry. NPC, blocked, persistent,
+visible-distant, unsupported-group, and missing-binding rows do not. Valid
+sole-owner serialized-ready assets with no eligible demand report
+`notDemanded`; they retain structural provenance but consume zero input,
+triangle, and local-geometry capacity. Shared assets materialize once when any
+eligible row demands them.
+
+The synthetic executable covers each membership class, structurally failed
+direct candidates, no-reference assets, shared eligible/ineligible references,
+missing binding, deterministic repeats, and a deliberately over-cap CMSD chain
+that succeeds when skipped but fails transactionally when demanded. The full
+selection diagnostic is schema 5 with raw-demand, decode-attempted, and
+decode-skipped-not-demanded counters; catalog-only remains schema 3. This
+policy changes offline work selection only and does not claim native scene
+membership, MOPP execution, transforms, queries, or generation.

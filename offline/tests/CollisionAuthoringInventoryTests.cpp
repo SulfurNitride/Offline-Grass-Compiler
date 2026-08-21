@@ -803,10 +803,333 @@ namespace
                 convexPieces.inventory.Assets().empty(),
             "CMSD-only convex-piece status is rejected for primitive output");
     }
+
+    void TestDemandFilteredGeometry()
+    {
+        Fixture fixture;
+        fixture.Add(Type("WRLD"), 0x3Cu);
+        for (std::uint32_t cell = 0x100u; cell <= 0x10Au; ++cell)
+            fixture.Add(Type("CELL"), cell, 0u, 0u, 0u, InteriorCell());
+        fixture.Add(Type("STAT"), 0x400u);
+        fixture.Add(Type("NPC_"), 0x401u);
+        fixture.Add(Type("STAT"), 0x402u);
+        fixture.Add(Type("STAT"), 0x403u);
+        fixture.Add(Type("STAT"), 0x404u);
+        fixture.Add(Type("STAT"), 0x405u);
+        fixture.Add(Type("STAT"), 0x406u);
+        fixture.Add(Type("STAT"), 0x407u);
+        fixture.Add(Type("STAT"), 0x408u);
+        fixture.Add(Type("STAT"), 0x409u);
+        fixture.Add(Type("STAT"), 0x40Au);
+        fixture.Add(Type("STAT"), 0x40Bu);
+        fixture.Add(Type("REFR"), 0x500u, 0u, 0x100u, 9u);
+        fixture.Add(Type("ACHR"), 0x501u, 0u, 0x100u, 9u);
+        fixture.Add(Type("REFR"), 0x502u, 0u, 0x101u, 8u);
+        fixture.Add(Type("REFR"), 0x503u, 0u, 0x102u, 10u);
+        fixture.Add(Type("REFR"), 0x504u, 0u, 0x103u, 7u);
+        fixture.Add(Type("REFR"), 0x505u, 0u, 0x104u, 8u);
+        fixture.Add(Type("REFR"), 0x506u, 0u, 0x104u, 9u);
+        fixture.Add(Type("REFR"), 0x507u, 0u, 0x106u, 9u);
+        fixture.Add(Type("REFR"), 0x508u, 0u, 0x107u, 9u);
+        fixture.Add(Type("REFR"), 0x509u, 0u, 0x108u, 9u);
+        fixture.Add(Type("REFR"), 0x50Au, 0u, 0x109u, 9u);
+        fixture.Add(Type("REFR"), 0x50Bu, 0u, 0x10Au, 9u);
+        fixture.Finalize();
+
+        ogc::PlacedReferenceInventory references;
+        references.entries.push_back(
+            Reference(fixture, 0x500u, 0x400u, 0x100u, 9u));
+        references.entries.push_back(
+            Reference(fixture, 0x501u, 0x401u, 0x100u, 9u, true));
+        references.entries.push_back(
+            Reference(fixture, 0x502u, 0x400u, 0x101u, 8u));
+        references.entries.push_back(
+            Reference(fixture, 0x503u, 0x402u, 0x102u, 10u));
+        references.entries.push_back(
+            Reference(fixture, 0x504u, 0x403u, 0x103u, 7u));
+        references.entries.push_back(
+            Reference(fixture, 0x505u, 0x404u, 0x104u, 8u));
+        references.entries.push_back(
+            Reference(fixture, 0x506u, 0x405u, 0x104u, 9u));
+        references.entries.push_back(
+            Reference(fixture, 0x507u, 0x407u, 0x106u, 9u));
+        references.entries.push_back(
+            Reference(fixture, 0x508u, 0x408u, 0x107u, 9u));
+        references.entries.push_back(
+            Reference(fixture, 0x509u, 0x409u, 0x108u, 9u));
+        references.entries.push_back(
+            Reference(fixture, 0x50Au, 0x40Au, 0x109u, 9u));
+        references.entries.push_back(
+            Reference(fixture, 0x50Bu, 0x40Bu, 0x10Au, 9u));
+        const auto graph = ogc::EnableStateAuthoringGraph::Create(
+            references, fixture.winners);
+        Require(static_cast<bool>(graph), "demand-filter enable graph");
+        const auto physical = ogc::PhysicalReferenceIndex::Create(
+            std::array<std::span<const std::byte>, 1>{
+                std::span<const std::byte>(fixture.plugin) },
+            std::array<ogc::PluginIndex, 1>{ fixture.index },
+            fixture.resolver,
+            fixture.winners,
+            references,
+            &graph.value);
+        Require(static_cast<bool>(physical), "demand-filter physical index");
+
+        auto source = std::make_shared<Source>();
+        for (std::uint32_t base = 0x400u; base <= 0x406u; ++base) {
+            source->entries.emplace(
+                "meshes/demand-" + std::to_string(base) + ".nif",
+                Nif(true, DataKind::triangle));
+        }
+        source->entries.emplace(
+            "meshes/zero-structural.nif", Nif(false));
+        source->entries.emplace(
+            "meshes/multiple-structural.nif",
+            Nif(true, DataKind::triangle, true));
+        source->entries.emplace(
+            "meshes/owner-not-ready-structural.nif",
+            Nif(true, DataKind::empty, false, true));
+        const std::array<ogc::AssetSourcePtr, 1> sources{ source };
+        const std::array requests{
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x400u), "demand-1024.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x401u), "demand-1025.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x402u), "demand-1026.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x403u), "demand-1027.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x404u), "demand-1028.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x405u), "demand-1029.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x406u), "demand-1030.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x408u), "catalog-unavailable-structural.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x409u), "zero-structural.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x40Au), "multiple-structural.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x40Bu), "owner-not-ready-structural.nif" } };
+        // The source keys above use decimal local IDs so that every request
+        // remains distinct while still sharing the same valid synthetic NIF
+        // bytes.
+        const auto catalog = ogc::BuildNifCollisionAssetCatalog(requests, sources);
+        Require(static_cast<bool>(catalog), "demand-filter catalog");
+        const auto inventory = ogc::BuildCollisionAuthoringInventory(
+            physical.value, catalog.catalog);
+        Require(static_cast<bool>(inventory), "demand-filter inventory");
+        const auto& counters = inventory.inventory.Counters();
+        std::size_t rawDemandedAssets = 0u;
+        for (const auto& asset : inventory.inventory.Assets()) {
+            if (asset.localGeometryDemanded) ++rawDemandedAssets;
+        }
+        Require(
+            counters.assets == 11u &&
+                counters.assetsGeometryDemanded == 5u &&
+                counters.assetsGeometryDecodeAttempted == 1u &&
+                counters.assetsGeometryDecodeSkippedNotDemanded == 6u &&
+                rawDemandedAssets == counters.assetsGeometryDemanded &&
+                counters.assetsGeometryDecodeAttempted ==
+                    counters.assetsReady + counters.assetsGeometryFailed &&
+                counters.assetsReady == 1u &&
+                counters.triangles == 1u &&
+                counters.inputElements == counters.requestedInputElements &&
+                counters.inputBytes == counters.requestedInputBytes &&
+                counters.inputElements != 0u,
+            "only one eligible asset consumes CMSD work");
+        const auto& demandedAsset = inventory.inventory.Assets()[0];
+        Require(
+            demandedAsset.localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::ready &&
+                demandedAsset.localGeometryDemanded &&
+                demandedAsset.triangles.size() == 1u,
+            "eligible direct-cell asset is materialized");
+        for (std::size_t index = 1u; index < 7u; ++index) {
+            const auto& asset = inventory.inventory.Assets()[index];
+            Require(
+                asset.localGeometryStatus ==
+                        ogc::CollisionAuthoringLocalGeometryStatus::notDemanded &&
+                    !asset.localGeometryDemanded && asset.triangles.empty(),
+                "ineligible or unreferenced valid assets are skipped");
+        }
+        Require(
+            inventory.inventory.Assets()[7].localGeometryDemanded &&
+                inventory.inventory.Assets()[7].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::catalogUnavailable &&
+                inventory.inventory.Assets()[8].localGeometryDemanded &&
+                inventory.inventory.Assets()[8].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::zeroCollisionOwners &&
+                inventory.inventory.Assets()[9].localGeometryDemanded &&
+                inventory.inventory.Assets()[9].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::multipleCollisionOwners &&
+                inventory.inventory.Assets()[10].localGeometryDemanded &&
+                inventory.inventory.Assets()[10].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::ownerNotReady,
+            "raw demand survives structural asset failures without decode counts");
+        const auto demandManifestPath =
+            std::filesystem::temp_directory_path() /
+            "ogc-collision-authoring-demand-manifest.jsonl";
+        std::filesystem::remove(demandManifestPath);
+        WritePrivateReferenceManifest(demandManifestPath, inventory.inventory);
+        std::ifstream demandManifestInput(demandManifestPath);
+        const std::string demandManifest(
+            std::istreambuf_iterator<char>(demandManifestInput), {});
+        std::filesystem::remove(demandManifestPath);
+        Require(
+            demandManifest.find("\"local_geometry_demanded\":true") !=
+                    std::string::npos &&
+            demandManifest.find("\"asset_local_geometry_demanded\":false") !=
+                    std::string::npos &&
+                demandManifest.find("\"asset_local_geometry_demanded\":true") !=
+                    std::string::npos &&
+                demandManifest.find("\"asset_local_geometry_status\":\"not-demanded\"") !=
+                    std::string::npos,
+            "production private manifest exposes local geometry demand state");
+
+        const auto rows = inventory.inventory.ReferencesForCell(0u);
+        Require(
+            rows.size() == 2u &&
+                rows[0].membership ==
+                    ogc::CollisionAuthoringMembershipStatus::directCellCandidate &&
+                rows[0].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::ready &&
+                rows[0].localGeometryDemanded &&
+                rows[1].membership ==
+                    ogc::CollisionAuthoringMembershipStatus::unsupportedActorCollision &&
+                rows[1].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::notDemanded &&
+                !rows[1].localGeometryDemanded,
+            "NPC membership never creates geometry demand");
+        const auto persistentRows = inventory.inventory.ReferencesForCell(1u);
+        const auto visibleRows = inventory.inventory.ReferencesForCell(2u);
+        const auto unsupportedRows = inventory.inventory.ReferencesForCell(3u);
+        const auto blockedRows = inventory.inventory.ReferencesForCell(4u);
+        const auto missingRows = inventory.inventory.ReferencesForCell(6u);
+        Require(
+                persistentRows[0].membership ==
+                    ogc::CollisionAuthoringMembershipStatus::persistentAttachmentUnknown &&
+                persistentRows[0].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::ready &&
+                !persistentRows[0].localGeometryDemanded &&
+                visibleRows[0].membership ==
+                    ogc::CollisionAuthoringMembershipStatus::visibleDistantAttachmentUnknown &&
+                visibleRows[0].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::notDemanded &&
+                unsupportedRows[0].membership ==
+                    ogc::CollisionAuthoringMembershipStatus::unsupportedGroup &&
+                unsupportedRows[0].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::notDemanded &&
+                blockedRows[0].membership ==
+                    ogc::CollisionAuthoringMembershipStatus::persistentAttachmentUnknown &&
+                blockedRows[1].membership ==
+                    ogc::CollisionAuthoringMembershipStatus::blockedCell &&
+                blockedRows[1].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::notDemanded &&
+                !blockedRows[1].localGeometryDemanded &&
+                missingRows[0].assetIndex == std::nullopt &&
+                missingRows[0].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::catalogUnavailable &&
+                !missingRows[0].localGeometryDemanded,
+            "membership blockers remain independent from demand filtering");
+        Require(
+            inventory.inventory.ReferencesForCell(7u)[0].localGeometryDemanded &&
+                inventory.inventory.ReferencesForCell(7u)[0].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::catalogUnavailable &&
+                inventory.inventory.ReferencesForCell(8u)[0].localGeometryDemanded &&
+                inventory.inventory.ReferencesForCell(8u)[0].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::zeroCollisionOwners &&
+                inventory.inventory.ReferencesForCell(9u)[0].localGeometryDemanded &&
+                inventory.inventory.ReferencesForCell(9u)[0].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::multipleCollisionOwners &&
+                inventory.inventory.ReferencesForCell(10u)[0].localGeometryDemanded &&
+                inventory.inventory.ReferencesForCell(10u)[0].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::ownerNotReady,
+            "bound direct candidates retain raw demand through structural failures");
+
+        auto hugeCatalog = ogc::BuildNifCollisionAssetCatalog(
+            std::array<ogc::NifCollisionAssetRequest, 1>{
+                ogc::NifCollisionAssetRequest{
+                    fixture.Id(0x406u), "demand-1030.nif" } },
+            sources);
+        Require(static_cast<bool>(hugeCatalog), "huge demand catalog");
+        auto& hugeData = hugeCatalog.catalog.assets_[0]
+                             .collisionOwners[0].chain->compressedMeshData;
+        hugeData.chunks.emplace_back();
+        hugeData.chunks[0].vertices.resize(
+            ogc::kMaximumCollisionAuthoringInputElements + 1u);
+        const auto skippedHuge = ogc::BuildCollisionAuthoringInventory(
+            physical.value, hugeCatalog.catalog);
+        Require(
+            skippedHuge &&
+                skippedHuge.inventory.Assets()[0].localGeometryStatus ==
+                    ogc::CollisionAuthoringLocalGeometryStatus::notDemanded &&
+                skippedHuge.inventory.Counters().inputElements == 0u &&
+                skippedHuge.inventory.Counters().triangles == 0u,
+            "over-cap undemanded geometry is skipped without consuming budget");
+
+        Fixture demandFixture;
+        demandFixture.Add(Type("WRLD"), 0x3Cu);
+        demandFixture.Add(
+            Type("CELL"), 0x100u, 0u, 0u, 0u, InteriorCell());
+        demandFixture.Add(Type("STAT"), 0x406u);
+        demandFixture.Add(Type("REFR"), 0x500u, 0u, 0x100u, 9u);
+        demandFixture.Finalize();
+        ogc::PlacedReferenceInventory demandReferences;
+        demandReferences.entries.push_back(
+            Reference(demandFixture, 0x500u, 0x406u, 0x100u, 9u));
+        const auto demandGraph = ogc::EnableStateAuthoringGraph::Create(
+            demandReferences, demandFixture.winners);
+        Require(static_cast<bool>(demandGraph), "huge demand enable graph");
+        const auto demandPhysical = ogc::PhysicalReferenceIndex::Create(
+            std::array<std::span<const std::byte>, 1>{
+                std::span<const std::byte>(demandFixture.plugin) },
+            std::array<ogc::PluginIndex, 1>{ demandFixture.index },
+            demandFixture.resolver,
+            demandFixture.winners,
+            demandReferences,
+            &demandGraph.value);
+        Require(static_cast<bool>(demandPhysical), "huge demand physical index");
+        auto demandHugeCatalog = ogc::BuildNifCollisionAssetCatalog(
+            std::array<ogc::NifCollisionAssetRequest, 1>{
+                ogc::NifCollisionAssetRequest{
+                    demandFixture.Id(0x406u), "demand-1030.nif" } },
+            sources);
+        Require(static_cast<bool>(demandHugeCatalog), "demanded huge catalog");
+        auto& demandHugeData = demandHugeCatalog.catalog.assets_[0]
+                                   .collisionOwners[0].chain->compressedMeshData;
+        demandHugeData.chunks.emplace_back();
+        demandHugeData.chunks[0].vertices.resize(
+            ogc::kMaximumCollisionAuthoringInputElements + 1u);
+        const auto demandedHuge = ogc::BuildCollisionAuthoringInventory(
+            demandPhysical.value, demandHugeCatalog.catalog);
+        Require(
+            !demandedHuge &&
+                demandedHuge.status ==
+                    ogc::CollisionAuthoringInventoryStatus::resourceLimit &&
+                demandedHuge.inventory.Assets().empty(),
+            "the same over-cap chain fails when directly demanded");
+
+        const auto repeated = ogc::BuildCollisionAuthoringInventory(
+            physical.value, catalog.catalog);
+        Require(
+            repeated &&
+                repeated.inventory.Counters().assetsGeometryDemanded ==
+                    counters.assetsGeometryDemanded &&
+                repeated.inventory.Counters().assetsGeometryDecodeAttempted ==
+                    counters.assetsGeometryDecodeAttempted &&
+                repeated.inventory.Counters().assetsGeometryDecodeSkippedNotDemanded ==
+                    counters.assetsGeometryDecodeSkippedNotDemanded &&
+                repeated.inventory.Storage().estimatedOwnedBytes ==
+                    inventory.inventory.Storage().estimatedOwnedBytes,
+            "demand filtering is deterministic and retained storage is exact");
+    }
 }
 
 int main()
 {
+    TestDemandFilteredGeometry();
     TestPrimitiveAuthoringPropagation();
     Fixture fixture;
     fixture.Add(Type("WRLD"), 0x3Cu);
@@ -832,6 +1155,9 @@ int main()
     fixture.Add(Type("REFR"), 0x303u, 0u, 0x100u, 7u);
     fixture.Add(Type("ACHR"), 0x304u, 0u, 0x100u, 9u);
     fixture.Add(Type("REFR"), 0x305u, 0u, 0x101u, 9u);
+    fixture.Add(Type("REFR"), 0x306u, 0u, 0x101u, 9u);
+    fixture.Add(Type("REFR"), 0x307u, 0u, 0x101u, 9u);
+    fixture.Add(Type("REFR"), 0x308u, 0u, 0x101u, 9u);
     fixture.Finalize();
 
     ogc::PlacedReferenceInventory references;
@@ -840,7 +1166,10 @@ int main()
     references.entries.push_back(Reference(fixture, 0x302u, 0x200u, 0x100u, 10u));
     references.entries.push_back(Reference(fixture, 0x301u, 0x201u, 0x100u, 9u, false, true));
     references.entries.push_back(Reference(fixture, 0x300u, 0x200u, 0x100u, 8u));
-    references.entries.push_back(Reference(fixture, 0x305u, 0x203u, 0x101u, 9u));
+    references.entries.push_back(Reference(fixture, 0x305u, 0x20Eu, 0x101u, 9u));
+    references.entries.push_back(Reference(fixture, 0x306u, 0x200u, 0x101u, 9u));
+    references.entries.push_back(Reference(fixture, 0x307u, 0x20Au, 0x101u, 9u));
+    references.entries.push_back(Reference(fixture, 0x308u, 0x20Bu, 0x101u, 9u));
 
     const auto pluginViews = std::array<std::span<const std::byte>, 1>{
         std::span<const std::byte>(fixture.plugin) };
@@ -956,17 +1285,17 @@ int main()
             inventory.inventory.Assets()[3].localGeometryStatus ==
                 ogc::CollisionAuthoringLocalGeometryStatus::ownerNotReady &&
             inventory.inventory.Assets()[4].localGeometryStatus ==
-                ogc::CollisionAuthoringLocalGeometryStatus::unsupportedTransform &&
+                ogc::CollisionAuthoringLocalGeometryStatus::notDemanded &&
             inventory.inventory.Assets()[5].localGeometryStatus ==
-                ogc::CollisionAuthoringLocalGeometryStatus::unsupportedReference &&
+                ogc::CollisionAuthoringLocalGeometryStatus::notDemanded &&
             inventory.inventory.Assets()[6].localGeometryStatus ==
-                ogc::CollisionAuthoringLocalGeometryStatus::malformedInput &&
+                ogc::CollisionAuthoringLocalGeometryStatus::notDemanded &&
             inventory.inventory.Assets()[7].localGeometryStatus ==
-                ogc::CollisionAuthoringLocalGeometryStatus::invalidIndex &&
+                ogc::CollisionAuthoringLocalGeometryStatus::notDemanded &&
             inventory.inventory.Assets()[8].localGeometryStatus ==
                 ogc::CollisionAuthoringLocalGeometryStatus::multipleCollisionOwners &&
             inventory.inventory.Assets()[9].localGeometryStatus ==
-                ogc::CollisionAuthoringLocalGeometryStatus::degenerateTriangle,
+                ogc::CollisionAuthoringLocalGeometryStatus::notDemanded,
         "local asset statuses preserve all conservative failure classes");
     Require(
         inventory.inventory.Assets()[0].primitiveSerializedStatus ==
@@ -987,16 +1316,16 @@ int main()
             inventory.inventory.Assets()[0].owners[0].semanticBlockers !=
                 ogc::NifCollisionSemanticBlocker::none &&
             inventory.inventory.Assets()[4].decoderStatus ==
-                ogc::NifCompressedMeshGeometryStatus::unsupportedTransform &&
+                ogc::NifCompressedMeshGeometryStatus::invalidInput &&
             inventory.inventory.Assets()[5].decoderStatus ==
-                ogc::NifCompressedMeshGeometryStatus::unsupportedReference &&
+                ogc::NifCompressedMeshGeometryStatus::invalidInput &&
             inventory.inventory.Assets()[6].decoderStatus ==
-                ogc::NifCompressedMeshGeometryStatus::malformedInput &&
+                ogc::NifCompressedMeshGeometryStatus::invalidInput &&
             inventory.inventory.Assets()[7].decoderStatus ==
-                ogc::NifCompressedMeshGeometryStatus::invalidIndex &&
+                ogc::NifCompressedMeshGeometryStatus::invalidInput &&
             inventory.inventory.Assets()[8].owners.size() == 2u &&
             inventory.inventory.Assets()[9].decoderStatus ==
-                ogc::NifCompressedMeshGeometryStatus::degenerateTriangle &&
+                ogc::NifCompressedMeshGeometryStatus::invalidInput &&
             !inventory.inventory.Assets()[3].owners[0].hasChain &&
             inventory.inventory.Assets()[3].owners[0].chainStatus ==
                 ogc::NifCollisionChainStatus::wrongBlockType,
@@ -1005,7 +1334,8 @@ int main()
     Require(rows.size() == 5u, "all direct rows including unknown groups are retained");
     const auto missingBindingRows = inventory.inventory.ReferencesForCell(1u);
     Require(
-        missingBindingRows.size() == 1u &&
+        missingBindingRows.size() == 4u &&
+            missingBindingRows[0].assetIndex == std::nullopt &&
             missingBindingRows[0].primitiveSerializedStatus ==
                 ogc::CollisionAuthoringPrimitiveStatus::catalogUnavailable,
         "missing primitive asset binding remains explicit on the reference");
@@ -1021,20 +1351,23 @@ int main()
                 ogc::CollisionAuthoringMembershipStatus::unsupportedGroup &&
             rows[4].membership ==
                 ogc::CollisionAuthoringMembershipStatus::unsupportedActorCollision &&
-            inventory.inventory.ReferencesForCell(1u).size() == 1u &&
+            inventory.inventory.ReferencesForCell(1u).size() == 4u &&
             inventory.inventory.ReferencesForCell(1u)[0].membership ==
                 ogc::CollisionAuthoringMembershipStatus::directCellCandidate,
         "membership classification is conservative and deterministic");
     Require(
-        inventory.inventory.Counters().referencesMissingAssetBinding == 1u &&
+            inventory.inventory.Counters().referencesMissingAssetBinding == 3u &&
             inventory.inventory.Counters().referencesUnavailableAsset == 1u &&
-            inventory.inventory.Counters().directCellCandidates == 1u &&
+            inventory.inventory.Counters().directCellCandidates == 4u &&
             inventory.inventory.Counters().unsupportedGroups == 1u &&
-            inventory.inventory.Counters().assetsUnsupportedTransforms == 1u &&
-            inventory.inventory.Counters().assetsUnsupportedReferences == 1u &&
-            inventory.inventory.Counters().assetsMalformedGeometry == 1u &&
-            inventory.inventory.Counters().assetsInvalidGeometryIndices == 1u &&
-            inventory.inventory.Counters().assetsDegenerateGeometry == 1u,
+            inventory.inventory.Counters().assetsUnsupportedTransforms == 0u &&
+            inventory.inventory.Counters().assetsUnsupportedReferences == 0u &&
+            inventory.inventory.Counters().assetsMalformedGeometry == 0u &&
+            inventory.inventory.Counters().assetsInvalidGeometryIndices == 0u &&
+            inventory.inventory.Counters().assetsDegenerateGeometry == 0u &&
+            inventory.inventory.Counters().assetsGeometryDemanded == 1u &&
+            inventory.inventory.Counters().assetsGeometryDecodeAttempted == 1u &&
+            inventory.inventory.Counters().assetsGeometryDecodeSkippedNotDemanded == 5u,
         "binding and membership diagnostics are explicit");
     Require(
         inventory.inventory.Counters().assetsPrimitiveOwnerNotReady == 7u,
@@ -1049,13 +1382,13 @@ int main()
         inventory.inventory.Counters().assetsPrimitiveMultipleOwners == 1u,
         "primitive multiple-owner count is explicit");
     Require(
-        inventory.inventory.Counters().referencesPrimitiveOwnerNotReady == 3u,
+            inventory.inventory.Counters().referencesPrimitiveOwnerNotReady == 4u,
         "primitive reference owner-not-ready count is explicit");
     Require(
         inventory.inventory.Counters().referencesPrimitiveCatalogUnavailable == 1u,
         "primitive reference catalog-unavailable count is explicit");
     Require(
-        inventory.inventory.Counters().referencesPrimitiveMissingAssetBinding == 1u,
+            inventory.inventory.Counters().referencesPrimitiveMissingAssetBinding == 3u,
         "primitive reference missing-binding count is explicit");
 
     auto limits = ogc::CollisionAuthoringInventoryLimits{};
@@ -1201,10 +1534,12 @@ int main()
             placementInventory.inventory,
             placementOwners.index);
     Require(
-        placementIndex && placementIndex.index.Rows().size() == 6u &&
+        placementIndex && placementIndex.index.Rows().size() == 9u &&
             placementIndex.index.Rows()[0].reference == fixture.Id(0x300u) &&
             placementIndex.index.Rows()[1].reference == fixture.Id(0x301u) &&
-            placementIndex.index.Rows()[5].reference == fixture.Id(0x305u),
+            placementIndex.index.Rows()[5].reference == fixture.Id(0x305u) &&
+            placementIndex.index.Rows()[6].reference == fixture.Id(0x306u) &&
+            placementIndex.index.Rows()[8].reference == fixture.Id(0x308u),
         "placement index preserves canonical CELL/reference order");
     const auto& placementRows = placementIndex.index.Rows();
     Require(
@@ -1219,6 +1554,13 @@ int main()
             placementRows[4].status ==
                 ogc::NifCollisionReferencePlacementStatus::unsupportedMembership &&
             placementRows[5].status ==
+                ogc::NifCollisionReferencePlacementStatus::assetUnavailable &&
+            placementRows[6].status ==
+                ogc::NifCollisionReferencePlacementStatus::
+                    normalizedReferenceSpaceReady &&
+            placementRows[7].status ==
+                ogc::NifCollisionReferencePlacementStatus::assetUnavailable &&
+            placementRows[8].status ==
                 ogc::NifCollisionReferencePlacementStatus::assetUnavailable &&
             placementRows[0].ownerSemanticBlockers !=
                 ogc::NifCollisionSemanticBlocker::none &&
@@ -1715,10 +2057,10 @@ int main()
         "empty physical and catalog inputs produce an empty inventory");
 
     Fixture globalFixture = fixture;
-    globalFixture.Add(Type("REFR"), 0x306u, 0u, 0u, 9u);
+    globalFixture.Add(Type("REFR"), 0x309u, 0u, 0u, 9u);
     globalFixture.Finalize();
     auto globalReferences = references;
-    auto globalEntry = Reference(globalFixture, 0x306u, 0x200u, 0u, 9u);
+    auto globalEntry = Reference(globalFixture, 0x309u, 0x200u, 0u, 9u);
     globalEntry.status = ogc::PlacedReferenceInventoryStatus::malformedPayload;
     globalEntry.record.reset();
     globalEntry.cell.reset();

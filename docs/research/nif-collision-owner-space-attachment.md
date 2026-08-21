@@ -27,7 +27,7 @@ remains an explicit status; membership remains in `CollisionAuthoringInventory`
 and is not consumed as a scene attachment. The asset-select CLI constructs the
 index only for the opt-in `--private-manifest`; default public execution keeps
 its prior resource/failure boundary. Normalized geometry is not added to the
-public diagnostic event (schema 4 for full selection; schema 3 remains the
+public diagnostic event (schema 5 for full selection; schema 3 remains the
 catalog-only aggregate event) or wired to a provider/compiler.
 
 ## Evidence and precision

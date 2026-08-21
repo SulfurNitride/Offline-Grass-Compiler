@@ -27,6 +27,18 @@ and effective physical blockers, owner/chain diagnostics, decoder status and
 error, semantic blockers, and local triangles without applying REFR, NIF,
 rigid-body, CMSD, or unit transforms.
 
+Before materializing CMSD-local geometry, perform one deterministic demand
+prepass over the physical rows. Only a bound `directCellCandidate` sets the
+asset's raw demand bit; NPC, blocked, persistent, visible-distant,
+unsupported-group, and missing-binding rows do not. Each reference reports its
+own raw demand independently, so an ineligible reference sharing a demanded
+asset remains false and a structurally failed bound direct candidate remains
+true. A valid sole-owner serialized-ready chain with no asset demand is
+explicitly `notDemanded` and consumes no input, triangle, or local geometry
+retention budget. Existing caller caps remain unchanged, and a demanded
+over-cap chain fails transactionally. A direct candidate observing
+`notDemanded` is an internal `invalidInput` inconsistency.
+
 Keep exact direct-primitive serialized coverage as a third, parallel
 diagnostic dimension. Each owner copies only primitive status, chain presence,
 semantic blockers, typed leaf kind, and bounded error text from the immutable
@@ -65,5 +77,7 @@ trust heuristic.
   state, and unknown group provenance remain unsupported or unknown.
 - Private output callers own the target-directory trust boundary; path-based
   atomic replacement is not a concurrent-untrusted-writer defense.
+- CMSD-local materialization is demand-filtered for scale, but this does not
+  infer native scene membership or collision use.
 - Local triangles are intentionally not wired into
   `NormalizedCollisionSceneProvider` or CGID generation.

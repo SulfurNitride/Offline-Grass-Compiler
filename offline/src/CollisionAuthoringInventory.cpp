@@ -740,6 +740,12 @@ namespace ogc
                     0u,
                     "collision authoring inventory exceeds the cell limit");
             }
+            // Demand is derived once from the immutable physical index before
+            // any CMSD work is measured or decoded. The byte vector is a
+            // bounded temporary (at most the already-validated asset limit),
+            // not retained inventory state.
+            std::vector<std::uint8_t> localGeometryDemanded(
+                collisionAssets.Assets().size(), 0u);
             std::size_t referenceCount = 0u;
             for (std::size_t cellIndex = 0u;
                  cellIndex < cellCount; ++cellIndex) {
@@ -765,6 +771,16 @@ namespace ogc
                         "physical reference count overflows inventory accounting");
                 }
                 referenceCount = next;
+                for (const auto& row : cell->directReferences) {
+                    if (ClassifyMembership(row, cell->blockers) !=
+                        CollisionAuthoringMembershipStatus::directCellCandidate) {
+                        continue;
+                    }
+                    const auto binding = bindingByBase.find(row.base.value);
+                    if (binding != bindingByBase.end()) {
+                        localGeometryDemanded[binding->second] = 1u;
+                    }
+                }
             }
             if (referenceCount != physicalReferences.Counters().indexedDirectReferences ||
                 cellCount != physicalReferences.Counters().cellBuckets) {
@@ -838,6 +854,17 @@ namespace ogc
                 asset.assetBytes = source.assetBytes;
                 asset.assetSha256 = source.assetSha256;
                 asset.primitiveSerializedStatus = PrimitiveStatusFor(source);
+                asset.localGeometryDemanded =
+                    localGeometryDemanded[assetIndex] != 0u;
+                if (asset.localGeometryDemanded &&
+                    !Increment(result.counters_.assetsGeometryDemanded)) {
+                    return Failure(
+                        CollisionAuthoringInventoryStatus::invalidInput,
+                        assetIndex,
+                        0u,
+                        0u,
+                        "collision authoring geometry demand counter overflows");
+                }
                 if (!AddStringCapacity(
                         budget, result.storage_,
                         asset.normalizedModelPath.capacity()) ||
@@ -1000,7 +1027,28 @@ namespace ogc
                             "sole collision owner lacks a serialized-ready chain" :
                             owner.error;
                         ++result.counters_.assetsOwnerNotReady;
+                    } else if (!localGeometryDemanded[assetIndex]) {
+                        asset.localGeometryStatus =
+                            CollisionAuthoringLocalGeometryStatus::notDemanded;
+                        if (!Increment(
+                                result.counters_.assetsGeometryDecodeSkippedNotDemanded)) {
+                            return Failure(
+                                CollisionAuthoringInventoryStatus::invalidInput,
+                                assetIndex,
+                                0u,
+                                0u,
+                                "collision authoring skipped-geometry counter overflows");
+                        }
                     } else {
+                        if (!Increment(
+                                result.counters_.assetsGeometryDecodeAttempted)) {
+                            return Failure(
+                                CollisionAuthoringInventoryStatus::invalidInput,
+                                assetIndex,
+                                0u,
+                                0u,
+                                "collision authoring geometry attempt counter overflows");
+                        }
                         std::size_t inputElements{};
                         std::size_t inputBytes{};
                         if (!MeasureInputWork(
@@ -1024,6 +1072,8 @@ namespace ogc
                         } else {
                             std::size_t totalElements{};
                             std::size_t totalBytes{};
+                            std::size_t requestedTotalElements{};
+                            std::size_t requestedTotalBytes{};
                             if (!AddChecked(
                                     result.counters_.inputElements,
                                     inputElements,
@@ -1032,6 +1082,14 @@ namespace ogc
                                     result.counters_.inputBytes,
                                     inputBytes,
                                     totalBytes) ||
+                                !AddChecked(
+                                    result.counters_.requestedInputElements,
+                                    inputElements,
+                                    requestedTotalElements) ||
+                                !AddChecked(
+                                    result.counters_.requestedInputBytes,
+                                    inputBytes,
+                                    requestedTotalBytes) ||
                                 totalElements > limits.maximumInputElements ||
                                 totalBytes > limits.maximumInputBytes) {
                                 return Failure(
@@ -1071,6 +1129,10 @@ namespace ogc
                                 // bypass the caller's narrowed input cap.
                                 result.counters_.inputElements = totalElements;
                                 result.counters_.inputBytes = totalBytes;
+                                result.counters_.requestedInputElements =
+                                    requestedTotalElements;
+                                result.counters_.requestedInputBytes =
+                                    requestedTotalBytes;
                                 asset.decoderStatus = decoded.status;
                                 asset.localGeometryStatus = MapStatus(decoded.status);
                                 asset.localGeometryError = decoded.error;
@@ -1243,6 +1305,7 @@ namespace ogc
                     const auto binding = bindingByBase.find(row.base.value);
                     if (binding == bindingByBase.end()) {
                         ++result.counters_.referencesMissingAssetBinding;
+                        reference.localGeometryDemanded = false;
                         reference.localGeometryStatus =
                             CollisionAuthoringLocalGeometryStatus::catalogUnavailable;
                         reference.primitiveSerializedStatus =
@@ -1260,6 +1323,22 @@ namespace ogc
                         reference.assetIndex = binding->second;
                         reference.localGeometryStatus =
                             result.assets_[binding->second].localGeometryStatus;
+                        reference.localGeometryDemanded =
+                            reference.membership ==
+                                CollisionAuthoringMembershipStatus::directCellCandidate;
+                        if (reference.membership ==
+                                CollisionAuthoringMembershipStatus::directCellCandidate &&
+                            (!reference.localGeometryDemanded ||
+                             !result.assets_[binding->second].localGeometryDemanded ||
+                             reference.localGeometryStatus ==
+                                 CollisionAuthoringLocalGeometryStatus::notDemanded)) {
+                            return Failure(
+                                CollisionAuthoringInventoryStatus::invalidInput,
+                                binding->second,
+                                cellIndex,
+                                rowIndex,
+                                "direct cell candidate is bound to undemanded local geometry");
+                        }
                         reference.primitiveSerializedStatus =
                             result.assets_[binding->second].primitiveSerializedStatus;
                         if (!AddPrimitiveReferenceCounter(

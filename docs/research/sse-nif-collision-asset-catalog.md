@@ -111,7 +111,7 @@ transforms, three chunks, and chunk transform indices `0,1,2`. The pair has
 zero serialized material-width arrays, named materials, and convex pieces;
 these summaries do not establish runtime conversion.
 
-## Collision authoring inventory and CLI schemas 3/4
+## Collision authoring inventory and CLI schemas 3/5
 
 `BuildCollisionAuthoringInventory` is the next bounded, parser-neutral join.
 It consumes the physical placed-reference index and this catalog, evaluates
@@ -120,7 +120,7 @@ separate from direct-reference membership. The focused synthetic contract is
 in `offline/include/ogc/CollisionAuthoringInventory.h` and
 `offline/tests/CollisionAuthoringInventoryTests.cpp`.
 
-`offline_nif_collision_asset_select` now emits diagnostic schema `4` for the
+`offline_nif_collision_asset_select` now emits diagnostic schema `5` for the
 full collision-selection event, retaining
 all prior catalog counters and adding `authoring_*` aggregate counts for local
 asset statuses, membership classifications, CMSD triangles/input work, and
@@ -145,6 +145,16 @@ is emitted without that option. The opt-in `--private-manifest` now writes
 `manifest_schema:2` entries and bounded typed primitive status/kind/count and
 blocker fields; it does not write raw primitive bytes. Neither output claims
 native scene or query readiness.
+
+The authoring inventory performs a demand prepass before CMSD-local geometry
+materialization. Only a bound `directCellCandidate` demands work; the asset
+retains that raw prepass bit even when catalog/owner structure prevents
+decoding, while references independently report their own eligible-bound
+demand. Valid sole-owner serialized-ready assets without such demand report
+`notDemanded` and consume no input, triangle, or local-geometry capacity.
+Structural catalog and owner failures remain explicit. Schema 5 distinguishes
+raw demanded ordinals from decode-attempted and decode-skipped-not-demanded
+viable assets; the catalog-only aggregate remains schema 3.
 
 ## Explicit non-claims
 
