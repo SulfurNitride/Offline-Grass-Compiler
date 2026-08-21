@@ -30,6 +30,7 @@
 #include <limits>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -1351,6 +1352,146 @@ namespace
         Require(
             !ogc::ExpandLandscapeAlphaPlane(invalidLayer),
             "LAND invalid alpha layer rejected");
+
+        struct SoulCairnFixture
+        {
+            std::uint32_t landscapeId;
+            std::uint32_t cellId;
+            std::array<std::int32_t, 2> coordinates;
+            std::size_t layers;
+        };
+        constexpr std::array fixtures{
+            SoulCairnFixture{ 0x00C0D9u, 0x0127C4u, { 7, 8 }, 3 },
+            SoulCairnFixture{ 0x00C143u, 0x0127C3u, { 8, 8 }, 2 },
+            SoulCairnFixture{ 0x00C0CDu, 0x01270Eu, { 9, 8 }, 6 },
+            SoulCairnFixture{ 0x00C0CEu, 0x012706u, { 9, 9 }, 2 },
+        };
+        const auto makeContext = [](const SoulCairnFixture& fixture) {
+            ogc::SoulCairnRuntimeInitializationContext context{};
+            context.landscapeKey =
+                ogc::FormKey{ "Dawnguard.esm", fixture.landscapeId };
+            context.worldspaceKey =
+                ogc::FormKey{ "Dawnguard.esm", 0x001408u };
+            context.cellKey = ogc::FormKey{ "Dawnguard.esm", fixture.cellId };
+            context.rawLandscapeFormId =
+                0x02000000u | fixture.landscapeId;
+            context.rawWorldspaceFormId = 0x02001408u;
+            context.rawCellFormId = 0x02000000u | fixture.cellId;
+            context.landscapeFlags = 0x1Cu;
+            context.cellCoordinates = fixture.coordinates;
+            context.layerCount = fixture.layers;
+            context.landscapeSource =
+                ogc::SoulCairnSourceProvenance{ "Dawnguard.esm", 2, 100 };
+            context.worldspaceSource =
+                ogc::SoulCairnSourceProvenance{ "Dawnguard.esm", 2, 200 };
+            context.cellSource =
+                ogc::SoulCairnSourceProvenance{ "Dawnguard.esm", 2, 300 };
+            context.hasWorldspaceLandDefaults = true;
+            context.worldspaceLandHeightBits = 0x00000000u;
+            context.hasWorldspaceParent = true;
+            context.rawWorldspaceParentFormId = 0x0000003Cu;
+            context.worldspaceParentFlags = 0x0004u;
+            context.resolvedWorldspaceParent =
+                ogc::FormKey{ "Skyrim.esm", 0x0000003Cu };
+            return context;
+        };
+        const auto makeLandscape = [](const SoulCairnFixture& fixture) {
+            ogc::LandscapeRecord landscape{};
+            landscape.formId = 0x02000000u | fixture.landscapeId;
+            landscape.worldspaceFormId = 0x02001408u;
+            landscape.cellFormId = 0x02000000u | fixture.cellId;
+            landscape.flags = 0x1Cu;
+            landscape.layers.resize(fixture.layers);
+            return landscape;
+        };
+        for (const auto& fixture : fixtures) {
+            auto soulCairn = makeLandscape(fixture);
+            const auto context = makeContext(fixture);
+            Require(
+                ogc::IsConfirmedSoulCairnRuntimeInitializationContext(context),
+                "Soul Cairn context approval");
+            Require(
+                ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
+                    soulCairn,
+                    context),
+                "Soul Cairn runtime initializer exact tuple");
+            Require(
+                soulCairn.heightOffset == 0.0F &&
+                    (*soulCairn.heightDeltas)[0] == 0 &&
+                    (*soulCairn.heightDeltas)[ogc::kLandscapeVertexCount - 1] == 0,
+                "Soul Cairn runtime initializer supplies flat heights");
+            Require(
+                (*soulCairn.normals)[0] == 0 &&
+                    (*soulCairn.normals)[1] == 0 &&
+                    (*soulCairn.normals)[2] == 0x7F &&
+                    (*soulCairn.normals).back() == 0x7F,
+                "Soul Cairn runtime initializer supplies upward normals");
+            Require(
+                (*soulCairn.colors)[0] == 0xFF &&
+                    (*soulCairn.colors).back() == 0xFF,
+                "Soul Cairn runtime initializer supplies white colors");
+        }
+        const auto requireRejected =
+            [&](ogc::SoulCairnRuntimeInitializationContext context,
+                const char* message) {
+                const auto fixture = fixtures[0];
+                auto candidate = makeLandscape(fixture);
+                const auto before = candidate;
+                Require(
+                    !ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
+                        candidate,
+                        context),
+                    message);
+                Require(
+                    candidate.formId == before.formId &&
+                        candidate.worldspaceFormId == before.worldspaceFormId &&
+                        candidate.cellFormId == before.cellFormId &&
+                        candidate.flags == before.flags &&
+                        candidate.heightOffset == before.heightOffset &&
+                        candidate.heightDeltas == before.heightDeltas &&
+                        candidate.normals == before.normals &&
+                        candidate.colors == before.colors &&
+                        candidate.layers.size() == before.layers.size() &&
+                        candidate.textureFormIds == before.textureFormIds,
+                    "Soul Cairn rejected context leaves record unchanged");
+            };
+        auto bad = makeContext(fixtures[0]);
+        bad.landscapeSource.plugin = "Other.esp";
+        requireRejected(bad, "rejects non-Dawnguard winning LAND source");
+        bad = makeContext(fixtures[0]);
+        bad.cellSource.plugin = "Override.esp";
+        requireRejected(bad, "rejects non-Dawnguard winning CELL source");
+        bad = makeContext(fixtures[0]);
+        bad.worldspaceSource.plugin = "Override.esp";
+        requireRejected(bad, "rejects non-Dawnguard winning WRLD source");
+        bad = makeContext(fixtures[0]);
+        bad.cellSource.pluginIndex = 3;
+        requireRejected(bad, "rejects mismatched winning source indexes");
+        bad = makeContext(fixtures[0]);
+        bad.worldspaceLandHeightBits = 0x3F800000u;
+        requireRejected(bad, "rejects changed WRLD DNAM height");
+        bad = makeContext(fixtures[0]);
+        bad.hasWorldspaceLandDefaults = false;
+        requireRejected(bad, "rejects missing WRLD DNAM");
+        bad = makeContext(fixtures[0]);
+        bad.hasWorldspaceParent = false;
+        requireRejected(bad, "rejects missing WRLD parent state");
+        bad = makeContext(fixtures[0]);
+        bad.worldspaceParentFlags = 0x0005u;
+        requireRejected(bad, "rejects changed WRLD PNAM flags");
+        bad = makeContext(fixtures[0]);
+        bad.resolvedWorldspaceParent =
+            ogc::FormKey{ "Other.esp", 0x0000003Cu };
+        requireRejected(bad, "rejects wrong resolved WRLD parent");
+        bad = makeContext(fixtures[0]);
+        bad.cellCoordinates = { 7, 9 };
+        requireRejected(bad, "rejects coordinate near-miss");
+        bad = makeContext(fixtures[0]);
+        bad.landscapeFlags = 0x1Du;
+        requireRejected(bad, "rejects LAND state near-miss");
+        bad = makeContext(fixtures[0]);
+        bad.landscapeKey.plugin = "Other.esp";
+        requireRejected(bad, "rejects non-Dawnguard FormKey");
         const auto reconstructed = ogc::ReconstructLandscapeHeights(landscape.value);
         Require(static_cast<bool>(reconstructed), "LAND height reconstruction");
         Require(reconstructed.value[0] == 1040.0F, "LAND first height");

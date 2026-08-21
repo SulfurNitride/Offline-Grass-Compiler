@@ -1,12 +1,14 @@
 #pragma once
 
 #include "ogc/GrassRecords.h"
+#include "ogc/LoadOrder.h"
 #include "ogc/PluginScanner.h"
 
 #include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace ogc
@@ -57,6 +59,45 @@ namespace ogc
         std::vector<std::uint32_t> textureFormIds;
     };
 
+    struct SoulCairnSourceProvenance
+    {
+        std::string plugin;
+        std::size_t pluginIndex{};
+        std::size_t recordIndex{};
+
+        [[nodiscard]] bool operator==(
+            const SoulCairnSourceProvenance&) const = default;
+    };
+
+    // This is the immutable approval snapshot shared by plan and assembly.
+    // The source identities identify the winning serialized definitions, while
+    // the effective WRLD fields prevent an origin FormKey from authorizing an
+    // override with different DNAM/WNAM/PNAM state.
+    struct SoulCairnRuntimeInitializationContext
+    {
+        FormKey landscapeKey;
+        FormKey worldspaceKey;
+        FormKey cellKey;
+        std::uint32_t rawLandscapeFormId{};
+        std::uint32_t rawWorldspaceFormId{};
+        std::uint32_t rawCellFormId{};
+        std::uint32_t landscapeFlags{};
+        std::array<std::int32_t, 2> cellCoordinates{};
+        std::size_t layerCount{};
+        SoulCairnSourceProvenance landscapeSource;
+        SoulCairnSourceProvenance worldspaceSource;
+        SoulCairnSourceProvenance cellSource;
+        bool hasWorldspaceLandDefaults{};
+        std::uint32_t worldspaceLandHeightBits{};
+        bool hasWorldspaceParent{};
+        std::uint32_t rawWorldspaceParentFormId{};
+        std::uint16_t worldspaceParentFlags{};
+        std::optional<FormKey> resolvedWorldspaceParent;
+
+        [[nodiscard]] bool operator==(
+            const SoulCairnRuntimeInitializationContext&) const = default;
+    };
+
     struct CellRecord
     {
         std::uint32_t formId{};
@@ -84,6 +125,11 @@ namespace ogc
     [[nodiscard]] DecodeResult<LandscapeRecord> DecodeLandscapeRecord(
         std::span<const std::byte> payload,
         const PluginRecord& record);
+    [[nodiscard]] bool IsConfirmedSoulCairnRuntimeInitializationContext(
+        const SoulCairnRuntimeInitializationContext& context) noexcept;
+    [[nodiscard]] bool ApplyConfirmedSoulCairnRuntimeInitialization(
+        LandscapeRecord& landscape,
+        const SoulCairnRuntimeInitializationContext& context) noexcept;
     [[nodiscard]] DecodeResult<CellRecord> DecodeCellRecord(
         std::span<const std::byte> payload,
         const PluginRecord& record);

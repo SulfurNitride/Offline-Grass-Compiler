@@ -2,12 +2,12 @@
 
 ## Priority 0 - Blocks the full-accuracy replacement claim
 
-1. What exact height base, relative-height plane, and auto-calculated normal
-   plane does ID `18788` initialize for the four Soul Cairn LAND records with
-   `DATA=0x1C` but no VHGT/VNML? ID `13344`/`18754`/`18763` confirm that an
-   in-bounds query reads owning `LoadedLandData`, not an arbitrary neighbor or
-   ID `18763`'s descriptor-failure WRLD fallback. The smallest static capture
-   is RVA `0x2ACF00..0x2AD0E0` (`0x1E0` bytes).
+1. Which other `DATA=0x1C` LAND records outside the four pinned Dawnguard Soul
+   Cairn keys use the same initializer contract, and which records have
+   parent-land-data or non-default WRLD conditions? ID `18788` is now
+   **Confirmed** for the four exact records through its complete range and
+   bounded direct callees (F-061); no generalization to arbitrary records is
+   permitted without another exact record/state contract.
 2. Within the confirmed ordinary INI setting route for
    `[Grass] fTexturePctThreshold`, does `SkyrimCustom.ini` override
    `Skyrim.ini` when both supply the key?

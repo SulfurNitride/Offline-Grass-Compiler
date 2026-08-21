@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <charconv>
 #include <cmath>
@@ -47,6 +48,9 @@ namespace
     constexpr std::uint32_t kLandscape = 0x444E414Cu;
     constexpr std::uint32_t kLandscapeTexture = 0x5845544Cu;
     constexpr std::uint32_t kWorldspace = 0x444C5257u;
+    constexpr std::uint8_t kNoSoulCairnInitialization =
+        std::numeric_limits<std::uint8_t>::max();
+    constexpr std::size_t kMaxSoulCairnInitializationContexts = 4u;
 
     using Key = std::pair<std::string, std::uint32_t>;
 
@@ -74,6 +78,8 @@ namespace
         ogc::FormKey landscape;
         std::size_t winningPluginIndex{};
         std::size_t winningRecordIndex{};
+        std::uint8_t soulCairnInitializationIndex{
+            kNoSoulCairnInitialization};
         std::array<std::int32_t, 2> coordinates{};
         std::string worldspaceEditorId;
         std::optional<std::uint16_t> cellFlags;
@@ -138,6 +144,13 @@ namespace
     {
         ogc::WorldspaceRecord record;
         std::optional<ogc::FormKey> resolvedParent;
+        ogc::SoulCairnSourceProvenance source;
+    };
+
+    struct CellDefinition
+    {
+        ogc::CellRecord record;
+        ogc::SoulCairnSourceProvenance source;
     };
 
     struct WorldspaceSummary
@@ -150,6 +163,69 @@ namespace
         bool initialized{};
         std::size_t grassCells{};
     };
+
+    std::optional<ogc::SoulCairnRuntimeInitializationContext>
+        BuildSoulCairnInitializationContext(
+            const ogc::FormKey& landscapeKey,
+            const ogc::LandscapeRecord& landscapeRecord,
+            std::size_t landscapePluginIndex,
+            std::size_t landscapeRecordIndex,
+            std::string_view landscapeSourcePlugin,
+            const ogc::FormKey& worldspaceKey,
+            const WorldspaceDefinition& worldspace,
+            const ogc::FormKey& cellKey,
+            const CellDefinition& cell,
+            const std::array<std::int32_t, 2>& coordinates,
+            std::size_t layerCount)
+    {
+        ogc::SoulCairnRuntimeInitializationContext context{};
+        context.landscapeKey = landscapeKey;
+        context.worldspaceKey = worldspaceKey;
+        context.cellKey = cellKey;
+        context.rawLandscapeFormId = landscapeRecord.formId;
+        context.rawWorldspaceFormId = worldspace.record.formId;
+        context.rawCellFormId = cell.record.formId;
+        context.landscapeFlags = landscapeRecord.flags;
+        context.cellCoordinates = coordinates;
+        context.layerCount = layerCount;
+        context.landscapeSource = ogc::SoulCairnSourceProvenance{
+            ogc::NormalizePluginName(landscapeSourcePlugin),
+            landscapePluginIndex,
+            landscapeRecordIndex,
+        };
+        context.worldspaceSource = worldspace.source;
+        context.cellSource = cell.source;
+        if (worldspace.record.landDefaults) {
+            context.hasWorldspaceLandDefaults = true;
+            context.worldspaceLandHeightBits = std::bit_cast<std::uint32_t>(
+                worldspace.record.landDefaults->landHeight);
+        }
+        if (worldspace.record.parent) {
+            context.hasWorldspaceParent = true;
+            context.rawWorldspaceParentFormId =
+                worldspace.record.parent->worldspaceFormId;
+            context.worldspaceParentFlags =
+                worldspace.record.parent->flags;
+        }
+        context.resolvedWorldspaceParent = worldspace.resolvedParent;
+        if (!ogc::IsConfirmedSoulCairnRuntimeInitializationContext(context)) {
+            return std::nullopt;
+        }
+        return context;
+    }
+
+    std::optional<std::uint8_t> StoreSoulCairnInitializationContext(
+        std::vector<ogc::SoulCairnRuntimeInitializationContext>& contexts,
+        const ogc::SoulCairnRuntimeInitializationContext& context)
+    {
+        if (contexts.size() >= kMaxSoulCairnInitializationContexts ||
+            contexts.size() >=
+                static_cast<std::size_t>(kNoSoulCairnInitialization)) {
+            return std::nullopt;
+        }
+        contexts.push_back(context);
+        return static_cast<std::uint8_t>(contexts.size() - 1u);
+    }
 
     std::string JsonString(std::string_view value)
     {
@@ -697,7 +773,7 @@ int main(int argc, char** argv)
         "\"event\":\"resolution\",\"winning_records\":" +
         std::to_string(winners.value.size()));
 
-    std::map<Key, ogc::CellRecord> cellDefinitions;
+    std::map<Key, CellDefinition> cellDefinitions;
     std::map<Key, WorldspaceDefinition> worldspaceDefinitions;
     std::map<Key, ogc::GrassRecord> grassDefinitions;
     std::map<Key, std::vector<Key>> textureGrasses;
@@ -734,6 +810,11 @@ int main(int argc, char** argv)
             definition.resolvedParent = std::move(parent.value);
         }
         definition.record = std::move(worldspace.value);
+        definition.source = ogc::SoulCairnSourceProvenance{
+            ogc::NormalizePluginName(input.header.name),
+            winner.pluginIndex,
+            winner.recordIndex,
+        };
         worldspaceDefinitions.insert_or_assign(
             MakeKey(winner.key), std::move(definition));
     }
@@ -867,10 +948,22 @@ int main(int argc, char** argv)
         }
         if (cell.value.coordinates) {
             cellDefinitions.insert_or_assign(
-                MakeKey(winner.key), std::move(cell.value));
+                MakeKey(winner.key),
+                CellDefinition{
+                    std::move(cell.value),
+                    ogc::SoulCairnSourceProvenance{
+                        ogc::NormalizePluginName(input.header.name),
+                        winner.pluginIndex,
+                        winner.recordIndex,
+                    },
+                });
         }
     }
 
+    std::vector<ogc::SoulCairnRuntimeInitializationContext>
+        soulCairnInitializationContexts;
+    soulCairnInitializationContexts.reserve(
+        kMaxSoulCairnInitializationContexts);
     std::vector<CellJob> jobs;
     jobs.reserve(cellDefinitions.size());
     std::size_t missingCellCoordinates = 0;
@@ -888,7 +981,7 @@ int main(int argc, char** argv)
                 EmitError(input.path.string() + ": " + payload.error);
                 return EXIT_FAILURE;
             }
-            const auto landscape = ogc::DecodeLandscapeRecord(
+            auto landscape = ogc::DecodeLandscapeRecord(
                 payload.bytes,
                 record);
             if (!landscape) {
@@ -995,7 +1088,7 @@ int main(int argc, char** argv)
                 const auto cellDefinition = cellDefinitions.find(
                     MakeKey(*cell.value));
                 if (cellDefinition == cellDefinitions.end() ||
-                    !cellDefinition->second.coordinates) {
+                    !cellDefinition->second.record.coordinates) {
                     ++missingCellCoordinates;
                     Emit(
                         "\"event\":\"landscape-failure\",\"landscape\":" +
@@ -1006,7 +1099,7 @@ int main(int argc, char** argv)
                         "\"error\":\"winning LAND CELL has no usable XCLC coordinates\"");
                 } else {
                     const auto anchors = ogc::BuildGrassPatchAnchors(
-                        *cellDefinition->second.coordinates,
+                        *cellDefinition->second.record.coordinates,
                         1,
                         128);
                     if (!anchors) {
@@ -1077,6 +1170,40 @@ int main(int argc, char** argv)
                         resolvedWorldspaceParent =
                             worldspaceDefinition->second.resolvedParent;
                     }
+                    std::optional<std::uint8_t>
+                        soulCairnInitializationIndex;
+                    if (worldspaceDefinition != worldspaceDefinitions.end()) {
+                        const auto soulCairnInitialization =
+                            BuildSoulCairnInitializationContext(
+                                winner.key,
+                                landscape.value,
+                                winner.pluginIndex,
+                                winner.recordIndex,
+                                input.header.name,
+                                *worldspace.value,
+                                worldspaceDefinition->second,
+                                *cell.value,
+                                cellDefinition->second,
+                                *cellDefinition->second.record.coordinates,
+                                landscape.value.layers.size());
+                        if (soulCairnInitialization) {
+                            soulCairnInitializationIndex =
+                                StoreSoulCairnInitializationContext(
+                                    soulCairnInitializationContexts,
+                                    *soulCairnInitialization);
+                            if (soulCairnInitializationIndex) {
+                                auto& storedContext =
+                                    soulCairnInitializationContexts[
+                                        *soulCairnInitializationIndex];
+                                if (!ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
+                                        landscape.value,
+                                        storedContext)) {
+                                    soulCairnInitializationContexts.pop_back();
+                                    soulCairnInitializationIndex.reset();
+                                }
+                            }
+                        }
+                    }
                     std::optional<std::size_t> worldspaceIndex;
                     const auto indexedWorldspace = worldspaceNodeIndexes.find(
                         MakeKey(*worldspace.value));
@@ -1085,8 +1212,8 @@ int main(int argc, char** argv)
                     }
                     const auto waterResolution =
                         ogc::ResolveExteriorCellWater(
-                            cellDefinition->second.flags,
-                            cellDefinition->second.waterLevel,
+                            cellDefinition->second.record.flags,
+                            cellDefinition->second.record.waterLevel,
                             worldspaceWaterNodes,
                             worldspaceIndex);
                     std::optional<ogc::FormKey> waterSourceWorldspace;
@@ -1105,7 +1232,7 @@ int main(int argc, char** argv)
                     if (compileBaseLand) {
                         placement = ogc::CompileBaseLandCell(
                             ogc::LandscapeSurfaceCellView{
-                                *cellDefinition->second.coordinates,
+                                *cellDefinition->second.record.coordinates,
                                 &landscape.value,
                             },
                             effectiveGrassLinks,
@@ -1120,10 +1247,14 @@ int main(int argc, char** argv)
                     job.landscape = winner.key;
                     job.winningPluginIndex = winner.pluginIndex;
                     job.winningRecordIndex = winner.recordIndex;
-                    job.coordinates = *cellDefinition->second.coordinates;
+                    if (soulCairnInitializationIndex) {
+                        job.soulCairnInitializationIndex =
+                            *soulCairnInitializationIndex;
+                    }
+                    job.coordinates = *cellDefinition->second.record.coordinates;
                     job.worldspaceEditorId = std::move(worldspaceEditorId);
-                    job.cellFlags = cellDefinition->second.flags;
-                    job.cellWaterLevel = cellDefinition->second.waterLevel;
+                    job.cellFlags = cellDefinition->second.record.flags;
+                    job.cellWaterLevel = cellDefinition->second.record.waterLevel;
                     job.worldspaceDefaultWaterHeight =
                         worldspaceDefaultWaterHeight;
                     job.rawWorldspaceParentFormId =
@@ -1249,6 +1380,8 @@ int main(int argc, char** argv)
         }
     }
 
+    const auto soulCairnInitializationSnapshot =
+        std::move(soulCairnInitializationContexts);
     std::ranges::sort(jobs, [](const CellJob& left, const CellJob& right) {
         return std::tie(
                    left.worldspace.plugin,
@@ -1350,11 +1483,84 @@ int main(int argc, char** argv)
                 failed.error = payload.error;
                 return failed;
             }
-            const auto landscape = ogc::DecodeLandscapeRecord(
+            auto landscape = ogc::DecodeLandscapeRecord(
                 payload.bytes, record);
             if (!landscape) {
                 failed.error = landscape.error;
                 return failed;
+            }
+            const auto worldspaceDefinition = worldspaceDefinitions.find(
+                MakeKey(job.worldspace));
+            const auto cellDefinition = cellDefinitions.find(
+                MakeKey(job.cell));
+            const bool hasSoulCairnInitialization =
+                job.soulCairnInitializationIndex !=
+                kNoSoulCairnInitialization;
+            if (hasSoulCairnInitialization &&
+                static_cast<std::size_t>(job.soulCairnInitializationIndex) >=
+                    soulCairnInitializationSnapshot.size()) {
+                failed.error =
+                    "assembly Soul Cairn initialization context index is invalid";
+                return failed;
+            }
+            if (worldspaceDefinition == worldspaceDefinitions.end() ||
+                cellDefinition == cellDefinitions.end() ||
+                !cellDefinition->second.record.coordinates) {
+                if (!hasSoulCairnInitialization) {
+                    const auto placement = ogc::CompileBaseLandCell(
+                        ogc::LandscapeSurfaceCellView{
+                            job.coordinates,
+                            &landscape.value,
+                        },
+                        job.effectiveGrassLinks,
+                        baseLandGrassDefinitions,
+                        job.waterResolution,
+                        compileSettings);
+                    return ogc::AssembleNgioLogicalCgid(
+                        placement,
+                        resolvedGeometry,
+                        job.coordinates,
+                        ogc::CgidTriangleTotalPolicy::canonicalZero);
+                }
+                failed.error =
+                    "assembly snapshot lost Soul Cairn worldspace or cell definition";
+                return failed;
+            }
+            const auto assemblyContext =
+                BuildSoulCairnInitializationContext(
+                    job.landscape,
+                    landscape.value,
+                    job.winningPluginIndex,
+                    job.winningRecordIndex,
+                    input.header.name,
+                    job.worldspace,
+                    worldspaceDefinition->second,
+                    job.cell,
+                    cellDefinition->second,
+                    job.coordinates,
+                    landscape.value.layers.size());
+            if (!hasSoulCairnInitialization) {
+                if (assemblyContext) {
+                    failed.error =
+                        "assembly found an unplanned Soul Cairn initialization context";
+                    return failed;
+                }
+            } else {
+                const auto& plannedContext =
+                    soulCairnInitializationSnapshot[
+                        job.soulCairnInitializationIndex];
+                if (!assemblyContext || *assemblyContext != plannedContext) {
+                    failed.error =
+                        "assembly Soul Cairn initialization context disagrees with plan snapshot";
+                    return failed;
+                }
+                if (!ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
+                        landscape.value,
+                        plannedContext)) {
+                    failed.error =
+                        "assembly Soul Cairn initialization context was rejected";
+                    return failed;
+                }
             }
             const auto placement = ogc::CompileBaseLandCell(
                 ogc::LandscapeSurfaceCellView{

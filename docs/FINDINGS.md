@@ -1172,9 +1172,9 @@ quadrant flushes, bounds, and an explicitly requested canonical-zero total.
 
 ## F-061 - Soul Cairn missing-VHGT surface is an initialized-data question
 
-**Status:** Confirmed for the four winning records and the ID `13344`/`18754`/
-`18763` control-flow boundary; **Unknown** for ID `18788`'s exact loaded-data
-initialization values
+**Status:** Confirmed for the four winning records, the ID `13344`/`18754`/
+`18763` control-flow boundary, and the complete ID `18788` initializer plus
+its bounded direct initialization callees
 
 The five-base-master placement pass isolates exactly four
 `missing-height-data` cells in Dawnguard WRLD `001408`, EDID
@@ -1221,25 +1221,42 @@ adjacent Soul Cairn records also omit VHGT/VNML, including LAND `00C0CB`,
 height maps. The wrapper selects a neighbor only because the queried XY floors
 to that neighbor's CELL, not as a missing-VHGT recovery rule.
 
-**Unknown initializer:** complete ID `18703` calls ID `18788` at RVA
-`0x2ACF00` before it parses DATA or VHGT. Missing VHGT causes no later height
-plane write in ID `18703`. The existing private loaded-code capture has raw
-SHA-256
-`fd14748c5a1ecfc2f7366c83512211e800a0ccf848aa36ae79e587eabbfd1607`,
-but does not contain ID `18788`. A flat relative-height plane, base height
-`0.0f`, upward normals, and the already-confirmed white missing-VCLR plane are
-a strong **Inference**, not a production-ready fact.
+**Confirmed initializer:** complete ID `18703` calls ID `18788` at RVA
+`0x2ACF00` before it parses DATA or VHGT. The isolated `GrassOracle 0.3.42`
+capture used the private Address Library copy with SHA-256
+`c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452` and
+bounded ID `18788` through ID `18789` (`0x2ACF00..0x2AD0E0`, `0x1E0` bytes).
+Only direct callees with complete audited bounds were added: ID 18802
+(`0x2AEC50..0x2AEF00`), ID 18960 (`0x2B69F0..0x2B6A20`), ID 20483
+(`0x3077A0..0x3077F0`), and the six-byte ID 109694 thunk
+(`0x153CF48..0x153CF4E`). Raw bytes remain only under ignored
+`captures/private/20260821T022421Z/` and `captures/private/20260821T022739Z/`.
 
-The smallest decisive static capture is complete Address Library ID `18788`,
-RVA `0x2ACF00` through the next entry ID `18789` at `0x2AD0E0` (`0x1E0`
-bytes), plus only any direct initializer callees. The bounded alternative is
-one post-load probe of LAND `00C0D9`'s height plane, normal plane, cell
-coordinates, and base height. The exact design is
-`docs/experiments/soul-cairn-missing-vhgt-initialization.md`.
+ID 18802 explicitly initializes the `0x49D0`-byte LoadedLandData allocation,
+including height extents `(+FLT_MAX,-FLT_MAX)`, the `+0x49B8` coordinate storage,
+and base height `+0x49C0=0`. ID 18960 copies the parent CELL's XCLC
+coordinates to `+0x49B8/+0x49BC` or zeros both. ID 18788 writes the selected
+WRLD default land height to all four 289-float planes at `+0x20`, fills all
+four packed-normal planes at `+0x3AD4` with `[0,0,127]`, fills all four color
+planes at `+0x2D48` with white, and clears all four percent planes. ID 20483's
+complete body establishes the audited WRLD default-height input path; the
+pinned Soul Cairn WRLD contract supplies `0.0f`. These writes are direct
+evidence, not allocator or neighbor inference.
 
-**Consequence:** `missing-height-data` remains the truthful compiler result.
-Do not flatten these records to DNAM or borrow a neighbor until ID `18788` or a
-post-load plane probe proves the exact runtime values and normal behavior.
+The offline primary-LAND path now applies this exact initialization only when
+the winning serialized LAND, CELL, and WRLD definitions all have canonical
+Dawnguard source provenance, and only for the four pinned keys/coordinates/
+layer counts and `DATA=0x1C` records with no VHGT/VNML/VCLR. The effective WRLD
+must have DNAM land-height bits `0x00000000`, raw WNAM `0x0000003C`, resolved
+parent `Skyrim.esm:00003C`, and PNAM flags `0x0004`. Source-plugin-encoded IDs
+are compared by local ID only after these provenance and effective-state guards
+pass. Winning overrides and other variants remain `missing-height-data`.
+
+**Validation consequence:** the five-base-master compile now reports all
+52,183 cells ready and zero placement failures. The four former failures
+produce evidence-backed ready primary-LAND output. Every placement field for
+the other 52,179 cells is unchanged against the pre-fix baseline; standard and
+pinned-LZ4 runs agree on the resulting complete summary.
 
 ## F-062 - Explicit settings provenance hashes the parsed byte snapshot
 

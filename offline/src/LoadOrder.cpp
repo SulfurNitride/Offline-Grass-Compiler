@@ -7,6 +7,20 @@
 
 namespace ogc
 {
+    std::string NormalizePluginName(std::string_view name)
+    {
+        std::string result(name);
+        std::ranges::transform(result, result.begin(), [](unsigned char value) {
+            if (value >= static_cast<unsigned char>('A') &&
+                value <= static_cast<unsigned char>('Z')) {
+                value = static_cast<unsigned char>(
+                    value + ('a' - 'A'));
+            }
+            return static_cast<char>(value);
+        });
+        return result;
+    }
+
     namespace
     {
         constexpr std::uint32_t kTes4 = 0x34534554u;
@@ -14,20 +28,6 @@ namespace ogc
         constexpr std::uint32_t kMaster = 0x5453414Du;
         constexpr std::uint32_t kSmallMasterFlag = 0x00000200u;
         constexpr std::uint32_t kSmallFormMarker = 0xFE000000u;
-
-        std::string NormalizePluginName(std::string_view name)
-        {
-            std::string result(name);
-            std::ranges::transform(result, result.begin(), [](unsigned char value) {
-                if (value >= static_cast<unsigned char>('A') &&
-                    value <= static_cast<unsigned char>('Z')) {
-                    value = static_cast<unsigned char>(
-                        value + ('a' - 'A'));
-                }
-                return static_cast<char>(value);
-            });
-            return result;
-        }
 
         std::string ReadPluginName(std::span<const std::byte> bytes)
         {

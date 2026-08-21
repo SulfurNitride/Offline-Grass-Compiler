@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <string_view>
 #include <utility>
 
 namespace ogc
@@ -152,6 +153,127 @@ namespace ogc
             }
         }
         return result;
+    }
+
+    namespace
+    {
+        constexpr std::string_view kDawnguard = "dawnguard.esm";
+        constexpr std::string_view kSkyrim = "skyrim.esm";
+        constexpr std::uint32_t kSoulCairnWorldspace = 0x001408u;
+        constexpr std::uint32_t kParentWorldspace = 0x00003Cu;
+
+        bool PluginNameEquals(
+            std::string_view value,
+            std::string_view expected) noexcept
+        {
+            if (value.size() != expected.size()) {
+                return false;
+            }
+            for (std::size_t index = 0; index < value.size(); ++index) {
+                auto left = static_cast<unsigned char>(value[index]);
+                auto right = static_cast<unsigned char>(expected[index]);
+                if (left >= static_cast<unsigned char>('A') &&
+                    left <= static_cast<unsigned char>('Z')) {
+                    left = static_cast<unsigned char>(left + ('a' - 'A'));
+                }
+                if (right >= static_cast<unsigned char>('A') &&
+                    right <= static_cast<unsigned char>('Z')) {
+                    right = static_cast<unsigned char>(right + ('a' - 'A'));
+                }
+                if (left != right) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        struct ExpectedRecord
+        {
+            std::uint32_t landscapeId;
+            std::uint32_t cellId;
+            std::array<std::int32_t, 2> coordinates;
+            std::size_t layerCount;
+        };
+
+        constexpr std::array kExpected{
+            ExpectedRecord{ 0x00C0D9u, 0x0127C4u, { 7, 8 }, 3 },
+            ExpectedRecord{ 0x00C143u, 0x0127C3u, { 8, 8 }, 2 },
+            ExpectedRecord{ 0x00C0CDu, 0x01270Eu, { 9, 8 }, 6 },
+            ExpectedRecord{ 0x00C0CEu, 0x012706u, { 9, 9 }, 2 },
+        };
+    }
+
+    bool IsConfirmedSoulCairnRuntimeInitializationContext(
+        const SoulCairnRuntimeInitializationContext& context) noexcept
+    {
+        if (!PluginNameEquals(context.landscapeKey.plugin, kDawnguard) ||
+            !PluginNameEquals(context.worldspaceKey.plugin, kDawnguard) ||
+            !PluginNameEquals(context.cellKey.plugin, kDawnguard) ||
+            !PluginNameEquals(context.landscapeSource.plugin, kDawnguard) ||
+            !PluginNameEquals(context.worldspaceSource.plugin, kDawnguard) ||
+            !PluginNameEquals(context.cellSource.plugin, kDawnguard) ||
+            context.landscapeSource.pluginIndex !=
+                context.worldspaceSource.pluginIndex ||
+            context.landscapeSource.pluginIndex !=
+                context.cellSource.pluginIndex ||
+            context.worldspaceKey.localId != kSoulCairnWorldspace ||
+            (context.rawWorldspaceFormId & 0x00FFFFFFu) !=
+                kSoulCairnWorldspace ||
+            context.landscapeFlags != 0x1Cu ||
+            !context.hasWorldspaceLandDefaults ||
+            context.worldspaceLandHeightBits != 0x00000000u ||
+            !context.hasWorldspaceParent ||
+            context.rawWorldspaceParentFormId != kParentWorldspace ||
+            context.worldspaceParentFlags != 0x0004u ||
+            !context.resolvedWorldspaceParent ||
+            !PluginNameEquals(context.resolvedWorldspaceParent->plugin, kSkyrim) ||
+            context.resolvedWorldspaceParent->localId != kParentWorldspace) {
+            return false;
+        }
+
+        return std::ranges::any_of(
+            kExpected,
+            [&](const ExpectedRecord& expected) {
+                return expected.landscapeId == context.landscapeKey.localId &&
+                    expected.landscapeId ==
+                        (context.rawLandscapeFormId & 0x00FFFFFFu) &&
+                    expected.cellId == context.cellKey.localId &&
+                    expected.cellId ==
+                        (context.rawCellFormId & 0x00FFFFFFu) &&
+                    expected.coordinates == context.cellCoordinates &&
+                    expected.layerCount == context.layerCount;
+            });
+    }
+
+    bool ApplyConfirmedSoulCairnRuntimeInitialization(
+        LandscapeRecord& landscape,
+        const SoulCairnRuntimeInitializationContext& context) noexcept
+    {
+        if (!IsConfirmedSoulCairnRuntimeInitializationContext(context) ||
+            landscape.formId != context.rawLandscapeFormId ||
+            landscape.worldspaceFormId != context.rawWorldspaceFormId ||
+            landscape.cellFormId != context.rawCellFormId ||
+            landscape.flags != context.landscapeFlags ||
+            landscape.layers.size() != context.layerCount ||
+            landscape.heightOffset || landscape.heightDeltas ||
+            landscape.normals || landscape.colors) {
+            return false;
+        }
+
+        landscape.heightOffset = std::bit_cast<float>(
+            context.worldspaceLandHeightBits);
+        landscape.heightDeltas.emplace();
+        landscape.heightDeltas->fill(0);
+        landscape.normals.emplace();
+        landscape.normals->fill(0);
+        for (std::size_t vertex = 0;
+             vertex < kLandscapeVertexCount;
+             ++vertex) {
+            (*landscape.normals)[vertex * 3 + 2] = 0x7Fu;
+        }
+        landscape.colors.emplace();
+        landscape.colors->fill(0xFFu);
+        return true;
     }
 
     DecodeResult<CellRecord> DecodeCellRecord(

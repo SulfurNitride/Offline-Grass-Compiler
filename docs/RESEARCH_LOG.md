@@ -1,5 +1,80 @@
 # Research log
 
+## 2026-08-20 - Exact Soul Cairn missing-VHGT initializer
+
+**Question:** Can the four Dawnguard Soul Cairn primary-LAND placement failures
+be completed from an exact loaded initializer contract without neighbor data,
+allocator assumptions, or a WRLD-only approximation?
+
+**Evidence (Confirmed):** `GrassOracle 0.3.42` admitted only Skyrim
+`1.6.1170.0`, used the private Address Library copy at
+`runtime/private/game-overlay/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin`
+(SHA-256
+`c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`), and
+captured the exact ID 18788 range `0x2ACF00..0x2AD0E0` (`0x1E0` bytes). The
+second controlled log is private run
+`captures/private/20260821T022739Z/`, with log SHA-256
+`4a6db8aca3ed4694b945a1c9e055d100f0d5acaa4ad4124412c2c73384834768` and
+summary SHA-256
+`5737ca685cee3f5a97d43e44937152a9a3a47027ef3029cb1a3ffe07f153a1fe`.
+Raw code bytes are ignored private artifacts and are not committed.
+
+Only direct callees with exact complete bounds were followed: ID 18802
+`0x2AEC50..0x2AEF00`, ID 18960 `0x2B69F0..0x2B6A20`, ID 20483
+`0x3077A0..0x3077F0`, and the six-byte ID 109694 thunk
+`0x153CF48..0x153CF4E`. The allocation body explicitly writes the `0x49D0`
+size's `+0x4888/+0x488C` extents, `+0x49B8` storage, and `+0x49C0=0`; the
+coordinate callee copies or zeros the two CELL XCLC dwords; the default-height
+callee returns the audited WRLD default path. ID 18788 then writes all four
+289-float planes from that default, all four packed-normal planes as
+`[0,0,127]`, all four color planes as `[255,255,255]`, and clears all four
+percent planes through the exact thunk. This closes the relevant loaded fields
+without claiming allocator zero-fill or neighbor borrowing. The pinned
+CommonLibSSE-NG checkout at commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` defines the corresponding
+`LoadedLandData` offsets at
+`research/upstream/commonlibsse-ng/include/RE/T/TESObjectLAND.h:62-82` and
+WRLD default-land-height at
+`research/upstream/commonlibsse-ng/include/RE/T/TESWorldSpace.h:200-221`.
+
+**Implementation (Confirmed):** `offline/src/LandscapeRecords.cpp:158-277`
+adds one immutable approval context for the exact four-record/state guard and
+initializes the represented primary height, normal, and color planes. The
+context carries winning LAND/CELL/WRLD source plugin/index provenance and the
+effective WRLD contract: DNAM land-height bits `0x00000000`, raw WNAM
+`0x0000003C`, resolved parent `Skyrim.esm:00003C`, and PNAM `0x0004`.
+`offline/tools/CompilePlan.cpp:1173-1253` builds and applies the same context
+at planning, retaining only a checked compact index in each job and the full
+contexts in a four-entry immutable plan-local snapshot; the assembly seam
+rebuilds and compares that context against the indexed snapshot before
+applying it. The guard handles source-plugin
+encoded IDs passed by `PluginScanner` by comparing local 24-bit IDs only after
+all provenance/state/key guards pass. Four positive tuples and provenance,
+WRLD-state, coordinate/plugin, and no-mutation rejection cases are covered by
+`offline/tests/PackedInstanceTests.cpp:1355-1494`. `src/Plugin.cpp:85-180`
+keeps all capture bounds explicit, and
+`scripts/run-oracle-isolated.sh:34-68` constrains the Address Library source
+to the private runtime overlay while preserving strict hashing.
+
+**Validation (Confirmed):** Standard and pinned-LZ4 builds and CTest matrices
+passed 28/28 with no more than four build jobs. The standard five-master
+compile used only project `Skyrim Special Edition/Data/*.esm` copies and
+produced 52,183 ready cells, zero placement failures, 110,357,625 candidates,
+19,517,021 instances, and 624,544,672 payload bytes. The four formerly failed
+cells are ready with instances `4645, 2436, 14726, 3238` respectively. A
+field-by-field placement comparison found no changed placement field among the
+other 52,179 cells; the pinned-LZ4 five-master summary matched the standard
+summary. The controlled isolated stock Skyrim process was used only for the
+loaded-code capture. No user modlist process or final mod-manager/Steam/
+Fluorine profile was accessed or altered; no runtime LAND behavioral probe,
+cache generation, NGIO, or collision mode was used.
+
+**Conclusion:** The exact initializer is **Confirmed** for the four pinned
+records and implemented narrowly. Generalization to other records remains
+**Unknown** and is tracked in `docs/UNKNOWNS.md`; unsupported variants retain
+the safe `missing-height-data` result. The experiment is complete in
+`docs/experiments/soul-cairn-missing-vhgt-initialization.md`.
+
 ## 2026-08-20 - CMSD-local compressed-mesh geometry boundary
 
 The pinned Nifly, OpenMW, and PyNifly sources establish a clean-room local

@@ -1,6 +1,6 @@
 # Experiment: Soul Cairn missing-VHGT LAND initialization
 
-- Status: **Designed, not run**
+- Status: **Completed — Confirmed for the four pinned records**
 - Priority: P0 surface fidelity
 - Runtime target: Skyrim `1.6.1170.0`
 
@@ -56,7 +56,56 @@ their land/default-height input path are visible. Do not infer zero-filled
 members merely from allocation behavior unless the allocator or constructor
 write is captured.
 
-## Minimal behavioral alternative
+## Captured result
+
+The isolated `GrassOracle 0.3.42` capture ran against Skyrim
+`1.6.1170.0` using only the private Address Library source
+`runtime/private/game-overlay/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin`
+(SHA-256
+`c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`). The
+raw logs and range bytes are retained only below ignored
+`captures/private/20260821T022421Z/` and
+`captures/private/20260821T022739Z/`; they are not tracked.
+Raw bytes remain private; the hashes, normalized conclusions, and commands in
+this experiment are the repository evidence. The second run used these
+complete, explicitly bounded ranges:
+
+| Address Library ID | RVA range | Size | Established role |
+|---:|---|---:|---|
+| 18788 | `0x2ACF00..0x2AD0E0` | `0x1E0` | LAND loaded-data initializer |
+| 18802 | `0x2AEC50..0x2AEF00` | `0x2B0` | `0x49D0`-byte LoadedLandData allocation/field initialization |
+| 18960 | `0x2B69F0..0x2B6A20` | `0x30` | CELL XCLC coordinate copy or zero path |
+| 20483 | `0x3077A0..0x3077F0` | `0x50` | WRLD default-land-height accessor |
+| 109694 | `0x153CF48..0x153CF4E` | `0x6` | exact imported percent-plane clear thunk |
+
+**Confirmed:** ID 18802 explicitly writes `+0x4888/+0x488C` to
+`(+FLT_MAX,-FLT_MAX)`, clears `+0x49B0` and `+0x49B8`, and writes a zero
+dword to `+0x49C0`; no allocator-zero assumption is used. ID 18960 copies the
+parent CELL's two XCLC coordinates to `+0x49B8/+0x49BC`, or writes both zero
+when the guarded parent path is unavailable. ID 20483 follows the audited
+worldspace/default-height path and returns the Soul Cairn WRLD default land
+height, `0.0f` under the pinned `PNAM` contract.
+
+**Confirmed:** ID 18788 calls ID 18802, calls ID 18960 for coordinates, and
+selects the audited WRLD default height when the parent-land-data condition is
+not active. It then writes that same float to all four `289`-entry relative
+height planes (`+0x20`), writes `[0,0,0x7F]` to every one of the four packed
+normal planes (`+0x3AD4`), writes `[0xFF,0xFF,0xFF]` to every one of the four
+color planes (`+0x2D48`), and clears `0x1B18` bytes from the four six-channel
+percent planes through the exact bounded ID 109694 thunk. The loop bounds and
+all relevant field offsets are visible in the complete ID 18788 range.
+
+The offline primary-LAND path applies exactly these observed values only when
+the effective winning LAND, CELL, and WRLD definitions all originate from the
+canonical Dawnguard source definitions, the resolved keys are Dawnguard Soul
+Cairn WRLD `001408` and the four pinned LAND/CELL/local-coordinate/layer-count
+tuples, `DATA=0x1C`, source-encoded context IDs match their resolved local IDs,
+and VHGT/VNML/VCLR are absent. The effective winning WRLD must also retain
+DNAM land-height bits `0x00000000` (`+0.0f`), raw WNAM `0x0000003C`, resolved
+parent `Skyrim.esm:00003C`, and PNAM flags `0x0004`. Unsupported variants and
+winning overrides fail closed as `missing-height-data`.
+
+## Minimal behavioral alternative (superseded)
 
 If initializer callees make the static capture larger than a bounded probe,
 load one isolated Soul Cairn cell containing LAND `00C0D9` and log, after LAND
@@ -74,8 +123,9 @@ values. Keep the raw proprietary runtime log under ignored
 ## Interpretation
 
 - **Confirmed flat WRLD-default initialization:** all relative heights are
-  `0.0f`, base height is Soul Cairn's effective `0.0f`, and every packed normal
-  resolves to the same upward unit vector used by flags-5 surface composition.
+  `0.0f`, base height is explicitly initialized to `0.0f`, and every packed
+  normal is `[0,0,127]`; the colors are explicitly white and the percent planes
+  are explicitly zeroed.
 - **Confirmed other initialization:** implement the captured values and input
   path exactly, including any parent-land-data inheritance performed by the
   initializer.

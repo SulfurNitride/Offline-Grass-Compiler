@@ -81,6 +81,16 @@ namespace
     constexpr std::uint32_t kLandCandidateQueryEndRva = 0x2A98C0;
     constexpr std::uint32_t kLandSurfaceQueryRva = 0x2AB450;
     constexpr std::uint32_t kLandSurfaceQueryEndRva = 0x2ABF60;
+    constexpr std::uint32_t kLandInitializerRva = 0x2ACF00;
+    constexpr std::uint32_t kLandInitializerEndRva = 0x2AD0E0;
+    constexpr std::uint32_t kLandDataAllocationRva = 0x2AEC50;
+    constexpr std::uint32_t kLandDataAllocationEndRva = 0x2AEF00;
+    constexpr std::uint32_t kLandCoordinateInitializerRva = 0x2B69F0;
+    constexpr std::uint32_t kLandCoordinateInitializerEndRva = 0x2B6A20;
+    constexpr std::uint32_t kWorldspaceDefaultHeightRva = 0x3077A0;
+    constexpr std::uint32_t kWorldspaceDefaultHeightEndRva = 0x3077F0;
+    constexpr std::uint32_t kLandPercentClearRva = 0x153CF48;
+    constexpr std::uint32_t kLandPercentClearEndRva = 0x153CF4E;
     constexpr std::uint32_t kLandOutputHelpersRva = 0x2ADCF0;
     constexpr std::uint32_t kLandOutputHelpersEndRva = 0x2ADF3A;
     constexpr std::uint32_t kFallbackSurfaceTestRva = 0x19FFC0;
@@ -141,6 +151,26 @@ namespace
             "land-surface-query",
             kLandSurfaceQueryRva,
             kLandSurfaceQueryEndRva - kLandSurfaceQueryRva },
+        CaptureRange{
+            "land-initializer",
+            kLandInitializerRva,
+            kLandInitializerEndRva - kLandInitializerRva },
+        CaptureRange{
+            "land-data-allocation",
+            kLandDataAllocationRva,
+            kLandDataAllocationEndRva - kLandDataAllocationRva },
+        CaptureRange{
+            "land-coordinate-initializer",
+            kLandCoordinateInitializerRva,
+            kLandCoordinateInitializerEndRva - kLandCoordinateInitializerRva },
+        CaptureRange{
+            "worldspace-default-height",
+            kWorldspaceDefaultHeightRva,
+            kWorldspaceDefaultHeightEndRva - kWorldspaceDefaultHeightRva },
+        CaptureRange{
+            "land-percent-clear",
+            kLandPercentClearRva,
+            kLandPercentClearEndRva - kLandPercentClearRva },
         CaptureRange{
             "land-output-helpers",
             kLandOutputHelpersRva,

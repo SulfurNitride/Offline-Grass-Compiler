@@ -12,7 +12,8 @@ proton_bin="${proton_root}/proton"
 wineserver_bin="${proton_root}/files/bin/wineserver"
 steam_client="/var/home/luke/.local/share/Steam"
 plugin_source="${project_root}/build/GrassOracle.dll"
-address_library_source="/var/home/luke/Games/Skyrim Modded/mods/Address Library for SKSE Plugins/SKSE/Plugins/versionlib-1-6-1170-0.bin"
+address_library_default="${runtime_root}/game-overlay/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin"
+address_library_source="${GRASS_ORACLE_ADDRESS_LIBRARY_SOURCE:-${address_library_default}}"
 documents="${prefix_pfx}/drive_c/users/steamuser/Documents"
 ini_directory="${documents}/My Games/Skyrim Special Edition"
 oracle_log_directory="${documents}/My Games/Skyrim.INI/SKSE"
@@ -30,6 +31,22 @@ if [[ "${actual_exe_hash}" != "${expected_exe_hash}" ]]; then
     exit 1
 fi
 
+runtime_realpath="$(realpath -e "${runtime_root}")"
+if [[ ! -f "${address_library_source}" || -L "${address_library_source}" ]]; then
+    echo "Refusing to run: Address Library source must be a regular private file." >&2
+    exit 1
+fi
+address_library_realpath="$(realpath -e "${address_library_source}")"
+case "${address_library_realpath}" in
+    "${runtime_realpath}"/*)
+        address_library_source="${address_library_realpath}"
+        ;;
+    *)
+        echo "Refusing to run: Address Library source must remain under runtime/private." >&2
+        exit 1
+        ;;
+esac
+
 for required in \
     "${gamescope_bin}" \
     "${headless_fixture_launcher}" \
@@ -46,7 +63,7 @@ done
 
 actual_address_library_hash="$(sha256sum "${address_library_source}" | cut -d' ' -f1)"
 if [[ "${actual_address_library_hash}" != "${expected_address_library_hash}" ]]; then
-    echo "Refusing to run: modlist Address Library does not match the audited database." >&2
+    echo "Refusing to run: private Address Library does not match the audited database." >&2
     exit 1
 fi
 mkdir -p \

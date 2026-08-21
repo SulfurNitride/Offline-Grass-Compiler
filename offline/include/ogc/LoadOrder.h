@@ -12,6 +12,9 @@
 
 namespace ogc
 {
+    // Canonical plugin identity used by FormKey/load-order resolution.
+    [[nodiscard]] std::string NormalizePluginName(std::string_view name);
+
     enum class PluginStyle
     {
         full,

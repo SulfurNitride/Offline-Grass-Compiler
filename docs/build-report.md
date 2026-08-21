@@ -1,5 +1,45 @@
 # Reproducible build report
 
+## 2026-08-20 - Exact Soul Cairn missing-VHGT initializer
+
+- Built `GrassOracle 0.3.42` and ran the isolated read-only capture against
+  Skyrim `1.6.1170.0` using only
+  `runtime/private/game-overlay/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin`
+  (SHA-256
+  `c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`). The
+  capture used private runs `captures/private/20260821T022421Z/` and
+  `captures/private/20260821T022739Z/`; raw code/log artifacts are ignored and
+  untracked. No final modlist, Steam/Fluorine profile, or unrelated Skyrim
+  process was inspected or modified.
+- The exact ID 18788 range was `0x2ACF00..0x2AD0E0` (`0x1E0` bytes). Complete
+  direct-callee ranges established allocation, all four relative-height,
+  packed-normal, color, percent, extents, coordinate, and base-height writes;
+  see F-061 and the completed experiment for the evidence classification.
+- Added and tested the exact four-record primary-LAND initialization guard.
+  Source-plugin encoded FormIDs are accepted only when winning LAND/CELL/WRLD
+  provenance is the canonical Dawnguard source, resolved WRLD is `001408`,
+  effective DNAM bits are `0x00000000`, raw WNAM is `0x0000003C`, resolved
+  parent is `Skyrim.esm:00003C`, PNAM is `0x0004`, and exact LAND/CELL/
+  coordinate/layer/state/absent-plane conditions pass. Focused tests cover
+  all four tuples, override/provenance/WRLD-state rejection, near-misses, and
+  no-mutation failure behavior.
+- Validation passed with no more than four build jobs:
+
+  ```text
+  cmake --build build/offline --parallel 4                         # passed
+  ctest --test-dir build/offline --output-on-failure               # 28/28 passed
+  cmake --build build/offline-lz4 --parallel 4                     # passed
+  ctest --test-dir build/offline-lz4 --output-on-failure           # 28/28 passed
+  bash -n scripts/run-oracle-isolated.sh scripts/build.sh           # passed
+  ```
+
+- The five-master standard and pinned-LZ4 compile-plan runs both completed
+  with 52,183 ready cells and zero failures. Standard totals were 110,357,625
+  candidates, 19,517,021 instances, and 624,544,672 payload bytes. The four
+  formerly `missing-height-data` cells now report ready with instances
+  `4645,2436,14726,3238`; every placement field for the other 52,179 cells is
+  unchanged against the pre-fix baseline. No output files were published.
+
 ## 2026-08-20 - Normalized NIF owner-space diagnostic
 
 - Added `NifCollisionOwnerAttachment` and catalog root-to-owner path retention.

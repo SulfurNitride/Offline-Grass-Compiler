@@ -5,6 +5,31 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Bumped `GrassOracle` to `0.3.42` and captured the exact Skyrim `1.6.1170.0`
+  Soul Cairn LAND initializer range (Address Library ID 18788,
+  `0x2ACF00..0x2AD0E0`) plus only direct callees with complete audited bounds.
+  The capture proves default-height writes to all four relative-height planes,
+  `[0,0,127]` packed normals, white colors, zero percent planes, explicit
+  allocation extents, CELL coordinates, and base-height initialization. Raw
+  bytes remain only under ignored `captures/private/`.
+- Added a strict, exact-contract primary-LAND initializer for the four pinned
+  Dawnguard Soul Cairn LAND/CELL pairs. It accepts source-plugin encoded IDs
+  only when winning LAND/CELL/WRLD provenance is canonical Dawnguard and the
+  effective WRLD DNAM/WNAM/PNAM state is exactly `+0.0f`/`0x0000003C`/
+  resolved `Skyrim.esm:00003C`/`0x0004`, in addition to the exact key,
+  coordinate, layer, flag, and absent-plane guards. Winning overrides and
+  unsupported variants fail closed. Focused tests cover all four tuples,
+  provenance/WRLD-state/near-miss rejection, and no-mutation failures.
+- The private Address Library source override is constrained to the project
+  runtime/private overlay with canonical-path and SHA-256 gates; the isolated
+  runner does not read or modify the user's final modlist path.
+- Standard and pinned-LZ4 offline builds/tests pass (28/28 each). The five-base
+  master compile moves the four former `missing-height-data` cells to ready
+  output: 52,183 ready, zero failed; non-target placement fields are unchanged
+  against the pre-fix baseline.
+
+## 2026-08-20
+
 - Added the bounded `NifCollisionOwnerAttachment` diagnostic. The catalog now
   retains validated root-to-owner AV paths with per-owner/catalog path caps;
   the separate index evaluates each local CMSD asset once in catalog order

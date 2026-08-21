@@ -3,7 +3,7 @@
 - Status: Stage-1 runtime-validated; opt-in collision-loader capture is
   repeatable but exact loaded-code bounding and link-complete native MOPP
   conversion remain blocked
-- Version: `0.3.41`
+- Version: `0.3.42`
 - Target: Skyrim `1.6.1170.0` only
 
 ## Purpose
@@ -87,6 +87,25 @@ container method, child field, cast, MOPP byte, compressed mesh, triangle, or
 query operation was added. The smallest next experiment is an exact loaded-code
 boundary for that accessor followed by an independent constructor/destructor or
 child-access path.
+
+`GrassOracle 0.3.42` adds the exact, opt-in read-only Soul Cairn initializer
+capture. It is locked to runtime `1.6.1170.0`, checks executable/readable
+memory, and captures ID `18788` from RVA `0x2ACF00` through ID `18789` at
+`0x2AD0E0` (`0x1E0` bytes). Only direct callees with complete audited bounds
+are included: allocation ID 18802 (`0x2AEC50..0x2AEF00`), coordinate ID 18960
+(`0x2B69F0..0x2B6A20`), WRLD default-height ID 20483
+(`0x3077A0..0x3077F0`), and the six-byte percent-clear thunk ID 109694
+(`0x153CF48..0x153CF4E`). The private Address Library source override is
+canonicalized inside the ignored project runtime overlay and remains pinned by
+SHA-256. The raw code is not written to the repository. ID 18788's complete
+range proves four default-height planes, four packed-normal planes, four white
+color planes, and four zeroed percent planes; the allocation callee proves
+extents, coordinates storage, and base-height initialization. The offline
+compiler applies those values only to the four exact Dawnguard Soul Cairn
+record/state tuples when winning LAND/CELL/WRLD source provenance is canonical
+Dawnguard and the effective WRLD DNAM/WNAM/PNAM contract is exactly
+`+0.0f`/raw `0x0000003C`/resolved `Skyrim.esm:00003C`/`0x0004`;
+generalization and override acceptance are not claimed.
 
 ## External loaded-window observer
 
@@ -184,6 +203,11 @@ historical 173-sample result and do not alter it.
 | normalized-texture-sample | `0x2A5590` | `0xC0` | Capture Address Library ID `18723` through ID `18724`. |
 | land-candidate-query | `0x2A9390` | `0x530` | Capture Address Library ID `18754` through ID `18755`. |
 | land-surface-query | `0x2AB450` | `0xB10` | Capture Address Library ID `18772` through ID `18773`. |
+| land-initializer | `0x2ACF00` | `0x1E0` | Capture Address Library ID `18788` through ID `18789`. |
+| land-data-allocation | `0x2AEC50` | `0x2B0` | Capture complete Address Library ID `18802` allocation/field initialization body. |
+| land-coordinate-initializer | `0x2B69F0` | `0x30` | Capture complete Address Library ID `18960` CELL-coordinate body. |
+| worldspace-default-height | `0x3077A0` | `0x50` | Capture complete Address Library ID `20483` WRLD default-height body. |
+| land-percent-clear | `0x153CF48` | `0x6` | Capture complete Address Library ID `109694` clear thunk through ID `109695`. |
 | land-output-helpers | `0x2ADCF0` | `0x24A` | Capture Address Library IDs `18793` through `18795`, ending at ID `18796`. |
 | fallback-surface-test | `0x19FFC0` | `0x140` | Capture Address Library ID `13344` through ID `13345`. |
 | fallback-surface-point | `0x1A0100` | `0x140` | Capture Address Library ID `13345` through ID `13346`. |
