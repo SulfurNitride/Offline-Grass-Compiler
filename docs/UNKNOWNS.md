@@ -26,6 +26,21 @@
 
 ## Priority 1 - Blocks arbitrary modlists
 
+0. Does Skyrim 1.6.1170's `TESObjectREFR::GetTransform` use one uniquely
+   identifiable Euler order/handedness convention for collision placement?
+   The opt-in ID-19753 probe and strict three-run comparator are implemented.
+   The archived three repeats have a genuinely noncommuting XYZ case but lack
+   an X-only case. Their older records lack corrected control-flow metadata;
+   conservative migration therefore leaves them partial/inconclusive. The
+   corrected comparator reports one admissible matrix-equivalence class with
+   two aliases and no exact class. X-only is an independent shape requirement
+   and cannot resolve that alias. REFR-to-NiAV/root composition and
+   collision-body transform identity remain separate Unknown layers. The
+   runner detects identity/symlink replacement at its held-copy/write/launch
+   and quarantine boundaries and leaves residue on a detected cleanup
+   replacement; protection against an adversarial same-UID namespace race is
+   explicitly Unknown.
+
 1. How do the now-exact range/damage, switch, billboard, value, ordered, and
    multibound node fields affect active children, world transforms, culling,
    and collision-scene membership at runtime? Serialized layout and child-only

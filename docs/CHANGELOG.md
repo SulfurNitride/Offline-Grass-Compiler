@@ -3,6 +3,58 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-21
+
+- Closed the native REFR review boundary: public summarization now projects
+  only the approved nested sample schema, canonicalizes the
+  `(order,signs,transpose)~(reverse(order),-signs,!transpose)` aliases, and
+  requires exact matrix bits plus independent X-only shape evidence.
+- Added conservative range-level control-flow completeness for target and
+  direct-callee code (`E9`/`EB`, `FF /2`, `FF /3`, `FF /4`, `FF /5`, and
+  truncation), wired its pure classifier into the plugin and CTest with
+  non-elidable Release checks, and hardened the isolated runner with
+  descriptor-backed no-follow private copies/writes, launch-boundary identity
+  revalidation, and randomized quarantine cleanup.
+- Added the explicit `--legacy-schema-1-partial` summarizer import. It accepts
+  only the bounded archived schema-1 shape, projects it in memory to
+  `partial-code`, and reproduces the corrected archived digest without
+  opening a promotion path. Cleanup now leaves residue on detected namespace
+  replacement; adversarial same-UID concurrent mutation remains outside the
+  guarantee.
+- Tightened existing private Address Library files from `0644` to `0600`;
+  capture roots/files were already `0700`/`0600`, and unrelated runtime
+  executable bits were preserved. Archived runs 7-9 can only be migrated as
+  partial evidence; no live capture was attempted while an unrelated Skyrim
+  process was running.
+
+## 2026-08-20
+
+- Bumped `GrassOracle` to `0.3.43` and added the opt-in
+  `GRASS_ORACLE_MODE=refr-transform` capture. It resolves CommonLibSSE-NG
+  `TESObjectREFR::GetTransform` Address Library ID 19753 only at audited
+  Skyrim 1.6.1170 RVA `0x2E8890`, requires an exact loaded unwind interval,
+  and records bounded native transform float bits from loaded references
+  without retaining raw code publicly.
+- Added the private isolated transform runner and strict three-run analyzer.
+  The analyzer rejects wrong runtime/hash, bad bounds, missing/duplicate or
+  inconsistent runs, incomplete samples, and raw-code fields; it tests Euler
+  order/sign/transpose candidates and leaves the diagnostic placement
+  convention unchanged until a unique native gate is satisfied. The bounded
+  code scan also fails the completeness gate for unresolved direct or indirect
+  calls. Samples are restricted to the fixture CELL and selected by lowest
+  FormID; dynamic ACHR records are excluded so actor movement cannot change
+  repeated samples. Focused
+  parser/summarizer tests pass; no native transform evidence is promoted yet.
+  Private runs 7-9 are archived schema-1 repeats with normalized semantic
+  SHA-256 `515b99925ccd0f379ef464aba58c8e2fc7f495d23df35d81bdacf0950352b708`.
+  Conservative migration to the corrected schema marks control-flow evidence
+  partial (normalized SHA-256
+  `1c31c6c8c809a338bcd1ddd13ec9e974096558a6732660d9d820ecff7d6a8589`). The
+  corrected comparator reports one admissible equivalence class with two
+  aliases, no X-only input, and no exact class. The promotion gate remains
+  closed; an unrelated live Skyrim process blocked fresh corrected captures
+  and was not touched.
+
 ## 2026-08-20
 
 - Bumped `GrassOracle` to `0.3.42` and captured the exact Skyrim `1.6.1170.0`

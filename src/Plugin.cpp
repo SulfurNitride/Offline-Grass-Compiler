@@ -2,6 +2,7 @@
 
 #include "CollisionProbe.h"
 #include "Instrumentation.h"
+#include "RefrTransform.h"
 
 namespace
 {
@@ -28,6 +29,15 @@ namespace
             return std::nullopt;
         }
         if (*mode != "collision-loader") {
+            if (*mode == "refr-transform") {
+                if (!grass_oracle::InstallRefrTransform(
+                        REL::Module::get().base())) {
+                    SKSE::log::critical(
+                        "refr-transform mode rejected its runtime target");
+                    return false;
+                }
+                return true;
+            }
             SKSE::log::critical(
                 "Unsupported GRASS_ORACLE_MODE '{}'; refusing startup",
                 *mode);

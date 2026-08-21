@@ -1,5 +1,118 @@
 # Research log
 
+## 2026-08-21 - Corrected native REFR evidence boundary
+
+**Confirmed:** Review corrections now project only approved nested sample
+fields, report candidate aliases by the canonical reverse/sign/transpose
+equivalence class, and keep X-only as an independent observation-shape gate.
+Target and direct-callee ranges carry conservative control-flow completeness;
+unsafe/truncated relative transfers and `FF /2`, `FF /3`, `FF /4`, or `FF /5`
+forms are partial rather than silently complete. The pure classifier is in the
+plugin build and CTest, whose checks are explicit under Release/NDEBUG.
+
+**Confirmed:** The opt-in `--legacy-schema-1-partial` summarizer command
+accepts only the known bounded schema-1 shape, rejects unknown nested/private
+fields, migrates in memory with `control_flow_complete:false` and
+`status:partial-code`, and reproduces the archived runs' corrected semantic
+SHA-256 `1c31c6c8c809a338bcd1ddd13ec9e974096558a6732660d9d820ecff7d6a8589`:
+
+```text
+python3 tools/summarize_refr_transform_capture.py --legacy-schema-1-partial \
+  captures/private/refr-transform-run7/GrassOracle.log \
+  captures/private/refr-transform-run8/GrassOracle.log \
+  captures/private/refr-transform-run9/GrassOracle.log
+```
+
+The command writes only normalized public output; it does not rewrite the
+private records.
+
+**Confirmed:** The runner uses `umask 077`, owner-only roots, held no-follow
+descriptors or identity snapshots at private input-copy/write/launch/cleanup
+boundaries, and randomized quarantine cleanup. A detected basename or
+quarantine identity replacement fails closed and leaves residue; this is
+scoped to a fresh owner-only private root and does not claim protection from
+an adversarial same-UID process racing the namespace. Existing capture
+permissions were already `0700` directories/`0600` regular files. Five
+existing private Address Library files under `runtime/private` changed from
+`0644` to `0600`; executable bits in the rest of runtime/private were not
+recursively changed.
+
+**Unknown/blocked:** Archived runs 7-9 are schema-1 records lacking corrected
+control-flow metadata. In-memory migration is deliberately `partial-code` and
+inconclusive (one admissible class, two aliases, no exact class, no X-only).
+An unrelated Skyrim process was observed during recovery, so no fresh runtime
+capture was attempted or touched.
+
+## 2026-08-20 - Bounded native TESObjectREFR transform probe
+
+**Question:** Can Skyrim 1.6.1170's native `TESObjectREFR::GetTransform`
+rotation behavior be observed safely enough to decide whether the current
+project-normalized REFR placement convention is native?
+
+**Confirmed source boundary:** CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` declares REFR angle/location and
+`GetTransform` at `include/RE/T/TESObjectREFR.h:73-81,428`; its implementation
+resolves Address Library ID 19753 at `src/RE/T/TESObjectREFR.cpp:496-500`.
+`NiMatrix3::SetEulerAnglesXYZ` at `src/RE/N/NiMatrix3.cpp:85-109` remains a
+candidate formula only. The private audited Address Library maps ID 19753 to
+RVA `0x2E8890`; ID 19754 is deliberately not used as an end bound.
+
+**Implementation (Confirmed):** `src/RefrTransform.cpp` adds an opt-in mode
+that validates the exact loaded function interval with
+`RtlLookupFunctionEntry`, checks executable/readable ranges, hashes the target
+and bounded in-module direct callees, and marks unsafe/truncated relative
+transfers and indirect `CALL`/`JMP`/far `JMP` forms incomplete at range level.
+It calls `GetTransform` only for loaded
+static REFR records with parent CELL identity after the controlled Riverwood
+fixture load. It restricts samples to that CELL and keeps the lowest FormID
+set under a bounded visited-reference cap, avoiding traversal-order selection;
+dynamic ACHR records are excluded because actor movement changed repeated
+locations.
+It emits fixed-width input/output float bits and no public raw code.
+`scripts/run-oracle-refr-transform-isolated.sh` pins the executable and
+private Address Library hashes and creates a fresh runtime/private Proton
+prefix. `tools/summarize_refr_transform_capture.py` requires exactly three
+distinct runs, rejects malformed/duplicate/inconsistent/partial evidence for
+promotion, and tests Euler order/sign/transpose candidates.
+
+**Synthetic validation (Confirmed):**
+`tests/test_summarize_refr_transform_capture.py` covers three-run agreement,
+axis/noncommuting discrimination, wrong runtime/identity, malformed bounds,
+truncated samples, duplicate ranges/tokens, partial status, and raw-code
+rejection. The matrix candidate set exposes an intentional transpose plus
+all-axis-sign symmetry; it is retained as ambiguity rather than promoted.
+
+**Native repeat result (Confirmed as capture evidence, not promotion):**
+Private runs `refr-transform-run7`, `refr-transform-run8`, and
+`refr-transform-run9` are archived schema-1 records with a distinct process
+token, 295 samples, and three ranges each. Their legacy normalized semantics
+agree at SHA-256
+`515b99925ccd0f379ef464aba58c8e2fc7f495d23df35d81bdacf0950352b708`.
+The stable normalized code-range digests are target RVAs `0x2E8890`:
+`728bf839a3572a75e65268fa5a459f73e1847d48c7adc55f635cb38d0909e301`,
+`0x3BF500`: `f717ad0a09b1fba4f7eb6b27a9375888034371355384684b853221118c33bcad`,
+and `0xD198C0`:
+`35ccf95db216c0cddd1689ca8d6813af698071231a0702b7c7ae5854ab5e4d65`.
+The fixture supplies identity, Y-only, Z-only, and finite noncommuting XYZ
+inputs but no X-only input. Conservative in-memory migration adds the corrected
+control-flow field as false and classifies all three as `partial-code`; the
+schema-2 normalized semantic SHA-256 is
+`1c31c6c8c809a338bcd1ddd13ec9e974096558a6732660d9d820ecff7d6a8589`.
+The corrected analyzer reports one admissible equivalence class with two
+aliases and no exact class, so `gate_satisfied=false`. X-only remains an
+independent shape requirement and cannot resolve the alias. Translation equals
+the recorded location bits and output scale equals input scale in these
+records, but these observations do not establish root, scene, Havok, or
+collision-body behavior. A live corrected-schema repeat is blocked while an
+unrelated Skyrim process is running; it was not touched.
+
+**Conclusion (Unknown):** The bounded native capture is repeatable, but no
+native runtime transform convention has been promoted. The existing
+`normalized-reference-space-v1-rz-ry-rx` convention stays diagnostic.
+REFR-to-NiAV/root and collision-body composition require separate fixtures
+and remain Unknown. Raw runtime artifacts belong only under ignored
+`captures/private/`.
+
 ## 2026-08-20 - Exact Soul Cairn missing-VHGT initializer
 
 **Question:** Can the four Dawnguard Soul Cairn primary-LAND placement failures

@@ -2698,3 +2698,50 @@ and native numeric equivalence are **Unknown**. See
 [ADR-0024](decisions/0024-normalized-reference-placement-diagnostic.md), the
 [research note](research/nif-collision-reference-placement.md), and the
 [synthetic experiment](experiments/nif-collision-reference-placement.md).
+
+## F-107 - Native REFR transform capture is bounded but not yet promotable
+
+**Status:** The opt-in capture mode, exact runtime-target validation,
+three-run comparator, and repeatability of the archived native fixture are
+**Confirmed**. Native Euler promotion remains **Unknown** because archived
+schema-1 repeats, conservatively migrated to partial corrected-schema records,
+do not satisfy the observation/candidate gate.
+
+`GRASS_ORACLE_MODE=refr-transform` resolves Address Library ID `19753` and
+requires RVA `0x2E8890`, an exact `RtlLookupFunctionEntry` interval, executable
+and readable bounds, and bounded target/direct-callee hashes. After the
+controlled project Riverwood cell load, it calls `TESObjectREFR::GetTransform`
+only on loaded static REFR objects with a parent CELL and records raw angle,
+location, scale, translation, and 3x3 rotation float bits. Raw code/logs stay
+under ignored `captures/private/`; public summaries contain only normalized
+RVAs, hashes, and bit patterns.
+
+The latest archived private repeats are `refr-transform-run7`, `run8`, and
+`run9`; they have distinct process tokens, 295 samples, three legacy ranges,
+and legacy normalized semantic SHA-256
+`515b99925ccd0f379ef464aba58c8e2fc7f495d23df35d81bdacf0950352b708`.
+They contain identity, Y-only, Z-only, and noncommuting XYZ inputs but no
+X-only input. Their older schema lacks corrected control-flow metadata;
+conservative migration marks all three `partial-code` and yields normalized
+semantic SHA-256
+`1c31c6c8c809a338bcd1ddd13ec9e974096558a6732660d9d820ecff7d6a8589`.
+The comparator requires exactly three distinct process tokens with identical
+runtime/fixture/range/sample semantics, evaluates all six Euler orders with
+sign and transpose variants, canonicalizes the
+`(order,signs,transpose)~(reverse(order),-signs,!transpose)` aliases, and
+requires exact matrix-bit coverage in addition to numeric class uniqueness.
+One admissible equivalence class with two aliases remains and exact coverage
+is absent, so the project convention `normalized-reference-space-v1-rz-ry-rx`
+is not promoted. A corrected live repeat is currently blocked by an unrelated
+running Skyrim process; it was not touched.
+
+The default schema-2 summarizer rejects these old records. The explicit
+`--legacy-schema-1-partial` command accepts only their bounded known shape,
+projects it in memory, and reproduces corrected semantic SHA-256
+`1c31c6c8c809a338bcd1ddd13ec9e974096558a6732660d9d820ecff7d6a8589` with
+`inconclusive` status and a false promotion gate. The runner's fresh-child
+cleanup uses randomized quarantine plus identity revalidation and leaves
+residue on detected replacement; adversarial same-UID concurrent namespace
+mutation is outside this Python API's guarantee.
+
+REFR-to-NiAV/root and collision-body composition remain **Unknown**.

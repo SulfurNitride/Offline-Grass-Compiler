@@ -1,0 +1,86 @@
+# Native TESObjectREFR transform boundary
+
+## Scope
+
+This note defines the smallest safe runtime observation needed before the
+project-normalized REFR placement convention can be compared with Skyrim
+1.6.1170. It does not cover NIF root transforms, collision bodies, Havok/MOPP,
+CELL/world attachment, or enable/parent state.
+
+## Pinned source facts
+
+**Confirmed:** CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` declares `OBJ_REFR::angle` and
+`OBJ_REFR::location` as three-component fields at
+`include/RE/T/TESObjectREFR.h:73-81`, and declares
+`TESObjectREFR::GetTransform(NiTransform&)` at
+`include/RE/T/TESObjectREFR.h:428`. Its implementation resolves Address
+Library ID 19753 at `src/RE/T/TESObjectREFR.cpp:496-500`. The same source's
+`NiMatrix3::SetEulerAnglesXYZ` at `src/RE/N/NiMatrix3.cpp:85-109` is a
+candidate formula only; it is not native proof.
+
+**Confirmed project target:** the audited private 1.6.1170 Address Library
+maps ID 19753 to RVA `0x2E8890`; neighboring ID 19754 is not used as an end
+bound. The capture obtains the exact loaded interval through
+`RtlLookupFunctionEntry`, requires the target and complete interval to be in
+committed executable/readable memory, and fails closed if any check fails.
+
+## Capture contract
+
+The opt-in `GRASS_ORACLE_MODE=refr-transform` plugin mode loads only the
+project's controlled Riverwood cell fixture, then enumerates loaded REFR
+static REFR objects restricted to that fixture CELL. It calls `GetTransform` without
+changing reference data and records fixed-width input/output float bits,
+stable FormID, form type, and parent CELL identity. The bounded sample set is
+the lowest FormID set up to its cap, rather than traversal-order dependent; a
+visited-reference bound is reported and causes a partial status if reached.
+The target function and any bounded in-module direct-callee ranges are
+hashed; each range carries the result of a conservative control-flow scan,
+and raw bytes remain private. An unresolved direct call, an unsafe/truncated
+relative transfer (`E9`/`EB`), or an indirect/far `CALL`/`JMP` (`FF /2`,
+`FF /3`, `FF /4`, or conservatively `FF /5`) marks the relevant range and
+capture partial. This byte-prefix classifier is not an x86 decoder or a
+complete data-flow proof, so false partial is preferred to false complete.
+
+`scripts/run-oracle-refr-transform-isolated.sh` requires the audited executable
+and Address Library hashes, creates a fresh `runtime/private` Proton prefix and
+overlay, refuses a pre-existing Skyrim process, and quarantines its exact fresh
+runtime child before removal. It revalidates the quarantine identity and leaves
+residue on a detected replacement; adversarial concurrent same-UID namespace
+mutation is outside the guarantee. The runner writes only private logs and
+metadata. `tools/summarize_refr_transform_capture.py` requires exactly three
+distinct process tokens and identical normalized semantics. Its explicit
+`--legacy-schema-1-partial` switch imports only the bounded archived schema-1
+shape in memory and forces partial evidence; default schema-2 validation still
+rejects schema 1.
+
+## Promotion gate
+
+The comparator classifies observations independently of code order and requires
+an identity case, individual X, Y, and Z axis cases, plus a finite noncommuting
+XYZ case. It tests
+all six Euler multiplication orders, independent sign choices, and transpose
+variants using native matrix float bits. Candidate uniqueness is by the
+equivalence class `(order, signs, transpose) ~ (reverse(order), -signs,
+!transpose)`; all aliases are reported. Exact matrix-bit equality is reported
+when it occurs; otherwise the bounded 2e-5 comparison is explicitly weaker and
+cannot promote a convention. The archived runs 7-9 agree at normalized
+semantic SHA-256
+`515b99925ccd0f379ef464aba58c8e2fc7f495d23df35d81bdacf0950352b708`, but
+lack X-only input and have no exact candidate. Conservative migration of their
+older schema-1 records (which lack corrected control-flow metadata) leaves
+them `partial-code`/`inconclusive`, not ready evidence. The corrected
+comparator reports one admissible equivalence class with two aliases; X-only
+is an independent shape requirement and cannot resolve that alias. Promotion
+requires three fresh corrected-schema runs, complete direct-callee and
+control-flow evidence, complete observation shape (including X-only), one
+admissible equivalence class, and exact matrix bits. REFR-to-NiAV/root and
+body composition require separate fixtures and remain Unknown.
+
+## Current conclusion
+
+**Unknown:** No native runtime observation is promoted by this milestone. In
+particular, the existing `normalized-reference-space-v1-rz-ry-rx` placement
+adapter remains a project diagnostic even if a future native matrix matches
+its candidate. A noncommuting-root fixture and exact collision-body identity
+are the smallest follow-up for later layers.

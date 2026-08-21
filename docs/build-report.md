@@ -1,5 +1,70 @@
 # Reproducible build report
 
+## 2026-08-21 - Native REFR review recovery
+
+- Closed the corrected-schema/security review boundary without a live launch.
+  The default analyzer rejects schema 1; the explicit
+  `--legacy-schema-1-partial` command reproduces archived runs 7-9 as
+  `inconclusive` with normalized SHA-256
+  `1c31c6c8c809a338bcd1ddd13ec9e974096558a6732660d9d820ecff7d6a8589` and a
+  false promotion gate. Python discovery passed 56/56, the focused REFR
+  Python tests passed 12/12, the direct C++ tests passed in both Debug and
+  `-DNDEBUG` Release, shell syntax/bytecode checks passed, and
+  `git diff --check` passed.
+- A fresh root CMake `BUILD_TESTING=ON` host test tree (`build/refr-host-release3`)
+  registered all four project CTest tests and executed them 4/4, including the
+  new control-flow target. The isolated cleanup replacement simulation leaves
+  both expected residue and the detected replacement/quarantine untouched.
+- The standard offline and pinned-LZ4 matrices each built and passed 28/28
+  CTest targets. The container plugin build passed and produced
+  `GrassOracle-0.3.43.zip`.
+- An unrelated Skyrim process was observed before a possible fresh capture;
+  it was neither touched nor terminated. The archived schema-1 runs were only
+  migrated in memory as partial evidence (normalized SHA-256
+  `1c31c6c8c809a338bcd1ddd13ec9e974096558a6732660d9d820ecff7d6a8589`).
+
+## 2026-08-20 - Native REFR transform probe boundary
+
+- Bumped `GrassOracle` to `0.3.43`. The new opt-in
+  `GRASS_ORACLE_MODE=refr-transform` path is isolated from default grass and
+  collision modes, pins Skyrim 1.6.1170 and the private Address Library, and
+  validates ID 19753's exact loaded unwind range before any call.
+- Added the private runner and public-only three-run analyzer. Synthetic
+  analyzer tests passed; they cover malformed/truncated/wrong-runtime/bad
+  bounds, missing or duplicate/inconsistent runs, partial statuses, candidate
+  Euler discrimination, negative/foreign bounds, and raw-code rejection.
+- The archived three private repeats (`refr-transform-run7`, `run8`, `run9`)
+  are schema-1 records with distinct process tokens, 295 samples, three
+  legacy ranges, and identical legacy normalized semantic SHA-256
+  `515b99925ccd0f379ef464aba58c8e2fc7f495d23df35d81bdacf0950352b708`.
+  Range digests are stable at target RVAs `0x2E8890` (`728bf839a3572a75e65268fa5a459f73e1847d48c7adc55f635cb38d0909e301`),
+  `0x3BF500` (`f717ad0a09b1fba4f7eb6b27a9375888034371355384684b853221118c33bcad`),
+  and `0xD198C0` (`35ccf95db216c0cddd1689ca8d6813af698071231a0702b7c7ae5854ab5e4d65`).
+  They contain Y-only, Z-only, identity, and noncommuting XYZ observations,
+  but no X-only observation. In-memory conservative migration to schema 2
+  sets control-flow completeness false and produces normalized semantic
+  SHA-256 `1c31c6c8c809a338bcd1ddd13ec9e974096558a6732660d9d820ecff7d6a8589`.
+  One matrix-equivalence class with two aliases remains admissible and no
+  class has exact matrix-bit coverage; the gate is therefore false and no
+  native transform is promoted or used to alter offline placement behavior.
+- Validation passed with no more than four build jobs:
+
+  ```text
+  ./scripts/build-container.sh                                  # passed
+  ./scripts/build-offline.sh                                   # 28/28 passed
+  cmake --build build/offline-lz4 --parallel 4                  # passed
+  ctest --test-dir build/offline-lz4 --output-on-failure        # 28/28 passed
+  bash -n scripts/run-oracle-refr-transform-isolated.sh         # passed
+  python3 -m unittest discover -s tests -p 'test_*.py' -v       # 53/53 passed
+  git diff --check                                               # passed
+  ```
+
+- A fresh corrected-schema runtime repeat was not attempted: an unrelated
+  Skyrim process was observed, and the runner must fail closed rather than
+  touch or terminate it. The archived schema-1 runs can only be normalized as
+  partial evidence because they do not contain the corrected control-flow
+  completeness field.
+
 ## 2026-08-20 - Exact Soul Cairn missing-VHGT initializer
 
 - Built `GrassOracle 0.3.42` and ran the isolated read-only capture against

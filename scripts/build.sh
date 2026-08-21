@@ -20,7 +20,7 @@ cmake --build /work/build --target package_mod --parallel 4
 
 mkdir -p /work/dist
 cmake -E copy_if_different \
-    /work/build/GrassOracle-0.3.42.zip \
-    /work/dist/GrassOracle-0.3.42.zip
+    /work/build/GrassOracle-0.3.43.zip \
+    /work/dist/GrassOracle-0.3.43.zip
 
-echo "Built /work/dist/GrassOracle-0.3.42.zip"
+echo "Built /work/dist/GrassOracle-0.3.43.zip"

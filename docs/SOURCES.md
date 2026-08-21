@@ -170,6 +170,33 @@
   neither pin proves native conversion, collector, endpoint/backface, or
   primitive equivalence.
 
+## Project-authored native REFR transform boundary
+
+- `src/RefrTransform.cpp:14-24,194-221,529-715` implements the opt-in
+  ID-19753/RVA-`0x2E8890` target validation, exact unwind-range capture,
+  bounded direct-callee range hashing, static-REFR fixture sampling, and
+  corrected schema-2 completeness fields. `src/RefrTransformControlFlow.h:1-24`
+  and `src/RefrTransformControlFlow.cpp:1-68` provide the intentionally
+  conservative transfer classifier; `tests/RefrTransformControlFlowTests.cpp:1-86`
+  covers `E8`, `E9`, `EB`, `FF /2`, `FF /3`, `FF /4`, `FF /5`, truncation, and
+  range caps with explicit checks that remain active under NDEBUG.
+- `tools/summarize_refr_transform_capture.py:1-551` strictly validates and
+  projects the public schema, canonicalizes order/sign/transpose aliases,
+  exposes the opt-in `--legacy-schema-1-partial` migration for the bounded
+  archived schema-1 shape, and requires exact-three-run agreement and the
+  stronger promotion gate.
+  `tools/refr_transform_runner_security.py:1-571` and
+  `tests/test_refr_transform_runner_containment.py:1-152` implement/test
+  owner-only no-follow inputs, hardlink rejection, held descriptor copies,
+  directory identity revalidation, containment, and quarantine cleanup that
+  leaves a detected basename replacement untouched.
+- The upstream runtime declaration evidence is pinned to CommonLibSSE-NG
+  commit `b93280e832f263dbef44e44cbe2936622a02f91a` at
+  `include/RE/T/TESObjectREFR.h:73-81,428` and
+  `src/RE/T/TESObjectREFR.cpp:496-500`, as listed below. These declarations and
+  the project probe do not establish native world/root/body/collision
+  composition.
+
 ## Pinned source inputs
 
 ### NGIO-NG
@@ -248,6 +275,12 @@ checkout is an exact source match for that binary.
     declaration used only as
     upstream declaration evidence. These declarations do not establish
     native collision-scene membership or primitive-query semantics.
+  - `include/RE/T/TESObjectREFR.h:73-81,428` for OBJ_REFR angle/location
+    fields and the `GetTransform(NiTransform&)` declaration.
+  - `src/RE/T/TESObjectREFR.cpp:496-500` for the exact Address Library
+    relocation ID `19753` used by the native REFR transform probe.
+  - `src/RE/N/NiMatrix3.cpp:85-109` is retained only as a candidate
+    `SetEulerAnglesXYZ` formula; it is not native runtime proof.
   - `include/RE/B/BSMultiStreamInstanceTriShape.h:13-27,38-55` for the pinned
     `unk178` layout, virtual group API, and SE runtime-data offset.
   - `include/RE/S/Setting.h:23-32,50-54` and

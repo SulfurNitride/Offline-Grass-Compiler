@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(
     GrassOracle
-    VERSION 0.3.42
+    VERSION 0.3.43
     LANGUAGES CXX
 )
 
@@ -21,6 +21,8 @@ add_commonlibsse_plugin(
         src/CollisionProbeContract.cpp
         src/Instrumentation.cpp
         src/Plugin.cpp
+        src/RefrTransform.cpp
+        src/RefrTransformControlFlow.cpp
         src/BSModelDBDemand.cpp
 )
 
@@ -77,6 +79,49 @@ add_custom_target(
 )
 
 if(BUILD_TESTING)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+    add_test(
+        NAME grass_oracle_refr_transform_summarizer_tests
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/test_summarize_refr_transform_capture.py
+    )
+
+    add_test(
+        NAME grass_oracle_refr_transform_runner_containment_tests
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/test_refr_transform_runner_containment.py
+    )
+
+    add_executable(
+        grass_oracle_refr_transform_control_flow_tests
+        src/RefrTransformControlFlow.cpp
+        tests/RefrTransformControlFlowTests.cpp
+    )
+    target_compile_features(
+        grass_oracle_refr_transform_control_flow_tests
+        PRIVATE cxx_std_20
+    )
+    target_include_directories(
+        grass_oracle_refr_transform_control_flow_tests
+        PRIVATE src
+    )
+    if(MSVC)
+        target_compile_options(
+            grass_oracle_refr_transform_control_flow_tests
+            PRIVATE /W4 /WX /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(
+            grass_oracle_refr_transform_control_flow_tests
+            PRIVATE -Wall -Wextra -Wpedantic -Werror
+        )
+    endif()
+    add_test(
+        NAME grass_oracle_refr_transform_control_flow_tests
+        COMMAND grass_oracle_refr_transform_control_flow_tests
+    )
+
     add_executable(
         grass_oracle_collision_probe_contract_tests
         src/CollisionProbeContract.cpp

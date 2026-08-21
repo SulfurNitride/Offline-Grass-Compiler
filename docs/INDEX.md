@@ -32,6 +32,7 @@
 - [Large-reference authoring audit](research/large-reference-audit.md)
 - [Normalized NIF owner-space attachment diagnostic](research/nif-collision-owner-space-attachment.md)
 - [Normalized REFR collision placement diagnostic](research/nif-collision-reference-placement.md)
+- [Native REFR transform capture boundary](research/refr-transform-native.md)
 - [Enable-parent scene boundary](research/enable-parent-scene-boundary.md)
 - [WRLD RNAM large-reference definitions](research/wrld-rnam-large-references.md)
 - [Skyrim 1.6.1170 runtime targets](research/runtime-1.6.1170-targets.md)
@@ -69,6 +70,7 @@
 - [Collision authoring/local boundary](experiments/collision-authoring-local-boundary.md)
 - [Large-reference authoring comparison](experiments/large-reference-audit-authoring-comparison.md)
 - [Normalized NIF owner-space convention](experiments/nif-collision-owner-space-normalization.md)
+- [Native REFR transform](experiments/refr-transform-native.md)
 
 ## Decisions
 
@@ -96,6 +98,7 @@
 - [ADR-0022: Large-reference authoring audit without native merge selection](decisions/0022-large-reference-audit-no-merge.md)
 - [ADR-0023: Project-normalized NIF owner-space diagnostic](decisions/0023-normalized-nif-owner-space-diagnostic.md)
 - [ADR-0024: Project-normalized REFR collision placement diagnostic](decisions/0024-normalized-reference-placement-diagnostic.md)
+- [ADR-0025: Bounded native REFR transform probe](decisions/0025-native-refr-transform-probe.md)
 
 ## Evidence policy
 
