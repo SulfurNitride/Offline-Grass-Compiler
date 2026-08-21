@@ -300,7 +300,15 @@ namespace
                 attached.collisionOwners[0].ownerBlockIndex == 1u &&
                 attached.collisionOwners[0].status ==
                     ogc::NifCollisionChainStatus::serializedReady &&
-                attached.collisionOwners[0].chain,
+                attached.collisionOwners[0].chain &&
+                attached.collisionOwners[0].pathStatus ==
+                    ogc::NifCollisionOwnerPathStatus::complete &&
+                attached.collisionOwners[0].rootToOwnerPath.size() == 2u &&
+                attached.collisionOwners[0].rootToOwnerPath[0].blockIndex == 0u &&
+                attached.collisionOwners[0].rootToOwnerPath[0].parentBlockIndex ==
+                    ogc::kNifNoReference &&
+                attached.collisionOwners[0].rootToOwnerPath[1].blockIndex == 1u &&
+                attached.collisionOwners[0].rootToOwnerPath[1].parentBlockIndex == 0u,
             "child-only collision owner, SHA, provenance, and owned chain survive");
         Require(
             catalog.Assets()[1].status ==
@@ -321,9 +329,20 @@ namespace
                     catalog.Storage().bindingBytes +
                         catalog.Storage().assetEntryBytes +
                         catalog.Storage().ownerEntryBytes +
+                        catalog.Storage().ownerPathElementBytes +
                         catalog.Storage().stringBytes +
                         catalog.Storage().serializedChainLogicalBytes,
             "reported aggregate storage equals every accounted output category");
+        std::size_t expectedPathBytes = 0u;
+        for (const auto& assetEntry : catalog.Assets()) {
+            for (const auto& owner : assetEntry.collisionOwners) {
+                expectedPathBytes += owner.rootToOwnerPath.capacity() *
+                    sizeof(ogc::NifCollisionOwnerPathElement);
+            }
+        }
+        Require(
+            catalog.Storage().ownerPathElementBytes == expectedPathBytes,
+            "catalog path storage reports actual retained path capacity");
 
         const auto repeated = ogc::BuildNifCollisionAssetCatalog(requests, sources);
         Require(
@@ -470,6 +489,23 @@ namespace
                 ogc::NifCollisionAssetCatalogStatus::resourceLimit &&
                 tooManyAssets.requestIndex == 1u,
             "distinct asset count is bounded independently of the output budget");
+
+        auto pathLimits = ogc::NifCollisionAssetCatalogLimits{};
+        pathLimits.maximumPathElementsPerOwner = 1u;
+        const auto pathLimited = ogc::BuildNifCollisionAssetCatalog(
+            request, sources, pathLimits);
+        Require(
+            !pathLimited && pathLimited.status ==
+                ogc::NifCollisionAssetCatalogStatus::resourceLimit,
+            "owner path depth is bounded before retained path allocation");
+        auto totalPathLimits = ogc::NifCollisionAssetCatalogLimits{};
+        totalPathLimits.maximumPathElementsTotal = 1u;
+        const auto totalPathLimited = ogc::BuildNifCollisionAssetCatalog(
+            request, sources, totalPathLimits);
+        Require(
+            !totalPathLimited && totalPathLimited.status ==
+                ogc::NifCollisionAssetCatalogStatus::resourceLimit,
+            "aggregate owner path element count is bounded across the catalog");
     }
 
     void TestEmptyProvidersAndCanonicalPathLimit()

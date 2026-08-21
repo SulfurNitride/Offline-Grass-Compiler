@@ -64,7 +64,7 @@ conversion, execute MOPP/Havok, or claim scene/query readiness. A local-ready
 CMSD triangle set is not passed to `NormalizedCollisionSceneProvider`.
 
 The behavior is established by project-authored synthetic tests
-(`offline/tests/CollisionAuthoringInventoryTests.cpp:404-800`) and existing
+(`offline/tests/CollisionAuthoringInventoryTests.cpp:404-840`) and existing
 boundaries in [the physical-reference index](physical-reference-index.md),
 [the collision asset catalog](sse-nif-collision-asset-catalog.md), and [the
 CMSD local decoder](nif-compressed-mesh-local-geometry.md). Native attachment,

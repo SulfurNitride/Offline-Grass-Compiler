@@ -2619,3 +2619,39 @@ a transactional 512 MiB logical-byte cap. `offline/tests/LargeReferenceAuditTest
 contains these regressions. The scratch cap counts simultaneous vector element
 capacities (locator, physical facts/order, pair members, and group indices),
 not allocator metadata or stack frames.
+## F-105 - Normalized NIF owner-space remains a project diagnostic
+
+**Status:** The bounded owner-path retention, normalized transform adapter, and
+once-per-asset integration are **Confirmed** by project-authored synthetic
+tests. Native collision attachment, world/scene/query readiness, and Havok/
+MOPP equivalence remain **Unknown**.
+
+`NifCollisionAssetCatalog` retains only validated root-to-owner AV path
+elements, with parent identity and exact serialized transforms, under
+per-owner/catalog caps. `AttachNifCollisionOwnerSpace` applies an explicitly
+project-normalized row-major parent*local convention using binary64
+intermediates and final finite binary32 conversion. It preserves keys/order,
+recomputes exact output AABBs, rejects malformed/non-finite/overflow/
+post-conversion-degenerate results, and never clears
+`worldTransformCompositionUnknown` or `targetBodyAssociationUnknown`.
+`NifCollisionOwnerAttachmentIndex` evaluates each catalog asset once over the
+existing CMSD-local inventory and accounts actual path/triangle/string/digest
+capacities. Evidence is at
+`offline/include/ogc/NifCollisionOwnerAttachment.h:1-210`,
+`offline/src/NifCollisionOwnerAttachment.cpp:1-746`,
+`offline/tests/NifCollisionOwnerAttachmentTests.cpp:1-308`,
+`offline/tests/NifCollisionAssetCatalogTests.cpp:279-350,467-500`, and
+`offline/tests/CollisionAuthoringInventoryTests.cpp:650-798`.
+
+Pinned Nifly commit
+`965a1da1be7bff145b7b3435def5c04d6e8c8cce` confirms serialized local/object
+transform ordering and local-to-parent formulas at
+`include/Objects.hpp:33-50`, `src/Objects.cpp:43-67`,
+`include/Object3d.hpp:488-563,1093-1098,1121-1124`, and
+`src/Object3d.cpp:323-328`. Parent*local graph aggregation is an **Inference**;
+the binary64 policy is project-normalized rather than a claim of Nifly/CommonLib
+float-equivalent arithmetic. No native runtime application was observed.
+
+See [ADR-0023](decisions/0023-normalized-nif-owner-space-diagnostic.md), the
+[research note](research/nif-collision-owner-space-attachment.md), and the
+[synthetic experiment](experiments/nif-collision-owner-space-normalization.md).

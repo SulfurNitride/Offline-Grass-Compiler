@@ -30,6 +30,7 @@
 - [Bounded SSE NIF collision-asset catalog](research/sse-nif-collision-asset-catalog.md)
 - [Collision authoring/local-geometry inventory](research/collision-authoring-inventory.md)
 - [Large-reference authoring audit](research/large-reference-audit.md)
+- [Normalized NIF owner-space attachment diagnostic](research/nif-collision-owner-space-attachment.md)
 - [Enable-parent scene boundary](research/enable-parent-scene-boundary.md)
 - [WRLD RNAM large-reference definitions](research/wrld-rnam-large-references.md)
 - [Skyrim 1.6.1170 runtime targets](research/runtime-1.6.1170-targets.md)
@@ -66,6 +67,7 @@
 - [Native existing-CGID resume behavior](experiments/offline-resume-native-behavior.md)
 - [Collision authoring/local boundary](experiments/collision-authoring-local-boundary.md)
 - [Large-reference authoring comparison](experiments/large-reference-audit-authoring-comparison.md)
+- [Normalized NIF owner-space convention](experiments/nif-collision-owner-space-normalization.md)
 
 ## Decisions
 
@@ -91,6 +93,7 @@
 - [ADR-0020: Normalized collision scene-provider lifetime and ray policy](decisions/0020-normalized-collision-scene-provider.md)
 - [ADR-0021: Conservative collision authoring inventory boundary](decisions/0021-collision-authoring-inventory-boundary.md)
 - [ADR-0022: Large-reference authoring audit without native merge selection](decisions/0022-large-reference-audit-no-merge.md)
+- [ADR-0023: Project-normalized NIF owner-space diagnostic](decisions/0023-normalized-nif-owner-space-diagnostic.md)
 
 ## Evidence policy
 

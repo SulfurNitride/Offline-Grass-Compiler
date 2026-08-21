@@ -5,7 +5,7 @@ Status: project-authored boundary portion executed; native behavior remains
 
 The offline experiment uses project-authored NIF and plugin fixtures to verify
 that local CMSD geometry and reference membership remain separate. The focused
-test `offline/tests/CollisionAuthoringInventoryTests.cpp:404-800` varies owner
+test `offline/tests/CollisionAuthoringInventoryTests.cpp:404-840` varies owner
 count, owner-chain status, CMSD transform/reference/malformed/index fields,
 physical cell groups, and local/global blockers. It also exercises two-ready-
 asset aggregate triangle/input/retained-byte caps. The observed result is

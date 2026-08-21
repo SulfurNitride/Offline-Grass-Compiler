@@ -1,4 +1,5 @@
 #include "ogc/CollisionAuthoringInventory.h"
+#include "ogc/NifCollisionOwnerAttachment.h"
 #include "ogc/EnableStateGraph.h"
 #include "ogc/GrassSettings.h"
 #include "ogc/LandscapeRecords.h"
@@ -659,6 +660,68 @@ int main()
     Require(static_cast<bool>(twoReady), "two-ready-asset inventory");
     Require(twoReady.inventory.Counters().triangles == 2u,
         "two-ready-asset inventory retains both triangles");
+    const auto ownerAttachments =
+        ogc::BuildNifCollisionOwnerAttachmentIndex(
+            twoReady.inventory, twoTriangleCatalog.catalog);
+    Require(
+        ownerAttachments && ownerAttachments.index.Entries().size() == 2u &&
+            ownerAttachments.index.Entries()[0].assetIndex == 0u &&
+            ownerAttachments.index.Entries()[1].assetIndex == 1u &&
+            ownerAttachments.index.Counters().evaluated == 2u &&
+            ownerAttachments.index.Counters().normalizedOwnerSpaceReady == 2u &&
+            ownerAttachments.index.Counters().triangles == 2u &&
+            ownerAttachments.index.Counters().rowsWithSemanticBlockers == 2u &&
+            (ownerAttachments.index.Counters().combinedSemanticBlockerMask &
+                static_cast<std::uint32_t>(
+                    ogc::NifCollisionSemanticBlocker::worldTransformCompositionUnknown)) != 0u &&
+            ownerAttachments.index.Entries()[0].attachment.semanticBlockers !=
+                ogc::NifCollisionSemanticBlocker::none,
+        "owner attachment evaluates each distinct asset once in catalog order");
+    Require(
+        ownerAttachments.index.Entries()[0].attachment.pathStatus ==
+                ogc::NifCollisionOwnerPathStatus::complete &&
+            ownerAttachments.index.Entries()[1].attachment.pathStatus ==
+                ogc::NifCollisionOwnerPathStatus::complete,
+        "ready owner rows expose their complete retained path status");
+    Require(
+        ownerAttachments.index.Storage().estimatedOwnedBytes ==
+            ownerAttachments.index.Storage().entryBytes +
+                ownerAttachments.index.Storage().pathBytes +
+                ownerAttachments.index.Storage().triangleBytes +
+                ownerAttachments.index.Storage().stringBytes,
+        "owner attachment storage includes vector and owned error capacities");
+    const auto mixedOwnerAttachments =
+        ogc::BuildNifCollisionOwnerAttachmentIndex(
+            inventory.inventory, catalog.catalog);
+    Require(
+        mixedOwnerAttachments &&
+            mixedOwnerAttachments.index.Entries().size() == requests.size() &&
+            mixedOwnerAttachments.index.Entries()[0].attachment.status ==
+                ogc::NifCollisionOwnerAttachmentStatus::normalizedOwnerSpaceReady &&
+            mixedOwnerAttachments.index.Entries()[1].attachment.status ==
+                ogc::NifCollisionOwnerAttachmentStatus::localGeometryUnavailable &&
+            mixedOwnerAttachments.index.Entries()[1].attachment.geometryDigest.empty() &&
+            mixedOwnerAttachments.index.Counters().localGeometryUnavailable > 0u &&
+            mixedOwnerAttachments.index.Entries()[8].attachment.semanticBlockers ==
+                inventory.inventory.Assets()[8].semanticBlockers,
+        "non-ready local geometry remains explicit and does not receive a digest");
+
+    const std::array swappedRequests{
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x20Au), "triangle-b.nif" },
+        ogc::NifCollisionAssetRequest{ fixture.Id(0x20Bu), "triangle-a.nif" },
+    };
+    const auto swappedCatalog = BuildNifCollisionAssetCatalog(
+        swappedRequests, sources);
+    Require(static_cast<bool>(swappedCatalog), "swapped identity catalog");
+    const auto mismatchedOwnerAttachments =
+        ogc::BuildNifCollisionOwnerAttachmentIndex(
+            twoReady.inventory, swappedCatalog.catalog);
+    Require(
+        !mismatchedOwnerAttachments &&
+            mismatchedOwnerAttachments.status ==
+                ogc::NifCollisionOwnerAttachmentIndexStatus::invalidInput &&
+            mismatchedOwnerAttachments.assetIndex == 0u,
+        "owner attachment rejects an unrelated same-sized catalog");
 
     auto aggregateTriangleLimits = ogc::CollisionAuthoringInventoryLimits{};
     aggregateTriangleLimits.maximumTriangles = 1u;

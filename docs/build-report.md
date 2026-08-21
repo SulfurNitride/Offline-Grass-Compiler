@@ -1,5 +1,54 @@
 # Reproducible build report
 
+## 2026-08-20 - Normalized NIF owner-space diagnostic
+
+- Added `NifCollisionOwnerAttachment` and catalog root-to-owner path retention.
+  The path and attachment limits are caller-narrowable; successful result and
+  index storage reports use actual retained path, triangle, error, and digest
+  capacities. The normalized convention is explicitly project-owned: row-major
+  parent*local composition uses binary64 intermediates and final finite
+  binary32 conversion. It does not claim native/runtime/world/scene/query
+  readiness or clear serialized semantic blockers.
+- Focused validation passed:
+
+  ```text
+  cmake --build build/offline --parallel 4 --target offline_nif_collision_owner_attachment_tests offline_nif_collision_asset_catalog_tests offline_collision_authoring_inventory_tests offline_nif_collision_asset_select
+  ctest --test-dir build/offline --output-on-failure -R 'offline_nif_collision_asset_catalog_tests|offline_collision_authoring_inventory_tests|offline_nif_collision_owner_attachment_tests'
+  ```
+
+  The three focused tests passed. They cover exact catalog path parent/index
+  retention and per-owner/aggregate caps; identity, translation, negative
+  scale, noncommuting composition, AABB extrema, fixed canonical digest,
+  binary64 overflow versus binary32 range overflow, post-conversion
+  degeneracy, malformed paths, owner mismatch, empty geometry, transactional
+  vector release, semantic blockers, and once-per-asset integration/storage.
+  The private asset serializer is bounded to 512 MiB and emits a digest only
+  for normalized-ready rows; default public schema-2 JSON remains unchanged.
+  Final source extents are `offline/include/ogc/NifCollisionOwnerAttachment.h:1-210`,
+  `offline/src/NifCollisionOwnerAttachment.cpp:1-746`,
+  `offline/src/NifCollisionAssetCatalog.cpp:157-762`,
+  `offline/tools/NifCollisionAssetSelect.cpp:1-970`,
+  `offline/tests/NifCollisionOwnerAttachmentTests.cpp:1-308`,
+  `offline/tests/NifCollisionAssetCatalogTests.cpp:279-350,467-500`, and
+  `offline/tests/CollisionAuthoringInventoryTests.cpp:650-798`.
+
+- Full validation passed in both configured trees with four jobs:
+
+  ```text
+  cmake --build build/offline --parallel 4                         # passed
+  ctest --test-dir build/offline --output-on-failure --parallel 4   # 26/26 passed
+  cmake --build build/offline-lz4 --parallel 4                     # passed
+  ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4 # 26/26 passed
+  git diff --check                                                  # passed
+  ```
+
+  Both load-order CLIs accepted `--help` and `--version`. Both asset-select
+  binaries rejected synthetic missing-plugin inputs before writing either
+  opt-in private destination; the asset-select CLI constructs the normalized
+  owner-space index only when `--private-manifest` is requested, so default
+  public execution retains its prior failure/resource boundary. No game/
+  mod/profile state or proprietary input was accessed.
+
 ## 2026-08-20 - Large-reference authoring audit
 
 - Added the bounded occurrence-order audit, parser, CLI aggregate counters,
@@ -31,9 +80,9 @@
 
   ```text
   cmake --build build/offline --parallel 4                         # passed
-  ctest --test-dir build/offline --output-on-failure --parallel 4   # 25/25 passed
+  ctest --test-dir build/offline --output-on-failure --parallel 4   # 26/26 passed
   cmake --build build/offline-lz4 --parallel 4                     # passed
-  ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4 # 25/25 passed
+  ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4 # 26/26 passed
   ```
 
   Both trees accepted `--help`/`--version`; explicit private-audit process

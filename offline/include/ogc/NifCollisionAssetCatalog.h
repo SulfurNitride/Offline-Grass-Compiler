@@ -15,6 +15,11 @@
 
 namespace ogc
 {
+    inline constexpr std::size_t
+        kMaximumNifCollisionAssetCatalogPathElementsPerOwner = 4096u;
+    inline constexpr std::size_t
+        kMaximumNifCollisionAssetCatalogPathElementsTotal = 4u * 1024u * 1024u;
+
     struct NifCollisionAssetCatalogResult;
 
     struct NifCollisionAssetRequest
@@ -39,6 +44,25 @@ namespace ogc
         invalidSceneGraph,
     };
 
+    // Exact decoded AV metadata retained for the explicitly project-
+    // normalized owner-space diagnostic. This is not a native/world-space
+    // transform claim.
+    struct NifCollisionOwnerPathElement
+    {
+        std::uint32_t blockIndex{};
+        std::uint32_t parentBlockIndex{ kNifNoReference };
+        NifSceneTransform transform{};
+    };
+
+    enum class NifCollisionOwnerPathStatus : std::uint8_t
+    {
+        notAttempted,
+        complete,
+        unavailable,
+        invalid,
+        resourceLimit,
+    };
+
     struct NifCollisionOwnerResult
     {
         std::uint32_t ownerBlockIndex{};
@@ -46,6 +70,10 @@ namespace ogc
             NifCollisionChainStatus::invalidDirectory };
         std::optional<NifSerializedCollisionChain> chain;
         std::string error;
+        NifCollisionOwnerPathStatus pathStatus{
+            NifCollisionOwnerPathStatus::notAttempted };
+        std::vector<NifCollisionOwnerPathElement> rootToOwnerPath;
+        std::string pathError;
     };
 
     struct NifCollisionAssetEntry
@@ -70,6 +98,10 @@ namespace ogc
         std::size_t maximumRequests{ 1024u * 1024u };
         std::size_t maximumAssets{ 1024u * 1024u };
         std::size_t maximumOwnersPerAsset{ 1024u * 1024u };
+        std::size_t maximumPathElementsPerOwner{
+            kMaximumNifCollisionAssetCatalogPathElementsPerOwner };
+        std::size_t maximumPathElementsTotal{
+            kMaximumNifCollisionAssetCatalogPathElementsTotal };
         std::size_t maximumModelPathBytes{ 4096u };
         std::size_t maximumOwnedBytes{ 256u * 1024u * 1024u };
     };
@@ -99,6 +131,7 @@ namespace ogc
         std::size_t ownerEntryBytes{};
         std::size_t stringBytes{};
         std::size_t serializedChainLogicalBytes{};
+        std::size_t ownerPathElementBytes{};
         // Sum of all budget charges above, including fixed entry/object
         // storage and retained string/chain payloads. This is an estimate of
         // owned output bytes, not a host allocator census.

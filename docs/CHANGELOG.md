@@ -5,6 +5,26 @@ yet a release-version changelog.
 
 ## 2026-08-20
 
+- Added the bounded `NifCollisionOwnerAttachment` diagnostic. The catalog now
+  retains validated root-to-owner AV paths with per-owner/catalog path caps;
+  the separate index evaluates each local CMSD asset once in catalog order
+  under an explicitly project-normalized binary64-composition/binary32-output
+  convention. It preserves keys, ordered triangles, exact output AABBs,
+  semantic blockers, deterministic geometry digests, and actual retained
+  capacities. The opt-in private collision-asset manifest reports path and
+  normalized status metadata; public schema-2 aggregate JSON and membership,
+  provider, compiler, and CGID behavior remain unchanged. See ADR-0023 and
+  the owner-space research note/experiment. Native/world/scene/query
+  equivalence remains Unknown.
+- Verified the owner-space correction with the focused catalog/inventory/
+  attachment tests and both standard and pinned-LZ4 26-test CTest matrices;
+  CLI help/version and missing-plugin private-output safety smokes passed.
+- Final hardening preserves the OR of semantic blockers across ambiguous owner
+  failures, validates inventory/catalog asset identity before attachment joins,
+  reports complete path status on ready rows, accounts defensive path-error
+  string capacity, and gates owner-space evaluation behind the opt-in private
+  asset manifest. The default public execution boundary is unchanged.
+
 - Added the bounded clean-room CMSD-local geometry decoder. It deterministically
   expands parsed `bigTriangles`, quantized chunk vertices, alternating strips,
   and flat remainder triples into normalized local-space triangles with stable

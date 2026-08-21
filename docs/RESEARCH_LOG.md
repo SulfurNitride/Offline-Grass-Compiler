@@ -3181,3 +3181,37 @@ runtime collision membership.
 parent-worldspace inheritance, enable-state evaluation, neighborhood behavior,
 collision-body creation, and scene/query readiness remain **Unknown** and are
 not wired. See ADR-0022 and `docs/research/large-reference-audit.md`.
+## 2026-08-20 - Project-normalized NIF owner-space diagnostic
+
+**Confirmed:** `NifCollisionAssetCatalog` retains a bounded exact AV
+root-to-owner path (block, parent, serialized transform) reconstructed from
+validated scene-graph parent indices. `AttachNifCollisionOwnerSpace` applies
+the explicitly project-normalized row-major parent*local convention with
+binary64 intermediates and final finite binary32 conversion, preserves ordered
+keys/AABBs, and rejects non-finite, range-overflow, and post-conversion
+degenerate output. The owner-attachment index evaluates each catalog asset
+once over the existing local inventory and retains actual vector/string/digest
+capacities. Synthetic evidence is at
+`offline/src/NifCollisionAssetCatalog.cpp:157-762`,
+`offline/src/NifCollisionOwnerAttachment.cpp:1-746`,
+`offline/tests/NifCollisionOwnerAttachmentTests.cpp:1-308`,
+`offline/tests/NifCollisionAssetCatalogTests.cpp:279-350,467-500`, and
+`offline/tests/CollisionAuthoringInventoryTests.cpp:650-798`.
+
+**Confirmed serialized evidence:** Nifly commit
+`965a1da1be7bff145b7b3435def5c04d6e8c8cce` documents serialized transform
+order/local-to-parent semantics at `include/Objects.hpp:33-50` and
+`src/Objects.cpp:43-67`, row-major matrix operations at
+`include/Object3d.hpp:488-563`, point application at `:1093-1098`, and
+composition application order at `:1121-1124` and
+`src/Object3d.cpp:323-328`.
+
+**Inference:** parent*local graph aggregation follows those serialized local
+semantics. The binary64 policy is project-normalized and not a claim that
+Nifly/CommonLib float arithmetic or runtime collision application is
+numerically equivalent.
+
+**Unknown:** native owner/root collision transform use, rigid-body/MOPP/Havok
+behavior, body association, world/CELL/scene membership, and query readiness.
+The private manifest is opt-in; public schema-2 output and compiler/CGID
+behavior remain unchanged.

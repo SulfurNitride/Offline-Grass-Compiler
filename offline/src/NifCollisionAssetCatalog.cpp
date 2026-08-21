@@ -7,6 +7,7 @@
 #include <new>
 #include <set>
 #include <string_view>
+#include <stdexcept>
 #include <utility>
 
 namespace ogc
@@ -141,6 +142,19 @@ namespace ogc
             return true;
         }
 
+        [[nodiscard]] bool ConsumeOwnedString(
+            Budget& budget,
+            NifCollisionAssetCatalogStorage& storage,
+            const std::string& value) noexcept
+        {
+            if (!budget.Consume(value.capacity())) return false;
+            std::size_t next{};
+            if (!AddChecked(storage.stringBytes, value.capacity(), next))
+                return false;
+            storage.stringBytes = next;
+            return true;
+        }
+
         [[nodiscard]] bool AddStorageBytes(
             std::size_t& storage,
             std::size_t bytes) noexcept
@@ -156,6 +170,54 @@ namespace ogc
             std::size_t firstRequestIndex{};
             WinningRecordId firstBase;
         };
+
+        [[nodiscard]] NifCollisionOwnerPathStatus CountOwnerPath(
+            const NifSceneGraph& graph,
+            std::uint32_t ownerBlockIndex,
+            std::size_t maximumPathElementsPerOwner,
+            std::size_t& count) noexcept
+        {
+            count = 0u;
+            const auto blocks = graph.Blocks();
+            const auto parents = graph.ParentIndices();
+            if (parents.size() != blocks.size() ||
+                ownerBlockIndex >= blocks.size()) {
+                return NifCollisionOwnerPathStatus::invalid;
+            }
+            std::uint32_t current = ownerBlockIndex;
+            for (std::size_t steps = 0u; steps <= blocks.size(); ++steps) {
+                if (current >= blocks.size() ||
+                    blocks[current].index != current ||
+                    !blocks[current].avObject) {
+                    return NifCollisionOwnerPathStatus::invalid;
+                }
+                if (count == maximumPathElementsPerOwner) {
+                    return NifCollisionOwnerPathStatus::resourceLimit;
+                }
+                ++count;
+                const auto parent = parents[current];
+                if (parent == kNifNoReference) {
+                    return count == 0u ?
+                        NifCollisionOwnerPathStatus::invalid :
+                        NifCollisionOwnerPathStatus::complete;
+                }
+                current = parent;
+            }
+            return NifCollisionOwnerPathStatus::invalid;
+        }
+
+        [[nodiscard]] const char* OwnerPathError(
+            NifCollisionOwnerPathStatus status) noexcept
+        {
+            switch (status) {
+            case NifCollisionOwnerPathStatus::invalid:
+                return "root-to-owner path is incomplete or malformed";
+            case NifCollisionOwnerPathStatus::resourceLimit:
+                return "root-to-owner path exceeds the configured limit";
+            default:
+                return "root-to-owner path is unavailable";
+            }
+        }
     }
 
     std::span<const NifCollisionAssetBinding>
@@ -196,6 +258,12 @@ namespace ogc
         try {
         if (requests.size() > limits.maximumRequests ||
             limits.maximumAssets == 0u || limits.maximumOwnersPerAsset == 0u ||
+            limits.maximumPathElementsPerOwner == 0u ||
+            limits.maximumPathElementsTotal == 0u ||
+            limits.maximumPathElementsPerOwner >
+                kMaximumNifCollisionAssetCatalogPathElementsPerOwner ||
+            limits.maximumPathElementsTotal >
+                kMaximumNifCollisionAssetCatalogPathElementsTotal ||
             limits.maximumModelPathBytes == 0u ||
             limits.maximumOwnedBytes == 0u) {
             return Failure(
@@ -361,6 +429,9 @@ namespace ogc
             });
         }
 
+        // Catalog-wide path element preflight; retained capacities are
+        // charged separately after each owner vector reserve.
+        std::size_t pathElementTotal = 0u;
         for (std::size_t assetIndex = 0; assetIndex < catalog.assets_.size();
              ++assetIndex) {
             auto& entry = catalog.assets_[assetIndex];
@@ -466,6 +537,39 @@ namespace ogc
                     context.firstBase,
                     "collision owner count exceeds the per-asset limit");
             }
+            for (const auto& block : graph.graph.Blocks()) {
+                if (graph.graph.ReachableFromRoots()[block.index] == 0u ||
+                    !block.avObject ||
+                    block.avObject->collisionReference == kNifNoReference) {
+                    continue;
+                }
+                std::size_t pathCount{};
+                const auto pathStatus = CountOwnerPath(
+                    graph.graph,
+                    block.index,
+                    limits.maximumPathElementsPerOwner,
+                    pathCount);
+                if (pathStatus == NifCollisionOwnerPathStatus::resourceLimit) {
+                    return Failure(
+                        NifCollisionAssetCatalogStatus::resourceLimit,
+                        context.firstRequestIndex,
+                        context.firstBase,
+                        "collision owner path exceeds the per-owner limit");
+                }
+                if (pathStatus == NifCollisionOwnerPathStatus::complete) {
+                    std::size_t nextPathTotal{};
+                    if (!AddChecked(
+                            pathElementTotal, pathCount, nextPathTotal) ||
+                        nextPathTotal > limits.maximumPathElementsTotal) {
+                        return Failure(
+                            NifCollisionAssetCatalogStatus::resourceLimit,
+                            context.firstRequestIndex,
+                            context.firstBase,
+                            "collision owner paths exceed the aggregate element limit");
+                    }
+                    pathElementTotal = nextPathTotal;
+                }
+            }
             std::size_t ownerBytes{};
             if (!MultiplyChecked(
                     ownerCount, sizeof(NifCollisionOwnerResult), ownerBytes) ||
@@ -524,12 +628,106 @@ namespace ogc
                         context.firstBase,
                         "collision owner metadata exceeds the aggregate owned-byte limit");
                 }
-                entry.collisionOwners.push_back({
+                NifCollisionOwnerResult ownerResult;
+                ownerResult.ownerBlockIndex = block.index;
+                ownerResult.status = decoded.status;
+                ownerResult.chain = std::move(decoded.chain);
+                ownerResult.error = std::move(decoded.error);
+                std::size_t pathCount{};
+                ownerResult.pathStatus = CountOwnerPath(
+                    graph.graph,
                     block.index,
-                    decoded.status,
-                    std::move(decoded.chain),
-                    std::move(decoded.error),
-                });
+                    limits.maximumPathElementsPerOwner,
+                    pathCount);
+                if (ownerResult.pathStatus ==
+                    NifCollisionOwnerPathStatus::complete) {
+                    std::size_t requestedPathBytes{};
+                    if (!MultiplyChecked(
+                            pathCount,
+                            sizeof(NifCollisionOwnerPathElement),
+                            requestedPathBytes) ||
+                        !budget.Consume(requestedPathBytes)) {
+                        return Failure(
+                            NifCollisionAssetCatalogStatus::resourceLimit,
+                            context.firstRequestIndex,
+                            context.firstBase,
+                            "collision owner path storage exceeds the owned-byte limit");
+                    }
+                    ownerResult.rootToOwnerPath.resize(pathCount);
+                    std::uint32_t current = block.index;
+                    for (std::size_t reverse = pathCount; reverse != 0u;
+                         --reverse) {
+                        const auto* pathBlock = graph.graph.Block(current);
+                        if (pathBlock == nullptr || !pathBlock->avObject) {
+                            std::vector<NifCollisionOwnerPathElement>{}.swap(
+                                ownerResult.rootToOwnerPath);
+                            ownerResult.pathStatus =
+                                NifCollisionOwnerPathStatus::invalid;
+                            break;
+                        }
+                        auto& element = ownerResult.rootToOwnerPath[reverse - 1u];
+                        element.blockIndex = current;
+                        element.parentBlockIndex =
+                            graph.graph.ParentIndices()[current];
+                        element.transform = pathBlock->avObject->transform;
+                        const auto parent =
+                            graph.graph.ParentIndices()[current];
+                        if (reverse > 1u) {
+                            if (parent == kNifNoReference) {
+                                std::vector<NifCollisionOwnerPathElement>{}.swap(
+                                    ownerResult.rootToOwnerPath);
+                                ownerResult.pathStatus =
+                                    NifCollisionOwnerPathStatus::invalid;
+                                break;
+                            }
+                            current = parent;
+                        } else if (parent != kNifNoReference) {
+                            std::vector<NifCollisionOwnerPathElement>{}.swap(
+                                ownerResult.rootToOwnerPath);
+                            ownerResult.pathStatus =
+                                NifCollisionOwnerPathStatus::invalid;
+                            break;
+                        }
+                    }
+                }
+                if (ownerResult.pathStatus !=
+                    NifCollisionOwnerPathStatus::complete) {
+                    ownerResult.pathError =
+                        OwnerPathError(ownerResult.pathStatus);
+                    if (!ConsumeOwnedString(
+                            budget, catalog.storage_, ownerResult.pathError)) {
+                        return Failure(
+                            NifCollisionAssetCatalogStatus::resourceLimit,
+                            context.firstRequestIndex,
+                            context.firstBase,
+                            "collision owner path error exceeds the owned-byte limit");
+                    }
+                }
+                if (ownerResult.pathStatus ==
+                    NifCollisionOwnerPathStatus::complete) {
+                    std::size_t actualPathBytes{};
+                    std::size_t requestedPathBytes{};
+                    if (!MultiplyChecked(
+                            ownerResult.rootToOwnerPath.capacity(),
+                            sizeof(NifCollisionOwnerPathElement),
+                            actualPathBytes) ||
+                        !MultiplyChecked(
+                            pathCount,
+                            sizeof(NifCollisionOwnerPathElement),
+                            requestedPathBytes) ||
+                        actualPathBytes < requestedPathBytes ||
+                        !budget.Consume(actualPathBytes - requestedPathBytes) ||
+                        !AddStorageBytes(
+                            catalog.storage_.ownerPathElementBytes,
+                            actualPathBytes)) {
+                        return Failure(
+                            NifCollisionAssetCatalogStatus::resourceLimit,
+                            context.firstRequestIndex,
+                            context.firstBase,
+                            "collision owner path capacity exceeds the owned-byte limit");
+                    }
+                }
+                entry.collisionOwners.push_back(std::move(ownerResult));
                 if (!AddStorageBytes(
                         catalog.storage_.serializedChainLogicalBytes,
                         chainBytes)) {
@@ -552,11 +750,13 @@ namespace ogc
         result.catalog = std::move(catalog);
         return result;
         } catch (const std::bad_alloc&) {
-            return Failure(
-                NifCollisionAssetCatalogStatus::allocationFailure,
-                0u,
-                {},
-                "collision asset catalog allocation failed");
+            NifCollisionAssetCatalogResult result;
+            result.status = NifCollisionAssetCatalogStatus::allocationFailure;
+            return result;
+        } catch (const std::length_error&) {
+            NifCollisionAssetCatalogResult result;
+            result.status = NifCollisionAssetCatalogStatus::allocationFailure;
+            return result;
         }
     }
 }

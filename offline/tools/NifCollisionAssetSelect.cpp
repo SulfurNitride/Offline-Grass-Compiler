@@ -6,6 +6,7 @@
 #include "ogc/Json.h"
 #include "ogc/NifCollisionAssetSelector.h"
 #include "ogc/PhysicalReferenceIndex.h"
+#include "ogc/NifCollisionOwnerAttachment.h"
 #include "ogc/PlacedReferenceRecords.h"
 #include "ogc/PrivateOutput.h"
 #include "ogc/PluginScanner.h"
@@ -23,6 +24,7 @@
 #include <optional>
 #include <span>
 #include <sstream>
+#include <streambuf>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -33,6 +35,52 @@ namespace
 {
     constexpr std::size_t kMaximumPluginBytes = 512u * 1024u * 1024u;
     constexpr std::size_t kMaximumTotalPluginBytes = 1024u * 1024u * 1024u;
+    constexpr std::size_t kMaximumPrivateManifestBytes =
+        512u * 1024u * 1024u;
+
+    class BoundedStreamBuf final : public std::streambuf
+    {
+    public:
+        explicit BoundedStreamBuf(std::size_t maximum) : maximum_(maximum) {}
+
+        [[nodiscard]] bool Failed() const noexcept { return failed_; }
+        [[nodiscard]] std::string_view View() const noexcept { return bytes_; }
+
+    protected:
+        std::streamsize xsputn(
+            const char* source,
+            std::streamsize count) override
+        {
+            if (count < 0 || static_cast<std::size_t>(count) >
+                    maximum_ - (bytes_.size() <= maximum_ ? bytes_.size() : maximum_)) {
+                failed_ = true;
+                return 0;
+            }
+            try {
+                bytes_.append(source, static_cast<std::size_t>(count));
+                return count;
+            } catch (const std::bad_alloc&) {
+                failed_ = true;
+                return 0;
+            } catch (const std::length_error&) {
+                failed_ = true;
+                return 0;
+            }
+        }
+
+        int_type overflow(int_type value = traits_type::eof()) override
+        {
+            if (traits_type::eq_int_type(value, traits_type::eof()))
+                return traits_type::not_eof(value);
+            const char character = traits_type::to_char_type(value);
+            return xsputn(&character, 1) == 1 ? value : traits_type::eof();
+        }
+
+    private:
+        std::size_t maximum_{};
+        std::string bytes_;
+        bool failed_{};
+    };
 
     struct PluginInput
     {
@@ -179,6 +227,46 @@ namespace
         case Status::persistentAttachmentUnknown: return "persistent-attachment-unknown";
         case Status::visibleDistantAttachmentUnknown: return "visible-distant-attachment-unknown";
         case Status::unsupportedGroup: return "unsupported-group";
+        }
+        return "unknown";
+    }
+
+    [[nodiscard]] std::string_view OwnerAttachmentStatusName(
+        ogc::NifCollisionOwnerAttachmentStatus status) noexcept
+    {
+        using Status = ogc::NifCollisionOwnerAttachmentStatus;
+        switch (status) {
+        case Status::normalizedOwnerSpaceReady: return "normalized-owner-space-ready";
+        case Status::localGeometryUnavailable: return "local-geometry-unavailable";
+        case Status::invalidInput: return "invalid-input";
+        case Status::catalogUnavailable: return "catalog-unavailable";
+        case Status::zeroCollisionOwners: return "zero-collision-owners";
+        case Status::multipleCollisionOwners: return "multiple-collision-owners";
+        case Status::ownerNotReady: return "owner-not-ready";
+        case Status::ownerMismatch: return "owner-mismatch";
+        case Status::malformedPath: return "malformed-path";
+        case Status::emptyGeometry: return "empty-geometry";
+        case Status::nonFiniteInput: return "non-finite-input";
+        case Status::nonFiniteOutput: return "non-finite-output";
+        case Status::floatRangeOverflow: return "float-range-overflow";
+        case Status::degenerateAfterFloatConversion: return "degenerate-after-float-conversion";
+        case Status::arithmeticOverflow: return "arithmetic-overflow";
+        case Status::resourceLimit: return "resource-limit";
+        case Status::allocationFailure: return "allocation-failure";
+        }
+        return "unknown";
+    }
+
+    [[nodiscard]] std::string_view OwnerPathStatusName(
+        ogc::NifCollisionOwnerPathStatus status) noexcept
+    {
+        using Status = ogc::NifCollisionOwnerPathStatus;
+        switch (status) {
+        case Status::notAttempted: return "not-attempted";
+        case Status::complete: return "complete";
+        case Status::unavailable: return "unavailable";
+        case Status::invalid: return "invalid";
+        case Status::resourceLimit: return "resource-limit";
         }
         return "unknown";
     }
@@ -346,9 +434,11 @@ namespace
     void WritePrivateManifest(
         const std::filesystem::path& path,
         const ogc::NifCollisionAssetCatalog& catalog,
-        const ogc::WinningRecordIndex& winningIndex)
+        const ogc::WinningRecordIndex& winningIndex,
+        const ogc::NifCollisionOwnerAttachmentIndex& attachments)
     {
-        std::ostringstream output;
+        BoundedStreamBuf storage(kMaximumPrivateManifestBytes);
+        std::ostream output(&storage);
         const auto bindings = catalog.Bindings();
         for (const auto& binding : bindings) {
             const auto* asset = catalog.Asset(binding.assetIndex);
@@ -388,6 +478,84 @@ namespace
                 output << ",\"error\":" << JsonString(owner.error) << '}';
             }
             output << "]";
+            const auto* attachment = attachments.Entry(binding.assetIndex);
+            if (attachment == nullptr) {
+                throw std::runtime_error(
+                    "private manifest lacks owner attachment entry");
+            }
+            const auto& normalized = attachment->attachment;
+            output << ",\"normalized_owner_space_status\":"
+                   << JsonString(OwnerAttachmentStatusName(normalized.status))
+                   << ",\"normalized_owner_space_ready\":"
+                   << (normalized.status ==
+                               ogc::NifCollisionOwnerAttachmentStatus::normalizedOwnerSpaceReady ?
+                           "true" : "false")
+                   << ",\"normalized_owner_space_path_status\":"
+                   << JsonString(OwnerPathStatusName(normalized.pathStatus))
+                   << ",\"normalized_owner_space_owner_block\":"
+                   << normalized.ownerBlockIndex
+                   << ",\"normalized_owner_space_semantic_blockers\":"
+                   << static_cast<std::uint32_t>(normalized.semanticBlockers)
+                   << ",\"normalized_owner_space_world_transform_unknown\":"
+                   << ((static_cast<std::uint32_t>(normalized.semanticBlockers) &
+                        static_cast<std::uint32_t>(
+                            ogc::NifCollisionSemanticBlocker::worldTransformCompositionUnknown)) != 0u ?
+                           "true" : "false")
+                   << ",\"normalized_owner_space_target_body_unknown\":"
+                   << ((static_cast<std::uint32_t>(normalized.semanticBlockers) &
+                        static_cast<std::uint32_t>(
+                            ogc::NifCollisionSemanticBlocker::targetBodyAssociationUnknown)) != 0u ?
+                           "true" : "false")
+                   << ",\"normalized_owner_space_triangle_count\":"
+                   << normalized.triangles.size()
+                   << ",\"normalized_owner_space_geometry_sha256\":";
+            if (normalized.status ==
+                    ogc::NifCollisionOwnerAttachmentStatus::normalizedOwnerSpaceReady &&
+                !normalized.geometryDigest.empty()) {
+                output << JsonString(normalized.geometryDigest);
+            } else {
+                output << "null";
+            }
+            output
+                   << ",\"normalized_owner_space_error\":"
+                   << JsonString(normalized.error)
+                   << ",\"normalized_owner_space_path\":[";
+            auto ownerPath = std::span<const ogc::NifCollisionOwnerPathElement>(
+                normalized.rootToOwnerPath);
+            if (ownerPath.empty() && asset->collisionOwners.size() == 1u &&
+                asset->collisionOwners.front().pathStatus ==
+                    ogc::NifCollisionOwnerPathStatus::complete) {
+                ownerPath = asset->collisionOwners.front().rootToOwnerPath;
+            }
+            for (std::size_t pathIndex = 0u;
+                 pathIndex < ownerPath.size(); ++pathIndex) {
+                if (pathIndex != 0u) output << ',';
+                const auto& element = ownerPath[pathIndex];
+                output << "{\"block\":" << element.blockIndex
+                       << ",\"parent\":" << element.parentBlockIndex
+                       << ",\"translation_bits\":[";
+                for (std::size_t component = 0u;
+                     component < element.transform.translation.size(); ++component) {
+                    if (component != 0u) output << ',';
+                    output << "\"0x" << std::hex
+                           << std::bit_cast<std::uint32_t>(
+                                  element.transform.translation[component])
+                           << std::dec << '"';
+                }
+                output << "],\"rotation_bits\":[";
+                for (std::size_t component = 0u;
+                     component < element.transform.rotation.size(); ++component) {
+                    if (component != 0u) output << ',';
+                    output << "\"0x" << std::hex
+                           << std::bit_cast<std::uint32_t>(
+                                  element.transform.rotation[component])
+                           << std::dec << '"';
+                }
+                output << "],\"scale_bits\":\"0x" << std::hex
+                       << std::bit_cast<std::uint32_t>(element.transform.scale)
+                       << std::dec << "\"}";
+            }
+            output << ']';
             if (asset->provenance) {
                 output << ",\"provenance_kind\":"
                        << JsonString(SourceKindName(asset->provenance->kind))
@@ -399,8 +567,10 @@ namespace
             output << ",\"error\":" << JsonString(asset->error) << "}\n";
         }
         std::string error;
-        const auto bytes = output.str();
-        if (!ogc::WriteAtomicPrivateFile(path, bytes, error)) {
+        if (storage.Failed() || !output) {
+            throw std::runtime_error("private manifest exceeds bounded serializer limit");
+        }
+        if (!ogc::WriteAtomicPrivateFile(path, storage.View(), error)) {
             throw std::runtime_error(error);
         }
     }
@@ -409,7 +579,8 @@ namespace
         const std::filesystem::path& path,
         const ogc::CollisionAuthoringInventory& inventory)
     {
-        std::ostringstream output;
+        BoundedStreamBuf storage(kMaximumPrivateManifestBytes);
+        std::ostream output(&storage);
         const auto cells = inventory.Cells();
         for (std::size_t cellIndex = 0u; cellIndex < cells.size(); ++cellIndex) {
             const auto& cell = cells[cellIndex];
@@ -500,8 +671,11 @@ namespace
             output << "]}\n";
         }
         std::string error;
-        const auto bytes = output.str();
-        if (!ogc::WriteAtomicPrivateFile(path, bytes, error)) {
+        if (storage.Failed() || !output) {
+            throw std::runtime_error(
+                "private reference manifest exceeds bounded serializer limit");
+        }
+        if (!ogc::WriteAtomicPrivateFile(path, storage.View(), error)) {
             throw std::runtime_error(error);
         }
     }
@@ -677,11 +851,23 @@ int main(int argc, char** argv)
                       << error << '\n';
             return EXIT_FAILURE;
         }
+        std::optional<ogc::NifCollisionOwnerAttachmentIndex> ownerAttachment;
         if (arguments.privateManifest) {
+            const auto attachmentResult =
+                ogc::BuildNifCollisionOwnerAttachmentIndex(
+                    authoring.inventory, catalog.catalog);
+            if (!attachmentResult) {
+                std::cerr << "normalized owner-space attachment failed at asset "
+                          << attachmentResult.assetIndex << ": "
+                          << attachmentResult.error << '\n';
+                return EXIT_FAILURE;
+            }
+            ownerAttachment.emplace(std::move(attachmentResult.index));
             WritePrivateManifest(
                 *arguments.privateManifest,
                 catalog.catalog,
-                winningIndex.value);
+                winningIndex.value,
+                *ownerAttachment);
         }
         if (arguments.privateReferenceManifest) {
             WritePrivateReferenceManifest(

@@ -52,15 +52,15 @@ the catalog result boundary. Allocation failure is translated to an explicit
 catalog status. These are defensive policies, not Skyrim format limits.
 
 The API and storage/counter contract are in
-`offline/include/ogc/NifCollisionAssetCatalog.h:13-168`; the ordered join,
+`offline/include/ogc/NifCollisionAssetCatalog.h:13-201`; the ordered join,
 deduplication, bounded paths, per-asset decode, owner enumeration, checked
 accounting, and failure localization are implemented in
-`offline/src/NifCollisionAssetCatalog.cpp:16-562`. Synthetic builders and
+`offline/src/NifCollisionAssetCatalog.cpp:16-762`. Synthetic builders and
 assertions for ordering, priority/read-once behavior, child owners, incomplete
 branches, malformed/missing/read failures, semantic blockers, duplicate and
 unsafe input, empty providers, canonical path limits, counters, storage, and
 aggregate limits are in
-`offline/tests/NifCollisionAssetCatalogTests.cpp:20-536`.
+`offline/tests/NifCollisionAssetCatalogTests.cpp:20-572`.
 
 The selector contract is declared in
 `offline/include/ogc/NifCollisionAssetSelector.h:14-67`, implemented in
@@ -68,7 +68,7 @@ The selector contract is declared in
 project-authored synthetic winning indexes and inventories in
 `offline/tests/NifCollisionAssetSelectorTests.cpp:29-394`. The explicit
 aggregate/private-manifest diagnostic is
-`offline/tools/NifCollisionAssetSelect.cpp:28-784`; it accepts only ordered
+`offline/tools/NifCollisionAssetSelect.cpp:28-970`; it accepts only ordered
 `--asset-source` specifications and explicit plugin paths.
 
 The pinned-LZ4 stock run used two explicit masters and Meshes1 before Meshes0.

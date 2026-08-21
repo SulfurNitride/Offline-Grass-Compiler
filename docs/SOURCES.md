@@ -421,6 +421,13 @@ enabled, and no unpinned host-library fallback is accepted by CMake.
     scalar-versus-auxiliary-reference roles;
   - `include/Object3d.hpp:89-106,488-500,1012-1035` for serialized vector,
     row-major matrix, and translation/rotation/scale field order;
+  - `include/Objects.hpp:33-50`, `src/Objects.cpp:43-67`,
+    `include/Object3d.hpp:488-563,1093-1098,1121-1124`, and
+    `src/Object3d.cpp:323-328` for serialized local-object-to-parent
+    transform semantics, row-major point application, and compose application
+    order. These direct operations use float arithmetic; the project's
+    binary64 normalized-owner convention is not claimed Nifly-equivalent or
+    native runtime behavior;
   - `include/Geometry.hpp:266-307,431-528`, `src/Factory.cpp:69-72`, and
     `src/Geometry.cpp:438-600,1197-1247,1518-1547` for the inline
     `BSTriShape` family, count widths, base payload, particle data, and subtype
@@ -452,18 +459,28 @@ fields nor its bytes supply runtime value `0x029D029C`.
 - `offline/src/AssetProvider.cpp:413-458` preserves caller source precedence
   and now treats an unknown provider read status as a terminal read error
   rather than silently converting it to a miss.
-- `offline/include/ogc/NifCollisionAssetCatalog.h:13-168` defines the
+- `offline/include/ogc/NifCollisionAssetCatalog.h:13-201` defines the
   immutable winning-base/model binding, per-asset/per-owner statuses,
   provenance/digest/root counters, aggregate limits, and storage report.
-- `offline/src/NifCollisionAssetCatalog.cpp:16-562` implements canonical path
+- `offline/src/NifCollisionAssetCatalog.cpp:16-762` implements canonical path
   joining, first-request deduplication, ordered provider resolution, directory/
   graph/chain composition, reachable-owner enumeration, localized outcomes,
   checked accounting, and allocation/resource failure translation.
-- `offline/tests/NifCollisionAssetCatalogTests.cpp:20-536` contains only
+- `offline/tests/NifCollisionAssetCatalogTests.cpp:20-572` contains only
   project-authored synthetic bytes covering source priority/read-once behavior,
   child owners, incomplete unrelated branches, malformed/missing/read failures,
   semantic blockers, deterministic order, empty providers, path limits,
   counters/storage, duplicate/unsafe input, and aggregate limits.
+
+- `offline/include/ogc/NifCollisionOwnerAttachment.h:1-210` defines the
+  bounded normalized-owner-space path/triangle result and once-per-asset index;
+  `offline/src/NifCollisionOwnerAttachment.cpp:1-746` implements validated
+  parent*local composition, final binary32 conversion, exact AABBs, digest,
+  and actual retained-capacity accounting.
+- `offline/tests/NifCollisionOwnerAttachmentTests.cpp:1-308` and the
+  integration assertions in `offline/tests/CollisionAuthoringInventoryTests.cpp:650-798`
+  use synthetic inputs for path/transform limits, numeric failure classes,
+  blocker preservation, deterministic digest, and catalog-order evaluation.
 
 These citations establish a bounded serialized catalog only. They do not prove
 native loader conversion, triangle reconstruction, scene membership, physical
@@ -481,7 +498,7 @@ attachment, MOPP execution, collision filtering, or query order.
   skipped statuses, empty input, limits, duplicate bases, missing winners,
   malformed model/provenance metadata, reference invariants, and snapshot
   disagreement.
-- `offline/tools/NifCollisionAssetSelect.cpp:28-784` is the explicit plugin /
+- `offline/tools/NifCollisionAssetSelect.cpp:28-970` is the explicit plugin /
   ordered-provider diagnostic. Its public output is aggregate-only; its
   legacy catalog manifest and separate collision-authoring reference manifest
   are opt-in and ignored. `offline/include/ogc/Json.h:1-13` and
@@ -499,7 +516,7 @@ attachment, MOPP execution, collision filtering, or query order.
   retained-byte budgeting, fail-closed binding validation, deterministic cell /
   reference joins, and transactional failure. Its decoder body identity is a
   diagnostic ordinal only; no native transform or scene membership is inferred.
-  `offline/tests/CollisionAuthoringInventoryTests.cpp:1-802` uses only
+  `offline/tests/CollisionAuthoringInventoryTests.cpp:1-865` uses only
   project-authored synthetic NIF/plugin bytes to cover the required local
   status classes,
   unknown groups, raw/effective global blockers, deterministic ordering,
