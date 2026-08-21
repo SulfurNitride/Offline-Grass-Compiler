@@ -1,5 +1,25 @@
 # Native TESObjectREFR transform boundary
 
+## 2026-08-21 controlled capture tail-envelope update
+
+**Confirmed normalized capture:** One isolated schema-2 capture completed with
+owner-only artifacts and an exact manifest. It was `partial-code` with 295
+samples, six normalized code ranges, complete sample selection, and incomplete
+direct-callee/control-flow completeness. Both existing exact leaf fallbacks
+were accepted. The `0x3A8DF0..0x3A8E10` range was CFG-complete; the
+`0x153B7A0..0x153B7F8` range failed `branch_out_of_range` because reachable E9
+tail sites `0x153B7C8` and `0x153B7F1` both target `0x153C450`.
+
+**Confirmed mapping / Inference design:** REL `109668` maps to start RVA
+`0x153C450` and REL `109669` to exclusive envelope end RVA `0x153CD10`, a
+`0x8C0`-byte bounded envelope. The production allowlist now has exactly these
+three controlled entries. The next ID remains an envelope endpoint, not a
+function-end claim. All existing exact target/start, ID/RVA, module,
+readable/executable, cap, and whole-envelope unwind-overlap checks remain in
+force; third-envelope runtime acceptance awaits a future capture. The
+capture lacked X-only input and had zero exact matrix classes, so it cannot
+promote and no repeat was justified.
+
 ## 2026-08-21 instruction-boundary-aware control-flow update
 
 **Confirmed implementation:** Native code-range completeness now uses the
@@ -80,7 +100,7 @@ visited-reference bound is reported and causes a partial status if reached.
 The target function and any bounded in-module direct-callee ranges are
 hashed; each range carries the result of the instruction-boundary-aware Zydis
 control-flow proof, and raw bytes remain private. The general unwind lookup is
-primary. For cfg01's two established unwind-less leaf targets only, the exact
+primary. For cfg01's three established unwind-less leaf targets only, the exact
 REL start/end pairs are resolved into bounded envelopes and accepted only
 after target/RVA, module, readable/executable, and per-address unwind-overlap
 checks. An accepted envelope is still required to pass Zydis from its exact

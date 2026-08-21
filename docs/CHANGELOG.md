@@ -5,6 +5,15 @@ yet a release-version changelog.
 
 ## 2026-08-21
 
+- Recorded one new normalized schema-2 capture boundary: six code ranges,
+  295 samples, and complete sample selection, with both existing exact leaf
+  fallbacks accepted. The captured `0x153B7A0..0x153B7F8` envelope remains
+  partial because reachable E9 tails at `0x153B7C8` and `0x153B7F1` target
+  `0x153C450`; the controlled mapping for that third tail envelope is
+  `109668→109669`, `0x153C450..0x153CD10`. Added only that exact allowlist
+  entry; acceptance of its runtime envelope remains an Inference/design until
+  a future capture. The capture remains `partial-code`, is not promotable,
+  and no repeat was justified.
 - Added demand-filtered CMSD local-geometry materialization to the collision
   authoring inventory. A bounded physical-reference prepass now marks an asset
   demanded only when a bound reference is an eligible direct CELL candidate;
@@ -21,8 +30,8 @@ yet a release-version changelog.
   shared ineligible references, missing bindings, all membership blockers,
   over-cap skipped/demanded chains, and deterministic storage. No limits were
   raised and no native/query/generation behavior was enabled.
-- Added the exact, hash-scoped two-entry leaf-range fallback needed for the
-  two unresolved cfg01 direct-call targets: IDs `24374→24375` at RVAs
+- Added the exact, hash-scoped initial leaf-range fallback needed for the two
+  unresolved cfg01 direct-call targets: IDs `24374→24375` at RVAs
   `0x3A8DF0..0x3A8E10` and `109629→109630` at `0x153B7A0..0x153B7F8`.
   The next-ID values are bounded read envelopes only, never inferred function
   ends. Runtime acceptance requires exact target/RVA matches, safe module

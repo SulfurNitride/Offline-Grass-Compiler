@@ -1,5 +1,38 @@
 # Reproducible build report
 
+## 2026-08-21 - Third exact leaf-range post-edit rebuild
+
+- Fresh pinned-container Debug (`build/refr-debug-third`) and Release/NDEBUG
+  (`build/refr-release-third`) trees were configured from the current
+  third-envelope source edits with `BUILD_TESTING=ON` and built with
+  `cmake --build ... --parallel 4`. The pinned container reused the existing
+  Zydis/CommonLib `vcpkg_installed` tree at
+  `build/refr-release-leaf/vcpkg_installed` with manifest installation
+  disabled; no dependency or private files were changed. Debug used the
+  disposable release-CRT project include because debug CRT import libraries
+  are unavailable in the container.
+- Successful configure/build commands used `cmake -S /work -B
+  /work/build/refr-debug-third -G Ninja -DCMAKE_BUILD_TYPE=Debug
+  -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake
+  -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=/work/cmake/windows-msvc-clang.cmake
+  -DVCPKG_APPLOCAL_DEPS=OFF -DVCPKG_OVERLAY_TRIPLETS=/work/cmake/triplets
+  -DVCPKG_TARGET_TRIPLET=x64-windows-clang-linux -DVCPKG_HOST_TRIPLET=x64-linux
+  -DVCPKG_INSTALLED_DIR=/work/build/refr-release-leaf/vcpkg_installed
+  -DVCPKG_MANIFEST_INSTALL=OFF -DCMAKE_PROJECT_INCLUDE=/work/build/refr-review-runtime.cmake
+  -DBUILD_TESTING=ON`, followed by `cmake --build
+  /work/build/refr-debug-third --parallel 4`; Release used the same command
+  with `refr-release-third` and `-DCMAKE_BUILD_TYPE=Release`, without the
+  Debug CRT include.
+- The latest relevant source was `tests/RefrTransformControlFlowTests.cpp`
+  at `15:18:01.446673095 -0500`; the newest edited production source was
+  `src/RefrTransformLeafRange.cpp` at `15:17:46.641813531 -0500`. All final
+  artifacts postdate every relevant source: Debug tests at `15:22:38`, Debug
+  `GrassOracle.dll` at `15:22:42`, Release tests at `15:22:51`/`15:22:52`,
+  and Release `GrassOracle.dll` at `15:22:56` (all on 2026-08-21).
+- Each tree registers four CTest targets. Cross-built Windows tests remain
+  non-runnable without Wine; strict native Zydis tests and repository checks
+  were rerun after the source edits.
+
 ## 2026-08-21 - Final post-review Windows rebuild
 
 - Fresh pinned-container Debug (`build/refr-debug-final`) and Release/NDEBUG

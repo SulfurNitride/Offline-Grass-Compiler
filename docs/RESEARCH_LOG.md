@@ -1,5 +1,34 @@
 # Research log
 
+## 2026-08-21 - Controlled capture establishes the third tail envelope
+
+**Confirmed capture evidence:** One isolated schema-2 capture completed
+operationally with owner-only artifacts and an exact manifest. Its normalized
+result is `partial-code` with 295 samples, six code ranges, complete sample
+selection, and incomplete direct-callee/control-flow completeness. Both
+previously supported exact leaf fallbacks were accepted. The
+`0x3A8DF0..0x3A8E10` envelope was CFG-complete. The
+`0x153B7A0..0x153B7F8` envelope failed `branch_out_of_range`: reachable E9
+tail jumps at site RVAs `0x153B7C8` and `0x153B7F1` both target `0x153C450`.
+These are normalized facts only; private raw bytes, paths, and unapproved
+hashes are not retained.
+
+**Confirmed mapping and implementation:** The audited Address Library maps
+REL `109668` to start RVA `0x153C450` and REL `109669` to exclusive envelope
+end RVA `0x153CD10`, a bounded `0x8C0`-byte envelope. The exact
+`RefrTransformLeafRange` allowlist now contains three entries. The existing
+target/start, exact-ID/RVA, module, ordering/cap, readable/executable, and
+whole-envelope no-unwind-overlap checks are unchanged; the next ID remains
+only an envelope endpoint. Accepted envelopes still enter the existing
+reachable Zydis CFG from the exact start, so the observed tail escapes remain
+partial until separately resolved by a future exact range.
+
+**Inference/design status:** The third runtime envelope is not yet
+capture-accepted because this change follows the capture; its contract is
+synthetic-test validated and remains fail-closed. The capture lacked X-only
+input and had zero exact matrix classes, so it is not promotable and no repeat
+was justified. No final modlist was inspected.
+
 ## 2026-08-21 - Demand-filtered CMSD authoring materialization
 
 **Confirmed:** `BuildCollisionAuthoringInventory` now performs a bounded,
@@ -56,20 +85,20 @@ This demonstrates work filtering and deterministic output, not native
 collision or query readiness. The final two runs took 2.64 s and 2.62 s; no private
 manifest or runtime process was used.
 
-## 2026-08-21 - Exact cfg01 leaf-range fallback boundary
+## 2026-08-21 - Initial exact cfg01 leaf-range fallback boundary
 
-**Confirmed cfg01 evidence:** The final instruction-aware decoder proved the
-target and all four captured code ranges individually complete. Transitive
-closure still had exactly two unresolved direct-call destinations because
-Windows unwind lookup returned no entry: REL `24374` resolves the expected
+**Confirmed earlier cfg01 evidence:** The final instruction-aware decoder
+proved the target and all four then-captured code ranges individually
+complete. That earlier transitive closure had two unresolved direct-call
+destinations because Windows unwind lookup returned no entry: REL `24374` resolves the expected
 start RVA `0x3A8DF0` and REL `24375` supplies expected exclusive envelope end
 RVA `0x3A8E10`; REL `109629` resolves `0x153B7A0` and REL `109630` supplies
 `0x153B7F8`. The observed call-site RVAs are `0xD198ED`, `0xD19930`,
 `0xD1998E`, and `0x3BF521`. These are normalized private-capture facts; raw
 bytes and private paths are not retained here.
 
-**Confirmed implementation contract:** `RefrTransformLeafRange` contains an
-exact two-entry allowlist and a pure validator. Runtime fallback resolution
+**Historical implementation contract:** `RefrTransformLeafRange` then
+contained the initial exact allowlist and a pure validator. Runtime fallback resolution
 uses both CommonLib `REL::ID` endpoints, requires the direct target to equal
 the resolved and expected start, checks exact expected RVAs and ordering,
 bounded module/readable/executable state, and rejects any address in the
@@ -78,12 +107,13 @@ only as a bounded envelope. Accepted envelopes are then analyzed from their
 exact start by the existing Zydis CFG; any escape, decode failure, or cap stays
 partial. The general `RtlLookupFunctionEntry` path remains primary.
 
-**Inference/design status:** The fallback is intentionally scoped to the
+**Historical inference/design status:** The fallback was intentionally scoped to the
 controlled pinned executable/Address Library/plugin identity gates; its
 allowlist is not a generic nearest-ID or arbitrary unwind-less fallback. Pure
-tests cover both exact specs, every validator rejection, and CFG escape/failure.
-The design is not native-capture-confirmed until a future authorized capture
-uses it; no capture, final modlist, or promotion was performed.
+tests covered those exact specs, every validator rejection, and CFG
+escape/failure.
+At that historical design boundary, the design was not native-capture-confirmed;
+no follow-up capture, final modlist validation, or promotion had yet occurred.
 
 ## 2026-08-21 - Instruction-aware REFR review corrections
 

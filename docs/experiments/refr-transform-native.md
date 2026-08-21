@@ -1,21 +1,42 @@
 # Native REFR transform experiment
 
-## 2026-08-21 exact cfg01 leaf-range fallback design
+## 2026-08-21 controlled capture and third tail-envelope design
 
-**Status:** The cfg01 unresolved-target facts are **Confirmed** from existing
-normalized evidence. The fallback acceptance path is an **Inference/design**
-awaiting an authorized post-change capture; no launch, private-byte reread,
-final modlist validation, or promotion occurred.
+**Confirmed capture evidence:** One isolated schema-2 capture completed
+operationally with owner-only artifacts and an exact manifest. It was
+`partial-code` with 295 samples, six code ranges, complete sample selection,
+and incomplete direct-callee/control-flow completeness. Both existing exact
+fallbacks were accepted. `0x3A8DF0..0x3A8E10` was CFG-complete, while
+`0x153B7A0..0x153B7F8` failed `branch_out_of_range` at reachable E9 tail sites
+`0x153B7C8` and `0x153B7F1`, both targeting `0x153C450`. It lacked X-only
+input and had zero exact matrix classes, so it is not promotable and no repeat
+was justified.
 
-The two and only two supported unwind-less leaves are REL `24374→24375`,
-bounded by `0x3A8DF0..0x3A8E10`, and REL `109629→109630`, bounded by
+**Confirmed mapping / Inference implementation:** The exact third envelope is
+REL `109668→109669`, bounded by `0x153C450..0x153CD10` (`0x8C0` bytes). The
+next ID is an envelope endpoint only. The implementation adds this one exact
+entry to the existing allowlist and retains all target/start, ID/RVA, module,
+readable/executable, cap, and whole-envelope no-unwind-overlap checks. Its
+runtime acceptance remains an **Inference/design** until a future capture;
+accepted bytes still must pass the existing Zydis CFG from the exact start.
+
+## 2026-08-21 initial cfg01 leaf-range fallback design (historical)
+
+**Historical status:** The cfg01 unresolved-target facts were **Confirmed**
+from existing normalized evidence. At that initial design boundary, fallback
+acceptance was **Inference/design** because no post-change capture had yet
+occurred; no launch, private-byte reread, final modlist validation, or
+promotion had occurred then.
+
+The initial two supported unwind-less leaves were REL `24374→24375`, bounded
+by `0x3A8DF0..0x3A8E10`, and REL `109629→109630`, bounded by
 `0x153B7A0..0x153B7F8`. The endpoint IDs provide bounded read envelopes only.
-The runtime path resolves both IDs with CommonLib, requires exact target/start
-and start/end RVA matches, checks module/readable/executable bounds, and scans
-every envelope address for a Windows unwind overlap. Only an accepted exact
-leaf enters the existing Zydis CFG at its exact start; CFG escape, decode
-failure, unsafe transfer, or cap remains partial. The general unwind lookup is
-still primary and no nearest-ID fallback is permitted.
+The runtime path resolved both IDs with CommonLib, required exact target/start
+and start/end RVA matches, checked module/readable/executable bounds, and
+scanned every envelope address for a Windows unwind overlap. Only an accepted
+exact leaf entered the existing Zydis CFG at its exact start; CFG escape,
+decode failure, unsafe transfer, or cap remained partial. The general unwind
+lookup stayed primary and no nearest-ID fallback was permitted.
 
 ## 2026-08-21 instruction-boundary-aware control-flow milestone
 

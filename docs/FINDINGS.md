@@ -2847,7 +2847,8 @@ its existing opt-in private boundary.
 ## F-109 - Native REFR control-flow completeness is instruction-boundary-aware
 
 **Status:** The decoder boundary and synthetic CFG behavior are **Confirmed**;
-native promotion remains **Unknown** because no new capture was performed.
+at this earlier analyzer milestone no follow-up capture had been performed, so
+native promotion remained **Unknown**.
 
 The target and every recursively captured direct-callee unwind range are now
 analyzed from entry offset zero with the official Zydis 4.1.1 x86-64 long-mode
@@ -2871,9 +2872,10 @@ rejects inconsistent overlaps or unresolved/capped/unsafe edges.
 
 This evidence changes only the diagnostic completeness result. Schema 2,
 sample selection, capture isolation, analyzer/promotion gates, normalized
-placement, collision, and CGID behavior are unchanged. The existing valid
-private retry was not reread, no new runtime capture was made, and no final
-modlist was inspected. Evidence is pinned to Zydis tag commit
+placement, collision, and CGID behavior are unchanged. At that earlier
+analyzer milestone, no follow-up capture had yet occurred; the existing
+private retry was not reread, and no final modlist was inspected. Evidence is
+pinned to Zydis tag commit
 `a2278f1d254e492f6a6b39f6cb5d1f5d515659dc`,
 `include/Zydis/Decoder.h:257-259`,
 `include/Zydis/DecoderTypes.h:416-438,1066-1088`,
@@ -2906,18 +2908,19 @@ instructions, indirect/far/system transfers, and both worklist orders for
 middle-of-instruction targets are covered. Zydis 4.1.1 classifies JRCXZ, LOOP,
 LOOPE, and LOOPNE as `ZYDIS_CATEGORY_COND_BR` short branches; these forms are
 explicitly validated as conditional target-plus-fallthrough paths. No
-arbitrary-entry coverage or native target-completeness claim is made. Existing
-private retry bytes were not reread; no new capture, modlist validation, or
-promotion occurred.
+arbitrary-entry coverage or native target-completeness claim is made. At this
+earlier review correction, existing private retry bytes were not reread and no
+follow-up capture had yet occurred; no modlist validation or promotion was
+performed.
 
-## F-111 - cfg01's two missing unwind leaves have an exact bounded fallback
+## F-111 - Initial cfg01 missing unwind leaves (historical boundary)
 
 **Status:** The cfg01 unresolved-target facts and pure contract behavior are
-**Confirmed**; native fallback acceptance remains **Inference** until an
-authorized post-change capture exercises it.
+**Confirmed**. At this initial boundary, native fallback acceptance was
+**Inference** because no post-change capture had yet exercised it.
 
-The only two unresolved direct-call destinations are covered by an exact
-two-entry allowlist: REL `24374→24375` bounds
+At the initial fallback boundary, the two unresolved direct-call destinations
+were covered by an exact initial allowlist: REL `24374→24375` bounds
 `0x3A8DF0..0x3A8E10`, and REL `109629→109630` bounds
 `0x153B7A0..0x153B7F8`. The next IDs are read-envelope endpoints, not inferred
 function ends. Runtime acceptance requires exact direct-target/start and
@@ -2929,8 +2932,9 @@ nearest-ID rule exists.
 An accepted leaf still passes the existing reachable-entry Zydis CFG from its
 exact start. A branch/fallthrough escape, invalid transfer, decode failure, or
 cap remains incomplete. Schema 2, sample selection, promotion gates, and
-offline placement/collision/CGID behavior are unchanged. No raw cfg01 bytes,
-private paths, new capture, final modlist validation, or promotion was used.
+offline placement/collision/CGID behavior were unchanged. At that initial
+boundary, no raw cfg01 bytes or private paths were retained, and no post-change
+capture, final modlist validation, or promotion had yet occurred.
 
 ## F-112 - CMSD local geometry is demand-filtered by eligible references
 
@@ -2963,3 +2967,25 @@ manifest exposes independent reference demand plus prefixed asset demand/status
 fields. No units, transforms, native MOPP execution, scene
 membership beyond the existing classifier, queries, or collision generation
 are inferred.
+
+## F-113 - The controlled capture establishes a third exact tail envelope
+
+**Status:** The normalized capture and Address Library mapping are
+**Confirmed**; runtime acceptance of the newly added envelope remains
+**Inference/design** until a future authorized capture.
+
+One isolated schema-2 capture completed operationally with owner-only artifacts
+and an exact manifest. It is `partial-code` with 295 samples, six normalized
+code ranges, complete sample selection, and incomplete direct-callee and
+control-flow completeness. Both existing leaf fallbacks were accepted. The
+`0x3A8DF0..0x3A8E10` range was CFG-complete; the
+`0x153B7A0..0x153B7F8` range failed `branch_out_of_range` because reachable E9
+tail jumps at site RVAs `0x153B7C8` and `0x153B7F1` both target `0x153C450`.
+
+The exact third envelope is REL `109668→109669`, resolving
+`0x153C450..0x153CD10` with length `0x8C0`. The next ID is a bounded read
+endpoint, not a function-end claim. The production allowlist retains the same
+exact target/start, ID/RVA, module, cap, readable/executable, and whole-range
+unwind-overlap gates before Zydis analysis. No generic nearest-ID fallback or
+promotion path was added. The capture lacked X-only input and had zero exact
+matrix classes, so it is not promotable and no repeat was justified.

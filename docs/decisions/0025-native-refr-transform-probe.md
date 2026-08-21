@@ -5,7 +5,8 @@ Date: 2026-08-20
 Revision: 2026-08-21 — instruction-boundary-aware control-flow completeness,
 exact unwind-entry enforcement and review corrections, canonical candidate
 aliases, explicit schema-1 partial import, descriptor-backed
-private runner hardening, and bounded diagnostic finalization.
+private runner hardening, bounded diagnostic finalization, and the third exact
+unwind-less tail envelope.
 
 ## Status
 
@@ -44,15 +45,16 @@ rejected alongside `UD2`; transaction instructions remain unresolved. Zydis
 are both explored.
 Pending closure items are copied before vector growth. No arbitrary-entry
 coverage is claimed.
-The only unwind-less fallback is the exact controlled pair allowlist
-`24374→24375` (`0x3A8DF0..0x3A8E10`) and `109629→109630`
-(`0x153B7A0..0x153B7F8`). Both endpoints are resolved with `REL::ID`; the
+The only unwind-less fallback is the exact controlled three-entry allowlist:
+`24374→24375` (`0x3A8DF0..0x3A8E10`), `109629→109630`
+(`0x153B7A0..0x153B7F8`), and `109668→109669`
+(`0x153C450..0x153CD10`). All endpoints are resolved with `REL::ID`; each
 next ID is only a bounded read envelope. The fallback requires exact target,
 RVA, ordering, module, readable/executable, and no-unwind-overlap checks, then
 reuses the same Zydis CFG from the leaf start. It is scoped by the existing
 isolated executable/plugin/address-library identity gates and is not a generic
-nearest-ID rule. Its acceptance remains unconfirmed until a future authorized
-capture.
+nearest-ID rule. The third envelope's runtime acceptance remains unconfirmed
+until a future authorized capture.
 Private raw bytes/logs remain under ignored `captures/private/`. A public
 summary requires exactly three distinct fresh process tokens, identical
 normalized semantics, complete direct-callee/control-flow evidence, and
@@ -83,10 +85,22 @@ not sufficient for native promotion.
 The first valid corrected-schema retry is retained as `partial-code`: it has
 295 samples and three ranges, complete direct-callee and sample-selection
 flags, but incomplete control-flow data because the target range is
-incomplete. This boundary is evidence for the capture contract only. This
-milestone supplies the instruction-boundary-aware decoder and recursively
-analyzes the bounded direct-call closure; no new capture or promotion is
-implied, and repeated runs must not weaken the existing false-complete gate.
+incomplete. This boundary is evidence for the capture contract only. That
+earlier milestone supplied the instruction-boundary-aware decoder and
+recursively analyzed the bounded direct-call closure; it did not itself imply
+a new capture or promotion, and repeated runs were not to weaken the existing
+false-complete gate.
+
+**Confirmed normalized follow-up boundary:** One later 2026-08-21 isolated
+schema-2 capture completed operationally with owner-only artifacts and an
+exact manifest. It had 295 samples, six ranges, complete sample selection,
+and incomplete direct-callee/control-flow completeness. Both existing leaf
+fallbacks were accepted; `0x3A8DF0..0x3A8E10` was CFG-complete, while
+`0x153B7A0..0x153B7F8` failed `branch_out_of_range` at reachable E9 sites
+`0x153B7C8` and `0x153B7F1`, both targeting `0x153C450`. The capture lacked
+X-only input and had zero exact matrix classes, so it was not promotable and
+no repeat was justified. The third envelope mapping is confirmed, but its
+post-change runtime acceptance remains an inference until a future capture.
 
 ## Consequences
 

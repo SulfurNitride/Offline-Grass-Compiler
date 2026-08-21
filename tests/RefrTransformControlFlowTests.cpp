@@ -63,20 +63,38 @@ namespace
     void LeafRangeFallbackContract()
     {
         const auto specs = SupportedSpecs();
-        CHECK(specs.size() == 2u);
+        CHECK(specs.size() == 3u);
         const auto first = FindSpec(24374u, 24375u);
         const auto second = FindSpec(109629u, 109630u);
+        const auto third = FindSpec(109668u, 109669u);
         CHECK(first.has_value());
         CHECK(second.has_value());
+        CHECK(third.has_value());
         CHECK(first->expectedStartRva == 0x3A8DF0u);
         CHECK(first->expectedEndRva == 0x3A8E10u);
         CHECK(second->expectedStartRva == 0x153B7A0u);
         CHECK(second->expectedEndRva == 0x153B7F8u);
+        CHECK(third->expectedStartRva == 0x153C450u);
+        CHECK(third->expectedEndRva == 0x153CD10u);
         CHECK(!FindSpec(24374u, 24376u).has_value());
         CHECK(!FindSpec(24375u, 24374u).has_value());
+        CHECK(!FindSpec(109668u, 109670u).has_value());
+        CHECK(!FindSpec(109667u, 109669u).has_value());
 
         CHECK(Validate(*first, ValidLeafCandidate(*first)).accepted);
         CHECK(Validate(*second, ValidLeafCandidate(*second)).accepted);
+        CHECK(Validate(*third, ValidLeafCandidate(*third)).accepted);
+
+        auto thirdStartMismatch = ValidLeafCandidate(*third);
+        ++thirdStartMismatch.resolvedStart;
+        thirdStartMismatch.targetAddress = thirdStartMismatch.resolvedStart;
+        CHECK(Validate(*third, thirdStartMismatch).reason ==
+            LeafFailureReason::start_rva_mismatch);
+
+        auto thirdEndMismatch = ValidLeafCandidate(*third);
+        ++thirdEndMismatch.resolvedEnd;
+        CHECK(Validate(*third, thirdEndMismatch).reason ==
+            LeafFailureReason::end_rva_mismatch);
 
         auto targetMismatch = ValidLeafCandidate(*first);
         ++targetMismatch.targetAddress;

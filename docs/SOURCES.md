@@ -886,15 +886,21 @@ validated; no proprietary bytes are tracked.
 
 ### Controlled cfg01 leaf-range fallback
 
-- Existing normalized cfg01 evidence identifies only two unresolved direct-call
-  leaf targets: REL `24374` with endpoint REL `24375` at
-  `0x3A8DF0..0x3A8E10`, and REL `109629` with endpoint REL `109630` at
-  `0x153B7A0..0x153B7F8`. These IDs/RVAs are controlled project evidence, not
-  an upstream source, and no raw code bytes are retained here.
-- `src/RefrTransformLeafRange.cpp` is the project-authored exact two-entry
+- Existing normalized cfg01 evidence and the 2026-08-21 controlled capture
+  identify the exact fallback envelope set: REL `24374` with endpoint REL
+  `24375` at `0x3A8DF0..0x3A8E10`, REL `109629` with endpoint REL `109630` at
+  `0x153B7A0..0x153B7F8`, and the newly mapped REL `109668` with endpoint REL
+  `109669` at `0x153C450..0x153CD10`. These IDs/RVAs are controlled project
+  evidence, not an upstream source, and no raw code bytes are retained here.
+- `src/RefrTransformLeafRange.cpp` is the project-authored exact three-entry
   contract. Endpoint IDs are bounded read-envelope sources only; runtime
   acceptance additionally requires exact target/RVA, module, readable,
   executable, and no-Windows-unwind-overlap checks before Zydis analysis.
+- The capture was `partial-code` with 295 samples and six normalized ranges;
+  both existing fallbacks were accepted, the first was CFG-complete, and the
+  second failed at reachable tail branches to `0x153C450`. The third
+  envelope's post-change runtime acceptance remains an inference until a
+  future capture; the capture lacked X-only input and exact matrix classes.
 
 ### REFR placement evidence
 
