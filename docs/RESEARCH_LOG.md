@@ -1,5 +1,36 @@
 # Research log
 
+## 2026-08-21 - Exact six-reference Tamriel transform fixture
+
+**Confirmed offline stock evidence:** The controlled fixture is now Tamriel
+worldspace `0x0000003C`, exterior cell coordinates `(5,35)`, and exact CELL
+FormID `0x0000392C`. The audited stock cell has exactly six group-9 children,
+all static REFR records. The deterministic sorted set is
+`0x000FF3E0` (X-only), `0x000FF3E1` (identity), `0x000FF3F7` (Y-only),
+`0x000FF3F8` (noncommuting XYZ), `0x000FF402` (Z-only), and `0x00100591`
+(Z-only), with the exact input angle bits recorded in the fixture contract.
+
+**Confirmed implementation:** The plugin resolves the exact worldspace and
+coordinates, requires the resolver's CELL FormID to equal `0x0000392C`, and
+selects only those six FormIDs with parent CELL and Reference form-type checks.
+Duplicate, missing, unexpected same-cell, wrong-cell, unreadable,
+non-finite, changed-angle, and visit-cap conditions make sample selection
+incomplete; output remains sorted by FormID and never includes an unexpected
+reference. The schema-2 fixture identity is
+`tamriel-cell-0000392c-transform-set-v1`. The default summarizer requires the
+new identity and cell plus the exact six-ID/angle-bit set; the old Riverwood
+identity remains only in the explicit schema-1 partial migration boundary.
+
+**Confirmed prior capture context:** The prior post-tail controlled capture
+was operationally `ready` with 295 samples, seven complete ranges, and all
+three completeness flags true, but its sample shape lacked X-only input and it
+had zero exact matrix classes. Its normalized semantic SHA-256 was
+`acf8f61e8ebf46efbc9238919fc158c517ed1959adee6ddcbaedadf8a9590023`. It is
+not relabeled as the new fixture and no repeat or promotion was performed.
+Runtime resolution/loading of this exact stock cell and bit-exact native
+sin/cos equivalence remain **Inference** until a later authorized capture; no
+private path, token, raw bytes, or modlist was accessed.
+
 ## 2026-08-21 - Direct tail-transfer closure correction
 
 **Confirmed capture evidence:** One post-edit isolated schema-2 capture
@@ -432,8 +463,9 @@ that validates the exact loaded function interval with
 and bounded in-module direct callees, and marks unsafe/truncated relative
 transfers and indirect `CALL`/`JMP`/far `JMP` forms incomplete at range level.
 It calls `GetTransform` only for loaded
-static REFR records with parent CELL identity after the controlled Riverwood
-fixture load. It restricts samples to that CELL and keeps the lowest FormID
+static REFR records with parent CELL identity after the archived controlled
+Riverwood fixture load. It restricted samples to that CELL and kept the lowest
+FormID
 set under a bounded visited-reference cap, avoiding traversal-order selection;
 dynamic ACHR records are excluded because actor movement changed repeated
 locations.

@@ -172,19 +172,24 @@
 
 ## Project-authored native REFR transform boundary
 
-- `src/RefrTransform.cpp:14-24,194-221,529-715` implements the opt-in
+- `src/RefrTransform.cpp:14-76,474-704,950-981` implements the opt-in
   ID-19753/RVA-`0x2E8890` target validation, exact unwind-range capture,
-  bounded direct-callee range hashing, static-REFR fixture sampling, and
-  corrected schema-2 completeness fields. `src/RefrTransformControlFlow.h:1-24`
+  bounded direct-callee range hashing, exact six-reference Tamriel fixture
+  sampling, and corrected schema-2 completeness fields. The fixture requires
+  worldspace `0x0000003C`, coordinates `(5,35)`, CELL `0x0000392C`, six sorted
+  static REFR IDs, and exact input angle bits; no base-object/vtable traversal
+  is inferred. `src/RefrTransformControlFlow.h:1-24`
   and `src/RefrTransformControlFlow.cpp:1-68` provide the intentionally
   conservative transfer classifier; `tests/RefrTransformControlFlowTests.cpp:1-86`
   covers `E8`, `E9`, `EB`, `FF /2`, `FF /3`, `FF /4`, `FF /5`, truncation, and
   range caps with explicit checks that remain active under NDEBUG.
-- `tools/summarize_refr_transform_capture.py:1-551` strictly validates and
+- `tools/summarize_refr_transform_capture.py:1-589` strictly validates and
   projects the public schema, canonicalizes order/sign/transpose aliases,
-  exposes the opt-in `--legacy-schema-1-partial` migration for the bounded
-  archived schema-1 shape, and requires exact-three-run agreement and the
-  stronger promotion gate.
+  requires the exact Tamriel fixture identity/cell and six-ID/angle-bit sample
+  set for default schema-2 records, exposes the opt-in
+  `--legacy-schema-1-partial` migration for the bounded archived Riverwood
+  schema-1 shape, and requires exact-three-run agreement and the stronger
+  promotion gate.
   `tools/refr_transform_runner_security.py:1-742` and
   `tests/test_refr_transform_runner_containment.py` implement/test
   owner-only no-follow inputs, bounded exact-one Oracle-log discovery,

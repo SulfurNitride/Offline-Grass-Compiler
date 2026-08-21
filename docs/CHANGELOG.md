@@ -5,6 +5,17 @@ yet a release-version changelog.
 
 ## 2026-08-21
 
+- Replaced the Riverwood transform fixture with the exact stock Tamriel
+  `Skyrim.esm` CELL `0x0000392C` at exterior coordinates `(5,35)`. The
+  controlled fixture now selects exactly six sorted static REFR FormIDs with
+  exact input angle-bit contracts, requiring identity, X-only, Y-only, Z-only,
+  and noncommuting XYZ coverage before `sample_selection_complete` can be
+  true. Schema-2 identity is now
+  `tamriel-cell-0000392c-transform-set-v1`; old Riverwood records fail default
+  validation and remain available only through the explicit archived schema-1
+  partial migration. The offline stock parse is Confirmed, but unchanged
+  runtime loading and bit-exact native sin/cos behavior remain Inference; no
+  capture, repeat, or promotion was performed.
 - Corrected the mistaken third unwind-less leaf interpretation. The bounded
   PE exception metadata confirms RVA `0x153C450` is covered by the exact
   unwind-backed interval `0x153C450..0x153CD10`; it is not added to the leaf

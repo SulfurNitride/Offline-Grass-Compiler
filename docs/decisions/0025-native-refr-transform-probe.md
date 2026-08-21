@@ -6,7 +6,8 @@ Revision: 2026-08-21 — instruction-boundary-aware control-flow completeness,
 exact unwind-entry enforcement and review corrections, canonical candidate
 aliases, explicit schema-1 partial import, descriptor-backed
 private runner hardening, bounded diagnostic finalization, and the bounded
-direct tail-transfer closure.
+direct tail-transfer closure. The controlled transform fixture is now the
+exact six-reference Tamriel CELL contract.
 
 ## Status
 
@@ -20,8 +21,8 @@ and collision-loader modes. The `refr-transform` mode must resolve only
 Address Library ID 19753 for Skyrim 1.6.1170, verify RVA `0x2E8890`, derive the
 exact loaded function interval with `RtlLookupFunctionEntry`, and fail closed
 on absent, inconsistent, unreadable, or non-executable bounds. It may load the
-controlled Riverwood fixture but may not mutate reference DATA or invoke a
-user modlist.
+controlled Tamriel fixture but may not mutate reference DATA or invoke a user
+modlist.
 
 Capture records contain only stable fixture/form identities, raw input/output
 binary32 bits, normalized code-range RVAs, per-range control-flow completeness
@@ -72,6 +73,17 @@ The default schema-2 parser rejects schema 1. An explicit
 in memory, forces `partial-code` and missing control-flow completeness, and
 cannot satisfy the promotion gate.
 
+The transform fixture is exact and deterministic: Tamriel worldspace
+`0x0000003C`, exterior coordinates `(5,35)`, resolved CELL `0x0000392C`, and
+the six sorted static REFR IDs `0x000FF3E0`, `0x000FF3E1`, `0x000FF3F7`,
+`0x000FF3F8`, `0x000FF402`, and `0x00100591`. Selection requires each ID once,
+Reference form type, the exact parent CELL, finite values, and the audited
+input angle bits; unexpected same-cell references and any missing, duplicate,
+changed, or unsafe sample make selection incomplete. Schema-2 identity is
+`tamriel-cell-0000392c-transform-set-v1`. The archived Riverwood identity is
+accepted only by the explicit schema-1 partial migration and is never
+relabelled as the new fixture. No base-object/vtable traversal is inferred.
+
 The private runner quarantines its fresh runtime child under a randomized
 name, revalidates identity before deletion, and leaves residue on detected
 replacement. Adversarial same-UID concurrent namespace mutation is outside
@@ -109,6 +121,14 @@ no repeat was justified. Bounded PE metadata confirms the target interval is
 unwind-backed, not a third leaf. Matching loaded unwind lookup and successful
 post-change tail-closure runtime behavior remain inferences until a future
 capture.
+
+**Confirmed fixture follow-up boundary:** The prior post-tail controlled
+schema-2 capture was operationally `ready` with 295 samples, seven complete
+ranges, and all three completeness flags true, but its sample shape lacked
+X-only input and it had zero exact matrix classes. It remains historical
+evidence only and is not relabelled as the six-reference Tamriel fixture;
+native cell loading and bit-exact sin/cos behavior remain Inference pending a
+later authorized capture.
 
 ## Consequences
 

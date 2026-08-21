@@ -25,6 +25,17 @@ ADDRESS_LIBRARY_ID = 19753
 TARGET_RVA = 0x2E8890
 EXPECTED_EXE_SHA256 = "c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9"
 EXPECTED_ADDRESS_LIBRARY_SHA256 = "c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452"
+FIXTURE_ID = "tamriel-cell-0000392c-transform-set-v1"
+FIXTURE_CELL = 0x0000392C
+LEGACY_FIXTURE_ID = "riverwood-loaded-reference-set-v1"
+EXPECTED_SAMPLE_ANGLES: dict[int, tuple[int, int, int]] = {
+    0x000FF3E0: (0x4039999A, 0x80000000, 0x00000000),
+    0x000FF3E1: (0x00000000, 0x00000000, 0x00000000),
+    0x000FF3F7: (0x80000000, 0x3F581A7A, 0x80000000),
+    0x000FF3F8: (0x3D8E1200, 0xBBF1F041, 0x4096CBE4),
+    0x000FF402: (0x00000000, 0x80000000, 0x3FC22734),
+    0x00100591: (0x00000000, 0x80000000, 0x40AF7646),
+}
 MAX_SAMPLES = 512
 MAX_CODE_RANGES = 65
 MAX_CODE_RANGE_BYTES = 256 * 1024
@@ -168,7 +179,9 @@ def _validate_code_ranges(record: dict[str, Any]) -> None:
         raise CaptureError("control-flow completeness disagrees with code ranges")
 
 
-def _validate_samples(record: dict[str, Any]) -> list[dict[str, Any]]:
+def _validate_samples(
+    record: dict[str, Any], *, legacy_fixture: bool = False
+) -> list[dict[str, Any]]:
     values = record.get("samples")
     if not isinstance(values, list) or len(values) > MAX_SAMPLES:
         raise CaptureError("samples cardinality is outside the bounded contract")
@@ -180,6 +193,8 @@ def _validate_samples(record: dict[str, Any]) -> list[dict[str, Any]]:
         form_id = sample.get("form_id")
         if not isinstance(form_id, int) or not 0 < form_id <= 0xFFFFFFFF or form_id in ids:
             raise CaptureError("sample form identity is missing or duplicated")
+        if not legacy_fixture and form_id not in EXPECTED_SAMPLE_ANGLES:
+            raise CaptureError("sample form identity is not in the exact fixture set")
         ids.add(form_id)
         if sample.get("form_type") != 0x3D:
             raise CaptureError("sample form type is not a static REFR")
@@ -187,8 +202,11 @@ def _validate_samples(record: dict[str, Any]) -> list[dict[str, Any]]:
             raise CaptureError("sample parent cell is missing")
         if sample["parent_cell"] != record["fixture_cell"]:
             raise CaptureError("sample parent cell disagrees with fixture")
+        angle_bits = _array(sample.get("angle_bits"), 3, "angle_bits")
+        if not legacy_fixture and tuple(angle_bits) != EXPECTED_SAMPLE_ANGLES[form_id]:
+            raise CaptureError("sample angle bits disagree with exact fixture input")
+        _finite_bits(angle_bits, "angle_bits")
         for field, count in (
-            ("angle_bits", 3),
             ("location_bits", 3),
             ("translation_bits", 3),
             ("rotation_bits", 9),
@@ -198,10 +216,15 @@ def _validate_samples(record: dict[str, Any]) -> list[dict[str, Any]]:
         for field in ("scale_bits", "output_scale_bits"):
             bits = _u32(sample.get(field), field)
             _finite_bits([bits], field)
+    if not legacy_fixture and record["sample_selection_complete"] and \
+        ids != set(EXPECTED_SAMPLE_ANGLES):
+        raise CaptureError("sample set disagrees with exact fixture set")
     return values
 
 
-def validate_record(record: dict[str, Any]) -> dict[str, Any]:
+def validate_record(
+    record: dict[str, Any], *, legacy_fixture: bool = False
+) -> dict[str, Any]:
     if not isinstance(record, dict):
         raise CaptureError("capture record is not an object")
     _reject_unknown_keys(record, CAPTURE_KEYS, "capture")
@@ -230,12 +253,21 @@ def validate_record(record: dict[str, Any]) -> dict[str, Any]:
         raise CaptureError("control-flow completeness is missing")
     if record.get("sample_selection_complete") not in (True, False):
         raise CaptureError("sample-selection completeness is missing")
-    if record.get("fixture_id") != "riverwood-loaded-reference-set-v1":
+    expected_fixture_id = LEGACY_FIXTURE_ID if legacy_fixture else FIXTURE_ID
+    if record.get("fixture_id") != expected_fixture_id:
         raise CaptureError("unknown fixture identity")
     if not isinstance(record.get("fixture_cell"), int) or not 0 < record["fixture_cell"] <= 0xFFFFFFFF:
         raise CaptureError("fixture cell identity is missing")
+    if not legacy_fixture and record["fixture_cell"] != FIXTURE_CELL:
+        raise CaptureError("wrong transform fixture cell")
     _validate_code_ranges(record)
-    samples = _validate_samples(record)
+    samples = _validate_samples(record, legacy_fixture=legacy_fixture)
+    if record["sample_selection_complete"] and record["status"] == "partial-samples":
+        raise CaptureError("partial-samples status disagrees with sample selection")
+    if not record["sample_selection_complete"] and record["status"] not in {
+        "partial-samples", "unsupported"
+    }:
+        raise CaptureError("sample-selection failure has the wrong status")
     if record["status"] == "ready" and (
         not samples
         or record["direct_callee_complete"] is not True
@@ -481,7 +513,10 @@ def summarize_records(
         raise CaptureError("exactly 3 fresh runs are required")
     if legacy_schema_1_partial:
         records = [migrate_legacy_schema_1_partial(record) for record in records]
-    validated = [validate_record(record) for record in records]
+    validated = [
+        validate_record(record, legacy_fixture=legacy_schema_1_partial)
+        for record in records
+    ]
     tokens = [record["process_token"] for record in validated]
     if len(set(tokens)) != len(tokens):
         raise CaptureError("duplicate process/run token")

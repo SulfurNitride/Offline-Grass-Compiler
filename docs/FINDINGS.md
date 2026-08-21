@@ -2709,8 +2709,8 @@ do not satisfy the observation/candidate gate.
 
 `GRASS_ORACLE_MODE=refr-transform` resolves Address Library ID `19753` and
 requires RVA `0x2E8890`, an exact `RtlLookupFunctionEntry` interval, executable
-and readable bounds, and bounded target/direct-callee hashes. After the
-controlled project Riverwood cell load, it calls `TESObjectREFR::GetTransform`
+and readable bounds, and bounded target/direct-callee hashes. The archived
+Riverwood cell load called `TESObjectREFR::GetTransform`
 only on loaded static REFR objects with a parent CELL and records raw angle,
 location, scale, translation, and 3x3 rotation float bits. Raw code/logs stay
 under ignored `captures/private/`; public summaries contain only normalized
@@ -2993,3 +2993,31 @@ no-unwind fallback only for its original leaves. External conditional branches
 remain partial. The legacy schema-2 `direct_callee_complete` field covers both
 direct CALL and unconditional tail-transfer closure. X-only input was false,
 exact matrix classes were zero, and no repeat or promotion was justified.
+
+## F-114 - The transform probe uses an exact six-reference Tamriel fixture
+
+**Status:** The stock cell parse and deterministic fixture contract are
+**Confirmed** offline; unchanged runtime cell loading and bit-exact native
+sin/cos equivalence remain **Inference**.
+
+The controlled fixture is Tamriel worldspace `0x0000003C`, exterior coordinates
+`(5,35)`, and exact CELL `0x0000392C`. Its six sorted stock group-9 children
+are static REFRs `0x000FF3E0` (X-only), `0x000FF3E1` (identity), `0x000FF3F7`
+(Y-only), `0x000FF3F8` (noncommuting XYZ), `0x000FF402` (Z-only), and
+`0x00100591` (Z-only), each guarded by exact input angle bits. Runtime
+selection requires the resolver's exact CELL FormID, Reference form type,
+parent CELL, finite input/output values, and one occurrence of every allowlisted
+ID. Missing, duplicate, changed, unexpected same-cell, wrong-cell, or capped
+selection is incomplete; only the six expected records enter sorted output.
+No speculative base-object or vtable traversal was added.
+
+Schema-2 records now carry fixture identity
+`tamriel-cell-0000392c-transform-set-v1` and cell `0x392C`; the default
+summarizer rejects old Riverwood records. Its explicit schema-1 migration
+preserves the archived Riverwood identity and forces partial evidence. The
+prior ready post-tail capture remains historical evidence only: it lacked
+X-only input and had zero exact matrix classes, so no repeat or promotion is
+justified. Its normalized semantic SHA-256 was
+`acf8f61e8ebf46efbc9238919fc158c517ed1959adee6ddcbaedadf8a9590023`.
+Native sin/cos bit-exactness and unchanged runtime loading remain Unknown
+pending a later controlled capture.

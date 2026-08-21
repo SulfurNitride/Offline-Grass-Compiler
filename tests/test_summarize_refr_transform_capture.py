@@ -18,16 +18,16 @@ sys.path.insert(0, str(TOOLS))
 import summarize_refr_transform_capture as summarizer  # noqa: E402
 
 
-def sample(form_id: int, angles: tuple[float, float, float]) -> dict[str, object]:
-    angle_bits = [summarizer.float_bits(value) for value in angles]
+def sample(form_id: int, angle_bits: tuple[int, int, int]) -> dict[str, object]:
+    angles = tuple(summarizer.float_from_bits(value) for value in angle_bits)
     location_bits = [summarizer.float_bits(value) for value in (100.0 + form_id, -20.0, 3.0)]
     matrix = summarizer.candidate_matrix(list(angles), "ZYX", (1, 1, 1), False)
     rotation_bits = [summarizer.float_bits(value) for row in matrix for value in row]
     return {
         "form_id": form_id,
         "form_type": 0x3D,
-        "parent_cell": 0x1234,
-        "angle_bits": angle_bits,
+        "parent_cell": summarizer.FIXTURE_CELL,
+        "angle_bits": list(angle_bits),
         "location_bits": location_bits,
         "scale_bits": summarizer.float_bits(1.0),
         "translation_bits": location_bits,
@@ -38,16 +38,8 @@ def sample(form_id: int, angles: tuple[float, float, float]) -> dict[str, object
 
 def record(token: int = 1) -> dict[str, object]:
     samples = [
-        sample(0x100 + index, angles)
-        for index, angles in enumerate(
-            (
-                (0.25, 0.0, 0.0),
-                (0.0, -0.5, 0.0),
-                (0.0, 0.0, 0.75),
-                (0.2, -0.3, 0.4),
-                (0.0, 0.0, 0.0),
-            )
-        )
+        sample(form_id, angle_bits)
+        for form_id, angle_bits in summarizer.EXPECTED_SAMPLE_ANGLES.items()
     ]
     return {
         "schema": summarizer.SCHEMA,
@@ -64,8 +56,8 @@ def record(token: int = 1) -> dict[str, object]:
         "direct_callee_complete": True,
         "control_flow_complete": True,
         "sample_selection_complete": True,
-        "fixture_id": "riverwood-loaded-reference-set-v1",
-        "fixture_cell": 0x1234,
+        "fixture_id": summarizer.FIXTURE_ID,
+        "fixture_cell": summarizer.FIXTURE_CELL,
         "code_ranges": [
             {
                 "target_rva": summarizer.TARGET_RVA,
@@ -87,8 +79,8 @@ class RefrTransformSummarizerTests(unittest.TestCase):
         self.assertTrue(result["agreement"])
         self.assertEqual(result["status"], "ready")
         self.assertEqual(result["run_count"], 3)
-        self.assertFalse(result["candidate"]["gate_satisfied"])
-        self.assertFalse(result["candidate"]["exact"])
+        self.assertTrue(result["candidate"]["gate_satisfied"])
+        self.assertTrue(result["candidate"]["exact"])
         # A transpose plus all-axis sign inversion is algebraically equivalent
         # to the positive active convention. The analyzer reports one class
         # with transparent aliases instead of treating representation aliases
@@ -180,6 +172,10 @@ class RefrTransformSummarizerTests(unittest.TestCase):
 
     def test_legacy_schema_one_requires_opt_in_and_is_projected_partial(self) -> None:
         legacy = record(1)
+        legacy["fixture_id"] = summarizer.LEGACY_FIXTURE_ID
+        legacy["fixture_cell"] = 0x1234
+        for item in legacy["samples"]:
+            item["parent_cell"] = 0x1234
         legacy["schema"] = 1
         del legacy["control_flow_complete"]
         with self.assertRaisesRegex(ValueError, "unsupported refr-transform capture schema"):
@@ -314,6 +310,49 @@ class RefrTransformSummarizerTests(unittest.TestCase):
         dynamic_actor["samples"][0]["form_type"] = 0x3E
         with self.assertRaisesRegex(ValueError, "static REFR"):
             summarizer.validate_record(dynamic_actor)
+
+    def test_exact_tamriel_fixture_identity_and_sample_set(self) -> None:
+        valid = record(1)
+        self.assertEqual(
+            [item["form_id"] for item in valid["samples"]],
+            list(summarizer.EXPECTED_SAMPLE_ANGLES),
+        )
+        wrong_id = copy.deepcopy(valid)
+        wrong_id["fixture_id"] = summarizer.LEGACY_FIXTURE_ID
+        with self.assertRaisesRegex(ValueError, "unknown fixture identity"):
+            summarizer.validate_record(wrong_id)
+
+        wrong_cell = copy.deepcopy(valid)
+        wrong_cell["fixture_cell"] += 1
+        with self.assertRaisesRegex(ValueError, "wrong transform fixture cell"):
+            summarizer.validate_record(wrong_cell)
+
+        duplicate = copy.deepcopy(valid)
+        duplicate["samples"].append(copy.deepcopy(duplicate["samples"][0]))
+        with self.assertRaisesRegex(ValueError, "duplicated"):
+            summarizer.validate_record(duplicate)
+
+        missing = copy.deepcopy(valid)
+        missing["samples"].pop()
+        with self.assertRaisesRegex(ValueError, "exact fixture set"):
+            summarizer.validate_record(missing)
+        partial_missing = copy.deepcopy(missing)
+        partial_missing["status"] = "partial-samples"
+        partial_missing["sample_selection_complete"] = False
+        summarizer.validate_record(partial_missing)
+        partial_missing["status"] = "partial-code"
+        with self.assertRaisesRegex(ValueError, "wrong status"):
+            summarizer.validate_record(partial_missing)
+
+        unexpected = copy.deepcopy(valid)
+        unexpected["samples"][0]["form_id"] = 0xDEADBEEF
+        with self.assertRaisesRegex(ValueError, "exact fixture set"):
+            summarizer.validate_record(unexpected)
+
+        changed_angle = copy.deepcopy(valid)
+        changed_angle["samples"][0]["angle_bits"][0] ^= 1
+        with self.assertRaisesRegex(ValueError, "angle bits"):
+            summarizer.validate_record(changed_angle)
 
 
 if __name__ == "__main__":

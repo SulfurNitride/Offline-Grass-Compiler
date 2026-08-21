@@ -18,6 +18,40 @@ namespace grass_oracle
         constexpr std::size_t kMaximumVisitedReferences = 65536u;
         constexpr std::size_t kMaximumDirectCallees = 64u;
         constexpr std::size_t kMaximumFunctionBytes = 256u * 1024u;
+        constexpr RE::FormID kTransformFixtureWorldspace = 0x0000003Cu;
+        constexpr std::int32_t kTransformFixtureCellX = 5;
+        constexpr std::int32_t kTransformFixtureCellY = 35;
+        constexpr RE::FormID kTransformFixtureCell = 0x0000392Cu;
+        constexpr std::string_view kTransformFixtureId =
+            "tamriel-cell-0000392c-transform-set-v1";
+
+        struct ExpectedTransformReference
+        {
+            RE::FormID formId{};
+            std::array<std::uint32_t, 3> angleBits{};
+        };
+
+        constexpr std::array<ExpectedTransformReference, 6u>
+            kExpectedTransformReferences{
+                ExpectedTransformReference{
+                    0x000FF3E0u,
+                    { 0x4039999Au, 0x80000000u, 0x00000000u } },
+                ExpectedTransformReference{
+                    0x000FF3E1u,
+                    { 0x00000000u, 0x00000000u, 0x00000000u } },
+                ExpectedTransformReference{
+                    0x000FF3F7u,
+                    { 0x80000000u, 0x3F581A7Au, 0x80000000u } },
+                ExpectedTransformReference{
+                    0x000FF3F8u,
+                    { 0x3D8E1200u, 0xBBF1F041u, 0x4096CBE4u } },
+                ExpectedTransformReference{
+                    0x000FF402u,
+                    { 0x00000000u, 0x80000000u, 0x3FC22734u } },
+                ExpectedTransformReference{
+                    0x00100591u,
+                    { 0x00000000u, 0x80000000u, 0x40AF7646u } },
+            };
 
         std::atomic<bool> g_scheduled{ false };
         std::atomic<bool> g_complete{ false };
@@ -420,13 +454,30 @@ namespace grass_oracle
             output.push_back('}');
         }
 
-        void LoadRiverwoodFixture()
+        std::optional<std::size_t> ExpectedTransformReferenceIndex(
+            RE::FormID formId)
         {
-            constexpr RE::FormID kTamrielWorldspace = 0x0000003C;
-            constexpr std::int32_t kRiverwoodCellX = 4;
-            constexpr std::int32_t kRiverwoodCellY = -12;
+            for (std::size_t index = 0u;
+                 index < kExpectedTransformReferences.size();
+                 ++index) {
+                if (kExpectedTransformReferences[index].formId == formId) {
+                    return index;
+                }
+            }
+            return std::nullopt;
+        }
+
+        enum class SampleSelection
+        {
+            ignored,
+            accepted,
+            rejected,
+        };
+
+        void LoadTamrielTransformFixture()
+        {
             auto* worldspace = RE::TESForm::LookupByID<RE::TESWorldSpace>(
-                kTamrielWorldspace);
+                kTransformFixtureWorldspace);
             RE::TESObjectCELL* cell = nullptr;
             if (worldspace) {
                 using ResolveCell = RE::TESObjectCELL*(
@@ -436,7 +487,10 @@ namespace grass_oracle
                 if (tes) {
                     tes->lock.Lock();
                 }
-                cell = resolveCell(worldspace, kRiverwoodCellX, kRiverwoodCellY);
+                cell = resolveCell(
+                    worldspace,
+                    kTransformFixtureCellX,
+                    kTransformFixtureCellY);
                 if (tes) {
                     tes->lock.Unlock();
                 }
@@ -453,8 +507,19 @@ namespace grass_oracle
                 return;
             }
             const auto coordinates = *cell->GetCoordinates();
+            if (cell->GetFormID() != kTransformFixtureCell ||
+                coordinates.cellX != kTransformFixtureCellX ||
+                coordinates.cellY != kTransformFixtureCellY) {
+                SKSE::log::critical(
+                    "REFR transform fixture resolved unexpected cell: "
+                    "form-id={:08X} coordinates=({}, {})",
+                    cell->GetFormID(),
+                    coordinates.cellX,
+                    coordinates.cellY);
+                return;
+            }
             g_fixtureCellFormId.store(
-                cell->GetFormID(),
+                kTransformFixtureCell,
                 std::memory_order_release);
             auto input = std::make_unique<std::array<std::byte, 0x20>>();
             const float x = static_cast<float>(coordinates.cellX) * 4096.0F + 2048.0F;
@@ -471,8 +536,9 @@ namespace grass_oracle
                 int);
             REL::Relocation<LoadCell> loadCell{ REL::ID(40744) };
             SKSE::log::info(
-                "REFR transform fixture loading cell={:08X} coordinates=({}, {})",
-                cell->GetFormID(),
+                "REFR transform fixture loading Tamriel cell={:08X} "
+                "coordinates=({}, {})",
+                kTransformFixtureCell,
                 coordinates.cellX,
                 coordinates.cellY);
             loadCell(
@@ -483,21 +549,45 @@ namespace grass_oracle
                 0);
         }
 
-        bool AddSample(
+        SampleSelection AddSample(
             RE::TESObjectREFR* reference,
             std::uint32_t fixtureCell,
+            std::array<bool, kExpectedTransformReferences.size()>& seen,
             std::vector<Sample>& samples)
         {
-            if (!reference || fixtureCell == 0u ||
+            if (!reference || fixtureCell != kTransformFixtureCell ||
                 !IsReadableRange(
                     reinterpret_cast<std::uintptr_t>(reference),
-                    sizeof(RE::TESObjectREFR)) ||
-                reference->GetFormType() != RE::FormType::Reference ||
-                reference->GetParentCell() == nullptr ||
-                reference->GetParentCell()->GetFormID() != fixtureCell) {
-                return false;
+                    sizeof(RE::TESObjectREFR))) {
+                return SampleSelection::rejected;
             }
             const auto formId = reference->GetFormID();
+            const auto expectedIndex = ExpectedTransformReferenceIndex(formId);
+            const auto formType = reference->GetFormType();
+            auto* parentCell = reference->GetParentCell();
+            const bool readableParent = parentCell != nullptr &&
+                IsReadableRange(
+                    reinterpret_cast<std::uintptr_t>(parentCell),
+                    sizeof(RE::TESObjectCELL));
+            if (!readableParent) {
+                return expectedIndex ?
+                    SampleSelection::rejected : SampleSelection::ignored;
+            }
+            const auto parentCellFormId = parentCell->GetFormID();
+            if (!expectedIndex) {
+                return parentCellFormId == fixtureCell ?
+                    SampleSelection::rejected : SampleSelection::ignored;
+            }
+            if (formType != RE::FormType::Reference ||
+                parentCellFormId != fixtureCell || seen[*expectedIndex]) {
+                return SampleSelection::rejected;
+            }
+            const auto angle = reference->data.angle;
+            const std::array<std::uint32_t, 3> angleBits{
+                Bits(angle.x), Bits(angle.y), Bits(angle.z) };
+            if (angleBits != kExpectedTransformReferences[*expectedIndex].angleBits) {
+                return SampleSelection::rejected;
+            }
             const auto insertion = std::lower_bound(
                 samples.begin(),
                 samples.end(),
@@ -508,19 +598,18 @@ namespace grass_oracle
             const auto insertionIndex = static_cast<std::size_t>(
                 std::distance(samples.begin(), insertion));
             if (insertion != samples.end() && insertion->formId == formId) {
-                return false;
+                return SampleSelection::rejected;
             }
             if (samples.size() >= kMaximumSamples &&
                 insertionIndex >= kMaximumSamples) {
-                return false;
+                return SampleSelection::rejected;
             }
-            const auto angle = reference->data.angle;
             const auto location = reference->data.location;
             const auto scale = reference->GetScale();
             if (!Finite(angle.x) || !Finite(angle.y) || !Finite(angle.z) ||
                 !Finite(location.x) || !Finite(location.y) ||
                 !Finite(location.z) || !Finite(scale)) {
-                return false;
+                return SampleSelection::rejected;
             }
             RE::NiTransform transform;
             reference->GetTransform(transform);
@@ -537,13 +626,13 @@ namespace grass_oracle
                 !Finite(transform.rotate.entry[2][1]) ||
                 !Finite(transform.rotate.entry[2][2]) ||
                 !Finite(transform.scale)) {
-                return false;
+                return SampleSelection::rejected;
             }
             Sample sample{};
             sample.formId = formId;
-            sample.formType = static_cast<std::uint32_t>(reference->GetFormType());
-            sample.parentCell = reference->GetParentCell()->GetFormID();
-            sample.angle = { Bits(angle.x), Bits(angle.y), Bits(angle.z) };
+            sample.formType = static_cast<std::uint32_t>(formType);
+            sample.parentCell = parentCellFormId;
+            sample.angle = angleBits;
             sample.location = {
                 Bits(location.x), Bits(location.y), Bits(location.z) };
             sample.scale = Bits(scale);
@@ -564,7 +653,8 @@ namespace grass_oracle
             samples.insert(
                 samples.begin() + static_cast<std::ptrdiff_t>(insertionIndex),
                 sample);
-            return true;
+            seen[*expectedIndex] = true;
+            return SampleSelection::accepted;
         }
 
         std::string CaptureJson(
@@ -603,7 +693,9 @@ namespace grass_oracle
             output.append(controlFlowComplete ? "true" : "false");
             output.append(",\"sample_selection_complete\":");
             output.append(sampleSelectionComplete ? "true" : "false");
-            output.append(",\"fixture_id\":\"riverwood-loaded-reference-set-v1\",\"fixture_cell\":");
+            output.append(",\"fixture_id\":\"");
+            output.append(kTransformFixtureId);
+            output.append("\",\"fixture_cell\":");
             output.append(std::to_string(fixtureCell));
             output.append(",\"code_ranges\":[");
             for (std::size_t index = 0u; index < ranges.size(); ++index) {
@@ -857,8 +949,9 @@ namespace grass_oracle
             const auto fixtureCell = g_fixtureCellFormId.load(
                 std::memory_order_acquire);
             std::vector<Sample> samples;
+            std::array<bool, kExpectedTransformReferences.size()> seen{};
             std::size_t visitedReferences = 0u;
-            bool sampleSelectionComplete = true;
+            bool sampleSelectionComplete = fixtureCell == kTransformFixtureCell;
             if (auto* tes = RE::TES::GetSingleton()) {
                 tes->ForEachReference([&](RE::TESObjectREFR& reference) {
                     if (visitedReferences >= kMaximumVisitedReferences) {
@@ -866,12 +959,25 @@ namespace grass_oracle
                         return RE::BSContainer::ForEachResult::kStop;
                     }
                     ++visitedReferences;
-                    AddSample(
+                    const auto selection = AddSample(
                         std::addressof(reference),
                         fixtureCell,
+                        seen,
                         samples);
+                    if (selection == SampleSelection::rejected) {
+                        sampleSelectionComplete = false;
+                    }
                     return RE::BSContainer::ForEachResult::kContinue;
                 });
+            } else {
+                sampleSelectionComplete = false;
+            }
+            if (samples.size() != kExpectedTransformReferences.size() ||
+                std::any_of(
+                    seen.begin(),
+                    seen.end(),
+                    [](bool value) { return !value; })) {
+                sampleSelectionComplete = false;
             }
             if (!controlFlowComplete) {
                 SKSE::log::warn(
@@ -950,7 +1056,7 @@ namespace grass_oracle
                 }
                 SKSE::log::info("REFR transform fixture scheduling controlled cell load");
                 if (auto* tasks = SKSE::GetTaskInterface()) {
-                    tasks->AddTask(LoadRiverwoodFixture);
+                    tasks->AddTask(LoadTamrielTransformFixture);
                     tasks->AddTask(ScheduleCapture);
                 }
                 return RE::BSEventNotifyControl::kContinue;

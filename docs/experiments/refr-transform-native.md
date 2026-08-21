@@ -1,5 +1,22 @@
 # Native REFR transform experiment
 
+## 2026-08-21 exact six-reference Tamriel fixture
+
+**Confirmed offline design boundary:** The fixture now loads Tamriel worldspace
+`0x0000003C`, exterior coordinates `(5,35)`, and exact CELL `0x0000392C`.
+Only the six sorted static REFR IDs `0x000FF3E0`, `0x000FF3E1`, `0x000FF3F7`,
+`0x000FF3F8`, `0x000FF402`, and `0x00100591` are eligible, with exact input
+angle bits for X-only, identity, Y-only, noncommuting XYZ, and two Z-only
+cases. Missing, duplicate, changed, unexpected same-cell, wrong-cell,
+unreadable, non-finite, or capped selection is explicitly incomplete. The
+schema-2 fixture identity is `tamriel-cell-0000392c-transform-set-v1`.
+
+The prior post-tail capture was ready with seven complete ranges but lacked
+X-only input and had zero exact matrix classes. It remains historical and is
+not relabelled. Runtime loading and bit-exact native sin/cos behavior remain
+**Inference/design** pending a later authorized capture; no repeat or
+promotion is implied.
+
 ## 2026-08-21 controlled capture and direct-tail closure correction
 
 **Confirmed capture evidence:** One isolated schema-2 capture completed
@@ -137,13 +154,14 @@ decision.
 Status: bounded opt-in runtime experiment; native evidence is not yet
 promoted.
 
-The experiment uses the project-authored controlled Riverwood cell-load path
-and no final modlist or user profile. Each fresh process validates Skyrim
-1.6.1170 and the private Address Library hash, resolves ID 19753, obtains its
-exact unwind range, and records native `GetTransform` outputs for loaded REFR
-static REFR records in the controlled fixture CELL. Dynamic ACHR records are excluded so
-the repeated set is not changed by runtime actor movement. The bounded set is selected
-by lowest FormID, and reports whether the visited-reference bound was reached.
+The experiment uses the project-authored exact Tamriel CELL `0x0000392C` load
+path at `(5,35)` and no final modlist or user profile. Each fresh process
+validates Skyrim 1.6.1170 and the private Address Library hash, resolves ID
+19753, obtains its exact unwind range, and records native `GetTransform`
+outputs only for the six allowlisted static REFR IDs. Dynamic ACHR records and
+unexpected same-cell references are excluded; missing, duplicate, changed,
+or unsafe expected records make selection incomplete. The selected output is
+sorted by FormID and reports whether the visited-reference bound was reached.
 The records retain only raw float bit patterns, stable FormIDs, parent CELL
 IDs, code-range RVAs, and SHA-256 values in the public summary; raw code and
 logs remain ignored private artifacts.

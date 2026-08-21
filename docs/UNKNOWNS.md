@@ -91,13 +91,14 @@ order alone is insufficient.
    diagnostic output and is not part of the success hash manifest; only the
    required top-level artifacts are covered by that exact set.
 
-   The instruction-boundary-aware Zydis analyzer removes the prior false
-   partial caused solely by a reachable in-range `EB 0A` when its destination
-   is a proven boundary, but this is **not** native evidence. Its reachable
-   entry-only policy, fail-closed system/indirect/far edges, bounded direct-call
-   closure, and treatment of unreachable range bytes are synthetic-test
-   confirmed. No existing private retry was reread, no new runtime capture was
-   made, and native Euler/REFR-to-body semantics remain **Unknown**.
+   At the earlier instruction-boundary analyzer milestone, the existing
+   private retry had not been reread and no follow-up runtime capture had yet
+   been made. The Zydis analyzer removes the prior false partial caused solely
+   by a reachable in-range `EB 0A` when its destination is a proven boundary,
+   but this is **not** native evidence. Its reachable entry-only policy,
+   fail-closed system/indirect/far edges, bounded direct-call closure, and
+   treatment of unreachable range bytes are synthetic-test confirmed. Native
+   Euler/REFR-to-body semantics remain **Unknown**.
 
    One post-edit 2026-08-21 controlled schema-2 capture is **Confirmed** as
    operational `partial-code` evidence: 295 samples, six normalized ranges,
@@ -111,6 +112,16 @@ order alone is insufficient.
    conditional branches remain conservative partial edges. Missing X-only
    input and zero exact matrix classes keep promotion blocked; no repeat was
    justified.
+
+   The next fixture boundary is **Confirmed** offline: Tamriel worldspace
+   `0x0000003C`, cell `(5,35)`, exact CELL `0x0000392C`, and exactly six
+   allowlisted static REFR IDs with exact angle-bit inputs. The plugin and
+   summarizer fail closed on missing, duplicate, unexpected, changed, or
+   wrong-cell samples and use identity
+   `tamriel-cell-0000392c-transform-set-v1`. The prior ready capture is not
+   relabeled as this fixture. Whether the runtime resolves and loads this
+   exact stock cell unchanged, and whether native outputs are bit-exact under
+   the six-reference shape, remain **Unknown** until a later capture.
 
 1. How do the now-exact range/damage, switch, billboard, value, ordered, and
    multibound node fields affect active children, world transforms, culling,

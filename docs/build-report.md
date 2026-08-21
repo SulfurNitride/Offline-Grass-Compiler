@@ -1,5 +1,42 @@
 # Reproducible build report
 
+## 2026-08-21 - Exact six-reference Tamriel fixture rebuild
+
+- Fresh pinned-container Debug (`build/refr-debug-tamriel-final`) and
+  Release/NDEBUG (`build/refr-release-tamriel-final`) trees were configured from the exact
+  six-reference Tamriel fixture sources with `BUILD_TESTING=ON` and built with
+  `--parallel 4`. Both compiled the plugin and Zydis-linked C++ tests using
+  the existing pinned `vcpkg_installed` tree with manifest installation
+  disabled. Debug used the disposable release-CRT project include because
+  debug CRT import libraries are unavailable in the container.
+- Debug used the established pinned-container command with
+  `-B /work/build/refr-debug-tamriel-final`, `-DCMAKE_BUILD_TYPE=Debug`, the pinned
+  vcpkg/toolchain/triplet settings, `-DCMAKE_PROJECT_INCLUDE=/work/build/refr-review-runtime.cmake`,
+  `-DBUILD_TESTING=ON`, followed by
+  `cmake --build /work/build/refr-debug-tamriel-final --parallel 4`. Release used
+  the same command with `-B /work/build/refr-release-tamriel-final`,
+  `-DCMAKE_BUILD_TYPE=Release`, and without the debug project include.
+- The final selector correction was in `src/RefrTransform.cpp` at
+  `2026-08-21 16:42:02.382569389 -0500`; the resulting Debug and Release
+  `GrassOracle.dll` artifacts were at `16:42:11` and `16:42:13`, respectively.
+  The control-flow test source set was unchanged and its final executables
+  remained at `16:37:15` (Debug) and `16:37:28` (Release), each postdating its
+  own source inputs. The latest summarizer test source was at
+  `2026-08-21 16:36:57.312512721 -0500` and was covered by the Python checks.
+- After the selector correction, the pinned container reran
+  `cmake --build /work/build/refr-debug-tamriel-final --parallel 4` and
+  `cmake --build /work/build/refr-release-tamriel-final --parallel 4`; both
+  rebuilt the plugin successfully. The final C++ source/test edits therefore
+  precede their relevant plugin/test artifacts.
+- Strict native Zydis control-flow tests passed in normal and `-DNDEBUG`
+  builds with `-Wall -Wextra -Wpedantic -Werror`. Each Windows tree registers
+  four CTest targets; cross-built Windows tests remain non-runnable here
+  because Wine is unavailable. Python discovery passed 70/70, including the
+  exact fixture identity/sample-set tests; focused summarizer coverage passed
+  8/8. `compileall`, shell syntax, and `git diff --check` passed.
+- No Skyrim process, capture, private bytes/logs, final modlist, or promotion
+  was accessed.
+
 ## 2026-08-21 - Direct tail-transfer closure final-source rebuild
 
 - Fresh pinned-container Debug (`build/refr-debug-tail-final`) and

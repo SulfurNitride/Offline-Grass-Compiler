@@ -1,5 +1,25 @@
 # Native TESObjectREFR transform boundary
 
+## 2026-08-21 exact six-reference Tamriel fixture update
+
+**Confirmed offline stock evidence:** The controlled load seam now resolves
+Tamriel worldspace `0x0000003C`, exterior coordinates `(5,35)`, and requires
+exact CELL `0x0000392C`. The stock cell has exactly six group-9 static REFR
+children: `0x000FF3E0` X-only, `0x000FF3E1` identity, `0x000FF3F7` Y-only,
+`0x000FF3F8` noncommuting XYZ, `0x000FF402` Z-only, and `0x00100591` Z-only.
+The plugin and summarizer require this sorted six-ID set and exact input angle
+bits, reject changed or unexpected same-cell records, and report incomplete
+selection for missing, duplicate, wrong-cell, unreadable, non-finite, or
+visit-capped samples. Schema-2 identity is
+`tamriel-cell-0000392c-transform-set-v1`.
+
+**Evidence boundary:** The prior post-tail capture was operationally ready
+with seven complete ranges and all completeness flags true, but it lacked
+X-only input and had zero exact matrix classes. It is not relabelled as this
+fixture. Runtime loading of the exact cell and bit-exact native sin/cos
+behavior remain **Inference** until a later authorized capture; no repeat,
+promotion, private path, token, or raw bytes are included here.
+
 ## 2026-08-21 controlled capture tail-envelope update
 
 **Confirmed normalized capture:** One isolated schema-2 capture completed with
@@ -94,12 +114,15 @@ committed executable/readable memory, and fails closed if any check fails.
 ## Capture contract
 
 The opt-in `GRASS_ORACLE_MODE=refr-transform` plugin mode loads only the
-project's controlled Riverwood cell fixture, then enumerates loaded REFR
-static REFR objects restricted to that fixture CELL. It calls `GetTransform` without
-changing reference data and records fixed-width input/output float bits,
-stable FormID, form type, and parent CELL identity. The bounded sample set is
-the lowest FormID set up to its cap, rather than traversal-order dependent; a
-visited-reference bound is reported and causes a partial status if reached.
+project's exact Tamriel CELL `0x0000392C` fixture at coordinates `(5,35)`, then
+enumerates loaded REFR objects and selects only the six allowlisted static
+FormIDs. It calls `GetTransform` without changing reference data and records
+fixed-width input/output float bits, stable FormID, form type, and parent CELL
+identity. Each selected input angle must match its audited bit pattern; the
+set must contain every expected ID exactly once, in sorted FormID order, or
+sample selection is incomplete. A visited-reference bound is reported and
+causes a partial status if reached. No speculative base-object/vtable
+traversal is used.
 The target function and any bounded in-module direct-callee ranges are
 hashed; each range carries the result of the instruction-boundary-aware Zydis
 control-flow proof, and raw bytes remain private. The general unwind lookup is
