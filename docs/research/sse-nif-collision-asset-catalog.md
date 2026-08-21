@@ -60,6 +60,13 @@ Its direct layout and explicit unsupported wrappers are documented in the
 evidence pinned to Nifly commit
 `965a1da1be7bff145b7b3435def5c04d6e8c8cce`.
 
+The decoder may retain one typed semantic-failure chain for a non-empty
+rigid-body constraint vector (`unsupportedConstraints`); it contributes to
+typed shape/kind counts but not serialized-ready counts. The authoring join
+preserves this raw status separately from aggregate `ownerNotReady`. All other
+primitive failures are chainless, and CMSD-only statuses are rejected by the
+authoring accounting boundary.
+
 The API and storage/counter contract are in
 `offline/include/ogc/NifCollisionAssetCatalog.h:13-201`; the ordered join,
 deduplication, bounded paths, per-asset decode, owner enumeration, checked
@@ -104,7 +111,7 @@ transforms, three chunks, and chunk transform indices `0,1,2`. The pair has
 zero serialized material-width arrays, named materials, and convex pieces;
 these summaries do not establish runtime conversion.
 
-## Collision authoring inventory and CLI schema 3
+## Collision authoring inventory and CLI schemas 3/4
 
 `BuildCollisionAuthoringInventory` is the next bounded, parser-neutral join.
 It consumes the physical placed-reference index and this catalog, evaluates
@@ -113,18 +120,28 @@ separate from direct-reference membership. The focused synthetic contract is
 in `offline/include/ogc/CollisionAuthoringInventory.h` and
 `offline/tests/CollisionAuthoringInventoryTests.cpp`.
 
-`offline_nif_collision_asset_select` now emits diagnostic schema `3`, retaining
+`offline_nif_collision_asset_select` now emits diagnostic schema `4` for the
+full collision-selection event, retaining
 all prior catalog counters and adding `authoring_*` aggregate counts for local
 asset statuses, membership classifications, CMSD triangles/input work, and
 the inventory retained-byte estimate. It also reports aggregate direct
-primitive counts (`box`, `sphere`, `capsule`, and `convex_vertices`) while
-keeping primitive-only owners out of CMSD geometry. `--catalog-only` emits this
-bounded catalog aggregate before authoring limits can obscure stock coverage.
+primitive counts with explicit `primitive_serialized_*` names while keeping
+primitive-only owners out of CMSD geometry. `--catalog-only` continues to emit
+the bounded catalog aggregate as schema `3` before authoring limits can obscure
+stock coverage.
+
+The immutable authoring join carries each catalog owner's primitive serialized
+status, chain-presence bit, blocker mask, typed kind, and bounded error text;
+assets aggregate those facts and references receive the bound asset status.
+The join recomputes and validates all catalog primitive owner/ready/kind/
+unsupported counters before retaining output, so malformed constructed
+catalogs fail transactionally. Primitive numeric arrays are not duplicated.
 The opt-in
 `--private-reference-manifest <path>` writes deterministic JSONL, one line per
 physical cell in index order, with raw/effective blockers and direct-reference
-membership plus asset-local status details. No reference inventory is emitted
-without that option. The opt-in `--private-manifest` now writes
+membership plus asset-local status details, including the parallel primitive
+serialized status for references, assets, and owners. No reference inventory
+is emitted without that option. The opt-in `--private-manifest` now writes
 `manifest_schema:2` entries and bounded typed primitive status/kind/count and
 blocker fields; it does not write raw primitive bytes. Neither output claims
 native scene or query readiness.

@@ -519,6 +519,20 @@ fields nor its bytes supply runtime value `0x029D029C`.
   child owners, incomplete unrelated branches, malformed/missing/read failures,
   semantic blockers, deterministic order, empty providers, path limits,
   counters/storage, duplicate/unsafe input, and aggregate limits.
+- `offline/include/ogc/CollisionAuthoringInventory.h:50-226` defines the
+  parallel primitive serialized status/blocker/kind fields and asset/reference
+  counters; `offline/src/CollisionAuthoringInventory.cpp:192-700,816-950`
+  recomputes source primitive accounting, joins bounded metadata, and rejects
+  inconsistent primitive status/chain/kind data transactionally. The shared
+  decoder compatibility table is
+  `offline/include/ogc/NifCollisionChain.h:330-348` and
+  `offline/src/NifCollisionChain.cpp:865-907`.
+- `offline/tests/CollisionAuthoringInventoryTests.cpp:404-650` dynamically
+  covers all four primitive kinds through owner/asset/reference propagation,
+  constrained-chain raw/aggregate status, explicit non-ready classes,
+  deterministic retained strings, production private-manifest serialization,
+  and forged counter/status/chain failures using a test-only private view. The
+  public selection event is schema 4; catalog-only remains schema 3.
 
 - `offline/include/ogc/NifCollisionOwnerAttachment.h:1-210` defines the
   bounded normalized-owner-space path/triangle result and once-per-asset index;

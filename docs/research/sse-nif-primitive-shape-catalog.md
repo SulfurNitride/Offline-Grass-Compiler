@@ -51,10 +51,23 @@ equivalence. List, transform, convex-transform, phantom, nested, MOPP, and
 other wrapper/topology layouts are explicit unsupported statuses. No primitive
 record is sent to CGID generation or triangle authoring.
 
-The public collision-selection diagnostic reports aggregate primitive counts
-only under schema 3. The opt-in private manifest emits bounded typed kind/count
-summaries and blocker bits; it does not emit raw NIF bytes. Private paths remain
-subject to the existing private-manifest policy.
+The decoder has one deliberate semantic non-ready result that retains its
+fully decoded typed chain: a non-empty rigid-body constraint vector returns
+raw `unsupportedConstraints`, with the exact chain, blocker mask, kind, and
+error preserved. The authoring join maps that raw result to aggregate
+`ownerNotReady` while counting its typed shape/kind, not its serialized-ready
+total. All other primitive decoder failures are chainless; CMSD-only statuses
+such as `unsupportedNamedMaterials` and `unsupportedConvexPieces` are not
+valid primitive combinations.
+
+The public `collision-asset-catalog` diagnostic reports aggregate primitive
+counts under schema 3. The full `collision-asset-selection` event is schema 4
+and adds only explicitly prefixed `primitive_serialized_*` authoring asset and
+reference counters. The immutable authoring join preserves status, chain
+presence, blocker bits, bounded errors, and typed kind without copying shape
+arrays. The opt-in private reference manifest emits those per-reference,
+asset, and owner summaries; it does not emit raw NIF bytes. Private paths
+remain subject to the existing private-manifest policy.
 
 ## Reproducible project evidence
 

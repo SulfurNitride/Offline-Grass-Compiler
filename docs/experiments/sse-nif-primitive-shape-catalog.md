@@ -37,3 +37,23 @@ private destination.
 **Unknown:** native Havok units, filter/material conversion, world/body
 composition, scene membership/order, overlap/ray semantics, and native numeric
 equivalence. These are intentionally not inferred from serialized layout.
+
+## Authoring propagation checkpoint
+
+**Confirmed:** The immutable collision-authoring inventory now carries this
+catalog result as a separate serialized-catalog dimension. Synthetic
+box/sphere/capsule/convex-vertices assets propagate typed status, blocker bits,
+and kind from owner to asset to four bound references; MOPP-only, unavailable,
+zero-owner, multiple-owner, and missing-binding rows remain explicit. The
+source catalog's primitive owner/ready/kind/unsupported counters are
+recomputed before output, and malformed status/chain/counter cases fail
+transactionally. Public selection diagnostics use schema 4 with
+`primitive_serialized_*` aggregate fields; `--catalog-only` remains schema 3.
+No primitive payload arrays are copied and no conversion/query/generation
+readiness is implied.
+
+The constrained variant is also covered: a non-empty rigid-body constraint
+vector produces raw `unsupportedConstraints` with the typed chain retained,
+while authoring status is `ownerNotReady`, ready counters remain zero, and
+typed kind counters remain one. The production private-reference serializer
+emits both `primitive_chain_status` and `primitive_serialized_status`.

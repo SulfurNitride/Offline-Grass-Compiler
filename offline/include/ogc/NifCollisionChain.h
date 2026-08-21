@@ -333,6 +333,14 @@ namespace ogc
         }
     };
 
+    // The primitive decoder has one intentional semantic failure that retains
+    // a completely decoded typed chain: unsupported rigid-body constraints.
+    // Every other decoder failure is chainless; CMSD-only statuses are not
+    // valid primitive results.
+    [[nodiscard]] bool IsValidSerializedPrimitiveCollisionResult(
+        NifCollisionChainStatus status,
+        bool hasChain) noexcept;
+
     struct NifCollisionChainResult
     {
         NifCollisionChainStatus status{ NifCollisionChainStatus::invalidDirectory };

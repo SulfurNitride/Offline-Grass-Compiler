@@ -27,6 +27,18 @@ and effective physical blockers, owner/chain diagnostics, decoder status and
 error, semantic blockers, and local triangles without applying REFR, NIF,
 rigid-body, CMSD, or unit transforms.
 
+Keep exact direct-primitive serialized coverage as a third, parallel
+diagnostic dimension. Each owner copies only primitive status, chain presence,
+semantic blockers, typed leaf kind, and bounded error text from the immutable
+catalog, while preserving the raw primitive decoder chain status separately;
+each asset aggregates that status and each bound reference receives the asset
+status. The intentional `unsupportedConstraints` typed chain is aggregate
+`ownerNotReady`; primitive serialized readiness never upgrades local geometry,
+native conversion, scene membership, query semantics, or generation. Before
+retaining output, the join recomputes the catalog's primitive owner/ready/kind/
+unsupported counters and rejects inconsistent status, chain, or kind accounting
+transactionally.
+
 All asset, cell, reference, CMSD input, triangle, and retained-byte limits are
 caller-narrowable defensive policies. Invalid input, overflow, resource, and
 allocation failure produce no partial inventory. Borrowed views are valid only

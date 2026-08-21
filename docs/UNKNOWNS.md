@@ -31,6 +31,13 @@
 The exact serialized catalog now covers four direct primitive leaves, but the
 following remain **Unknown** and block any native collision/CGID promotion:
 
+The authoring inventory now propagates this exact serialized coverage to
+assets and placed references, but `serializedReady` in that parallel dimension
+still means only that the bounded direct chain was retained. It does not make
+the owner/reference locally convertible or query-ready.
+The decoder's retained `unsupportedConstraints` chain is typed evidence with
+an explicit non-ready aggregate status, not an exception to that boundary.
+
 - Skyrim/Havok unit conversion and primitive conversion/query semantics;
 - filter and material mapping, rigid-body ownership, and owner/world transform
   composition;

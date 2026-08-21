@@ -236,6 +236,47 @@ serialized-ready and 177 were exact payloads with semantic-unsupported status.
 This is serialized coverage only and does not promote native collision,
 triangle, scene, query, or CGID behavior.
 
+## 2026-08-21 - Primitive serialized catalog in authoring inventory
+
+**Confirmed:** `BuildCollisionAuthoringInventory` now carries the catalog's
+direct-primitive result as a parallel, typed serialized-catalog dimension.
+Each owner retains only primitive status, chain presence, semantic blocker
+bits, typed leaf kind, and bounded error text; primitive shape arrays and
+serialized payloads remain owned solely by the immutable catalog. Each asset
+reports an aggregate primitive serialized status, ORed blocker mask, and sole
+owner kind when unambiguous. Bound references receive the asset status, while
+missing bindings remain a separate explicit counter.
+
+**Confirmed:** The primitive decoder has one intentional semantic failure that
+retains a fully decoded typed chain: `unsupportedConstraints`. The authoring
+owner now preserves that raw chain status separately from its aggregate
+`ownerNotReady` serialized-catalog status, including exact blockers, kind, and
+error. Ready and constrained chains count toward typed shape/kind totals, but
+only `serializedReady` counts toward serialized-ready totals. Every other
+primitive decoder failure is chainless; CMSD-only statuses such as
+`unsupportedNamedMaterials` and `unsupportedConvexPieces` fail catalog
+accounting validation rather than being silently accepted.
+
+**Confirmed:** Before any inventory output is produced, the join recomputes
+primitive owner/ready/kind/unsupported totals from the source catalog and
+compares them with every catalog counter. Unknown primitive statuses, chain
+status/chain mismatches, missing serialized-ready chains, counter disagreement,
+and kind-accounting overflow return transactional `invalidInput`. Existing
+MOPP/CMSD statuses, triangles, input-work counters, and authoring behavior are
+unchanged for the same inputs. Focused fixtures dynamically exercise box,
+sphere, capsule, and convex-vertices propagation, MOPP-only and all explicit
+non-ready classes, retained error-string capacity, deterministic repeats, and
+malformed catalog cases. The same fixture invokes the production private
+reference serializer and asserts both raw and aggregate primitive status fields.
+
+**Confirmed CLI contract:** The public `collision-asset-selection` event is
+now diagnostic schema 4 and adds only aggregate fields with explicit
+`primitive_serialized_*` names. The aggregate-only `collision-asset-catalog`
+event remains schema 3. The opt-in private reference manifest includes
+per-reference, asset, and owner primitive status/blocker/kind/error metadata;
+neither boundary claims conversion, units, transforms, scene membership,
+query semantics, or generation readiness.
+
 ## 2026-08-21 - Corrected native REFR evidence boundary
 
 **Confirmed:** Review corrections now project only approved nested sample

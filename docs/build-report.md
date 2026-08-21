@@ -2563,6 +2563,51 @@ binary32 inputs, while reachable binary32 range overflow is covered. Failure
 diagnostics also suppress error text when its capacity cannot fit the caller's
 retained-byte limit; focused tests cover tiny-cap preflight and zero-scale
 failures.
+## 2026-08-21 — Primitive authoring-catalog propagation
+
+**Result:** Confirmed by the focused authoring fixture; no game launch or
+private/proprietary input was used. The immutable authoring join now carries
+primitive raw chain status plus serialized status, chain presence, blocker bits,
+bounded error text, and typed kind from catalog owner to asset and bound
+reference without copying primitive payload arrays. The intentional constrained
+chain retains its typed payload and counts as kind coverage but not
+serialized-ready coverage; all other primitive failures are chainless, and
+CMSD-only statuses are rejected. The join recomputes
+owner/ready/kind/unsupported source catalog counters before retaining output
+and rejects malformed counter, status, chain, or kind accounting
+transactionally. Existing MOPP/CMSD results remain unchanged.
+
+The public `collision-asset-selection` event is diagnostic schema 4 with
+explicit `primitive_serialized_*` aggregate asset/reference fields. The
+aggregate-only `collision-asset-catalog` event remains schema 3. The private
+reference manifest includes the bounded primitive metadata at reference,
+asset, and owner level, including raw chain and aggregate serialized status;
+this remains serialized coverage only and does not
+claim conversion, units, transforms, scene membership, query, or generation
+readiness.
+
+Focused disposable build and test:
+
+```text
+cmake -S offline -B /tmp/offline-primitive-build -DBUILD_TESTING=ON \
+  -DCMAKE_BUILD_TYPE=Debug
+cmake --build /tmp/offline-primitive-build -j4 \
+  --target offline_collision_authoring_inventory_tests \
+          offline_nif_collision_asset_select
+/tmp/offline-primitive-build/offline_collision_authoring_inventory_tests  # passed
+ctest --test-dir /tmp/offline-primitive-build --output-on-failure \
+  -R 'offline_collision_authoring_inventory_tests|offline_nif_collision_asset_select_cli_tests' # 2/2 passed
+```
+
+The focused authoring fixture covers all four primitive kinds, constrained
+chain owner/asset/reference propagation, explicit MOPP-only and
+unavailable/zero/multiple/missing-binding statuses, blockers/errors and
+retained strings, deterministic repeat, malformed source counter/status/chain
+cases, and production private-reference serialization of raw plus aggregate
+status. CLI help and the existing catalog-only/private-output compatibility
+checks pass; catalog-only help remains valid and incompatible private
+destinations are not created.
+
 ## 2026-08-21 — Direct primitive collision catalog checkpoint
 
 ## Offline exact serialized primitive slice
@@ -2615,8 +2660,10 @@ The standard non-LZ4 build was not used for this census because compressed BSA
 entries correctly fail closed without the optional decoder. No runtime process
 was launched or touched.
 
-The public collision-selection diagnostic is schema 3 and reports aggregate
-primitive shape/status counters only. The opt-in private manifest now labels
+The public collision-selection diagnostic is schema 4 and reports aggregate
+primitive shape/status counters only for its authoring fields; the
+`--catalog-only` collision-asset-catalog event remains schema 3. The opt-in
+private manifest now labels
 each JSONL entry `manifest_schema:2` and emits typed primitive summaries and
 blocker bits without raw NIF payloads. Native units,
 transforms, wrappers, Havok overlap/ray behavior, scene membership, and CGID

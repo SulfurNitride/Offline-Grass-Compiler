@@ -18,6 +18,12 @@ generation, scene membership, or native query code. Shape wrappers, transforms,
 lists, phantoms, nested chains, and all other shape topology remain explicit
 unsupported statuses.
 
+The primitive decoder may return `unsupportedConstraints` with a fully decoded
+typed chain. This raw status is retained and counted as typed coverage, but it
+is not serialized-ready. Every other primitive decoder failure is chainless;
+CMSD-only statuses such as named materials and convex pieces are invalid
+primitive result combinations.
+
 ## Rationale
 
 Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce` directly establishes the
@@ -30,10 +36,15 @@ serialized primitive presence from being mistaken for collision readiness.
 
 The catalog gains optional per-owner primitive status/record fields, aggregate
 kind/status counters, and separately accounted retained primitive storage. The
-public CLI diagnostic is schema 3 and exposes aggregate counts only; the
-opt-in private manifest emits bounded typed summaries. Native validation and
-future conversion/query experiments must supply the missing semantic evidence
-before any promotion gate can consume this result. Because catalog-only is an
-aggregate-only mode, it is mutually exclusive with all private-output options;
-the parser rejects those combinations before plugin requirements and private
-path validation.
+immutable collision-authoring join carries only bounded primitive
+status/blocker/error/kind metadata to assets and references; it does not copy
+the catalog's shape payloads. The full public selection diagnostic is schema 4
+and exposes aggregate counts with explicit `primitive_serialized_*` names;
+the aggregate-only catalog event remains schema 3. The opt-in private
+reference manifest emits bounded typed summaries at reference, asset, and
+owner level, including both raw primitive chain status and aggregate
+serialized status. Native validation and future conversion/query experiments must
+supply the missing semantic evidence before any promotion gate can consume
+this result. Because catalog-only is an aggregate-only mode, it is mutually
+exclusive with all private-output options; the parser rejects those
+combinations before plugin requirements and private path validation.

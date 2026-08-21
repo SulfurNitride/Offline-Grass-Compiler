@@ -862,6 +862,43 @@ namespace ogc
         };
     }
 
+    bool IsValidSerializedPrimitiveCollisionResult(
+        NifCollisionChainStatus status,
+        bool hasChain) noexcept
+    {
+        if (hasChain) {
+            return status == NifCollisionChainStatus::serializedReady ||
+                status == NifCollisionChainStatus::unsupportedConstraints;
+        }
+        switch (status) {
+        case NifCollisionChainStatus::invalidDirectory:
+        case NifCollisionChainStatus::invalidSceneGraph:
+        case NifCollisionChainStatus::invalidOwner:
+        case NifCollisionChainStatus::ownerNotReachable:
+        case NifCollisionChainStatus::absentCollisionAttachment:
+        case NifCollisionChainStatus::nullRequiredReference:
+        case NifCollisionChainStatus::invalidBlockReference:
+        case NifCollisionChainStatus::cyclicRequiredReference:
+        case NifCollisionChainStatus::wrongBlockType:
+        case NifCollisionChainStatus::truncatedBlock:
+        case NifCollisionChainStatus::excessiveCount:
+        case NifCollisionChainStatus::decodedStorageLimit:
+        case NifCollisionChainStatus::arithmeticOverflow:
+        case NifCollisionChainStatus::nonFiniteFloat:
+        case NifCollisionChainStatus::invalidBoolean:
+        case NifCollisionChainStatus::trailingBlockBytes:
+        case NifCollisionChainStatus::unsupportedPrimitiveShapeTopology:
+            return true;
+        case NifCollisionChainStatus::serializedReady:
+        case NifCollisionChainStatus::unsupportedConstraints:
+        case NifCollisionChainStatus::unsupportedNamedMaterials:
+        case NifCollisionChainStatus::unsupportedConvexPieces:
+        case NifCollisionChainStatus::unsupportedPrimitiveShape:
+            return false;
+        }
+        return false;
+    }
+
     NifPrimitiveCollisionChainResult
         DecodeSseSerializedPrimitiveCollisionChain(
             const NifBlockDirectory& directory,

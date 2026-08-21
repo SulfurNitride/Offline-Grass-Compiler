@@ -29,6 +29,26 @@ work, triangles, and retained output bytes. A failed build returns no partial
 inventory (`offline/src/CollisionAuthoringInventory.cpp:469-548` and
 `offline/src/CollisionAuthoringInventory.cpp:948-977`).
 
+**Confirmed:** direct primitive serialized coverage is carried as a parallel
+dimension. Owners retain only primitive status, chain presence, semantic
+blockers, typed leaf kind, and bounded error text; assets aggregate status and
+blockers, and references receive the bound asset status. Primitive shape arrays
+remain owned by the immutable catalog and are not duplicated. The source
+catalog's primitive owner/ready/kind/unsupported counters are recomputed before
+output; unknown statuses, chain/status mismatch, missing serialized-ready
+chains, kind mismatch, and counter disagreement fail transactionally. Focused
+fixtures cover all four kinds and explicit unavailable/zero/multiple/
+missing-binding/MOPP-only statuses (`offline/src/CollisionAuthoringInventory.cpp:564-700`,
+`offline/tests/CollisionAuthoringInventoryTests.cpp:430-650`).
+
+The owner also preserves the raw primitive decoder status separately. The
+intentional `unsupportedConstraints` result retains a typed chain and maps to
+aggregate `ownerNotReady`; typed shape/kind counters include it, while ready
+totals do not. Every other primitive decoder failure is chainless, and
+CMSD-only statuses are rejected by the shared primitive result compatibility
+helper (`offline/include/ogc/NifCollisionChain.h:330-348`,
+`offline/src/NifCollisionChain.cpp:865-907`).
+
 **Confirmed:** successful retained-byte reports use actual vector capacities
 (`capacity() * sizeof(element)`) and string capacities after construction;
 inline string storage is conservatively counted twice and allocator metadata is
@@ -71,7 +91,7 @@ CMSD local decoder](nif-compressed-mesh-local-geometry.md). Native attachment,
 transform, and query semantics remain **Unknown**.
 
 The public catalog API intentionally exposes immutable vectors and counters;
-tests therefore cannot safely construct an invalid binding/index or forged
-counter without an unsafe test seam. Those fail-closed checks are reviewed in
-the cited implementation and exercised indirectly through valid synthetic
-catalogs; malformed external input remains an **Unknown** runtime condition.
+the focused executable uses a test-only private view to construct forged
+primitive counters/status/chain cases and verifies transactional
+`invalidInput`. No production mutation API or borrowed primitive payload is
+introduced; malformed external input remains an explicit fail-closed boundary.

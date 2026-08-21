@@ -50,6 +50,21 @@ namespace ogc
         allocationFailure,
     };
 
+    // Serialized-catalog coverage only. This deliberately does not mean that
+    // a primitive can be converted, placed, queried, or generated.
+    enum class CollisionAuthoringPrimitiveStatus : std::uint8_t
+    {
+        notAttempted,
+        serializedReady,
+        catalogUnavailable,
+        zeroCollisionOwners,
+        multipleCollisionOwners,
+        ownerNotReady,
+        invalidInput,
+        resourceLimit,
+        allocationFailure,
+    };
+
     enum class CollisionAuthoringMembershipStatus : std::uint8_t
     {
         directCellCandidate,
@@ -85,6 +100,15 @@ namespace ogc
         NifCollisionSemanticBlocker semanticBlockers{
             NifCollisionSemanticBlocker::none };
         std::string error;
+        NifCollisionChainStatus primitiveChainStatus{
+            NifCollisionChainStatus::invalidDirectory };
+        CollisionAuthoringPrimitiveStatus primitiveSerializedStatus{
+            CollisionAuthoringPrimitiveStatus::notAttempted };
+        bool hasPrimitiveChain{};
+        NifPrimitiveSemanticBlocker primitiveSemanticBlockers{
+            NifPrimitiveSemanticBlocker::none };
+        std::optional<NifPrimitiveShapeKind> primitiveKind;
+        std::string primitiveError;
     };
 
     struct CollisionAuthoringAsset
@@ -102,6 +126,11 @@ namespace ogc
         std::vector<CollisionAuthoringOwner> owners;
         NifCollisionSemanticBlocker semanticBlockers{
             NifCollisionSemanticBlocker::none };
+        CollisionAuthoringPrimitiveStatus primitiveSerializedStatus{
+            CollisionAuthoringPrimitiveStatus::notAttempted };
+        NifPrimitiveSemanticBlocker primitiveSemanticBlockers{
+            NifPrimitiveSemanticBlocker::none };
+        std::optional<NifPrimitiveShapeKind> soleOwnerPrimitiveKind;
         CollisionAuthoringLocalGeometryStatus localGeometryStatus{
             CollisionAuthoringLocalGeometryStatus::notAttempted };
         NifCompressedMeshGeometryStatus decoderStatus{
@@ -130,6 +159,8 @@ namespace ogc
         std::optional<std::size_t> assetIndex;
         CollisionAuthoringLocalGeometryStatus localGeometryStatus{
             CollisionAuthoringLocalGeometryStatus::catalogUnavailable };
+        CollisionAuthoringPrimitiveStatus primitiveSerializedStatus{
+            CollisionAuthoringPrimitiveStatus::catalogUnavailable };
     };
 
     struct CollisionAuthoringCell
@@ -162,6 +193,25 @@ namespace ogc
         std::size_t assetsNonFiniteGeometry{};
         std::size_t assetsDegenerateGeometry{};
         std::size_t assetsGeometryArithmeticOverflows{};
+        std::size_t assetsPrimitiveSerializedReady{};
+        std::size_t assetsPrimitiveCatalogUnavailable{};
+        std::size_t assetsPrimitiveZeroOwners{};
+        std::size_t assetsPrimitiveMultipleOwners{};
+        std::size_t assetsPrimitiveOwnerNotReady{};
+        std::size_t assetsPrimitiveBox{};
+        std::size_t assetsPrimitiveSphere{};
+        std::size_t assetsPrimitiveCapsule{};
+        std::size_t assetsPrimitiveConvexVertices{};
+        std::size_t referencesPrimitiveSerializedReady{};
+        std::size_t referencesPrimitiveCatalogUnavailable{};
+        std::size_t referencesPrimitiveZeroOwners{};
+        std::size_t referencesPrimitiveMultipleOwners{};
+        std::size_t referencesPrimitiveOwnerNotReady{};
+        std::size_t referencesPrimitiveMissingAssetBinding{};
+        std::size_t referencesPrimitiveBox{};
+        std::size_t referencesPrimitiveSphere{};
+        std::size_t referencesPrimitiveCapsule{};
+        std::size_t referencesPrimitiveConvexVertices{};
         std::size_t cells{};
         std::size_t references{};
         std::size_t directCellCandidates{};

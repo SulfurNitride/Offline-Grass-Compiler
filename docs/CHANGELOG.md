@@ -78,6 +78,19 @@ yet a release-version changelog.
   output options before plugin requirements, private-path validation, or heavy
   work; CLI regression coverage exercises separated and `=` forms with no
   private output creation.
+- Carried the exact primitive catalog through the immutable collision-authoring
+  inventory as a separate serialized-catalog status dimension. Assets,
+  owners, and references now retain bounded raw chain-status plus separate
+  serialized-catalog status/blocker/error/kind metadata and aggregate
+  ready/non-ready/kind counters without copying primitive payloads or changing
+  CMSD/MOPP behavior. The intentional `unsupportedConstraints` decoder result
+  retains its typed chain and counts as typed but not serialized-ready; all
+  other primitive failures are chainless, and CMSD-only statuses are rejected
+  transactionally. The public selection event is schema 4 while catalog-only
+  remains schema 3. Focused fixtures cover all four kinds, constrained-chain
+  propagation, missing/ambiguous/unavailable cases, deterministic storage,
+  malformed catalog accounting, and production private-manifest serialization.
+  No conversion, transform, scene, query, or generation readiness is implied.
 - Closed the native REFR review boundary: public summarization now projects
   only the approved nested sample schema, canonicalizes the
   `(order,signs,transpose)~(reverse(order),-signs,!transpose)` aliases, and

@@ -2815,6 +2815,35 @@ See [ADR-0026](decisions/0026-exact-direct-primitive-catalog-boundary.md), the
 [research note](research/sse-nif-primitive-shape-catalog.md), and the
 [synthetic experiment](experiments/sse-nif-primitive-shape-catalog.md).
 
+## F-110 - Primitive serialized coverage is preserved through authoring joins
+
+**Status:** Typed propagation and fail-closed accounting are **Confirmed** by
+project-authored authoring fixtures. Primitive conversion and runtime/query
+readiness remain **Unknown**.
+
+`CollisionAuthoringInventory` now retains a parallel primitive serialized
+status for each catalog owner, asset, and bound reference, alongside the exact
+raw primitive decoder status. It copies only bounded status, blocker, error,
+and typed-kind metadata; the catalog remains the sole owner of primitive
+numeric arrays and serialized payloads. Asset and reference counters
+distinguish serialized-ready, catalog-unavailable, zero-owner, multiple-owner,
+owner-not-ready, missing-binding, and each of the four typed leaves. The one
+intentional constrained-chain result, `unsupportedConstraints`, retains its
+typed chain and kind but maps to aggregate `ownerNotReady`; only raw
+`serializedReady` is ready. A serialized-ready primitive owner still has all
+native conversion, unit, transform, body, scene, query, and numeric-equivalence
+blockers.
+
+The join recomputes the catalog's primitive owner/ready/kind/unsupported
+accounting before retaining output. Counter disagreement, impossible primitive
+status/chain combinations (including CMSD-only statuses), a serialized-ready
+status without a chain, chain/status mismatch, or kind overflow is
+transactional `invalidInput`; existing MOPP/CMSD authoring results are
+unchanged. The public selection event is schema 4 with explicitly prefixed
+aggregate fields, while catalog-only remains schema 3. The private reference
+manifest exposes both raw chain status and aggregate serialized status under
+its existing opt-in private boundary.
+
 ## F-109 - Native REFR control-flow completeness is instruction-boundary-aware
 
 **Status:** The decoder boundary and synthetic CFG behavior are **Confirmed**;

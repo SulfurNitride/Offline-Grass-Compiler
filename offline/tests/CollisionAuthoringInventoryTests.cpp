@@ -1,3 +1,29 @@
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <map>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <utility>
+#include <vector>
+
+// The catalog is intentionally immutable at its public boundary. This
+// private test view lets this executable construct malformed accounting cases
+// without adding a production mutation API.
+#define private public
+#include "ogc/NifCollisionAssetCatalog.h"
+#undef private
 #include "ogc/CollisionAuthoringInventory.h"
 #include "ogc/NifCollisionOwnerAttachment.h"
 #include "ogc/NifCollisionReferencePlacement.h"
@@ -6,19 +32,12 @@
 #include "ogc/GrassSettings.h"
 #include "ogc/LandscapeRecords.h"
 
-#include <array>
-#include <bit>
-#include <cstddef>
-#include <cstdint>
-#include <cstdlib>
-#include <cstdio>
-#include <iostream>
-#include <map>
-#include <memory>
-#include <span>
-#include <string_view>
-#include <utility>
-#include <vector>
+// Reuse the production private-reference serializer for an executable
+// positive-path assertion. The CLI entry point is renamed only for this test
+// translation unit; no test-only serializer is substituted.
+#define main OGCAssetSelectTestMain
+#include "../tools/NifCollisionAssetSelect.cpp"
+#undef main
 
 namespace
 {
@@ -97,12 +116,18 @@ namespace
         return bytes;
     }
 
-    std::vector<std::byte> Rigid(std::uint32_t shape = 4u)
+    std::vector<std::byte> Rigid(
+        std::uint32_t shape = 4u,
+        bool constrained = false)
     {
         std::vector<std::byte> bytes(250u, std::byte{ 0 });
         for (std::size_t index = 0u; index < sizeof(shape); ++index) {
             bytes[index] = static_cast<std::byte>(
                 (shape >> (index * 8u)) & 0xFFu);
+        }
+        if (constrained) {
+            bytes[244u] = std::byte{ 1u };
+            bytes.insert(bytes.end() - 2, 4u, std::byte{ 0 });
         }
         return bytes;
     }
@@ -135,6 +160,47 @@ namespace
         for (std::uint32_t index = 0u; index < 4u; ++index)
             AppendFloat(bytes, 1.0F);
         Append(bytes, data);
+        return bytes;
+    }
+
+    std::vector<std::byte> PrimitiveShape(std::string_view type)
+    {
+        std::vector<std::byte> bytes;
+        if (type == "bhkBoxShape") {
+            Append(bytes, std::uint32_t{ 0x11223344u });
+            AppendFloat(bytes, 1.25F);
+            Append(bytes, std::uint64_t{ 0x8877665544332211ull });
+            AppendFloat(bytes, 2.0F);
+            AppendFloat(bytes, 3.0F);
+            AppendFloat(bytes, 4.0F);
+            AppendFloat(bytes, 5.0F);
+        } else if (type == "bhkSphereShape") {
+            Append(bytes, std::uint32_t{ 0x22334455u });
+            AppendFloat(bytes, 2.25F);
+        } else if (type == "bhkCapsuleShape") {
+            Append(bytes, std::uint32_t{ 0x33445566u });
+            AppendFloat(bytes, 3.25F);
+            Append(bytes, std::uint64_t{ 0x0102030405060708ull });
+            AppendFloat(bytes, 4.0F);
+            AppendFloat(bytes, 5.0F);
+            AppendFloat(bytes, 6.0F);
+            AppendFloat(bytes, 0.75F);
+            AppendFloat(bytes, 7.0F);
+            AppendFloat(bytes, 8.0F);
+            AppendFloat(bytes, 9.0F);
+            AppendFloat(bytes, 1.25F);
+        } else {
+            Append(bytes, std::uint32_t{ 0x55667788u });
+            AppendFloat(bytes, 2.5F);
+            for (std::uint32_t value = 1u; value <= 6u; ++value)
+                Append(bytes, value);
+            Append(bytes, std::uint32_t{ 2u });
+            for (std::uint32_t value = 0u; value < 8u; ++value)
+                AppendFloat(bytes, static_cast<float>(value));
+            Append(bytes, std::uint32_t{ 1u });
+            for (std::uint32_t value = 8u; value < 12u; ++value)
+                AppendFloat(bytes, static_cast<float>(value));
+        }
         return bytes;
     }
 
@@ -226,21 +292,28 @@ namespace
         bool attachment,
         DataKind dataKind = DataKind::empty,
         bool secondOwner = false,
-        bool wrongChain = false)
+        bool wrongChain = false,
+        bool primitiveShape = false,
+        std::string_view primitiveType = "bhkBoxShape",
+        bool constrained = false)
     {
-        const std::vector<std::string_view> types{
+        std::vector<std::string_view> types{
             "NiNode", "bhkCollisionObject", "bhkRigidBody",
             "bhkMoppBvTreeShape", "bhkCompressedMeshShape",
             "bhkCompressedMeshShapeData" };
+        if (primitiveShape) types.push_back(primitiveType);
         std::vector<std::vector<std::byte>> blocks{
             Node(ogc::kNifNoReference, secondOwner ?
                 std::vector<std::uint32_t>{ 1u, 7u } :
                 std::vector<std::uint32_t>{ 1u }),
             Node(attachment ? (wrongChain ? 3u : 2u) :
                 ogc::kNifNoReference),
-            CollisionObject(), Rigid(), Mopp(), Shape(), Data(dataKind) };
+            CollisionObject(), Rigid(primitiveShape ? 5u : 4u, constrained), Mopp(),
+            primitiveShape ? PrimitiveShape(primitiveType) : Shape(),
+            Data(dataKind) };
         std::vector<std::uint16_t> typeIndices{
-            0u, 0u, 1u, 2u, 3u, 4u, 5u };
+            0u, 0u, 1u, 2u, 3u,
+            static_cast<std::uint16_t>(primitiveShape ? 6u : 4u), 5u };
         if (secondOwner) {
             blocks.push_back(Node(attachment ? 8u : ogc::kNifNoReference));
             blocks.push_back(CollisionObject(9u));
@@ -402,10 +475,339 @@ namespace
         if (parent) entry.enableParent = ogc::FormKey{ "synthetic.esm", id };
         return entry;
     }
+
+    void TestPrimitiveAuthoringPropagation()
+    {
+        Fixture fixture;
+        fixture.Add(Type("WRLD"), 0x3Cu);
+        fixture.Add(Type("CELL"), 0x100u, 0u, 0u, 0u, InteriorCell());
+        fixture.Add(Type("STAT"), 0x400u);
+        fixture.Add(Type("STAT"), 0x401u);
+        fixture.Add(Type("STAT"), 0x402u);
+        fixture.Add(Type("STAT"), 0x403u);
+        fixture.Add(Type("REFR"), 0x500u, 0u, 0x100u, 9u);
+        fixture.Add(Type("REFR"), 0x501u, 0u, 0x100u, 9u);
+        fixture.Add(Type("REFR"), 0x502u, 0u, 0x100u, 9u);
+        fixture.Add(Type("REFR"), 0x503u, 0u, 0x100u, 9u);
+        fixture.Finalize();
+
+        ogc::PlacedReferenceInventory references;
+        references.entries.push_back(
+            Reference(fixture, 0x500u, 0x400u, 0x100u, 9u));
+        references.entries.push_back(
+            Reference(fixture, 0x501u, 0x401u, 0x100u, 9u));
+        references.entries.push_back(
+            Reference(fixture, 0x502u, 0x402u, 0x100u, 9u));
+        references.entries.push_back(
+            Reference(fixture, 0x503u, 0x403u, 0x100u, 9u));
+        const auto graph = ogc::EnableStateAuthoringGraph::Create(
+            references, fixture.winners);
+        Require(static_cast<bool>(graph), "primitive authoring enable graph");
+        const auto physical = ogc::PhysicalReferenceIndex::Create(
+            std::array<std::span<const std::byte>, 1>{
+                std::span<const std::byte>(fixture.plugin) },
+            std::array<ogc::PluginIndex, 1>{ fixture.index },
+            fixture.resolver,
+            fixture.winners,
+            references,
+            &graph.value);
+        Require(static_cast<bool>(physical), "primitive authoring physical index");
+
+        constexpr std::array primitiveTypes{
+            std::string_view("bhkBoxShape"),
+            std::string_view("bhkSphereShape"),
+            std::string_view("bhkCapsuleShape"),
+            std::string_view("bhkConvexVerticesShape") };
+        auto source = std::make_shared<Source>();
+        source->entries.emplace(
+            "meshes/primitive-box.nif",
+            Nif(true, DataKind::empty, false, false, true, primitiveTypes[0]));
+        source->entries.emplace(
+            "meshes/primitive-sphere.nif",
+            Nif(true, DataKind::empty, false, false, true, primitiveTypes[1]));
+        source->entries.emplace(
+            "meshes/primitive-capsule.nif",
+            Nif(true, DataKind::empty, false, false, true, primitiveTypes[2]));
+        source->entries.emplace(
+            "meshes/primitive-convex.nif",
+            Nif(true, DataKind::empty, false, false, true, primitiveTypes[3]));
+        const std::array<ogc::AssetSourcePtr, 1> sources{ source };
+        const std::array requests{
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x400u), "primitive-box.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x401u), "primitive-sphere.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x402u), "primitive-capsule.nif" },
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x403u), "primitive-convex.nif" } };
+        const auto catalog = ogc::BuildNifCollisionAssetCatalog(requests, sources);
+        Require(static_cast<bool>(catalog), "primitive authoring catalog");
+        Require(
+            catalog.catalog.Counters().primitiveShapeOwners == 4u &&
+                catalog.catalog.Counters().primitiveSerializedReadyOwners == 4u &&
+                catalog.catalog.Counters().primitiveBoxOwners == 1u &&
+                catalog.catalog.Counters().primitiveSphereOwners == 1u &&
+                catalog.catalog.Counters().primitiveCapsuleOwners == 1u &&
+                catalog.catalog.Counters().primitiveConvexVerticesOwners == 1u,
+            "primitive catalog counters retain all four typed leaves");
+
+        const auto inventory = ogc::BuildCollisionAuthoringInventory(
+            physical.value, catalog.catalog);
+        Require(static_cast<bool>(inventory), "primitive authoring inventory");
+        const auto& counters = inventory.inventory.Counters();
+        Require(
+            counters.assetsPrimitiveSerializedReady == 4u &&
+                counters.assetsPrimitiveBox == 1u &&
+                counters.assetsPrimitiveSphere == 1u &&
+                counters.assetsPrimitiveCapsule == 1u &&
+                counters.assetsPrimitiveConvexVertices == 1u &&
+                counters.referencesPrimitiveSerializedReady == 4u &&
+                counters.referencesPrimitiveBox == 1u &&
+                counters.referencesPrimitiveSphere == 1u &&
+                counters.referencesPrimitiveCapsule == 1u &&
+                counters.referencesPrimitiveConvexVertices == 1u,
+            "primitive status and kind counters propagate through the join");
+        for (std::size_t index = 0u; index < primitiveTypes.size(); ++index) {
+            const auto& asset = inventory.inventory.Assets()[index];
+            Require(
+                asset.primitiveSerializedStatus ==
+                        ogc::CollisionAuthoringPrimitiveStatus::serializedReady &&
+                    asset.owners.size() == 1u &&
+                    asset.owners[0].primitiveChainStatus ==
+                        ogc::NifCollisionChainStatus::serializedReady &&
+                    asset.owners[0].primitiveSerializedStatus ==
+                        ogc::CollisionAuthoringPrimitiveStatus::serializedReady &&
+                    asset.owners[0].hasPrimitiveChain &&
+                    asset.owners[0].primitiveKind.has_value() &&
+                    asset.primitiveSemanticBlockers !=
+                        ogc::NifPrimitiveSemanticBlocker::none &&
+                    asset.owners[0].primitiveSemanticBlockers ==
+                        asset.primitiveSemanticBlockers,
+                "primitive owner metadata is bounded and preserves blockers");
+            const auto expectedKind = index == 0u ?
+                ogc::NifPrimitiveShapeKind::box : index == 1u ?
+                ogc::NifPrimitiveShapeKind::sphere : index == 2u ?
+                ogc::NifPrimitiveShapeKind::capsule :
+                ogc::NifPrimitiveShapeKind::convexVertices;
+            Require(
+                *asset.owners[0].primitiveKind == expectedKind &&
+                    *asset.soleOwnerPrimitiveKind == expectedKind,
+                "primitive kind identity propagates without payload duplication");
+        }
+        const auto rows = inventory.inventory.ReferencesForCell(0u);
+        Require(rows.size() == 4u, "primitive authoring rows retained");
+        for (const auto& row : rows) {
+            Require(
+                row.primitiveSerializedStatus ==
+                    ogc::CollisionAuthoringPrimitiveStatus::serializedReady,
+                "reference receives bound primitive serialized status");
+        }
+
+        auto constrainedSource = std::make_shared<Source>();
+        constrainedSource->entries.emplace(
+            "meshes/primitive-constrained.nif",
+            Nif(
+                true,
+                DataKind::empty,
+                false,
+                false,
+                true,
+                primitiveTypes[0],
+                true));
+        const std::array<ogc::AssetSourcePtr, 1> constrainedSources{
+            constrainedSource };
+        const std::array constrainedRequests{
+            ogc::NifCollisionAssetRequest{
+                fixture.Id(0x400u), "primitive-constrained.nif" } };
+        const auto constrainedCatalog = ogc::BuildNifCollisionAssetCatalog(
+            constrainedRequests, constrainedSources);
+        Require(
+            static_cast<bool>(constrainedCatalog),
+            "constrained primitive catalog fixture builds");
+        Require(
+            constrainedCatalog.catalog.Counters().primitiveShapeOwners == 1u &&
+                constrainedCatalog.catalog.Counters().primitiveSerializedReadyOwners ==
+                    0u &&
+                constrainedCatalog.catalog.Counters().primitiveBoxOwners == 1u,
+            "constrained primitive remains typed but not serialized-ready");
+        const auto constrainedInventory = ogc::BuildCollisionAuthoringInventory(
+            physical.value, constrainedCatalog.catalog);
+        Require(
+            static_cast<bool>(constrainedInventory),
+            "constrained primitive authoring inventory builds");
+        const auto& constrainedAsset = constrainedInventory.inventory.Assets()[0];
+        const auto& constrainedOwner = constrainedAsset.owners[0];
+        Require(
+            constrainedAsset.primitiveSerializedStatus ==
+                    ogc::CollisionAuthoringPrimitiveStatus::ownerNotReady &&
+                constrainedAsset.soleOwnerPrimitiveKind ==
+                    ogc::NifPrimitiveShapeKind::box &&
+                constrainedOwner.primitiveChainStatus ==
+                    ogc::NifCollisionChainStatus::unsupportedConstraints &&
+                constrainedOwner.primitiveSerializedStatus ==
+                    ogc::CollisionAuthoringPrimitiveStatus::ownerNotReady &&
+                constrainedOwner.hasPrimitiveChain &&
+                constrainedOwner.primitiveKind == ogc::NifPrimitiveShapeKind::box &&
+                constrainedOwner.primitiveSemanticBlockers !=
+                    ogc::NifPrimitiveSemanticBlocker::none &&
+                constrainedOwner.primitiveError ==
+                    "rigid-body constraint conversion is unsupported" &&
+                constrainedAsset.primitiveSemanticBlockers ==
+                    constrainedOwner.primitiveSemanticBlockers,
+            "constrained primitive preserves raw status, blockers, kind, and error");
+        Require(
+            constrainedInventory.inventory.Counters().assetsPrimitiveOwnerNotReady ==
+                    1u &&
+                constrainedInventory.inventory.Counters().assetsPrimitiveBox == 1u &&
+                constrainedInventory.inventory.Counters().referencesPrimitiveOwnerNotReady ==
+                    1u &&
+                constrainedInventory.inventory.Counters().referencesPrimitiveBox == 1u,
+            "constrained primitive counters separate typed and ready coverage");
+        const auto constrainedRows =
+            constrainedInventory.inventory.ReferencesForCell(0u);
+        Require(
+            constrainedRows.size() == 4u &&
+                constrainedRows[0].assetIndex.has_value() &&
+                constrainedRows[0].primitiveSerializedStatus ==
+                    ogc::CollisionAuthoringPrimitiveStatus::ownerNotReady,
+            "constrained primitive status propagates to its bound reference");
+        const auto manifestPath =
+            std::filesystem::temp_directory_path() /
+            "ogc-collision-authoring-primitive-manifest.jsonl";
+        std::filesystem::remove(manifestPath);
+        WritePrivateReferenceManifest(
+            manifestPath, constrainedInventory.inventory);
+        std::ifstream manifestInput(manifestPath);
+        const std::string manifest(
+            std::istreambuf_iterator<char>(manifestInput), {});
+        std::filesystem::remove(manifestPath);
+        Require(
+            manifest.find(
+                "\"primitive_chain_status\":\"unsupported-constraints\"") !=
+                    std::string::npos &&
+                manifest.find(
+                    "\"primitive_serialized_status\":\"owner-not-ready\"") !=
+                    std::string::npos &&
+                manifest.find("\"primitive_kind\":\"box\"") !=
+                    std::string::npos &&
+                manifest.find(
+                    "\"primitive_error\":\"rigid-body constraint conversion is unsupported\"") !=
+                    std::string::npos,
+            "production private manifest emits raw and aggregate primitive status");
+
+        std::size_t expectedPrimitiveErrorBytes{};
+        for (const auto& asset : inventory.inventory.Assets()) {
+            for (const auto& owner : asset.owners)
+                expectedPrimitiveErrorBytes += owner.primitiveError.capacity();
+        }
+        Require(
+            inventory.inventory.Storage().stringBytes >=
+                expectedPrimitiveErrorBytes,
+            "primitive errors are included in retained string accounting");
+
+        const auto repeated = ogc::BuildCollisionAuthoringInventory(
+            physical.value, catalog.catalog);
+        Require(
+            repeated &&
+                repeated.inventory.Counters().assetsPrimitiveBox ==
+                    counters.assetsPrimitiveBox &&
+                repeated.inventory.Counters().referencesPrimitiveConvexVertices ==
+                    counters.referencesPrimitiveConvexVertices &&
+                repeated.inventory.Storage().estimatedOwnedBytes ==
+                    inventory.inventory.Storage().estimatedOwnedBytes,
+            "primitive authoring propagation is deterministic");
+
+        auto wrongCounterCatalog = catalog.catalog;
+        ++wrongCounterCatalog.counters_.primitiveBoxOwners;
+        const auto wrongCounter = ogc::BuildCollisionAuthoringInventory(
+            physical.value, wrongCounterCatalog);
+        Require(
+            !wrongCounter &&
+                wrongCounter.status ==
+                    ogc::CollisionAuthoringInventoryStatus::invalidInput &&
+                wrongCounter.inventory.Assets().empty(),
+            "primitive counter inconsistency fails before producing output");
+
+        auto wrongStatusCatalog = catalog.catalog;
+        wrongStatusCatalog.assets_[0].collisionOwners[0].primitiveStatus =
+            ogc::NifCollisionChainStatus::wrongBlockType;
+        const auto wrongStatus = ogc::BuildCollisionAuthoringInventory(
+            physical.value, wrongStatusCatalog);
+        Require(
+            !wrongStatus &&
+                wrongStatus.status ==
+                    ogc::CollisionAuthoringInventoryStatus::invalidInput &&
+                wrongStatus.inventory.Assets().empty(),
+            "primitive chain/status inconsistency fails transactionally");
+
+        auto wrongKindCatalog = catalog.catalog;
+        wrongKindCatalog.assets_[0].collisionOwners[0].primitiveChain->shape =
+            ogc::NifSphereShapeRecord{};
+        const auto wrongKind = ogc::BuildCollisionAuthoringInventory(
+            physical.value, wrongKindCatalog);
+        Require(
+            !wrongKind &&
+                wrongKind.status ==
+                    ogc::CollisionAuthoringInventoryStatus::invalidInput &&
+                wrongKind.inventory.Assets().empty(),
+            "primitive typed-kind counter inconsistency fails closed");
+
+        auto missingChainCatalog = catalog.catalog;
+        missingChainCatalog.assets_[0].collisionOwners[0].primitiveChain.reset();
+        const auto missingChain = ogc::BuildCollisionAuthoringInventory(
+            physical.value, missingChainCatalog);
+        Require(
+            !missingChain &&
+                missingChain.status ==
+                    ogc::CollisionAuthoringInventoryStatus::invalidInput &&
+                missingChain.inventory.Assets().empty(),
+            "serialized-ready primitive without a chain fails closed");
+
+        auto constraintsWithoutChainCatalog = catalog.catalog;
+        constraintsWithoutChainCatalog.assets_[0].collisionOwners[0].primitiveChain.reset();
+        constraintsWithoutChainCatalog.assets_[0].collisionOwners[0].primitiveStatus =
+            ogc::NifCollisionChainStatus::unsupportedConstraints;
+        const auto constraintsWithoutChain = ogc::BuildCollisionAuthoringInventory(
+            physical.value, constraintsWithoutChainCatalog);
+        Require(
+            !constraintsWithoutChain &&
+                constraintsWithoutChain.status ==
+                    ogc::CollisionAuthoringInventoryStatus::invalidInput &&
+                constraintsWithoutChain.inventory.Assets().empty(),
+            "constraint status without a primitive chain fails closed");
+
+        auto namedMaterialsCatalog = catalog.catalog;
+        namedMaterialsCatalog.assets_[0].collisionOwners[0].primitiveChain.reset();
+        namedMaterialsCatalog.assets_[0].collisionOwners[0].primitiveStatus =
+            ogc::NifCollisionChainStatus::unsupportedNamedMaterials;
+        const auto namedMaterials = ogc::BuildCollisionAuthoringInventory(
+            physical.value, namedMaterialsCatalog);
+        Require(
+            !namedMaterials &&
+                namedMaterials.status ==
+                    ogc::CollisionAuthoringInventoryStatus::invalidInput &&
+                namedMaterials.inventory.Assets().empty(),
+            "CMSD-only named-material status is rejected for primitive output");
+
+        auto convexPiecesCatalog = catalog.catalog;
+        convexPiecesCatalog.assets_[0].collisionOwners[0].primitiveChain.reset();
+        convexPiecesCatalog.assets_[0].collisionOwners[0].primitiveStatus =
+            ogc::NifCollisionChainStatus::unsupportedConvexPieces;
+        const auto convexPieces = ogc::BuildCollisionAuthoringInventory(
+            physical.value, convexPiecesCatalog);
+        Require(
+            !convexPieces &&
+                convexPieces.status ==
+                    ogc::CollisionAuthoringInventoryStatus::invalidInput &&
+                convexPieces.inventory.Assets().empty(),
+            "CMSD-only convex-piece status is rejected for primitive output");
+    }
 }
 
 int main()
 {
+    TestPrimitiveAuthoringPropagation();
     Fixture fixture;
     fixture.Add(Type("WRLD"), 0x3Cu);
     fixture.Add(Type("CELL"), 0x100u, 0u, 0u, 0u, InteriorCell());
@@ -519,8 +921,10 @@ int main()
         expectedStringBytes += asset.localGeometryError.capacity();
         expectedTriangleBytes +=
             asset.triangles.capacity() * sizeof(ogc::CollisionTriangle);
-        for (const auto& owner : asset.owners)
+        for (const auto& owner : asset.owners) {
             expectedStringBytes += owner.error.capacity();
+            expectedStringBytes += owner.primitiveError.capacity();
+        }
     }
     const auto& storage = inventory.inventory.Storage();
     Require(
@@ -565,6 +969,18 @@ int main()
                 ogc::CollisionAuthoringLocalGeometryStatus::degenerateTriangle,
         "local asset statuses preserve all conservative failure classes");
     Require(
+        inventory.inventory.Assets()[0].primitiveSerializedStatus ==
+                ogc::CollisionAuthoringPrimitiveStatus::ownerNotReady &&
+            inventory.inventory.Assets()[1].primitiveSerializedStatus ==
+                ogc::CollisionAuthoringPrimitiveStatus::zeroCollisionOwners &&
+            inventory.inventory.Assets()[2].primitiveSerializedStatus ==
+                ogc::CollisionAuthoringPrimitiveStatus::catalogUnavailable &&
+            inventory.inventory.Assets()[8].primitiveSerializedStatus ==
+                ogc::CollisionAuthoringPrimitiveStatus::multipleCollisionOwners &&
+            inventory.inventory.Assets()[0].owners[0].primitiveSerializedStatus ==
+                ogc::CollisionAuthoringPrimitiveStatus::ownerNotReady,
+        "MOPP-only, unavailable, zero-owner, and ambiguous primitive statuses stay explicit");
+    Require(
         inventory.inventory.Assets()[0].triangles.size() == 1u &&
             inventory.inventory.Assets()[0].semanticBlockers !=
                 ogc::NifCollisionSemanticBlocker::none &&
@@ -587,6 +1003,12 @@ int main()
         "decoder status, triangle output, and owner multiplicity are retained");
     const auto rows = inventory.inventory.ReferencesForCell(0u);
     Require(rows.size() == 5u, "all direct rows including unknown groups are retained");
+    const auto missingBindingRows = inventory.inventory.ReferencesForCell(1u);
+    Require(
+        missingBindingRows.size() == 1u &&
+            missingBindingRows[0].primitiveSerializedStatus ==
+                ogc::CollisionAuthoringPrimitiveStatus::catalogUnavailable,
+        "missing primitive asset binding remains explicit on the reference");
     Require(
         rows[0].reference == fixture.Id(0x300u) &&
             rows[0].membership ==
@@ -614,6 +1036,27 @@ int main()
             inventory.inventory.Counters().assetsInvalidGeometryIndices == 1u &&
             inventory.inventory.Counters().assetsDegenerateGeometry == 1u,
         "binding and membership diagnostics are explicit");
+    Require(
+        inventory.inventory.Counters().assetsPrimitiveOwnerNotReady == 7u,
+        "primitive owner-not-ready count is explicit");
+    Require(
+        inventory.inventory.Counters().assetsPrimitiveZeroOwners == 1u,
+        "primitive zero-owner count is explicit");
+    Require(
+        inventory.inventory.Counters().assetsPrimitiveCatalogUnavailable == 1u,
+        "primitive catalog-unavailable count is explicit");
+    Require(
+        inventory.inventory.Counters().assetsPrimitiveMultipleOwners == 1u,
+        "primitive multiple-owner count is explicit");
+    Require(
+        inventory.inventory.Counters().referencesPrimitiveOwnerNotReady == 3u,
+        "primitive reference owner-not-ready count is explicit");
+    Require(
+        inventory.inventory.Counters().referencesPrimitiveCatalogUnavailable == 1u,
+        "primitive reference catalog-unavailable count is explicit");
+    Require(
+        inventory.inventory.Counters().referencesPrimitiveMissingAssetBinding == 1u,
+        "primitive reference missing-binding count is explicit");
 
     auto limits = ogc::CollisionAuthoringInventoryLimits{};
     limits.maximumReferences = 1u;

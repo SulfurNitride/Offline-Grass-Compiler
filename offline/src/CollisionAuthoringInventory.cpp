@@ -5,6 +5,7 @@
 #include <limits>
 #include <map>
 #include <new>
+#include <type_traits>
 #include <utility>
 
 namespace ogc
@@ -191,6 +192,89 @@ namespace ogc
                 CollisionAuthoringLocalGeometryStatus::multipleCollisionOwners;
         }
 
+        [[nodiscard]] CollisionAuthoringPrimitiveStatus PrimitiveStatusFor(
+            const NifCollisionAssetEntry& source) noexcept
+        {
+            if (source.status != NifCollisionAssetStatus::decoded)
+                return CollisionAuthoringPrimitiveStatus::catalogUnavailable;
+            if (source.collisionOwners.empty())
+                return CollisionAuthoringPrimitiveStatus::zeroCollisionOwners;
+            if (source.collisionOwners.size() != 1u)
+                return CollisionAuthoringPrimitiveStatus::multipleCollisionOwners;
+            const auto& owner = source.collisionOwners.front();
+            return owner.primitiveStatus ==
+                           NifCollisionChainStatus::serializedReady &&
+                    owner.primitiveChain.has_value() ?
+                CollisionAuthoringPrimitiveStatus::serializedReady :
+                CollisionAuthoringPrimitiveStatus::ownerNotReady;
+        }
+
+        [[nodiscard]] bool Increment(std::size_t& value) noexcept
+        {
+            std::size_t next{};
+            if (!AddChecked(value, 1u, next)) return false;
+            value = next;
+            return true;
+        }
+
+        [[nodiscard]] bool AddPrimitiveAssetCounter(
+            CollisionAuthoringInventoryCounters& counters,
+            CollisionAuthoringPrimitiveStatus status) noexcept
+        {
+            switch (status) {
+            case CollisionAuthoringPrimitiveStatus::serializedReady:
+                return Increment(counters.assetsPrimitiveSerializedReady);
+            case CollisionAuthoringPrimitiveStatus::catalogUnavailable:
+                return Increment(counters.assetsPrimitiveCatalogUnavailable);
+            case CollisionAuthoringPrimitiveStatus::zeroCollisionOwners:
+                return Increment(counters.assetsPrimitiveZeroOwners);
+            case CollisionAuthoringPrimitiveStatus::multipleCollisionOwners:
+                return Increment(counters.assetsPrimitiveMultipleOwners);
+            case CollisionAuthoringPrimitiveStatus::ownerNotReady:
+                return Increment(counters.assetsPrimitiveOwnerNotReady);
+            default:
+                return true;
+            }
+        }
+
+        [[nodiscard]] bool AddPrimitiveReferenceCounter(
+            CollisionAuthoringInventoryCounters& counters,
+            CollisionAuthoringPrimitiveStatus status) noexcept
+        {
+            switch (status) {
+            case CollisionAuthoringPrimitiveStatus::serializedReady:
+                return Increment(counters.referencesPrimitiveSerializedReady);
+            case CollisionAuthoringPrimitiveStatus::catalogUnavailable:
+                return Increment(counters.referencesPrimitiveCatalogUnavailable);
+            case CollisionAuthoringPrimitiveStatus::zeroCollisionOwners:
+                return Increment(counters.referencesPrimitiveZeroOwners);
+            case CollisionAuthoringPrimitiveStatus::multipleCollisionOwners:
+                return Increment(counters.referencesPrimitiveMultipleOwners);
+            case CollisionAuthoringPrimitiveStatus::ownerNotReady:
+                return Increment(counters.referencesPrimitiveOwnerNotReady);
+            default:
+                return true;
+            }
+        }
+
+        [[nodiscard]] bool AddPrimitiveKindCounter(
+            std::size_t& box,
+            std::size_t& sphere,
+            std::size_t& capsule,
+            std::size_t& convexVertices,
+            const std::optional<NifPrimitiveShapeKind>& kind) noexcept
+        {
+            if (!kind) return true;
+            switch (*kind) {
+            case NifPrimitiveShapeKind::box: return Increment(box);
+            case NifPrimitiveShapeKind::sphere: return Increment(sphere);
+            case NifPrimitiveShapeKind::capsule: return Increment(capsule);
+            case NifPrimitiveShapeKind::convexVertices:
+                return Increment(convexVertices);
+            }
+            return false;
+        }
+
         [[nodiscard]] CollisionAuthoringMembershipStatus ClassifyMembership(
             const PhysicalReferenceRow& row,
             PhysicalReferenceBlocker effectiveBlockers) noexcept
@@ -328,6 +412,9 @@ namespace ogc
                 for (const auto& owner : asset.owners) {
                     if (!AddChecked(
                             storage.stringBytes, owner.error.capacity(),
+                            storage.stringBytes) ||
+                        !AddChecked(
+                            storage.stringBytes, owner.primitiveError.capacity(),
                             storage.stringBytes)) {
                         return false;
                     }
@@ -446,6 +533,13 @@ namespace ogc
         std::size_t catalogReadFailureCount = 0u;
         std::size_t catalogInvalidDirectoryCount = 0u;
         std::size_t catalogInvalidSceneGraphCount = 0u;
+        std::size_t catalogPrimitiveShapeOwnerCount = 0u;
+        std::size_t catalogPrimitiveSerializedOwnerCount = 0u;
+        std::size_t catalogPrimitiveBoxCount = 0u;
+        std::size_t catalogPrimitiveSphereCount = 0u;
+        std::size_t catalogPrimitiveCapsuleCount = 0u;
+        std::size_t catalogPrimitiveConvexVerticesCount = 0u;
+        std::size_t catalogPrimitiveUnsupportedShapeCount = 0u;
         for (const auto& asset : collisionAssets.Assets()) {
             std::size_t next{};
             if (!AddChecked(catalogOwnerCount, asset.collisionOwners.size(), next)) {
@@ -473,6 +567,80 @@ namespace ogc
                 asset.status == NifCollisionAssetStatus::invalidNifDirectory;
             catalogInvalidSceneGraphCount +=
                 asset.status == NifCollisionAssetStatus::invalidSceneGraph;
+            for (const auto& owner : asset.collisionOwners) {
+                if (!IsValidSerializedPrimitiveCollisionResult(
+                        owner.primitiveStatus,
+                        owner.primitiveChain.has_value())) {
+                    return Failure(
+                        CollisionAuthoringInventoryStatus::invalidInput,
+                        0u,
+                        0u,
+                        0u,
+                        "collision asset primitive status/chain combination is inconsistent");
+                }
+                if (owner.primitiveChain.has_value()) {
+                    if (owner.primitiveChain->ownerBlockIndex !=
+                            owner.ownerBlockIndex ||
+                        !Increment(catalogPrimitiveShapeOwnerCount) ||
+                        (owner.primitiveStatus ==
+                             NifCollisionChainStatus::serializedReady &&
+                         !Increment(catalogPrimitiveSerializedOwnerCount))) {
+                        return Failure(
+                            CollisionAuthoringInventoryStatus::invalidInput,
+                            0u,
+                            0u,
+                            0u,
+                            "collision asset primitive chain/status accounting is inconsistent");
+                    }
+                    const auto kind = std::visit(
+                        [](const auto& shape) {
+                            using Shape = std::decay_t<decltype(shape)>;
+                            if constexpr (std::is_same_v<Shape, NifBoxShapeRecord>)
+                                return NifPrimitiveShapeKind::box;
+                            else if constexpr (std::is_same_v<Shape, NifSphereShapeRecord>)
+                                return NifPrimitiveShapeKind::sphere;
+                            else if constexpr (std::is_same_v<Shape, NifCapsuleShapeRecord>)
+                                return NifPrimitiveShapeKind::capsule;
+                            else
+                                return NifPrimitiveShapeKind::convexVertices;
+                        },
+                        owner.primitiveChain->shape);
+                    auto* count = kind == NifPrimitiveShapeKind::box ?
+                        &catalogPrimitiveBoxCount :
+                        kind == NifPrimitiveShapeKind::sphere ?
+                        &catalogPrimitiveSphereCount :
+                        kind == NifPrimitiveShapeKind::capsule ?
+                        &catalogPrimitiveCapsuleCount :
+                        &catalogPrimitiveConvexVerticesCount;
+                    if (!Increment(*count)) {
+                        return Failure(
+                            CollisionAuthoringInventoryStatus::invalidInput,
+                            0u,
+                            0u,
+                            0u,
+                            "collision asset primitive kind accounting overflows");
+                    }
+                } else if (owner.primitiveStatus ==
+                           NifCollisionChainStatus::serializedReady) {
+                    return Failure(
+                        CollisionAuthoringInventoryStatus::invalidInput,
+                        0u,
+                        0u,
+                        0u,
+                        "serialized-ready primitive owner lacks its chain");
+                } else if (
+                    owner.primitiveStatus ==
+                    NifCollisionChainStatus::unsupportedPrimitiveShapeTopology) {
+                    if (!Increment(catalogPrimitiveUnsupportedShapeCount)) {
+                        return Failure(
+                            CollisionAuthoringInventoryStatus::invalidInput,
+                            0u,
+                            0u,
+                            0u,
+                            "collision asset unsupported primitive accounting overflows");
+                    }
+                }
+            }
         }
         if (catalogOwnerCount != catalogCounters.collisionOwners ||
             catalogSerializedOwnerCount != catalogCounters.serializedReadyOwners ||
@@ -488,6 +656,44 @@ namespace ogc
                 0u,
                 0u,
                 "collision asset catalog status counters are inconsistent");
+        }
+        std::size_t catalogPrimitiveKindCount{};
+        const bool primitiveKindAccounting =
+            AddChecked(
+                catalogPrimitiveKindCount,
+                catalogPrimitiveBoxCount,
+                catalogPrimitiveKindCount) &&
+            AddChecked(
+                catalogPrimitiveKindCount,
+                catalogPrimitiveSphereCount,
+                catalogPrimitiveKindCount) &&
+            AddChecked(
+                catalogPrimitiveKindCount,
+                catalogPrimitiveCapsuleCount,
+                catalogPrimitiveKindCount) &&
+            AddChecked(
+                catalogPrimitiveKindCount,
+                catalogPrimitiveConvexVerticesCount,
+                catalogPrimitiveKindCount);
+        if (catalogPrimitiveShapeOwnerCount !=
+                catalogCounters.primitiveShapeOwners ||
+            catalogPrimitiveSerializedOwnerCount !=
+                catalogCounters.primitiveSerializedReadyOwners ||
+            catalogPrimitiveBoxCount != catalogCounters.primitiveBoxOwners ||
+            catalogPrimitiveSphereCount != catalogCounters.primitiveSphereOwners ||
+            catalogPrimitiveCapsuleCount != catalogCounters.primitiveCapsuleOwners ||
+            catalogPrimitiveConvexVerticesCount !=
+                catalogCounters.primitiveConvexVerticesOwners ||
+            catalogPrimitiveUnsupportedShapeCount !=
+                catalogCounters.primitiveUnsupportedShapeOwners ||
+            !primitiveKindAccounting ||
+            catalogPrimitiveKindCount != catalogPrimitiveShapeOwnerCount) {
+            return Failure(
+                CollisionAuthoringInventoryStatus::invalidInput,
+                0u,
+                0u,
+                0u,
+                "collision asset primitive counters or kind accounting is inconsistent");
         }
         if (collisionAssets.Assets().size() > limits.maximumAssets) {
             return Failure(
@@ -631,6 +837,7 @@ namespace ogc
                 asset.catalogError = source.error;
                 asset.assetBytes = source.assetBytes;
                 asset.assetSha256 = source.assetSha256;
+                asset.primitiveSerializedStatus = PrimitiveStatusFor(source);
                 if (!AddStringCapacity(
                         budget, result.storage_,
                         asset.normalizedModelPath.capacity()) ||
@@ -664,6 +871,33 @@ namespace ogc
                     owner.chainStatus = sourceOwner.status;
                     owner.hasChain = sourceOwner.chain.has_value();
                     owner.error = sourceOwner.error;
+                    owner.primitiveChainStatus = sourceOwner.primitiveStatus;
+                    owner.primitiveSerializedStatus =
+                        sourceOwner.primitiveStatus ==
+                                NifCollisionChainStatus::serializedReady &&
+                            sourceOwner.primitiveChain.has_value() ?
+                        CollisionAuthoringPrimitiveStatus::serializedReady :
+                        CollisionAuthoringPrimitiveStatus::ownerNotReady;
+                    owner.hasPrimitiveChain =
+                        sourceOwner.primitiveChain.has_value();
+                    owner.primitiveError = sourceOwner.primitiveError;
+                    if (sourceOwner.primitiveChain) {
+                        owner.primitiveSemanticBlockers =
+                            sourceOwner.primitiveChain->semanticBlockers;
+                        owner.primitiveKind = std::visit(
+                            [](const auto& shape) {
+                                using Shape = std::decay_t<decltype(shape)>;
+                                if constexpr (std::is_same_v<Shape, NifBoxShapeRecord>)
+                                    return NifPrimitiveShapeKind::box;
+                                else if constexpr (std::is_same_v<Shape, NifSphereShapeRecord>)
+                                    return NifPrimitiveShapeKind::sphere;
+                                else if constexpr (std::is_same_v<Shape, NifCapsuleShapeRecord>)
+                                    return NifPrimitiveShapeKind::capsule;
+                                else
+                                    return NifPrimitiveShapeKind::convexVertices;
+                            },
+                            sourceOwner.primitiveChain->shape);
+                    }
                     if (sourceOwner.chain) {
                         owner.semanticBlockers =
                             sourceOwner.chain->semanticBlockers;
@@ -672,6 +906,14 @@ namespace ogc
                         Bits(owner.semanticBlockers);
                     asset.semanticBlockers =
                         static_cast<NifCollisionSemanticBlocker>(combined);
+                    const auto primitiveCombined =
+                        static_cast<std::uint32_t>(
+                            asset.primitiveSemanticBlockers) |
+                        static_cast<std::uint32_t>(
+                            owner.primitiveSemanticBlockers);
+                    asset.primitiveSemanticBlockers =
+                        static_cast<NifPrimitiveSemanticBlocker>(
+                            primitiveCombined);
                     if (!AddStringCapacity(
                             budget, result.storage_, owner.error.capacity())) {
                         return Failure(
@@ -681,7 +923,44 @@ namespace ogc
                             0u,
                             "collision authoring owner errors exceed byte limit");
                     }
+                    if (!AddStringCapacity(
+                            budget, result.storage_, owner.primitiveError.capacity())) {
+                        return Failure(
+                            CollisionAuthoringInventoryStatus::resourceLimit,
+                            assetIndex,
+                            0u,
+                            0u,
+                            "collision authoring primitive owner errors exceed byte limit");
+                    }
                     asset.owners.push_back(std::move(owner));
+                }
+
+                if (!AddPrimitiveAssetCounter(
+                        result.counters_, asset.primitiveSerializedStatus)) {
+                    return Failure(
+                        CollisionAuthoringInventoryStatus::invalidInput,
+                        assetIndex,
+                        0u,
+                        0u,
+                        "collision authoring primitive asset counter overflows");
+                }
+                if (source.collisionOwners.size() == 1u &&
+                    asset.owners.front().primitiveKind) {
+                    asset.soleOwnerPrimitiveKind =
+                        asset.owners.front().primitiveKind;
+                }
+                if (!AddPrimitiveKindCounter(
+                        result.counters_.assetsPrimitiveBox,
+                        result.counters_.assetsPrimitiveSphere,
+                        result.counters_.assetsPrimitiveCapsule,
+                        result.counters_.assetsPrimitiveConvexVertices,
+                        asset.soleOwnerPrimitiveKind)) {
+                    return Failure(
+                        CollisionAuthoringInventoryStatus::invalidInput,
+                        assetIndex,
+                        0u,
+                        0u,
+                        "collision authoring primitive asset kind counter overflows");
                 }
 
                 if (source.status != NifCollisionAssetStatus::decoded) {
@@ -966,10 +1245,46 @@ namespace ogc
                         ++result.counters_.referencesMissingAssetBinding;
                         reference.localGeometryStatus =
                             CollisionAuthoringLocalGeometryStatus::catalogUnavailable;
+                        reference.primitiveSerializedStatus =
+                            CollisionAuthoringPrimitiveStatus::catalogUnavailable;
+                        if (!Increment(
+                                result.counters_.referencesPrimitiveMissingAssetBinding)) {
+                            return Failure(
+                                CollisionAuthoringInventoryStatus::invalidInput,
+                                0u,
+                                cellIndex,
+                                rowIndex,
+                                "collision authoring primitive missing-binding counter overflows");
+                        }
                     } else {
                         reference.assetIndex = binding->second;
                         reference.localGeometryStatus =
                             result.assets_[binding->second].localGeometryStatus;
+                        reference.primitiveSerializedStatus =
+                            result.assets_[binding->second].primitiveSerializedStatus;
+                        if (!AddPrimitiveReferenceCounter(
+                                result.counters_,
+                                reference.primitiveSerializedStatus)) {
+                            return Failure(
+                                CollisionAuthoringInventoryStatus::invalidInput,
+                                binding->second,
+                                cellIndex,
+                                rowIndex,
+                                "collision authoring primitive reference counter overflows");
+                        }
+                        if (!AddPrimitiveKindCounter(
+                                result.counters_.referencesPrimitiveBox,
+                                result.counters_.referencesPrimitiveSphere,
+                                result.counters_.referencesPrimitiveCapsule,
+                                result.counters_.referencesPrimitiveConvexVertices,
+                                result.assets_[binding->second].soleOwnerPrimitiveKind)) {
+                            return Failure(
+                                CollisionAuthoringInventoryStatus::invalidInput,
+                                binding->second,
+                                cellIndex,
+                                rowIndex,
+                                "collision authoring primitive reference kind counter overflows");
+                        }
                         if (IsUnavailable(reference.localGeometryStatus)) {
                             ++result.counters_.referencesUnavailableAsset;
                         } else if (IsAmbiguous(reference.localGeometryStatus)) {

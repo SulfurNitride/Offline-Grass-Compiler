@@ -242,6 +242,36 @@ namespace
         return "unknown";
     }
 
+    [[nodiscard]] std::string_view PrimitiveAuthoringStatusName(
+        ogc::CollisionAuthoringPrimitiveStatus status) noexcept
+    {
+        using Status = ogc::CollisionAuthoringPrimitiveStatus;
+        switch (status) {
+        case Status::notAttempted: return "not-attempted";
+        case Status::serializedReady: return "serialized-ready";
+        case Status::catalogUnavailable: return "catalog-unavailable";
+        case Status::zeroCollisionOwners: return "zero-collision-owners";
+        case Status::multipleCollisionOwners: return "multiple-collision-owners";
+        case Status::ownerNotReady: return "owner-not-ready";
+        case Status::invalidInput: return "invalid-input";
+        case Status::resourceLimit: return "resource-limit";
+        case Status::allocationFailure: return "allocation-failure";
+        }
+        return "unknown";
+    }
+
+    [[nodiscard]] std::string_view PrimitiveKindName(
+        ogc::NifPrimitiveShapeKind kind) noexcept
+    {
+        switch (kind) {
+        case ogc::NifPrimitiveShapeKind::box: return "box";
+        case ogc::NifPrimitiveShapeKind::sphere: return "sphere";
+        case ogc::NifPrimitiveShapeKind::capsule: return "capsule";
+        case ogc::NifPrimitiveShapeKind::convexVertices: return "convex-vertices";
+        }
+        return "unknown";
+    }
+
     [[nodiscard]] std::string_view MembershipStatusName(
         ogc::CollisionAuthoringMembershipStatus status) noexcept
     {
@@ -761,6 +791,9 @@ namespace
                 output << ",\"local_geometry_status\":"
                        << JsonString(LocalGeometryStatusName(
                               reference.localGeometryStatus));
+                output << ",\"primitive_serialized_status\":"
+                       << JsonString(PrimitiveAuthoringStatusName(
+                              reference.primitiveSerializedStatus));
                 if (reference.assetIndex) {
                     const auto* asset = inventory.Asset(*reference.assetIndex);
                     if (asset == nullptr) {
@@ -777,7 +810,20 @@ namespace
                            << JsonString(asset->localGeometryError)
                            << ",\"semantic_blockers\":"
                            << static_cast<std::uint32_t>(asset->semanticBlockers)
-                           << ",\"owners\":[";
+                           << ",\"primitive_serialized_status\":"
+                           << JsonString(PrimitiveAuthoringStatusName(
+                                  asset->primitiveSerializedStatus))
+                           << ",\"primitive_semantic_blockers\":"
+                           << static_cast<std::uint32_t>(
+                                  asset->primitiveSemanticBlockers)
+                           << ",\"primitive_kind\":";
+                    if (asset->soleOwnerPrimitiveKind) {
+                        output << JsonString(PrimitiveKindName(
+                            *asset->soleOwnerPrimitiveKind));
+                    } else {
+                        output << "null";
+                    }
+                    output << ",\"owners\":[";
                     for (std::size_t ownerIndex = 0u;
                          ownerIndex < asset->owners.size(); ++ownerIndex) {
                         if (ownerIndex != 0u) output << ',';
@@ -791,6 +837,26 @@ namespace
                                << ",\"semantic_blockers\":"
                                << static_cast<std::uint32_t>(
                                       owner.semanticBlockers)
+                               << ",\"primitive_chain_status\":"
+                               << JsonString(ChainStatusName(
+                                      owner.primitiveChainStatus))
+                               << ",\"primitive_serialized_status\":"
+                               << JsonString(PrimitiveAuthoringStatusName(
+                                      owner.primitiveSerializedStatus))
+                               << ",\"has_primitive_chain\":"
+                               << (owner.hasPrimitiveChain ? "true" : "false")
+                               << ",\"primitive_semantic_blockers\":"
+                               << static_cast<std::uint32_t>(
+                                      owner.primitiveSemanticBlockers)
+                               << ",\"primitive_kind\":";
+                        if (owner.primitiveKind) {
+                            output << JsonString(PrimitiveKindName(
+                                *owner.primitiveKind));
+                        } else {
+                            output << "null";
+                        }
+                        output << ",\"primitive_error\":"
+                               << JsonString(owner.primitiveError)
                                << ",\"error\":"
                                << JsonString(owner.error) << '}';
                     }
@@ -1108,7 +1174,7 @@ int main(int argc, char** argv)
 
         const auto& counts = catalog.catalog.Counters();
         const auto& authoringCounts = authoring.inventory.Counters();
-        std::cout << "{\"diagnostic_schema\":3,\"event\":\"collision-asset-selection\""
+        std::cout << "{\"diagnostic_schema\":4,\"event\":\"collision-asset-selection\""
                   << ",\"plugin_count\":" << inputs.size()
                   << ",\"winning_records\":" << winners.value.size()
                   << ",\"placed_reference_entries\":"
@@ -1174,6 +1240,24 @@ int main(int argc, char** argv)
                   << authoringCounts.assetsDegenerateGeometry
                   << ",\"authoring_assets_geometry_arithmetic_overflows\":"
                   << authoringCounts.assetsGeometryArithmeticOverflows
+                  << ",\"primitive_serialized_assets_ready\":"
+                  << authoringCounts.assetsPrimitiveSerializedReady
+                  << ",\"primitive_serialized_assets_catalog_unavailable\":"
+                  << authoringCounts.assetsPrimitiveCatalogUnavailable
+                  << ",\"primitive_serialized_assets_zero_owners\":"
+                  << authoringCounts.assetsPrimitiveZeroOwners
+                  << ",\"primitive_serialized_assets_multiple_owners\":"
+                  << authoringCounts.assetsPrimitiveMultipleOwners
+                  << ",\"primitive_serialized_assets_owner_not_ready\":"
+                  << authoringCounts.assetsPrimitiveOwnerNotReady
+                  << ",\"primitive_serialized_assets_box\":"
+                  << authoringCounts.assetsPrimitiveBox
+                  << ",\"primitive_serialized_assets_sphere\":"
+                  << authoringCounts.assetsPrimitiveSphere
+                  << ",\"primitive_serialized_assets_capsule\":"
+                  << authoringCounts.assetsPrimitiveCapsule
+                  << ",\"primitive_serialized_assets_convex_vertices\":"
+                  << authoringCounts.assetsPrimitiveConvexVertices
                   << ",\"authoring_cells\":" << authoringCounts.cells
                   << ",\"authoring_references\":"
                   << authoringCounts.references
@@ -1195,6 +1279,26 @@ int main(int argc, char** argv)
                   << authoringCounts.referencesUnavailableAsset
                   << ",\"authoring_ambiguous_assets\":"
                   << authoringCounts.referencesAmbiguousAsset
+                  << ",\"primitive_serialized_references_ready\":"
+                  << authoringCounts.referencesPrimitiveSerializedReady
+                  << ",\"primitive_serialized_references_catalog_unavailable\":"
+                  << authoringCounts.referencesPrimitiveCatalogUnavailable
+                  << ",\"primitive_serialized_references_zero_owners\":"
+                  << authoringCounts.referencesPrimitiveZeroOwners
+                  << ",\"primitive_serialized_references_multiple_owners\":"
+                  << authoringCounts.referencesPrimitiveMultipleOwners
+                  << ",\"primitive_serialized_references_owner_not_ready\":"
+                  << authoringCounts.referencesPrimitiveOwnerNotReady
+                  << ",\"primitive_serialized_references_missing_asset_bindings\":"
+                  << authoringCounts.referencesPrimitiveMissingAssetBinding
+                  << ",\"primitive_serialized_references_box\":"
+                  << authoringCounts.referencesPrimitiveBox
+                  << ",\"primitive_serialized_references_sphere\":"
+                  << authoringCounts.referencesPrimitiveSphere
+                  << ",\"primitive_serialized_references_capsule\":"
+                  << authoringCounts.referencesPrimitiveCapsule
+                  << ",\"primitive_serialized_references_convex_vertices\":"
+                  << authoringCounts.referencesPrimitiveConvexVertices
                   << ",\"authoring_triangles\":"
                   << authoringCounts.triangles
                   << ",\"authoring_input_elements\":"
