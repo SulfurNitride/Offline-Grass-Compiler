@@ -1,5 +1,38 @@
 # Research log
 
+## 2026-08-23 - Compact stock reference-placement closure
+
+**Confirmed project implementation:** Reference-placement summary rows now
+retain a finite diagnostic code, optional fixed 32-byte SHA-256, and no dynamic
+error/digest buffers. JSON reconstructs the same exact lowercase digest and
+human-readable error strings. Unknown placement messages, malformed digests,
+row-cap overflow, and JSON-cap overflow remain transactional. Synthetic tests
+confirm a total unique diagnostic vocabulary, zero summary string/digest bytes,
+unchanged JSON details, deterministic ready digests, and retained-cap failure.
+The GNU/Linux row size is 216 bytes, down from 272; 712,929 rows require
+153,992,664 rather than 193,916,688 fixed row bytes.
+
+**Controlled stock result:** Two pinned-LZ4 runs over the same explicit
+Skyrim.esm, Update.esm, Meshes1.bsa, then Meshes0.bsa inputs completed and
+produced byte-identical private placement JSONL: 712,929 lines / 531,567,023
+bytes / SHA-256
+`53bf7f320c02c0d4af1548eeb33700f9b593704aa3510fde68a9feb08d8fb310`.
+All rows carry the v2 normalized placement convention and exact bounded native
+rotation contract. Statuses are 634 normalized-ready, 332 owner-unavailable,
+50 asset-unavailable, 661,741 physical-blocked, and 50,172 unsupported-
+membership. Ready rows total 143,971 transformed triangles. Error counts match
+those statuses exactly, non-ready geometry fields are null, and ready rows have
+valid AABBs/digests. The disposable repeat was removed after byte comparison;
+the first output remains ignored under `captures/private/`.
+
+**Boundary:** This closes the measured summary-retention prerequisite without
+raising limits or dropping rows. It does not establish native placement, scene
+membership, MOPP execution, collision queries, or CGID effects. The private
+JSON is only 5,303,889 bytes below its unchanged 512 MiB cap, so production
+cell-scene integration must consume compact rows directly rather than require a
+corpus-wide private serialization. No Skyrim process or final modlist was
+accessed.
+
 ## 2026-08-23 - Normalized CMSD chunk-transform diagnostic
 
 **Confirmed serialized evidence:** Nifly commit

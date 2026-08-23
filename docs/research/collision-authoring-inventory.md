@@ -43,9 +43,11 @@ the explicitly normalized XYZW convention. The controlled two-master stock
 census attempts 205 demanded assets and reports all 205 normalized-local ready,
 41,162 triangles, 307,583 input elements, and 679,092 input bytes; 5,085 viable
 undemanded assets remain skipped. These triangles retain semantic blockers and
-do not become a native scene. The subsequent placement-summary diagnostic
-fails transactionally at its retained/string policy and publishes no partial
-manifest.
+do not become a native scene. At that checkpoint the placement summary failed
+its retained/string policy. ADR-0029 subsequently completes all 712,929 rows
+twice without raising limits or omitting rows, exposing 634 normalized-ready
+references / 143,971 transformed triangles. Per-cell scene integration remains
+separate.
 
 **Confirmed:** binding validation rejects out-of-range asset indices, duplicate
 base bindings, and catalog/index count inconsistencies before output is

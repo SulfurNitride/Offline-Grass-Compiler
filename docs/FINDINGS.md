@@ -3127,6 +3127,31 @@ All 205 demanded decode attempts became normalized-local ready, producing
 records / 9,824 bytes. The 5,085 viable undemanded assets remain skipped.
 
 This does not clear `compressedMeshReconstructionUnknown`, promote a Havok
-shape, or feed compiler collision decisions. The opt-in full placement summary
-advanced until its existing retained/string storage cap and published no
-partial file, exposing compact summary storage as the next safe prerequisite.
+shape, or feed compiler collision decisions. At that checkpoint the opt-in full
+placement summary advanced until its existing retained/string storage cap and
+published no partial file, exposing the compact summary work closed by F-119.
+
+## F-119 - Compact summaries close the stock reference-placement census
+
+**Status:** Fixed summary representation, complete stock classification, and
+repeat output are **Confirmed** project behavior; native placement and scene
+semantics remain **Unknown**.
+
+Placement rows now replace owned error strings with a finite diagnostic code
+whose total mapping preserves exact JSON text. Ready geometry digests are fixed
+32-byte SHA-256 values and serialize to the same lowercase hexadecimal form.
+An unknown diagnostic or malformed digest is structural failure. Non-ready
+rows, canonical order, exact status detail, and transactionality are preserved;
+no reference, work, retained-memory, string, or JSON cap was raised.
+
+The GNU/Linux row is 216 rather than 272 bytes. Two controlled stock runs are
+byte-identical across all 712,929 rows (531,567,023 bytes, SHA-256
+`53bf7f320c02c0d4af1548eeb33700f9b593704aa3510fde68a9feb08d8fb310`).
+They expose 634 project-normalized ready references containing 143,971
+transformed triangles, 332 owner-unavailable rows, 50 asset-unavailable rows,
+661,741 physical-blocked rows, and 50,172 unsupported-membership rows.
+
+The corpus-wide private JSON remains diagnostic and nearly reaches its 512 MiB
+logical cap. The next compiler slice must join compact ready rows into bounded
+per-cell scene geometry directly; it must not treat successful private JSON
+publication as a generation prerequisite.

@@ -104,6 +104,7 @@
 - [ADR-0026: Exact direct primitive collision catalog boundary](decisions/0026-exact-direct-primitive-catalog-boundary.md)
 - [ADR-0027: Bounded native REFR rotation convention](decisions/0027-bounded-native-refr-rotation.md)
 - [ADR-0028: Project-normalized CMSD chunk transforms](decisions/0028-normalized-cmsd-chunk-transform.md)
+- [ADR-0029: Compact reference-placement summaries](decisions/0029-compact-reference-placement-summary.md)
 
 ## Evidence policy
 

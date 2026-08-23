@@ -207,9 +207,13 @@ order alone is insufficient.
    rigid/NIF/REFR/world composition, materials/filters, shape keys, MOPP
    execution and ordering, scene membership, native triangle order, and query
    equivalence are still Unknown; `compressedMeshReconstructionUnknown`
-   remains appropriate for those runtime semantics. The subsequent full
-   placement-summary diagnostic currently fails transactionally on compact
-   retained/string storage before publication; limits must not simply be raised.
+   remains appropriate for those runtime semantics. F-119 subsequently closes
+   the compact placement-summary storage prerequisite without raising limits:
+   634 rows are project-normalized ready with 143,971 transformed triangles.
+   Joining only eligible ready rows to their owning CELL's bounded collision
+   scene, with correct cell/neighbor scope and ordering, is the next compiler
+   prerequisite. The corpus-wide private JSON remains diagnostic and near its
+   unchanged 512 MiB cap; generation must not depend on publishing it.
 4. Which sex/race/equipment/template state selects ARMO and NPC_ world models,
    and which resulting bodies are present in the owning and active CELL scenes?
 5. Which winning placed-reference types and enable/deletion states enter a

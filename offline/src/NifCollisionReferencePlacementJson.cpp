@@ -171,6 +171,21 @@ namespace ogc
             return output.Append(std::string_view(text, sizeof(text)));
         }
 
+        [[nodiscard]] bool AppendSha256(
+            Buffer& output,
+            const std::array<std::uint8_t, 32>& digest) noexcept
+        {
+            static constexpr char digits[] = "0123456789abcdef";
+            char text[66]{};
+            text[0] = '"';
+            for (std::size_t index = 0u; index < digest.size(); ++index) {
+                text[1u + index * 2u] = digits[digest[index] >> 4u];
+                text[2u + index * 2u] = digits[digest[index] & 0x0Fu];
+            }
+            text[65] = '"';
+            return output.Append(std::string_view(text, sizeof(text)));
+        }
+
         [[nodiscard]] bool AppendId(Buffer& output, std::optional<WinningRecordId> value)
             noexcept
         {
@@ -227,10 +242,14 @@ namespace ogc
                     NifCollisionReferencePlacementStatus::normalizedReferenceSpaceReady;
                 if ((ready &&
                         (!row.nativeRotationBits || !row.bounds ||
-                            row.geometryDigest.empty())) ||
+                            !row.geometryDigest ||
+                            row.error !=
+                                NifCollisionReferencePlacementSummaryError::none)) ||
                     (!ready &&
                         (row.triangleCount != 0u || row.bounds ||
-                            !row.geometryDigest.empty()))) {
+                            row.geometryDigest ||
+                            row.error ==
+                                NifCollisionReferencePlacementSummaryError::none))) {
                     result.status =
                         NifCollisionReferencePlacementJsonStatus::invalidInput;
                     result.error =
@@ -274,7 +293,7 @@ namespace ogc
                     }
                 }
                 ok = ok && output.Append("],\"convention\":") &&
-                    output.AppendJsonString(row.convention) &&
+                    output.AppendJsonString(kNormalizedReferenceSpaceConvention) &&
                     output.Append(",\"native_refr_rotation_bits\":") &&
                     (row.nativeRotationBits ? output.Append("[") : output.Append("null"));
                 if (ok && row.nativeRotationBits) {
@@ -300,10 +319,13 @@ namespace ogc
                     output.Append(",\"aabb\":") &&
                     AppendAabb(output, ready ? row.bounds : std::nullopt) &&
                     output.Append(",\"geometry_sha256\":") &&
-                    (ready ? output.AppendJsonString(row.geometryDigest) :
+                    (ready ? AppendSha256(output, *row.geometryDigest) :
                         output.Append("null")) &&
                     output.Append(",\"error\":") &&
-                    output.AppendJsonString(row.error) && output.Append("}\n");
+                    output.AppendJsonString(
+                        NifCollisionReferencePlacementSummaryErrorMessage(
+                            row.error)) &&
+                    output.Append("}\n");
                 if (!ok) {
                     break;
                 }

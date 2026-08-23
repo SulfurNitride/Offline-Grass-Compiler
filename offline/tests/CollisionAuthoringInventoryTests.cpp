@@ -1573,9 +1573,29 @@ int main()
                 ogc::PhysicalReferenceBlocker::none &&
             placementRows[1].effectivePhysicalBlockers !=
                 ogc::PhysicalReferenceBlocker::none &&
-            placementRows[1].geometryDigest.empty() &&
+            !placementRows[1].geometryDigest &&
             placementRows[1].bounds == std::nullopt,
         "placement index keeps unsupported classes, blockers, and null geometry");
+    Require(
+        placementIndex.index.Storage().stringBytes == 0u &&
+            placementIndex.index.Storage().digestBytes == 0u &&
+            placementIndex.index.Storage().estimatedOwnedBytes ==
+                placementIndex.index.Storage().rowBytes,
+        "placement summaries retain fixed diagnostics without per-row allocations");
+    auto compactStringLimits =
+        ogc::NifCollisionReferencePlacementIndexLimits{};
+    compactStringLimits.maximumStrings = 1u;
+    const auto compactStringPlacement =
+        ogc::BuildNifCollisionReferencePlacementIndex(
+            physical.value,
+            placementInventory.inventory,
+            placementOwners.index,
+            compactStringLimits);
+    Require(
+        compactStringPlacement &&
+            compactStringPlacement.index.Rows().size() == placementRows.size() &&
+            compactStringPlacement.index.Storage().stringBytes == 0u,
+        "one-byte string policy retains the complete compact summary");
     const auto placementJson =
         ogc::SerializeNifCollisionReferencePlacementJsonl(placementIndex.index);
     Require(
@@ -1588,6 +1608,9 @@ int main()
                 std::string::npos &&
             placementJson.jsonl.find(
                 "\"rotation_contract\":\"native-refr-transform-f32-v1\"") !=
+                std::string::npos &&
+            placementJson.jsonl.find(
+                "\"error\":\"reference membership is not a direct CELL candidate\"") !=
                 std::string::npos,
         "placement JSONL serializes deterministic non-ready rows");
     const auto ownerDigestBefore =
@@ -1804,7 +1827,7 @@ int main()
                 ogc::NifCollisionReferencePlacementStatus::
                     normalizedReferenceSpaceReady &&
             readyPlacement.index.Rows()[0].bounds.has_value() &&
-            !readyPlacement.index.Rows()[0].geometryDigest.empty() &&
+            readyPlacement.index.Rows()[0].geometryDigest.has_value() &&
             readyPlacement.index.Rows()[0].triangleCount == 1u,
         "direct ready placement retains bounded summary geometry metadata");
     const auto readyJson =

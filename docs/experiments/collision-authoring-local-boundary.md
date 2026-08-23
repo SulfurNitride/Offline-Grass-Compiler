@@ -70,4 +70,19 @@ to normalized-local ready and produced 41,162 triangles from 307 charged
 transform records. This is an offline diagnostic convention; no native loader,
 Havok, MOPP, scene, query, or compiler behavior is inferred. A subsequent
 private placement-summary attempt exhausted its existing retained/string policy
-and created no output, so compact summary storage is the next experiment.
+and created no output, motivating the compact follow-up below.
+
+## Compact placement-summary checkpoint
+
+**Confirmed project result:** Fixed diagnostic codes and 32-byte digests remove
+all per-row summary error/digest allocations while preserving every row and its
+exact JSON details. The GNU/Linux row shrinks from 272 to 216 bytes; no cap was
+raised. Synthetic tests cover vocabulary uniqueness, JSON reconstruction, zero
+dynamic summary bytes, deterministic digest output, and transactional caps.
+
+Two controlled stock runs completed with byte-identical 712,929-line output.
+They classify 634 normalized-ready references / 143,971 transformed triangles,
+332 owner-unavailable, 50 asset-unavailable, 661,741 physical-blocked, and
+50,172 unsupported-membership rows. This proves only the bounded project
+diagnostic. Per-cell scene construction, native membership, MOPP execution,
+queries, and CGID effects remain unverified.

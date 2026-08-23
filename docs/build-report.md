@@ -1,5 +1,35 @@
 # Reproducible build report
 
+## 2026-08-23 - Compact stock reference-placement checkpoint
+
+- Replaced dynamically owned placement-summary error and digest strings with a
+  finite diagnostic code and optional fixed 32-byte SHA-256. Exact JSON text is
+  reconstructed, unknown messages/malformed digests fail closed, and summary
+  `stringBytes`/`digestBytes` are zero. On the current GNU/Linux build the row
+  is 216 rather than 272 bytes; 712,929 fixed rows require 153,992,664 rather
+  than 193,916,688 bytes. No cap was raised and no row is omitted.
+- Complete standard Release, pinned-LZ4 Release, and Debug builds passed 28/28
+  CTests each with no more than four build jobs. Full Python discovery passed
+  73/73; `compileall`, all tracked shell syntax checks, and `git diff --check`
+  passed. Added tests cover the complete unique diagnostic vocabulary, zero
+  dynamic summary storage, one-byte string-policy success, preserved non-ready
+  JSON errors, fixed ready digests, deterministic serialization, and
+  transactional caps.
+- Two controlled pinned-LZ4 runs used only the project stock test copy's
+  Skyrim.esm, Update.esm, Meshes1.bsa, then Meshes0.bsa. Their private placement
+  outputs were byte-identical: 712,929 lines, 531,567,023 bytes, SHA-256
+  `53bf7f320c02c0d4af1548eeb33700f9b593704aa3510fde68a9feb08d8fb310`.
+  Statuses were 634 normalized-ready / 143,971 transformed triangles, 332
+  owner-unavailable, 50 asset-unavailable, 661,741 physical-blocked, and 50,172
+  unsupported-membership. Every row had the exact bounded native rotation
+  contract and v2 project-normalized placement convention. Streaming validation
+  confirmed ready AABB/digest fields and null non-ready geometry fields.
+- The first ignored private manifest remains under `captures/private/`; the
+  disposable byte-comparison repeat was removed. The private JSON is only
+  5,303,889 bytes below its unchanged 512 MiB logical cap, so compiler scene
+  construction must consume compact rows directly rather than require this
+  diagnostic output. No Skyrim process or final modlist was accessed.
+
 ## 2026-08-23 - Normalized CMSD chunk-transform checkpoint
 
 - Added valid transform-table resolution and the explicitly project-owned
@@ -21,8 +51,9 @@
 - The opt-in private placement-summary run then failed transactionally at cell
   ordinal 11,362/reference ordinal 2,219 with
   `placement summary retained storage exceeds policy`. No output file was
-  created. This identifies compact summary/error storage as the next bounded
-  prerequisite rather than justifying a larger cap or dropped rows.
+  created. At that checkpoint this identified compact summary/error storage as
+  the next bounded prerequisite rather than justifying a larger cap or dropped
+  rows; the compact checkpoint above subsequently closes it.
 - No Skyrim process was launched, no final modlist was accessed, and no game
   asset, private manifest, Address Library data, or proprietary binary was
   added to the repository.

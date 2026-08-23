@@ -5,6 +5,13 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Replaced per-reference placement-summary error/digest allocations with a
+  finite diagnostic code and optional fixed 32-byte SHA-256. JSON preserves the
+  exact error and digest text, unknown diagnostics and malformed digests fail
+  transactionally, every reference row remains present, and no cap was raised.
+  The stock row is 216 rather than 272 bytes. Two full stock placement runs are
+  byte-identical across 712,929 rows and classify 634 ready references with
+  143,971 transformed triangles. Added ADR-0029 and compact-storage coverage.
 - Added the explicitly project-normalized CMSD chunk-transform convention.
   Valid transform indices now resolve serialized translation/XYZW quaternion
   records, algebraically normalize nonzero quaternions in binary64, apply the

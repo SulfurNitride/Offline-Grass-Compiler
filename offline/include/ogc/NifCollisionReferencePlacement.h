@@ -56,6 +56,42 @@ namespace ogc
         allocationFailure,
     };
 
+    // Summary rows retain a finite diagnostic vocabulary rather than one heap
+    // allocation per reference. The public JSON text remains stable through
+    // NifCollisionReferencePlacementSummaryErrorMessage().
+    enum class NifCollisionReferencePlacementSummaryError : std::uint8_t
+    {
+        none,
+        membershipPhysicallyBlocked,
+        membershipNotDirectCellCandidate,
+        effectivePhysicalBlockers,
+        noCollisionAssetOrdinal,
+        ownerAttachmentNotNormalizedReady,
+        dataPositionNonFinite,
+        dataRotationNonFinite,
+        scaleNonFinite,
+        zeroScale,
+        rotationOutsideBoundedDomain,
+        ownerAttachmentNoTriangles,
+        ownerTriangleInvalid,
+        rotationArithmeticOverflow,
+        placementArithmeticOverflow,
+        nonFiniteOutput,
+        floatRangeOverflow,
+        floatConversionFailure,
+        triangleInvalidAfterFloatConversion,
+        collisionVertexNonFinite,
+        collisionBoundsNonFinite,
+        collisionBoundsInverted,
+        collisionBoundsDoNotEncloseVertices,
+        collisionNormalOverflow,
+        collisionZeroArea,
+    };
+
+    [[nodiscard]] std::string_view
+        NifCollisionReferencePlacementSummaryErrorMessage(
+            NifCollisionReferencePlacementSummaryError error) noexcept;
+
     struct NifCollisionReferencePlacementLimits
     {
         std::size_t maximumTriangles{
@@ -124,15 +160,15 @@ namespace ogc
             NifCollisionSemanticBlocker::none };
         std::array<std::uint32_t, 7> rawPlacementBits{};
         std::optional<std::array<std::uint32_t, 9>> nativeRotationBits;
-        std::string_view convention{kNormalizedReferenceSpaceConvention};
         NifCollisionReferencePlacementStatus status{
             NifCollisionReferencePlacementStatus::notAttempted };
         NifCollisionOwnerAttachmentStatus ownerStatus{
             NifCollisionOwnerAttachmentStatus::invalidInput };
         std::size_t triangleCount{};
         std::optional<CollisionAabb> bounds;
-        std::string geometryDigest;
-        std::string error;
+        std::optional<std::array<std::uint8_t, 32>> geometryDigest;
+        NifCollisionReferencePlacementSummaryError error{
+            NifCollisionReferencePlacementSummaryError::none };
     };
 
     struct NifCollisionReferencePlacementIndexLimits
@@ -166,6 +202,8 @@ namespace ogc
     struct NifCollisionReferencePlacementIndexStorage
     {
         std::size_t rowBytes{};
+        // Compact rows own no dynamic strings or digest buffers. Fixed error
+        // codes and optional binary digests are included in rowBytes.
         std::size_t stringBytes{};
         std::size_t digestBytes{};
         std::size_t estimatedOwnedBytes{};

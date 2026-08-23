@@ -55,6 +55,29 @@ namespace
         return result;
     }
 
+    void TestSummaryDiagnosticVocabulary()
+    {
+        using Error = ogc::NifCollisionReferencePlacementSummaryError;
+        Require(
+            ogc::NifCollisionReferencePlacementSummaryErrorMessage(Error::none)
+                .empty(),
+            "ready summary diagnostic is empty");
+        const auto last = static_cast<std::uint8_t>(Error::collisionZeroArea);
+        for (std::uint8_t value = 1u; value <= last; ++value) {
+            const auto message =
+                ogc::NifCollisionReferencePlacementSummaryErrorMessage(
+                    static_cast<Error>(value));
+            Require(!message.empty(), "summary diagnostic has public text");
+            for (std::uint8_t prior = 1u; prior < value; ++prior) {
+                Require(
+                    message !=
+                        ogc::NifCollisionReferencePlacementSummaryErrorMessage(
+                            static_cast<Error>(prior)),
+                    "summary diagnostic texts are unique");
+            }
+        }
+    }
+
     void TestBoundedNativeRotationBits()
     {
         const auto positiveZero = ogc::EvaluateNativeRefrSinCos(0x00000000u);
@@ -369,6 +392,7 @@ namespace
 
 int main()
 {
+    TestSummaryDiagnosticVocabulary();
     TestBoundedNativeRotationBits();
     TestIdentityTranslationAndBits();
     TestEulerOrderAndNegativeScale();

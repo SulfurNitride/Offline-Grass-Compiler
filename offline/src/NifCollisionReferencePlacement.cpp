@@ -172,24 +172,6 @@ namespace ogc
             return result;
         }
 
-        [[nodiscard]] bool UpdateRowStorage(
-            NifCollisionReferencePlacementIndexStorage& storage,
-            const NifCollisionReferencePlacementSummaryRow& row) noexcept
-        {
-            return AddChecked(
-                       storage.stringBytes, row.error.capacity(),
-                       storage.stringBytes) &&
-                AddChecked(
-                    storage.digestBytes, row.geometryDigest.capacity(),
-                    storage.digestBytes) &&
-                AddChecked(
-                    storage.rowBytes, storage.stringBytes,
-                    storage.estimatedOwnedBytes) &&
-                AddChecked(
-                    storage.estimatedOwnedBytes, storage.digestBytes,
-                    storage.estimatedOwnedBytes);
-        }
-
         [[nodiscard]] bool StructuralReferenceMatch(
             const PhysicalReferenceRow& physical,
             const CollisionAuthoringReference& authoring) noexcept
@@ -232,6 +214,80 @@ namespace ogc
             return true;
         }
 
+        [[nodiscard]] std::optional<
+            NifCollisionReferencePlacementSummaryError>
+            SummaryErrorFromMessage(std::string_view message) noexcept
+        {
+            using Error = NifCollisionReferencePlacementSummaryError;
+            for (std::uint8_t value =
+                     static_cast<std::uint8_t>(Error::membershipPhysicallyBlocked);
+                 value <= static_cast<std::uint8_t>(Error::collisionZeroArea);
+                 ++value) {
+                const auto candidate = static_cast<Error>(value);
+                if (NifCollisionReferencePlacementSummaryErrorMessage(candidate) ==
+                    message) {
+                    return candidate;
+                }
+            }
+            return std::nullopt;
+        }
+
+    }
+
+    std::string_view NifCollisionReferencePlacementSummaryErrorMessage(
+        NifCollisionReferencePlacementSummaryError error) noexcept
+    {
+        using Error = NifCollisionReferencePlacementSummaryError;
+        switch (error) {
+        case Error::none: return "";
+        case Error::membershipPhysicallyBlocked:
+            return "reference membership is physically blocked";
+        case Error::membershipNotDirectCellCandidate:
+            return "reference membership is not a direct CELL candidate";
+        case Error::effectivePhysicalBlockers:
+            return "reference has effective physical blockers";
+        case Error::noCollisionAssetOrdinal:
+            return "reference has no collision asset ordinal";
+        case Error::ownerAttachmentNotNormalizedReady:
+            return "reference owner attachment is not normalized-ready";
+        case Error::dataPositionNonFinite:
+            return "reference DATA position contains a non-finite float";
+        case Error::dataRotationNonFinite:
+            return "reference DATA rotation contains a non-finite float";
+        case Error::scaleNonFinite:
+            return "reference XSCL contains a non-finite float";
+        case Error::zeroScale: return "reference XSCL is exactly zero";
+        case Error::rotationOutsideBoundedDomain:
+            return "reference DATA rotation leaves the bounded native helper domain";
+        case Error::ownerAttachmentNoTriangles:
+            return "normalized owner attachment has no triangles";
+        case Error::ownerTriangleInvalid: return "owner triangle is invalid";
+        case Error::rotationArithmeticOverflow:
+            return "reference rotation arithmetic overflowed";
+        case Error::placementArithmeticOverflow:
+            return "reference placement arithmetic overflowed";
+        case Error::nonFiniteOutput:
+            return "reference placement output is non-finite";
+        case Error::floatRangeOverflow:
+            return "reference placement output exceeds binary32 range";
+        case Error::floatConversionFailure:
+            return "reference placement output cannot be represented as binary32";
+        case Error::triangleInvalidAfterFloatConversion:
+            return "reference triangle is invalid after binary32 conversion";
+        case Error::collisionVertexNonFinite:
+            return "collision triangle contains a non-finite vertex";
+        case Error::collisionBoundsNonFinite:
+            return "collision triangle bounds are non-finite";
+        case Error::collisionBoundsInverted:
+            return "collision triangle bounds have an inverted axis";
+        case Error::collisionBoundsDoNotEncloseVertices:
+            return "collision triangle bounds do not enclose its vertices";
+        case Error::collisionNormalOverflow:
+            return "collision triangle normal calculation overflowed";
+        case Error::collisionZeroArea:
+            return "collision triangle has zero area";
+        }
+        return "";
     }
 
     NifCollisionReferencePlacementResult PlaceNifCollisionReference(
@@ -744,7 +800,7 @@ namespace ogc
                     const auto setSemanticFailure =
                         [&index, &row](
                             NifCollisionReferencePlacementStatus status,
-                            const char* error) {
+                            NifCollisionReferencePlacementSummaryError error) {
                             row.status = status;
                             row.error = error;
                             ++index.counters_.semanticFailures;
@@ -779,17 +835,21 @@ namespace ogc
                                 NifCollisionReferencePlacementStatus::unsupportedMembership,
                             authoringReference.membership ==
                                     CollisionAuthoringMembershipStatus::blockedCell ?
-                                "reference membership is physically blocked" :
-                                "reference membership is not a direct CELL candidate");
+                                NifCollisionReferencePlacementSummaryError::
+                                    membershipPhysicallyBlocked :
+                                NifCollisionReferencePlacementSummaryError::
+                                    membershipNotDirectCellCandidate);
                     } else if (authoringReference.effectiveBlockers !=
                                PhysicalReferenceBlocker::none) {
                         setSemanticFailure(
                             NifCollisionReferencePlacementStatus::physicalBlocked,
-                            "reference has effective physical blockers");
+                            NifCollisionReferencePlacementSummaryError::
+                                effectivePhysicalBlockers);
                     } else if (!authoringReference.assetIndex) {
                         setSemanticFailure(
                             NifCollisionReferencePlacementStatus::assetUnavailable,
-                            "reference has no collision asset ordinal");
+                            NifCollisionReferencePlacementSummaryError::
+                                noCollisionAssetOrdinal);
                     } else {
                         const auto assetIndex = *authoringReference.assetIndex;
                         if (ownerAttachment->attachment.status !=
@@ -797,7 +857,8 @@ namespace ogc
                                 normalizedOwnerSpaceReady) {
                             setSemanticFailure(
                                 NifCollisionReferencePlacementStatus::ownerUnavailable,
-                                "reference owner attachment is not normalized-ready");
+                                NifCollisionReferencePlacementSummaryError::
+                                    ownerAttachmentNotNormalizedReady);
                         } else {
                             std::size_t nextTriangles{};
                             std::size_t nextWork{};
@@ -850,7 +911,15 @@ namespace ogc
                             }
                             if (!placed) {
                                 row.status = placed.status;
-                                row.error = placed.error;
+                                const auto summaryError =
+                                    SummaryErrorFromMessage(placed.error);
+                                if (!summaryError) {
+                                    return IndexFailure(
+                                        NifCollisionReferencePlacementIndexStatus::invalidInput,
+                                        cellIndex, refIndex, assetIndex,
+                                        "placement produced an unknown summary diagnostic");
+                                }
+                                row.error = *summaryError;
                                 ++index.counters_.semanticFailures;
                                 if (placed.status ==
                                     NifCollisionReferencePlacementStatus::
@@ -860,7 +929,14 @@ namespace ogc
                                 row.status = placed.status;
                                 row.triangleCount = placed.triangles.size();
                                 row.bounds = placed.bounds;
-                                row.geometryDigest = placed.geometryDigest;
+                                std::array<std::uint8_t, 32> digest{};
+                                if (!ParseSha256(placed.geometryDigest, digest)) {
+                                    return IndexFailure(
+                                        NifCollisionReferencePlacementIndexStatus::invalidInput,
+                                        cellIndex, refIndex, assetIndex,
+                                        "placement produced a malformed geometry digest");
+                                }
+                                row.geometryDigest = digest;
                                 ++index.counters_.normalizedReferenceSpaceReady;
                                 if (!AddChecked(
                                         successfulTriangles,
@@ -884,20 +960,9 @@ namespace ogc
                     }
                     index.rows_.push_back(std::move(row));
                     ++index.counters_.references;
-                    if (!UpdateRowStorage(index.storage_, index.rows_.back()) ||
-                        index.storage_.stringBytes > limits.maximumStrings ||
-                        index.storage_.estimatedOwnedBytes >
-                            limits.maximumRetainedBytes) {
-                        return IndexFailure(
-                            NifCollisionReferencePlacementIndexStatus::resourceLimit,
-                            cellIndex, refIndex,
-                            authoringReference.assetIndex.value_or(0u),
-                            "placement summary retained storage exceeds policy");
-                    }
                 }
             }
-            if (index.storage_.stringBytes > limits.maximumStrings ||
-                index.storage_.estimatedOwnedBytes > limits.maximumRetainedBytes) {
+            if (index.storage_.estimatedOwnedBytes > limits.maximumRetainedBytes) {
                 return IndexFailure(
                     NifCollisionReferencePlacementIndexStatus::resourceLimit,
                     0u, 0u, 0u,

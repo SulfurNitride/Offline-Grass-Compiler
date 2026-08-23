@@ -62,10 +62,11 @@ positions or ordering are Skyrim/Havok-equivalent. Existing
 the compiler still does not consume these triangles as a native collision
 scene.
 
-The opt-in placement summary reaches substantially more work but currently
-fails its existing retained-string policy near the end of the stock corpus;
-no partial manifest is published. Compact summary diagnostics are a separate
-follow-up and do not widen this transform decision.
+At this checkpoint the opt-in placement summary reached substantially more work
+but failed its existing retained-string policy near the end of the stock
+corpus; no partial manifest was published. ADR-0029 subsequently closes that
+separate compact-summary prerequisite and does not widen this transform
+decision.
 
 ## Evidence
 
