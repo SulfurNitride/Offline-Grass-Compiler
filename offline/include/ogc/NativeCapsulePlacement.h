@@ -7,14 +7,14 @@
 namespace ogc
 {
     inline constexpr std::string_view kNativeCapsulePlacementCandidateContract =
-        "ae-1.6.1170-capsule-serialized-rigid-identity-rotation-placement-candidate-v1";
+        "ae-1.6.1170-capsule-owner-identity-rotation-serialized-rigid-translation-placement-candidate-v2";
 
     enum class NativeCapsulePlacementStatus : std::uint8_t
     {
         ready,
         nonFiniteInput,
         invalidRadius,
-        unsupportedRigidRotation,
+        unsupportedOwnerRotation,
     };
 
     struct NativeCapsulePlacementInput
@@ -23,7 +23,9 @@ namespace ogc
         std::array<float, 4> vertexB{};
         float radius{};
         std::array<float, 4> serializedRigidTranslation{};
-        std::array<float, 4> serializedRigidRotation{};
+        // Ni row-major owner-world rotation. Only exact identity is currently
+        // inside the bounded native-equivalent placement domain.
+        std::array<float, 9> ownerWorldRotation{};
     };
 
     struct NativeCapsulePlacementResult
@@ -42,12 +44,11 @@ namespace ogc
         }
     };
 
-    // Bounded candidate for the exact serialized-rigid placement domain
-    // established by the translated zero-XYZ-quaternion fixture corpus:
-    // unchanged local capsule fields, copied rigid translation XYZ, and a
-    // positive-W quaternion with exact zero XYZ producing identity motion
-    // rotation. It is not a general quaternion, NIF/Havok transform, owner
-    // composition, or scene-placement contract.
+    // Mixed-source bounded candidate established by controlled native output:
+    // unchanged local capsule fields, copied serialized rigid translation XYZ,
+    // and exact identity owner-world rotation producing identity motion
+    // rotation. Serialized rigid quaternion is deliberately not an input. It
+    // is not a general owner transform/composition or scene-placement contract.
     [[nodiscard]] NativeCapsulePlacementResult
         EvaluateNativeCapsulePlacementCandidate(
             const NativeCapsulePlacementInput& input) noexcept;

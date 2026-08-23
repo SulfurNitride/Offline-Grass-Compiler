@@ -174,9 +174,12 @@ order alone is insufficient.
    confirms exact-three agreement, including signed-half output for a multi-
    node pond-fish owner. That fixture's composed owner transform and serialized
    rigid transform still predict the same native matrix/translation, while a
-   straightforward matrix expression misses three pine04 diagonals. Exact
-   rotation source selection and general normalization/matrix arithmetic remain
-   Unknown. F-130 supplies a one-ULP translation discriminator: direct
+   straightforward matrix expression misses three pine04 diagonals. F-131's
+   complementary controlled mutations now select owner rotation causally and
+   disprove serialized rigid quaternion as the rotation source for the bounded
+   pine fixture. Exact nonidentity serialized-Ni-to-runtime conversion and
+   nested owner composition remain Unknown. F-130 supplies a one-ULP
+   translation discriminator: direct
    serialized rigid Y matches native, while component-wise binary32 owner Y
    times captured scale does not. Higher-precision causal alternatives,
    owner/reference composition, and all attached capsule filter/order behavior

@@ -5,6 +5,16 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Completed two complementary private controlled-asset exact-three groups for
+  capsule rotation causality. Replacing only pine05's serialized rigid
+  quaternion with identity leaves every captured native output unchanged;
+  replacing only its owner Ni rotation with identity makes both native swept
+  quaternions and the motion matrix exact identity despite the unchanged
+  rotated rigid quaternion. Added F-131 and ADR-0042. The isolated placement
+  candidate now uses the evidence-backed mixed source—owner-world rotation and
+  serialized rigid translation—and still fails closed outside exact identity
+  owner rotation. General owner-path conversion and production collision/CGID
+  wiring remain unsupported.
 - Bumped the development oracle to `0.3.54` and schema 14, binding the first
   source-distinguishing translated capsule after one rejected preflight. Three
   fresh processes agree exactly. Native motion translation equals serialized

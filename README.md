@@ -254,20 +254,30 @@ Schemas 12 and 13 additionally retain both declared native swept-transform
 quaternions. Exact-three groups cover the two pines, the translated branch, and
 one explicitly bound multi-node stock capsule. The native quaternion pairs are
 identical within every fixture and expose one-to-three-ULP serialized/native
-conversion. The multi-node fixture still leaves source causality unresolved:
+conversion. The multi-node fixture by itself left source causality unresolved:
 its composed owner transform and serialized rigid transform independently
-predict the same native motion transform. General quaternion arithmetic and
-transform-source selection therefore remain unsupported; no result is wired
-to provider, compile-plan, or CGID generation behavior.
+predict the same native motion transform. General conversion arithmetic remains
+unsupported; no result is wired to provider, compile-plan, or CGID generation
+behavior.
 
 Schema 14 binds a fifth capsule whose translated owner and rigid predictions
 differ by one ULP. Three fresh runs establish that native motion translation
 copies the serialized rigid value exactly; component-wise binary32 owner-world
 translation times captured scale is one ULP lower on the distinguishing axis.
-The isolated identity-quaternion placement candidate and local SSE ray
+The isolated identity-owner placement candidate and local SSE ray
 candidate now cover this fixture, bringing exact local-ray coverage to 36
 outcomes. General rotation/composition and all production collision generation
 remain fail-closed.
+
+Two complementary private controlled-asset exact-three groups now select the
+rotation source. Replacing only a pine capsule's serialized rigid quaternion
+with identity leaves all native output unchanged; replacing only its owner Ni
+rotation with identity makes both native quaternions and the motion matrix
+identity despite the unchanged rotated rigid quaternion. The isolated
+placement candidate therefore uses owner-world rotation plus serialized rigid
+translation, but accepts only exact identity owner rotation until general Ni
+conversion/composition arithmetic is established. It remains disconnected
+from production collision and CGID generation.
 
 An additional opt-in runner observer attempts a bounded external read of the
 `0x0B21760` GetContainer window without giving the plugin a raw-output path.

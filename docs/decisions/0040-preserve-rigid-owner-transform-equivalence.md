@@ -1,13 +1,14 @@
 # ADR-0040: Preserve rigid/owner transform equivalence as unresolved
 
-- Status: Superseded by ADR-0041
+- Status: Superseded by ADR-0041 and ADR-0042
 - Date: 2026-08-23
 
 ## Context
 
-Schema 14 later found the required one-ULP translation discriminator. ADR-0041
-supersedes this decision for bounded rigid translation while preserving its
-unresolved rotation and composition boundary.
+Schema 14 later found the required one-ULP translation discriminator, and a
+complementary controlled-asset pair selected owner rotation causally. ADR-0041
+supersedes this decision for bounded translation; ADR-0042 supersedes it for
+bounded rotation while preserving unresolved conversion/composition arithmetic.
 
 ADR-0039 selected the serialized rigid-body transform after one translated
 fixture showed exact serialized/native motion-translation equality. The same

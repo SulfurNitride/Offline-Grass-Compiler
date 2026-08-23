@@ -771,3 +771,38 @@ rotation-source conversion, higher-precision causal alternatives, parent/
 owner/reference/CELL composition, attachment, filters/materials, broadphase,
 ordering, scene membership, and NGIO equivalence remain **Unknown**. No
 provider, compile-plan, or CGID behavior is promoted.
+
+## 2026-08-23 controlled rotation-source discriminator
+
+**Confirmed controlled construction:** A private extraction of the exact
+pine05 stock asset matches the catalog SHA-256. A bounded patcher verifies the
+expected NIF block/type and source words before producing two ignored
+derivatives. One changes only the serialized rigid quaternion to identity; the
+other changes only the collision-owner Ni rotation to identity. No private or
+proprietary asset is committed.
+
+**Confirmed rigid negative control:** Three schema-14 processes using the
+identity rigid quaternion and unchanged owner rotation reproduce the original
+pine05 semantic digest
+`959d9a2739f2d5bc5d8b6eb9fb6da07605497c05ab3d63e44c89b350028d0292`
+and normalized-summary SHA-256
+`a28b7a0b4ddb0ab4968b094ae166c2c89ff96086bb1110e404353ed39a27583c`.
+Native quaternions, motion rotation/translation, AABBs, shape fields, and all
+nine local rays remain bit-for-bit unchanged.
+
+**Confirmed owner positive control:** Three processes using identity owner
+rotation and the original rotated rigid quaternion agree on semantic digest
+`bd8b1c597ababeb6caced08b5b4660c0350d08ff115d6f1da262354991185ffd`
+and normalized-summary SHA-256
+`c7c56beec6e6db13c278a6d2be7df8ca3117dc9b7c5bdffb7a6563bd6b27b0c3`.
+Runtime owner local/world rotation, both native swept quaternions, and native
+motion rotation all become exact identity. Motion AABB becomes the previously
+confirmed identity AABB; local shape/ray results remain unchanged.
+
+**Conclusion and boundary:** Owner rotation is causal and serialized rigid
+quaternion is not for this bounded capsule. Combined with the independent
+translation discriminator, the supported placement rule is mixed-source:
+owner rotation plus serialized rigid translation. General serialized-Ni-to-
+runtime conversion, nonidentity/nested owner composition, reference/CELL
+transforms, attachment, filtering, scene membership, and NGIO equivalence
+remain **Unknown**. Production paths remain unchanged.

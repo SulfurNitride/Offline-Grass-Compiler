@@ -1,5 +1,47 @@
 # Sources
 
+## Project-authored controlled capsule rotation-source discriminator
+
+- `offline/include/ogc/NativeCapsulePlacement.h:9-54` and
+  `offline/src/NativeCapsulePlacement.cpp:28-66` define the revised bounded
+  mixed-source candidate: exact identity owner-world rotation, direct
+  serialized rigid translation, unchanged local capsule fields, and no rigid
+  quaternion placement input. Exact-bit and fail-closed coverage is in
+  `offline/tests/NativeCapsuleRayTests.cpp:325-452`.
+- One exact private stock extraction has SHA-256
+  `971d90c50208ebc4cb32d4f2ff7665e30bdaeda3163ecd25066dd33677114bd3`,
+  matching the existing ignored catalog. The private rigid-identity and owner-
+  identity derivatives have SHA-256 values
+  `a290e22b96a522f197fd9b980024514af872d6f55f852cc3e75f94761ec2169f`
+  and
+  `65624589ee12061ef13c537d5f1a2145653920d39f8cbd347f98bea9096f3e4e`.
+  A bounded local patcher verified the exact source block/type and words before
+  changing only the named field. These proprietary assets remain ignored and
+  are not project dependencies.
+- Three private rigid-identity processes reproduce the original pine05
+  semantic digest
+  `959d9a2739f2d5bc5d8b6eb9fb6da07605497c05ab3d63e44c89b350028d0292`
+  and normalized-summary SHA-256
+  `a28b7a0b4ddb0ab4968b094ae166c2c89ff96086bb1110e404353ed39a27583c`.
+  Three owner-identity processes agree on semantic digest
+  `bd8b1c597ababeb6caced08b5b4660c0350d08ff115d6f1da262354991185ffd`
+  and normalized-summary SHA-256
+  `c7c56beec6e6db13c278a6d2be7df8ca3117dc9b7c5bdffb7a6563bd6b27b0c3`.
+  All six used the already verified GrassOracle DLL SHA-256
+  `5325dcbd188513052687051928fcb123a65388ec01061f5d05d2045a08604dd7`.
+- Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`
+  pins Ni local-transform layout/semantics at `include/Objects.hpp:33-50` and
+  `src/Objects.cpp:43-67`, and serialized rigid fields/read order at
+  `include/bhk.hpp:870-975,1113-1165` and
+  `src/bhk.cpp:369-462,629-685`. CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` pins the captured native
+  owner and swept-transform layouts at `include/RE/N/NiAVObject.h:155-156`,
+  `include/RE/N/NiTransform.h:8-29`, `include/RE/H/hkpEntity.h:98-107`,
+  `include/RE/H/hkpMotion.h:76-94`, and
+  `include/RE/H/hkSweptTransform.h:8-17`. These
+  sources establish layouts, not the causal mapping; the complementary native
+  controls establish that mapping.
+
 ## Project-authored 0.3.54 rigid-translation discriminator
 
 - `src/CollisionProbeContract.h:13-99` and
@@ -69,12 +111,11 @@
   `1a32c46a4635d4c6e41d08d71108ee18aee9f90758dd5ff38b81b043fbc1130d`;
   all 4,832 binding-level primitive transform rows passed the bounded array and
   lowercase-hex validation. No private path or asset byte is published.
-- `offline/include/ogc/NativeCapsulePlacement.h:9-53` and
-  `offline/src/NativeCapsulePlacement.cpp:29-70` define the corrected
-  project-authored contract: direct serialized rigid translation, exact
-  zero-XYZ/positive-W quaternion gate, and identity output rotation. The pine
-  quaternions establish that a general exact conversion is still required;
-  this contract does not approximate it.
+- At that checkpoint, `offline/include/ogc/NativeCapsulePlacement.h` and
+  `offline/src/NativeCapsulePlacement.cpp` defined direct serialized rigid
+  translation plus a zero-XYZ/positive-W quaternion gate. The later controlled
+  discriminator above replaces that correlated rotation input with causal
+  owner rotation under ADR-0042.
 - Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`,
   `include/bhk.hpp:870-975,1113-1165` and `src/bhk.cpp:369-462,629-685`,
   pins the serialized rigid-body fields and base-first read order. CommonLibSSE-

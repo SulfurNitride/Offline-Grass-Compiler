@@ -26,6 +26,9 @@ zero-XYZ-quaternion capsule placement candidate. Treat direct copying as
 Confirmed for the bounded translated capsule corpus and the owner/world-scale
 alternative as disproven for general component-wise binary32 use.
 
+ADR-0042 later replaces the candidate's correlated quaternion input with
+causal owner-world rotation while leaving this translation decision intact.
+
 Do not promote general rotation, quaternion normalization/matrix arithmetic,
 owner/reference/CELL composition, or scene membership. Keep placement and ray
 candidates isolated from the production provider, compile plan, and CGID
@@ -33,11 +36,11 @@ generator until the remaining domains are separately established.
 
 ## Consequences
 
-- ADR-0040 is superseded for bounded capsule translation but retained as the
-  rotation/source-equivalence history.
+- ADR-0040 is superseded for bounded capsule translation. ADR-0042 later
+  resolves its bounded rotation-source ambiguity.
 - Two nonzero-translation, zero-XYZ serialized quaternion fixtures now match
   the standalone placement candidate exactly.
 - The controlled local-ray corpus expands from 27 to 36 exact outcomes.
-- General quaternion conversion, rotated/scaled bodies, owner/reference/CELL
+- General nonidentity owner conversion, rotated/scaled bodies, owner/reference/CELL
   composition, attachment, filters/materials, broadphase, ordering, scene
   membership, and NGIO-equivalent queries remain unsupported.

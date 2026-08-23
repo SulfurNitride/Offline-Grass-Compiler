@@ -322,7 +322,7 @@ namespace
             "inside-start rejection precedes reciprocal square root");
     }
 
-    void TestTranslatedDlc1BranchPlacementCandidate()
+    void TestBoundedMixedSourcePlacementCandidate()
     {
         NativeCapsulePlacementInput input;
         input.vertexA = {
@@ -335,8 +335,10 @@ namespace
         input.serializedRigidTranslation = {
             Float(3210744330u), Float(3215748630u),
             Float(1062103388u), 0.0F };
-        input.serializedRigidRotation = {
-            0.0F, 0.0F, 0.0F, Float(1065353215u) };
+        input.ownerWorldRotation = {
+            1.0F, 0.0F, 0.0F,
+            0.0F, 1.0F, 0.0F,
+            0.0F, 0.0F, 1.0F };
         const auto result = EvaluateNativeCapsulePlacementCandidate(input);
         Require(
             static_cast<bool>(result),
@@ -365,7 +367,7 @@ namespace
                 std::bit_cast<std::uint32_t>(
                     result.rigidMotionRotation[component]) ==
                     expectedRotation[component],
-                "zero-XYZ serialized quaternion matches native identity bits");
+                "identity owner rotation matches native identity bits");
         }
 
         NativeCapsulePlacementInput kagrumez;
@@ -376,8 +378,7 @@ namespace
         kagrumez.radius = Float(1024226219u);
         kagrumez.serializedRigidTranslation = {
             0.0F, Float(1085187745u), Float(1063677381u), 0.0F };
-        kagrumez.serializedRigidRotation = {
-            0.0F, 0.0F, 0.0F, Float(1065353215u) };
+        kagrumez.ownerWorldRotation = input.ownerWorldRotation;
         const auto kagrumezResult =
             EvaluateNativeCapsulePlacementCandidate(kagrumez);
         Require(
@@ -403,27 +404,34 @@ namespace
                 std::bit_cast<std::uint32_t>(
                     kagrumezResult.rigidMotionRotation[component]) ==
                     expectedRotation[component],
-                "Kagrumez zero-XYZ quaternion matches native identity bits");
+                "Kagrumez identity owner rotation matches native identity bits");
         }
 
-        input.serializedRigidRotation[1] = 1.0F;
+        input.ownerWorldRotation[1] = 1.0F;
         Require(
             EvaluateNativeCapsulePlacementCandidate(input).status ==
-                NativeCapsulePlacementStatus::unsupportedRigidRotation,
-            "unobserved rigid quaternion fails closed");
-        input.serializedRigidRotation[1] = 0.0F;
-        input.serializedRigidRotation[3] = 0.0F;
+                NativeCapsulePlacementStatus::unsupportedOwnerRotation,
+            "nonidentity owner rotation fails closed");
+        input.ownerWorldRotation[1] = 0.0F;
+        input.ownerWorldRotation[0] = 0.0F;
         Require(
             EvaluateNativeCapsulePlacementCandidate(input).status ==
-                NativeCapsulePlacementStatus::unsupportedRigidRotation,
-            "zero serialized rigid quaternion fails closed");
-        input.serializedRigidRotation[3] = Float(1065353215u);
-        input.serializedRigidRotation[0] = Float(0x80000000u);
+                NativeCapsulePlacementStatus::unsupportedOwnerRotation,
+            "zero owner diagonal fails closed");
+        input.ownerWorldRotation[0] = 1.0F;
+        input.ownerWorldRotation[1] = Float(0x80000000u);
         Require(
             EvaluateNativeCapsulePlacementCandidate(input).status ==
-                NativeCapsulePlacementStatus::unsupportedRigidRotation,
-            "unobserved negative-zero quaternion component fails closed");
-        input.serializedRigidRotation[0] = 0.0F;
+                NativeCapsulePlacementStatus::unsupportedOwnerRotation,
+            "negative-zero owner component fails closed");
+        input.ownerWorldRotation[1] = 0.0F;
+        input.ownerWorldRotation[4] =
+            std::numeric_limits<float>::quiet_NaN();
+        Require(
+            EvaluateNativeCapsulePlacementCandidate(input).status ==
+                NativeCapsulePlacementStatus::nonFiniteInput,
+            "non-finite owner rotation fails closed");
+        input.ownerWorldRotation[4] = 1.0F;
         input.serializedRigidTranslation[0] =
             std::numeric_limits<float>::infinity();
         Require(
@@ -441,7 +449,7 @@ int main()
         TestTranslatedDlc1BranchExactOracleBits();
         TestKagrumezExactOracleBits();
         TestValidation();
-        TestTranslatedDlc1BranchPlacementCandidate();
+        TestBoundedMixedSourcePlacementCandidate();
         std::cout << "All native capsule-ray candidate tests passed\n";
         return 0;
     } catch (const std::exception& error) {

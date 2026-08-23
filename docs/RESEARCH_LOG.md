@@ -1,5 +1,48 @@
 # Research log
 
+## 2026-08-23 - Controlled capsule rotation-source selection
+
+**Confirmed controlled inputs:** The exact stock pine05 bytes were extracted
+privately from the already audited test installation. A bounded patcher first
+verified the expected block/type and exact source words. One ignored derivative
+changes only the four serialized `bhkRigidBody` quaternion words to exact
+identity; a second changes only the nine collision-owner Ni rotation words to
+exact identity. Their SHA-256 values are respectively
+`a290e22b96a522f197fd9b980024514af872d6f55f852cc3e75f94761ec2169f`
+and
+`65624589ee12061ef13c537d5f1a2145653920d39f8cbd347f98bea9096f3e4e`.
+The original private extraction matches the catalog asset SHA-256
+`971d90c50208ebc4cb32d4f2ff7665e30bdaeda3163ecd25066dd33677114bd3`.
+No asset is committed.
+
+**Confirmed rigid-quaternion negative control:** With only the serialized
+rigid quaternion replaced by identity, three fresh isolated schema-14 runs
+retain the original owner rotation and reproduce every captured native field
+exactly. Their semantic digest is
+`959d9a2739f2d5bc5d8b6eb9fb6da07605497c05ab3d63e44c89b350028d0292`
+and normalized-summary SHA-256 is
+`a28b7a0b4ddb0ab4968b094ae166c2c89ff96086bb1110e404353ed39a27583c`.
+This is the same semantic result as the unmodified exact-three pine05 group.
+
+**Confirmed owner-rotation positive control:** With only the owner Ni rotation
+replaced by identity and the original rotated rigid quaternion retained, three
+fresh isolated runs agree on semantic digest
+`bd8b1c597ababeb6caced08b5b4660c0350d08ff115d6f1da262354991185ffd`
+and normalized-summary SHA-256
+`c7c56beec6e6db13c278a6d2be7df8ca3117dc9b7c5bdffb7a6563bd6b27b0c3`.
+Runtime owner local/world matrices, both native motion quaternions, and the
+native motion matrix are exact identity. The motion AABB equals the prior
+identity AABB exactly; local shape/ray results remain unchanged.
+
+**Conclusion and boundary:** Runtime owner rotation is the causal source for
+this bounded capsule; serialized rigid quaternion is not. Paired with F-130's
+translation discriminator, native capsule placement uses owner rotation plus
+serialized rigid translation. The isolated placement candidate now encodes
+that mixed-source boundary and accepts only exact identity owner rotation.
+General Ni serialized-to-runtime rotation conversion, nonidentity/nested owner
+composition, reference/CELL transforms, attachment, filters, scene queries,
+and CGID behavior remain **Unknown**. See F-131 and ADR-0042.
+
 ## 2026-08-23 - Source-distinguishing rigid translation
 
 **Confirmed selection and contract:** A bounded offline comparison composed

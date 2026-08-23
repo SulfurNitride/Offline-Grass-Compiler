@@ -1,5 +1,39 @@
 # Reproducible build report
 
+## 2026-08-23 - Controlled capsule rotation-source checkpoint
+
+- A private stock pine05 extraction matches the catalog SHA-256
+  `971d90c50208ebc4cb32d4f2ff7665e30bdaeda3163ecd25066dd33677114bd3`.
+  Two ignored bounded derivatives change only the serialized rigid quaternion
+  or only the owner Ni rotation to identity; their SHA-256 values are
+  `a290e22b96a522f197fd9b980024514af872d6f55f852cc3e75f94761ec2169f`
+  and
+  `65624589ee12061ef13c537d5f1a2145653920d39f8cbd347f98bea9096f3e4e`.
+  No asset bytes are committed.
+- Three isolated rigid-identity processes reproduce the unmodified pine05
+  semantic digest
+  `959d9a2739f2d5bc5d8b6eb9fb6da07605497c05ab3d63e44c89b350028d0292`
+  and normalized-summary SHA-256
+  `a28b7a0b4ddb0ab4968b094ae166c2c89ff96086bb1110e404353ed39a27583c`.
+  Three owner-identity processes retain the original rotated rigid quaternion
+  but produce exact identity native rotation, agreeing on semantic digest
+  `bd8b1c597ababeb6caced08b5b4660c0350d08ff115d6f1da262354991185ffd`
+  and normalized-summary SHA-256
+  `c7c56beec6e6db13c278a6d2be7df8ca3117dc9b7c5bdffb7a6563bd6b27b0c3`.
+  All six captures used GrassOracle DLL SHA-256
+  `5325dcbd188513052687051928fcb123a65388ec01061f5d05d2045a08604dd7`.
+- The isolated placement candidate now uses exact identity owner-world
+  rotation plus direct serialized rigid translation and fails closed outside
+  that rotation domain. Standard Release, pinned-LZ4 Release, and Debug
+  offline builds each passed 29/29 CTests with at most four build jobs. Python
+  discovery passed 79/79; the host-native collision contract, Python byte-
+  compilation, all tracked shell syntax checks, and `git diff --check` passed.
+  The Windows plugin/package is unchanged: the package SHA-256 remains
+  `9dfd911dc7bee0874bbdcc332f29dc260fc09f2464c639b99ef62f584148b8e9`
+  and its DLL remains
+  `5325dcbd188513052687051928fcb123a65388ec01061f5d05d2045a08604dd7`.
+  No final modlist, provider/generator wiring, or CGID output was accessed.
+
 ## 2026-08-23 - Rigid-translation discriminator checkpoint
 
 - GrassOracle 0.3.54 schema 14 binds the strongest Demand-surviving translated

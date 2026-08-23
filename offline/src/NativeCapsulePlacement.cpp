@@ -31,7 +31,7 @@ namespace ogc
         NativeCapsulePlacementResult result;
         if (!Finite(input.vertexA) || !Finite(input.vertexB) ||
             !Finite(input.serializedRigidTranslation) ||
-            !Finite(input.serializedRigidRotation) ||
+            !Finite(input.ownerWorldRotation) ||
             !std::isfinite(input.radius)) {
             return result;
         }
@@ -39,16 +39,14 @@ namespace ogc
             result.status = NativeCapsulePlacementStatus::invalidRadius;
             return result;
         }
-        if (std::bit_cast<std::uint32_t>(
-                input.serializedRigidRotation[0]) != 0u ||
-            std::bit_cast<std::uint32_t>(
-                input.serializedRigidRotation[1]) != 0u ||
-            std::bit_cast<std::uint32_t>(
-                input.serializedRigidRotation[2]) != 0u ||
-            !(input.serializedRigidRotation[3] > 0.0F)) {
-            result.status =
-                NativeCapsulePlacementStatus::unsupportedRigidRotation;
-            return result;
+        for (std::size_t index = 0u; index < kIdentityRotationBits.size();
+             ++index) {
+            if (std::bit_cast<std::uint32_t>(input.ownerWorldRotation[index]) !=
+                kIdentityRotationBits[index]) {
+                result.status =
+                    NativeCapsulePlacementStatus::unsupportedOwnerRotation;
+                return result;
+            }
         }
         result.vertexA = input.vertexA;
         result.vertexB = input.vertexB;

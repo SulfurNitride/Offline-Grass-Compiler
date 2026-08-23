@@ -3158,6 +3158,48 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-131 - Controlled mutation selects owner rotation, not rigid quaternion
+
+**Status:** Complementary controlled-asset exact-three native output is
+**Confirmed for one stock-derived capsule on the controlled host**; general
+owner-path conversion and composition arithmetic remain **Unknown**.
+
+A private copy of the exact pine05 input was modified in two independent ways.
+The source asset and both derivatives remain ignored. In the first condition,
+only the serialized `bhkRigidBody` quaternion changed from
+`[0x3EFFCCF3,0xBEFFCE69,0x3F0018C5,0x3F00197E]` to exact identity
+`[0,0,0,0x3F800000]`; the Ni owner rotation was unchanged. Three fresh
+isolated processes reproduced the unmodified native result exactly: semantic
+digest
+`959d9a2739f2d5bc5d8b6eb9fb6da07605497c05ab3d63e44c89b350028d0292`
+and normalized-summary SHA-256
+`a28b7a0b4ddb0ab4968b094ae166c2c89ff96086bb1110e404353ed39a27583c`.
+Both native quaternions, the motion matrix, AABBs, capsule fields, and nine
+local rays are bit-for-bit unchanged.
+
+In the complementary condition, only the serialized owner Ni rotation
+`[0,0xBF800000,0xB7BAC000,0x3AC92F00,0x37BA8000,0xBF7FFFEC,
+0x3F7FFFEC,0x33000000,0x3AC92E00]` changed to exact identity while the
+original rotated rigid quaternion remained.
+Three fresh processes agree on semantic digest
+`bd8b1c597ababeb6caced08b5b4660c0350d08ff115d6f1da262354991185ffd`
+and normalized-summary SHA-256
+`c7c56beec6e6db13c278a6d2be7df8ca3117dc9b7c5bdffb7a6563bd6b27b0c3`.
+Runtime owner local/world rotation, both native quaternions, and native motion
+rotation all become exact identity. The motion AABB becomes the already
+confirmed identity AABB, while local capsule fields and rays remain unchanged.
+
+Together the conditions select the runtime owner transform as the causal
+rotation source and disprove serialized rigid quaternion as that source for
+the bounded fixture. Combined with F-130, capsule motion uses a mixed source:
+owner rotation and serialized rigid translation. The isolated placement
+candidate now accepts exact identity owner-world rotation, copies serialized
+rigid translation, omits rigid quaternion as a placement input, and otherwise
+fails closed. Exact nonidentity owner conversion, nested owner composition,
+reference/CELL transforms, attachment, filters/materials, broadphase,
+ordering, scene membership, and NGIO equivalence remain **Unknown**. See
+ADR-0042.
+
 ## F-130 - One-ULP discriminator selects serialized rigid translation
 
 **Status:** Exact three-run native output and standalone candidate agreement
@@ -3185,12 +3227,14 @@ owner-times-captured-scale translation while selecting direct serialized copy
 for the bounded corpus. Owner-world Z multiplication remains equal and does
 not independently distinguish the candidates.
 
-The fixture's zero-XYZ serialized quaternion with W `0x3F7FFFFF` produces
-exact identity motion rotation. The isolated placement candidate matches its
-local fields, translation, and rotation; the x86 SSE ray candidate matches all
-nine exact local results, expanding controlled coverage to 36 outcomes. Both
-remain disconnected from provider and generation paths. General quaternion
-conversion, rotated/scaled bodies, parent/owner/reference/CELL composition,
+The fixture's owner rotation is exact identity; its zero-XYZ serialized
+quaternion with W `0x3F7FFFFF` accompanies exact identity motion rotation.
+F-131 later selects owner rotation causally. The isolated mixed-source
+placement candidate matches this fixture's local fields, translation, and
+rotation; the x86 SSE ray candidate matches all nine exact local results,
+expanding controlled coverage to 36 outcomes. Both remain disconnected from
+provider and generation paths. General nonidentity owner conversion,
+rotated/scaled bodies, parent/owner/reference/CELL composition,
 attachment, filters/materials, broadphase, ordering, scene membership,
 processor-independent normals, and NGIO equivalence remain **Unknown**. See
 ADR-0041.
