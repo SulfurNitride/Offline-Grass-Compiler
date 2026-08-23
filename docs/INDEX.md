@@ -118,6 +118,7 @@
 - [ADR-0038: Bounded translated-capsule placement candidate](decisions/0038-translated-capsule-placement-candidate.md)
 - [ADR-0039: Serialized rigid capsule placement source](decisions/0039-serialized-rigid-capsule-placement.md)
 - [ADR-0040: Preserve rigid/owner transform equivalence as unresolved](decisions/0040-preserve-rigid-owner-transform-equivalence.md)
+- [ADR-0041: Bounded serialized rigid translation source](decisions/0041-bounded-serialized-rigid-translation.md)
 
 ## Evidence policy
 

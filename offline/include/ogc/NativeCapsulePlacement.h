@@ -43,10 +43,11 @@ namespace ogc
     };
 
     // Bounded candidate for the exact serialized-rigid placement domain
-    // established by the translated DLC1 fixture: unchanged local capsule
-    // fields, copied rigid translation XYZ, and a quaternion with exact zero
-    // XYZ producing identity motion rotation. It is not a general quaternion,
-    // NIF/Havok transform, owner composition, or scene-placement contract.
+    // established by the translated zero-XYZ-quaternion fixture corpus:
+    // unchanged local capsule fields, copied rigid translation XYZ, and a
+    // positive-W quaternion with exact zero XYZ producing identity motion
+    // rotation. It is not a general quaternion, NIF/Havok transform, owner
+    // composition, or scene-placement contract.
     [[nodiscard]] NativeCapsulePlacementResult
         EvaluateNativeCapsulePlacementCandidate(
             const NativeCapsulePlacementInput& input) noexcept;

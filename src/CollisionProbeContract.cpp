@@ -743,6 +743,9 @@ namespace grass_oracle::collision_probe
                 } else if (path.normalized == kCapsuleFish04FixturePath) {
                     expectedHits = &kCapsuleFish04RayHitBits;
                     expectedExtraInfo = &kCapsuleFish04RayExtraInfoBits;
+                } else if (path.normalized == kCapsuleKagrumezFixturePath) {
+                    expectedHits = &kCapsuleKagrumezRayHitBits;
+                    expectedExtraInfo = &kCapsuleKagrumezRayExtraInfoBits;
                 } else {
                     return false;
                 }

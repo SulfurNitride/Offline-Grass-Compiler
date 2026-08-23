@@ -3158,6 +3158,43 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-130 - One-ULP discriminator selects serialized rigid translation
+
+**Status:** Exact three-run native output and standalone candidate agreement
+are **Confirmed for one source-distinguishing stock capsule on the controlled
+host**; general rotation, composition, and query equivalence remain
+**Unknown**.
+
+A bounded full-path catalog comparison ranked stock capsule assets by the
+difference between serialized rigid placement and composed owner placement.
+One schema-13 preflight reached the strongest Demand-surviving candidate but
+was rejected before its ray classes were named and remains non-evidence.
+Schema 14 explicitly binds hit bits `[1,0,1,1,0,0,0,0,0]` and hit types
+`[body,none,body,body,none,none,none,none,none]`. Three fresh isolated
+processes agree on semantic digest
+`b042dbeb02587227dd75ba754427bd35b1986ee50e4621eee8b4bd0d543bb9ca`
+and normalized-summary SHA-256
+`25739d8603efb51f2b9b859fb9c7d098d140eab43056a80a887534f0a0633821`.
+
+Native motion translation
+`[0x00000000,0x40AEA6A1,0x3F666DC5]` equals serialized rigid translation
+directly. Runtime owner-world Y `0x43BF0023` multiplied once in binary32 by
+captured world scale `0x3C6A161E` yields `0x40AEA6A0`, one ULP below both the
+serialized and native value. This disproves general component-wise binary32
+owner-times-captured-scale translation while selecting direct serialized copy
+for the bounded corpus. Owner-world Z multiplication remains equal and does
+not independently distinguish the candidates.
+
+The fixture's zero-XYZ serialized quaternion with W `0x3F7FFFFF` produces
+exact identity motion rotation. The isolated placement candidate matches its
+local fields, translation, and rotation; the x86 SSE ray candidate matches all
+nine exact local results, expanding controlled coverage to 36 outcomes. Both
+remain disconnected from provider and generation paths. General quaternion
+conversion, rotated/scaled bodies, parent/owner/reference/CELL composition,
+attachment, filters/materials, broadphase, ordering, scene membership,
+processor-independent normals, and NGIO equivalence remain **Unknown**. See
+ADR-0041.
+
 ## F-129 - Native quaternions narrow arithmetic but preserve source ambiguity
 
 **Status:** Direct swept-quaternion capture and exact-three agreement are
@@ -3194,8 +3231,9 @@ multiplied component-wise by captured world scale yields the same bits. Thus
 serialized-rigid and composed-owner predictions remain observationally
 equivalent. A straightforward binary32 quaternion matrix comparator matches
 all nine components for pine05, the translated fixture, and pond fish, but only
-six of nine for pine04; no general arithmetic candidate is promoted. See
-ADR-0040.
+six of nine for pine04; no general arithmetic candidate is promoted. ADR-0040
+records this historical ambiguity; F-130 and ADR-0041 later resolve only the
+bounded translation source.
 
 ## F-128 - Serialized rigid transform resolves translated capsule placement
 

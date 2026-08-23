@@ -1,5 +1,30 @@
 # Sources
 
+## Project-authored 0.3.54 rigid-translation discriminator
+
+- `src/CollisionProbeContract.h:13-99` and
+  `src/CollisionProbeContract.cpp:729-775` add the fifth exact fixture/result
+  gate; `tools/summarize_collision_capture.py:20-91,518-544` independently
+  enforces it. C++ and Python tests cover acceptance and path/result mismatch.
+  `scripts/run-oracle-collision-isolated.sh:498-509` retains ready output only
+  under the complete schema-14 boundary.
+- Three ignored private schema-14 runs contain the exact records. Their
+  semantic digest is
+  `b042dbeb02587227dd75ba754427bd35b1986ee50e4621eee8b4bd0d543bb9ca`
+  and normalized-summary SHA-256 is
+  `25739d8603efb51f2b9b859fb9c7d098d140eab43056a80a887534f0a0633821`.
+  The preceding schema-13 preflight failed the named-fixture gate and is not
+  evidence. The public fixture identifier is committed as part of the strict
+  contract; no asset bytes, Address Library data, or private logs are
+  committed.
+- `offline/tests/NativeCapsuleRayTests.cpp` retains only bounded exact numeric
+  input/output bits from the new fixture and tests the isolated placement and
+  x86 SSE ray candidates. No private asset content or runtime code is copied.
+- The serialized/runtime layout sources remain the pinned Nifly and
+  CommonLibSSE-NG commits cited immediately below. They establish fields, not
+  the one-ULP mapping; that mapping comes from the controlled exact-three
+  capture and project-authored binary32 comparison.
+
 ## Project-authored 0.3.53 native quaternion/source-equivalence slice
 
 - `src/CollisionProbe.cpp:1451-1480` copies the existing declared motion

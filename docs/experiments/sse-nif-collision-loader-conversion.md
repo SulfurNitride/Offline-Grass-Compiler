@@ -741,3 +741,33 @@ membership, and NGIO equivalence remain **Unknown**. The smallest decisive
 experiment requires a Demand-surviving capsule—or controlled project asset—
 whose composed owner and serialized rigid transforms predict different native
 output. No production path may choose between them beforehand.
+
+## 2026-08-23 schema-14 rigid-translation discriminator
+
+**Confirmed selection:** A bounded full-path comparison of the five-master
+capsule catalog ranked a translated stock candidate whose serialized rigid and
+composed owner predictions differ. One schema-13 preflight survived Demand but
+was rejected before its local-ray classes were named; it remains diagnostic/
+non-evidence. Schema 14 explicitly binds the observed hit/type classes and
+retains no unknown path.
+
+**Confirmed controlled result:** Three fresh isolated processes agree on
+semantic digest
+`b042dbeb02587227dd75ba754427bd35b1986ee50e4621eee8b4bd0d543bb9ca`
+and normalized-summary SHA-256
+`25739d8603efb51f2b9b859fb9c7d098d140eab43056a80a887534f0a0633821`.
+Serialized rigid translation equals native motion translation directly:
+`[0x00000000,0x40AEA6A1,0x3F666DC5]`. Runtime owner-world translation is
+`[0x00000000,0x43BF0023,0x427BFFFF]`; multiplying once per component in
+binary32 by captured scale `0x3C6A161E` yields Y `0x40AEA6A0` and Z
+`0x3F666DC5`. The Y result is the required one-ULP discriminator.
+
+**Conclusion and boundary:** Direct serialized rigid translation is
+**Confirmed for the bounded identity-rotation capsule corpus**, and the prior
+general component-wise binary32 owner-times-captured-scale rule is disproven.
+The exact zero-XYZ quaternion still produces identity rotation, and the local
+SSE ray candidate matches all nine new outcomes. General quaternion and
+rotation-source conversion, higher-precision causal alternatives, parent/
+owner/reference/CELL composition, attachment, filters/materials, broadphase,
+ordering, scene membership, and NGIO equivalence remain **Unknown**. No
+provider, compile-plan, or CGID behavior is promoted.

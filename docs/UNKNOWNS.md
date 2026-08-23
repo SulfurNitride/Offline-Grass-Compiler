@@ -175,8 +175,12 @@ order alone is insufficient.
    node pond-fish owner. That fixture's composed owner transform and serialized
    rigid transform still predict the same native matrix/translation, while a
    straightforward matrix expression misses three pine04 diagonals. Exact
-   source selection, general normalization/matrix arithmetic, owner/reference
-   composition, and all attached capsule filter/order behavior remain Unknown.
+   rotation source selection and general normalization/matrix arithmetic remain
+   Unknown. F-130 supplies a one-ULP translation discriminator: direct
+   serialized rigid Y matches native, while component-wise binary32 owner Y
+   times captured scale does not. Higher-precision causal alternatives,
+   owner/reference composition, and all attached capsule filter/order behavior
+   remain Unknown.
    F-123 confirms zero-tolerance native identity and rigid-
    motion AABB outputs for two pine fixtures. F-124's nonzero-translation
    transform uniquely selects `(translation + product2) + (product0 +

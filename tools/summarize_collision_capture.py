@@ -17,13 +17,16 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 13
+CAPTURE_SCHEMA = 14
 CAPSULE_PINE05_FIXTURE_PATH = "meshes/landscape/trees/treepineforest05.nif"
 CAPSULE_PINE04_FIXTURE_PATH = "meshes/landscape/trees/treepineforest04.nif"
 CAPSULE_TRANSLATED_FIXTURE_PATH = (
     "meshes/dlc01/landscape/plants/dlc1treepinefallenbranch01.nif"
 )
 CAPSULE_FISH04_FIXTURE_PATH = "meshes/critters/fish/pond fish/pondfish04.nif"
+CAPSULE_KAGRUMEZ_FIXTURE_PATH = (
+    "meshes/dlc02/clutter/quest/kagrumezcontrolgeminv01.nif"
+)
 CAPSULE_DISTINGUISHING_ROTATION_BITS = (
     0x3EB851EC, 0x3EF5C28F, 0xBF4CCCCD,
     0xBF4CCCCD, 0x3F19999A, 0x00000000,
@@ -78,6 +81,11 @@ CAPSULE_FIXTURE_RESULTS = {
     CAPSULE_FISH04_FIXTURE_PATH: (
         [1, 0, 1, 1, 0, 0, 0, 0, 0],
         [2, UINT32_MAX, 1, 0, UINT32_MAX, UINT32_MAX, UINT32_MAX,
+         UINT32_MAX, UINT32_MAX],
+    ),
+    CAPSULE_KAGRUMEZ_FIXTURE_PATH: (
+        [1, 0, 1, 1, 0, 0, 0, 0, 0],
+        [2, UINT32_MAX, 2, 2, UINT32_MAX, UINT32_MAX, UINT32_MAX,
          UINT32_MAX, UINT32_MAX],
     ),
 }
@@ -512,7 +520,7 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     if normalized["native_capsule_rays_present"]:
         fixture = CAPSULE_FIXTURE_RESULTS.get(record.get("model_path"))
         if fixture is None:
-            raise ValueError("native capsule model is not an exact schema-13 fixture")
+            raise ValueError("native capsule model is not an exact schema-14 fixture")
         expected_hits, expected_extra_info = fixture
         if (
             tuple(normalized["native_capsule_ray_from_bits"])

@@ -1,5 +1,35 @@
 # Reproducible build report
 
+## 2026-08-23 - Rigid-translation discriminator checkpoint
+
+- GrassOracle 0.3.54 schema 14 binds the strongest Demand-surviving translated
+  capsule found by a bounded full-path five-master catalog comparison. One
+  schema-13 preflight was rejected before its ray classes were known and is
+  non-evidence. Three fresh schema-14 processes agree on semantic digest
+  `b042dbeb02587227dd75ba754427bd35b1986ee50e4621eee8b4bd0d543bb9ca`
+  and normalized-summary SHA-256
+  `25739d8603efb51f2b9b859fb9c7d098d140eab43056a80a887534f0a0633821`.
+- Native motion translation equals serialized rigid translation exactly.
+  Runtime owner-world Y times captured scale in component-wise binary32 is one
+  ULP lower, providing the first decisive discriminator against that general
+  owner arithmetic. The isolated placement candidate matches the new capsule
+  fields/identity rotation/translation, and the x86 SSE ray candidate matches
+  all nine exact outcomes, expanding controlled coverage to 36.
+- Standard Release, pinned-LZ4 Release, and Debug offline builds each passed
+  29/29 CTests with at most four build jobs. Python discovery passed 79/79;
+  the host-native collision contract, Python byte-compilation, all tracked
+  shell syntax checks, and `git diff --check` passed. The final clean four-job
+  Windows rebuild produced `dist/GrassOracle-0.3.54.zip` (428,927 bytes),
+  SHA-256
+  `9dfd911dc7bee0874bbdcc332f29dc260fc09f2464c639b99ef62f584148b8e9`;
+  its 1,259,520-byte DLL has SHA-256
+  `5325dcbd188513052687051928fcb123a65388ec01061f5d05d2045a08604dd7`.
+  The schema-14 captures used the earlier verified plugin SHA-256
+  `d306025a0d086c06da3e8ace0e09e735bd56ab0b85cbee61813ebd06a1d41f2a`;
+  capture and clean-rebuild hashes are recorded separately. Private captures
+  remain ignored; no final modlist, attached scene, provider/generator wiring,
+  or CGID output was accessed.
+
 ## 2026-08-23 - Native quaternion/source-equivalence checkpoint
 
 - GrassOracle 0.3.52 schema 12 adds direct bounded copies of both declared

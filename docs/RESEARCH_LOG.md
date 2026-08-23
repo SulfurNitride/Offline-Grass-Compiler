@@ -1,5 +1,49 @@
 # Research log
 
+## 2026-08-23 - Source-distinguishing rigid translation
+
+**Confirmed selection and contract:** A bounded offline comparison composed
+every retained owner path in the five-master capsule catalog and ranked its
+predicted transform against serialized rigid placement. The strongest stock
+candidate survives `BSModelDB::Demand` with one capsule owner. One schema-13
+preflight was rejected before its local-ray classes were known and is
+diagnostic/non-evidence. GrassOracle 0.3.54 schema 14 binds that fixture's hit
+bits `[1,0,1,1,0,0,0,0,0]` and hit types
+`[body,none,body,body,none,none,none,none,none]`; unknown paths and result
+mismatches continue to fail closed.
+
+Three fresh isolated processes agree on semantic digest
+`b042dbeb02587227dd75ba754427bd35b1986ee50e4621eee8b4bd0d543bb9ca`
+and normalized-summary SHA-256
+`25739d8603efb51f2b9b859fb9c7d098d140eab43056a80a887534f0a0633821`.
+All retained link, owner, rigid, capsule, AABB, quaternion, and nine-ray fields
+repeat exactly.
+
+**Confirmed one-ULP discriminator:** Serialized rigid translation and native
+motion translation are both
+`[0x00000000,0x40AEA6A1,0x3F666DC5]`. Runtime owner-world translation is
+`[0x00000000,0x43BF0023,0x427BFFFF]`. Multiplying each component once in
+binary32 by captured world scale `0x3C6A161E` produces Y `0x40AEA6A0` and Z
+`0x3F666DC5`. Y therefore differs by one ULP from native, while direct
+serialized copy matches. This **disproves** component-wise binary32 owner-
+world-times-captured-scale as a general translation rule and **confirms**
+direct serialized rigid translation for the bounded corpus. It does not rule
+out every unobserved higher-precision owner-derived algorithm as causal.
+
+The zero-XYZ serialized quaternion with W `0x3F7FFFFF` yields exact identity
+motion rotation. The isolated placement candidate matches its capsule-local
+fields and motion transform. The x86 SSE local-ray candidate matches all nine
+fractions, normals, types, and sentinels, increasing controlled exact coverage
+to 36 comparisons.
+
+**Boundary:** Direct serialized translation is **Confirmed for this bounded
+identity-rotation capsule corpus**. General quaternion normalization/matrix
+arithmetic, rotated/scaled bodies, parent/owner/reference/CELL composition,
+attachment, filters/materials, broadphase, ordering, scene membership, CPU-
+independent normal arithmetic, and NGIO equivalence remain **Unknown**. Neither
+placement nor ray candidate is connected to provider, compile-plan, or CGID
+generation behavior. See F-130 and ADR-0041.
+
 ## 2026-08-23 - Native rigid quaternion and source-equivalence boundary
 
 **Confirmed schema-12 capture boundary:** GrassOracle 0.3.52 reads both

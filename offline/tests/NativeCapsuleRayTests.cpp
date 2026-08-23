@@ -223,6 +223,50 @@ namespace
         }
     }
 
+    void TestKagrumezExactOracleBits()
+    {
+        constexpr std::array<std::uint32_t, 4> a{
+            0u, 0u, 1016091370u, 1024226219u };
+        constexpr std::array<std::uint32_t, 4> b{
+            0u, 0u, 3174651203u, 1024226219u };
+        constexpr std::array<std::uint32_t, 9> fractions{
+            1056820785u, 1065353216u, 1039065133u,
+            1063362505u, 1065353216u, 1065353216u,
+            1065353216u, 1048576000u, 1065353216u };
+        constexpr std::array<std::uint32_t, 27> normals{
+            0u, 1065353216u, 854150536u,
+            2143289344u, 2143289344u, 2143289344u,
+            3212836864u, 0u, 854150482u,
+            1065353216u, 0u, 854150164u,
+            2143289344u, 2143289344u, 2143289344u,
+            2143289344u, 2143289344u, 2143289344u,
+            2143289344u, 2143289344u, 2143289344u,
+            2143289344u, 2143289344u, 2143289344u,
+            2143289344u, 2143289344u, 2143289344u };
+        constexpr std::array<NativeCapsuleRayHitType, 9> types{
+            NativeCapsuleRayHitType::body,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::body,
+            NativeCapsuleRayHitType::body,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::none };
+        for (std::size_t ray = 0u; ray < types.size(); ++ray) {
+            const auto result = EvaluateNativeCapsuleRayCandidate(
+                Input(a, b, 1024226219u, ray));
+            RequireBits(
+                result,
+                types[ray] != NativeCapsuleRayHitType::none,
+                types[ray],
+                fractions[ray],
+                { normals[ray * 3u], normals[ray * 3u + 1u],
+                  normals[ray * 3u + 2u] },
+                "Kagrumez exact native ray bits");
+        }
+    }
+
     void TestValidation()
     {
         NativeCapsuleRayInput input{};
@@ -324,6 +368,44 @@ namespace
                 "zero-XYZ serialized quaternion matches native identity bits");
         }
 
+        NativeCapsulePlacementInput kagrumez;
+        kagrumez.vertexA = {
+            0.0F, 0.0F, Float(1016091370u), Float(1024226219u) };
+        kagrumez.vertexB = {
+            0.0F, 0.0F, Float(3174651203u), Float(1024226219u) };
+        kagrumez.radius = Float(1024226219u);
+        kagrumez.serializedRigidTranslation = {
+            0.0F, Float(1085187745u), Float(1063677381u), 0.0F };
+        kagrumez.serializedRigidRotation = {
+            0.0F, 0.0F, 0.0F, Float(1065353215u) };
+        const auto kagrumezResult =
+            EvaluateNativeCapsulePlacementCandidate(kagrumez);
+        Require(
+            static_cast<bool>(kagrumezResult),
+            "Kagrumez serialized rigid placement is accepted");
+        Require(
+            kagrumezResult.vertexA == kagrumez.vertexA &&
+                kagrumezResult.vertexB == kagrumez.vertexB &&
+                std::bit_cast<std::uint32_t>(kagrumezResult.radius) ==
+                    std::bit_cast<std::uint32_t>(kagrumez.radius),
+            "Kagrumez native capsule fields preserve serialized bits");
+        for (std::size_t axis = 0u; axis < 3u; ++axis) {
+            Require(
+                std::bit_cast<std::uint32_t>(
+                    kagrumezResult.rigidMotionTranslation[axis]) ==
+                    std::bit_cast<std::uint32_t>(
+                        kagrumez.serializedRigidTranslation[axis]),
+                "Kagrumez serialized translation matches native motion bits");
+        }
+        for (std::size_t component = 0u;
+             component < expectedRotation.size(); ++component) {
+            Require(
+                std::bit_cast<std::uint32_t>(
+                    kagrumezResult.rigidMotionRotation[component]) ==
+                    expectedRotation[component],
+                "Kagrumez zero-XYZ quaternion matches native identity bits");
+        }
+
         input.serializedRigidRotation[1] = 1.0F;
         Require(
             EvaluateNativeCapsulePlacementCandidate(input).status ==
@@ -357,6 +439,7 @@ int main()
         TestPine05ExactOracleBits();
         TestPine04ExactOracleBits();
         TestTranslatedDlc1BranchExactOracleBits();
+        TestKagrumezExactOracleBits();
         TestValidation();
         TestTranslatedDlc1BranchPlacementCandidate();
         std::cout << "All native capsule-ray candidate tests passed\n";

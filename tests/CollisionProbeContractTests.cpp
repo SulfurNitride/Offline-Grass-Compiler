@@ -273,7 +273,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":13") != std::string::npos &&
+                json.find("\"schema\":14") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -292,12 +292,12 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":13") != std::string::npos &&
+            capsuleJson.find("\"schema\":14") != std::string::npos &&
                 capsuleJson.find("native_rigid_motion_quaternion0_bits") !=
                     std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 13 emits exact native quaternion and capsule-ray fields");
+            "schema 14 emits exact native quaternion and capsule-ray fields");
 
         auto pine04 = capsule;
         pine04.modelPath = std::string(kCapsulePine04FixturePath);
@@ -342,6 +342,23 @@ namespace
         Require(
             ValidateCapture(fish04).valid,
             "pond-fish exact local-ray fixture validates");
+        auto kagrumez = capsule;
+        kagrumez.modelPath = std::string(kCapsuleKagrumezFixturePath);
+        kagrumez.nativeCapsuleRayHitBits = kCapsuleKagrumezRayHitBits;
+        kagrumez.nativeCapsuleRayExtraInfoBits =
+            kCapsuleKagrumezRayExtraInfoBits;
+        kagrumez.nativeCapsuleRayNormalBits.fill(0x7FC00000u);
+        kagrumez.nativeCapsuleRayFractionBits =
+            kCapsuleRayInitialFractionBits;
+        for (const auto ray : { 0u, 2u, 3u }) {
+            kagrumez.nativeCapsuleRayNormalBits[ray * 3u] = 0x3F800000u;
+            kagrumez.nativeCapsuleRayNormalBits[ray * 3u + 1u] = 0u;
+            kagrumez.nativeCapsuleRayNormalBits[ray * 3u + 2u] = 0u;
+            kagrumez.nativeCapsuleRayFractionBits[ray] = 0u;
+        }
+        Require(
+            ValidateCapture(kagrumez).valid,
+            "Kagrumez exact local-ray fixture validates");
         auto mismatchedFixture = translated;
         mismatchedFixture.modelPath = std::string(kCapsulePine05FixturePath);
         Require(

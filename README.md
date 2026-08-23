@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.53.zip`.
+`dist/GrassOracle-0.3.54.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.53` collision mode calls the
+The separate development-only `GrassOracle 0.3.54` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -259,6 +259,15 @@ its composed owner transform and serialized rigid transform independently
 predict the same native motion transform. General quaternion arithmetic and
 transform-source selection therefore remain unsupported; no result is wired
 to provider, compile-plan, or CGID generation behavior.
+
+Schema 14 binds a fifth capsule whose translated owner and rigid predictions
+differ by one ULP. Three fresh runs establish that native motion translation
+copies the serialized rigid value exactly; component-wise binary32 owner-world
+translation times captured scale is one ULP lower on the distinguishing axis.
+The isolated identity-quaternion placement candidate and local SSE ray
+candidate now cover this fixture, bringing exact local-ray coverage to 36
+outcomes. General rotation/composition and all production collision generation
+remain fail-closed.
 
 An additional opt-in runner observer attempts a bounded external read of the
 `0x0B21760` GetContainer window without giving the plugin a raw-output path.

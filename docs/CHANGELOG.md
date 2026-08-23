@@ -5,6 +5,14 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.54` and schema 14, binding the first
+  source-distinguishing translated capsule after one rejected preflight. Three
+  fresh processes agree exactly. Native motion translation equals serialized
+  rigid translation directly, while component-wise binary32 owner-world Y
+  times captured scale is one ULP lower. Added F-130 and ADR-0041, retained the
+  exact fixture in the standalone placement/ray regression corpus, and
+  expanded exact local-ray coverage from 27 to 36 outcomes. General rotation,
+  composition, provider wiring, and CGID collision remain unsupported.
 - Bumped the development oracle to `0.3.53` and capture schema 13 after schema
   12 added exact direct reads of both declared native swept-transform
   quaternions. Exact-three groups for pine05, pine04, the translated branch,

@@ -385,6 +385,19 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         )
         self.assertTrue(result["agreement"])
 
+        kagrumez = copy.deepcopy(fish04)
+        kagrumez["model_path"] = summarizer.CAPSULE_KAGRUMEZ_FIXTURE_PATH
+        kagrumez["native_capsule_ray_extra_info_bits"] = [
+            2, summarizer.UINT32_MAX, 2, 2,
+            summarizer.UINT32_MAX, summarizer.UINT32_MAX,
+            summarizer.UINT32_MAX, summarizer.UINT32_MAX,
+            summarizer.UINT32_MAX,
+        ]
+        result = summarizer.summarize_records(
+            [kagrumez, copy.deepcopy(kagrumez), copy.deepcopy(kagrumez)]
+        )
+        self.assertTrue(result["agreement"])
+
         mismatched = copy.deepcopy(pine04)
         mismatched["model_path"] = summarizer.CAPSULE_PINE05_FIXTURE_PATH
         with self.assertRaisesRegex(ValueError, "capsule ray inputs/results"):
@@ -394,7 +407,7 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
 
         unknown = ready_capsule_capture_record()
         unknown["model_path"] = "meshes/private/unknown-capsule.nif"
-        with self.assertRaisesRegex(ValueError, "not an exact schema-13 fixture"):
+        with self.assertRaisesRegex(ValueError, "not an exact schema-14 fixture"):
             summarizer.summarize_records(
                 [unknown, copy.deepcopy(unknown), copy.deepcopy(unknown)]
             )
