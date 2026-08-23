@@ -5,6 +5,14 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Added the first exact nonidentity owner-rotation placement slice. A private
+  owner-only derivative changes pine05's Ni matrix to an exact positive-Z
+  quarter turn while retaining the original rigid body. Three isolated schema-
+  14 processes agree exactly and show nonzero/one-ULP native motion residuals
+  rather than an exact matrix transpose. Added F-132 and
+  ADR-0043. The isolated candidate now accepts only exact identity or this one
+  captured quarter turn; all other rotations, production collision wiring,
+  and CGID behavior still fail closed or remain unchanged.
 - Completed two complementary private controlled-asset exact-three groups for
   capsule rotation causality. Replacing only pine05's serialized rigid
   quaternion with identity leaves every captured native output unchanged;

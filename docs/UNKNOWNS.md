@@ -177,8 +177,11 @@ order alone is insufficient.
    straightforward matrix expression misses three pine04 diagonals. F-131's
    complementary controlled mutations now select owner rotation causally and
    disprove serialized rigid quaternion as the rotation source for the bounded
-   pine fixture. Exact nonidentity serialized-Ni-to-runtime conversion and
-   nested owner composition remain Unknown. F-130 supplies a one-ULP
+   pine fixture. F-132 confirms one exact positive-Z quarter-turn conversion
+   and disproves direct row-to-column copying because the native motion matrix
+   contains nonzero and one-ULP residuals. Every other nonidentity matrix,
+   the general conversion arithmetic, and nested owner composition remain
+   Unknown. F-130 supplies a one-ULP
    translation discriminator: direct
    serialized rigid Y matches native, while component-wise binary32 owner Y
    times captured scale does not. Higher-precision causal alternatives,

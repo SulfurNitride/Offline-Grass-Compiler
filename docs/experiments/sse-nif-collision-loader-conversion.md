@@ -806,3 +806,28 @@ owner rotation plus serialized rigid translation. General serialized-Ni-to-
 runtime conversion, nonidentity/nested owner composition, reference/CELL
 transforms, attachment, filtering, scene membership, and NGIO equivalence
 remain **Unknown**. Production paths remain unchanged.
+
+## 2026-08-23 controlled positive-Z quarter turn
+
+**Confirmed construction:** A bounded ignored patcher verified the exact
+57,395-byte pine05 source and all nine expected owner-matrix words before
+changing only that matrix to row-major `[0,-1,0,1,0,0,0,0,1]`. Source and
+derivative SHA-256 values are
+`971d90c50208ebc4cb32d4f2ff7665e30bdaeda3163ecd25066dd33677114bd3`
+and
+`a9807d960c5455996195489f1aaccd31230778ece230b542c4ba4a3df9ea0f79`.
+No proprietary bytes or patcher are committed.
+
+**Confirmed result:** Three isolated schema-14 runs agree on semantic digest
+`23ec1f17a6e98bc6bbda6e24180994dea3fca235f20fcb2e7d16a1c78a1467ec`
+and normalized-summary SHA-256
+`1d1a742d6e36957e952461b476851a7bdae55ab674a4e8733661b428e7bd2e59`.
+The exact owner matrix survives as runtime Ni local/world rotation. Both native
+quaternions are `[0,0,0x3F3504F3,0x3F3504F3]`; native motion columns are
+`[0x33800000,0x3F7FFFFF,0,0xBF7FFFFF,0x33800000,0,0,0,0x3F800000]`.
+
+**Conclusion and boundary:** Direct owner-matrix transposition/copying is
+disproved for this exact nonidentity input. The isolated placement candidate
+may encode this one input/output pair, but other signed permutations, general
+conversion arithmetic, nested composition, attachment, scene membership, and
+NGIO equivalence remain **Unknown**.

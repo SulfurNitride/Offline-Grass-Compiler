@@ -1,5 +1,28 @@
 # Reproducible build report
 
+## 2026-08-23 - Exact positive-Z quarter-turn checkpoint
+
+- A private bounded derivative changes only the stock pine05 owner Ni matrix
+  to exact row-major `[0,-1,0,1,0,0,0,0,1]`; its SHA-256 is
+  `a9807d960c5455996195489f1aaccd31230778ece230b542c4ba4a3df9ea0f79`.
+  Three isolated schema-14 processes agree on semantic digest
+  `23ec1f17a6e98bc6bbda6e24180994dea3fca235f20fcb2e7d16a1c78a1467ec`
+  and normalized-summary SHA-256
+  `1d1a742d6e36957e952461b476851a7bdae55ab674a4e8733661b428e7bd2e59`.
+  Both native quaternions are `[0,0,0x3F3504F3,0x3F3504F3]`; native motion
+  columns contain `0x33800000` residuals and `0x3F7FFFFF`/`0xBF7FFFFF`
+  off-diagonals. All captures used GrassOracle DLL SHA-256
+  `5325dcbd188513052687051928fcb123a65388ec01061f5d05d2045a08604dd7`.
+- The isolated placement candidate now accepts exact identity or this one exact
+  positive-Z quarter turn and rejects uncaptured rotations. Standard Release,
+  pinned-LZ4 Release, and Debug offline builds each passed 29/29 CTests with at
+  most four build jobs. Python discovery passed 79/79; the host-native
+  collision contract, Python byte-compilation, all tracked shell syntax
+  checks, and `git diff --check` passed. The Windows plugin/package is
+  unchanged. Private inputs/captures remain ignored; the loose override was
+  removed, Skyrim is closed, and no final modlist, provider/generator wiring,
+  or CGID output was accessed.
+
 ## 2026-08-23 - Controlled capsule rotation-source checkpoint
 
 - A private stock pine05 extraction matches the catalog SHA-256

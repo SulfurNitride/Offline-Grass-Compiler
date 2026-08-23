@@ -3158,6 +3158,37 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-132 - Exact quarter turn exposes native conversion residuals
+
+**Status:** Exact-three controlled native output and standalone candidate
+agreement are **Confirmed for one nonidentity owner matrix on the controlled
+host**; general matrix conversion remains **Unknown**.
+
+A private stock-derived pine05 input changes only its owner Ni rotation to the
+exact row-major positive-Z quarter turn
+`[0,0xBF800000,0,0x3F800000,0,0,0,0,0x3F800000]`. Runtime owner local/world
+rotation preserves those bits. Three fresh isolated processes agree on
+semantic digest
+`23ec1f17a6e98bc6bbda6e24180994dea3fca235f20fcb2e7d16a1c78a1467ec`
+and normalized-summary SHA-256
+`1d1a742d6e36957e952461b476851a7bdae55ab674a4e8733661b428e7bd2e59`.
+
+Both native swept quaternions are
+`[0,0,0x3F3504F3,0x3F3504F3]`. Native motion columns are
+`[0x33800000,0x3F7FFFFF,0,0xBF7FFFFF,0x33800000,0,0,0,0x3F800000]`,
+not the exact transpose/copy of the signed-permutation owner matrix. This
+disproves direct matrix copying and confirms the exact output only for this
+input; it does not establish which internal quaternion normalization or
+matrix-construction operations Skyrim uses.
+
+The isolated placement contract now maps exact identity and this exact
+quarter turn to their separately captured native outputs while preserving
+serialized rigid translation and local capsule fields. Negative-Z quarter
+turns, every other signed permutation, arbitrary finite matrices, nested owner
+composition, reference/CELL transforms, attachment, filters/materials,
+broadphase, ordering, scene membership, and NGIO equivalence remain explicitly
+unsupported or **Unknown**. See ADR-0043.
+
 ## F-131 - Controlled mutation selects owner rotation, not rigid quaternion
 
 **Status:** Complementary controlled-asset exact-three native output is
@@ -3193,12 +3224,13 @@ Together the conditions select the runtime owner transform as the causal
 rotation source and disprove serialized rigid quaternion as that source for
 the bounded fixture. Combined with F-130, capsule motion uses a mixed source:
 owner rotation and serialized rigid translation. The isolated placement
-candidate now accepts exact identity owner-world rotation, copies serialized
-rigid translation, omits rigid quaternion as a placement input, and otherwise
-fails closed. Exact nonidentity owner conversion, nested owner composition,
-reference/CELL transforms, attachment, filters/materials, broadphase,
-ordering, scene membership, and NGIO equivalence remain **Unknown**. See
-ADR-0042.
+candidate initially accepted exact identity owner-world rotation, copied
+serialized rigid translation, omitted rigid quaternion as a placement input,
+and otherwise failed closed. F-132 later adds one exact nonidentity lookup
+without generalizing the conversion. Other nonidentity owner conversions,
+nested owner composition, reference/CELL transforms, attachment,
+filters/materials, broadphase, ordering, scene membership, and NGIO
+equivalence remain **Unknown**. See ADR-0042.
 
 ## F-130 - One-ULP discriminator selects serialized rigid translation
 

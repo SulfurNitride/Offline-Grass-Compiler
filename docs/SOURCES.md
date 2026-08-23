@@ -1,13 +1,42 @@
 # Sources
 
+## Project-authored exact positive-Z quarter-turn conversion
+
+- `offline/include/ogc/NativeCapsulePlacement.h:9-56` and
+  `offline/src/NativeCapsulePlacement.cpp:14-93` define the bounded identity/
+  positive-Z-quarter-turn lookup plus direct serialized rigid translation.
+  Exact output and fail-closed negative-Z coverage is in
+  `offline/tests/NativeCapsuleRayTests.cpp:325-486`.
+- One ignored private derivative changes only the exact stock pine05 owner Ni
+  matrix to row-major `[0,-1,0,1,0,0,0,0,1]`. Its SHA-256 is
+  `a9807d960c5455996195489f1aaccd31230778ece230b542c4ba4a3df9ea0f79`;
+  the verified source SHA-256 is
+  `971d90c50208ebc4cb32d4f2ff7665e30bdaeda3163ecd25066dd33677114bd3`.
+  A bounded ignored patcher required the exact file size and all nine source
+  words before writing the 36-byte replacement. No asset bytes are committed.
+- Three private schema-14 processes agree on semantic digest
+  `23ec1f17a6e98bc6bbda6e24180994dea3fca235f20fcb2e7d16a1c78a1467ec`
+  and normalized-summary SHA-256
+  `1d1a742d6e36957e952461b476851a7bdae55ab674a4e8733661b428e7bd2e59`.
+  All used GrassOracle DLL SHA-256
+  `5325dcbd188513052687051928fcb123a65388ec01061f5d05d2045a08604dd7`.
+- CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` pins the packed Ni row-major
+  storage at `include/RE/N/NiMatrix3.h:7-44`, Havok's padded column storage at
+  `include/RE/H/hkMatrix3.h:7-14`, and the enclosing rotation/transform layouts
+  at `include/RE/H/hkRotation.h:7-11` and
+  `include/RE/H/hkTransform.h:8-14`. These declarations establish layouts,
+  not conversion arithmetic; exact residual bits come from the controlled
+  captures.
+
 ## Project-authored controlled capsule rotation-source discriminator
 
 - `offline/include/ogc/NativeCapsulePlacement.h:9-54` and
-  `offline/src/NativeCapsulePlacement.cpp:28-66` define the revised bounded
-  mixed-source candidate: exact identity owner-world rotation, direct
-  serialized rigid translation, unchanged local capsule fields, and no rigid
-  quaternion placement input. Exact-bit and fail-closed coverage is in
-  `offline/tests/NativeCapsuleRayTests.cpp:325-452`.
+  `offline/src/NativeCapsulePlacement.cpp` originally defined the revised
+  bounded mixed-source candidate with identity owner-world rotation. F-132 and
+  ADR-0043 extend it with one exact nonidentity lookup without changing the
+  source selection. Exact-bit and fail-closed coverage remains in
+  `offline/tests/NativeCapsuleRayTests.cpp`.
 - One exact private stock extraction has SHA-256
   `971d90c50208ebc4cb32d4f2ff7665e30bdaeda3163ecd25066dd33677114bd3`,
   matching the existing ignored catalog. The private rigid-identity and owner-

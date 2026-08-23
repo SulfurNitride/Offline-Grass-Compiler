@@ -407,6 +407,52 @@ namespace
                 "Kagrumez identity owner rotation matches native identity bits");
         }
 
+        input.ownerWorldRotation = {
+            0.0F, -1.0F, 0.0F,
+            1.0F, 0.0F, 0.0F,
+            0.0F, 0.0F, 1.0F };
+        const auto positiveZQuarterTurn =
+            EvaluateNativeCapsulePlacementCandidate(input);
+        Require(
+            static_cast<bool>(positiveZQuarterTurn),
+            "controlled positive-Z quarter-turn owner rotation is accepted");
+        constexpr std::array<std::uint32_t, 9>
+            expectedPositiveZQuarterTurnMotion{
+                0x33800000u, 0x3F7FFFFFu, 0u,
+                0xBF7FFFFFu, 0x33800000u, 0u,
+                0u, 0u, 0x3F800000u };
+        for (std::size_t component = 0u;
+             component < expectedPositiveZQuarterTurnMotion.size();
+             ++component) {
+            Require(
+                std::bit_cast<std::uint32_t>(
+                    positiveZQuarterTurn.rigidMotionRotation[component]) ==
+                    expectedPositiveZQuarterTurnMotion[component],
+                "positive-Z quarter turn matches native motion bits");
+        }
+        Require(
+            positiveZQuarterTurn.vertexA == input.vertexA &&
+                positiveZQuarterTurn.vertexB == input.vertexB &&
+                positiveZQuarterTurn.rigidMotionTranslation ==
+                    std::array<float, 3>{
+                        input.serializedRigidTranslation[0],
+                        input.serializedRigidTranslation[1],
+                        input.serializedRigidTranslation[2] },
+            "quarter-turn placement preserves fields and rigid translation");
+
+        input.ownerWorldRotation = {
+            0.0F, 1.0F, 0.0F,
+            -1.0F, 0.0F, 0.0F,
+            0.0F, 0.0F, 1.0F };
+        Require(
+            EvaluateNativeCapsulePlacementCandidate(input).status ==
+                NativeCapsulePlacementStatus::unsupportedOwnerRotation,
+            "uncaptured negative-Z quarter turn fails closed");
+        input.ownerWorldRotation = {
+            1.0F, 0.0F, 0.0F,
+            0.0F, 1.0F, 0.0F,
+            0.0F, 0.0F, 1.0F };
+
         input.ownerWorldRotation[1] = 1.0F;
         Require(
             EvaluateNativeCapsulePlacementCandidate(input).status ==

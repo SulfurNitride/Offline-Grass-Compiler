@@ -1,5 +1,37 @@
 # Research log
 
+## 2026-08-23 - Exact positive-Z quarter-turn owner conversion
+
+**Confirmed controlled input:** A bounded private patcher verified the exact
+stock pine05 size and nine original owner-rotation words, then changed only
+that 36-byte matrix to row-major
+`[0,-1,0,1,0,0,0,0,1]`. The derivative SHA-256 is
+`a9807d960c5455996195489f1aaccd31230778ece230b542c4ba4a3df9ea0f79`;
+the unchanged source SHA-256 is
+`971d90c50208ebc4cb32d4f2ff7665e30bdaeda3163ecd25066dd33677114bd3`.
+The serialized rigid quaternion, shape, and all other asset bytes remain
+unchanged. Both assets and the patcher are ignored.
+
+**Confirmed native result:** Three fresh isolated schema-14 processes agree
+on semantic digest
+`23ec1f17a6e98bc6bbda6e24180994dea3fca235f20fcb2e7d16a1c78a1467ec`
+and normalized-summary SHA-256
+`1d1a742d6e36957e952461b476851a7bdae55ab674a4e8733661b428e7bd2e59`.
+Runtime owner local/world matrices preserve the exact input. Both swept
+quaternions are `[0,0,0x3F3504F3,0x3F3504F3]`; the native Havok column array
+is `[0x33800000,0x3F7FFFFF,0,0xBF7FFFFF,0x33800000,0,0,0,0x3F800000]`.
+All three used GrassOracle DLL SHA-256
+`5325dcbd188513052687051928fcb123a65388ec01061f5d05d2045a08604dd7`.
+Skyrim is closed and the controlled loose override was removed after capture.
+
+**Conclusion and boundary:** Direct row-to-column copying is disproven even
+for this exact signed-permutation input: the native matrix has two positive
+`0x33800000` residuals and one-ULP-below-unit off-diagonals. Identity and the
+positive-Z quarter turn are now separate exact lookup cases in the isolated
+placement candidate. A general quaternion conversion, other signed
+permutations, nested owner composition, attachment, filtering, scene queries,
+and CGID collision remain **Unknown**. See F-132 and ADR-0043.
+
 ## 2026-08-23 - Controlled capsule rotation-source selection
 
 **Confirmed controlled inputs:** The exact stock pine05 bytes were extracted

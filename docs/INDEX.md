@@ -120,6 +120,7 @@
 - [ADR-0040: Preserve rigid/owner transform equivalence as unresolved](decisions/0040-preserve-rigid-owner-transform-equivalence.md)
 - [ADR-0041: Bounded serialized rigid translation source](decisions/0041-bounded-serialized-rigid-translation.md)
 - [ADR-0042: Bounded mixed capsule transform sources](decisions/0042-bounded-mixed-capsule-transform-sources.md)
+- [ADR-0043: Exact positive-Z quarter-turn capsule placement](decisions/0043-exact-positive-z-quarter-turn-placement.md)
 
 ## Evidence policy
 
