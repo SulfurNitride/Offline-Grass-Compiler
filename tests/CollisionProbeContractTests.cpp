@@ -86,9 +86,23 @@ namespace
                 false,
             });
         capture.collisionSceneObjectMatches = true;
+        capture.collisionOwnerTransformsPresent = true;
+        capture.collisionOwnerLocalRotationBits = {
+            0x3F800000u, 0u, 0u,
+            0u, 0x3F800000u, 0u,
+            0u, 0u, 0x3F800000u };
+        capture.collisionOwnerLocalScaleBits = 0x3F800000u;
+        capture.collisionOwnerWorldRotationBits =
+            capture.collisionOwnerLocalRotationBits;
+        capture.collisionOwnerWorldScaleBits = 0x3F800000u;
         capture.bodyWorldNull = true;
         capture.bodyUserDataNull = true;
         capture.nativeRigidVtableMatched = true;
+        capture.nativeRigidMotionTransformPresent = true;
+        capture.nativeRigidMotionRotationBits = {
+            0x3F800000u, 0u, 0u,
+            0u, 0x3F800000u, 0u,
+            0u, 0u, 0x3F800000u };
         capture.nativeRootShapePresent = true;
         capture.nativeRootShapeRuntimeType = 10u;
         capture.moppChildPresent = true;
@@ -199,7 +213,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":5") != std::string::npos &&
+                json.find("\"schema\":6") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -218,10 +232,10 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":5") != std::string::npos &&
+            capsuleJson.find("\"schema\":6") != std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 5 emits exact native capsule fields");
+            "schema 6 emits exact native capsule and transform fields");
     }
 
     void TestModuleRvaNormalization()
@@ -360,6 +374,29 @@ namespace
         Require(
             !ValidateCapture(missingRigidVtable).valid,
             "ready capture without native rigid vtable evidence fails closed");
+
+        auto missingOwnerTransforms = ReadyCapture();
+        missingOwnerTransforms.collisionOwnerTransformsPresent = false;
+        Require(
+            !ValidateCapture(missingOwnerTransforms).valid,
+            "ready capture without collision-owner transforms fails closed");
+
+        auto missingRigidMotion = ReadyCapture();
+        missingRigidMotion.nativeRigidMotionTransformPresent = false;
+        Require(
+            !ValidateCapture(missingRigidMotion).valid,
+            "ready capture without native rigid motion fails closed");
+
+        auto malformedTransform = ReadyCapture();
+        malformedTransform.collisionOwnerLocalScaleBits = 0u;
+        Require(
+            !ValidateCapture(malformedTransform).valid,
+            "ready capture with zero owner scale fails closed");
+        malformedTransform = ReadyCapture();
+        malformedTransform.nativeRigidMotionRotationBits[0] = 0x7FC00000u;
+        Require(
+            !ValidateCapture(malformedTransform).valid,
+            "ready capture with non-finite rigid motion fails closed");
 
         auto missingIdentity = ReadyCapture();
         missingIdentity.nativeRootShapeVtableDigest.clear();

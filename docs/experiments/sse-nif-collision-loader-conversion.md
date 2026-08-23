@@ -507,3 +507,30 @@ mapping, overlap/raycast behavior, hit ordering, or scene membership. The
 smallest next experiment uses a non-identity capsule owner fixture plus bounded
 native query evidence; offline work before that gate must retain an explicit
 project-normalized label.
+
+## 2026-08-23 schema-6 owner/native-motion transform result
+
+**Confirmed:** GrassOracle 0.3.46 captures exact runtime Ni owner local/world
+rotation, translation, and scale bits plus the declared nine rotation and three
+translation components from the unattached native rigid body's motion state.
+It excludes the fourth lanes of Havok SIMD vectors because pinned declarations
+do not make them part of the 3-by-3 matrix or XYZ translation. Ready records
+require both transform groups, finite floats, nonzero Ni scales, exact typed
+owner/body/shape identity, and the existing capsule/MOPP separation.
+
+The first `treeaspen01.nif` attempt exposed null runtime child slots. The final
+traversal treats those serialized-null-equivalent slots as no edge. Three final
+aspen runs then agree on `unsupported-type`: the demanded seven-object graph has
+no collision owner despite the serialized capsule chain. This is a negative
+membership result, not permission to attach the serialized shape offline.
+
+Three final `treepineforest05.nif` runs are ready and agree exactly. The
+runtime Ni local/world owner bits and native capsule fields equal their ignored
+serialized counterparts. Interpreting the pinned Havok storage as three XYZ
+columns, those columns correspond to the Ni world-matrix columns, with maximum
+observed absolute component delta `2^-22`. The exact conversion arithmetic,
+nonzero translation/scale behavior, later REFR composition, and every native
+query/filter/order behavior remain **Unknown**. The smallest decisive follow-up
+is a demanded capsule fixture with a nonzero owner translation or scale, then a
+bounded native overlap/raycast comparison; no epsilon-based approximation is
+promoted by this result.

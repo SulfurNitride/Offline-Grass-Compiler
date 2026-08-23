@@ -26,7 +26,7 @@ def capture_record() -> dict[str, object]:
         for name in summarizer.ARRAY_NAMES
     }
     record = {
-        "schema": 5,
+        "schema": 6,
         "event": "collision-loader-capture",
         "status": "unsupported-type",
         "model_path": "meshes/private/selected.nif",
@@ -94,9 +94,27 @@ def capture_record() -> dict[str, object]:
             }
         ],
         "collision_scene_object_matches": True,
+        "collision_owner_transforms_present": True,
+        "collision_owner_local_rotation_bits": [
+            0x3F800000, 0, 0, 0, 0x3F800000, 0, 0, 0, 0x3F800000
+        ],
+        "collision_owner_local_translation_bits": [0, 0, 0],
+        "collision_owner_local_scale_bits": 0x3F800000,
+        "collision_owner_world_rotation_bits": [
+            0x3F800000, 0, 0, 0, 0x3F800000, 0, 0, 0, 0x3F800000
+        ],
+        "collision_owner_world_translation_bits": [0, 0, 0],
+        "collision_owner_world_scale_bits": 0x3F800000,
         "body_world_null": True,
         "body_user_data_null": False,
         "native_rigid_vtable_matched": True,
+        "native_rigid_motion_transform_present": True,
+        "native_rigid_motion_rotation_bits": [
+            0x3F800000, 0, 0,
+            0, 0x3F800000, 0,
+            0, 0, 0x3F800000,
+        ],
+        "native_rigid_motion_translation_bits": [0, 0, 0],
         "native_root_shape_present": True,
         "native_root_shape_runtime_type": 10,
         "native_capsule_fields_present": False,
@@ -211,6 +229,22 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         result = summarizer.summarize_records(records)
         self.assertTrue(result["agreement"])
         self.assertTrue(result["summary"]["native_capsule_fields_present"])
+        self.assertTrue(result["summary"]["collision_owner_transforms_present"])
+
+    def test_malformed_transform_fields_fail_closed(self) -> None:
+        malformed = ready_capsule_capture_record()
+        malformed["collision_owner_local_scale_bits"] = 0
+        with self.assertRaisesRegex(ValueError, "owner transforms are malformed"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = ready_capsule_capture_record()
+        malformed["native_rigid_motion_rotation_bits"][0] = 0x7FC00000
+        with self.assertRaisesRegex(ValueError, "rigid motion transform is malformed"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
 
     def test_three_run_agreement_excludes_model_path(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -227,6 +261,62 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
             )
             self.assertTrue(result["agreement"])
             self.assertNotIn("model_path", json.dumps(result))
+
+    def test_pre_identity_truncation_retains_bounded_diagnostic(self) -> None:
+        record = capture_record()
+        record.update(
+            {
+                "status": "truncated",
+                "native_root_shape_type": "",
+                "native_root_shape_vtable_module": "",
+                "native_root_shape_vtable_rva": 0,
+                "native_root_shape_vtable_match": "",
+                "native_root_shape_vtable_address_library_id": 0,
+                "native_root_shape_vtable_targets_complete": False,
+                "native_root_shape_vtable_targets": [],
+                "native_root_shape_vtable_digest": "",
+                "native_root_shape_rtti_type": "",
+                "native_root_shape_rtti_bases": [],
+                "native_root_shape_container_present": False,
+                "native_root_shape_container_type": "",
+                "native_root_shape_container_vtable_rva": 0,
+                "native_root_shape_container_vtable_match": "",
+                "native_root_shape_container_offset": 0,
+                "native_root_shape_container_child_offset": 0,
+                "native_root_shape_child_present": False,
+                "native_root_shape_child_runtime_type": 0,
+                "native_root_shape_child_vtable_rva": 0,
+                "native_root_shape_child_vtable_match": "",
+                "native_root_shape_child_user_data_present": False,
+                "native_root_shape_child_user_data_vtable_rva": 0,
+                "native_root_shape_child_user_data_vtable_match": "",
+                "native_root_shape_container_vtable_targets_complete": False,
+                "native_root_shape_container_vtable_targets": [],
+                "native_root_shape_container_vtable_digest": "",
+                "native_root_shape_code_ranges": [],
+                "collision_owner_count": 0,
+                "collision_object_type": "",
+                "body_type": "",
+                "native_rigid_type": "",
+                "collision_owner_transforms_present": False,
+                "collision_owner_local_rotation_bits": [0] * 9,
+                "collision_owner_local_translation_bits": [0] * 3,
+                "collision_owner_local_scale_bits": 0,
+                "collision_owner_world_rotation_bits": [0] * 9,
+                "collision_owner_world_translation_bits": [0] * 3,
+                "collision_owner_world_scale_bits": 0,
+                "native_rigid_vtable_matched": False,
+                "native_rigid_motion_transform_present": False,
+                "native_rigid_motion_rotation_bits": [0] * 9,
+                "native_rigid_motion_translation_bits": [0] * 3,
+                "native_root_shape_present": False,
+                "error": "scene traversal encountered null or too many objects",
+            }
+        )
+        records = [copy.deepcopy(record) for _ in range(3)]
+        result = summarizer.summarize_records(records)
+        self.assertTrue(result["agreement"])
+        self.assertEqual(result["summary"]["status"], "truncated")
 
     def test_unmatched_container_is_retained_as_partial_evidence(self) -> None:
         records = [capture_record() for _ in range(3)]

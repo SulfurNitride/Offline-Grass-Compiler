@@ -1,5 +1,54 @@
 # Research log
 
+## 2026-08-23 - Direct-capsule owner and rigid-motion transforms
+
+**Confirmed source boundary:** CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` declares `NiAVObject::local` and
+`world` at `include/RE/N/NiAVObject.h:155-156`, the exact 0x34-byte
+`NiTransform` fields at `include/RE/N/NiTransform.h:8-29`, `hkpEntity::motion`
+at `include/RE/H/hkpEntity.h:98-107`, `hkpMotion::motionState` at
+`include/RE/H/hkpMotion.h:72-84`, and its `hkTransform` at
+`include/RE/H/hkMotionState.h:10-27`. `hkTransform` contains three
+`hkVector4` matrix columns and one translation vector
+(`include/RE/H/hkTransform.h:8-14`, `include/RE/H/hkMatrix3.h:7-14`). The
+fourth SIMD lanes are not declared 3-by-3 matrix or XYZ translation fields and
+are deliberately not captured.
+
+**Confirmed controlled pine result:** GrassOracle 0.3.46 schema 6 traverses
+null runtime child slots as absent edges and captures only the declared
+transform components after the existing exact owner/body identities pass.
+Three fresh isolated demands of
+`meshes/landscape/trees/treepineforest05.nif` (private runs
+`20260823-capsule-transform-pine-04` through `-06`) agree on semantic digest
+`545b38c7cc9c77c0d5d1a9f7467a6dd11a118c694fe2eb815b0f6fa39daa6604`;
+their normalized summary SHA-256 is
+`b3ea6460c8be17c20a24ed8d534848a061ccc53282205c65cd30149fe1c62f8e`.
+The runtime Ni owner local and world rotation, zero translation, and unit scale
+bits equal the ignored serialized owner-path fields exactly. Native capsule
+radius/endpoints also equal the serialized bits, independently repeating the
+F-121 mapping on a second asset.
+
+The meaningful native Havok rotation columns correspond to the runtime Ni
+world-matrix columns, but are not bit-identical. Across this fixture the
+largest component difference is `2.384185791015625e-7` (`2^-22`); translation
+is exactly zero in both representations. This observation is **Confirmed** for
+the fixture. The conversion/normalization algorithm and its rounding are
+**Unknown**, so the project does not reproduce or label it exact.
+
+**Confirmed negative fixture:** Three final schema-6 demands of the richer
+serialized non-identity-translation asset
+`meshes/landscape/trees/treeaspen01.nif` (private runs
+`20260823-capsule-transform-aspen-07` through `-09`) agree on diagnostic digest
+`61476ac44df8cbb88d4e78bd482025811a5718307b9e29e929126af8abf8cf3c` and
+normalized summary SHA-256
+`7229f7daf9ebcb9990e501f62c7ed13a2051b793fe29ad00772006425db430e4`.
+Demand returns seven traversed objects but no collision owner. Its serialized
+capsule therefore supplies no runtime transform evidence.
+
+**Boundary:** Owner-to-Havok conversion, nonzero translation and scale,
+reference composition, native attachment/membership, filtering, query
+behavior, and order remain **Unknown**. No final modlist was accessed.
+
 ## 2026-08-23 - Exact direct-capsule loader field mapping
 
 **Confirmed source boundary:** CommonLibSSE-NG commit

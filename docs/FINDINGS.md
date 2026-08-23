@@ -3158,6 +3158,31 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-122 - Runtime owner bits survive loading, but Havok rotation is converted
+
+**Status:** Exact owner and rigid-motion field capture plus two stock outcomes
+are **Confirmed**; the conversion algorithm and world placement remain
+**Unknown**.
+
+Schema 6 retains both runtime `NiAVObject` local/world transforms and the
+unattached `hkpRigidBody` motion transform after exact owner/body identity.
+Only declared 3-by-3/XYZ lanes are included. Null `NiNode` child slots are
+absent graph edges rather than truncated objects.
+
+Three fresh demands of `treepineforest05.nif` agree exactly. Its serialized
+owner rotation, zero translation, and unit scale bits equal runtime Ni local
+and world bits. Its native capsule fields also exactly repeat the serialized
+mapping from F-121. The native Havok rotation contains the corresponding Ni
+world columns with observed component differences no larger than `2^-22`;
+this is not bit-exact conversion evidence and no rounding algorithm is inferred.
+
+The preferred `treeaspen01.nif` fixture has a richer serialized owner transform,
+but three final demands agree that its returned graph contains no collision
+owner. This negative result prevents using serialized availability as evidence
+of runtime collision membership. Exact offline capsule placement therefore
+remains blocked on a demanded fixture with nonzero translation/scale and on the
+conversion/query experiments recorded in UNKNOWNS.
+
 ## F-121 - Direct capsule loader fields preserve serialized bits
 
 **Status:** Exact identity and one stock loader field mapping are

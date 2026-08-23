@@ -1360,6 +1360,34 @@ namespace grass_oracle
                 capture.status = CaptureStatus::unsupportedType;
                 return false;
             }
+            const auto captureNiTransform = [](
+                const RE::NiTransform& transform,
+                std::array<std::uint32_t, 9>& rotation,
+                std::array<std::uint32_t, 3>& translation,
+                std::uint32_t& scale) {
+                static_assert(sizeof(transform.rotate) == sizeof(rotation));
+                static_assert(sizeof(transform.translate) == sizeof(translation));
+                std::memcpy(
+                    rotation.data(),
+                    std::addressof(transform.rotate),
+                    sizeof(rotation));
+                std::memcpy(
+                    translation.data(),
+                    std::addressof(transform.translate),
+                    sizeof(translation));
+                scale = std::bit_cast<std::uint32_t>(transform.scale);
+            };
+            captureNiTransform(
+                owner->local,
+                capture.collisionOwnerLocalRotationBits,
+                capture.collisionOwnerLocalTranslationBits,
+                capture.collisionOwnerLocalScaleBits);
+            captureNiTransform(
+                owner->world,
+                capture.collisionOwnerWorldRotationBits,
+                capture.collisionOwnerWorldTranslationBits,
+                capture.collisionOwnerWorldScaleBits);
+            capture.collisionOwnerTransformsPresent = true;
 
             auto* body = collision->GetRigidBody();
             if (!body) {
@@ -1396,6 +1424,25 @@ namespace grass_oracle
             capture.nativeRigidType = "hkpRigidBody";
             const auto* nativeRigid = static_cast<const RE::hkpRigidBody*>(
                 referenced);
+            const auto& motionTransform =
+                nativeRigid->motion.motionState.transform;
+            static_assert(sizeof(RE::hkVector4) == 4u * sizeof(float));
+            const std::array<const RE::hkVector4*, 3> columns{
+                std::addressof(motionTransform.rotation.col0),
+                std::addressof(motionTransform.rotation.col1),
+                std::addressof(motionTransform.rotation.col2),
+            };
+            for (std::size_t column = 0u; column < columns.size(); ++column) {
+                std::memcpy(
+                    capture.nativeRigidMotionRotationBits.data() + column * 3u,
+                    columns[column],
+                    3u * sizeof(std::uint32_t));
+            }
+            std::memcpy(
+                capture.nativeRigidMotionTranslationBits.data(),
+                std::addressof(motionTransform.translation),
+                sizeof(capture.nativeRigidMotionTranslationBits));
+            capture.nativeRigidMotionTransformPresent = true;
             capture.bodyWorldNull = nativeRigid->world == nullptr;
             capture.bodyUserDataNull = nativeRigid->userData == 0u;
             if (!capture.bodyWorldNull) {
@@ -1681,6 +1728,13 @@ namespace grass_oracle
                 }
                 for (std::size_t index = count; index != 0u; --index) {
                     auto* child = children[index - 1u].get();
+                    // NiNode child arrays preserve null reference slots.  They
+                    // are not scene objects or graph edges, so omit them from
+                    // the bounded traversal just as the serialized scene-graph
+                    // decoder omits kNifNoReference entries.
+                    if (!child) {
+                        continue;
+                    }
                     if (stackSize >= stack.size()) {
                         error = "scene traversal stack exceeds limit";
                         capture.status = CaptureStatus::truncated;

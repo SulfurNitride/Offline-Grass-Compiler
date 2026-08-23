@@ -122,6 +122,26 @@
   loaded-window hash exists because the retry failed before a unique verified
   descendant image process and produced no artifact or metadata.
 
+## Project-authored 0.3.46 capsule-transform boundary
+
+- CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` pins runtime transform storage:
+  `include/RE/N/NiAVObject.h:155-156`,
+  `include/RE/N/NiTransform.h:8-29`,
+  `include/RE/H/hkpEntity.h:98-107`,
+  `include/RE/H/hkpMotion.h:72-84`,
+  `include/RE/H/hkMotionState.h:10-27`,
+  `include/RE/H/hkTransform.h:8-14`, and
+  `include/RE/H/hkMatrix3.h:7-14`.
+- `src/CollisionProbe.cpp`, `src/CollisionProbeContract.*`,
+  `scripts/run-oracle-collision-isolated.sh`, and
+  `tools/summarize_collision_capture.py` implement schema-6 capture,
+  validation, exact-three comparison, and contained execution. Private pine
+  runs `20260823-capsule-transform-pine-04` through `-06` and aspen runs
+  `20260823-capsule-transform-aspen-07` through `-09` contain the ignored raw
+  records. Public interpretation is F-122, ADR-0032, and the loader-conversion
+  experiment.
+
 ## Project-authored 0.3.45 direct-capsule boundary
 
 - CommonLibSSE-NG commit

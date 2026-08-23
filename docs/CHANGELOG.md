@@ -5,6 +5,17 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.46` and added schema-6 exact collision-
+  owner local/world transform plus native rigid-motion transform capture. Only
+  the nine declared Havok matrix components and three translation components
+  are semantic; SIMD padding lanes are excluded. Runtime traversal now skips
+  null `NiNode` child slots as non-edges, and the private summarizer accepts
+  bounded pre-identity diagnostic records. Three stock pine runs agree exactly:
+  serialized owner bits equal runtime Ni local/world bits, while the native
+  Havok columns differ from the corresponding Ni columns by at most `2^-22` in
+  the observed fixture. Three aspen runs agree that Demand omits its serialized
+  collision owner. No conversion algorithm, placement, attachment, or query
+  behavior is promoted.
 - Bumped the development oracle to `0.3.45` and added the bounded schema-5
   direct-capsule capture. Exact pinned `hkpCapsuleShape` identity gates reads
   of radius and two vector fields; the record also retains Skyrim's two world-

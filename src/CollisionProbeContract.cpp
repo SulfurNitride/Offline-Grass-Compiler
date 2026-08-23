@@ -348,9 +348,10 @@ namespace grass_oracle::collision_probe
             output.push_back('}');
         }
 
+        template <std::size_t Size>
         void AppendJsonBits(
             std::string& output,
-            const std::array<std::uint32_t, 4>& bits)
+            const std::array<std::uint32_t, Size>& bits)
         {
             output.push_back('[');
             for (std::size_t index = 0u; index < bits.size(); ++index) {
@@ -624,7 +625,32 @@ namespace grass_oracle::collision_probe
         if (capture.collisionObjectType.empty() || capture.bodyType.empty() ||
             capture.nativeRigidType.empty() ||
             capture.nativeRootShapeType.empty() ||
-            !capture.collisionSceneObjectMatches || !capture.bodyWorldNull ||
+            !capture.collisionSceneObjectMatches ||
+            !capture.collisionOwnerTransformsPresent ||
+            !capture.nativeRigidMotionTransformPresent ||
+            !std::ranges::all_of(
+                capture.collisionOwnerLocalRotationBits,
+                IsFiniteFloatBits) ||
+            !std::ranges::all_of(
+                capture.collisionOwnerLocalTranslationBits,
+                IsFiniteFloatBits) ||
+            !IsFiniteFloatBits(capture.collisionOwnerLocalScaleBits) ||
+            std::bit_cast<float>(capture.collisionOwnerLocalScaleBits) == 0.0F ||
+            !std::ranges::all_of(
+                capture.collisionOwnerWorldRotationBits,
+                IsFiniteFloatBits) ||
+            !std::ranges::all_of(
+                capture.collisionOwnerWorldTranslationBits,
+                IsFiniteFloatBits) ||
+            !IsFiniteFloatBits(capture.collisionOwnerWorldScaleBits) ||
+            std::bit_cast<float>(capture.collisionOwnerWorldScaleBits) == 0.0F ||
+            !std::ranges::all_of(
+                capture.nativeRigidMotionRotationBits,
+                IsFiniteFloatBits) ||
+            !std::ranges::all_of(
+                capture.nativeRigidMotionTranslationBits,
+                IsFiniteFloatBits) ||
+            !capture.bodyWorldNull ||
             !capture.nativeRigidVtableMatched ||
             !capture.nativeRootShapePresent) {
             result.error = "capture lacks a complete typed unattached chain";
@@ -889,9 +915,25 @@ namespace grass_oracle::collision_probe
         AppendString(canonical, capture.nativeRootShapeContainerVtableDigest);
         AppendCodeRanges(canonical, capture.nativeRootShapeCodeRanges);
         AppendBool(canonical, capture.collisionSceneObjectMatches);
+        AppendBool(canonical, capture.collisionOwnerTransformsPresent);
+        for (const auto bits : capture.collisionOwnerLocalRotationBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.collisionOwnerLocalTranslationBits)
+            AppendU32(canonical, bits);
+        AppendU32(canonical, capture.collisionOwnerLocalScaleBits);
+        for (const auto bits : capture.collisionOwnerWorldRotationBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.collisionOwnerWorldTranslationBits)
+            AppendU32(canonical, bits);
+        AppendU32(canonical, capture.collisionOwnerWorldScaleBits);
         AppendBool(canonical, capture.bodyWorldNull);
         AppendBool(canonical, capture.bodyUserDataNull);
         AppendBool(canonical, capture.nativeRigidVtableMatched);
+        AppendBool(canonical, capture.nativeRigidMotionTransformPresent);
+        for (const auto bits : capture.nativeRigidMotionRotationBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeRigidMotionTranslationBits)
+            AppendU32(canonical, bits);
         AppendBool(canonical, capture.nativeRootShapePresent);
         AppendU32(canonical, capture.nativeRootShapeRuntimeType);
         AppendBool(canonical, capture.nativeCapsuleFieldsPresent);
@@ -1048,12 +1090,32 @@ namespace grass_oracle::collision_probe
         AppendJsonCodeRanges(output, capture.nativeRootShapeCodeRanges);
         output.append(",\"collision_scene_object_matches\":");
         AppendJsonBool(output, capture.collisionSceneObjectMatches);
+        output.append(",\"collision_owner_transforms_present\":");
+        AppendJsonBool(output, capture.collisionOwnerTransformsPresent);
+        output.append(",\"collision_owner_local_rotation_bits\":");
+        AppendJsonBits(output, capture.collisionOwnerLocalRotationBits);
+        output.append(",\"collision_owner_local_translation_bits\":");
+        AppendJsonBits(output, capture.collisionOwnerLocalTranslationBits);
+        output.append(",\"collision_owner_local_scale_bits\":");
+        output.append(std::to_string(capture.collisionOwnerLocalScaleBits));
+        output.append(",\"collision_owner_world_rotation_bits\":");
+        AppendJsonBits(output, capture.collisionOwnerWorldRotationBits);
+        output.append(",\"collision_owner_world_translation_bits\":");
+        AppendJsonBits(output, capture.collisionOwnerWorldTranslationBits);
+        output.append(",\"collision_owner_world_scale_bits\":");
+        output.append(std::to_string(capture.collisionOwnerWorldScaleBits));
         output.append(",\"body_world_null\":");
         AppendJsonBool(output, capture.bodyWorldNull);
         output.append(",\"body_user_data_null\":");
         AppendJsonBool(output, capture.bodyUserDataNull);
         output.append(",\"native_rigid_vtable_matched\":");
         AppendJsonBool(output, capture.nativeRigidVtableMatched);
+        output.append(",\"native_rigid_motion_transform_present\":");
+        AppendJsonBool(output, capture.nativeRigidMotionTransformPresent);
+        output.append(",\"native_rigid_motion_rotation_bits\":");
+        AppendJsonBits(output, capture.nativeRigidMotionRotationBits);
+        output.append(",\"native_rigid_motion_translation_bits\":");
+        AppendJsonBits(output, capture.nativeRigidMotionTranslationBits);
         output.append(",\"native_root_shape_present\":");
         AppendJsonBool(output, capture.nativeRootShapePresent);
         output.append(",\"native_root_shape_runtime_type\":");

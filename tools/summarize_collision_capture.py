@@ -16,7 +16,7 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 5
+CAPTURE_SCHEMA = 6
 MAX_LOG_BYTES = 8 * 1024 * 1024
 MAX_ARRAY_ELEMENTS = 1 << 20
 MAX_DETAIL_ELEMENTS = 8192
@@ -58,6 +58,8 @@ INT_FIELDS = (
     "collision_owner_count",
     "native_root_shape_runtime_type",
     "native_capsule_radius_bits",
+    "collision_owner_local_scale_bits",
+    "collision_owner_world_scale_bits",
     "native_world_scale_bits",
     "native_world_scale_inverse_bits",
     "collision_flags",
@@ -76,9 +78,11 @@ BOOL_FIELDS = (
     "root_parent_null",
     "root_user_data_null",
     "collision_scene_object_matches",
+    "collision_owner_transforms_present",
     "body_world_null",
     "body_user_data_null",
     "native_rigid_vtable_matched",
+    "native_rigid_motion_transform_present",
     "native_root_shape_present",
     "native_capsule_fields_present",
     "mopp_child_present",
@@ -246,7 +250,11 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
         value = _require_string(record, name)
         if name == "mopp_digest" and value and not _is_digest(value):
             raise ValueError("capture field 'mopp_digest' is not a digest")
-        if name == "native_root_shape_vtable_digest" and not _is_digest(value):
+        if (
+            name == "native_root_shape_vtable_digest"
+            and value
+            and not _is_digest(value)
+        ):
             raise ValueError(
                 "capture field 'native_root_shape_vtable_digest' is not a digest"
             )
@@ -264,6 +272,56 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     normalized["mopp_code_info"] = _bounded_int_list(
         record, "mopp_code_info", 4
     )
+    transform_bit_fields = (
+        ("collision_owner_local_rotation_bits", 9),
+        ("collision_owner_local_translation_bits", 3),
+        ("collision_owner_world_rotation_bits", 9),
+        ("collision_owner_world_translation_bits", 3),
+        ("native_rigid_motion_rotation_bits", 9),
+        ("native_rigid_motion_translation_bits", 3),
+    )
+    for name, length in transform_bit_fields:
+        normalized[name] = _bounded_int_list(record, name, length)
+    if normalized["collision_owner_transforms_present"]:
+        owner_bits = (
+            normalized["collision_owner_local_rotation_bits"]
+            + normalized["collision_owner_local_translation_bits"]
+            + [normalized["collision_owner_local_scale_bits"]]
+            + normalized["collision_owner_world_rotation_bits"]
+            + normalized["collision_owner_world_translation_bits"]
+            + [normalized["collision_owner_world_scale_bits"]]
+        )
+        owner_values = [
+            struct.unpack("<f", struct.pack("<I", value))[0]
+            for value in owner_bits
+        ]
+        if (
+            not all(math.isfinite(value) for value in owner_values)
+            or owner_values[12] == 0.0
+            or owner_values[-1] == 0.0
+        ):
+            raise ValueError("collision owner transforms are malformed")
+    elif (
+        normalized["collision_owner_local_scale_bits"]
+        or normalized["collision_owner_world_scale_bits"]
+        or any(
+            any(normalized[name])
+            for name, _ in transform_bit_fields[:4]
+        )
+    ):
+        raise ValueError("unpopulated collision owner transforms are nonzero")
+    if normalized["native_rigid_motion_transform_present"]:
+        rigid_bits = (
+            normalized["native_rigid_motion_rotation_bits"]
+            + normalized["native_rigid_motion_translation_bits"]
+        )
+        if not all(
+            math.isfinite(struct.unpack("<f", struct.pack("<I", value))[0])
+            for value in rigid_bits
+        ):
+            raise ValueError("native rigid motion transform is malformed")
+    elif any(any(normalized[name]) for name, _ in transform_bit_fields[4:]):
+        raise ValueError("unpopulated native rigid motion transform is nonzero")
     normalized["native_capsule_vertex_a_bits"] = _bounded_int_list(
         record, "native_capsule_vertex_a_bits", 4
     )
@@ -301,12 +359,18 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     normalized["vtable_targets"] = _bounded_vtable_targets(
         record, "native_root_shape_vtable_targets"
     )
-    expected_vtable_digest = vtable_target_digest(
-        normalized["vtable_targets"],
-        normalized["native_root_shape_vtable_targets_complete"],
-    )
-    if normalized["native_root_shape_vtable_digest"] != expected_vtable_digest:
-        raise ValueError("native vtable target digest disagrees with prefix")
+    if normalized["native_root_shape_vtable_digest"]:
+        expected_vtable_digest = vtable_target_digest(
+            normalized["vtable_targets"],
+            normalized["native_root_shape_vtable_targets_complete"],
+        )
+        if normalized["native_root_shape_vtable_digest"] != expected_vtable_digest:
+            raise ValueError("native vtable target digest disagrees with prefix")
+    elif (
+        normalized["vtable_targets"]
+        or normalized["native_root_shape_vtable_targets_complete"]
+    ):
+        raise ValueError("native vtable prefix lacks its digest")
     normalized["rtti_bases"] = _bounded_rtti_bases(record)
     normalized["container_vtable_targets"] = _bounded_vtable_targets(
         record, "native_root_shape_container_vtable_targets"
@@ -643,6 +707,36 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "mopp_data_bytes": record["mopp_data_bytes"],
         "mopp_digest": record["mopp_digest"],
         "native_root_shape_runtime_type": record["native_root_shape_runtime_type"],
+        "collision_owner_transforms_present": record[
+            "collision_owner_transforms_present"
+        ],
+        "collision_owner_local_rotation_bits": record[
+            "collision_owner_local_rotation_bits"
+        ],
+        "collision_owner_local_translation_bits": record[
+            "collision_owner_local_translation_bits"
+        ],
+        "collision_owner_local_scale_bits": record[
+            "collision_owner_local_scale_bits"
+        ],
+        "collision_owner_world_rotation_bits": record[
+            "collision_owner_world_rotation_bits"
+        ],
+        "collision_owner_world_translation_bits": record[
+            "collision_owner_world_translation_bits"
+        ],
+        "collision_owner_world_scale_bits": record[
+            "collision_owner_world_scale_bits"
+        ],
+        "native_rigid_motion_transform_present": record[
+            "native_rigid_motion_transform_present"
+        ],
+        "native_rigid_motion_rotation_bits": record[
+            "native_rigid_motion_rotation_bits"
+        ],
+        "native_rigid_motion_translation_bits": record[
+            "native_rigid_motion_translation_bits"
+        ],
         "native_capsule_fields_present": record[
             "native_capsule_fields_present"
         ],
@@ -772,8 +866,10 @@ def _validate_ready_record(record: dict[str, object]) -> None:
         "root_parent_null",
         "root_user_data_null",
         "collision_scene_object_matches",
+        "collision_owner_transforms_present",
         "body_world_null",
         "native_rigid_vtable_matched",
+        "native_rigid_motion_transform_present",
         "native_root_shape_present",
     )
     if not all(record[name] is True for name in required_true):

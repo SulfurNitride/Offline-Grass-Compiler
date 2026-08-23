@@ -10,7 +10,7 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 5u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 6u;
     inline constexpr std::size_t kMaximumModelPathBytes = 512u;
     inline constexpr std::size_t kMaximumSceneObjects = 4096u;
     inline constexpr std::size_t kMaximumSceneDepth = 128u;
@@ -226,9 +226,19 @@ namespace grass_oracle::collision_probe
         std::string nativeRootShapeContainerVtableDigest;
         std::vector<CodeRangeSummary> nativeRootShapeCodeRanges;
         bool collisionSceneObjectMatches{};
+        bool collisionOwnerTransformsPresent{};
+        std::array<std::uint32_t, 9> collisionOwnerLocalRotationBits{};
+        std::array<std::uint32_t, 3> collisionOwnerLocalTranslationBits{};
+        std::uint32_t collisionOwnerLocalScaleBits{};
+        std::array<std::uint32_t, 9> collisionOwnerWorldRotationBits{};
+        std::array<std::uint32_t, 3> collisionOwnerWorldTranslationBits{};
+        std::uint32_t collisionOwnerWorldScaleBits{};
         bool bodyWorldNull{};
         bool bodyUserDataNull{};
         bool nativeRigidVtableMatched{};
+        bool nativeRigidMotionTransformPresent{};
+        std::array<std::uint32_t, 9> nativeRigidMotionRotationBits{};
+        std::array<std::uint32_t, 3> nativeRigidMotionTranslationBits{};
         bool nativeRootShapePresent{};
         std::uint32_t nativeRootShapeRuntimeType{};
         bool nativeCapsuleFieldsPresent{};

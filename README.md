@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.45.zip`.
+`dist/GrassOracle-0.3.46.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.45` collision mode calls the
+The separate development-only `GrassOracle 0.3.46` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -195,6 +195,15 @@ bit-exactly: serialized XYZ/radius copy to native XYZ/radius and native W equals
 radius. This loader-field evidence is not wired into the offline compiler
 and does not establish native conversion, MOPP execution, triangles,
 attachment, or queries.
+
+Schema 6 additionally retains declared runtime Ni owner local/world and native
+rigid-motion transform components. Three non-identity-rotation pine captures
+agree exactly: runtime Ni owner bits equal serialized bits, while the
+corresponding Havok rotation columns differ by at most `2^-22`. A richer
+translated aspen serializes a capsule but its demanded runtime graph omits the
+collision owner in three agreeing runs. Exact owner-to-Havok conversion,
+translated/scaled placement, scene membership, and query behavior therefore
+remain unsupported rather than approximated.
 
 An additional opt-in runner observer attempts a bounded external read of the
 `0x0B21760` GetContainer window without giving the plugin a raw-output path.

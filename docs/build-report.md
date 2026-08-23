@@ -1,5 +1,30 @@
 # Reproducible build report
 
+## 2026-08-23 - Direct-capsule transform-capture checkpoint
+
+- Added `GrassOracle 0.3.46` schema-6 exact Ni owner local/world and native
+  rigid-motion transform fields. Only nine Havok matrix and three translation
+  components are retained; SIMD padding is excluded. Null runtime child slots
+  are skipped as absent edges. Ready records require finite populated
+  transforms and nonzero Ni scales; malformed or missing fields fail closed.
+- Three final pine runs agree on semantic digest
+  `545b38c7cc9c77c0d5d1a9f7467a6dd11a118c694fe2eb815b0f6fa39daa6604`
+  and normalized summary SHA-256
+  `b3ea6460c8be17c20a24ed8d534848a061ccc53282205c65cd30149fe1c62f8e`.
+  Runtime Ni owner bits equal serialized bits exactly. Havok's corresponding
+  rotation columns differ by at most `2^-22`; the exact conversion remains
+  unknown. Three final aspen runs agree on unsupported-type diagnostic digest
+  `61476ac44df8cbb88d4e78bd482025811a5718307b9e29e929126af8abf8cf3c`
+  because the demanded runtime graph contains no collision owner.
+- The four-job Windows container build produced
+  `dist/GrassOracle-0.3.46.zip` with SHA-256
+  `74272b07879243c4ab9deaad567cb8637ca723761c511e7908f98c9f87314b8b`.
+  Standard Release, pinned-LZ4 Release, and Debug offline builds passed 28/28
+  CTests each with at most four build jobs. The focused host collision contract
+  passed, Python discovery passed 76/76, and Python byte-compilation, all
+  tracked shell syntax checks, and `git diff --check` passed. No final modlist,
+  attachment, query, or cache output was accessed.
+
 ## 2026-08-23 - Exact direct-capsule loader-field checkpoint
 
 - Added `GrassOracle 0.3.45` schema-5 exact `hkpCapsuleShape` identity and
