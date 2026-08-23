@@ -3158,6 +3158,30 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-134 - SetRotation reaches one bounded implementation through two adapters
+
+**Status:** Exact-three loaded-code identity is **Confirmed for Skyrim
+1.6.1170 and the pine04 unattached capsule**; the called quaternion helper and
+general arithmetic remain **Unknown**.
+
+Schema 16 proves that `hkpMotion` vtable slot `0x0D` begins at RVA `0xB32870`,
+crosses exact direct-tail adapters at `0xB32870` and `0xBE65B0`, and reaches
+the unique runtime-function interval `[0xBE65D0,0xBE665B)`. The adapter sizes
+are 15 and 18 bytes; the final interval is 139 bytes. Every range is executable,
+readable, normalized, bounded, hashed, and raw-byte-free in the public record.
+
+Three fresh isolated processes agree on semantic digest
+`369ecfa6c2e1c0e5a8f42439a0e7e14b9f395578ceaffcadbacee3b3e5b566cc`
+and normalized-summary SHA-256
+`4ec766f57080747935d690498260eb5e4d94ab801fb8777d054558ffde4e33c0`.
+The same runs still restore the pine04 matrix and swept quaternions exactly.
+
+Private disassembly identifies a direct call to RVA `0xA89B70` inside the
+final range. That is a bounded next target, not yet evidence of its complete
+range, ABI, or arithmetic. No general quaternion conversion, attached-scene
+behavior, provider/generator integration, or CGID collision behavior is
+promoted. See ADR-0045.
+
 ## F-133 - Native SetRotation reproduces pine04 motion residuals
 
 **Status:** Exact-three bounded mutation output is **Confirmed for one

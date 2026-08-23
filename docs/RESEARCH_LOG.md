@@ -1,5 +1,41 @@
 # Research log
 
+## 2026-08-23 - Native SetRotation target closure
+
+**Confirmed boundary:** GrassOracle 0.3.56/schema 16 retains the normalized
+`hkpMotion::SetRotation` vtable-slot RVA, a maximum-eight direct-tail closure,
+the final normalized target, and SHA-256/size/RVA metadata for every executed
+adapter and the final runtime-function range. It rejects cycles, overflow,
+unreadable/non-executable targets, indirect/far transfers, changed pinned leaf
+ranges, missing `INT3` boundaries, incomplete control flow, and missing final
+unwind metadata. Raw loaded bytes exist only in ignored private diagnostics.
+
+Two initial preflights failed before mutation because the slot was neither an
+unwind-described function nor a jump at instruction zero. A bounded private
+window then established a 15-byte adapter at `[0xB32870,0xB3287F)` that
+tail-jumps to an 18-byte adapter at `[0xBE65B0,0xBE65C2)`, which tail-jumps to
+the uniquely unwind-described `[0xBE65D0,0xBE665B)` implementation. Their
+SHA-256 values are respectively
+`bb1e504d0bb3013b4dbc5493786c3acae4e309c63ea08fc771f0c838bb441435`,
+`6c84bed1cf8f62cf7005ee667e0c08cbec36c688c71bc4766e1ee47d13401b78`,
+and `6d073f4fd0ecf1691f73a7e1bff4d78bd5581ca1bca6c928a5fddc4ed4c2dc54`.
+
+**Confirmed reproducibility:** Three fresh isolated processes agree on
+semantic digest
+`369ecfa6c2e1c0e5a8f42439a0e7e14b9f395578ceaffcadbacee3b3e5b566cc`
+and normalized-summary SHA-256
+`4ec766f57080747935d690498260eb5e4d94ab801fb8777d054558ffde4e33c0`.
+They used DLL SHA-256
+`52966c39f6a8c909bc85764923c8f92c2b78d836f815f3c4b9f7fba11da0a931`.
+Identity/reset results remain identical to schema 15.
+
+**Conclusion and boundary:** The complete vtable-to-implementation identity is
+now Confirmed for this pinned runtime and fixture. Private disassembly shows
+the final range directly calls RVA `0xA89B70`; identifying and reproducing
+that helper's SIMD quaternion-to-matrix behavior is the next experiment.
+That callee, other branches, general owner conversion, attachment, scene
+queries, and CGID collision remain **Unknown**. See F-134 and ADR-0045.
+
 ## 2026-08-23 - Native same-quaternion motion reset
 
 **Confirmed probe boundary:** GrassOracle 0.3.55/schema 15 runs only for the

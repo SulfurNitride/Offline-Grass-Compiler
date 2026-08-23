@@ -2,15 +2,21 @@
 set -euo pipefail
 
 if [[ "$#" != 2 && "$#" != 3 ]]; then
-    echo "usage: run-oracle-collision-isolated.sh RELATIVE-MESH-PATH CAPTURE-DIRECTORY [--capture-loaded-window|--diagnose-process-ownership]" >&2
+    echo "usage: run-oracle-collision-isolated.sh RELATIVE-MESH-PATH CAPTURE-DIRECTORY [--capture-loaded-window|--capture-motion-set-rotation-window|--diagnose-process-ownership]" >&2
     exit 2
 fi
 
 capture_loaded_window=0
 diagnose_process_ownership=0
+capture_motion_window=0
+loaded_window_target_rva="0x0B21760"
+loaded_window_leaf="loaded-window-00B21760.bin"
 if [[ "$#" == 3 ]]; then
     case "$3" in
         --capture-loaded-window) capture_loaded_window=1 ;;
+        --capture-motion-set-rotation-window)
+            capture_motion_window=1
+            ;;
         --diagnose-process-ownership) diagnose_process_ownership=1 ;;
         *)
             echo "Refusing to run: unknown optional capture mode." >&2
@@ -183,6 +189,7 @@ proton_env=(
     PROTON_LOG_DIR="${proton_log_directory}"
     GRASS_ORACLE_MODE=collision-loader
     GRASS_ORACLE_COLLISION_MODEL="${model_path}"
+    GRASS_ORACLE_PRIVATE_MOTION_WINDOW="${capture_motion_window}"
 )
 
 launcher_pid=""
@@ -361,7 +368,7 @@ if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]
             --overlay-root "${overlay_game}" \
             --image "${overlay_game}/SkyrimSE.exe" \
             --expected-image-sha256 "${actual_exe_hash}" \
-            --target-rva 0x0B21760 \
+            --target-rva "${loaded_window_target_rva}" \
             --window-size 4096 \
             --private-root "${captures_private_root}" \
             --capture-directory "${capture_directory}" \
@@ -432,9 +439,9 @@ if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]
         if [[ "${observer_rc}" == 0 &&
             -f "${external_metadata}" && ! -L "${external_metadata}" && -s "${external_metadata}" &&
             ( "${capture_loaded_window}" == 0 ||
-              ( -f "${capture_directory}/loaded-window-00B21760.bin" &&
-                ! -L "${capture_directory}/loaded-window-00B21760.bin" &&
-                -s "${capture_directory}/loaded-window-00B21760.bin" ) ) ]]; then
+              ( -f "${capture_directory}/${loaded_window_leaf}" &&
+                ! -L "${capture_directory}/${loaded_window_leaf}" &&
+                -s "${capture_directory}/${loaded_window_leaf}" ) ) ]]; then
             external_capture_complete=1
         else
             if [[ "${capture_loaded_window}" == 1 ]]; then
@@ -460,12 +467,19 @@ if [[ "${capture_complete}" != 1 ]]; then
     echo "Private diagnostics: ${capture_directory}" >&2
     exit 1
 fi
+if [[ "${capture_motion_window}" == 1 ]] &&
+    { [[ "$(grep -Ec 'Private motion SetRotation \+0x[0-9A-F]{3}: [0-9A-F]{32}' "${capture_directory}/GrassOracle.log" || true)" != 16 ]] ||
+      [[ "$(grep -Ec 'Private motion SetRotation target \+0x[0-9A-F]{3}: [0-9A-F]{32}' "${capture_directory}/GrassOracle.log" || true)" != 16 ]]; }; then
+    echo "Private motion SetRotation window did not complete." >&2
+    echo "Private diagnostics: ${capture_directory}" >&2
+    exit 1
+fi
 if [[ "${capture_loaded_window}" == 1 &&
     "${external_capture_complete}" != 1 ]]; then
     if [[ -e "${capture_directory}/LoadedCodeWindow.json" ||
-        -e "${capture_directory}/loaded-window-00B21760.bin" ||
+        -e "${capture_directory}/${loaded_window_leaf}" ||
         -L "${capture_directory}/LoadedCodeWindow.json" ||
-        -L "${capture_directory}/loaded-window-00B21760.bin" ]]; then
+        -L "${capture_directory}/${loaded_window_leaf}" ]]; then
         record_external_failure "failed transaction left an unexpected artifact"
         remove_external_artifacts
     fi
@@ -500,10 +514,17 @@ case "${capture_status}" in
         ;;
     ready)
         capsule_ready_count="$(grep -Ec \
-            '"schema":15,"event":"collision-loader-capture","status":"ready".*"native_root_shape_vtable_match":"hkpCapsuleShape".*"collision_owner_transforms_present":true.*"native_rigid_motion_transform_present":true.*"native_rigid_motion_quaternions_present":true.*"native_capsule_fields_present":true.*"native_capsule_aabbs_present":true.*"native_capsule_distinguishing_aabb_present":true.*"native_capsule_rays_present":true.*"semantic_digest":"[0-9a-f]{64}"' \
+            '"schema":16,"event":"collision-loader-capture","status":"ready".*"native_root_shape_vtable_match":"hkpCapsuleShape".*"collision_owner_transforms_present":true.*"native_rigid_motion_transform_present":true.*"native_rigid_motion_quaternions_present":true.*"native_capsule_fields_present":true.*"native_capsule_aabbs_present":true.*"native_capsule_distinguishing_aabb_present":true.*"native_capsule_rays_present":true.*"semantic_digest":"[0-9a-f]{64}"' \
             "${capture_directory}/GrassOracle.log" || true)"
         if [[ "${capsule_ready_count}" != 1 ]]; then
-            echo "Refusing to store capture: ready status lacks the schema-15 exact fixture contract." >&2
+            echo "Refusing to store capture: ready status lacks the schema-16 exact fixture contract." >&2
+            cmake -E remove_directory "${runtime_root}"
+            exit 1
+        fi
+        if [[ "${model_path}" == "meshes/landscape/trees/treepineforest04.nif" ]] &&
+            ! grep -Eq '"native_rigid_motion_set_rotation_target_present":true.*"native_rigid_motion_set_rotation_slot_rva":[1-9][0-9]*.*"native_rigid_motion_set_rotation_resolved_rva":[1-9][0-9]*' \
+                "${capture_directory}/GrassOracle.log"; then
+            echo "Refusing to store capture: pine04 lacks the schema-16 SetRotation target contract." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi
@@ -539,7 +560,7 @@ printf '%s  %s\n' \
 if [[ "${capture_loaded_window}" == 1 ]]; then
     sha256sum \
         "${capture_directory}/LoadedCodeWindow.json" \
-        "${capture_directory}/loaded-window-00B21760.bin" \
+        "${capture_directory}/${loaded_window_leaf}" \
         >>"${capture_directory}/SHA256SUMS"
 elif [[ "${diagnose_process_ownership}" == 1 ]]; then
     sha256sum "${capture_directory}/ProcessOwnership.json" \

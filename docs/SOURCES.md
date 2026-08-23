@@ -1,5 +1,34 @@
 # Sources
 
+## Project-authored 0.3.56 native SetRotation target closure
+
+- `src/CollisionProbe.cpp:507-931` validates unwind-described ranges, the two
+  exact pinned leaf adapters, direct-tail closure, cycle/hop/address bounds,
+  and digest-only retention. `src/RefrTransformControlFlow.h:11-105` and
+  `src/RefrTransformControlFlow.cpp` define the reused Zydis reachability and
+  entry-jump contracts; strict synthetic cases are in
+  `tests/RefrTransformControlFlowTests.cpp`.
+- Schema fields and caps are in `src/CollisionProbeContract.h:13,137-144,
+  345-350`; validation, hashing, and JSON are in
+  `src/CollisionProbeContract.cpp`. The independent private summarizer and
+  tests are `tools/summarize_collision_capture.py` and
+  `tests/test_summarize_collision_capture.py`.
+- Three ignored private processes agree on semantic digest
+  `369ecfa6c2e1c0e5a8f42439a0e7e14b9f395578ceaffcadbacee3b3e5b566cc`
+  and normalized-summary SHA-256
+  `4ec766f57080747935d690498260eb5e4d94ab801fb8777d054558ffde4e33c0`.
+  All used DLL SHA-256
+  `52966c39f6a8c909bc85764923c8f92c2b78d836f815f3c4b9f7fba11da0a931`.
+  Private raw windows and proprietary executable bytes remain ignored.
+- CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` pins
+  `hkpMotion::SetRotation` at declared vtable slot `0x0D` and the motion-state
+  member at `include/RE/H/hkpMotion.h:15-55,76-94`, plus the embedded motion
+  placement in `include/RE/H/hkpEntity.h:98-108`. These declarations establish
+  the layout/signature only. Zydis 4.1.1 is pinned through project vcpkg commit
+  `ec62869cdd9f80413abb5e4c1d8b68688df932f4`; its decoder API is used only to
+  establish reachable direct-control-flow structure, not Havok semantics.
+
 ## Project-authored 0.3.55 native motion-rotation reset
 
 - `src/CollisionProbe.cpp:1732-1825` defines the pine04-only checked vtable

@@ -2,6 +2,7 @@
 #include "BSModelDBDemand.h"
 
 #include "CollisionProbeContract.h"
+#include "RefrTransformControlFlow.h"
 
 #include <algorithm>
 #include <bit>
@@ -49,6 +50,7 @@ namespace grass_oracle
         std::atomic<bool> g_probeScheduled{ false };
         std::string g_modelPath;
         RE::NiPointer<RE::NiNode> g_retainedModel;
+        bool g_privateMotionWindow{};
 
         bool IsReadableRange(std::uintptr_t address, std::size_t size)
         {
@@ -560,8 +562,10 @@ namespace grass_oracle
             return true;
         }
 
-        bool CaptureLoadedCodeRange(
+        bool CaptureVerifiedCodeRange(
             std::uintptr_t target,
+            std::uintptr_t begin,
+            std::uintptr_t end,
             const ModuleBounds& module,
             CaptureRecord& capture,
             std::string_view role,
@@ -585,14 +589,19 @@ namespace grass_oracle
                 error = "loaded code range count exceeds capture limit";
                 return false;
             }
-            std::uintptr_t begin{};
-            std::uintptr_t end{};
-            if (!LookupLoadedFunctionRange(
-                    target,
-                    module,
-                    begin,
-                    end,
-                    error)) {
+            if ((!collision_probe::IsWholeRangeInSegment(
+                     begin,
+                     end,
+                     module.textBegin,
+                     module.textEnd) &&
+                 !collision_probe::IsWholeRangeInSegment(
+                     begin,
+                     end,
+                     module.writableTextBegin,
+                     module.writableTextEnd)) ||
+                target < begin || target >= end ||
+                !IsReadableRange(begin, end - begin)) {
+                error = "verified code range is outside readable executable bounds";
                 return false;
             }
             const auto beginRva = collision_probe::NormalizeModuleRva(
@@ -652,6 +661,262 @@ namespace grass_oracle
                     false,
                 });
             return true;
+        }
+
+        bool CaptureLoadedCodeRange(
+            std::uintptr_t target,
+            const ModuleBounds& module,
+            CaptureRecord& capture,
+            std::string_view role,
+            std::string& error)
+        {
+            std::uintptr_t begin{};
+            std::uintptr_t end{};
+            return LookupLoadedFunctionRange(
+                       target,
+                       module,
+                       begin,
+                       end,
+                       error) &&
+                CaptureVerifiedCodeRange(
+                    target,
+                    begin,
+                    end,
+                    module,
+                    capture,
+                    role,
+                    error);
+        }
+
+        bool ResolvePinnedMotionAdapter(
+            std::uintptr_t target,
+            const ModuleBounds& module,
+            CaptureRecord& capture,
+            bool& matched,
+            std::uintptr_t& destination,
+            std::string& error)
+        {
+            struct AdapterSpec
+            {
+                std::uint64_t beginRva;
+                std::uint64_t endRva;
+            };
+            constexpr std::array kSpecs{
+                AdapterSpec{ 0x0B32870u, 0x0B3287Fu },
+                AdapterSpec{ 0x0BE65B0u, 0x0BE65C2u },
+            };
+            matched = false;
+            const auto targetRva = collision_probe::NormalizeModuleRva(
+                module.base, module.end, target);
+            if (!targetRva.valid) {
+                error = targetRva.error;
+                return false;
+            }
+            const auto spec = std::ranges::find_if(
+                kSpecs,
+                [&targetRva](const AdapterSpec& candidate) {
+                    return candidate.beginRva == targetRva.rva;
+                });
+            if (spec == kSpecs.end()) {
+                return true;
+            }
+            matched = true;
+            const auto size = spec->endRva - spec->beginRva;
+            if (size == 0u || size > UINT32_MAX ||
+                module.base > UINTPTR_MAX - spec->beginRva) {
+                error = "pinned motion adapter range is invalid";
+                return false;
+            }
+            const auto begin = module.base + spec->beginRva;
+            if (begin > UINTPTR_MAX - size - 1u) {
+                error = "pinned motion adapter range overflows";
+                return false;
+            }
+            const auto end = begin + size;
+            if (!IsReadableRange(begin, size + 1u) ||
+                *reinterpret_cast<const std::uint8_t*>(end) != 0xCCu) {
+                error = "pinned motion adapter lacks its INT3 boundary";
+                return false;
+            }
+            const auto scan = refr_control_flow::Scan(
+                std::span<const std::byte>(
+                    reinterpret_cast<const std::byte*>(begin),
+                    static_cast<std::size_t>(size)));
+            if (!scan.complete || scan.unsafe || !scan.directCalls.empty() ||
+                scan.directTailJumps.size() != 1u ||
+                scan.directTailJumps[0].offset +
+                        scan.directTailJumps[0].length != size) {
+                error = "pinned motion adapter control flow changed";
+                return false;
+            }
+            const auto resolved = refr_control_flow::AddSignedAddress(
+                begin,
+                scan.directTailJumps[0].destinationOffset);
+            if (!resolved ||
+                !CaptureVerifiedCodeRange(
+                    target,
+                    begin,
+                    end,
+                    module,
+                    capture,
+                    "motion-set-rotation-adapter",
+                    error)) {
+                if (!resolved) {
+                    error = "pinned motion adapter destination overflows";
+                }
+                return false;
+            }
+            destination = *resolved;
+            return true;
+        }
+
+        bool CaptureDirectJumpResolvedCodeRange(
+            std::uintptr_t slotTarget,
+            const ModuleBounds& module,
+            CaptureRecord& capture,
+            std::string& error)
+        {
+            const auto slotRva = collision_probe::NormalizeModuleRva(
+                module.base, module.end, slotTarget);
+            if (!slotRva.valid) {
+                error = slotRva.error;
+                return false;
+            }
+            capture.nativeRigidMotionSetRotationSlotRva = slotRva.rva;
+            std::array<std::uintptr_t,
+                       collision_probe::kMaximumDirectJumpHops + 1u>
+                visited{};
+            std::size_t visitedCount = 0u;
+            auto target = slotTarget;
+            while (true) {
+                if (!IsInRange(target, module.textBegin, module.textEnd) &&
+                    !IsInRange(
+                        target,
+                        module.writableTextBegin,
+                        module.writableTextEnd)) {
+                    error = "native motion SetRotation jump escaped executable regions";
+                    return false;
+                }
+                if (std::find(
+                        visited.begin(),
+                        visited.begin() +
+                            static_cast<std::ptrdiff_t>(visitedCount),
+                        target) !=
+                    visited.begin() +
+                        static_cast<std::ptrdiff_t>(visitedCount)) {
+                    error = "native motion SetRotation jump cycle detected";
+                    return false;
+                }
+                visited[visitedCount++] = target;
+
+                std::uintptr_t ignoredBegin{};
+                std::uintptr_t ignoredEnd{};
+                std::string rangeError;
+                if (LookupLoadedFunctionRange(
+                        target,
+                        module,
+                        ignoredBegin,
+                        ignoredEnd,
+                        rangeError)) {
+                    const auto resolvedRva =
+                        collision_probe::NormalizeModuleRva(
+                            module.base, module.end, target);
+                    if (!resolvedRva.valid ||
+                        !CaptureLoadedCodeRange(
+                            target,
+                            module,
+                            capture,
+                            "motion-set-rotation",
+                            error)) {
+                        if (!resolvedRva.valid) {
+                            error = resolvedRva.error;
+                        }
+                        return false;
+                    }
+                    capture.nativeRigidMotionSetRotationResolvedRva =
+                        resolvedRva.rva;
+                    capture.nativeRigidMotionSetRotationTargetPresent = true;
+                    return true;
+                }
+                if (capture.nativeRigidMotionSetRotationDirectJumpCount >=
+                    collision_probe::kMaximumDirectJumpHops) {
+                    error = "native motion SetRotation jump chain exceeds hop limit";
+                    return false;
+                }
+                bool pinnedAdapterMatched{};
+                std::uintptr_t pinnedDestination{};
+                if (!ResolvePinnedMotionAdapter(
+                        target,
+                        module,
+                        capture,
+                        pinnedAdapterMatched,
+                        pinnedDestination,
+                        error)) {
+                    return false;
+                }
+                if (pinnedAdapterMatched) {
+                    const auto hop =
+                        capture.nativeRigidMotionSetRotationDirectJumpCount++;
+                    capture.nativeRigidMotionSetRotationDirectJumpRvas[hop] =
+                        collision_probe::NormalizeModuleRva(
+                            module.base, module.end, target).rva;
+                    target = pinnedDestination;
+                    continue;
+                }
+                const auto executableEnd = IsInRange(
+                    target, module.textBegin, module.textEnd) ?
+                    module.textEnd : module.writableTextEnd;
+                const auto available = std::min<std::size_t>(
+                    refr_control_flow::kMaximumInstructionBytes,
+                    executableEnd - target);
+                if (available == 0u || !IsReadableRange(target, available)) {
+                    error = "native motion SetRotation jump entry is unreadable";
+                    return false;
+                }
+                const auto jump = refr_control_flow::DecodeEntryJump(
+                    std::span<const std::byte>(
+                        reinterpret_cast<const std::byte*>(target),
+                        available));
+                if (jump.kind !=
+                    refr_control_flow::EntryJumpKind::directRelative) {
+                    error = jump.kind ==
+                            refr_control_flow::EntryJumpKind::unsupported ?
+                        "native motion SetRotation uses an unsupported jump thunk" :
+                        "native motion SetRotation entry has no auditable function range or direct jump";
+                    return false;
+                }
+                const auto sourceRva =
+                    collision_probe::NormalizeModuleRva(
+                        module.base, module.end, target);
+                const auto nextInstruction =
+                    refr_control_flow::AddSignedAddress(
+                        target, jump.length);
+                const auto destination = nextInstruction ?
+                    refr_control_flow::AddSignedAddress(
+                        *nextInstruction, jump.displacement) :
+                    std::nullopt;
+                if (!sourceRva.valid || !destination) {
+                    error = sourceRva.valid ?
+                        "native motion SetRotation jump address overflows" :
+                        sourceRva.error;
+                    return false;
+                }
+                if (!CaptureVerifiedCodeRange(
+                        target,
+                        target,
+                        *nextInstruction,
+                        module,
+                        capture,
+                        "motion-set-rotation-adapter",
+                        error)) {
+                    return false;
+                }
+                const auto hop =
+                    capture.nativeRigidMotionSetRotationDirectJumpCount++;
+                capture.nativeRigidMotionSetRotationDirectJumpRvas[hop] =
+                    sourceRva.rva;
+                target = *destination;
+            }
         }
 
         bool CaptureContainerVtable(
@@ -1752,6 +2017,14 @@ namespace grass_oracle
                         capture.status = CaptureStatus::unreadable;
                         return false;
                     }
+                    if (!CaptureDirectJumpResolvedCodeRange(
+                            setRotationTarget,
+                            *module,
+                            capture,
+                            error)) {
+                        capture.status = CaptureStatus::unreadable;
+                        return false;
+                    }
                     using NativeSetRotation = void (*)(
                         RE::hkpMotion*, const RE::hkQuaternion&);
                     const auto setRotation =
@@ -2139,10 +2412,67 @@ namespace grass_oracle
                 collision_probe::DiagnosticDigest(capture));
         }
 
+        void EmitPrivateMotionWindow()
+        {
+            constexpr std::uint32_t kSetRotationRva = 0x0B32870u;
+            constexpr std::uint32_t kSetRotationTargetRva = 0x0BE65B0u;
+            constexpr std::size_t kWindowBytes = 256u;
+            constexpr std::size_t kBytesPerLine = 16u;
+            const auto module = AuditedModuleBounds();
+            if (!module) {
+                SKSE::log::critical(
+                    "Private motion window rejected its module bounds");
+                return;
+            }
+            constexpr char digits[] = "0123456789ABCDEF";
+            const auto emitWindow = [&](std::string_view label,
+                                        std::uint32_t rva) {
+                if (module->base > UINTPTR_MAX - rva) {
+                    return false;
+                }
+                const auto address = module->base + rva;
+                if (!collision_probe::IsWholeRangeInSegment(
+                        address,
+                        address + kWindowBytes,
+                        module->textBegin,
+                        module->textEnd) ||
+                    !IsReadableRange(address, kWindowBytes)) {
+                    return false;
+                }
+                for (std::size_t offset = 0u; offset < kWindowBytes;
+                     offset += kBytesPerLine) {
+                    std::string encoded;
+                    encoded.reserve(kBytesPerLine * 2u);
+                    const auto* bytes = reinterpret_cast<const std::uint8_t*>(
+                        address + offset);
+                    for (std::size_t index = 0u;
+                         index < kBytesPerLine; ++index) {
+                        const auto value = bytes[index];
+                        encoded.push_back(digits[value >> 4u]);
+                        encoded.push_back(digits[value & 0x0Fu]);
+                    }
+                    SKSE::log::info(
+                        "Private motion {} +0x{:03X}: {}",
+                        label,
+                        offset,
+                        encoded);
+                }
+                return true;
+            };
+            if (!emitWindow("SetRotation", kSetRotationRva) ||
+                !emitWindow("SetRotation target", kSetRotationTargetRva)) {
+                SKSE::log::critical(
+                    "Private motion window is not readable executable code");
+            }
+        }
+
         void RunCapture()
         {
             try {
                 const auto capture = CaptureModel(g_modelPath, g_retainedModel);
+                if (g_privateMotionWindow) {
+                    EmitPrivateMotionWindow();
+                }
                 EmitCapture(capture);
             } catch (const std::bad_alloc&) {
                 SKSE::log::critical(
@@ -2225,6 +2555,13 @@ namespace grass_oracle
             return false;
         }
         g_modelPath = normalized.normalized;
+        std::array<char, 2> windowValue{};
+        const auto windowLength = GetEnvironmentVariableA(
+            "GRASS_ORACLE_PRIVATE_MOTION_WINDOW",
+            windowValue.data(),
+            static_cast<DWORD>(windowValue.size()));
+        g_privateMotionWindow =
+            windowLength == 1u && windowValue[0] == '1';
         auto* messaging = SKSE::GetMessagingInterface();
         if (!messaging || !messaging->RegisterListener(CollisionMessageHandler)) {
             SKSE::log::critical(

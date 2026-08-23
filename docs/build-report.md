@@ -1,5 +1,34 @@
 # Reproducible build report
 
+## 2026-08-23 - Native SetRotation target-closure checkpoint
+
+- GrassOracle 0.3.56/schema 16 resolves pine04's checked motion vtable slot
+  through exact adapters `[0xB32870,0xB3287F)` and
+  `[0xBE65B0,0xBE65C2)` to unwind-described implementation
+  `[0xBE65D0,0xBE665B)`. The schema retains only normalized RVAs, sizes, and
+  SHA-256 metadata. Two early no-mutation preflights and two failed strict
+  external-observer attempts are non-evidence; the observer gate was not
+  weakened. Private fixed-window bytes remain ignored.
+- Three fresh isolated processes agree on semantic digest
+  `369ecfa6c2e1c0e5a8f42439a0e7e14b9f395578ceaffcadbacee3b3e5b566cc`
+  and normalized-summary SHA-256
+  `4ec766f57080747935d690498260eb5e4d94ab801fb8777d054558ffde4e33c0`.
+  All used DLL SHA-256
+  `52966c39f6a8c909bc85764923c8f92c2b78d836f815f3c4b9f7fba11da0a931`.
+- The final four-job Windows package build produced
+  `dist/GrassOracle-0.3.56.zip` (437,258 bytes), SHA-256
+  `12fb1ecbd4dbee51bc8cc1d64effa7331ff3976666cfc8b51b367bf633f18b15`;
+  its 1,277,952-byte DLL has the capture hash above. Final validation details
+  are: standard Release, pinned-LZ4 Release, and Debug offline builds each
+  passed 29/29 CTests; Python discovery passed 79/79; the host-native collision
+  contract, native Zydis control-flow tests with and without `NDEBUG`, Python
+  byte-compilation, tracked shell syntax, and `git diff --check` passed.
+  Windows Release and Debug each compiled the plugin plus both native test
+  executables and discovered four CTest entries; those Windows executables
+  were not run on the Linux host. Every build used at most four jobs. No
+  modlist, provider/generator wiring, attached scene, or CGID output was
+  accessed.
+
 ## 2026-08-23 - Native same-quaternion reset checkpoint
 
 - GrassOracle 0.3.55/schema 15 forces identity then reapplies pine04's original

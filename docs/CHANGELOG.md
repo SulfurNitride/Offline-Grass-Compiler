@@ -5,6 +5,14 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.56` and schema 16, resolving
+  `hkpMotion::SetRotation` through two exact pinned leaf adapters into one
+  unwind-described implementation range. Three fresh isolated pine04
+  processes agree on the complete normalized chain and exact hashed ranges.
+  Added fail-closed direct-jump decoding, hop/cycle/bounds validation, a
+  private fixed-window diagnostic mode, F-134, and ADR-0045. No raw runtime
+  bytes are retained publicly, and general quaternion arithmetic, production
+  collision, provider/generator, and CGID paths remain unsupported.
 - Bumped the development oracle to `0.3.55` and schema 15 for a bounded
   pine04-only `hkpMotion::SetRotation` reset. After exact identity was forced,
   reapplying the captured quaternion restored both swept quaternions and all

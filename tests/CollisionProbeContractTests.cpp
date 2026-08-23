@@ -273,7 +273,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":15") != std::string::npos &&
+                json.find("\"schema\":16") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -292,12 +292,12 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":15") != std::string::npos &&
+            capsuleJson.find("\"schema\":16") != std::string::npos &&
                 capsuleJson.find("native_rigid_motion_quaternion0_bits") !=
                     std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 15 emits exact native quaternion and capsule-ray fields");
+            "schema 16 emits exact native quaternion and capsule-ray fields");
 
         auto pine04 = capsule;
         pine04.modelPath = std::string(kCapsulePine04FixturePath);
@@ -318,6 +318,29 @@ namespace
             pine04.nativeRigidMotionQuaternion0Bits;
         pine04.nativeRigidMotionRestoredQuaternion1Bits =
             pine04.nativeRigidMotionQuaternion1Bits;
+        pine04.nativeRigidMotionSetRotationTargetPresent = true;
+        pine04.nativeRigidMotionSetRotationSlotRva = 0x4000u;
+        pine04.nativeRigidMotionSetRotationResolvedRva = 0x5000u;
+        pine04.nativeRigidMotionSetRotationDirectJumpCount = 1u;
+        pine04.nativeRigidMotionSetRotationDirectJumpRvas[0] = 0x4000u;
+        pine04.nativeRootShapeCodeRanges.push_back(CodeRangeSummary{
+            "motion-set-rotation-adapter",
+            0x4000u,
+            0x4000u,
+            0x4005u,
+            5u,
+            Digest("motion-set-rotation-adapter-code"),
+            false,
+        });
+        pine04.nativeRootShapeCodeRanges.push_back(CodeRangeSummary{
+            "motion-set-rotation",
+            0x5000u,
+            0x5000u,
+            0x5100u,
+            0x100u,
+            Digest("motion-set-rotation-code"),
+            false,
+        });
         Require(
             ValidateCapture(pine04).valid,
             "pine04 exact local-ray fixture validates");
@@ -331,6 +354,18 @@ namespace
         Require(
             !ValidateCapture(missingRotationReset).valid,
             "pine04 missing rotation reset fails closed");
+        auto missingSetRotationTarget = pine04;
+        missingSetRotationTarget.nativeRigidMotionSetRotationTargetPresent =
+            false;
+        Require(
+            !ValidateCapture(missingSetRotationTarget).valid,
+            "pine04 missing SetRotation target fails closed");
+        auto excessiveJumpCount = pine04;
+        excessiveJumpCount.nativeRigidMotionSetRotationDirectJumpCount =
+            static_cast<std::uint32_t>(kMaximumDirectJumpHops + 1u);
+        Require(
+            !ValidateCapture(excessiveJumpCount).valid,
+            "pine04 excessive SetRotation jump chain fails closed");
         auto unexpectedRotationReset = capsule;
         unexpectedRotationReset.nativeRigidMotionRotationResetPresent = true;
         unexpectedRotationReset.nativeRigidMotionIdentityResetRotationBits =

@@ -854,3 +854,25 @@ reproduced by native quaternion setting and are not a separate retained loader
 matrix. The native SIMD/operation association, other branches, general owner
 conversion, attachment, and scene/query equivalence remain **Unknown**. No
 offline production path is promoted.
+
+## 2026-08-23 schema-16 SetRotation target closure
+
+**Confirmed boundary:** The pine04-only reset now requires a bounded closure
+from vtable slot `0x0D` to one unwind-described implementation. Two exact
+pinned leaf adapters must pass complete reachable Zydis analysis, terminate in
+one external direct tail, and be followed under an eight-hop/cycle/overflow/
+executable-region cap. Only normalized RVAs and range SHA-256 metadata enter
+the schema. A fixed private window was retained only under ignored
+`captures/private/` to establish the initial leaf ranges.
+
+**Confirmed exact-three result:** The slot is RVA `0xB32870`; adapter ranges
+are `[0xB32870,0xB3287F)` and `[0xBE65B0,0xBE65C2)`; the final function is
+`[0xBE65D0,0xBE665B)`. Three fresh runs agree on semantic digest
+`369ecfa6c2e1c0e5a8f42439a0e7e14b9f395578ceaffcadbacee3b3e5b566cc`
+and normalized-summary SHA-256
+`4ec766f57080747935d690498260eb5e4d94ab801fb8777d054558ffde4e33c0`.
+
+**Conclusion and boundary:** The vtable-to-implementation chain is exact for
+the pinned runtime. The final function's direct call to RVA `0xA89B70` is the
+smallest next experiment. Its range, ABI, and SIMD arithmetic, general owner
+conversion, attachment, and production collision/CGID use remain **Unknown**.

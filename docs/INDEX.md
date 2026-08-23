@@ -122,6 +122,7 @@
 - [ADR-0042: Bounded mixed capsule transform sources](decisions/0042-bounded-mixed-capsule-transform-sources.md)
 - [ADR-0043: Exact positive-Z quarter-turn capsule placement](decisions/0043-exact-positive-z-quarter-turn-placement.md)
 - [ADR-0044: Bounded native motion-rotation reset](decisions/0044-bounded-native-motion-rotation-reset.md)
+- [ADR-0045: Bounded native motion SetRotation target](decisions/0045-bounded-motion-set-rotation-target.md)
 
 ## Evidence policy
 

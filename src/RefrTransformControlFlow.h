@@ -8,6 +8,7 @@
 
 namespace grass_oracle::refr_control_flow
 {
+    inline constexpr std::size_t kMaximumInstructionBytes = 15u;
     inline constexpr std::size_t kMaximumFunctionBytes = 256u * 1024u;
 
     inline constexpr std::size_t kMaximumInstructions = 65536u;
@@ -67,6 +68,27 @@ namespace grass_oracle::refr_control_flow
         std::vector<DirectCall> directCalls;
         std::vector<DirectTailJump> directTailJumps;
     };
+
+    enum class EntryJumpKind : std::uint8_t
+    {
+        notJump,
+        directRelative,
+        unsupported,
+        decodeFailed,
+    };
+
+    struct EntryJumpResult
+    {
+        EntryJumpKind kind{ EntryJumpKind::decodeFailed };
+        std::uint8_t length{};
+        std::int32_t displacement{};
+    };
+
+    // Decode exactly the first x86-64 instruction. Only a short or near,
+    // immediate-relative unconditional jump is accepted as a resolvable
+    // entry thunk; indirect/far jumps remain explicitly unsupported.
+    [[nodiscard]] EntryJumpResult DecodeEntryJump(
+        std::span<const std::byte> bytes);
 
     // Decode only instructions reachable from range offset zero in x86-64 long
     // mode. Completeness is a proof of those reachable paths, not arbitrary

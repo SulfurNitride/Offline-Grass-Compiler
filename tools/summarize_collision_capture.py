@@ -17,7 +17,7 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 15
+CAPTURE_SCHEMA = 16
 CAPSULE_PINE05_FIXTURE_PATH = "meshes/landscape/trees/treepineforest05.nif"
 CAPSULE_PINE04_FIXTURE_PATH = "meshes/landscape/trees/treepineforest04.nif"
 CAPSULE_TRANSLATED_FIXTURE_PATH = (
@@ -100,6 +100,7 @@ MAX_RTTI_BASES = 16
 MAX_CODE_RANGES = 64
 MAX_CODE_RANGE_BYTES = 256 * 1024
 MAX_CODE_AGGREGATE_BYTES = 4 * 1024 * 1024
+MAX_DIRECT_JUMP_HOPS = 8
 MAX_STRING_BYTES = 256
 EXPECTED_RUNS = 3
 INT32_MIN = -(1 << 31)
@@ -142,6 +143,9 @@ INT_FIELDS = (
     "native_root_shape_child_runtime_type",
     "native_root_shape_child_vtable_rva",
     "native_root_shape_child_user_data_vtable_rva",
+    "native_rigid_motion_set_rotation_slot_rva",
+    "native_rigid_motion_set_rotation_resolved_rva",
+    "native_rigid_motion_set_rotation_direct_jump_count",
 )
 SIGNED_INT_FIELDS = ("native_root_shape_container_offset",)
 BOOL_FIELDS = (
@@ -156,6 +160,7 @@ BOOL_FIELDS = (
     "native_rigid_motion_transform_present",
     "native_rigid_motion_quaternions_present",
     "native_rigid_motion_rotation_reset_present",
+    "native_rigid_motion_set_rotation_target_present",
     "native_root_shape_present",
     "native_capsule_fields_present",
     "native_capsule_aabbs_present",
@@ -315,7 +320,11 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     for name in INT_FIELDS:
         normalized[name] = (
             _require_u64(record, name)
-            if name == "native_root_shape_vtable_rva"
+            if name in {
+                "native_root_shape_vtable_rva",
+                "native_rigid_motion_set_rotation_slot_rva",
+                "native_rigid_motion_set_rotation_resolved_rva",
+            }
             else _require_int(record, name)
         )
     for name in SIGNED_INT_FIELDS:
@@ -453,6 +462,57 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
         any(normalized[name]) for name, _ in rotation_reset_fields
     ):
         raise ValueError("native rigid motion rotation reset is missing or nonzero")
+    normalized["native_rigid_motion_set_rotation_direct_jump_rvas"] = (
+        _bounded_u64_list(
+            record,
+            "native_rigid_motion_set_rotation_direct_jump_rvas",
+            MAX_DIRECT_JUMP_HOPS,
+        )
+    )
+    jump_count = normalized[
+        "native_rigid_motion_set_rotation_direct_jump_count"
+    ]
+    jump_rvas = normalized[
+        "native_rigid_motion_set_rotation_direct_jump_rvas"
+    ]
+    populated_jump_rvas = sum(value != 0 for value in jump_rvas)
+    target_present = normalized[
+        "native_rigid_motion_set_rotation_target_present"
+    ]
+    slot_rva = normalized["native_rigid_motion_set_rotation_slot_rva"]
+    resolved_rva = normalized[
+        "native_rigid_motion_set_rotation_resolved_rva"
+    ]
+    valid_target_shape = (
+        target_present
+        and slot_rva != 0
+        and resolved_rva != 0
+        and jump_count <= MAX_DIRECT_JUMP_HOPS
+        and populated_jump_rvas == jump_count
+        and (jump_count == 0 or jump_rvas[0] == slot_rva)
+    )
+    empty_target_shape = (
+        not target_present
+        and slot_rva == 0
+        and resolved_rva == 0
+        and jump_count == 0
+        and populated_jump_rvas == 0
+    )
+    partial_target_shape = (
+        not target_present
+        and resolved_rva == 0
+        and jump_count <= MAX_DIRECT_JUMP_HOPS
+        and populated_jump_rvas == jump_count
+        and (jump_count == 0 or (slot_rva != 0 and jump_rvas[0] == slot_rva))
+    )
+    if (rotation_reset_required and not valid_target_shape) or (
+        normalized["status"] == "ready"
+        and not rotation_reset_required
+        and not empty_target_shape
+    ) or (
+        normalized["status"] != "ready" and not partial_target_shape
+    ):
+        raise ValueError("native rigid motion SetRotation target is malformed")
     normalized["native_capsule_vertex_a_bits"] = _bounded_int_list(
         record, "native_capsule_vertex_a_bits", 4
     )
@@ -560,7 +620,7 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     if normalized["native_capsule_rays_present"]:
         fixture = CAPSULE_FIXTURE_RESULTS.get(record.get("model_path"))
         if fixture is None:
-            raise ValueError("native capsule model is not an exact schema-15 fixture")
+            raise ValueError("native capsule model is not an exact schema-16 fixture")
         expected_hits, expected_extra_info = fixture
         if (
             tuple(normalized["native_capsule_ray_from_bits"])
@@ -765,6 +825,28 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     ):
         raise ValueError("partial scaled MOPP boundary contains child data")
     normalized["code_ranges"] = _bounded_code_ranges(record)
+    set_rotation_ranges = [
+        item
+        for item in normalized["code_ranges"]
+        if item["role"] == "motion-set-rotation"
+        and item["target_rva"] == resolved_rva
+    ]
+    adapter_ranges = [
+        item
+        for item in normalized["code_ranges"]
+        if item["role"] == "motion-set-rotation-adapter"
+        and item["target_rva"] in jump_rvas
+    ]
+    if (
+        rotation_reset_required
+        and (
+            len(set_rotation_ranges) != 1
+            or len(adapter_ranges) != jump_count
+        )
+    ) or (
+        not rotation_reset_required and set_rotation_ranges
+    ):
+        raise ValueError("native rigid motion SetRotation code range is malformed")
     arrays: dict[str, object] = {}
     for name in ARRAY_NAMES:
         value = record.get(name)
@@ -816,6 +898,25 @@ def _bounded_int_list(
             or not isinstance(item, int)
             or item < 0
             or item > UINT32_MAX
+        ):
+            raise ValueError(f"capture field {name!r} contains an invalid integer")
+        result.append(item)
+    return result
+
+
+def _bounded_u64_list(
+    record: dict[str, object], name: str, expected_length: int
+) -> list[int]:
+    value = record.get(name)
+    if not isinstance(value, list) or len(value) != expected_length:
+        raise ValueError(f"capture field {name!r} is missing or malformed")
+    result: list[int] = []
+    for item in value:
+        if (
+            isinstance(item, bool)
+            or not isinstance(item, int)
+            or item < 0
+            or item > UINT64_MAX
         ):
             raise ValueError(f"capture field {name!r} contains an invalid integer")
         result.append(item)
@@ -1394,6 +1495,21 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "native_rigid_motion_restored_quaternion1_bits": record[
             "native_rigid_motion_restored_quaternion1_bits"
         ],
+        "native_rigid_motion_set_rotation_target_present": record[
+            "native_rigid_motion_set_rotation_target_present"
+        ],
+        "native_rigid_motion_set_rotation_slot_rva": record[
+            "native_rigid_motion_set_rotation_slot_rva"
+        ],
+        "native_rigid_motion_set_rotation_resolved_rva": record[
+            "native_rigid_motion_set_rotation_resolved_rva"
+        ],
+        "native_rigid_motion_set_rotation_direct_jump_count": record[
+            "native_rigid_motion_set_rotation_direct_jump_count"
+        ],
+        "native_rigid_motion_set_rotation_direct_jump_rvas": record[
+            "native_rigid_motion_set_rotation_direct_jump_rvas"
+        ],
         "native_capsule_fields_present": record[
             "native_capsule_fields_present"
         ],
@@ -1652,6 +1768,21 @@ def _validate_ready_record(record: dict[str, object]) -> None:
     if capsule:
         code_ranges = record["code_ranges"]
         vtable_targets = record["vtable_targets"]
+        ray_ranges = [
+            item
+            for item in code_ranges
+            if item["role"] == "capsule-cast-ray"
+            and len(vtable_targets) > 8
+            and item["target_rva"] == vtable_targets[8]["rva"]
+        ]
+        set_rotation_ranges = [
+            item
+            for item in code_ranges
+            if item["role"] == "motion-set-rotation"
+            and item["target_rva"]
+            == record["native_rigid_motion_set_rotation_resolved_rva"]
+        ]
+        pine04 = record["native_rigid_motion_rotation_reset_present"]
         if (
             not record["native_capsule_fields_present"]
             or not record["native_capsule_aabbs_present"]
@@ -1665,9 +1796,17 @@ def _validate_ready_record(record: dict[str, object]) -> None:
             or record["mopp_data_bytes"]
             or record["mopp_digest"]
             or len(vtable_targets) <= 8
-            or len(code_ranges) != 1
-            or code_ranges[0]["role"] != "capsule-cast-ray"
-            or code_ranges[0]["target_rva"] != vtable_targets[8]["rva"]
+            or len(ray_ranges) != 1
+            or len(set_rotation_ranges) != (1 if pine04 else 0)
+            or len(code_ranges)
+            != (
+                2
+                + record[
+                    "native_rigid_motion_set_rotation_direct_jump_count"
+                ]
+                if pine04
+                else 1
+            )
         ):
             raise ValueError("ready capsule capture mixes incompatible evidence")
     elif (

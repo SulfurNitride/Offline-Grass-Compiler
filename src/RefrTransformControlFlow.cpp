@@ -2,6 +2,7 @@
 
 #include <Zydis/Zydis.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <queue>
@@ -232,6 +233,51 @@ namespace grass_oracle::refr_control_flow
             return std::nullopt;
         }
         return base - static_cast<std::uintptr_t>(magnitude);
+    }
+
+    EntryJumpResult DecodeEntryJump(std::span<const std::byte> bytes)
+    {
+        if (bytes.empty()) {
+            return {};
+        }
+        ZydisDecoder decoder{};
+        if (!ZYAN_SUCCESS(ZydisDecoderInit(
+                &decoder,
+                ZYDIS_MACHINE_MODE_LONG_64,
+                ZYDIS_STACK_WIDTH_64))) {
+            return {};
+        }
+        ZydisDecodedInstruction instruction{};
+        ZydisDecodedOperand operands[ZYDIS_MAX_OPERAND_COUNT]{};
+        const auto available = std::min(bytes.size(), kMaximumInstructionBytes);
+        const auto status = ZydisDecoderDecodeFull(
+            &decoder,
+            bytes.data(),
+            available,
+            &instruction,
+            operands);
+        if (!ZYAN_SUCCESS(status) || instruction.length == 0u ||
+            instruction.length > available) {
+            return {};
+        }
+        EntryJumpResult result{};
+        result.length = instruction.length;
+        if (instruction.meta.category != ZYDIS_CATEGORY_UNCOND_BR) {
+            result.kind = EntryJumpKind::notJump;
+            return result;
+        }
+        if ((instruction.meta.branch_type != ZYDIS_BRANCH_TYPE_SHORT &&
+             instruction.meta.branch_type != ZYDIS_BRANCH_TYPE_NEAR) ||
+            !IsRelativeImmediate(instruction, operands) ||
+            operands[0].imm.value.s < std::numeric_limits<std::int32_t>::min() ||
+            operands[0].imm.value.s > std::numeric_limits<std::int32_t>::max()) {
+            result.kind = EntryJumpKind::unsupported;
+            return result;
+        }
+        result.kind = EntryJumpKind::directRelative;
+        result.displacement = static_cast<std::int32_t>(
+            operands[0].imm.value.s);
+        return result;
     }
 
     ScanResult Scan(std::span<const std::byte> bytes)

@@ -750,6 +750,52 @@ namespace grass_oracle::collision_probe
             result.error = "capture lacks the bounded pine04 rotation reset";
             return result;
         }
+        const auto setRotationRangeCount = std::ranges::count_if(
+            capture.nativeRootShapeCodeRanges,
+            [&capture](const CodeRangeSummary& range) {
+                return range.role == "motion-set-rotation" &&
+                    range.targetRva ==
+                        capture.nativeRigidMotionSetRotationResolvedRva;
+            });
+        const auto populatedJumpRvas = std::ranges::count_if(
+            capture.nativeRigidMotionSetRotationDirectJumpRvas,
+            [](std::uint64_t value) { return value != 0u; });
+        const auto adapterRangeCount = std::ranges::count_if(
+            capture.nativeRootShapeCodeRanges,
+            [&capture](const CodeRangeSummary& range) {
+                return range.role == "motion-set-rotation-adapter" &&
+                    std::ranges::find(
+                        capture.nativeRigidMotionSetRotationDirectJumpRvas,
+                        range.targetRva) !=
+                    capture.nativeRigidMotionSetRotationDirectJumpRvas.end();
+            });
+        const bool validSetRotationTarget =
+            capture.nativeRigidMotionSetRotationTargetPresent &&
+            capture.nativeRigidMotionSetRotationSlotRva != 0u &&
+            capture.nativeRigidMotionSetRotationResolvedRva != 0u &&
+            capture.nativeRigidMotionSetRotationDirectJumpCount <=
+                kMaximumDirectJumpHops &&
+            populatedJumpRvas ==
+                capture.nativeRigidMotionSetRotationDirectJumpCount &&
+            adapterRangeCount ==
+                capture.nativeRigidMotionSetRotationDirectJumpCount &&
+            (capture.nativeRigidMotionSetRotationDirectJumpCount == 0u ||
+             capture.nativeRigidMotionSetRotationDirectJumpRvas[0] ==
+                 capture.nativeRigidMotionSetRotationSlotRva) &&
+            setRotationRangeCount == 1;
+        const bool emptySetRotationTarget =
+            !capture.nativeRigidMotionSetRotationTargetPresent &&
+            capture.nativeRigidMotionSetRotationSlotRva == 0u &&
+            capture.nativeRigidMotionSetRotationResolvedRva == 0u &&
+            capture.nativeRigidMotionSetRotationDirectJumpCount == 0u &&
+            populatedJumpRvas == 0u && adapterRangeCount == 0 &&
+            setRotationRangeCount == 0;
+        if ((rotationResetRequired && !validSetRotationTarget) ||
+            (!rotationResetRequired && !emptySetRotationTarget)) {
+            result.error =
+                "capture lacks the bounded pine04 SetRotation target";
+            return result;
+        }
         if (capture.nativeRootShapeVtableMatch ==
             "hkScaledMoppBvTreeShape") {
             if (!capture.nativeRootShapeContainerPresent ||
@@ -884,11 +930,13 @@ namespace grass_oracle::collision_probe
             };
             const auto validRayCodeRange = [&capture]() {
                 return capture.nativeRootShapeVtableTargets.size() > 8u &&
-                    capture.nativeRootShapeCodeRanges.size() == 1u &&
-                    capture.nativeRootShapeCodeRanges[0].role ==
-                        "capsule-cast-ray" &&
-                    capture.nativeRootShapeCodeRanges[0].targetRva ==
-                        capture.nativeRootShapeVtableTargets[8].rva;
+                    std::ranges::count_if(
+                        capture.nativeRootShapeCodeRanges,
+                        [&capture](const CodeRangeSummary& range) {
+                            return range.role == "capsule-cast-ray" &&
+                                range.targetRva ==
+                                    capture.nativeRootShapeVtableTargets[8].rva;
+                        }) == 1;
             };
             if (capture.nativeRootShapeType != "hkpCapsuleShape" ||
                 !capture.nativeCapsuleFieldsPresent ||
@@ -1226,6 +1274,21 @@ namespace grass_oracle::collision_probe
         for (const auto bits :
              capture.nativeRigidMotionRestoredQuaternion1Bits)
             AppendU32(canonical, bits);
+        AppendBool(
+            canonical,
+            capture.nativeRigidMotionSetRotationTargetPresent);
+        AppendU64(
+            canonical,
+            capture.nativeRigidMotionSetRotationSlotRva);
+        AppendU64(
+            canonical,
+            capture.nativeRigidMotionSetRotationResolvedRva);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationDirectJumpCount);
+        for (const auto rva :
+             capture.nativeRigidMotionSetRotationDirectJumpRvas)
+            AppendU64(canonical, rva);
         AppendBool(canonical, capture.nativeRootShapePresent);
         AppendU32(canonical, capture.nativeRootShapeRuntimeType);
         AppendBool(canonical, capture.nativeCapsuleFieldsPresent);
@@ -1475,6 +1538,31 @@ namespace grass_oracle::collision_probe
         output.append(",\"native_rigid_motion_restored_quaternion1_bits\":");
         AppendJsonBits(
             output, capture.nativeRigidMotionRestoredQuaternion1Bits);
+        output.append(",\"native_rigid_motion_set_rotation_target_present\":");
+        AppendJsonBool(
+            output,
+            capture.nativeRigidMotionSetRotationTargetPresent);
+        output.append(",\"native_rigid_motion_set_rotation_slot_rva\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationSlotRva));
+        output.append(",\"native_rigid_motion_set_rotation_resolved_rva\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationResolvedRva));
+        output.append(",\"native_rigid_motion_set_rotation_direct_jump_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationDirectJumpCount));
+        output.append(",\"native_rigid_motion_set_rotation_direct_jump_rvas\":");
+        output.push_back('[');
+        for (std::size_t index = 0u;
+             index < capture.nativeRigidMotionSetRotationDirectJumpRvas.size();
+             ++index) {
+            if (index != 0u) {
+                output.push_back(',');
+            }
+            output.append(std::to_string(
+                capture.nativeRigidMotionSetRotationDirectJumpRvas[index]));
+        }
+        output.push_back(']');
         output.append(",\"native_root_shape_present\":");
         AppendJsonBool(output, capture.nativeRootShapePresent);
         output.append(",\"native_root_shape_runtime_type\":");

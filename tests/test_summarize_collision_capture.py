@@ -125,6 +125,11 @@ def capture_record() -> dict[str, object]:
         "native_rigid_motion_restored_rotation_bits": [0] * 9,
         "native_rigid_motion_restored_quaternion0_bits": [0] * 4,
         "native_rigid_motion_restored_quaternion1_bits": [0] * 4,
+        "native_rigid_motion_set_rotation_target_present": False,
+        "native_rigid_motion_set_rotation_slot_rva": 0,
+        "native_rigid_motion_set_rotation_resolved_rva": 0,
+        "native_rigid_motion_set_rotation_direct_jump_count": 0,
+        "native_rigid_motion_set_rotation_direct_jump_rvas": [0] * 8,
         "native_root_shape_present": True,
         "native_root_shape_runtime_type": 10,
         "native_capsule_fields_present": False,
@@ -385,6 +390,35 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         pine04["native_rigid_motion_restored_quaternion1_bits"] = list(
             pine04["native_rigid_motion_quaternion1_bits"]
         )
+        pine04["native_rigid_motion_set_rotation_target_present"] = True
+        pine04["native_rigid_motion_set_rotation_slot_rva"] = 0x4000
+        pine04["native_rigid_motion_set_rotation_resolved_rva"] = 0x5000
+        pine04["native_rigid_motion_set_rotation_direct_jump_count"] = 1
+        pine04["native_rigid_motion_set_rotation_direct_jump_rvas"] = [
+            0x4000, 0, 0, 0, 0, 0, 0, 0,
+        ]
+        pine04["native_root_shape_code_ranges"].append(
+            {
+                "role": "motion-set-rotation-adapter",
+                "target_rva": 0x4000,
+                "begin_rva": 0x4000,
+                "end_rva": 0x4005,
+                "size": 5,
+                "digest": digest("f"),
+                "raw_dump_written": False,
+            }
+        )
+        pine04["native_root_shape_code_ranges"].append(
+            {
+                "role": "motion-set-rotation",
+                "target_rva": 0x5000,
+                "begin_rva": 0x5000,
+                "end_rva": 0x5100,
+                "size": 0x100,
+                "digest": digest("e"),
+                "raw_dump_written": False,
+            }
+        )
         result = summarizer.summarize_records(
             [pine04, copy.deepcopy(pine04), copy.deepcopy(pine04)]
         )
@@ -445,6 +479,14 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
             "native_rigid_motion_restored_quaternion1_bits",
         ):
             mismatched[name] = [0] * len(mismatched[name])
+        mismatched["native_rigid_motion_set_rotation_target_present"] = False
+        mismatched["native_rigid_motion_set_rotation_slot_rva"] = 0
+        mismatched["native_rigid_motion_set_rotation_resolved_rva"] = 0
+        mismatched["native_rigid_motion_set_rotation_direct_jump_count"] = 0
+        mismatched["native_rigid_motion_set_rotation_direct_jump_rvas"] = [0] * 8
+        mismatched["native_root_shape_code_ranges"] = [
+            mismatched["native_root_shape_code_ranges"][0]
+        ]
         with self.assertRaisesRegex(ValueError, "capsule ray inputs/results"):
             summarizer.summarize_records(
                 [mismatched, copy.deepcopy(mismatched), copy.deepcopy(mismatched)]
@@ -452,7 +494,7 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
 
         unknown = ready_capsule_capture_record()
         unknown["model_path"] = "meshes/private/unknown-capsule.nif"
-        with self.assertRaisesRegex(ValueError, "not an exact schema-15 fixture"):
+        with self.assertRaisesRegex(ValueError, "not an exact schema-16 fixture"):
             summarizer.summarize_records(
                 [unknown, copy.deepcopy(unknown), copy.deepcopy(unknown)]
             )

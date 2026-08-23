@@ -17,6 +17,8 @@ using grass_oracle::refr_control_flow::kMaximumDirectCalls;
 using grass_oracle::refr_control_flow::kMaximumDirectTailJumps;
 using grass_oracle::refr_control_flow::kMaximumInstructions;
 using grass_oracle::refr_control_flow::AddSignedAddress;
+using grass_oracle::refr_control_flow::DecodeEntryJump;
+using grass_oracle::refr_control_flow::EntryJumpKind;
 using grass_oracle::refr_leaf_range::Candidate;
 using grass_oracle::refr_leaf_range::FindSpec;
 using grass_oracle::refr_leaf_range::Spec;
@@ -311,6 +313,32 @@ namespace
             std::numeric_limits<std::int64_t>::max()).has_value());
     }
 
+    void EntryJumpDecoderFailsClosed()
+    {
+        const auto shortJump = DecodeEntryJump(Bytes({ 0xEB, 0x7F }));
+        CHECK(shortJump.kind == EntryJumpKind::directRelative);
+        CHECK(shortJump.length == 2u);
+        CHECK(shortJump.displacement == 127);
+
+        const auto nearJump = DecodeEntryJump(
+            Bytes({ 0xE9, 0xFC, 0xFF, 0xFF, 0xFF }));
+        CHECK(nearJump.kind == EntryJumpKind::directRelative);
+        CHECK(nearJump.length == 5u);
+        CHECK(nearJump.displacement == -4);
+
+        CHECK(DecodeEntryJump(Bytes({ 0x90 })).kind ==
+            EntryJumpKind::notJump);
+        CHECK(DecodeEntryJump(Bytes({ 0x75, 0x00 })).kind ==
+            EntryJumpKind::notJump);
+        CHECK(DecodeEntryJump(Bytes({ 0xFF, 0xE0 })).kind ==
+            EntryJumpKind::unsupported);
+        CHECK(DecodeEntryJump(Bytes({ 0xFF, 0x25, 0, 0, 0, 0 })).kind ==
+            EntryJumpKind::unsupported);
+        CHECK(DecodeEntryJump(Bytes({ 0xE9, 0, 0 })).kind ==
+            EntryJumpKind::decodeFailed);
+        CHECK(DecodeEntryJump({}).kind == EntryJumpKind::decodeFailed);
+    }
+
     void InvalidAndOutOfRangeEdgesFailClosed()
     {
         const auto truncated = Bytes({ 0x0F });
@@ -464,6 +492,7 @@ int main()
     DirectCallsAreReturnedAtBoundaries();
     DirectTailJumpsAreReturnedAtBoundaries();
     CheckedTailAddressArithmetic();
+    EntryJumpDecoderFailsClosed();
     InvalidAndOutOfRangeEdgesFailClosed();
     IndirectAndFarTransfersFailClosed();
     UnreachableUnsafeBytesAndImmediateDataAreIgnored();
