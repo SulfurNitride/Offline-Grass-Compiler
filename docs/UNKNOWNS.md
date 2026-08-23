@@ -165,11 +165,13 @@ order alone is insufficient.
    owner rotation survives into runtime Ni local/world bits and observes the
    corresponding Havok columns within `2^-22`, but does not establish the
    conversion algorithm. The richer translated aspen fixture loses its
-   collision owner during Demand. F-128 now confirms one nonzero owner
-   translation survives Demand and maps to rigid-motion translation by
-   component-wise binary32 multiplication with Havok world scale; its identity
-   rotation/unit scale do not resolve rotated or scaled owners. Owner/reference
-   composition and all attached capsule filter/order behavior remain Unknown.
+   collision owner during Demand. F-128 now confirms that one translated
+   fixture's serialized rigid translation maps directly and bit-for-bit to
+   native rigid-motion translation. Its owner translation times world scale
+   produces the same bits but is only a correlation. The fixture's zero-XYZ,
+   positive-W serialized rigid quaternion produces identity motion rotation;
+   exact conversion of the nontrivial pine quaternions remains Unknown, as do
+   owner/reference composition and all attached capsule filter/order behavior.
    F-123 confirms zero-tolerance native identity and rigid-
    motion AABB outputs for two pine fixtures. F-124's nonzero-translation
    transform uniquely selects `(translation + product2) + (product0 +

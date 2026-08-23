@@ -3,10 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <cfloat>
 #include <cstddef>
 #include <cmath>
-#include <limits>
 #include <ranges>
 
 namespace ogc
@@ -32,49 +30,38 @@ namespace ogc
     {
         NativeCapsulePlacementResult result;
         if (!Finite(input.vertexA) || !Finite(input.vertexB) ||
-            !Finite(input.ownerWorldRotation) ||
-            !Finite(input.ownerWorldTranslation) ||
-            !std::isfinite(input.radius) ||
-            !std::isfinite(input.ownerWorldScale) ||
-            !std::isfinite(input.havokWorldScale)) {
+            !Finite(input.serializedRigidTranslation) ||
+            !Finite(input.serializedRigidRotation) ||
+            !std::isfinite(input.radius)) {
             return result;
         }
         if (!(input.radius > 0.0F)) {
             result.status = NativeCapsulePlacementStatus::invalidRadius;
             return result;
         }
-        if (!(input.havokWorldScale > 0.0F)) {
-            result.status = NativeCapsulePlacementStatus::invalidWorldScale;
-            return result;
-        }
-        for (std::size_t index = 0u; index < kIdentityRotationBits.size();
-             ++index) {
-            if (std::bit_cast<std::uint32_t>(input.ownerWorldRotation[index]) !=
-                kIdentityRotationBits[index]) {
-                result.status =
-                    NativeCapsulePlacementStatus::unsupportedOwnerRotation;
-                return result;
-            }
-        }
-        if (std::bit_cast<std::uint32_t>(input.ownerWorldScale) !=
-            0x3F800000u) {
-            result.status = NativeCapsulePlacementStatus::unsupportedOwnerScale;
-            return result;
-        }
-        if constexpr (!std::numeric_limits<float>::is_iec559 ||
-                      FLT_EVAL_METHOD != 0) {
+        if (std::bit_cast<std::uint32_t>(
+                input.serializedRigidRotation[0]) != 0u ||
+            std::bit_cast<std::uint32_t>(
+                input.serializedRigidRotation[1]) != 0u ||
+            std::bit_cast<std::uint32_t>(
+                input.serializedRigidRotation[2]) != 0u ||
+            !(input.serializedRigidRotation[3] > 0.0F)) {
             result.status =
-                NativeCapsulePlacementStatus::unsupportedFloatEnvironment;
+                NativeCapsulePlacementStatus::unsupportedRigidRotation;
             return result;
         }
         result.vertexA = input.vertexA;
         result.vertexB = input.vertexB;
         result.radius = input.radius;
-        result.rigidMotionRotation = input.ownerWorldRotation;
+        for (std::size_t index = 0u; index < kIdentityRotationBits.size();
+             ++index) {
+            result.rigidMotionRotation[index] =
+                std::bit_cast<float>(kIdentityRotationBits[index]);
+        }
         for (std::size_t axis = 0u; axis < result.rigidMotionTranslation.size();
              ++axis) {
             result.rigidMotionTranslation[axis] =
-                input.ownerWorldTranslation[axis] * input.havokWorldScale;
+                input.serializedRigidTranslation[axis];
         }
         result.status = NativeCapsulePlacementStatus::ready;
         return result;

@@ -11,6 +11,16 @@ with non-unit owner scale. The ignored manifest remains under
 `captures/private/20260823-five-master-capsule-selector/`; no asset bytes or
 private paths are published.
 
+**Confirmed disambiguating catalog evidence:** Private manifest schema 3 adds
+the already parsed four serialized rigid-body translation and quaternion
+components (`offline/tools/NifCollisionAssetSelect.cpp:596-637`). A fresh
+five-master run emitted 15,031 rows; all 4,832 binding-level primitive
+transform rows have exactly four bounded lowercase-hex components in each
+array and zero malformed rows. Its ignored manifest SHA-256 is
+`1a32c46a4635d4c6e41d08d71108ee18aee9f90758dd5ff38b81b043fbc1130d`.
+Binding rows may repeat a distinct asset and are not substituted for the
+aggregate 2,432-owner count.
+
 **Confirmed contract and controlled result:** GrassOracle 0.3.51 schema 11
 selects exact ray-result contracts by one of three canonical fixture paths
 (`src/CollisionProbeContract.h:13-81`,
@@ -33,22 +43,30 @@ All retained fields agree exactly. Hit bits are
 matches all nine exact fractions, normals, types, and miss sentinels on the
 controlled host, expanding its corpus to 27 fixture/ray comparisons.
 
-**Confirmed bounded placement arithmetic:** The serialized capsule radius and
-endpoint XYZ bits equal the native capsule fields exactly. The serialized and
-runtime Ni owner local/world transforms are identical: identity rotation,
-unit scale, and translation bits `[0xC2750BE4,0xC2BC9260,0x4261BC04]`.
-The native rigid motion retains identity rotation, and each observed
-translation bit equals one separately rounded binary32 multiplication by the
-captured Havok world scale `0x3C6A161E`:
-`[0xBF60120A,0xBFAC6E16,0x3F4E695C]`. The standalone bounded candidate
-`ae-1.6.1170-capsule-identity-owner-placement-candidate-v1` implements only
-that identity-rotation/unit-scale domain and fails closed outside it
-(`offline/include/ogc/NativeCapsulePlacement.h:9-58`,
-`offline/src/NativeCapsulePlacement.cpp:31-82`).
+**Confirmed bounded placement mapping:** The serialized capsule radius and
+endpoint XYZ bits equal the native capsule fields exactly. More decisively,
+the serialized rigid translation XYZ bits are already
+`[0xBF60120A,0xBFAC6E16,0x3F4E695C]` and equal native rigid-motion translation
+bit-for-bit. Its serialized quaternion is
+`[0x00000000,0x00000000,0x00000000,0x3F7FFFFF]`; native motion rotation is
+exact identity. The owner translation multiplied component-wise in binary32 by
+captured world scale happens to yield the same translation bits, but the new
+direct serialized evidence means that equality does **not** establish a loader
+derivation from owner translation.
+
+The corrected standalone contract
+`ae-1.6.1170-capsule-serialized-rigid-identity-rotation-placement-candidate-v1`
+copies serialized rigid translation and supports only exact zero quaternion XYZ
+with positive W, which produced identity motion rotation in this fixture
+(`offline/include/ogc/NativeCapsulePlacement.h:9-53`,
+`offline/src/NativeCapsulePlacement.cpp:29-70`).
 
 **Boundary:** These results are **Confirmed only for one nonzero-translation,
-unit-scale, identity-rotation owner on the controlled host**. Rotated or scaled
-owner conversion, parent composition, reference placement, body attachment,
+zero-XYZ rigid quaternion on the controlled host**. The two pine serialized
+quaternions are nontrivial and their exact quaternion-to-native-matrix
+arithmetic remains **Unknown**. Owner transforms are correlated evidence, not
+the selected rigid-motion source. General quaternion conversion, parent/owner/
+reference composition, body attachment,
 filters/materials, broadphase, multiple-body order, CELL/world membership,
 CPU-independent `RSQRTSS`, and NGIO-equivalent queries remain **Unknown**. The
 candidate is not connected to catalog, provider, CLI generation, or CGID

@@ -1,5 +1,30 @@
 # Sources
 
+## Project-authored serialized rigid-transform disambiguation
+
+- `offline/tools/NifCollisionAssetSelect.cpp:600-637,682-705` defines private
+  manifest schema 3 and emits exact serialized rigid-body translation and
+  quaternion component bits. A fresh ignored five-master manifest contains
+  15,031 rows and has SHA-256
+  `1a32c46a4635d4c6e41d08d71108ee18aee9f90758dd5ff38b81b043fbc1130d`;
+  all 4,832 binding-level primitive transform rows passed the bounded array and
+  lowercase-hex validation. No private path or asset byte is published.
+- `offline/include/ogc/NativeCapsulePlacement.h:9-53` and
+  `offline/src/NativeCapsulePlacement.cpp:29-70` define the corrected
+  project-authored contract: direct serialized rigid translation, exact
+  zero-XYZ/positive-W quaternion gate, and identity output rotation. The pine
+  quaternions establish that a general exact conversion is still required;
+  this contract does not approximate it.
+- Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`,
+  `include/bhk.hpp:870-975,1113-1165` and `src/bhk.cpp:369-462,629-685`,
+  pins the serialized rigid-body fields and base-first read order. CommonLibSSE-
+  NG commit `b93280e832f263dbef44e44cbe2936622a02f91a`,
+  `include/RE/H/hkpMotion.h:76-94`,
+  `include/RE/H/hkMotionState.h:10-27`, and
+  `include/RE/H/hkTransform.h:8-14`, pins the analogous motion-transform
+  layouts only. Exact native equality comes from the controlled private
+  capture, not those declarations.
+
 ## Project-authored 0.3.51 translated-capsule placement slice
 
 - `src/CollisionProbeContract.h:13-81` names the three exact fixture paths and
@@ -14,11 +39,9 @@
   manifest identifies the bounded stock candidate census. No game asset bytes,
   native code bytes, Address Library data, or private model source path is
   committed.
-- `offline/include/ogc/NativeCapsulePlacement.h:9-58` and
-  `offline/src/NativeCapsulePlacement.cpp:31-82` define the project-authored,
-  fail-closed identity-owner placement candidate.
-  `offline/tests/NativeCapsuleRayTests.cpp` retains only exact numeric result
-  bits and covers placement plus all 27 local-ray comparisons.
+- `offline/tests/NativeCapsuleRayTests.cpp` retains only exact numeric result
+  bits and covers the corrected bounded placement contract plus all 27
+  local-ray comparisons.
 - Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`,
   `include/bhk.hpp:14-26,610-642,870-975,1113-1165` and
   `src/bhk.cpp:11-60,369-462,629-685`, pins the serialized collision-object,

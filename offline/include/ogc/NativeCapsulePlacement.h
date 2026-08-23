@@ -7,17 +7,14 @@
 namespace ogc
 {
     inline constexpr std::string_view kNativeCapsulePlacementCandidateContract =
-        "ae-1.6.1170-capsule-identity-owner-placement-candidate-v1";
+        "ae-1.6.1170-capsule-serialized-rigid-identity-rotation-placement-candidate-v1";
 
     enum class NativeCapsulePlacementStatus : std::uint8_t
     {
         ready,
         nonFiniteInput,
         invalidRadius,
-        invalidWorldScale,
-        unsupportedOwnerRotation,
-        unsupportedOwnerScale,
-        unsupportedFloatEnvironment,
+        unsupportedRigidRotation,
     };
 
     struct NativeCapsulePlacementInput
@@ -25,10 +22,8 @@ namespace ogc
         std::array<float, 4> vertexA{};
         std::array<float, 4> vertexB{};
         float radius{};
-        std::array<float, 9> ownerWorldRotation{};
-        std::array<float, 3> ownerWorldTranslation{};
-        float ownerWorldScale{ 1.0F };
-        float havokWorldScale{};
+        std::array<float, 4> serializedRigidTranslation{};
+        std::array<float, 4> serializedRigidRotation{};
     };
 
     struct NativeCapsulePlacementResult
@@ -47,11 +42,11 @@ namespace ogc
         }
     };
 
-    // Bounded candidate for the one exact owner-placement domain established
-    // by the translated DLC1 fixture: identity owner rotation, unit owner
-    // scale, unchanged local capsule fields, and component-wise binary32
-    // owner translation times the native Havok world scale. It is not a
-    // general NIF/Havok transform or scene-placement contract.
+    // Bounded candidate for the exact serialized-rigid placement domain
+    // established by the translated DLC1 fixture: unchanged local capsule
+    // fields, copied rigid translation XYZ, and a quaternion with exact zero
+    // XYZ producing identity motion rotation. It is not a general quaternion,
+    // NIF/Havok transform, owner composition, or scene-placement contract.
     [[nodiscard]] NativeCapsulePlacementResult
         EvaluateNativeCapsulePlacementCandidate(
             const NativeCapsulePlacementInput& input) noexcept;

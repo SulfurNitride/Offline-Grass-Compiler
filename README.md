@@ -239,13 +239,16 @@ wired to the collision catalog, compile plan, or CGID generation path.
 
 Schema 11 binds the exact nine-ray result classes to pine04, pine05, and one
 translated DLC1 capsule fixture; unknown paths or path/result mismatches fail
-closed. Three fresh translated-fixture processes agree exactly. Within its
-identity-rotation/unit-scale owner domain, serialized capsule fields are
-preserved and native rigid-motion translation equals component-wise binary32
-owner translation times captured Havok world scale. An isolated standalone
-candidate encodes only that bounded placement domain and rejects rotation or
-scale outside it. It is not connected to catalog, scene-provider, compile-plan,
-or CGID behavior.
+closed. Three fresh translated-fixture processes agree exactly. Private
+catalog manifest schema 3 shows that the fixture's serialized rigid-body
+translation already equals native rigid-motion translation bit-for-bit. Its
+zero-XYZ, positive-W serialized quaternion produces exact identity motion
+rotation. Owner translation times world scale reaches the same bits, but is
+only correlated evidence rather than a proven loader derivation. An isolated
+standalone candidate copies only the confirmed rigid translation and rejects
+all nonzero quaternion XYZ values. General quaternion conversion remains
+unsupported, and nothing is connected to scene-provider, compile-plan, or
+CGID behavior.
 
 An additional opt-in runner observer attempts a bounded external read of the
 `0x0B21760` GetContainer window without giving the plugin a raw-output path.

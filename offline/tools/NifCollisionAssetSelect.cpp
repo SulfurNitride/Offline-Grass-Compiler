@@ -600,12 +600,30 @@ namespace
         std::ostream& output,
         const ogc::NifSerializedPrimitiveCollisionChain& chain)
     {
+        const auto writeFloatBits = [&output](float value) {
+            output << "\"0x" << std::hex
+                   << std::bit_cast<std::uint32_t>(value)
+                   << std::dec << '"';
+        };
         output << ",\"primitive_collision_object\":"
                << chain.collisionObject.blockIndex
                << ",\"primitive_rigid_body\":"
                << chain.rigidBody.blockIndex
                << ",\"primitive_rigid_type\":"
                << JsonString(chain.rigidBody.type)
+               << ",\"primitive_rigid_translation_bits\":[";
+        for (std::size_t component = 0u;
+             component < chain.rigidBody.translation.size(); ++component) {
+            if (component != 0u) output << ',';
+            writeFloatBits(chain.rigidBody.translation[component]);
+        }
+        output << "],\"primitive_rigid_rotation_bits\":[";
+        for (std::size_t component = 0u;
+             component < chain.rigidBody.rotation.size(); ++component) {
+            if (component != 0u) output << ',';
+            writeFloatBits(chain.rigidBody.rotation[component]);
+        }
+        output << ']'
                << ",\"primitive_shape\":{\"kind\":"
                << JsonString(PrimitiveShapeName(chain.shape));
         std::visit(
@@ -664,7 +682,7 @@ namespace
                 throw std::runtime_error(
                     "catalog binding lacks a winning record or asset entry");
             }
-            output << "{\"manifest_schema\":2,\"base_plugin\":"
+            output << "{\"manifest_schema\":3,\"base_plugin\":"
                    << JsonString(winner->plugin)
                    << ",\"base_local_id\":" << winner->localId
                    << ",\"winning_record_id\":" << binding.base.value

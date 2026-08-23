@@ -3158,10 +3158,10 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
-## F-128 - Translated capsule preserves fields and scales owner translation
+## F-128 - Serialized rigid transform resolves translated capsule placement
 
 **Status:** Exact three-run native output and standalone candidate agreement
-are **Confirmed for one identity-rotation, unit-scale, translated stock owner
+are **Confirmed for one zero-XYZ rigid quaternion and translated stock capsule
 on the controlled x86-64 host**; general placement and query equivalence remain
 **Unknown**.
 
@@ -3174,23 +3174,31 @@ closed. Three fresh translated-fixture processes agree on semantic digest
 and normalized-summary SHA-256
 `d0f6bdd805c14129f80f1d14e98b2e62609a8575799e0cc74dd72ece96622600`.
 
-The serialized capsule radius/endpoint bits equal the native local capsule
-fields. Serialized owner translation bits
-`[0xC2750BE4,0xC2BC9260,0x4261BC04]` equal runtime Ni local/world translation;
-rotation is identity and scale is one. Each native rigid-motion translation is
-exactly the corresponding owner component multiplied in binary32 by captured
-Havok world scale `0x3C6A161E`, producing
-`[0xBF60120A,0xBFAC6E16,0x3F4E695C]`. The local-ray result classes differ from
-the pine fixtures, but the isolated SSE candidate matches all nine exact
+Private manifest schema 3 exposes the serialized rigid translation/quaternion
+bits already retained by the parser. A fresh five-master run validated 4,832
+binding-level primitive transform rows with zero malformed arrays. The
+translated fixture's serialized rigid translation is
+`[0xBF60120A,0xBFAC6E16,0x3F4E695C]`, exactly equal to native motion
+translation. Its serialized quaternion has zero XYZ and W `0x3F7FFFFF`; native
+motion rotation is exact identity. Serialized capsule radius/endpoint bits also
+equal the native local capsule fields.
+
+Owner translation times captured world scale numerically yields the same
+translation bits, but direct serialized-rigid equality means that correlation
+does not establish a loader conversion from owner transform. The local-ray
+result classes differ from the pine fixtures, but the isolated SSE candidate
+matches all nine exact
 fractions, normals, types, and sentinels, bringing controlled exact coverage to
 27 outcomes.
 
-The standalone placement candidate deliberately accepts only identity owner
-rotation and unit owner scale. It and the ray candidate remain isolated from
-all generation paths. No conclusion is promoted for rotated/scaled owners,
-parent/reference composition, filters, materials, body attachment, broadphase,
+The corrected standalone placement candidate copies serialized rigid
+translation and deliberately accepts only a zero-XYZ, positive-W quaternion,
+which produces identity rotation in the exact fixture. It and the ray
+candidate remain isolated from all generation paths. No conclusion is promoted
+for general quaternion conversion, owner/parent/reference composition,
+filters, materials, body attachment, broadphase,
 multiple-body ordering, scene membership, processor-independent normals, or
-NGIO collision equivalence. See ADR-0038.
+NGIO collision equivalence. See ADR-0039.
 
 ## F-127 - Nine-ray corpus distinguishes cap/body and fraction boundaries
 

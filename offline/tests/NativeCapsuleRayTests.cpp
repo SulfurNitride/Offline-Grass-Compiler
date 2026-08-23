@@ -288,14 +288,11 @@ namespace
             Float(1047878406u), Float(3220903813u),
             Float(3217213650u), Float(1072759524u) };
         input.radius = Float(1072759524u);
-        input.ownerWorldRotation = {
-            1.0F, 0.0F, 0.0F,
-            0.0F, 1.0F, 0.0F,
-            0.0F, 0.0F, 1.0F };
-        input.ownerWorldTranslation = {
-            Float(3262450660u), Float(3267138144u), Float(1113701380u) };
-        input.ownerWorldScale = 1.0F;
-        input.havokWorldScale = Float(1013585438u);
+        input.serializedRigidTranslation = {
+            Float(3210744330u), Float(3215748630u),
+            Float(1062103388u), 0.0F };
+        input.serializedRigidRotation = {
+            0.0F, 0.0F, 0.0F, Float(1065353215u) };
         const auto result = EvaluateNativeCapsulePlacementCandidate(input);
         Require(
             static_cast<bool>(result),
@@ -312,20 +309,45 @@ namespace
                 std::bit_cast<std::uint32_t>(
                     result.rigidMotionTranslation[axis]) ==
                     expectedTranslation[axis],
-                "owner translation times Havok scale matches native bits");
+                "serialized rigid translation matches native motion bits");
+        }
+        constexpr std::array<std::uint32_t, 9> expectedRotation{
+            0x3F800000u, 0u, 0u,
+            0u, 0x3F800000u, 0u,
+            0u, 0u, 0x3F800000u };
+        for (std::size_t component = 0u;
+             component < expectedRotation.size(); ++component) {
+            Require(
+                std::bit_cast<std::uint32_t>(
+                    result.rigidMotionRotation[component]) ==
+                    expectedRotation[component],
+                "zero-XYZ serialized quaternion matches native identity bits");
         }
 
-        input.ownerWorldRotation[1] = 1.0F;
+        input.serializedRigidRotation[1] = 1.0F;
         Require(
             EvaluateNativeCapsulePlacementCandidate(input).status ==
-                NativeCapsulePlacementStatus::unsupportedOwnerRotation,
-            "unobserved owner rotation fails closed");
-        input.ownerWorldRotation[1] = 0.0F;
-        input.ownerWorldScale = 2.0F;
+                NativeCapsulePlacementStatus::unsupportedRigidRotation,
+            "unobserved rigid quaternion fails closed");
+        input.serializedRigidRotation[1] = 0.0F;
+        input.serializedRigidRotation[3] = 0.0F;
         Require(
             EvaluateNativeCapsulePlacementCandidate(input).status ==
-                NativeCapsulePlacementStatus::unsupportedOwnerScale,
-            "unobserved owner scale fails closed");
+                NativeCapsulePlacementStatus::unsupportedRigidRotation,
+            "zero serialized rigid quaternion fails closed");
+        input.serializedRigidRotation[3] = Float(1065353215u);
+        input.serializedRigidRotation[0] = Float(0x80000000u);
+        Require(
+            EvaluateNativeCapsulePlacementCandidate(input).status ==
+                NativeCapsulePlacementStatus::unsupportedRigidRotation,
+            "unobserved negative-zero quaternion component fails closed");
+        input.serializedRigidRotation[0] = 0.0F;
+        input.serializedRigidTranslation[0] =
+            std::numeric_limits<float>::infinity();
+        Require(
+            EvaluateNativeCapsulePlacementCandidate(input).status ==
+                NativeCapsulePlacementStatus::nonFiniteInput,
+            "non-finite serialized rigid translation fails closed");
     }
 }
 

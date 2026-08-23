@@ -116,6 +116,7 @@
 - [ADR-0036: Isolated native capsule-ray arithmetic candidate](decisions/0036-native-capsule-ray-candidate.md)
 - [ADR-0037: Distinguishing local capsule-ray corpus](decisions/0037-distinguishing-local-capsule-ray-corpus.md)
 - [ADR-0038: Bounded translated-capsule placement candidate](decisions/0038-translated-capsule-placement-candidate.md)
+- [ADR-0039: Serialized rigid capsule placement source](decisions/0039-serialized-rigid-capsule-placement.md)
 
 ## Evidence policy
 

@@ -1,5 +1,33 @@
 # Reproducible build report
 
+## 2026-08-23 - Serialized rigid-transform disambiguation checkpoint
+
+- Private selector manifest schema 3 now emits the exact four serialized
+  rigid-body translation and quaternion component bits already retained by the
+  parser. A fresh ignored five-master manifest contains 15,031 rows and has
+  SHA-256
+  `1a32c46a4635d4c6e41d08d71108ee18aee9f90758dd5ff38b81b043fbc1130d`;
+  all 4,832 binding-level primitive transform rows have two four-component
+  lowercase-hex arrays, with zero malformed rows. Binding rows can repeat
+  assets and are not substituted for distinct-owner totals.
+- The translated DLC1 fixture's serialized rigid translation bits are exactly
+  its captured native motion-translation bits. Its serialized quaternion has
+  zero XYZ and positive W, while native motion rotation is exact identity.
+  Owner translation times Havok world scale numerically reaches the same
+  translation, but is only correlation and no longer selected as the source.
+  The corrected standalone contract copies serialized rigid translation and
+  fails closed on every nonzero quaternion XYZ value. General quaternion
+  conversion remains Unknown.
+- Standard Release, pinned-LZ4 Release, and Debug offline builds each passed
+  29/29 CTests with at most four build jobs. Python discovery passed 79/79;
+  the focused host-native collision contract, Python byte-compilation, tracked
+  shell syntax checks, and `git diff --check` passed. A second bounded `jq`
+  audit reconfirmed all 15,031 private rows use schema 3, found 4,832 transform
+  rows, and found zero malformed arrays. The GrassOracle 0.3.51 package is
+  unchanged; this checkpoint changes only offline catalog/placement research
+  code and documentation. Private manifests remain ignored, and no final
+  modlist, attached scene, provider, generator, or CGID output was accessed.
+
 ## 2026-08-23 - Translated capsule placement checkpoint
 
 - GrassOracle 0.3.51 schema 11 binds exact local-ray classes to pine04,
@@ -12,11 +40,12 @@
   All used plugin SHA-256
   `1ab956ccab9bb0eb7842a77fa2c720fea7233c10f70531d27b1141af1ecb6059`.
 - The translated fixture preserves serialized capsule radius/endpoints and Ni
-  owner transform bits. Its native rigid-motion translation exactly equals
-  component-wise binary32 owner translation times Havok world scale. The
-  standalone placement candidate accepts only the observed identity-rotation,
-  unit-scale domain. The SSE local-ray candidate matches all nine new exact
-  outcomes, expanding controlled coverage to 27 comparisons.
+  owner transform bits. Owner translation times Havok world scale numerically
+  reproduces native rigid-motion translation; the later schema-3 checkpoint
+  above establishes that the serialized rigid translation already equals the
+  native value and supersedes the earlier source interpretation. The SSE
+  local-ray candidate matches all nine new exact outcomes, expanding
+  controlled coverage to 27 comparisons.
 - Standard Release, pinned-LZ4 Release, and Debug offline builds each passed
   29/29 CTests with at most four jobs. Focused host-native collision-contract
   and capsule tests passed; Python discovery passed 79/79, including the
@@ -3187,9 +3216,9 @@ was launched or touched.
 The public collision-selection diagnostic is schema 4 and reports aggregate
 primitive shape/status counters only for its authoring fields; the
 `--catalog-only` collision-asset-catalog event remains schema 3. The opt-in
-private manifest now labels
-each JSONL entry `manifest_schema:2` and emits typed primitive summaries and
-blocker bits without raw NIF payloads. Native units,
+private manifest originally labeled each JSONL entry `manifest_schema:2`; the
+current schema-3 checkpoint at the top of this report adds serialized rigid
+transform bits. Neither schema emits raw NIF payloads. Native units,
 transforms, wrappers, Havok overlap/ray behavior, scene membership, and CGID
 promotion remain unsupported/Unknown.
 

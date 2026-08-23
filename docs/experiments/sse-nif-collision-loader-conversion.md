@@ -676,16 +676,27 @@ and normalized-summary SHA-256
 `d0f6bdd805c14129f80f1d14e98b2e62609a8575799e0cc74dd72ece96622600`.
 The serialized radius/endpoints equal native local fields bit-for-bit. Runtime
 Ni owner local/world transforms equal serialized identity/unit/nonzero-
-translation fields. Each native rigid-motion translation component equals the
-corresponding owner component multiplied once in binary32 by captured Havok
-world scale. The local SSE candidate also matches all nine ray results exactly
-on the controlled host.
+translation fields. The local SSE candidate also matches all nine ray results
+exactly on the controlled host.
+
+**Confirmed disambiguation:** Private selector manifest schema 3 exposes the
+serialized rigid transform already retained by the parser. A fresh five-master
+manifest contains 15,031 rows; all 4,832 binding-level primitive transform rows
+have two valid four-component bit arrays and none is malformed. The translated
+fixture's serialized rigid translation equals native motion translation
+bit-for-bit. Its serialized quaternion has zero XYZ and positive W; native
+motion rotation is exact identity. Multiplying owner translation by world
+scale happens to produce the same translation bits, but direct serialized-
+rigid equality means this is correlation rather than evidence that owner
+translation is the loader source.
 
 **Boundary and next experiment:** The new standalone placement candidate
-accepts only identity owner rotation and unit scale. It is not a scene backend.
-The smallest next placement experiment selects one Demand-surviving capsule
-with non-identity rotation and, separately, one with non-unit scale if any
-mod-independent stock/DLC asset exists. Until exact repeats establish those
-domains, general owner composition, body attachment, filter/material mapping,
+copies serialized rigid translation and accepts only a zero-XYZ, positive-W
+serialized quaternion, producing identity rotation. It is not a scene backend.
+The smallest next placement experiment captures the exact native rigid-motion
+rotation corresponding to an already cataloged nontrivial serialized rigid
+quaternion, then distinguishes normalization, sign, layout, and matrix
+arithmetic. Until exact repeats establish that domain, general quaternion and
+owner/reference composition, body attachment, filter/material mapping,
 broadphase, multiple-body order, CELL/world membership, and NGIO equivalence
 remain **Unknown**.

@@ -142,9 +142,11 @@ physical cell in index order, with raw/effective blockers and direct-reference
 membership plus asset-local status details, including the parallel primitive
 serialized status for references, assets, and owners. No reference inventory
 is emitted without that option. The opt-in `--private-manifest` now writes
-`manifest_schema:2` entries and bounded typed primitive status/kind/count and
-blocker fields; it does not write raw primitive bytes. Neither output claims
-native scene or query readiness.
+`manifest_schema:3` entries and bounded typed primitive status/kind/count and
+blocker fields. Primitive-chain rows also expose exact serialized rigid-body
+translation/quaternion component bits already retained by the parser. They do
+not write raw primitive bytes or claim any native transform, scene, or query
+readiness.
 
 The authoring inventory performs a demand prepass before CMSD-local geometry
 materialization. Only a bound `directCellCandidate` demands work; the asset

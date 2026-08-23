@@ -1,9 +1,15 @@
 # ADR-0038: Bounded translated-capsule placement candidate
 
-- Status: Accepted
+- Status: Superseded by ADR-0039
 - Date: 2026-08-23
 
 ## Context
+
+This decision records the initial interpretation of schema-11 evidence. The
+later schema-3 serialized-rigid catalog disambiguation showed that the native
+motion translation was already present verbatim in the rigid-body record.
+ADR-0039 therefore supersedes the source choice below; owner translation times
+world scale is retained only as historical correlated evidence.
 
 ADR-0037 expanded exact local capsule-ray coverage but both pine fixtures had
 zero owner translation. The two-master catalog's translated aspen candidate

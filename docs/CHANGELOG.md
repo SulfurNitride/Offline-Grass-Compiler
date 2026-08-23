@@ -5,15 +5,26 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the ignored collision-selector manifest to schema 3 and added exact
+  serialized primitive rigid-body translation/quaternion bits. A fresh five-
+  master census validated all 4,832 emitted transform rows. It revealed that
+  the translated DLC1 fixture's serialized rigid translation already equals
+  native motion translation exactly; owner translation times world scale is a
+  matching correlation, not a proven derivation. Corrected F-128 and
+  superseded ADR-0038's placement choice with ADR-0039. The standalone
+  candidate now copies only the proven serialized rigid translation and
+  accepts only zero-XYZ/positive-W quaternions that produced identity rotation;
+  general quaternion conversion and owner/reference composition remain
+  unsupported.
 - Bumped the development oracle to `0.3.51` and made capsule-ready validation
   fixture-specific for pine04, pine05, and one translated DLC1 branch; unknown
   capsule paths and path/result mismatches fail closed. Three fresh isolated
   translated-fixture runs agree exactly on schema-11 semantic digest, owner
   and rigid-motion transforms, capsule fields, AABBs, and nine ray results.
-  Serialized capsule fields survive bit-for-bit, while each native motion-
-  translation component is the serialized owner-world component multiplied in
-  binary32 by the captured Havok world scale. Added a deliberately identity-
-  rotation/unit-scale standalone placement candidate and expanded exact local-
+  Serialized capsule fields survive bit-for-bit. The captured owner/world-
+  scale arithmetic numerically reproduces motion translation, pending the
+  serialized-rigid disambiguation recorded above. Added a deliberately
+  bounded standalone placement candidate and expanded exact local-
   ray coverage from 18 to 27 outcomes. No catalog/provider/generation path is
   promoted; rotated/scaled owners, filters, attachment, broadphase, scene
   membership, CPU-independent normals, and CGID collision remain unsupported.
