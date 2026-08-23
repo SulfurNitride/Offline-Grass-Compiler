@@ -10,6 +10,8 @@ namespace grass_oracle::collision_probe
 {
     namespace
     {
+        constexpr std::uint64_t kSetRotationQuaternionHelperRva = 0x0A89B70u;
+        constexpr std::uint64_t kSetRotationPostCallRva = 0x0BE6603u;
         constexpr std::array<std::uint32_t, 64> kRoundConstants{
             0x428A2F98u, 0x71374491u, 0xB5C0FBCFu, 0xE9B5DBA5u,
             0x3956C25Bu, 0x59F111F1u, 0x923F82A4u, 0xAB1C5ED5u,
@@ -359,6 +361,36 @@ namespace grass_oracle::collision_probe
                     output.push_back(',');
                 }
                 output.append(std::to_string(bits[index]));
+            }
+            output.push_back(']');
+        }
+
+        template <std::size_t Size>
+        void AppendJsonU64(
+            std::string& output,
+            const std::array<std::uint64_t, Size>& values)
+        {
+            output.push_back('[');
+            for (std::size_t index = 0u; index < values.size(); ++index) {
+                if (index != 0u) {
+                    output.push_back(',');
+                }
+                output.append(std::to_string(values[index]));
+            }
+            output.push_back(']');
+        }
+
+        template <std::size_t Size>
+        void AppendJsonU8(
+            std::string& output,
+            const std::array<std::uint8_t, Size>& values)
+        {
+            output.push_back('[');
+            for (std::size_t index = 0u; index < values.size(); ++index) {
+                if (index != 0u) {
+                    output.push_back(',');
+                }
+                output.append(std::to_string(values[index]));
             }
             output.push_back(']');
         }
@@ -830,6 +862,103 @@ namespace grass_oracle::collision_probe
                     capture.nativeRigidMotionRotationBits) {
                 result.error =
                     "SetRotation experiment corpus or restoration is malformed";
+                return result;
+            }
+        }
+        const auto abiObserverArraysAreZero = [&capture]() {
+            return std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationAbiObserverEntryRipRvas,
+                       [](std::uint64_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationAbiObserverPostRipRvas,
+                       [](std::uint64_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationAbiObserverEntryReturnRvas,
+                       [](std::uint64_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationAbiObserverEntryMxcsr,
+                       [](std::uint32_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationAbiObserverPostMxcsr,
+                       [](std::uint32_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationAbiObserverEntryGprRoles,
+                       [](std::uint8_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationAbiObserverPostGprRoles,
+                       [](std::uint8_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationAbiObserverEntryXmmBits,
+                       [](std::uint32_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationAbiObserverPostXmmBits,
+                       [](std::uint32_t value) { return value == 0u; });
+        };
+        const bool abiObserverPresent =
+            capture.nativeRigidMotionSetRotationAbiObserverPresent;
+        if (!abiObserverPresent) {
+            if (!capture.nativeRigidMotionSetRotationAbiObserverObservationKind.empty() ||
+                capture.nativeRigidMotionSetRotationAbiObserverSampleCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverEntryAcceptedCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverPostAcceptedCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverReturnMismatchCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverReturnUnreadableCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverReentrantRejectCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverThreadRejectCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverOverflowRejectCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverEntrySiteRva != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverPostSiteRva != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverExpectedReturnRva != 0u ||
+                !abiObserverArraysAreZero()) {
+                result.error = "unpopulated SetRotation ABI observer fields are nonzero";
+                return result;
+            }
+        } else {
+            bool boundedRvas = true;
+            for (std::size_t sample = 0u;
+                 sample < kSetRotationAbiObserverSampleCount;
+                 ++sample) {
+                boundedRvas = boundedRvas &&
+                    capture.nativeRigidMotionSetRotationAbiObserverEntryRipRvas[sample] ==
+                        kSetRotationQuaternionHelperRva &&
+                    capture.nativeRigidMotionSetRotationAbiObserverPostRipRvas[sample] ==
+                        kSetRotationPostCallRva &&
+                    capture.nativeRigidMotionSetRotationAbiObserverEntryReturnRvas[sample] ==
+                        kSetRotationPostCallRva;
+            }
+            const auto validRole = [](std::uint8_t role) {
+                return (role & static_cast<std::uint8_t>(~0x07u)) == 0u;
+            };
+            if (capture.status != CaptureStatus::ready ||
+                !rotationResetRequired ||
+                !capture.nativeRigidMotionSetRotationExperimentPresent ||
+                capture.nativeRigidMotionSetRotationAbiObserverObservationKind !=
+                    "verified-set-rotation-helper-entry-exit" ||
+                capture.nativeRigidMotionSetRotationAbiObserverSampleCount !=
+                    kSetRotationAbiObserverSampleCount ||
+                capture.nativeRigidMotionSetRotationAbiObserverEntryAcceptedCount !=
+                    kSetRotationAbiObserverSampleCount ||
+                capture.nativeRigidMotionSetRotationAbiObserverPostAcceptedCount !=
+                    kSetRotationAbiObserverSampleCount ||
+                capture.nativeRigidMotionSetRotationAbiObserverReturnMismatchCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverReturnUnreadableCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverReentrantRejectCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverThreadRejectCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverOverflowRejectCount != 0u ||
+                capture.nativeRigidMotionSetRotationAbiObserverEntrySiteRva !=
+                    kSetRotationQuaternionHelperRva ||
+                capture.nativeRigidMotionSetRotationAbiObserverPostSiteRva !=
+                    kSetRotationPostCallRva ||
+                capture.nativeRigidMotionSetRotationAbiObserverExpectedReturnRva !=
+                    kSetRotationPostCallRva ||
+                !boundedRvas ||
+                !std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationAbiObserverEntryGprRoles,
+                    validRole) ||
+                !std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationAbiObserverPostGprRoles,
+                    validRole)) {
+                result.error = "SetRotation ABI observer evidence is malformed";
                 return result;
             }
         }
@@ -1540,6 +1669,72 @@ namespace grass_oracle::collision_probe
             AppendU32(canonical, bits);
         AppendBool(
             canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverPresent);
+        AppendString(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverObservationKind);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverSampleCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverEntryAcceptedCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverPostAcceptedCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverReturnMismatchCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverReturnUnreadableCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverReentrantRejectCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverThreadRejectCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverOverflowRejectCount);
+        AppendU64(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverEntrySiteRva);
+        AppendU64(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverPostSiteRva);
+        AppendU64(
+            canonical,
+            capture.nativeRigidMotionSetRotationAbiObserverExpectedReturnRva);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationAbiObserverEntryRipRvas)
+            AppendU64(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationAbiObserverPostRipRvas)
+            AppendU64(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationAbiObserverEntryReturnRvas)
+            AppendU64(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationAbiObserverEntryMxcsr)
+            AppendU32(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationAbiObserverPostMxcsr)
+            AppendU32(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationAbiObserverEntryGprRoles)
+            AppendU32(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationAbiObserverPostGprRoles)
+            AppendU32(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationAbiObserverEntryXmmBits)
+            AppendU32(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationAbiObserverPostXmmBits)
+            AppendU32(canonical, value);
+        AppendBool(
+            canonical,
             capture.nativeRigidMotionSetRotationTargetPresent);
         AppendU64(
             canonical,
@@ -1665,6 +1860,14 @@ namespace grass_oracle::collision_probe
             output.push_back(digits[byte & 0x0Fu]);
         }
         return output;
+    }
+
+    std::array<std::uint8_t, 32u> Sha256Bytes(
+        std::span<const std::byte> bytes) noexcept
+    {
+        Sha256 sha;
+        sha.Update(bytes);
+        return sha.Final();
     }
 
     std::string ToJson(const CaptureRecord& capture)
@@ -1856,6 +2059,87 @@ namespace grass_oracle::collision_probe
         AppendJsonBits(
             output,
             capture.nativeRigidMotionSetRotationExperimentOutputTranslationBits);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_present\":");
+        AppendJsonBool(
+            output,
+            capture.nativeRigidMotionSetRotationAbiObserverPresent);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_observation_kind\":");
+        AppendJsonString(
+            output,
+            capture.nativeRigidMotionSetRotationAbiObserverObservationKind);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_sample_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationAbiObserverSampleCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_entry_accepted_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationAbiObserverEntryAcceptedCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_post_accepted_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationAbiObserverPostAcceptedCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_return_mismatch_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationAbiObserverReturnMismatchCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_return_unreadable_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationAbiObserverReturnUnreadableCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_reentrant_reject_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationAbiObserverReentrantRejectCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_thread_reject_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationAbiObserverThreadRejectCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_overflow_reject_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationAbiObserverOverflowRejectCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_entry_site_rva\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationAbiObserverEntrySiteRva));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_post_site_rva\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationAbiObserverPostSiteRva));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_expected_return_rva\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationAbiObserverExpectedReturnRva));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_entry_rip_rvas\":");
+        AppendJsonU64(output, capture.nativeRigidMotionSetRotationAbiObserverEntryRipRvas);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_post_rip_rvas\":");
+        AppendJsonU64(output, capture.nativeRigidMotionSetRotationAbiObserverPostRipRvas);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_entry_return_rvas\":");
+        AppendJsonU64(output, capture.nativeRigidMotionSetRotationAbiObserverEntryReturnRvas);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_entry_mxcsr\":");
+        AppendJsonBits(output, capture.nativeRigidMotionSetRotationAbiObserverEntryMxcsr);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_post_mxcsr\":");
+        AppendJsonBits(output, capture.nativeRigidMotionSetRotationAbiObserverPostMxcsr);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_entry_gpr_roles\":");
+        AppendJsonU8(output, capture.nativeRigidMotionSetRotationAbiObserverEntryGprRoles);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_post_gpr_roles\":");
+        AppendJsonU8(output, capture.nativeRigidMotionSetRotationAbiObserverPostGprRoles);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_entry_xmm_bits\":");
+        AppendJsonBits(output, capture.nativeRigidMotionSetRotationAbiObserverEntryXmmBits);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_abi_observer_post_xmm_bits\":");
+        AppendJsonBits(output, capture.nativeRigidMotionSetRotationAbiObserverPostXmmBits);
         output.append(",\"native_rigid_motion_set_rotation_target_present\":");
         AppendJsonBool(
             output,

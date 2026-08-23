@@ -398,6 +398,64 @@ namespace
         Require(
             ValidateCapture(experiment).valid,
             "bounded SetRotation experiment validates");
+        experiment.nativeRigidMotionSetRotationAbiObserverPresent = true;
+        experiment.nativeRigidMotionSetRotationAbiObserverObservationKind =
+            "verified-set-rotation-helper-entry-exit";
+        experiment.nativeRigidMotionSetRotationAbiObserverSampleCount =
+            static_cast<std::uint32_t>(kSetRotationAbiObserverSampleCount);
+        experiment.nativeRigidMotionSetRotationAbiObserverEntryAcceptedCount =
+            static_cast<std::uint32_t>(kSetRotationAbiObserverSampleCount);
+        experiment.nativeRigidMotionSetRotationAbiObserverPostAcceptedCount =
+            static_cast<std::uint32_t>(kSetRotationAbiObserverSampleCount);
+        experiment.nativeRigidMotionSetRotationAbiObserverReturnMismatchCount = 0u;
+        experiment.nativeRigidMotionSetRotationAbiObserverReturnUnreadableCount = 0u;
+        experiment.nativeRigidMotionSetRotationAbiObserverReentrantRejectCount = 0u;
+        experiment.nativeRigidMotionSetRotationAbiObserverThreadRejectCount = 0u;
+        experiment.nativeRigidMotionSetRotationAbiObserverOverflowRejectCount = 0u;
+        experiment.nativeRigidMotionSetRotationAbiObserverEntrySiteRva =
+            0xA89B70u;
+        experiment.nativeRigidMotionSetRotationAbiObserverPostSiteRva =
+            0xBE6603u;
+        experiment.nativeRigidMotionSetRotationAbiObserverExpectedReturnRva =
+            0xBE6603u;
+        experiment.nativeRigidMotionSetRotationAbiObserverEntryRipRvas.fill(
+            0xA89B70u);
+        experiment.nativeRigidMotionSetRotationAbiObserverPostRipRvas.fill(
+            0xBE6603u);
+        experiment.nativeRigidMotionSetRotationAbiObserverEntryReturnRvas.fill(
+            0xBE6603u);
+        Require(
+            ValidateCapture(experiment).valid,
+            "accepted SetRotation ABI observer evidence validates");
+        auto changedAbiReturn = experiment;
+        changedAbiReturn.nativeRigidMotionSetRotationAbiObserverEntryReturnRvas[0] ^=
+            1u;
+        Require(
+            !ValidateCapture(changedAbiReturn).valid,
+            "changed ABI observer return identity fails closed");
+        auto changedAbiRole = experiment;
+        changedAbiRole.nativeRigidMotionSetRotationAbiObserverEntryGprRoles[0] =
+            0x80u;
+        Require(
+            !ValidateCapture(changedAbiRole).valid,
+            "unknown ABI observer GPR role fails closed");
+        auto rejectedAbi = experiment;
+        rejectedAbi.nativeRigidMotionSetRotationAbiObserverThreadRejectCount = 1u;
+        Require(
+            !ValidateCapture(rejectedAbi).valid,
+            "observed ABI observer rejection fails closed");
+        auto nonReadyAbi = experiment;
+        nonReadyAbi.status = CaptureStatus::mutation;
+        Require(
+            !ValidateCapture(nonReadyAbi).valid,
+            "non-ready ABI observer evidence fails closed");
+        auto partialAbi = pine04;
+        partialAbi.nativeRigidMotionSetRotationAbiObserverPresent = true;
+        partialAbi.nativeRigidMotionSetRotationAbiObserverEntrySiteRva =
+            0xA89B70u;
+        Require(
+            !ValidateCapture(partialAbi).valid,
+            "partial ABI observer evidence fails closed");
         auto changedExperimentInput = experiment;
         changedExperimentInput
             .nativeRigidMotionSetRotationExperimentInputQuaternionBits[0] ^= 1u;

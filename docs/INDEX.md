@@ -76,6 +76,7 @@
 - [SSE direct primitive leaf framing](experiments/sse-nif-primitive-shape-catalog.md)
 - [Normalized direct-CELL collision slice](experiments/nif-collision-direct-cell-scene.md)
 - [Schema-19 SetRotation finite discriminator experiment](experiments/native-set-rotation-helper-abi-probe.md)
+- [Schema-20 helper entry/exit observer](experiments/set-rotation-helper-abi-observer.md)
 
 ## Decisions
 
@@ -127,6 +128,7 @@
 - [ADR-0046: Bounded native SetRotation quaternion-helper identity](decisions/0046-bounded-motion-set-rotation-quaternion-helper.md)
 - [ADR-0047: Observe the quaternion helper through the verified SetRotation path](decisions/0047-set-rotation-through-path-observation.md)
 - [ADR-0048: Keep finite SetRotation discrimination aggregate and fail-closed](decisions/0048-finite-set-rotation-discriminator-boundary.md)
+- [ADR-0049: Keep the helper observer isolated until transactional proof](decisions/0049-restorable-helper-observer-boundary.md)
 
 ## Evidence policy
 

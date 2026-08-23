@@ -1,5 +1,54 @@
 # Sources
 
+## Project-authored 0.3.60 schema-20 helper entry/exit observer design
+
+- Schema-20 bounded observer constants and public normalized fields are in
+  `src/CollisionProbeContract.h:13-39,424-457`. The Windows callback captures
+  only normalized role/RVA metadata and exact XMM/MXCSR bits in
+  `src/CollisionProbe.cpp:68-111`; exact site snapshot construction,
+  normalized role/RVA rejection diagnostics, fixed-buffer source digest checks,
+  and install/disarm quiescence wrappers are at
+  `src/CollisionProbe.cpp:459-642`.
+- C++ fail-closed ABI presence/accepted-count/RVA/role validation, canonical
+  digest, and JSON serialization are in
+  `src/CollisionProbeContract.cpp:632-975,1645-1748,2050-2142`.
+  Independent Python schema-20 normalization and parity gates are in
+  `tools/summarize_collision_capture.py:19-29,150-245,430-480,647-748,1910-1988`.
+- The isolated runner exposes the opt-in mode and requires schema 20 plus the
+  complete accepted entry/exit and zero-rejection contract at
+  `scripts/run-oracle-collision-isolated.sh:1-35,195-209,519-583`.
+  Focused C++ adversarial coverage is in
+  `tests/CollisionProbeContractTests.cpp:398-458`; Python coverage is in
+  `tests/test_summarize_collision_capture.py:539-624`.
+- The development-only install, 13-sample common-baseline loop, unconditional
+  restoration, observed rejection-counter export, and failed-disarm lifetime
+  handling are implemented at
+  `src/CollisionProbe.cpp:2900-3314`. This remains a design-only path until
+  independent quiescence audit and exact-three
+  isolated runtime evidence exist.
+- The private-only fixed-window diagnostic emits 16 bounded lines for the
+  SetRotation implementation, target/post, and helper ranges at
+  `src/CollisionProbe.cpp:3703-3759`; the runner requires all three line sets
+  at `scripts/run-oracle-collision-isolated.sh:486-489`. Raw windows remain
+  ignored private data. One run is recorded in `docs/build-report.md`; the
+  failed ABI attempt is non-evidence.
+- The platform-neutral Win64 frame contract and transactional memory API are
+  declared in `src/RestorableContextHook.h:23-51,153-190,242-339`; bounded
+  thread-set quiescence, shadow-space-safe context-cave construction, and
+  return-slot dispatch are implemented in
+  `src/RestorableContextHook.cpp:981-1055,1098-1172,1322-1348`. The framing
+  contract has focused coverage in `tests/RestorableContextHookTests.cpp:244-271`.
+- **Confirmed diagnostic boundary:** the typed source classification of the
+  helper-entry rejection is `displaced-instruction-unsafe`; private inspection
+  classifies the helper's second entry instruction as RIP-relative, while
+  post-call `0xBE6603` has a safe 7-byte boundary. This does not establish ABI
+  ownership.
+- **Unknown/non-evidence:** no schema-20 ABI runtime capture is attested. The
+  pinned Windows Release build is complete, but safe code-write quiescence,
+  complete source-snapshot binding, and failed-restore lifetime still require
+  independent review before exact-three capture. No upstream proprietary bytes
+  are tracked.
+
 ## Project-authored 0.3.59 schema-19 finite SetRotation discriminator
 
 - The 13-input finite corpus and schema fields are declared in

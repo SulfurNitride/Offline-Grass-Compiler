@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ "$#" != 2 && "$#" != 3 ]]; then
-    echo "usage: run-oracle-collision-isolated.sh RELATIVE-MESH-PATH CAPTURE-DIRECTORY [--capture-loaded-window|--capture-motion-set-rotation-window|--capture-motion-set-rotation-experiment|--diagnose-process-ownership]" >&2
+    echo "usage: run-oracle-collision-isolated.sh RELATIVE-MESH-PATH CAPTURE-DIRECTORY [--capture-loaded-window|--capture-motion-set-rotation-window|--capture-motion-set-rotation-experiment|--capture-motion-set-rotation-abi-observer|--diagnose-process-ownership]" >&2
     exit 2
 fi
 
@@ -10,6 +10,7 @@ capture_loaded_window=0
 diagnose_process_ownership=0
 capture_motion_window=0
 capture_motion_experiment=0
+capture_motion_abi_observer=0
 loaded_window_target_rva="0x0B21760"
 loaded_window_leaf="loaded-window-00B21760.bin"
 if [[ "$#" == 3 ]]; then
@@ -19,6 +20,10 @@ if [[ "$#" == 3 ]]; then
             capture_motion_window=1
             ;;
         --capture-motion-set-rotation-experiment)
+            capture_motion_experiment=1
+            ;;
+        --capture-motion-set-rotation-abi-observer)
+            capture_motion_abi_observer=1
             capture_motion_experiment=1
             ;;
         --diagnose-process-ownership) diagnose_process_ownership=1 ;;
@@ -200,6 +205,7 @@ proton_env=(
     GRASS_ORACLE_COLLISION_MODEL="${model_path}"
     GRASS_ORACLE_PRIVATE_MOTION_WINDOW="${capture_motion_window}"
     GRASS_ORACLE_PRIVATE_SET_ROTATION_EXPERIMENT="${capture_motion_experiment}"
+    GRASS_ORACLE_PRIVATE_SET_ROTATION_ABI_OBSERVER="${capture_motion_abi_observer}"
 )
 
 launcher_pid=""
@@ -479,7 +485,8 @@ if [[ "${capture_complete}" != 1 ]]; then
 fi
 if [[ "${capture_motion_window}" == 1 ]] &&
     { [[ "$(grep -Ec 'Private motion SetRotation \+0x[0-9A-F]{3}: [0-9A-F]{32}' "${capture_directory}/GrassOracle.log" || true)" != 16 ]] ||
-      [[ "$(grep -Ec 'Private motion SetRotation target \+0x[0-9A-F]{3}: [0-9A-F]{32}' "${capture_directory}/GrassOracle.log" || true)" != 16 ]]; }; then
+      [[ "$(grep -Ec 'Private motion SetRotation target \+0x[0-9A-F]{3}: [0-9A-F]{32}' "${capture_directory}/GrassOracle.log" || true)" != 16 ]] ||
+      [[ "$(grep -Ec 'Private motion SetRotation quaternion helper \+0x[0-9A-F]{3}: [0-9A-F]{32}' "${capture_directory}/GrassOracle.log" || true)" != 16 ]]; }; then
     echo "Private motion SetRotation window did not complete." >&2
     echo "Private diagnostics: ${capture_directory}" >&2
     exit 1
@@ -524,31 +531,31 @@ case "${capture_status}" in
         ;;
     ready)
         capsule_ready_count="$(grep -Ec \
-            '"schema":19,"event":"collision-loader-capture","status":"ready".*"native_root_shape_vtable_match":"hkpCapsuleShape".*"collision_owner_transforms_present":true.*"native_rigid_motion_transform_present":true.*"native_rigid_motion_quaternions_present":true.*"native_capsule_fields_present":true.*"native_capsule_aabbs_present":true.*"native_capsule_distinguishing_aabb_present":true.*"native_capsule_rays_present":true.*"semantic_digest":"[0-9a-f]{64}"' \
+            '"schema":20,"event":"collision-loader-capture","status":"ready".*"native_root_shape_vtable_match":"hkpCapsuleShape".*"collision_owner_transforms_present":true.*"native_rigid_motion_transform_present":true.*"native_rigid_motion_quaternions_present":true.*"native_capsule_fields_present":true.*"native_capsule_aabbs_present":true.*"native_capsule_distinguishing_aabb_present":true.*"native_capsule_rays_present":true.*"semantic_digest":"[0-9a-f]{64}"' \
             "${capture_directory}/GrassOracle.log" || true)"
         if [[ "${capsule_ready_count}" != 1 ]]; then
-            echo "Refusing to store capture: ready status lacks the schema-19 exact fixture contract." >&2
+            echo "Refusing to store capture: ready status lacks the schema-20 exact fixture contract." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi
         if [[ "${model_path}" == "meshes/landscape/trees/treepineforest04.nif" ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_target_present":true.*"native_rigid_motion_set_rotation_slot_rva":[1-9][0-9]*.*"native_rigid_motion_set_rotation_resolved_rva":[1-9][0-9]*' \
                 "${capture_directory}/GrassOracle.log"; then
-            echo "Refusing to store capture: pine04 lacks the schema-19 SetRotation target contract." >&2
+            echo "Refusing to store capture: pine04 lacks the schema-20 SetRotation target contract." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi
         if [[ "${model_path}" == "meshes/landscape/trees/treepineforest04.nif" ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_quaternion_helper_present":true.*"native_rigid_motion_set_rotation_quaternion_helper_rva":11049840.*"native_rigid_motion_set_rotation_quaternion_helper_call_rva":12477950.*"native_rigid_motion_set_rotation_quaternion_helper_closure_count":[1-8]' \
                 "${capture_directory}/GrassOracle.log"; then
-            echo "Refusing to store capture: pine04 lacks the schema-19 quaternion-helper identity contract." >&2
+            echo "Refusing to store capture: pine04 lacks the schema-20 quaternion-helper identity contract." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi
         if [[ "${capture_motion_experiment}" == 1 ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_experiment_present":true.*"native_rigid_motion_set_rotation_experiment_observation_kind":"verified-set-rotation-output".*"native_rigid_motion_set_rotation_experiment_sample_count":13' \
                 "${capture_directory}/GrassOracle.log"; then
-            echo "Refusing to store capture: pine04 lacks the complete schema-19 SetRotation experiment contract." >&2
+            echo "Refusing to store capture: pine04 lacks the complete schema-20 SetRotation experiment contract." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi
@@ -557,6 +564,21 @@ case "${capture_status}" in
                 'import sys; from pathlib import Path; import tools.summarize_collision_capture as s; s.normalized_fields(s.read_record(Path(sys.argv[1])))' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: SetRotation experiment failed normalized validation." >&2
+            cmake -E remove_directory "${runtime_root}"
+            exit 1
+        fi
+        if [[ "${capture_motion_abi_observer}" == 1 ]] &&
+            ! grep -Eq '"native_rigid_motion_set_rotation_abi_observer_present":true.*"native_rigid_motion_set_rotation_abi_observer_observation_kind":"verified-set-rotation-helper-entry-exit".*"native_rigid_motion_set_rotation_abi_observer_sample_count":13.*"native_rigid_motion_set_rotation_abi_observer_entry_accepted_count":13.*"native_rigid_motion_set_rotation_abi_observer_post_accepted_count":13.*"native_rigid_motion_set_rotation_abi_observer_entry_site_rva":11049840.*"native_rigid_motion_set_rotation_abi_observer_post_site_rva":12477955.*"native_rigid_motion_set_rotation_abi_observer_expected_return_rva":12477955' \
+                "${capture_directory}/GrassOracle.log"; then
+            echo "Refusing to store capture: ABI observer did not produce the complete accepted-entry/exit contract." >&2
+            cmake -E remove_directory "${runtime_root}"
+            exit 1
+        fi
+        if [[ "${capture_motion_abi_observer}" == 1 ]] &&
+            ! python3 -c \
+                'import sys; from pathlib import Path; import tools.summarize_collision_capture as s; r=s.read_record(Path(sys.argv[1])); s.normalized_fields(r)' \
+                "${capture_directory}/GrassOracle.log"; then
+            echo "Refusing to store capture: ABI observer failed normalized validation." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi

@@ -136,6 +136,37 @@ def capture_record() -> dict[str, object]:
         * (summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT * 3),
         "native_rigid_motion_set_rotation_experiment_original_matrix_bits": [0] * 12,
         "native_rigid_motion_set_rotation_experiment_restored_matrix_bits": [0] * 12,
+        "native_rigid_motion_set_rotation_abi_observer_present": False,
+        "native_rigid_motion_set_rotation_abi_observer_observation_kind": "",
+        "native_rigid_motion_set_rotation_abi_observer_sample_count": 0,
+        "native_rigid_motion_set_rotation_abi_observer_entry_accepted_count": 0,
+        "native_rigid_motion_set_rotation_abi_observer_post_accepted_count": 0,
+        "native_rigid_motion_set_rotation_abi_observer_return_mismatch_count": 0,
+        "native_rigid_motion_set_rotation_abi_observer_return_unreadable_count": 0,
+        "native_rigid_motion_set_rotation_abi_observer_reentrant_reject_count": 0,
+        "native_rigid_motion_set_rotation_abi_observer_thread_reject_count": 0,
+        "native_rigid_motion_set_rotation_abi_observer_overflow_reject_count": 0,
+        "native_rigid_motion_set_rotation_abi_observer_entry_site_rva": 0,
+        "native_rigid_motion_set_rotation_abi_observer_post_site_rva": 0,
+        "native_rigid_motion_set_rotation_abi_observer_expected_return_rva": 0,
+        "native_rigid_motion_set_rotation_abi_observer_entry_rip_rvas": [0]
+        * summarizer.SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT,
+        "native_rigid_motion_set_rotation_abi_observer_post_rip_rvas": [0]
+        * summarizer.SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT,
+        "native_rigid_motion_set_rotation_abi_observer_entry_return_rvas": [0]
+        * summarizer.SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT,
+        "native_rigid_motion_set_rotation_abi_observer_entry_mxcsr": [0]
+        * summarizer.SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT,
+        "native_rigid_motion_set_rotation_abi_observer_post_mxcsr": [0]
+        * summarizer.SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT,
+        "native_rigid_motion_set_rotation_abi_observer_entry_gpr_roles": [0]
+        * summarizer.SET_ROTATION_ABI_OBSERVER_GPR_ROLE_COUNT,
+        "native_rigid_motion_set_rotation_abi_observer_post_gpr_roles": [0]
+        * summarizer.SET_ROTATION_ABI_OBSERVER_GPR_ROLE_COUNT,
+        "native_rigid_motion_set_rotation_abi_observer_entry_xmm_bits": [0]
+        * summarizer.SET_ROTATION_ABI_OBSERVER_XMM_VALUE_COUNT,
+        "native_rigid_motion_set_rotation_abi_observer_post_xmm_bits": [0]
+        * summarizer.SET_ROTATION_ABI_OBSERVER_XMM_VALUE_COUNT,
         "native_rigid_motion_set_rotation_target_present": False,
         "native_rigid_motion_set_rotation_slot_rva": 0,
         "native_rigid_motion_set_rotation_resolved_rva": 0,
@@ -505,6 +536,99 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
             ],
             summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT,
         )
+        experiment["native_rigid_motion_set_rotation_abi_observer_present"] = True
+        experiment[
+            "native_rigid_motion_set_rotation_abi_observer_observation_kind"
+        ] = "verified-set-rotation-helper-entry-exit"
+        experiment["native_rigid_motion_set_rotation_abi_observer_sample_count"] = (
+            summarizer.SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+        )
+        experiment[
+            "native_rigid_motion_set_rotation_abi_observer_entry_accepted_count"
+        ] = summarizer.SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+        experiment[
+            "native_rigid_motion_set_rotation_abi_observer_post_accepted_count"
+        ] = summarizer.SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+        experiment[
+            "native_rigid_motion_set_rotation_abi_observer_entry_site_rva"
+        ] = 0x0A89B70
+        experiment[
+            "native_rigid_motion_set_rotation_abi_observer_post_site_rva"
+        ] = 0x0BE6603
+        experiment[
+            "native_rigid_motion_set_rotation_abi_observer_expected_return_rva"
+        ] = 0x0BE6603
+        experiment[
+            "native_rigid_motion_set_rotation_abi_observer_entry_rip_rvas"
+        ] = [0x0A89B70] * summarizer.SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+        experiment[
+            "native_rigid_motion_set_rotation_abi_observer_post_rip_rvas"
+        ] = [0x0BE6603] * summarizer.SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+        experiment[
+            "native_rigid_motion_set_rotation_abi_observer_entry_return_rvas"
+        ] = [0x0BE6603] * summarizer.SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+        abi_result = summarizer.summarize_records(
+            [experiment, copy.deepcopy(experiment), copy.deepcopy(experiment)]
+        )
+        self.assertTrue(abi_result["agreement"])
+        wrong_abi_return = copy.deepcopy(experiment)
+        wrong_abi_return[
+            "native_rigid_motion_set_rotation_abi_observer_entry_return_rvas"
+        ][0] ^= 1
+        with self.assertRaisesRegex(ValueError, "ABI observer"):
+            summarizer.summarize_records(
+                [
+                    wrong_abi_return,
+                    copy.deepcopy(wrong_abi_return),
+                    copy.deepcopy(wrong_abi_return),
+                ]
+            )
+        wrong_abi_role = copy.deepcopy(experiment)
+        wrong_abi_role[
+            "native_rigid_motion_set_rotation_abi_observer_entry_gpr_roles"
+        ][0] = 0x80
+        with self.assertRaisesRegex(ValueError, "ABI observer"):
+            summarizer.summarize_records(
+                [
+                    wrong_abi_role,
+                    copy.deepcopy(wrong_abi_role),
+                    copy.deepcopy(wrong_abi_role),
+                ]
+            )
+        rejected_abi = copy.deepcopy(experiment)
+        rejected_abi[
+            "native_rigid_motion_set_rotation_abi_observer_thread_reject_count"
+        ] = 1
+        with self.assertRaisesRegex(ValueError, "ABI observer"):
+            summarizer.summarize_records(
+                [
+                    rejected_abi,
+                    copy.deepcopy(rejected_abi),
+                    copy.deepcopy(rejected_abi),
+                ]
+            )
+        non_ready_abi = copy.deepcopy(experiment)
+        non_ready_abi["status"] = "mutation"
+        with self.assertRaisesRegex(ValueError, "ABI observer|rotation reset"):
+            summarizer.summarize_records(
+                [
+                    non_ready_abi,
+                    copy.deepcopy(non_ready_abi),
+                    copy.deepcopy(non_ready_abi),
+                ]
+            )
+        absent_abi_nonzero = copy.deepcopy(pine04)
+        absent_abi_nonzero[
+            "native_rigid_motion_set_rotation_abi_observer_entry_site_rva"
+        ] = 0x0A89B70
+        with self.assertRaisesRegex(ValueError, "unpopulated SetRotation ABI"):
+            summarizer.summarize_records(
+                [
+                    absent_abi_nonzero,
+                    copy.deepcopy(absent_abi_nonzero),
+                    copy.deepcopy(absent_abi_nonzero),
+                ]
+            )
         malformed_experiment = copy.deepcopy(experiment)
         malformed_experiment[
             "native_rigid_motion_set_rotation_experiment_input_quaternion_bits"

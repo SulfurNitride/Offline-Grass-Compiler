@@ -1,5 +1,22 @@
 # Prioritized unknowns
 
+## Schema-20 helper ABI observer
+
+The pinned helper identity and SetRotation call closure remain **Confirmed** by
+the earlier static/runtime boundary, but helper input/output ownership is
+**Unknown**. The first ABI attempt failed closed before installation. The typed
+source diagnostic identifies helper entry `0xA89B70` as a RIP-relative
+displaced instruction, while the post-call site `0xBE6603` has a safe 7-byte
+boundary.
+The pinned Windows Release build and one window-only three-site diagnostic are
+complete, but no accepted runtime capture exists. Before promotion, prove
+readable return-slot filtering, stable thread quiescence during code writes,
+full-range source snapshot/hash binding, safe callback lifetime after failed
+restore, and exact-three accepted entry/exit samples.
+SIMD association, operation ordering, normalization, branches, FTZ/DAZ
+behavior, and general domain remain **Unknown**. See
+`docs/experiments/set-rotation-helper-abi-observer.md` and ADR-0049.
+
 ## Priority 0 - Blocks the full-accuracy replacement claim
 
 1. Which other `DATA=0x1C` LAND records outside the four pinned Dawnguard Soul

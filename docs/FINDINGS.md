@@ -1,5 +1,45 @@
 # Current findings
 
+## F-139 - Helper-entry relocation boundary blocks the ABI observer
+
+**Status:** The loaded-site classification is **Confirmed** from one bounded
+private diagnostic; ABI ownership and runtime observer output remain
+**Unknown**.
+
+The first schema-20 ABI attempt failed closed before installation and is
+non-evidence; its private log reports no relocation-safe instruction boundary.
+The typed diagnostic now classifies the helper-entry site at pinned RVA
+`0xA89B70` as `displaced-instruction-unsafe`: after the initial stack
+adjustment, the next SIMD load is RIP-relative and cannot be replayed in a
+relocation-free context cave. The post-call site at `0xBE6603` has a safe
+7-byte straight-line boundary. The private window mode now captures all three
+bounded windows with exactly 16 lines each, but raw bytes remain ignored and
+unpublished.
+
+The existing strict validator is therefore preserved. A return-hook/thunk
+alternative is only a **Hypothesis** requiring an explicit architecture and
+independent review; no new hook architecture, ABI claim, arithmetic routine,
+or production path is added.
+
+## F-138 - Schema-20 helper observer remains an unproven design boundary
+
+**Status:** Schema/contract behavior is **Confirmed** by focused tests; helper
+ABI and runtime observer output are **Unknown**.
+
+Schema 20 defines a pine04-only, development-only observer around the exact
+verified helper entry at `0xA89B70` and post-call site `0xBE6603`. It records
+only bounded normalized RVAs, MXCSR, role masks, and exact XMM bits; direct
+helper calls, raw contexts, and runtime bytes remain prohibited. The C++ and
+Python validators require 13 accepted entry/exit samples and reject partial,
+wrong-return, unknown-role, absent-but-nonzero, and other-fixture records.
+
+No runtime ABI capture has been accepted. The pinned Windows Release build is
+Confirmed, including the retained patch-range fix used by post-restore source
+re-attestation. Transactional hook safety, full-range source snapshot binding,
+thread-set quiescence, and restoration lifetime remain runtime-admission
+review items. No arithmetic routine or production path is wired.
+See ADR-0049 and the schema-20 observer experiment.
+
 ## F-001 - Skyrim owns base candidate generation
 
 **Status:** Confirmed

@@ -10,7 +10,7 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 19u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 20u;
     // The development-only through-path experiment calls the already verified
     // SetRotation target with a finite discriminator corpus. Matrix output
     // lanes are the three complete hkMatrix3 columns (XYZW, column-major);
@@ -19,6 +19,24 @@ namespace grass_oracle::collision_probe
     inline constexpr std::size_t kSetRotationExperimentQuaternionLaneCount =
         4u;
     inline constexpr std::size_t kSetRotationExperimentMatrixLaneCount = 12u;
+    inline constexpr std::size_t kSetRotationAbiObserverSampleCount =
+        kSetRotationExperimentSampleCount;
+    inline constexpr std::size_t kSetRotationAbiObserverXmmRegisterCount =
+        16u;
+    inline constexpr std::size_t kSetRotationAbiObserverXmmLaneCount = 4u;
+    inline constexpr std::size_t kSetRotationAbiObserverXmmValueCount =
+        kSetRotationAbiObserverSampleCount *
+        kSetRotationAbiObserverXmmRegisterCount *
+        kSetRotationAbiObserverXmmLaneCount;
+    inline constexpr std::size_t kSetRotationAbiObserverGprRegisterCount =
+        16u;
+    inline constexpr std::size_t kSetRotationAbiObserverGprRoleCount =
+        kSetRotationAbiObserverSampleCount *
+        kSetRotationAbiObserverGprRegisterCount;
+    inline constexpr std::uint8_t kAbiObserverRoleNone = 0u;
+    inline constexpr std::uint8_t kAbiObserverRoleMotionPointer = 1u << 0u;
+    inline constexpr std::uint8_t kAbiObserverRoleQuaternionPointer = 1u << 1u;
+    inline constexpr std::uint8_t kAbiObserverRoleReadableCandidate = 1u << 2u;
     inline constexpr std::array<std::uint32_t,
                                 kSetRotationExperimentSampleCount *
                                     kSetRotationExperimentQuaternionLaneCount>
@@ -403,6 +421,40 @@ namespace grass_oracle::collision_probe
         std::array<std::uint32_t,
                    kSetRotationExperimentSampleCount * 3u>
             nativeRigidMotionSetRotationExperimentOutputTranslationBits{};
+        bool nativeRigidMotionSetRotationAbiObserverPresent{};
+        // Normalized helper entry/exit evidence only: no raw GPR/object
+        // addresses or code bytes are retained. Pointer roles are bounded
+        // masks and SIMD state is retained only as exact numeric lanes.
+        std::string nativeRigidMotionSetRotationAbiObserverObservationKind;
+        std::uint32_t nativeRigidMotionSetRotationAbiObserverSampleCount{};
+        std::uint32_t nativeRigidMotionSetRotationAbiObserverEntryAcceptedCount{};
+        std::uint32_t nativeRigidMotionSetRotationAbiObserverPostAcceptedCount{};
+        std::uint32_t nativeRigidMotionSetRotationAbiObserverReturnMismatchCount{};
+        std::uint32_t nativeRigidMotionSetRotationAbiObserverReturnUnreadableCount{};
+        std::uint32_t nativeRigidMotionSetRotationAbiObserverReentrantRejectCount{};
+        std::uint32_t nativeRigidMotionSetRotationAbiObserverThreadRejectCount{};
+        std::uint32_t nativeRigidMotionSetRotationAbiObserverOverflowRejectCount{};
+        std::uint64_t nativeRigidMotionSetRotationAbiObserverEntrySiteRva{};
+        std::uint64_t nativeRigidMotionSetRotationAbiObserverPostSiteRva{};
+        std::uint64_t nativeRigidMotionSetRotationAbiObserverExpectedReturnRva{};
+        std::array<std::uint64_t, kSetRotationAbiObserverSampleCount>
+            nativeRigidMotionSetRotationAbiObserverEntryRipRvas{};
+        std::array<std::uint64_t, kSetRotationAbiObserverSampleCount>
+            nativeRigidMotionSetRotationAbiObserverPostRipRvas{};
+        std::array<std::uint64_t, kSetRotationAbiObserverSampleCount>
+            nativeRigidMotionSetRotationAbiObserverEntryReturnRvas{};
+        std::array<std::uint32_t, kSetRotationAbiObserverSampleCount>
+            nativeRigidMotionSetRotationAbiObserverEntryMxcsr{};
+        std::array<std::uint32_t, kSetRotationAbiObserverSampleCount>
+            nativeRigidMotionSetRotationAbiObserverPostMxcsr{};
+        std::array<std::uint8_t, kSetRotationAbiObserverGprRoleCount>
+            nativeRigidMotionSetRotationAbiObserverEntryGprRoles{};
+        std::array<std::uint8_t, kSetRotationAbiObserverGprRoleCount>
+            nativeRigidMotionSetRotationAbiObserverPostGprRoles{};
+        std::array<std::uint32_t, kSetRotationAbiObserverXmmValueCount>
+            nativeRigidMotionSetRotationAbiObserverEntryXmmBits{};
+        std::array<std::uint32_t, kSetRotationAbiObserverXmmValueCount>
+            nativeRigidMotionSetRotationAbiObserverPostXmmBits{};
         bool nativeRigidMotionSetRotationTargetPresent{};
         std::uint64_t nativeRigidMotionSetRotationSlotRva{};
         std::uint64_t nativeRigidMotionSetRotationResolvedRva{};
@@ -510,4 +562,9 @@ namespace grass_oracle::collision_probe
     [[nodiscard]] std::string ToJson(const CaptureRecord& capture);
 
     [[nodiscard]] std::string Sha256Hex(std::span<const std::byte> bytes);
+
+    // Fixed-storage digest for code-snapshot checks while other threads are
+    // quiesced. This performs no heap allocation or string formatting.
+    [[nodiscard]] std::array<std::uint8_t, 32u> Sha256Bytes(
+        std::span<const std::byte> bytes) noexcept;
 }

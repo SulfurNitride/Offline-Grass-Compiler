@@ -1,5 +1,25 @@
 # Reproducible build report
 
+## 2026-08-23 - 0.3.60/schema 20 helper-site diagnostic
+
+The pinned Windows container completed the 0.3.60/schema-20 Release plugin
+build with at most four parallel jobs. The package is 463,095 bytes with
+SHA-256 `dd665b57504e39948ba34968b9df389bdfc56b7f36144c587cbd0488479ffa22`;
+its embedded `GrassOracle.dll` is 1,350,144 bytes with SHA-256
+`8d8eb56139426a80df9a7ace185da3e3b5ba79b630ce8ad4c8eae7605b2b2ae7`.
+
+One fresh isolated pine04 window-only diagnostic was run from these sources.
+It produced exactly 16 lines for each of the SetRotation implementation,
+target/post, and quaternion-helper windows. The diagnostic log SHA-256 is
+`c1d1cf31a7baf43432ef2a602ef5d90b33e1c2d47e2127ab36f0691d23474018`.
+The earlier schema-20 ABI attempt (log SHA-256
+`d0d1e36fb1eaa7630321115c7e531821ae92edecca260f8d7d7e2d13800b58c4`) failed
+before installation with no relocation-safe boundary and is non-evidence. The
+current typed source classification is helper-entry
+`displaced-instruction-unsafe`; the other two ABI repeats were not run. No ABI
+attestation or arithmetic/provider promotion exists. Existing 0.3.59/schema-19 hashes below
+are historical and are not final-source evidence for this worktree.
+
 ## 2026-08-23 - Schema-19 finite SetRotation discriminator corpus
 
 - GrassOracle 0.3.59/schema 19 records 13 reviewed finite binary32 inputs

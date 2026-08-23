@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(
     GrassOracle
-    VERSION 0.3.59
+    VERSION 0.3.60
     LANGUAGES CXX
 )
 
@@ -25,6 +25,7 @@ add_commonlibsse_plugin(
         src/RefrTransform.cpp
         src/RefrTransformControlFlow.cpp
         src/RefrTransformLeafRange.cpp
+        src/RestorableContextHook.cpp
         src/BSModelDBDemand.cpp
 )
 
@@ -157,5 +158,45 @@ if(BUILD_TESTING)
     add_test(
         NAME grass_oracle_collision_probe_contract_tests
         COMMAND grass_oracle_collision_probe_contract_tests
+    )
+
+    add_executable(
+        grass_oracle_restorable_context_hook_tests
+        src/RestorableContextHook.cpp
+        tests/RestorableContextHookTests.cpp
+    )
+    target_compile_features(
+        grass_oracle_restorable_context_hook_tests
+        PRIVATE cxx_std_20
+    )
+    target_include_directories(
+        grass_oracle_restorable_context_hook_tests
+        PRIVATE src
+    )
+    target_compile_definitions(
+        grass_oracle_restorable_context_hook_tests
+        PRIVATE
+            NOMINMAX
+            WIN32_LEAN_AND_MEAN
+            GRASS_ORACLE_RESTORABLE_CONTEXT_CORE_ONLY
+    )
+    target_link_libraries(
+        grass_oracle_restorable_context_hook_tests
+        PRIVATE Zydis::Zydis
+    )
+    if(MSVC)
+        target_compile_options(
+            grass_oracle_restorable_context_hook_tests
+            PRIVATE /W4 /WX /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(
+            grass_oracle_restorable_context_hook_tests
+            PRIVATE -Wall -Wextra -Wpedantic -Werror
+        )
+    endif()
+    add_test(
+        NAME grass_oracle_restorable_context_hook_tests
+        COMMAND grass_oracle_restorable_context_hook_tests
     )
 endif()

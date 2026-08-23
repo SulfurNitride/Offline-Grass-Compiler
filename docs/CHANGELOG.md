@@ -5,6 +5,24 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Extended the ignored private SetRotation window diagnostic to capture the
+  pinned quaternion-helper range as well as the implementation and post-call
+  windows. One fresh window-only pine04 run produced all three bounded 16-line
+  windows. The prior schema-20 ABI attempt is explicitly non-evidence. The
+  new normalized diagnostic classification identifies the helper entry as
+  blocked by its RIP-relative displaced instruction, while the post-call site
+  has a safe straight-line boundary. No relocation rule was weakened and no
+  alternate hook architecture or ABI behavior was promoted.
+
+- Bumped the development oracle to 0.3.60 and schema 20 for a fail-closed,
+  development-only SetRotation helper entry/exit observer design. The public
+  contract retains only bounded normalized context roles and exact numeric
+  lanes; no runtime ABI capture or arithmetic/provider promotion is claimed.
+  The pinned Windows container now builds the Release plugin/package after
+  retaining validated patch ranges for post-restore re-attestation. Runtime
+  launch remains blocked pending transactional Windows-hook review and
+  exact-three capture. Added ADR-0049 and the schema-20 observer experiment.
+
 - Bumped the development oracle to 0.3.59 and schema 19. Expanded the
   pine04-only SetRotation through-path observer to 13 reviewed finite
   discriminator inputs, including sign, negative-W, W=0, layout, and norm

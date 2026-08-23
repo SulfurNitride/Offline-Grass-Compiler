@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.59.zip`.
+`dist/GrassOracle-0.3.60.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.59` collision mode calls the
+The separate development-only `GrassOracle 0.3.60` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -205,6 +205,15 @@ translation invariants, then restores the original motion state. Three fresh
 final-source processes agree on the bounded through-path record. This proves
 no direct helper ABI or general quaternion arithmetic; those remain Unknown,
 and the experiment is not wired into the standalone provider or generator.
+
+The optional development-only `--capture-motion-set-rotation-abi-observer`
+mode is schema 20 and remains **Hypothesis/Unknown**: the pinned Windows
+build is complete, but the helper entry's RIP-relative instruction is not
+relocation-safe under the current observer, so no exact-three ABI capture is
+claimed. It installs only a transactional observer at the verified helper
+entry and post-call instruction; it does not call RVA `0xA89B70` directly,
+does not publish raw contexts, and rejects incomplete or unrestorable
+observations. No ABI or arithmetic behavior is promoted.
 
 Schema 6 additionally retains declared runtime Ni owner local/world and native
 rigid-motion transform components. Three non-identity-rotation pine captures

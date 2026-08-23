@@ -1,5 +1,41 @@
 # Research log
 
+## 2026-08-23 - Schema-20 helper observer design boundary
+
+**Confirmed diagnostic boundary:** The first schema-20 ABI run was rejected
+before installation and is **non-evidence**; its private log reports that no
+relocation-safe boundary was available and retains no ABI fields. The new
+normalized diagnostic classification maps the helper-entry failure to pinned
+RVA `0xA89B70`, reason `displaced-instruction-unsafe`. A separate window-only
+pine04 diagnostic captured exactly 16 lines for each of the SetRotation
+implementation, target/post window, and quaternion-helper window. Private
+inspection establishes that helper entry begins with a stack adjustment
+followed by a RIP-relative SIMD load, which the relocation validator must not
+copy. The post-call RVA `0xBE6603` begins on a 7-byte straight-line SIMD
+boundary. This identifies the current safe hook boundary without publishing
+runtime bytes.
+
+**Confirmed:** The schema-20 contract adds bounded, normalized helper entry and
+post-call fields for exactly 13 controlled SetRotation samples. C++ and Python
+validators require the existing exact pine04 SetRotation/helper identity,
+accepted entry/exit counts, exact normalized RVAs, bounded role masks, and
+complete finite arrays; absent fields remain zero and other fixtures fail
+closed. Focused tests cover wrong return identity, unknown role bits, partial
+presence, and malformed schema fields.
+
+**Hypothesis:** Through an exact helper-entry observer and verified post-call
+site, register/XMM snapshots could identify ABI ownership.
+
+**Unknown/blocker:** No schema-20 ABI runtime capture has been accepted.
+Windows Release compilation is **Confirmed** by the pinned container build,
+including the post-restore patch-range scope fix. Independent review of
+quiescence/thread-set stability, readable `[RSP]` return validation, full-range
+source snapshot binding, and failed-restore lifetime safety remains required
+before any runtime launch. ABI, arithmetic, and production behavior remain
+unsupported.
+
+Implementation references are pinned in `docs/SOURCES.md` under schema 20.
+
 ## 2026-08-23 - Schema-19 finite SetRotation discriminator corpus
 
 **Confirmed design:** The development-only observer calls only the already

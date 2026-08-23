@@ -3,6 +3,7 @@
 
 #include "CollisionProbeContract.h"
 #include "RefrTransformControlFlow.h"
+#include "RestorableContextHook.h"
 
 #include <algorithm>
 #include <bit>
@@ -52,6 +53,307 @@ namespace grass_oracle
         RE::NiPointer<RE::NiNode> g_retainedModel;
         bool g_privateMotionWindow{};
         bool g_privateSetRotationExperiment{};
+        bool g_privateSetRotationAbiObserver{};
+
+        constexpr std::uint32_t kSetRotationImplementationRva = 0x0BE65D0u;
+        constexpr std::uint32_t kSetRotationImplementationEndRva = 0x0BE665Bu;
+        constexpr std::uint32_t kSetRotationQuaternionHelperRva = 0x0A89B70u;
+        constexpr std::uint32_t kSetRotationQuaternionHelperCallRva = 0x0BE65FEu;
+        constexpr std::uint32_t kSetRotationPostCallRva = 0x0BE6603u;
+        constexpr std::string_view kSetRotationImplementationDigest =
+            "6d073f4fd0ecf1691f73a7e1bff4d78bd5581ca1bca6c928a5fddc4ed4c2dc54";
+        constexpr std::string_view kSetRotationQuaternionHelperDigest =
+            "09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885";
+
+        std::string_view AbiObserverFailureReasonName(
+            restorable_context_hook::FailureReason reason) noexcept
+        {
+            using restorable_context_hook::FailureReason;
+            switch (reason) {
+            case FailureReason::none: return "none";
+            case FailureReason::invalid_state: return "invalid-state";
+            case FailureReason::no_sites: return "no-sites";
+            case FailureReason::too_many_sites: return "too-many-sites";
+            case FailureReason::null_backend: return "null-backend";
+            case FailureReason::invalid_address: return "invalid-address";
+            case FailureReason::invalid_module: return "invalid-module";
+            case FailureReason::outside_module: return "outside-module";
+            case FailureReason::invalid_patch_size: return "invalid-patch-size";
+            case FailureReason::displaced_instruction_unsafe:
+                return "displaced-instruction-unsafe";
+            case FailureReason::invalid_hash: return "invalid-hash";
+            case FailureReason::invalid_patch: return "invalid-patch";
+            case FailureReason::cave_not_ready: return "cave-not-ready";
+            case FailureReason::cave_out_of_range: return "cave-out-of-range";
+            case FailureReason::overlapping_sites: return "overlapping-sites";
+            case FailureReason::changed_before_install:
+                return "changed-before-install";
+            case FailureReason::patch_write_failed:
+                return "patch-write-failed";
+            case FailureReason::patch_verify_failed:
+                return "patch-verify-failed";
+            case FailureReason::rollback_failed: return "rollback-failed";
+            case FailureReason::callback_active: return "callback-active";
+            case FailureReason::callback_thread_mismatch:
+                return "callback-thread-mismatch";
+            case FailureReason::callback_depth_exceeded:
+                return "callback-depth-exceeded";
+            case FailureReason::callback_limit: return "callback-limit";
+            case FailureReason::changed_before_restore:
+                return "changed-before-restore";
+            case FailureReason::restore_write_failed:
+                return "restore-write-failed";
+            case FailureReason::restore_verify_failed:
+                return "restore-verify-failed";
+            case FailureReason::quiescence_failed:
+                return "quiescence-failed";
+            case FailureReason::quiescence_timeout:
+                return "quiescence-timeout";
+            case FailureReason::invalid_site: return "invalid-site";
+            }
+            return "unknown";
+        }
+
+        void ClearAbiObserverEvidence(CaptureRecord& capture)
+        {
+            capture.nativeRigidMotionSetRotationAbiObserverPresent = false;
+            capture.nativeRigidMotionSetRotationAbiObserverObservationKind.clear();
+            capture.nativeRigidMotionSetRotationAbiObserverSampleCount = 0u;
+            capture.nativeRigidMotionSetRotationAbiObserverEntryAcceptedCount = 0u;
+            capture.nativeRigidMotionSetRotationAbiObserverPostAcceptedCount = 0u;
+            capture.nativeRigidMotionSetRotationAbiObserverReturnMismatchCount = 0u;
+            capture.nativeRigidMotionSetRotationAbiObserverReturnUnreadableCount = 0u;
+            capture.nativeRigidMotionSetRotationAbiObserverReentrantRejectCount = 0u;
+            capture.nativeRigidMotionSetRotationAbiObserverThreadRejectCount = 0u;
+            capture.nativeRigidMotionSetRotationAbiObserverOverflowRejectCount = 0u;
+            capture.nativeRigidMotionSetRotationAbiObserverEntrySiteRva = 0u;
+            capture.nativeRigidMotionSetRotationAbiObserverPostSiteRva = 0u;
+            capture.nativeRigidMotionSetRotationAbiObserverExpectedReturnRva = 0u;
+            capture.nativeRigidMotionSetRotationAbiObserverEntryRipRvas.fill(0u);
+            capture.nativeRigidMotionSetRotationAbiObserverPostRipRvas.fill(0u);
+            capture.nativeRigidMotionSetRotationAbiObserverEntryReturnRvas.fill(0u);
+            capture.nativeRigidMotionSetRotationAbiObserverEntryMxcsr.fill(0u);
+            capture.nativeRigidMotionSetRotationAbiObserverPostMxcsr.fill(0u);
+            capture.nativeRigidMotionSetRotationAbiObserverEntryGprRoles.fill(0u);
+            capture.nativeRigidMotionSetRotationAbiObserverPostGprRoles.fill(0u);
+            capture.nativeRigidMotionSetRotationAbiObserverEntryXmmBits.fill(0u);
+            capture.nativeRigidMotionSetRotationAbiObserverPostXmmBits.fill(0u);
+        }
+
+#if defined(_WIN32)
+        bool IsReadableRange(std::uintptr_t address, std::size_t size);
+
+        constexpr std::size_t kInvalidAbiObserverSample =
+            collision_probe::kSetRotationAbiObserverSampleCount;
+
+        struct AbiObserverState
+        {
+            CaptureRecord* capture{};
+            std::uintptr_t motionAddress{};
+            std::uintptr_t inputAddress{};
+            std::uintptr_t entrySiteRva{};
+            std::uintptr_t postSiteRva{};
+            std::uintptr_t expectedReturnRva{};
+            std::size_t currentSample{kInvalidAbiObserverSample};
+            bool entryCaptured{};
+            bool postCaptured{};
+            CONTEXT entryContext{};
+            CONTEXT postContext{};
+            std::array<std::uint32_t, 4u> entryMotionMemory{};
+            std::array<std::uint32_t, 4u> entryQuaternionMemory{};
+            std::array<std::uint32_t, 4u> postMotionMemory{};
+            std::array<std::uint32_t, 4u> postQuaternionMemory{};
+            // Retain the exact patch ranges independently of the local site
+            // snapshots used during installation.  Re-attestation happens
+            // after the install block has ended and must not refer to a
+            // stack-local array (especially if a failed disarm leaves the
+            // transaction alive).
+            std::array<restorable_context_hook::PatchRange, 2u>
+                patchRanges{};
+        };
+
+        // The generated caves retain the observer and callback-user address.
+        // Keep both process-lifetime objects alive if restoration ever fails;
+        // a failed disarm is non-evidence and must not unwind a live cave into
+        // a dangling stack callback.  Successful disarm resets these objects
+        // only after every patch has been restored.
+        std::optional<AbiObserverState> g_abiObserverState;
+        std::optional<restorable_context_hook::WindowsContextObserver>
+            g_abiObserver;
+        restorable_context_hook::WindowsQuiescenceState g_abiQuiescence{};
+        restorable_context_hook::MemoryAccess g_abiMemory{};
+
+        std::array<std::uintptr_t, 16> ContextGprs(const CONTEXT& context)
+        {
+            return {
+                context.Rax,
+                context.Rcx,
+                context.Rdx,
+                context.Rbx,
+                context.Rsp,
+                context.Rbp,
+                context.Rsi,
+                context.Rdi,
+                context.R8,
+                context.R9,
+                context.R10,
+                context.R11,
+                context.R12,
+                context.R13,
+                context.R14,
+                context.R15,
+            };
+        }
+
+        const M128A* ContextXmm(
+            const CONTEXT& context,
+            std::size_t index) noexcept
+        {
+            switch (index) {
+            case 0u: return std::addressof(context.Xmm0);
+            case 1u: return std::addressof(context.Xmm1);
+            case 2u: return std::addressof(context.Xmm2);
+            case 3u: return std::addressof(context.Xmm3);
+            case 4u: return std::addressof(context.Xmm4);
+            case 5u: return std::addressof(context.Xmm5);
+            case 6u: return std::addressof(context.Xmm6);
+            case 7u: return std::addressof(context.Xmm7);
+            case 8u: return std::addressof(context.Xmm8);
+            case 9u: return std::addressof(context.Xmm9);
+            case 10u: return std::addressof(context.Xmm10);
+            case 11u: return std::addressof(context.Xmm11);
+            case 12u: return std::addressof(context.Xmm12);
+            case 13u: return std::addressof(context.Xmm13);
+            case 14u: return std::addressof(context.Xmm14);
+            case 15u: return std::addressof(context.Xmm15);
+            default: return nullptr;
+            }
+        }
+
+        std::uint8_t AbiGprRole(
+            std::uintptr_t value,
+            const AbiObserverState& state)
+        {
+            std::uint8_t role = collision_probe::kAbiObserverRoleNone;
+            if (value == state.motionAddress) {
+                role |= collision_probe::kAbiObserverRoleMotionPointer;
+            }
+            if (value == state.inputAddress) {
+                role |= collision_probe::kAbiObserverRoleQuaternionPointer;
+            }
+            if (value != 0u && IsReadableRange(value, sizeof(RE::hkVector4))) {
+                role |= collision_probe::kAbiObserverRoleReadableCandidate;
+            }
+            return role;
+        }
+
+        void CaptureAbiContext(
+            std::size_t siteIndex,
+            const CONTEXT& context,
+            AbiObserverState& state)
+        {
+            if (state.capture == nullptr ||
+                state.currentSample >=
+                    collision_probe::kSetRotationAbiObserverSampleCount) {
+                return;
+            }
+            const auto sample = state.currentSample;
+            const auto gprs = ContextGprs(context);
+            auto& capture = *state.capture;
+            const auto capturePrivateCandidates = [&](bool post) {
+                const auto copyCandidate = [](std::uintptr_t address,
+                                               auto& destination) {
+                    if (address == 0u ||
+                        !IsReadableRange(address, sizeof(destination))) {
+                        destination.fill(0u);
+                        return;
+                    }
+                    std::memcpy(
+                        destination.data(),
+                        reinterpret_cast<const void*>(address),
+                        sizeof(destination));
+                };
+                auto& motion = post ? state.postMotionMemory :
+                    state.entryMotionMemory;
+                auto& quaternion = post ? state.postQuaternionMemory :
+                    state.entryQuaternionMemory;
+                copyCandidate(state.motionAddress, motion);
+                copyCandidate(state.inputAddress, quaternion);
+            };
+            const auto copyXmm = [&](auto& destination) {
+                for (std::size_t index = 0u;
+                     index < collision_probe::kSetRotationAbiObserverXmmRegisterCount;
+                     ++index) {
+                    std::memcpy(
+                        destination.data() +
+                            sample * collision_probe::kSetRotationAbiObserverXmmRegisterCount *
+                                collision_probe::kSetRotationAbiObserverXmmLaneCount +
+                            index * collision_probe::kSetRotationAbiObserverXmmLaneCount,
+                        ContextXmm(context, index),
+                        collision_probe::kSetRotationAbiObserverXmmLaneCount *
+                            sizeof(std::uint32_t));
+                }
+            };
+            const auto copyGprs = [&](auto& destination) {
+                for (std::size_t index = 0u;
+                     index < collision_probe::kSetRotationAbiObserverGprRegisterCount;
+                     ++index) {
+                    destination[sample * collision_probe::kSetRotationAbiObserverGprRegisterCount +
+                        index] = AbiGprRole(gprs[index], state);
+                }
+            };
+            if (siteIndex == 0u) {
+                if (state.entryCaptured) {
+                    return;
+                }
+                state.entryCaptured = true;
+                state.entryContext = context;
+                capturePrivateCandidates(false);
+                ++capture.nativeRigidMotionSetRotationAbiObserverEntryAcceptedCount;
+                capture.nativeRigidMotionSetRotationAbiObserverEntryRipRvas[sample] =
+                    state.entrySiteRva;
+                capture.nativeRigidMotionSetRotationAbiObserverEntryReturnRvas[sample] =
+                    state.expectedReturnRva;
+                capture.nativeRigidMotionSetRotationAbiObserverEntryMxcsr[sample] =
+                    context.MxCsr;
+                copyGprs(capture.nativeRigidMotionSetRotationAbiObserverEntryGprRoles);
+                copyXmm(capture.nativeRigidMotionSetRotationAbiObserverEntryXmmBits);
+            } else if (siteIndex == 1u) {
+                if (!state.entryCaptured || state.postCaptured) {
+                    return;
+                }
+                state.postCaptured = true;
+                state.postContext = context;
+                capturePrivateCandidates(true);
+                ++capture.nativeRigidMotionSetRotationAbiObserverPostAcceptedCount;
+                capture.nativeRigidMotionSetRotationAbiObserverPostRipRvas[sample] =
+                    state.postSiteRva;
+                capture.nativeRigidMotionSetRotationAbiObserverPostMxcsr[sample] =
+                    context.MxCsr;
+                copyGprs(capture.nativeRigidMotionSetRotationAbiObserverPostGprRoles);
+                copyXmm(capture.nativeRigidMotionSetRotationAbiObserverPostXmmBits);
+            }
+        }
+
+        void AbiObserverCallback(
+            std::size_t siteIndex,
+            CONTEXT& context,
+            void* user) noexcept
+        {
+            if (user == nullptr) {
+                return;
+            }
+            try {
+                CaptureAbiContext(
+                    siteIndex,
+                    context,
+                    *static_cast<AbiObserverState*>(user));
+            } catch (...) {
+                // The callback is noexcept and must never turn a failed
+                // private observation into a process-wide exception.
+            }
+        }
+#endif
 
         bool IsReadableRange(std::uintptr_t address, std::size_t size)
         {
@@ -126,6 +428,24 @@ namespace grass_oracle
             std::uintptr_t writableTextEnd{};
         };
 
+#if defined(_WIN32)
+        struct AbiObserverMemoryState
+        {
+            restorable_context_hook::MemoryAccess backend{};
+            ModuleBounds module{};
+            CaptureRecord* capture{};
+            bool verifyPristineSource{};
+            std::array<std::byte, collision_probe::kMaximumCodeRangeBytes>
+                finalSourceBytes{};
+            std::array<std::byte, collision_probe::kMaximumCodeRangeBytes>
+                helperSourceBytes{};
+            std::size_t finalSourceSize{};
+            std::size_t helperSourceSize{};
+        };
+
+        AbiObserverMemoryState g_abiMemoryState{};
+#endif
+
         bool IsInRange(
             std::uintptr_t address,
             std::uintptr_t begin,
@@ -134,6 +454,258 @@ namespace grass_oracle
             return begin != 0u && end > begin && address >= begin &&
                 address < end;
         }
+
+#if defined(_WIN32)
+        bool BuildAbiObserverSiteSnapshot(
+            const ModuleBounds& module,
+            std::uint32_t siteRva,
+            std::uint32_t expectedReturnRva,
+            std::string_view role,
+            restorable_context_hook::SiteSnapshot& snapshot,
+            std::string& error)
+        {
+            const auto setSiteError = [&](std::string_view reason) {
+                error = "ABI observer site role=";
+                error += role;
+                error += " rva=";
+                error += std::to_string(siteRva);
+                error += " reason=";
+                error += reason;
+            };
+            if (module.base > UINTPTR_MAX - siteRva ||
+                siteRva == 0u ||
+                !IsInRange(
+                    module.base + siteRva,
+                    module.textBegin,
+                    module.textEnd)) {
+                setSiteError("outside-audited-executable-text");
+                return false;
+            }
+            if (expectedReturnRva != 0u &&
+                module.base > UINTPTR_MAX - expectedReturnRva) {
+                setSiteError("return-rva-overflow");
+                return false;
+            }
+            const auto address = module.base + siteRva;
+            auto lastFailure =
+                restorable_context_hook::FailureReason::invalid_site;
+            for (std::size_t patchSize = 5u;
+                 patchSize <= restorable_context_hook::kMaximumPatchBytes;
+                 ++patchSize) {
+                if (address > UINTPTR_MAX - patchSize ||
+                    !IsInRange(
+                        address + patchSize - 1u,
+                        module.textBegin,
+                        module.textEnd) ||
+                    !IsReadableRange(address, patchSize)) {
+                    lastFailure =
+                        restorable_context_hook::FailureReason::outside_module;
+                    break;
+                }
+                restorable_context_hook::SiteSnapshot candidate{};
+                candidate.patchAddress = address;
+                candidate.moduleBase = module.base;
+                candidate.moduleEnd = module.end;
+                candidate.patchSize = static_cast<std::uint8_t>(patchSize);
+                candidate.expectedReturnAddress = expectedReturnRva == 0u ?
+                    0u : module.base + expectedReturnRva;
+                candidate.readable = true;
+                candidate.executable = true;
+                std::memcpy(
+                    candidate.originalBytes.data(),
+                    reinterpret_cast<const void*>(address),
+                    patchSize);
+                candidate.originalHash = restorable_context_hook::HashBytes(
+                    std::span<const std::uint8_t>(
+                        candidate.originalBytes.data(), patchSize));
+                const auto validation =
+                    restorable_context_hook::ValidateSnapshot(candidate);
+                if (validation) {
+                    snapshot = candidate;
+                    return true;
+                }
+                lastFailure = validation.reason;
+            }
+            setSiteError(AbiObserverFailureReasonName(lastFailure));
+            return false;
+        }
+
+        bool VerifyAbiObserverSourceSnapshot(
+            const ModuleBounds& module,
+            const CaptureRecord& capture,
+            std::uint64_t targetRva,
+            std::string_view role,
+            std::vector<std::byte>& bytes,
+            std::string& error)
+        {
+            const auto range = std::ranges::find_if(
+                capture.nativeRootShapeCodeRanges,
+                [targetRva, role](const auto& candidate) {
+                    return candidate.targetRva == targetRva &&
+                        candidate.role == role;
+                });
+            if (range == capture.nativeRootShapeCodeRanges.end() ||
+                range->endRva <= range->beginRva ||
+                range->size != range->endRva - range->beginRva ||
+                module.base > UINTPTR_MAX - range->beginRva) {
+                error = "ABI observer source range metadata is not exact";
+                return false;
+            }
+            const auto begin = module.base + range->beginRva;
+            if (!IsReadableRange(begin, range->size)) {
+                error = "ABI observer source range is unreadable";
+                return false;
+            }
+            bytes.resize(range->size);
+            std::memcpy(bytes.data(), reinterpret_cast<const void*>(begin), bytes.size());
+            if (collision_probe::Sha256Hex(std::span<const std::byte>(
+                    bytes.data(), bytes.size())) != range->digest) {
+                error = "ABI observer source range changed after capture";
+                return false;
+            }
+            const auto scan = refr_control_flow::Scan(
+                std::span<const std::byte>(bytes.data(), bytes.size()));
+            if (!scan.complete || scan.unsafe) {
+                error = "ABI observer source range control flow changed";
+                return false;
+            }
+            return true;
+        }
+
+        bool DigestMatches(
+            const std::array<std::uint8_t, 32u>& digest,
+            std::string_view expected) noexcept
+        {
+            constexpr char kHex[] = "0123456789abcdef";
+            if (expected.size() != 64u) {
+                return false;
+            }
+            for (std::size_t index = 0u; index < digest.size(); ++index) {
+                if (expected[index * 2u] != kHex[digest[index] >> 4u] ||
+                    expected[index * 2u + 1u] !=
+                        kHex[digest[index] & 0x0Fu]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        bool VerifyAbiObserverSourceDigestNoAlloc(
+            const ModuleBounds& module,
+            const CaptureRecord& capture,
+            std::uint64_t targetRva,
+            std::string_view role,
+            std::array<std::byte, collision_probe::kMaximumCodeRangeBytes>& bytes,
+            std::size_t& byteCount) noexcept
+        {
+            const auto range = std::ranges::find_if(
+                capture.nativeRootShapeCodeRanges,
+                [targetRva, role](const auto& candidate) {
+                    return candidate.targetRva == targetRva &&
+                        candidate.role == role;
+                });
+            if (range == capture.nativeRootShapeCodeRanges.end() ||
+                range->endRva <= range->beginRva ||
+                range->size != range->endRva - range->beginRva ||
+                range->size > bytes.size() ||
+                module.base > UINTPTR_MAX - range->beginRva) {
+                return false;
+            }
+            const auto begin = module.base + range->beginRva;
+            if (!IsReadableRange(begin, range->size)) {
+                return false;
+            }
+            std::memcpy(bytes.data(), reinterpret_cast<const void*>(begin), range->size);
+            byteCount = range->size;
+            return DigestMatches(
+                collision_probe::Sha256Bytes(
+                    std::span<const std::byte>(bytes.data(), byteCount)),
+                range->digest);
+        }
+
+        bool AbiObserverRead(
+            std::uintptr_t address,
+            std::uint8_t* output,
+            std::size_t size,
+            void* user) noexcept
+        {
+            auto* state = static_cast<AbiObserverMemoryState*>(user);
+            return state != nullptr && state->backend.read != nullptr &&
+                state->backend.read(address, output, size, state->backend.user);
+        }
+
+        bool AbiObserverWrite(
+            std::uintptr_t address,
+            const std::uint8_t* input,
+            std::size_t size,
+            void* user) noexcept
+        {
+            auto* state = static_cast<AbiObserverMemoryState*>(user);
+            return state != nullptr && state->backend.write != nullptr &&
+                state->backend.write(address, input, size, state->backend.user);
+        }
+
+        bool AbiObserverFlush(
+            std::uintptr_t address,
+            std::size_t size,
+            void* user) noexcept
+        {
+            auto* state = static_cast<AbiObserverMemoryState*>(user);
+            return state != nullptr && state->backend.flush != nullptr &&
+                state->backend.flush(address, size, state->backend.user);
+        }
+
+        bool AbiObserverBeginQuiescence(
+            const restorable_context_hook::PatchRange* ranges,
+            std::size_t count,
+            void* user) noexcept
+        {
+            auto* state = static_cast<AbiObserverMemoryState*>(user);
+            if (state == nullptr || state->capture == nullptr ||
+                state->backend.beginQuiescence == nullptr ||
+                state->backend.endQuiescence == nullptr ||
+                !state->backend.beginQuiescence(
+                    ranges, count, state->backend.user)) {
+                return false;
+            }
+            if (!state->verifyPristineSource) {
+                return true;
+            }
+            try {
+                const bool unchanged =
+                    VerifyAbiObserverSourceDigestNoAlloc(
+                        state->module,
+                        *state->capture,
+                        kSetRotationImplementationRva,
+                        "motion-set-rotation",
+                        state->finalSourceBytes,
+                        state->finalSourceSize) &&
+                    VerifyAbiObserverSourceDigestNoAlloc(
+                        state->module,
+                        *state->capture,
+                        kSetRotationQuaternionHelperRva,
+                        "motion-set-rotation-quaternion-helper",
+                        state->helperSourceBytes,
+                        state->helperSourceSize);
+                if (!unchanged) {
+                    state->backend.endQuiescence(state->backend.user);
+                    return false;
+                }
+            } catch (...) {
+                state->backend.endQuiescence(state->backend.user);
+                return false;
+            }
+            return true;
+        }
+
+        void AbiObserverEndQuiescence(void* user) noexcept
+        {
+            auto* state = static_cast<AbiObserverMemoryState*>(user);
+            if (state != nullptr && state->backend.endQuiescence != nullptr) {
+                state->backend.endQuiescence(state->backend.user);
+            }
+        }
+#endif
 
         std::optional<ModuleBounds> AuditedModuleBounds()
         {
@@ -2444,6 +3016,221 @@ namespace grass_oracle
                                 collision_probe::kSetRotationExperimentSampleCount);
                         capture.nativeRigidMotionSetRotationExperimentInputQuaternionBits =
                             collision_probe::kSetRotationExperimentInputQuaternionBits;
+#if defined(_WIN32)
+                        bool abiObserverInstalled = false;
+                        if (g_privateSetRotationAbiObserver) {
+                            if ((g_abiObserver &&
+                                 g_abiObserver->State() !=
+                                     restorable_context_hook::TransactionState::disarmed) ||
+                                (g_abiObserverState &&
+                                 g_abiObserverState->capture != nullptr)) {
+                                error =
+                                    "previous ABI observer is not safely retired";
+                                capture.status = CaptureStatus::unreadable;
+                                return false;
+                            }
+                            g_abiObserver.reset();
+                            g_abiObserverState.reset();
+                            g_abiQuiescence = {};
+                            g_abiMemory = {};
+                            g_abiMemoryState = {};
+                            const auto exactRange = [&](std::string_view role,
+                                                         std::uint64_t target,
+                                                         std::uint64_t begin,
+                                                         std::uint64_t end,
+                                                         std::uint32_t size,
+                                                         std::string_view digest) {
+                                return std::ranges::count_if(
+                                           capture.nativeRootShapeCodeRanges,
+                                           [&](const auto& range) {
+                                               return range.role == role &&
+                                                   range.targetRva == target &&
+                                                   range.beginRva == begin &&
+                                                   range.endRva == end &&
+                                                   range.size == size &&
+                                                   range.digest == digest;
+                                           }) == 1;
+                            };
+                            if (!exactRange(
+                                    "motion-set-rotation",
+                                    kSetRotationImplementationRva,
+                                    kSetRotationImplementationRva,
+                                    kSetRotationImplementationEndRva,
+                                    139u,
+                                    kSetRotationImplementationDigest) ||
+                                !exactRange(
+                                    "motion-set-rotation-quaternion-helper",
+                                    kSetRotationQuaternionHelperRva,
+                                    kSetRotationQuaternionHelperRva,
+                                    0x0A89C07u,
+                                    151u,
+                                    kSetRotationQuaternionHelperDigest) ||
+                                capture.nativeRigidMotionSetRotationResolvedRva !=
+                                    kSetRotationImplementationRva ||
+                                capture.nativeRigidMotionSetRotationQuaternionHelperRva !=
+                                    kSetRotationQuaternionHelperRva ||
+                                capture.nativeRigidMotionSetRotationQuaternionHelperCallRva !=
+                                    kSetRotationQuaternionHelperCallRva ||
+                                kSetRotationPostCallRva <=
+                                    kSetRotationImplementationRva ||
+                                kSetRotationPostCallRva >=
+                                    kSetRotationImplementationEndRva) {
+                                error =
+                                    "ABI observer static SetRotation identity is not exact";
+                                capture.status = CaptureStatus::unreadable;
+                                return false;
+                            }
+                            std::vector<std::byte> finalSourceBytes;
+                            std::vector<std::byte> helperSourceBytes;
+                            if (!VerifyAbiObserverSourceSnapshot(
+                                    *module,
+                                    capture,
+                                    kSetRotationImplementationRva,
+                                    "motion-set-rotation",
+                                    finalSourceBytes,
+                                    error) ||
+                                !VerifyAbiObserverSourceSnapshot(
+                                    *module,
+                                    capture,
+                                    kSetRotationQuaternionHelperRva,
+                                    "motion-set-rotation-quaternion-helper",
+                                    helperSourceBytes,
+                                    error)) {
+                                capture.status = CaptureStatus::unreadable;
+                                return false;
+                            }
+                            const auto finalScan = refr_control_flow::Scan(
+                                std::span<const std::byte>(
+                                    finalSourceBytes.data(),
+                                    finalSourceBytes.size()));
+                            if (module->base > UINTPTR_MAX -
+                                kSetRotationImplementationRva ||
+                                module->base > UINTPTR_MAX -
+                                    kSetRotationQuaternionHelperRva ||
+                                module->base > UINTPTR_MAX -
+                                    kSetRotationQuaternionHelperCallRva) {
+                                error = "ABI observer source RVA overflows module address";
+                                capture.status = CaptureStatus::unreadable;
+                                return false;
+                            }
+                            std::size_t exactHelperCallCount = 0u;
+                            const auto finalBegin = module->base +
+                                kSetRotationImplementationRva;
+                            for (const auto& call : finalScan.directCalls) {
+                                const auto destination =
+                                    refr_control_flow::AddSignedAddress(
+                                        finalBegin,
+                                        call.destinationOffset);
+                                const auto callAddress =
+                                    refr_control_flow::AddSignedAddress(
+                                        finalBegin,
+                                        static_cast<std::int64_t>(call.offset));
+                                if (destination && callAddress &&
+                                    *destination == module->base +
+                                        kSetRotationQuaternionHelperRva &&
+                                    *callAddress == module->base +
+                                        kSetRotationQuaternionHelperCallRva) {
+                                    ++exactHelperCallCount;
+                                }
+                            }
+                            if (!finalScan.complete || finalScan.unsafe ||
+                                exactHelperCallCount != 1u) {
+                                error =
+                                    "ABI observer direct helper call snapshot changed";
+                                capture.status = CaptureStatus::unreadable;
+                                return false;
+                            }
+                            std::array<restorable_context_hook::SiteSnapshot, 2u>
+                                abiSites{};
+                            if (!BuildAbiObserverSiteSnapshot(
+                                    *module,
+                                    kSetRotationQuaternionHelperRva,
+                                    kSetRotationPostCallRva,
+                                    "helper-entry",
+                                    abiSites[0],
+                                    error) ||
+                                !BuildAbiObserverSiteSnapshot(
+                                    *module,
+                                    kSetRotationPostCallRva,
+                                    0u,
+                                    "post-call",
+                                    abiSites[1],
+                                    error)) {
+                                capture.status = CaptureStatus::unreadable;
+                                return false;
+                            }
+                            g_abiObserverState.emplace();
+                            g_abiObserverState->capture = &capture;
+                            g_abiObserverState->motionAddress = reinterpret_cast<std::uintptr_t>(
+                                mutableMotion);
+                            g_abiObserverState->entrySiteRva = kSetRotationQuaternionHelperRva;
+                            g_abiObserverState->postSiteRva = kSetRotationPostCallRva;
+                            g_abiObserverState->expectedReturnRva = kSetRotationPostCallRva;
+                            g_abiObserverState->patchRanges = {
+                                restorable_context_hook::PatchRange{
+                                    abiSites[0].patchAddress,
+                                    abiSites[0].patchSize },
+                                restorable_context_hook::PatchRange{
+                                    abiSites[1].patchAddress,
+                                    abiSites[1].patchSize } };
+                            g_abiObserver.emplace(
+                                static_cast<std::uintptr_t>(GetCurrentThreadId()),
+                                &AbiObserverCallback,
+                                std::addressof(*g_abiObserverState));
+                            g_abiMemoryState.module = *module;
+                            g_abiMemoryState.capture = &capture;
+                            g_abiMemoryState.verifyPristineSource = true;
+                            g_abiMemoryState.backend =
+                                restorable_context_hook::WindowsContextObserver::
+                                    DefaultMemoryAccess(g_abiQuiescence);
+                            g_abiMemory = restorable_context_hook::MemoryAccess{
+                                &AbiObserverRead,
+                                &AbiObserverWrite,
+                                &AbiObserverFlush,
+                                &AbiObserverBeginQuiescence,
+                                &AbiObserverEndQuiescence,
+                                &g_abiMemoryState };
+                            const auto installResult = g_abiObserver->Install(
+                                abiSites,
+                                g_abiMemory);
+                            if (!installResult) {
+                                error =
+                                    "ABI observer installation was rejected: " +
+                                    std::to_string(
+                                        static_cast<unsigned>(installResult.reason));
+                                g_abiObserverState->capture = nullptr;
+                                g_abiMemoryState.capture = nullptr;
+                                const auto installState = g_abiObserver->State();
+                                if (installState ==
+                                        restorable_context_hook::TransactionState::idle ||
+                                    installState ==
+                                        restorable_context_hook::TransactionState::disarmed) {
+                                    g_abiObserver.reset();
+                                    g_abiObserverState.reset();
+                                    g_abiQuiescence = {};
+                                    g_abiMemory = {};
+                                    g_abiMemoryState = {};
+                                }
+                                capture.status = CaptureStatus::unreadable;
+                                return false;
+                            }
+                            abiObserverInstalled = true;
+                            g_abiMemoryState.verifyPristineSource = false;
+                            capture.nativeRigidMotionSetRotationAbiObserverPresent =
+                                true;
+                            capture.nativeRigidMotionSetRotationAbiObserverObservationKind =
+                                "verified-set-rotation-helper-entry-exit";
+                            capture.nativeRigidMotionSetRotationAbiObserverSampleCount =
+                                static_cast<std::uint32_t>(
+                                    collision_probe::kSetRotationAbiObserverSampleCount);
+                            capture.nativeRigidMotionSetRotationAbiObserverEntrySiteRva =
+                                kSetRotationQuaternionHelperRva;
+                            capture.nativeRigidMotionSetRotationAbiObserverPostSiteRva =
+                                kSetRotationPostCallRva;
+                            capture.nativeRigidMotionSetRotationAbiObserverExpectedReturnRva =
+                                kSetRotationPostCallRva;
+                        }
+#endif
                         bool experimentValid = true;
                         for (std::size_t sample = 0u;
                              sample <
@@ -2464,7 +3251,24 @@ namespace grass_oracle
                                 capture.nativeRigidMotionSetRotationExperimentInputQuaternionBits.data() +
                                     sample * collision_probe::kSetRotationExperimentQuaternionLaneCount,
                                 sizeof(experimentInput));
+#if defined(_WIN32)
+                            if (g_privateSetRotationAbiObserver) {
+                                g_abiObserverState->currentSample = sample;
+                                g_abiObserverState->entryCaptured = false;
+                                g_abiObserverState->postCaptured = false;
+                                g_abiObserverState->inputAddress = reinterpret_cast<std::uintptr_t>(
+                                    std::addressof(experimentInput));
+                            }
+#endif
                             setRotation(mutableMotion, experimentInput);
+#if defined(_WIN32)
+                            if (g_privateSetRotationAbiObserver) {
+                                g_abiObserverState->currentSample = kInvalidAbiObserverSample;
+                                experimentValid = experimentValid &&
+                                    g_abiObserverState->entryCaptured &&
+                                    g_abiObserverState->postCaptured;
+                            }
+#endif
                             auto* output =
                                 capture.nativeRigidMotionSetRotationExperimentOutputMatrixBits.data() +
                                 sample * collision_probe::kSetRotationExperimentMatrixLaneCount;
@@ -2507,9 +3311,73 @@ namespace grass_oracle
                             capture.nativeRigidMotionRestoredQuaternion1Bits ==
                                 capture.nativeRigidMotionQuaternion1Bits &&
                             motionInvariantsHold();
+#if defined(_WIN32)
+                        if (g_privateSetRotationAbiObserver &&
+                            abiObserverInstalled) {
+                            g_abiObserverState->currentSample = kInvalidAbiObserverSample;
+                            const auto disarmResult = g_abiObserver->Disarm(
+                                g_abiMemory);
+                            capture.nativeRigidMotionSetRotationAbiObserverReturnMismatchCount =
+                                g_abiObserver->RejectionCount(
+                                    restorable_context_hook::RejectionReason::returnMismatch);
+                            capture.nativeRigidMotionSetRotationAbiObserverReturnUnreadableCount =
+                                g_abiObserver->RejectionCount(
+                                    restorable_context_hook::RejectionReason::returnUnreadable);
+                            capture.nativeRigidMotionSetRotationAbiObserverReentrantRejectCount =
+                                g_abiObserver->RejectionCount(
+                                    restorable_context_hook::RejectionReason::reentrant);
+                            capture.nativeRigidMotionSetRotationAbiObserverThreadRejectCount =
+                                g_abiObserver->RejectionCount(
+                                    restorable_context_hook::RejectionReason::thread);
+                            capture.nativeRigidMotionSetRotationAbiObserverOverflowRejectCount =
+                                g_abiObserver->RejectionCount(
+                                    restorable_context_hook::RejectionReason::overflow);
+                            experimentValid = experimentValid &&
+                                static_cast<bool>(disarmResult) &&
+                                g_abiObserver->State() ==
+                                    restorable_context_hook::TransactionState::disarmed;
+                            if (!disarmResult) {
+                                error =
+                                    "ABI observer disarm/restore failed";
+                                // Keep the observer and state alive because
+                                // the transaction may still own executable
+                                // caves.  Drop the stack capture pointer so a
+                                // stray callback cannot dereference it.
+                                g_abiObserverState->capture = nullptr;
+                                g_abiMemoryState.capture = nullptr;
+                            }
+                            else {
+                                g_abiMemoryState.verifyPristineSource = true;
+                                const bool sourceRestored =
+                                    g_abiMemory.beginQuiescence(
+                                        g_abiObserverState->patchRanges.data(),
+                                        g_abiObserverState->patchRanges.size(),
+                                        g_abiMemory.user);
+                                if (sourceRestored) {
+                                    g_abiMemory.endQuiescence(g_abiMemory.user);
+                                }
+                                experimentValid = experimentValid && sourceRestored;
+                                if (!sourceRestored && error.empty()) {
+                                    error =
+                                        "ABI observer pristine source re-attestation failed";
+                                }
+                                g_abiObserverState->capture = nullptr;
+                                g_abiObserver.reset();
+                                g_abiObserverState.reset();
+                                g_abiQuiescence = {};
+                                g_abiMemory = {};
+                                g_abiMemoryState = {};
+                            }
+                        }
+#endif
                         if (!experimentValid) {
-                            error =
-                                "native SetRotation experiment failed to preserve motion state";
+                            if (g_privateSetRotationAbiObserver) {
+                                ClearAbiObserverEvidence(capture);
+                            }
+                            if (error.empty()) {
+                                error =
+                                    "native SetRotation experiment failed to preserve motion state";
+                            }
                             capture.status = CaptureStatus::mutation;
                             return false;
                         }
@@ -2836,6 +3704,8 @@ namespace grass_oracle
         {
             constexpr std::uint32_t kSetRotationRva = 0x0B32870u;
             constexpr std::uint32_t kSetRotationTargetRva = 0x0BE65B0u;
+            constexpr std::uint32_t kSetRotationQuaternionHelperRva =
+                0x0A89B70u;
             constexpr std::size_t kWindowBytes = 256u;
             constexpr std::size_t kBytesPerLine = 16u;
             const auto module = AuditedModuleBounds();
@@ -2880,7 +3750,10 @@ namespace grass_oracle
                 return true;
             };
             if (!emitWindow("SetRotation", kSetRotationRva) ||
-                !emitWindow("SetRotation target", kSetRotationTargetRva)) {
+                !emitWindow("SetRotation target", kSetRotationTargetRva) ||
+                !emitWindow(
+                    "SetRotation quaternion helper",
+                    kSetRotationQuaternionHelperRva)) {
                 SKSE::log::critical(
                     "Private motion window is not readable executable code");
             }
@@ -2989,6 +3862,16 @@ namespace grass_oracle
             static_cast<DWORD>(experimentValue.size()));
         g_privateSetRotationExperiment =
             experimentLength == 1u && experimentValue[0] == '1';
+        std::array<char, 2> abiObserverValue{};
+        const auto abiObserverLength = GetEnvironmentVariableA(
+            "GRASS_ORACLE_PRIVATE_SET_ROTATION_ABI_OBSERVER",
+            abiObserverValue.data(),
+            static_cast<DWORD>(abiObserverValue.size()));
+        g_privateSetRotationAbiObserver =
+            abiObserverLength == 1u && abiObserverValue[0] == '1';
+        if (g_privateSetRotationAbiObserver) {
+            g_privateSetRotationExperiment = true;
+        }
         auto* messaging = SKSE::GetMessagingInterface();
         if (!messaging || !messaging->RegisterListener(CollisionMessageHandler)) {
             SKSE::log::critical(

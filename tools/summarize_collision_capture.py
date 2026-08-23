@@ -17,8 +17,15 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 19
+CAPTURE_SCHEMA = 20
 SET_ROTATION_EXPERIMENT_SAMPLE_COUNT = 13
+SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT = SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
+SET_ROTATION_ABI_OBSERVER_XMM_VALUE_COUNT = (
+    SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT * 16 * 4
+)
+SET_ROTATION_ABI_OBSERVER_GPR_ROLE_COUNT = (
+    SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT * 16
+)
 SET_ROTATION_EXPERIMENT_INPUT_QUATERNION_BITS = (
     0x00000000, 0x00000000, 0x00000000, 0x3F800000,
     0x3F3504F3, 0x00000000, 0x00000000, 0x3F3504F3,
@@ -166,6 +173,17 @@ INT_FIELDS = (
     "native_rigid_motion_set_rotation_direct_jump_count",
     "native_rigid_motion_set_rotation_quaternion_helper_closure_count",
     "native_rigid_motion_set_rotation_experiment_sample_count",
+    "native_rigid_motion_set_rotation_abi_observer_sample_count",
+    "native_rigid_motion_set_rotation_abi_observer_entry_accepted_count",
+    "native_rigid_motion_set_rotation_abi_observer_post_accepted_count",
+    "native_rigid_motion_set_rotation_abi_observer_return_mismatch_count",
+    "native_rigid_motion_set_rotation_abi_observer_return_unreadable_count",
+    "native_rigid_motion_set_rotation_abi_observer_reentrant_reject_count",
+    "native_rigid_motion_set_rotation_abi_observer_thread_reject_count",
+    "native_rigid_motion_set_rotation_abi_observer_overflow_reject_count",
+    "native_rigid_motion_set_rotation_abi_observer_entry_site_rva",
+    "native_rigid_motion_set_rotation_abi_observer_post_site_rva",
+    "native_rigid_motion_set_rotation_abi_observer_expected_return_rva",
 )
 SIGNED_INT_FIELDS = ("native_root_shape_container_offset",)
 BOOL_FIELDS = (
@@ -183,6 +201,7 @@ BOOL_FIELDS = (
     "native_rigid_motion_set_rotation_target_present",
     "native_rigid_motion_set_rotation_quaternion_helper_present",
     "native_rigid_motion_set_rotation_experiment_present",
+    "native_rigid_motion_set_rotation_abi_observer_present",
     "native_root_shape_present",
     "native_capsule_fields_present",
     "native_capsule_aabbs_present",
@@ -210,6 +229,7 @@ STRING_FIELDS = (
     "native_root_shape_vtable_digest",
     "native_root_shape_rtti_type",
     "native_rigid_motion_set_rotation_experiment_observation_kind",
+    "native_rigid_motion_set_rotation_abi_observer_observation_kind",
     "native_root_shape_container_type",
     "native_root_shape_container_vtable_match",
     "native_root_shape_container_vtable_digest",
@@ -349,6 +369,9 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
                 "native_rigid_motion_set_rotation_resolved_rva",
                 "native_rigid_motion_set_rotation_quaternion_helper_rva",
                 "native_rigid_motion_set_rotation_quaternion_helper_call_rva",
+                "native_rigid_motion_set_rotation_abi_observer_entry_site_rva",
+                "native_rigid_motion_set_rotation_abi_observer_post_site_rva",
+                "native_rigid_motion_set_rotation_abi_observer_expected_return_rva",
             }
             else _require_int(record, name)
         )
@@ -420,6 +443,35 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
         "native_rigid_motion_set_rotation_experiment_restored_matrix_bits",
     ):
         normalized[name] = _bounded_int_list(record, name, 12)
+    for name in (
+        "native_rigid_motion_set_rotation_abi_observer_entry_rip_rvas",
+        "native_rigid_motion_set_rotation_abi_observer_post_rip_rvas",
+        "native_rigid_motion_set_rotation_abi_observer_entry_return_rvas",
+    ):
+        normalized[name] = _bounded_u64_list(
+            record, name, SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+        )
+    for name in (
+        "native_rigid_motion_set_rotation_abi_observer_entry_mxcsr",
+        "native_rigid_motion_set_rotation_abi_observer_post_mxcsr",
+    ):
+        normalized[name] = _bounded_int_list(
+            record, name, SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+        )
+    for name in (
+        "native_rigid_motion_set_rotation_abi_observer_entry_gpr_roles",
+        "native_rigid_motion_set_rotation_abi_observer_post_gpr_roles",
+    ):
+        normalized[name] = _bounded_int_list(
+            record, name, SET_ROTATION_ABI_OBSERVER_GPR_ROLE_COUNT
+        )
+    for name in (
+        "native_rigid_motion_set_rotation_abi_observer_entry_xmm_bits",
+        "native_rigid_motion_set_rotation_abi_observer_post_xmm_bits",
+    ):
+        normalized[name] = _bounded_int_list(
+            record, name, SET_ROTATION_ABI_OBSERVER_XMM_VALUE_COUNT
+        )
     if normalized["collision_owner_transforms_present"]:
         owner_bits = (
             normalized["collision_owner_local_rotation_bits"]
@@ -495,7 +547,8 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
             for value in normalized[name]
         ]
         if (
-            not rotation_reset_required
+            normalized["status"] != "ready"
+            or not rotation_reset_required
             or not all(math.isfinite(value) for value in reset_values)
             or normalized["native_rigid_motion_identity_reset_rotation_bits"]
             != [0x3F800000, 0, 0, 0, 0x3F800000, 0, 0, 0, 0x3F800000]
@@ -591,6 +644,108 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
             != normalized["native_rigid_motion_rotation_bits"]
         ):
             raise ValueError("SetRotation experiment corpus or restoration is malformed")
+    abi_observer_present = normalized[
+        "native_rigid_motion_set_rotation_abi_observer_present"
+    ]
+    abi_observer_array_names = (
+        "native_rigid_motion_set_rotation_abi_observer_entry_rip_rvas",
+        "native_rigid_motion_set_rotation_abi_observer_post_rip_rvas",
+        "native_rigid_motion_set_rotation_abi_observer_entry_return_rvas",
+        "native_rigid_motion_set_rotation_abi_observer_entry_mxcsr",
+        "native_rigid_motion_set_rotation_abi_observer_post_mxcsr",
+        "native_rigid_motion_set_rotation_abi_observer_entry_gpr_roles",
+        "native_rigid_motion_set_rotation_abi_observer_post_gpr_roles",
+        "native_rigid_motion_set_rotation_abi_observer_entry_xmm_bits",
+        "native_rigid_motion_set_rotation_abi_observer_post_xmm_bits",
+    )
+    if not abi_observer_present:
+        if (
+            normalized[
+                "native_rigid_motion_set_rotation_abi_observer_observation_kind"
+            ]
+            or any(
+                normalized[name]
+                for name in (
+                    "native_rigid_motion_set_rotation_abi_observer_sample_count",
+                    "native_rigid_motion_set_rotation_abi_observer_entry_accepted_count",
+                    "native_rigid_motion_set_rotation_abi_observer_post_accepted_count",
+                    "native_rigid_motion_set_rotation_abi_observer_return_mismatch_count",
+                    "native_rigid_motion_set_rotation_abi_observer_return_unreadable_count",
+                    "native_rigid_motion_set_rotation_abi_observer_reentrant_reject_count",
+                    "native_rigid_motion_set_rotation_abi_observer_thread_reject_count",
+                    "native_rigid_motion_set_rotation_abi_observer_overflow_reject_count",
+                    "native_rigid_motion_set_rotation_abi_observer_entry_site_rva",
+                    "native_rigid_motion_set_rotation_abi_observer_post_site_rva",
+                    "native_rigid_motion_set_rotation_abi_observer_expected_return_rva",
+                )
+            )
+            or any(any(normalized[name]) for name in abi_observer_array_names)
+        ):
+            raise ValueError("unpopulated SetRotation ABI observer fields are nonzero")
+    else:
+        entry_rip = normalized[
+            "native_rigid_motion_set_rotation_abi_observer_entry_rip_rvas"
+        ]
+        post_rip = normalized[
+            "native_rigid_motion_set_rotation_abi_observer_post_rip_rvas"
+        ]
+        entry_return = normalized[
+            "native_rigid_motion_set_rotation_abi_observer_entry_return_rvas"
+        ]
+        if (
+            normalized["status"] != "ready"
+            or not rotation_reset_required
+            or not experiment_present
+            or normalized[
+                "native_rigid_motion_set_rotation_abi_observer_observation_kind"
+            ]
+            != "verified-set-rotation-helper-entry-exit"
+            or normalized["native_rigid_motion_set_rotation_abi_observer_sample_count"]
+            != SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+            or normalized[
+                "native_rigid_motion_set_rotation_abi_observer_entry_accepted_count"
+            ]
+            != SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+            or normalized[
+                "native_rigid_motion_set_rotation_abi_observer_post_accepted_count"
+            ]
+            != SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+            or any(
+                normalized[name]
+                for name in (
+                    "native_rigid_motion_set_rotation_abi_observer_return_mismatch_count",
+                    "native_rigid_motion_set_rotation_abi_observer_return_unreadable_count",
+                    "native_rigid_motion_set_rotation_abi_observer_reentrant_reject_count",
+                    "native_rigid_motion_set_rotation_abi_observer_thread_reject_count",
+                    "native_rigid_motion_set_rotation_abi_observer_overflow_reject_count",
+                )
+            )
+            or normalized[
+                "native_rigid_motion_set_rotation_abi_observer_entry_site_rva"
+            ]
+            != 0x0A89B70
+            or normalized[
+                "native_rigid_motion_set_rotation_abi_observer_post_site_rva"
+            ]
+            != 0x0BE6603
+            or normalized[
+                "native_rigid_motion_set_rotation_abi_observer_expected_return_rva"
+            ]
+            != 0x0BE6603
+            or entry_rip != [0x0A89B70] * SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+            or post_rip != [0x0BE6603] * SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+            or entry_return != [0x0BE6603] * SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT
+            or any(
+                role & ~0x07
+                for role in normalized[
+                    "native_rigid_motion_set_rotation_abi_observer_entry_gpr_roles"
+                ]
+                + normalized[
+                    "native_rigid_motion_set_rotation_abi_observer_post_gpr_roles"
+                ]
+            )
+        ):
+            raise ValueError("SetRotation ABI observer evidence is malformed")
     normalized["native_rigid_motion_set_rotation_direct_jump_rvas"] = (
         _bounded_u64_list(
             record,
@@ -1764,6 +1919,72 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         ],
         "native_rigid_motion_set_rotation_experiment_restored_matrix_bits": record[
             "native_rigid_motion_set_rotation_experiment_restored_matrix_bits"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_present": record[
+            "native_rigid_motion_set_rotation_abi_observer_present"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_observation_kind": record[
+            "native_rigid_motion_set_rotation_abi_observer_observation_kind"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_sample_count": record[
+            "native_rigid_motion_set_rotation_abi_observer_sample_count"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_entry_accepted_count": record[
+            "native_rigid_motion_set_rotation_abi_observer_entry_accepted_count"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_post_accepted_count": record[
+            "native_rigid_motion_set_rotation_abi_observer_post_accepted_count"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_return_mismatch_count": record[
+            "native_rigid_motion_set_rotation_abi_observer_return_mismatch_count"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_return_unreadable_count": record[
+            "native_rigid_motion_set_rotation_abi_observer_return_unreadable_count"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_reentrant_reject_count": record[
+            "native_rigid_motion_set_rotation_abi_observer_reentrant_reject_count"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_thread_reject_count": record[
+            "native_rigid_motion_set_rotation_abi_observer_thread_reject_count"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_overflow_reject_count": record[
+            "native_rigid_motion_set_rotation_abi_observer_overflow_reject_count"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_entry_site_rva": record[
+            "native_rigid_motion_set_rotation_abi_observer_entry_site_rva"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_post_site_rva": record[
+            "native_rigid_motion_set_rotation_abi_observer_post_site_rva"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_expected_return_rva": record[
+            "native_rigid_motion_set_rotation_abi_observer_expected_return_rva"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_entry_rip_rvas": record[
+            "native_rigid_motion_set_rotation_abi_observer_entry_rip_rvas"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_post_rip_rvas": record[
+            "native_rigid_motion_set_rotation_abi_observer_post_rip_rvas"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_entry_return_rvas": record[
+            "native_rigid_motion_set_rotation_abi_observer_entry_return_rvas"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_entry_mxcsr": record[
+            "native_rigid_motion_set_rotation_abi_observer_entry_mxcsr"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_post_mxcsr": record[
+            "native_rigid_motion_set_rotation_abi_observer_post_mxcsr"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_entry_gpr_roles": record[
+            "native_rigid_motion_set_rotation_abi_observer_entry_gpr_roles"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_post_gpr_roles": record[
+            "native_rigid_motion_set_rotation_abi_observer_post_gpr_roles"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_entry_xmm_bits": record[
+            "native_rigid_motion_set_rotation_abi_observer_entry_xmm_bits"
+        ],
+        "native_rigid_motion_set_rotation_abi_observer_post_xmm_bits": record[
+            "native_rigid_motion_set_rotation_abi_observer_post_xmm_bits"
         ],
         "native_rigid_motion_set_rotation_target_present": record[
             "native_rigid_motion_set_rotation_target_present"
