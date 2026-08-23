@@ -1,5 +1,48 @@
 # Reproducible build report
 
+## 2026-08-23 - Native quaternion/source-equivalence checkpoint
+
+- GrassOracle 0.3.52 schema 12 adds direct bounded copies of both declared
+  swept-transform quaternions after exact unattached rigid-body identity.
+  Three fresh isolated processes for each pine and the translated branch agree
+  exactly. Their normalized-summary SHA-256 values are
+  `a28b7a0b4ddb0ab4968b094ae166c2c89ff96086bb1110e404353ed39a27583c`,
+  `c8853cd89c4dc2dfba1289c60edaa8e1f3ec4038071cda0af655ab7bf8295bb6`,
+  and `62eaafd3d576c03932bf1fd392fe97c3822cb3bc4fead70ee20c6d57954edd90`.
+  Quaternion0 equals quaternion1 within every fixture; serialized/native
+  component changes range from one to three ULP for the nontrivial pines.
+- One unknown-fixture schema-12 preflight was rejected before its ray classes
+  were known and remains non-evidence. GrassOracle 0.3.53 schema 13 binds that
+  multi-node stock capsule explicitly. Three fresh processes agree on semantic
+  digest
+  `1dcae327f91bb601df229eac67e1997b555787bf02b8ac67c39098a09959bf5c`
+  and normalized-summary SHA-256
+  `65365342ba48c2d870021a392ea6570a275155bec645dd8764ee695742c702a3`.
+  Its serialized quaternion components one ULP below signed half become exact
+  signed halves in both native quaternions.
+- The fixture does not resolve source causality. Transposed composed owner-
+  world rotation and normalized serialized rigid quaternion both predict the
+  exact native matrix. Serialized rigid translation equals native translation
+  directly, and composed owner-world translation times captured world scale
+  independently yields the same bits. A straightforward binary32 quaternion-
+  matrix comparator misses three pine04 diagonals, so no general candidate or
+  production provider behavior is promoted. ADR-0040 preserves both inputs and
+  requires a source-divergent fixture.
+- Standard Release, pinned-LZ4 Release, and Debug offline builds each passed
+  29/29 CTests with at most four build jobs. Python discovery passed 79/79;
+  the focused host-native collision contract, Python byte-compilation, tracked
+  shell syntax checks, and `git diff --check` passed. The final clean four-job
+  Windows rebuild produced `dist/GrassOracle-0.3.53.zip` (428,914 bytes),
+  SHA-256
+  `03f99697967ab2f94409f3d371ba6af6a63cbc009bc4a41588e7882a46975113`;
+  its 1,259,008-byte DLL has SHA-256
+  `ea8aa179e9705c514ffaa327c2b0b4f25994f94da3d529541019411c14f40140`.
+  The schema-13 captures used the earlier verified plugin SHA-256
+  `4cc9f70f8379f3096dce475a7a721dcf4d15c13eef839c7f606c4f9c261ce1da`;
+  capture and clean-rebuild hashes are recorded separately rather than
+  substituted. Private captures remain ignored; no final modlist, attached
+  scene, generation path, or CGID output was accessed.
+
 ## 2026-08-23 - Serialized rigid-transform disambiguation checkpoint
 
 - Private selector manifest schema 3 now emits the exact four serialized

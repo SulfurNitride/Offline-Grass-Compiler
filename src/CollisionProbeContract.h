@@ -10,13 +10,15 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 11u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 13u;
     inline constexpr std::string_view kCapsulePine05FixturePath =
         "meshes/landscape/trees/treepineforest05.nif";
     inline constexpr std::string_view kCapsulePine04FixturePath =
         "meshes/landscape/trees/treepineforest04.nif";
     inline constexpr std::string_view kCapsuleTranslatedFixturePath =
         "meshes/dlc01/landscape/plants/dlc1treepinefallenbranch01.nif";
+    inline constexpr std::string_view kCapsuleFish04FixturePath =
+        "meshes/critters/fish/pond fish/pondfish04.nif";
     // Project-owned orthonormal transform chosen to expose binary32
     // association differences while remaining independent of game assets.
     // Rotation is three XYZ columns; translation is XYZ.
@@ -79,6 +81,13 @@ namespace grass_oracle::collision_probe
         kCapsuleTranslatedRayExtraInfoBits{
             0u, UINT32_MAX, 2u, 2u, UINT32_MAX,
             UINT32_MAX, 2u, 0u, 0u };
+    inline constexpr std::array<std::uint32_t, kCapsuleRayCount>
+        kCapsuleFish04RayHitBits{
+            1u, 0u, 1u, 1u, 0u, 0u, 0u, 0u, 0u };
+    inline constexpr std::array<std::uint32_t, kCapsuleRayCount>
+        kCapsuleFish04RayExtraInfoBits{
+            2u, UINT32_MAX, 1u, 0u, UINT32_MAX,
+            UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX };
     inline constexpr std::size_t kMaximumModelPathBytes = 512u;
     inline constexpr std::size_t kMaximumSceneObjects = 4096u;
     inline constexpr std::size_t kMaximumSceneDepth = 128u;
@@ -307,6 +316,9 @@ namespace grass_oracle::collision_probe
         bool nativeRigidMotionTransformPresent{};
         std::array<std::uint32_t, 9> nativeRigidMotionRotationBits{};
         std::array<std::uint32_t, 3> nativeRigidMotionTranslationBits{};
+        bool nativeRigidMotionQuaternionsPresent{};
+        std::array<std::uint32_t, 4> nativeRigidMotionQuaternion0Bits{};
+        std::array<std::uint32_t, 4> nativeRigidMotionQuaternion1Bits{};
         bool nativeRootShapePresent{};
         std::uint32_t nativeRootShapeRuntimeType{};
         bool nativeCapsuleFieldsPresent{};

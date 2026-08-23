@@ -17,12 +17,13 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 11
+CAPTURE_SCHEMA = 13
 CAPSULE_PINE05_FIXTURE_PATH = "meshes/landscape/trees/treepineforest05.nif"
 CAPSULE_PINE04_FIXTURE_PATH = "meshes/landscape/trees/treepineforest04.nif"
 CAPSULE_TRANSLATED_FIXTURE_PATH = (
     "meshes/dlc01/landscape/plants/dlc1treepinefallenbranch01.nif"
 )
+CAPSULE_FISH04_FIXTURE_PATH = "meshes/critters/fish/pond fish/pondfish04.nif"
 CAPSULE_DISTINGUISHING_ROTATION_BITS = (
     0x3EB851EC, 0x3EF5C28F, 0xBF4CCCCD,
     0xBF4CCCCD, 0x3F19999A, 0x00000000,
@@ -73,6 +74,11 @@ CAPSULE_FIXTURE_RESULTS = {
     CAPSULE_TRANSLATED_FIXTURE_PATH: (
         [1, 0, 1, 1, 0, 0, 1, 1, 1],
         [0, UINT32_MAX, 2, 2, UINT32_MAX, UINT32_MAX, 2, 0, 0],
+    ),
+    CAPSULE_FISH04_FIXTURE_PATH: (
+        [1, 0, 1, 1, 0, 0, 0, 0, 0],
+        [2, UINT32_MAX, 1, 0, UINT32_MAX, UINT32_MAX, UINT32_MAX,
+         UINT32_MAX, UINT32_MAX],
     ),
 }
 MAX_LOG_BYTES = 8 * 1024 * 1024
@@ -140,6 +146,7 @@ BOOL_FIELDS = (
     "body_user_data_null",
     "native_rigid_vtable_matched",
     "native_rigid_motion_transform_present",
+    "native_rigid_motion_quaternions_present",
     "native_root_shape_present",
     "native_capsule_fields_present",
     "native_capsule_aabbs_present",
@@ -339,6 +346,8 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
         ("collision_owner_world_translation_bits", 3),
         ("native_rigid_motion_rotation_bits", 9),
         ("native_rigid_motion_translation_bits", 3),
+        ("native_rigid_motion_quaternion0_bits", 4),
+        ("native_rigid_motion_quaternion1_bits", 4),
     )
     for name, length in transform_bit_fields:
         normalized[name] = _bounded_int_list(record, name, length)
@@ -380,8 +389,22 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
             for value in rigid_bits
         ):
             raise ValueError("native rigid motion transform is malformed")
-    elif any(any(normalized[name]) for name, _ in transform_bit_fields[4:]):
+    elif any(any(normalized[name]) for name, _ in transform_bit_fields[4:6]):
         raise ValueError("unpopulated native rigid motion transform is nonzero")
+    quaternion_fields = transform_bit_fields[6:]
+    if normalized["native_rigid_motion_quaternions_present"]:
+        for name, _ in quaternion_fields:
+            quaternion_bits = normalized[name]
+            quaternion = [
+                struct.unpack("<f", struct.pack("<I", value))[0]
+                for value in quaternion_bits
+            ]
+            if not all(math.isfinite(value) for value in quaternion) or all(
+                (value & 0x7FFFFFFF) == 0 for value in quaternion_bits
+            ):
+                raise ValueError("native rigid motion quaternion is malformed")
+    elif any(any(normalized[name]) for name, _ in quaternion_fields):
+        raise ValueError("unpopulated native rigid motion quaternion is nonzero")
     normalized["native_capsule_vertex_a_bits"] = _bounded_int_list(
         record, "native_capsule_vertex_a_bits", 4
     )
@@ -489,7 +512,7 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     if normalized["native_capsule_rays_present"]:
         fixture = CAPSULE_FIXTURE_RESULTS.get(record.get("model_path"))
         if fixture is None:
-            raise ValueError("native capsule model is not an exact schema-11 fixture")
+            raise ValueError("native capsule model is not an exact schema-13 fixture")
         expected_hits, expected_extra_info = fixture
         if (
             tuple(normalized["native_capsule_ray_from_bits"])
@@ -1293,6 +1316,15 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "native_rigid_motion_translation_bits": record[
             "native_rigid_motion_translation_bits"
         ],
+        "native_rigid_motion_quaternions_present": record[
+            "native_rigid_motion_quaternions_present"
+        ],
+        "native_rigid_motion_quaternion0_bits": record[
+            "native_rigid_motion_quaternion0_bits"
+        ],
+        "native_rigid_motion_quaternion1_bits": record[
+            "native_rigid_motion_quaternion1_bits"
+        ],
         "native_capsule_fields_present": record[
             "native_capsule_fields_present"
         ],
@@ -1518,6 +1550,7 @@ def _validate_ready_record(record: dict[str, object]) -> None:
         "body_world_null",
         "native_rigid_vtable_matched",
         "native_rigid_motion_transform_present",
+        "native_rigid_motion_quaternions_present",
         "native_root_shape_present",
     )
     if not all(record[name] is True for name in required_true):

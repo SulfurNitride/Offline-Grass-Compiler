@@ -3158,6 +3158,45 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-129 - Native quaternions narrow arithmetic but preserve source ambiguity
+
+**Status:** Direct swept-quaternion capture and exact-three agreement are
+**Confirmed for four stock/DLC capsule fixtures on the controlled host**;
+general loader arithmetic and transform-source causality remain **Unknown**.
+
+Schema 12 adds bounded direct reads of both declared
+`hkSweptTransform::rotation0` and `rotation1` values after the existing exact
+unattached rigid-body identity. Three fresh processes each for pine05, pine04,
+and the translated DLC1 branch agree exactly; quaternion0 equals quaternion1
+within every fixture. The translated serialized W `0x3F7FFFFF` becomes native
+`0x3F800000`. The nontrivial pine serialized/native pairs differ by one to
+three ULP per component, establishing a missing conversion intermediate rather
+than direct bit copying.
+
+A catalog search selected a stronger multi-node stock capsule. One schema-12
+preflight was rejected as non-evidence before its result classes were known.
+Schema 13 then binds that fixture's exact classes and three fresh processes
+agree on semantic digest
+`1dcae327f91bb601df229eac67e1997b555787bf02b8ac67c39098a09959bf5c`
+and normalized-summary SHA-256
+`65365342ba48c2d870021a392ea6570a275155bec645dd8764ee695742c702a3`.
+Its serialized rigid quaternion
+`[0x3EFFFFFF,0xBEFFFFFF,0xBEFFFFFF,0x3EFFFFFF]` becomes identical native
+quaternions
+`[0x3F000000,0xBF000000,0xBF000000,0x3F000000]`. The native motion matrix is
+exactly the standard signed-half result.
+
+This fixture still does not select a causal source. Its composed runtime owner-
+world rotation, transposed from the declared Ni row layout into Havok columns,
+equals the native motion matrix exactly. Its serialized rigid translation
+equals native motion translation directly, while owner-world translation
+multiplied component-wise by captured world scale yields the same bits. Thus
+serialized-rigid and composed-owner predictions remain observationally
+equivalent. A straightforward binary32 quaternion matrix comparator matches
+all nine components for pine05, the translated fixture, and pond fish, but only
+six of nine for pine04; no general arithmetic candidate is promoted. See
+ADR-0040.
+
 ## F-128 - Serialized rigid transform resolves translated capsule placement
 
 **Status:** Exact three-run native output and standalone candidate agreement
@@ -3198,7 +3237,9 @@ candidate remain isolated from all generation paths. No conclusion is promoted
 for general quaternion conversion, owner/parent/reference composition,
 filters, materials, body attachment, broadphase,
 multiple-body ordering, scene membership, processor-independent normals, or
-NGIO collision equivalence. See ADR-0039.
+NGIO collision equivalence. Schema 13 later establishes that direct rigid and
+composed owner placement remain observationally equivalent; see F-129 and
+ADR-0040.
 
 ## F-127 - Nine-ray corpus distinguishes cap/body and fraction boundaries
 

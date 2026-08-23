@@ -1,9 +1,13 @@
 # ADR-0039: Serialized rigid capsule placement source
 
-- Status: Accepted
+- Status: Superseded by ADR-0040
 - Date: 2026-08-23
 
 ## Context
+
+This decision selected one side of a correlation that schema 13 later showed
+was still unresolved. ADR-0040 supersedes that source selection while retaining
+the isolated identity-quaternion candidate as a bounded regression artifact.
 
 Schema 11 established exact native capsule fields, motion translation, motion
 rotation, and local-ray results for a translated DLC1 capsule. Its owner

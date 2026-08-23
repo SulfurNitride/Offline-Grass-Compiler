@@ -5,6 +5,16 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.53` and capture schema 13 after schema
+  12 added exact direct reads of both declared native swept-transform
+  quaternions. Exact-three groups for pine05, pine04, the translated branch,
+  and a newly bound multi-node pond-fish capsule agree; both native
+  quaternions are identical within each fixture. Pond fish maps serialized
+  quaternion components one ULP below signed half to exact signed halves, but
+  its composed owner rotation/translation predicts the same native motion
+  transform as its serialized rigid fields. Superseded ADR-0039 with ADR-0040:
+  neither correlated source is promoted, general matrix arithmetic remains
+  unsupported, and provider/generation behavior stays unchanged.
 - Bumped the ignored collision-selector manifest to schema 3 and added exact
   serialized primitive rigid-body translation/quaternion bits. A fresh five-
   master census validated all 4,832 emitted transform rows. It revealed that

@@ -1,5 +1,40 @@
 # Sources
 
+## Project-authored 0.3.53 native quaternion/source-equivalence slice
+
+- `src/CollisionProbe.cpp:1451-1480` copies the existing declared motion
+  matrix/translation and both swept-transform quaternions only after exact
+  rigid-body identity. `src/CollisionProbeContract.h:13-90,305-321` defines
+  schema 13's four named fixture/result contracts and bounded fields;
+  `src/CollisionProbeContract.cpp:625-674,1120-1144,1361-1374` validates,
+  hashes, and serializes them. C++ contract tests cover missing, non-finite,
+  zero, named-fixture, mismatch, and unknown-path failures.
+- `tools/summarize_collision_capture.py:19-83,342-407,498-575` independently
+  validates schema 13, finite/nonzero quaternion arrays, and exact fixture ray
+  classes. `scripts/run-oracle-collision-isolated.sh:490-513` requires the
+  complete schema-13 ready boundary before retaining a capture. Python tests
+  cover the new fields and fixture gate.
+- Ignored private schema-12 exact-three groups for pine05, pine04, and the
+  translated branch have normalized-summary SHA-256 values
+  `a28b7a0b4ddb0ab4968b094ae166c2c89ff96086bb1110e404353ed39a27583c`,
+  `c8853cd89c4dc2dfba1289c60edaa8e1f3ec4038071cda0af655ab7bf8295bb6`,
+  and `62eaafd3d576c03932bf1fd392fe97c3822cb3bc4fead70ee20c6d57954edd90`.
+  The ignored schema-13 multi-node group has normalized-summary SHA-256
+  `65365342ba48c2d870021a392ea6570a275155bec645dd8764ee695742c702a3`.
+  Only bounded numeric results and hashes are published; asset bytes, runtime
+  code, Address Library data, and private capture logs remain uncommitted.
+- CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` pins the runtime field chain at
+  `include/RE/H/hkpEntity.h:98-107`, `include/RE/H/hkpMotion.h:76-94`,
+  `include/RE/H/hkMotionState.h:10-27`,
+  `include/RE/H/hkSweptTransform.h:8-17`, and
+  `include/RE/H/hkQuaternion.h:7-12`. These declarations establish layout
+  only; exact values and equivalence are established by controlled captures.
+- Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`,
+  `include/bhk.hpp:870-975,1113-1165` and `src/bhk.cpp:369-462,629-685`, pins
+  serialized rigid transform fields/read order. It does not establish native
+  normalization, owner composition, or source selection.
+
 ## Project-authored serialized rigid-transform disambiguation
 
 - `offline/tools/NifCollisionAssetSelect.cpp:600-637,682-705` defines private

@@ -169,9 +169,14 @@ order alone is insufficient.
    fixture's serialized rigid translation maps directly and bit-for-bit to
    native rigid-motion translation. Its owner translation times world scale
    produces the same bits but is only a correlation. The fixture's zero-XYZ,
-   positive-W serialized rigid quaternion produces identity motion rotation;
-   exact conversion of the nontrivial pine quaternions remains Unknown, as do
-   owner/reference composition and all attached capsule filter/order behavior.
+   positive-W serialized rigid quaternion produces identity motion rotation.
+   F-129 directly captures both native swept quaternions for four fixtures and
+   confirms exact-three agreement, including signed-half output for a multi-
+   node pond-fish owner. That fixture's composed owner transform and serialized
+   rigid transform still predict the same native matrix/translation, while a
+   straightforward matrix expression misses three pine04 diagonals. Exact
+   source selection, general normalization/matrix arithmetic, owner/reference
+   composition, and all attached capsule filter/order behavior remain Unknown.
    F-123 confirms zero-tolerance native identity and rigid-
    motion AABB outputs for two pine fixtures. F-124's nonzero-translation
    transform uniquely selects `(translation + product2) + (product0 +

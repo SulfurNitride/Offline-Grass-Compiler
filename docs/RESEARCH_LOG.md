@@ -1,5 +1,67 @@
 # Research log
 
+## 2026-08-23 - Native rigid quaternion and source-equivalence boundary
+
+**Confirmed schema-12 capture boundary:** GrassOracle 0.3.52 reads both
+declared `hkSweptTransform::rotation0` and `rotation1` values directly after
+the existing exact unattached `hkpRigidBody` identity. The fields are finite,
+nonzero, included in semantic hashing, and required by the runner and private
+summarizer. No virtual call, graph mutation, attachment, or scene query is
+added. Three fresh isolated processes per existing capsule fixture agree:
+
+- pine05 semantic digest
+  `959d9a2739f2d5bc5d8b6eb9fb6da07605497c05ab3d63e44c89b350028d0292`,
+  normalized-summary SHA-256
+  `a28b7a0b4ddb0ab4968b094ae166c2c89ff96086bb1110e404353ed39a27583c`;
+- pine04 semantic digest
+  `08f11548b26d21a1d992cccfbca1db32447a76e7d7de9043a10319c8306b2768`,
+  normalized-summary SHA-256
+  `c8853cd89c4dc2dfba1289c60edaa8e1f3ec4038071cda0af655ab7bf8295bb6`;
+- translated branch semantic digest
+  `f21082e864c10d522c994b19e70bf178ef83cf4ea8cc333204a4fc6e2d12217e`,
+  normalized-summary SHA-256
+  `62eaafd3d576c03932bf1fd392fe97c3822cb3bc4fead70ee20c6d57954edd90`.
+
+Quaternion0 equals quaternion1 within every fixture. The translated serialized
+W `0x3F7FFFFF` becomes exact native one. Pine05 serialized/native components
+move by two or three ULP; pine04 components move by one ULP. A straightforward
+binary32 quaternion-to-column-matrix expression matches every captured matrix
+component except three pine04 diagonals, so it is diagnostic rather than an
+exact candidate.
+
+**Confirmed schema-13 source-equivalence result:** The schema-3 five-master
+manifest selected a stock capsule with a multi-node owner path and a materially
+different local owner matrix. One schema-12 preflight was rejected before its
+ray classes were known and remains non-evidence. Schema 13 explicitly binds the
+new fixture's hit bits `[1,0,1,1,0,0,0,0,0]` and hit types
+`[body,none,capB,capA,none,none,none,none,none]`. Three fresh isolated
+processes agree on semantic digest
+`1dcae327f91bb601df229eac67e1997b555787bf02b8ac67c39098a09959bf5c`
+and normalized-summary SHA-256
+`65365342ba48c2d870021a392ea6570a275155bec645dd8764ee695742c702a3`.
+
+Its serialized rigid quaternion
+`[0x3EFFFFFF,0xBEFFFFFF,0xBEFFFFFF,0x3EFFFFFF]` maps to identical native
+quaternion0/quaternion1 values
+`[0x3F000000,0xBF000000,0xBF000000,0x3F000000]`. Native motion rotation is
+`[0,-1,0, 0,0,1, -1,0,0]` in captured Havok-column order. Transposing the
+composed runtime Ni owner-world row layout produces those same bits exactly.
+Serialized rigid translation
+`[0xA36A161E,0,0xBD5E469C]` equals native motion translation directly; owner-
+world translation `[0xA6800000,0,0xC0731574]` multiplied once per component by
+captured world scale `0x3C6A161E` also yields the same native bits.
+
+**Boundary:** These results are **Confirmed** for four stock/DLC capsule
+fixtures on the controlled host. They establish exact native quaternion
+intermediates but do not distinguish serialized-rigid fields from composed
+owner transforms as the causal loader source. General normalization, three
+pine04 matrix diagonal bits, source selection, parent/reference/CELL
+composition, body attachment, filters/materials, broadphase, ordering, scene
+membership, and NGIO-equivalent queries remain **Unknown**. The smallest
+decisive experiment is a Demand-surviving capsule whose serialized rigid and
+composed owner transforms predict different native output, or a controlled
+project asset constructed to do so. See F-129 and ADR-0040.
+
 ## 2026-08-23 - Exact translated-capsule placement slice
 
 **Confirmed catalog census:** A read-only five-master stock catalog over
@@ -64,9 +126,10 @@ with positive W, which produced identity motion rotation in this fixture
 **Boundary:** These results are **Confirmed only for one nonzero-translation,
 zero-XYZ rigid quaternion on the controlled host**. The two pine serialized
 quaternions are nontrivial and their exact quaternion-to-native-matrix
-arithmetic remains **Unknown**. Owner transforms are correlated evidence, not
-the selected rigid-motion source. General quaternion conversion, parent/owner/
-reference composition, body attachment,
+arithmetic remains **Unknown**. Schema 13 later shows that owner and serialized-
+rigid transforms are both correlated evidence, with neither selected as the
+general source. General quaternion conversion, parent/owner/reference
+composition, body attachment,
 filters/materials, broadphase, multiple-body order, CELL/world membership,
 CPU-independent `RSQRTSS`, and NGIO-equivalent queries remain **Unknown**. The
 candidate is not connected to catalog, provider, CLI generation, or CGID

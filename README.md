@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.51.zip`.
+`dist/GrassOracle-0.3.53.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.51` collision mode calls the
+The separate development-only `GrassOracle 0.3.53` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -249,6 +249,16 @@ standalone candidate copies only the confirmed rigid translation and rejects
 all nonzero quaternion XYZ values. General quaternion conversion remains
 unsupported, and nothing is connected to scene-provider, compile-plan, or
 CGID behavior.
+
+Schemas 12 and 13 additionally retain both declared native swept-transform
+quaternions. Exact-three groups cover the two pines, the translated branch, and
+one explicitly bound multi-node stock capsule. The native quaternion pairs are
+identical within every fixture and expose one-to-three-ULP serialized/native
+conversion. The multi-node fixture still leaves source causality unresolved:
+its composed owner transform and serialized rigid transform independently
+predict the same native motion transform. General quaternion arithmetic and
+transform-source selection therefore remain unsupported; no result is wired
+to provider, compile-plan, or CGID generation behavior.
 
 An additional opt-in runner observer attempts a bounded external read of the
 `0x0B21760` GetContainer window without giving the plugin a raw-output path.

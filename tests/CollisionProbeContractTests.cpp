@@ -103,6 +103,11 @@ namespace
             0x3F800000u, 0u, 0u,
             0u, 0x3F800000u, 0u,
             0u, 0u, 0x3F800000u };
+        capture.nativeRigidMotionQuaternionsPresent = true;
+        capture.nativeRigidMotionQuaternion0Bits = {
+            0u, 0u, 0u, 0x3F800000u };
+        capture.nativeRigidMotionQuaternion1Bits =
+            capture.nativeRigidMotionQuaternion0Bits;
         capture.nativeRootShapePresent = true;
         capture.nativeRootShapeRuntimeType = 10u;
         capture.moppChildPresent = true;
@@ -268,7 +273,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":11") != std::string::npos &&
+                json.find("\"schema\":13") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -287,10 +292,12 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":11") != std::string::npos &&
+            capsuleJson.find("\"schema\":13") != std::string::npos &&
+                capsuleJson.find("native_rigid_motion_quaternion0_bits") !=
+                    std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 11 emits exact native capsule local-ray fields");
+            "schema 13 emits exact native quaternion and capsule-ray fields");
 
         auto pine04 = capsule;
         pine04.modelPath = std::string(kCapsulePine04FixturePath);
@@ -318,6 +325,23 @@ namespace
         Require(
             ValidateCapture(translated).valid,
             "translated DLC1 exact local-ray fixture validates");
+        auto fish04 = capsule;
+        fish04.modelPath = std::string(kCapsuleFish04FixturePath);
+        fish04.nativeCapsuleRayHitBits = kCapsuleFish04RayHitBits;
+        fish04.nativeCapsuleRayExtraInfoBits =
+            kCapsuleFish04RayExtraInfoBits;
+        fish04.nativeCapsuleRayNormalBits.fill(0x7FC00000u);
+        fish04.nativeCapsuleRayFractionBits =
+            kCapsuleRayInitialFractionBits;
+        for (const auto ray : { 0u, 2u, 3u }) {
+            fish04.nativeCapsuleRayNormalBits[ray * 3u] = 0x3F800000u;
+            fish04.nativeCapsuleRayNormalBits[ray * 3u + 1u] = 0u;
+            fish04.nativeCapsuleRayNormalBits[ray * 3u + 2u] = 0u;
+            fish04.nativeCapsuleRayFractionBits[ray] = 0u;
+        }
+        Require(
+            ValidateCapture(fish04).valid,
+            "pond-fish exact local-ray fixture validates");
         auto mismatchedFixture = translated;
         mismatchedFixture.modelPath = std::string(kCapsulePine05FixturePath);
         Require(
@@ -479,6 +503,12 @@ namespace
             !ValidateCapture(missingRigidMotion).valid,
             "ready capture without native rigid motion fails closed");
 
+        auto missingRigidQuaternions = ReadyCapture();
+        missingRigidQuaternions.nativeRigidMotionQuaternionsPresent = false;
+        Require(
+            !ValidateCapture(missingRigidQuaternions).valid,
+            "ready capture without native rigid quaternions fails closed");
+
         auto malformedTransform = ReadyCapture();
         malformedTransform.collisionOwnerLocalScaleBits = 0u;
         Require(
@@ -489,6 +519,16 @@ namespace
         Require(
             !ValidateCapture(malformedTransform).valid,
             "ready capture with non-finite rigid motion fails closed");
+        malformedTransform = ReadyCapture();
+        malformedTransform.nativeRigidMotionQuaternion1Bits[3] = 0x7FC00000u;
+        Require(
+            !ValidateCapture(malformedTransform).valid,
+            "ready capture with non-finite rigid quaternion fails closed");
+        malformedTransform = ReadyCapture();
+        malformedTransform.nativeRigidMotionQuaternion0Bits.fill(0u);
+        Require(
+            !ValidateCapture(malformedTransform).valid,
+            "ready capture with zero rigid quaternion fails closed");
 
         auto missingIdentity = ReadyCapture();
         missingIdentity.nativeRootShapeVtableDigest.clear();

@@ -628,6 +628,7 @@ namespace grass_oracle::collision_probe
             !capture.collisionSceneObjectMatches ||
             !capture.collisionOwnerTransformsPresent ||
             !capture.nativeRigidMotionTransformPresent ||
+            !capture.nativeRigidMotionQuaternionsPresent ||
             !std::ranges::all_of(
                 capture.collisionOwnerLocalRotationBits,
                 IsFiniteFloatBits) ||
@@ -650,6 +651,22 @@ namespace grass_oracle::collision_probe
             !std::ranges::all_of(
                 capture.nativeRigidMotionTranslationBits,
                 IsFiniteFloatBits) ||
+            !std::ranges::all_of(
+                capture.nativeRigidMotionQuaternion0Bits,
+                IsFiniteFloatBits) ||
+            !std::ranges::all_of(
+                capture.nativeRigidMotionQuaternion1Bits,
+                IsFiniteFloatBits) ||
+            std::ranges::all_of(
+                capture.nativeRigidMotionQuaternion0Bits,
+                [](std::uint32_t bits) {
+                    return (bits & 0x7FFFFFFFu) == 0u;
+                }) ||
+            std::ranges::all_of(
+                capture.nativeRigidMotionQuaternion1Bits,
+                [](std::uint32_t bits) {
+                    return (bits & 0x7FFFFFFFu) == 0u;
+                }) ||
             !capture.bodyWorldNull ||
             !capture.nativeRigidVtableMatched ||
             !capture.nativeRootShapePresent) {
@@ -723,6 +740,9 @@ namespace grass_oracle::collision_probe
                 } else if (path.normalized == kCapsuleTranslatedFixturePath) {
                     expectedHits = &kCapsuleTranslatedRayHitBits;
                     expectedExtraInfo = &kCapsuleTranslatedRayExtraInfoBits;
+                } else if (path.normalized == kCapsuleFish04FixturePath) {
+                    expectedHits = &kCapsuleFish04RayHitBits;
+                    expectedExtraInfo = &kCapsuleFish04RayExtraInfoBits;
                 } else {
                     return false;
                 }
@@ -1117,6 +1137,11 @@ namespace grass_oracle::collision_probe
             AppendU32(canonical, bits);
         for (const auto bits : capture.nativeRigidMotionTranslationBits)
             AppendU32(canonical, bits);
+        AppendBool(canonical, capture.nativeRigidMotionQuaternionsPresent);
+        for (const auto bits : capture.nativeRigidMotionQuaternion0Bits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeRigidMotionQuaternion1Bits)
+            AppendU32(canonical, bits);
         AppendBool(canonical, capture.nativeRootShapePresent);
         AppendU32(canonical, capture.nativeRootShapeRuntimeType);
         AppendBool(canonical, capture.nativeCapsuleFieldsPresent);
@@ -1341,6 +1366,12 @@ namespace grass_oracle::collision_probe
         AppendJsonBits(output, capture.nativeRigidMotionRotationBits);
         output.append(",\"native_rigid_motion_translation_bits\":");
         AppendJsonBits(output, capture.nativeRigidMotionTranslationBits);
+        output.append(",\"native_rigid_motion_quaternions_present\":");
+        AppendJsonBool(output, capture.nativeRigidMotionQuaternionsPresent);
+        output.append(",\"native_rigid_motion_quaternion0_bits\":");
+        AppendJsonBits(output, capture.nativeRigidMotionQuaternion0Bits);
+        output.append(",\"native_rigid_motion_quaternion1_bits\":");
+        AppendJsonBits(output, capture.nativeRigidMotionQuaternion1Bits);
         output.append(",\"native_root_shape_present\":");
         AppendJsonBool(output, capture.nativeRootShapePresent);
         output.append(",\"native_root_shape_runtime_type\":");

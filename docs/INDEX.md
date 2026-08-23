@@ -117,6 +117,7 @@
 - [ADR-0037: Distinguishing local capsule-ray corpus](decisions/0037-distinguishing-local-capsule-ray-corpus.md)
 - [ADR-0038: Bounded translated-capsule placement candidate](decisions/0038-translated-capsule-placement-candidate.md)
 - [ADR-0039: Serialized rigid capsule placement source](decisions/0039-serialized-rigid-capsule-placement.md)
+- [ADR-0040: Preserve rigid/owner transform equivalence as unresolved](decisions/0040-preserve-rigid-owner-transform-equivalence.md)
 
 ## Evidence policy
 

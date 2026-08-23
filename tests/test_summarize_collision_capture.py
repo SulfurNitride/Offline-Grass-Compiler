@@ -26,7 +26,7 @@ def capture_record() -> dict[str, object]:
         for name in summarizer.ARRAY_NAMES
     }
     record = {
-        "schema": 11,
+        "schema": summarizer.CAPTURE_SCHEMA,
         "event": "collision-loader-capture",
         "status": "unsupported-type",
         "model_path": "meshes/private/selected.nif",
@@ -115,6 +115,9 @@ def capture_record() -> dict[str, object]:
             0, 0, 0x3F800000,
         ],
         "native_rigid_motion_translation_bits": [0, 0, 0],
+        "native_rigid_motion_quaternions_present": True,
+        "native_rigid_motion_quaternion0_bits": [0, 0, 0, 0x3F800000],
+        "native_rigid_motion_quaternion1_bits": [0, 0, 0, 0x3F800000],
         "native_root_shape_present": True,
         "native_root_shape_runtime_type": 10,
         "native_capsule_fields_present": False,
@@ -359,6 +362,29 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         )
         self.assertTrue(result["agreement"])
 
+        fish04 = ready_capsule_capture_record()
+        fish04["model_path"] = summarizer.CAPSULE_FISH04_FIXTURE_PATH
+        fish04["native_capsule_ray_hit_bits"] = [1, 0, 1, 1, 0, 0, 0, 0, 0]
+        fish04["native_capsule_ray_extra_info_bits"] = [
+            2, summarizer.UINT32_MAX, 1, 0,
+            summarizer.UINT32_MAX, summarizer.UINT32_MAX,
+            summarizer.UINT32_MAX, summarizer.UINT32_MAX,
+            summarizer.UINT32_MAX,
+        ]
+        fish04["native_capsule_ray_normal_bits"] = [0x7FC00000] * 27
+        fish04["native_capsule_ray_fraction_bits"] = list(
+            summarizer.CAPSULE_RAY_INITIAL_FRACTION_BITS
+        )
+        for ray in (0, 2, 3):
+            fish04["native_capsule_ray_normal_bits"][ray * 3:ray * 3 + 3] = [
+                0x3F800000, 0, 0,
+            ]
+            fish04["native_capsule_ray_fraction_bits"][ray] = 0
+        result = summarizer.summarize_records(
+            [fish04, copy.deepcopy(fish04), copy.deepcopy(fish04)]
+        )
+        self.assertTrue(result["agreement"])
+
         mismatched = copy.deepcopy(pine04)
         mismatched["model_path"] = summarizer.CAPSULE_PINE05_FIXTURE_PATH
         with self.assertRaisesRegex(ValueError, "capsule ray inputs/results"):
@@ -368,7 +394,7 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
 
         unknown = ready_capsule_capture_record()
         unknown["model_path"] = "meshes/private/unknown-capsule.nif"
-        with self.assertRaisesRegex(ValueError, "not an exact schema-11 fixture"):
+        with self.assertRaisesRegex(ValueError, "not an exact schema-13 fixture"):
             summarizer.summarize_records(
                 [unknown, copy.deepcopy(unknown), copy.deepcopy(unknown)]
             )
@@ -438,6 +464,24 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         malformed = ready_capsule_capture_record()
         malformed["native_rigid_motion_rotation_bits"][0] = 0x7FC00000
         with self.assertRaisesRegex(ValueError, "rigid motion transform is malformed"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = ready_capsule_capture_record()
+        malformed["native_rigid_motion_quaternion1_bits"][3] = 0x7FC00000
+        with self.assertRaisesRegex(
+            ValueError, "rigid motion quaternion is malformed"
+        ):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = ready_capsule_capture_record()
+        malformed["native_rigid_motion_quaternion0_bits"] = [0] * 4
+        with self.assertRaisesRegex(
+            ValueError, "rigid motion quaternion is malformed"
+        ):
             summarizer.summarize_records(
                 [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
             )
@@ -533,6 +577,9 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
                 "native_rigid_motion_transform_present": False,
                 "native_rigid_motion_rotation_bits": [0] * 9,
                 "native_rigid_motion_translation_bits": [0] * 3,
+                "native_rigid_motion_quaternions_present": False,
+                "native_rigid_motion_quaternion0_bits": [0] * 4,
+                "native_rigid_motion_quaternion1_bits": [0] * 4,
                 "native_root_shape_present": False,
                 "error": "scene traversal encountered null or too many objects",
             }

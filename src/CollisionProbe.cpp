@@ -1466,6 +1466,18 @@ namespace grass_oracle
                 std::addressof(motionTransform.translation),
                 sizeof(capture.nativeRigidMotionTranslationBits));
             capture.nativeRigidMotionTransformPresent = true;
+            const auto& sweptTransform =
+                nativeRigid->motion.motionState.sweptTransform;
+            static_assert(sizeof(RE::hkQuaternion) == 4u * sizeof(float));
+            std::memcpy(
+                capture.nativeRigidMotionQuaternion0Bits.data(),
+                std::addressof(sweptTransform.rotation0),
+                sizeof(capture.nativeRigidMotionQuaternion0Bits));
+            std::memcpy(
+                capture.nativeRigidMotionQuaternion1Bits.data(),
+                std::addressof(sweptTransform.rotation1),
+                sizeof(capture.nativeRigidMotionQuaternion1Bits));
+            capture.nativeRigidMotionQuaternionsPresent = true;
             capture.bodyWorldNull = nativeRigid->world == nullptr;
             capture.bodyUserDataNull = nativeRigid->userData == 0u;
             if (!capture.bodyWorldNull) {

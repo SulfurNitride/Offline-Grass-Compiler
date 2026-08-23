@@ -1,10 +1,11 @@
 # SSE NIF collision loader-conversion experiment
 
-- Status: **Phase A selector/catalog complete; direct Demand capture and
-  inherited-container boundary run; metadata ownership census complete;
-  loaded-memory capture remains blocked before memory access**
+- Status: **Phase A selector/catalog complete; direct Demand capture through
+  schema-13 primitive quaternion/source equivalence complete; inherited-
+  container and metadata ownership boundaries retained; general conversion
+  remains blocked on source-divergent evidence**
 - Evidence basis: **F-084, F-085, F-086, F-087, F-088, F-091, F-092, F-093,
-  F-094, F-095, F-096, F-097, F-099**
+  F-094, F-095, F-096, F-097, F-099, F-121 through F-129**
 - Runtime target: Skyrim SE `1.6.1170.0`
 
 ## Objective
@@ -700,3 +701,43 @@ arithmetic. Until exact repeats establish that domain, general quaternion and
 owner/reference composition, body attachment, filter/material mapping,
 broadphase, multiple-body order, CELL/world membership, and NGIO equivalence
 remain **Unknown**.
+
+## 2026-08-23 schemas 12-13 native quaternion/source boundary
+
+**Confirmed capture boundary:** Schema 12 directly copies the two declared
+`hkSweptTransform` rotation quaternions from the already identity-checked,
+unattached `hkpRigidBody`. Both arrays are finite/nonzero, enter semantic
+hashing, and are mandatory for ready retention. The probe adds no call,
+attachment, mutation, or world query. Three fresh runs for each prior capsule
+fixture agree exactly; quaternion0 equals quaternion1 within every fixture.
+The translated serialized W one ULP below `1.0f` becomes exact native `1.0f`,
+while the nontrivial pines move by one to three ULP per component.
+
+**Rejected preflight and exact schema-13 result:** The five-master catalog
+selected a stock multi-node capsule with a stronger owner/rigid transform
+relationship. One schema-12 preflight was rejected because its ray-result
+classes were not yet named and is diagnostic/non-evidence. Schema 13 binds its
+fixed result classes; three fresh isolated processes agree on semantic digest
+`1dcae327f91bb601df229eac67e1997b555787bf02b8ac67c39098a09959bf5c`
+and normalized-summary SHA-256
+`65365342ba48c2d870021a392ea6570a275155bec645dd8764ee695742c702a3`.
+Serialized rigid quaternion components one ULP below signed half become exact
+signed halves in both native quaternions. The native motion matrix is the exact
+signed-half result.
+
+**Confirmed equivalence, not causality:** Transposing the composed runtime Ni
+owner-world matrix into Havok column order also equals the native matrix
+exactly. Serialized rigid translation equals native motion translation
+directly, while composed owner-world translation multiplied by captured world
+scale independently produces the same bits. The experiment therefore cannot
+select rigid or owner data as the loader's causal source. A straightforward
+binary32 native-quaternion matrix comparator matches all components for three
+fixtures but misses three pine04 diagonals, so it is not promoted.
+
+**Boundary and smallest decisive experiment:** General transform-source
+selection, quaternion normalization/matrix arithmetic, reference/CELL
+composition, attachment, filters/materials, broadphase, ordering, scene
+membership, and NGIO equivalence remain **Unknown**. The smallest decisive
+experiment requires a Demand-surviving capsule—or controlled project asset—
+whose composed owner and serialized rigid transforms predict different native
+output. No production path may choose between them beforehand.
