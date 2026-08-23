@@ -2996,9 +2996,9 @@ exact matrix classes were zero, and no repeat or promotion was justified.
 
 ## F-114 - The transform probe uses an exact six-reference Tamriel fixture
 
-**Status:** The stock cell parse and deterministic fixture contract are
-**Confirmed** offline; unchanged runtime cell loading and bit-exact native
-sin/cos equivalence remain **Inference**.
+**Status:** The stock cell parse, deterministic fixture contract, and one
+complete isolated runtime observation are **Confirmed**; repeat stability is
+not yet promoted.
 
 The controlled fixture is Tamriel worldspace `0x0000003C`, exterior coordinates
 `(5,35)`, and exact CELL `0x0000392C`. Its six sorted stock group-9 children
@@ -3007,8 +3007,9 @@ are static REFRs `0x000FF3E0` (X-only), `0x000FF3E1` (identity), `0x000FF3F7`
 `0x00100591` (Z-only), each guarded by exact input angle bits. Runtime
 selection requires the resolver's exact CELL FormID, Reference form type,
 parent CELL, finite input/output values, and one occurrence of every allowlisted
-ID. Missing, duplicate, changed, unexpected same-cell, wrong-cell, or capped
-selection is incomplete; only the six expected records enter sorted output.
+ID. Missing, duplicate, changed, wrong-cell, unreadable, or rejected expected
+selection is incomplete. Unrelated runtime occupants are ignored because they
+are not authored stock-child evidence and can never enter sorted output.
 No speculative base-object or vtable traversal was added.
 
 Schema-2 records now carry fixture identity
@@ -3019,14 +3020,15 @@ prior ready post-tail capture remains historical evidence only: it lacked
 X-only input and had zero exact matrix classes, so no repeat or promotion is
 justified. Its normalized semantic SHA-256 was
 `acf8f61e8ebf46efbc9238919fc158c517ed1959adee6ddcbaedadf8a9590023`.
-Native sin/cos bit-exactness and unchanged runtime loading remain Unknown
-pending a later controlled capture.
+The first final-source isolated run loaded the exact cell, observed all six IDs
+through attachment events, emitted status `ready`, and matched 54/54 native
+matrix bits in one convention class. Two same-source repeats remain required.
 
 ## F-115 - Native transform comparison has an explicit bounded f32 contract
 
-**Status:** The clean-room implementation and synthetic tests are **Confirmed**;
-equivalence to Skyrim's live helper and coverage outside the bounded normal
-domain remain **Unknown**.
+**Status:** The clean-room implementation, synthetic tests, archived aggregate,
+and one exact six-reference live run are **Confirmed** within the bounded
+normal domain; repeat stability and the large/table domain remain **Unknown**.
 
 `tools/summarize_refr_transform_capture.py` now exposes comparator
 `native-refr-transform-f32-v1`. It applies explicit binary32 conversion after
@@ -3052,3 +3054,25 @@ The approved archived run7--run9 validation produced 295 samples and
 inconclusive and non-promotable because explicit schema-1 migration forces
 partial historical code evidence. This aggregate confirms only the bounded
 analyzer behavior on archived records, not live native equivalence.
+
+## F-116 - Attach-event sampling closes temporary REFR fixture lifetimes
+
+**Status:** **Confirmed** by the isolated development sequence and one final
+ready capture.
+
+The CELL load seam is asynchronous. Immediate capture and later global-form or
+retained-cell lookup each found only persistent REFR `0x000FF3F8`. The exact
+CELL fully-loaded event was observed, while its reference attach stream carried
+all six allowlisted objects before five temporary objects left those later
+lookup surfaces. The probe now samples each allowlisted attach-event object
+immediately and holds only normalized `Sample` values, not a raw object or
+private path. Every sample still passes full object readability, exact parent
+CELL, Reference type, exact input bits, finite output, uniqueness, and sorted
+six-ID completeness. Repeated notifications are idempotent for the same unique
+FormID, and unrelated runtime occupants are ignored.
+
+The final-source capture is status `ready`, contains six samples and seven
+complete code ranges, covers identity plus X/Y/Z and noncommuting XYZ, and
+matches the bounded native comparator for 54/54 matrix bits in exactly one
+mathematical convention class. This does not itself satisfy the three-run
+promotion gate.

@@ -1,5 +1,34 @@
 # Reproducible build report
 
+## 2026-08-23 - Event-gated six-reference runtime closure
+
+- Fresh pinned-container Debug (`build/refr-debug-cell-event`) and
+  Release/NDEBUG (`build/refr-release-cell-event`) trees were configured with
+  `BUILD_TESTING=ON`, the pinned shared dependency tree, manifest installation
+  disabled, and no more than four parallel jobs. Both built all C++ test
+  executables and `GrassOracle.dll`; incremental final-source rebuilds rebuilt
+  the plugin after each runtime-driven correction. Container-side `ctest -N`
+  registers four tests in both trees.
+- The final Release DLL SHA-256 is
+  `fb7aaf6a007e1945beeead8a2b7b3675d2f23103aeb39c837604a30e21bc70a0`.
+  It exactly matched staged `build/GrassOracle.dll` before launch. The isolated
+  runner verified the pinned executable, private Address Library, source and
+  overlay plugin identities, used a fresh Proton prefix, and removed the
+  runtime child after bounded cleanup.
+- The final capture's exact five-file owner-only manifest verified. Runner
+  metadata reports complete launch, artifact preservation, cleanup, and
+  finalization. The schema-2 record is `ready` with six sorted samples, seven
+  complete code ranges, all sample/code completeness booleans true, the full
+  observation shape, and 54/54 exact comparator bits in one class. Its
+  normalized semantic SHA-256 is
+  `e1161b701c316a2aef5885ea2ca4f1cc3bf52badb979cec3dd00c0b4faa726e1`.
+- Earlier development runs remained fail-closed while establishing the
+  asynchronous boundary: immediate/global/cell-list selection found one
+  persistent reference, while event-retained selection found all six before
+  the final idempotent allowlist contract reached `ready`. No private log,
+  runtime code bytes, game binary, Address Library data, or capture is tracked.
+  No final modlist was accessed and no promotion is claimed before two repeats.
+
 ## 2026-08-23 - Clean-room f32 transform comparator validation
 
 - This milestone changed only the Python summarizer/tests and documentation;

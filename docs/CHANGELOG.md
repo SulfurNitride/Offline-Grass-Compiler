@@ -5,6 +5,14 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Closed the exact Tamriel fixture's asynchronous runtime-selection boundary.
+  The probe now waits for the exact CELL fully-loaded event, samples the six
+  allowlisted REFRs from their attach events before temporary objects stream
+  out, treats repeated notifications idempotently, and ignores unrelated
+  runtime occupants. One owner-only isolated capture is `ready`: all six IDs,
+  all five observation-shape gates, seven complete code ranges, and 54/54
+  native comparator bits passed. Promotion still requires two matching fresh
+  repeats through the strict three-run analyzer.
 - Added the clean-room `native-refr-transform-f32-v1` comparator to the
   bounded transform summarizer. It rounds every documented intermediate to
   IEEE binary32, implements the tiny path, split-pi normal reduction, and

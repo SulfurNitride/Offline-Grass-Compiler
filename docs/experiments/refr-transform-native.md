@@ -1,5 +1,25 @@
 # Native REFR transform experiment
 
+## 2026-08-23 exact six-reference ready run
+
+**Confirmed runtime result:** The asynchronous cell seam requires two bounded
+signals: the exact CELL fully-loaded event and attachment events for all six
+allowlisted FormIDs. Immediate capture and later global/cell lookup retained
+only persistent `0x000FF3F8`; five temporary REFRs were available on the
+attachment stream. The final probe captures normalized transform values at
+that event, validates the complete object/parent/type/input/output contract,
+treats repeated notifications idempotently, and excludes unrelated runtime
+occupants from the exact allowlist.
+
+One final-source isolated capture has an exact private manifest and `ready`
+schema-2 record. It contains six sorted samples, seven complete code ranges,
+complete sample/direct-callee/control-flow gates, identity/X/Y/Z/noncommuting
+coverage, one mathematical convention class, and 54/54 exact comparator bits.
+Its semantic SHA-256 is
+`e1161b701c316a2aef5885ea2ca4f1cc3bf52badb979cec3dd00c0b4faa726e1`.
+This is the first of three required same-source runs; no convention is promoted
+until two fresh repeats agree exactly.
+
 ## 2026-08-23 clean-room binary32 comparator
 
 **Confirmed implementation/test result:** The offline analyzer now has a
@@ -22,7 +42,8 @@ normal reduction bits, matrix ordering, domain rejection, mismatches,
 unsupported samples, aliases, and legacy partial status. Existing approved
 run7--run9 tooling validation reached 2655/2655 exact matrix bits with
 `max_abs_error=0.0`, but remains historical/inconclusive under schema-1
-migration; live native equivalence remains **Unknown**.
+migration. The later six-reference run confirms its bounded inputs exactly;
+repeat stability and the large/table domain remain **Unknown**.
 
 ## 2026-08-21 exact six-reference Tamriel fixture
 
@@ -31,8 +52,9 @@ migration; live native equivalence remains **Unknown**.
 Only the six sorted static REFR IDs `0x000FF3E0`, `0x000FF3E1`, `0x000FF3F7`,
 `0x000FF3F8`, `0x000FF402`, and `0x00100591` are eligible, with exact input
 angle bits for X-only, identity, Y-only, noncommuting XYZ, and two Z-only
-cases. Missing, duplicate, changed, unexpected same-cell, wrong-cell,
-unreadable, non-finite, or capped selection is explicitly incomplete. The
+cases. Missing, duplicate, changed, wrong-cell, unreadable, non-finite, or
+rejected expected selection is explicitly incomplete; unrelated runtime
+occupants never enter the exact allowlist. The
 schema-2 fixture identity is `tamriel-cell-0000392c-transform-set-v1`.
 
 The prior post-tail capture was ready with seven complete ranges but lacked
@@ -182,10 +204,10 @@ The experiment uses the project-authored exact Tamriel CELL `0x0000392C` load
 path at `(5,35)` and no final modlist or user profile. Each fresh process
 validates Skyrim 1.6.1170 and the private Address Library hash, resolves ID
 19753, obtains its exact unwind range, and records native `GetTransform`
-outputs only for the six allowlisted static REFR IDs. Dynamic ACHR records and
-unexpected same-cell references are excluded; missing, duplicate, changed,
-or unsafe expected records make selection incomplete. The selected output is
-sorted by FormID and reports whether the visited-reference bound was reached.
+outputs only for the six allowlisted static REFR IDs. Dynamic and unrelated
+runtime occupants are excluded; missing, duplicate, changed, or unsafe
+expected records make selection incomplete. The fully-loaded CELL and six
+reference-attachment gates bound selection; output is sorted by FormID.
 The records retain only raw float bit patterns, stable FormIDs, parent CELL
 IDs, code-range RVAs, and SHA-256 values in the public summary; raw code and
 logs remain ignored private artifacts.

@@ -172,13 +172,15 @@
 
 ## Project-authored native REFR transform boundary
 
-- `src/RefrTransform.cpp:14-76,474-704,950-981` implements the opt-in
+- `src/RefrTransform.cpp:14-132,488-658,729-1058,1060-1196` implements the opt-in
   ID-19753/RVA-`0x2E8890` target validation, exact unwind-range capture,
   bounded direct-callee range hashing, exact six-reference Tamriel fixture
-  sampling, and corrected schema-2 completeness fields. The fixture requires
+  attach-event sampling, and corrected schema-2 completeness fields. The fixture requires
   worldspace `0x0000003C`, coordinates `(5,35)`, CELL `0x0000392C`, six sorted
-  static REFR IDs, and exact input angle bits; no base-object/vtable traversal
-  is inferred. `src/RefrTransformControlFlow.h:1-24`
+  static REFR IDs, and exact input angle bits. The fully-loaded CELL event and
+  six allowlisted reference-attachment events close temporary-object lifetime;
+  unrelated runtime occupants cannot enter output. No base-object/vtable
+  traversal is inferred. `src/RefrTransformControlFlow.h:1-24`
   and `src/RefrTransformControlFlow.cpp:1-68` provide the intentionally
   conservative transfer classifier; `tests/RefrTransformControlFlowTests.cpp:1-86`
   covers `E8`, `E9`, `EB`, `FF /2`, `FF /3`, `FF /4`, `FF /5`, truncation, and

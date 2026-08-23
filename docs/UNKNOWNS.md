@@ -116,12 +116,15 @@ order alone is insufficient.
    The next fixture boundary is **Confirmed** offline: Tamriel worldspace
    `0x0000003C`, cell `(5,35)`, exact CELL `0x0000392C`, and exactly six
    allowlisted static REFR IDs with exact angle-bit inputs. The plugin and
-   summarizer fail closed on missing, duplicate, unexpected, changed, or
-   wrong-cell samples and use identity
+   summarizer fail closed on missing, duplicate, changed, unreadable, or
+   wrong-cell expected samples; unrelated runtime occupants never enter the
+   allowlist. They use identity
    `tamriel-cell-0000392c-transform-set-v1`. The prior ready capture is not
-   relabeled as this fixture. Whether the runtime resolves and loads this
-   exact stock cell unchanged, and whether native outputs are bit-exact under
-   the six-reference shape, remain **Unknown** until a later capture.
+   relabeled as this fixture. One final-source isolated capture now confirms
+   exact runtime loading, all six samples, the complete five-part shape, seven
+   complete code ranges, and 54/54 bounded native comparator bits. Repeat
+   stability remains **Unknown** until two more same-source runs pass the
+   strict analyzer.
 
    The clean-room `native-refr-transform-f32-v1` comparator is synthetic-test
    **Confirmed** for its documented tiny/normal binary32 paths and exact
@@ -130,8 +133,9 @@ order alone is insufficient.
    that Skyrim uses the same helper for every finite input. Archived run7--9
    tooling validation reached 2655/2655 exact matrix bits with zero reported
    error, but schema-1 migration keeps that historical result
-   non-promotable. Live all-finite-domain equivalence and the exact six-ref
-   runtime result remain **Unknown**.
+   non-promotable. One exact six-reference live run now matches completely;
+   three-run stability and the unimplemented large/table domain remain
+   **Unknown**.
 
 1. How do the now-exact range/damage, switch, billboard, value, ordered, and
    multibound node fields affect active children, world transforms, culling,

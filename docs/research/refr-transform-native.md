@@ -1,5 +1,24 @@
 # Native TESObjectREFR transform boundary
 
+## 2026-08-23 exact runtime fixture closure
+
+**Confirmed:** CELL loading is asynchronous across distinct evidence surfaces.
+The exact fully-loaded event occurs before a later task can recover all
+temporary children from the global form table or retained cell list, but the
+reference-attachment event carries each of the six exact REFR objects. The
+probe therefore samples only allowlisted event objects immediately, after
+checking full readability, parent CELL, form type, exact angle bits, finite
+native outputs, and uniqueness. It stores normalized `Sample` values only.
+Repeated notifications for one globally unique FormID are idempotent;
+unrelated runtime occupants are not authored fixture samples and are ignored.
+
+The first final-source capture is `ready`: exact six-ID shape, seven complete
+code ranges, all completeness flags true, one exact convention class, and
+54/54 matching native matrix bits. Semantic SHA-256 is
+`e1161b701c316a2aef5885ea2ca4f1cc3bf52badb979cec3dd00c0b4faa726e1`.
+This confirms the bounded formula for this run only. Two fresh same-source
+repeats and strict semantic agreement remain required before promotion.
+
 ## 2026-08-23 clean-room binary32 comparator
 
 **Confirmed implementation/test boundary:** The summarizer's
@@ -23,8 +42,9 @@ complete fixture/code gates, and three-run semantic agreement.
 Synthetic tests confirm the implementation contract. Approved archived run7--9
 tooling validation reached 2655/2655 exact matrix bits with zero reported
 error, but explicit schema-1 migration leaves the result historical and
-non-promotable. This is not live native equivalence: all-finite-domain runtime
-coverage and the exact six-reference capture remain **Unknown**.
+non-promotable. The later exact six-reference run confirms 54/54 bits for its
+bounded inputs; all-finite-domain coverage and repeat stability remain
+**Unknown**.
 
 ## 2026-08-21 exact six-reference Tamriel fixture update
 
@@ -34,9 +54,9 @@ exact CELL `0x0000392C`. The stock cell has exactly six group-9 static REFR
 children: `0x000FF3E0` X-only, `0x000FF3E1` identity, `0x000FF3F7` Y-only,
 `0x000FF3F8` noncommuting XYZ, `0x000FF402` Z-only, and `0x00100591` Z-only.
 The plugin and summarizer require this sorted six-ID set and exact input angle
-bits, reject changed or unexpected same-cell records, and report incomplete
-selection for missing, duplicate, wrong-cell, unreadable, non-finite, or
-visit-capped samples. Schema-2 identity is
+bits. The final event-gated implementation reports incomplete selection for
+missing, duplicate, wrong-cell, unreadable, non-finite, or changed expected
+samples; unrelated runtime occupants cannot enter output. Schema-2 identity is
 `tamriel-cell-0000392c-transform-set-v1`.
 
 **Evidence boundary:** The prior post-tail capture was operationally ready
@@ -141,14 +161,15 @@ committed executable/readable memory, and fails closed if any check fails.
 
 The opt-in `GRASS_ORACLE_MODE=refr-transform` plugin mode loads only the
 project's exact Tamriel CELL `0x0000392C` fixture at coordinates `(5,35)`, then
-enumerates loaded REFR objects and selects only the six allowlisted static
-FormIDs. It calls `GetTransform` without changing reference data and records
+waits for its fully-loaded event and selects only the six allowlisted static
+FormIDs from reference-attachment events. It calls `GetTransform` without
+changing reference data and records
 fixed-width input/output float bits, stable FormID, form type, and parent CELL
 identity. Each selected input angle must match its audited bit pattern; the
 set must contain every expected ID exactly once, in sorted FormID order, or
-sample selection is incomplete. A visited-reference bound is reported and
-causes a partial status if reached. No speculative base-object/vtable
-traversal is used.
+sample selection is incomplete. Repeated notifications are idempotent and
+unrelated runtime occupants cannot enter the allowlist. No speculative
+base-object/vtable traversal is used.
 The target function and any bounded in-module direct-callee ranges are
 hashed; each range carries the result of the instruction-boundary-aware Zydis
 control-flow proof, and raw bytes remain private. The general unwind lookup is

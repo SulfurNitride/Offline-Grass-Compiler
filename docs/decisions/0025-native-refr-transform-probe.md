@@ -7,8 +7,8 @@ exact unwind-entry enforcement and review corrections, canonical candidate
 aliases, explicit schema-1 partial import, descriptor-backed
 private runner hardening, bounded diagnostic finalization, and the bounded
 direct tail-transfer closure, and the clean-room binary32 comparator. The
-controlled transform fixture is now the exact six-reference Tamriel CELL
-contract.
+controlled transform fixture now uses the exact six-reference Tamriel CELL
+contract plus fully-loaded/attach-event lifetime gates.
 
 ## Status
 
@@ -86,19 +86,27 @@ epsilon comparison is retained only as a diagnostic and is never promotion
 eligible. Promotion requires supported lanes, exact 9/9 matrix bits for every
 sample, one canonical equivalence class with aliases reported, complete
 fixture/code gates, and exact three-run semantic agreement. This implementation
-and its synthetic tests are Confirmed; equivalence to the live native helper
-and unrestricted finite-domain coverage remain Unknown.
+and its synthetic tests are Confirmed. One exact six-reference live run also
+matches 54/54 bits; repeat stability and unrestricted finite-domain coverage
+remain Unknown.
 
 The transform fixture is exact and deterministic: Tamriel worldspace
 `0x0000003C`, exterior coordinates `(5,35)`, resolved CELL `0x0000392C`, and
 the six sorted static REFR IDs `0x000FF3E0`, `0x000FF3E1`, `0x000FF3F7`,
 `0x000FF3F8`, `0x000FF402`, and `0x00100591`. Selection requires each ID once,
 Reference form type, the exact parent CELL, finite values, and the audited
-input angle bits; unexpected same-cell references and any missing, duplicate,
-changed, or unsafe sample make selection incomplete. Schema-2 identity is
+input angle bits. The engine load seam is asynchronous: capture waits for the
+exact CELL fully-loaded event and observes each allowlisted REFR on its
+attachment event, reducing it immediately to a normalized sample. Repeated
+notifications for the same unique FormID are idempotent. Unrelated runtime
+occupants are not authored stock children and cannot enter the allowlist;
+missing, duplicate, changed, or unsafe expected samples remain incomplete.
+Schema-2 identity is
 `tamriel-cell-0000392c-transform-set-v1`. The archived Riverwood identity is
 accepted only by the explicit schema-1 partial migration and is never
 relabelled as the new fixture. No base-object/vtable traversal is inferred.
+One final-source run is ready, but the three-fresh-run promotion requirement
+remains unchanged.
 
 The private runner quarantines its fresh runtime child under a randomized
 name, revalidates identity before deletion, and leaves residue on detected

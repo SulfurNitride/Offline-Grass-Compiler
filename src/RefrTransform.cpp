@@ -5,6 +5,7 @@
 #include "RefrTransformLeafRange.h"
 
 #include <cmath>
+#include <mutex>
 
 namespace grass_oracle
 {
@@ -15,7 +16,6 @@ namespace grass_oracle
         constexpr std::uint32_t kGetTransformRva = 0x2E8890;
         constexpr std::uint32_t kGetTransformAddressLibraryId = 19753u;
         constexpr std::size_t kMaximumSamples = 512u;
-        constexpr std::size_t kMaximumVisitedReferences = 65536u;
         constexpr std::size_t kMaximumDirectCallees = 64u;
         constexpr std::size_t kMaximumFunctionBytes = 256u * 1024u;
         constexpr RE::FormID kTransformFixtureWorldspace = 0x0000003Cu;
@@ -52,8 +52,15 @@ namespace grass_oracle
                     0x00100591u,
                     { 0x00000000u, 0x80000000u, 0x40AF7646u } },
             };
+        static_assert(kExpectedTransformReferences.size() < 32u);
+        constexpr std::uint32_t kAllExpectedReferencesAttached =
+            (1u << kExpectedTransformReferences.size()) - 1u;
 
         std::atomic<bool> g_scheduled{ false };
+        std::atomic<bool> g_captureScheduled{ false };
+        std::atomic<bool> g_fixtureCellFullyLoaded{ false };
+        std::atomic<std::uint32_t> g_observedExpectedReferences{ 0u };
+        std::atomic<bool> g_observedSelectionRejected{ false };
         std::atomic<bool> g_complete{ false };
         std::atomic<std::uint32_t> g_fixtureCellFormId{ 0u };
         std::vector<std::unique_ptr<std::array<std::byte, 0x20>>> g_loadInputs;
@@ -115,6 +122,10 @@ namespace grass_oracle
             std::array<std::uint32_t, 9> rotation{};
             std::uint32_t outputScale{};
         };
+
+        std::mutex g_observedSampleMutex;
+        std::array<bool, kExpectedTransformReferences.size()> g_observedSeen{};
+        std::vector<Sample> g_observedSamples;
 
         std::optional<std::string> Environment(const char* name)
         {
@@ -950,26 +961,31 @@ namespace grass_oracle
                 std::memory_order_acquire);
             std::vector<Sample> samples;
             std::array<bool, kExpectedTransformReferences.size()> seen{};
-            std::size_t visitedReferences = 0u;
-            bool sampleSelectionComplete = fixtureCell == kTransformFixtureCell;
-            if (auto* tes = RE::TES::GetSingleton()) {
-                tes->ForEachReference([&](RE::TESObjectREFR& reference) {
-                    if (visitedReferences >= kMaximumVisitedReferences) {
-                        sampleSelectionComplete = false;
-                        return RE::BSContainer::ForEachResult::kStop;
-                    }
-                    ++visitedReferences;
-                    const auto selection = AddSample(
-                        std::addressof(reference),
-                        fixtureCell,
-                        seen,
-                        samples);
-                    if (selection == SampleSelection::rejected) {
-                        sampleSelectionComplete = false;
-                    }
-                    return RE::BSContainer::ForEachResult::kContinue;
-                });
-            } else {
+            {
+                std::lock_guard lock(g_observedSampleMutex);
+                samples = g_observedSamples;
+                seen = g_observedSeen;
+            }
+            bool sampleSelectionComplete =
+                fixtureCell == kTransformFixtureCell &&
+                g_observedExpectedReferences.load(std::memory_order_acquire) ==
+                    kAllExpectedReferencesAttached &&
+                !g_observedSelectionRejected.load(std::memory_order_acquire);
+            auto* fixtureCellObject =
+                RE::TESForm::LookupByID<RE::TESObjectCELL>(fixtureCell);
+            const bool fixtureCellReadable = fixtureCellObject &&
+                IsReadableRange(
+                    reinterpret_cast<std::uintptr_t>(fixtureCellObject),
+                    sizeof(RE::TESObjectCELL));
+            const auto* coordinates = fixtureCellReadable ?
+                fixtureCellObject->GetCoordinates() : nullptr;
+            // Runtime occupants are not part of the authored stock child set.
+            // Exact selection is the six-ID event allowlist; unrelated
+            // runtime references never enter public samples.
+            if (!fixtureCellReadable || !coordinates ||
+                fixtureCellObject->GetFormID() != kTransformFixtureCell ||
+                coordinates->cellX != kTransformFixtureCellX ||
+                coordinates->cellY != kTransformFixtureCellY) {
                 sampleSelectionComplete = false;
             }
             if (samples.size() != kExpectedTransformReferences.size() ||
@@ -1041,6 +1057,115 @@ namespace grass_oracle
             });
         }
 
+        void MaybeScheduleCapture()
+        {
+            if (!g_fixtureCellFullyLoaded.load(std::memory_order_acquire) ||
+                g_observedExpectedReferences.load(std::memory_order_acquire) !=
+                    kAllExpectedReferencesAttached ||
+                g_captureScheduled.exchange(
+                    true,
+                    std::memory_order_acq_rel)) {
+                return;
+            }
+            SKSE::log::info(
+                "REFR transform exact fixture and all six references "
+                "attached; scheduling capture");
+            ScheduleCapture();
+        }
+
+        class ReferenceAttachSink final :
+            public RE::BSTEventSink<RE::TESCellAttachDetachEvent>
+        {
+        public:
+            RE::BSEventNotifyControl ProcessEvent(
+                const RE::TESCellAttachDetachEvent* event,
+                RE::BSTEventSource<RE::TESCellAttachDetachEvent>*) override
+            {
+                if (!event || !event->reference ||
+                    !IsReadableRange(
+                        reinterpret_cast<std::uintptr_t>(event->reference),
+                        sizeof(RE::TESObjectREFR))) {
+                    return RE::BSEventNotifyControl::kContinue;
+                }
+                const auto index = ExpectedTransformReferenceIndex(
+                    event->reference->GetFormID());
+                if (!index) {
+                    return RE::BSEventNotifyControl::kContinue;
+                }
+                if (event->attached == 0u) {
+                    return RE::BSEventNotifyControl::kContinue;
+                }
+                SampleSelection selection;
+                {
+                    std::lock_guard lock(g_observedSampleMutex);
+                    selection = g_observedSeen[*index] ?
+                        SampleSelection::ignored :
+                        AddSample(
+                            event->reference,
+                            g_fixtureCellFormId.load(
+                                std::memory_order_acquire),
+                            g_observedSeen,
+                            g_observedSamples);
+                }
+                if (selection == SampleSelection::rejected) {
+                    g_observedSelectionRejected.store(
+                        true,
+                        std::memory_order_release);
+                }
+                const auto bit = static_cast<std::uint32_t>(1u << *index);
+                g_observedExpectedReferences.fetch_or(
+                    bit,
+                    std::memory_order_acq_rel);
+                MaybeScheduleCapture();
+                return RE::BSEventNotifyControl::kContinue;
+            }
+
+            static ReferenceAttachSink* GetSingleton()
+            {
+                static ReferenceAttachSink singleton;
+                return std::addressof(singleton);
+            }
+        };
+
+        class CellFullyLoadedSink final :
+            public RE::BSTEventSink<RE::TESCellFullyLoadedEvent>
+        {
+        public:
+            RE::BSEventNotifyControl ProcessEvent(
+                const RE::TESCellFullyLoadedEvent* event,
+                RE::BSTEventSource<RE::TESCellFullyLoadedEvent>*) override
+            {
+                if (!event || !event->cell ||
+                    g_fixtureCellFormId.load(std::memory_order_acquire) !=
+                        kTransformFixtureCell ||
+                    !IsReadableRange(
+                        reinterpret_cast<std::uintptr_t>(event->cell),
+                        sizeof(RE::TESObjectCELL)) ||
+                    event->cell->GetFormID() != kTransformFixtureCell) {
+                    return RE::BSEventNotifyControl::kContinue;
+                }
+                const auto* coordinates = event->cell->GetCoordinates();
+                if (!coordinates ||
+                    coordinates->cellX != kTransformFixtureCellX ||
+                    coordinates->cellY != kTransformFixtureCellY) {
+                    return RE::BSEventNotifyControl::kContinue;
+                }
+                SKSE::log::info(
+                    "REFR transform exact fixture cell fully loaded");
+                g_fixtureCellFullyLoaded.store(
+                    true,
+                    std::memory_order_release);
+                MaybeScheduleCapture();
+                return RE::BSEventNotifyControl::kContinue;
+            }
+
+            static CellFullyLoadedSink* GetSingleton()
+            {
+                static CellFullyLoadedSink singleton;
+                return std::addressof(singleton);
+            }
+        };
+
         class MenuSink final :
             public RE::BSTEventSink<RE::MenuOpenCloseEvent>
         {
@@ -1055,10 +1180,19 @@ namespace grass_oracle
                     return RE::BSEventNotifyControl::kContinue;
                 }
                 SKSE::log::info("REFR transform fixture scheduling controlled cell load");
-                if (auto* tasks = SKSE::GetTaskInterface()) {
-                    tasks->AddTask(LoadTamrielTransformFixture);
-                    tasks->AddTask(ScheduleCapture);
+                auto* events = RE::ScriptEventSourceHolder::GetSingleton();
+                auto* tasks = SKSE::GetTaskInterface();
+                if (!events || !tasks) {
+                    SKSE::log::critical(
+                        "REFR transform fixture scheduling prerequisites "
+                        "unavailable: events={} tasks={}",
+                        events != nullptr,
+                        tasks != nullptr);
+                    return RE::BSEventNotifyControl::kContinue;
                 }
+                events->AddEventSink(ReferenceAttachSink::GetSingleton());
+                events->AddEventSink(CellFullyLoadedSink::GetSingleton());
+                tasks->AddTask(LoadTamrielTransformFixture);
                 return RE::BSEventNotifyControl::kContinue;
             }
 

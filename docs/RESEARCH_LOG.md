@@ -1,5 +1,30 @@
 # Research log
 
+## 2026-08-23 - Exact six-reference runtime fixture closure
+
+**Confirmed runtime evidence:** The initial exact-Tamriel run completed its
+private manifest and all seven code ranges but sampled only persistent REFR
+`0x000FF3F8`; queuing capture immediately after the asynchronous load was too
+early. Waiting for `TESCellFullyLoadedEvent` proved the exact CELL loaded, and
+the per-reference `TESCellAttachDetachEvent` stream proved all six allowlisted
+IDs were instantiated even though five temporary objects were absent from the
+global form table and retained cell list by the later task. Capturing each
+exact event object immediately, with full object-span, parent CELL, type,
+angle-bit, finite-output, and duplicate checks, closes that lifetime gap.
+Repeated attach notifications are idempotent by unique FormID; unrelated
+runtime occupants are outside the exact allowlist and never enter samples.
+
+One fresh final-source capture using Release plugin SHA-256
+`fb7aaf6a007e1945beeead8a2b7b3675d2f23103aeb39c837604a30e21bc70a0`
+completed with an exact owner-only manifest, cleanup, status `ready`, six
+sorted samples, identity/X/Y/Z/noncommuting coverage, and seven complete code
+ranges. The bounded native comparator found one mathematical convention class,
+54/54 exact matrix bits, and two bit-exact representation aliases. Normalized
+semantic SHA-256 is
+`e1161b701c316a2aef5885ea2ca4f1cc3bf52badb979cec3dd00c0b4faa726e1`.
+This is one-run **Confirmed** evidence only; promotion remains false until two
+fresh same-source repeats agree in the strict three-run analyzer.
+
 ## 2026-08-23 - Clean-room binary32 native transform comparator
 
 **Confirmed implementation/test evidence:** The summarizer now provides the
@@ -25,9 +50,9 @@ consumed through the explicit schema-1 migration/tooling boundary only. The
 normalized aggregate had 295 samples and `2655/2655` exact native matrix bits
 with `max_abs_error=0.0`; it remained `inconclusive`/non-promotable because
 the archived migration forces partial code evidence. No raw values or private
-paths were emitted. This confirms comparator behavior on the archived records,
-not equivalence to the live Skyrim implementation. Native all-finite-domain
-coverage and the exact six-reference runtime capture remain **Unknown**.
+paths were emitted. The later exact six-reference run confirms 54/54 bits for
+its bounded inputs. Native all-finite-domain coverage and repeat stability
+remain **Unknown**.
 
 ## 2026-08-21 - Exact six-reference Tamriel transform fixture
 
@@ -39,13 +64,13 @@ all static REFR records. The deterministic sorted set is
 `0x000FF3F8` (noncommuting XYZ), `0x000FF402` (Z-only), and `0x00100591`
 (Z-only), with the exact input angle bits recorded in the fixture contract.
 
-**Confirmed implementation:** The plugin resolves the exact worldspace and
-coordinates, requires the resolver's CELL FormID to equal `0x0000392C`, and
-selects only those six FormIDs with parent CELL and Reference form-type checks.
-Duplicate, missing, unexpected same-cell, wrong-cell, unreadable,
-non-finite, changed-angle, and visit-cap conditions make sample selection
-incomplete; output remains sorted by FormID and never includes an unexpected
-reference. The schema-2 fixture identity is
+**Confirmed implementation, revised 2026-08-23:** The plugin resolves the exact
+worldspace and coordinates, requires the resolver's CELL FormID to equal
+`0x0000392C`, and selects only those six FormIDs from bounded attachment events
+with parent CELL and Reference form-type checks. Duplicate, missing,
+wrong-cell, unreadable, non-finite, and changed expected samples make selection
+incomplete; unrelated runtime occupants never enter output. The schema-2
+fixture identity is
 `tamriel-cell-0000392c-transform-set-v1`. The default summarizer requires the
 new identity and cell plus the exact six-ID/angle-bit set; the old Riverwood
 identity remains only in the explicit schema-1 partial migration boundary.
