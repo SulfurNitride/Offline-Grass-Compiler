@@ -1,5 +1,59 @@
 # Research log
 
+## 2026-08-23 - Exact translated-capsule placement slice
+
+**Confirmed catalog census:** A read-only five-master stock catalog over
+Skyrim, Update, Dawnguard, HearthFires, and Dragonborn classified 1,168,667
+winning records, 871,985 placed-reference entries, 15,031 selected/decoded
+models, 9,947 distinct assets, 2,432 primitive owners, and 252 capsule owners.
+It found six capsule assets with nonzero serialized owner translation and none
+with non-unit owner scale. The ignored manifest remains under
+`captures/private/20260823-five-master-capsule-selector/`; no asset bytes or
+private paths are published.
+
+**Confirmed contract and controlled result:** GrassOracle 0.3.51 schema 11
+selects exact ray-result contracts by one of three canonical fixture paths
+(`src/CollisionProbeContract.h:13-81`,
+`src/CollisionProbeContract.cpp:696-798`). Unknown capsule paths and result-
+class mismatches fail closed. The independent summarizer applies the same
+fixture gates without publishing the private model path
+(`tools/summarize_collision_capture.py:19-77,477-527`). The earlier schema-10
+preflight was rejected by its pine-only gate and is diagnostic/non-evidence.
+
+Three fresh isolated demands of the translated DLC1 fallen-branch fixture
+agree on semantic digest
+`8f1754b708ce5fb929eac009f73172443140e74c90ed22649c955cb37cfc166b`
+and normalized-summary SHA-256
+`d0f6bdd805c14129f80f1d14e98b2e62609a8575799e0cc74dd72ece96622600`.
+They used plugin SHA-256
+`1ab956ccab9bb0eb7842a77fa2c720fea7233c10f70531d27b1141af1ecb6059`.
+All retained fields agree exactly. Hit bits are
+`[1,0,1,1,0,0,1,1,1]` and hit types are
+`[capA,none,body,body,none,none,body,capA,capA]`. The isolated SSE candidate
+matches all nine exact fractions, normals, types, and miss sentinels on the
+controlled host, expanding its corpus to 27 fixture/ray comparisons.
+
+**Confirmed bounded placement arithmetic:** The serialized capsule radius and
+endpoint XYZ bits equal the native capsule fields exactly. The serialized and
+runtime Ni owner local/world transforms are identical: identity rotation,
+unit scale, and translation bits `[0xC2750BE4,0xC2BC9260,0x4261BC04]`.
+The native rigid motion retains identity rotation, and each observed
+translation bit equals one separately rounded binary32 multiplication by the
+captured Havok world scale `0x3C6A161E`:
+`[0xBF60120A,0xBFAC6E16,0x3F4E695C]`. The standalone bounded candidate
+`ae-1.6.1170-capsule-identity-owner-placement-candidate-v1` implements only
+that identity-rotation/unit-scale domain and fails closed outside it
+(`offline/include/ogc/NativeCapsulePlacement.h:9-58`,
+`offline/src/NativeCapsulePlacement.cpp:31-82`).
+
+**Boundary:** These results are **Confirmed only for one nonzero-translation,
+unit-scale, identity-rotation owner on the controlled host**. Rotated or scaled
+owner conversion, parent composition, reference placement, body attachment,
+filters/materials, broadphase, multiple-body order, CELL/world membership,
+CPU-independent `RSQRTSS`, and NGIO-equivalent queries remain **Unknown**. The
+candidate is not connected to catalog, provider, CLI generation, or CGID
+output.
+
 ## 2026-08-23 - Distinguishing nine-ray local capsule corpus
 
 **Confirmed implementation:** GrassOracle 0.3.50 schema 10 preserves the

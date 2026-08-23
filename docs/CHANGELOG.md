@@ -5,6 +5,18 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.51` and made capsule-ready validation
+  fixture-specific for pine04, pine05, and one translated DLC1 branch; unknown
+  capsule paths and path/result mismatches fail closed. Three fresh isolated
+  translated-fixture runs agree exactly on schema-11 semantic digest, owner
+  and rigid-motion transforms, capsule fields, AABBs, and nine ray results.
+  Serialized capsule fields survive bit-for-bit, while each native motion-
+  translation component is the serialized owner-world component multiplied in
+  binary32 by the captured Havok world scale. Added a deliberately identity-
+  rotation/unit-scale standalone placement candidate and expanded exact local-
+  ray coverage from 18 to 27 outcomes. No catalog/provider/generation path is
+  promoted; rotated/scaled owners, filters, attachment, broadphase, scene
+  membership, CPU-independent normals, and CGID collision remain unsupported.
 - Bumped the development oracle to `0.3.50` and expanded the exact local
   capsule-ray corpus from three to nine project-owned rays with per-call
   initial fractions. Six fresh isolated runs across the same two stock

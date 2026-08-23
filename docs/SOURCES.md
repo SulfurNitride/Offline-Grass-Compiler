@@ -1,5 +1,33 @@
 # Sources
 
+## Project-authored 0.3.51 translated-capsule placement slice
+
+- `src/CollisionProbeContract.h:13-81` names the three exact fixture paths and
+  their fixed nine-ray result classes. `src/CollisionProbeContract.cpp:696-798`
+  fails closed on unknown capsules or mismatched classes, while
+  `tools/summarize_collision_capture.py:19-77,477-527` independently applies
+  the same private-input gate. C++ and Python tests cover all named fixtures,
+  mismatch, malformed, and unknown-path behavior.
+- Ignored private runs `20260823-translated-capsule-schema11-01` through `-03`
+  contain the exact native records; only their normalized digest, bounded
+  fields, and aggregate hashes are published. The ignored five-master selector
+  manifest identifies the bounded stock candidate census. No game asset bytes,
+  native code bytes, Address Library data, or private model source path is
+  committed.
+- `offline/include/ogc/NativeCapsulePlacement.h:9-58` and
+  `offline/src/NativeCapsulePlacement.cpp:31-82` define the project-authored,
+  fail-closed identity-owner placement candidate.
+  `offline/tests/NativeCapsuleRayTests.cpp` retains only exact numeric result
+  bits and covers placement plus all 27 local-ray comparisons.
+- Nifly commit `965a1da1be7bff145b7b3435def5c04d6e8c8cce`,
+  `include/bhk.hpp:14-26,610-642,870-975,1113-1165` and
+  `src/bhk.cpp:11-60,369-462,629-685`, pins the serialized collision-object,
+  rigid-body, capsule radius/endpoint, and base-first read order. CommonLibSSE-
+  NG commit `b93280e832f263dbef44e44cbe2936622a02f91a`,
+  `include/RE/H/hkpCapsuleShape.h:8-33`, pins analogous runtime capsule fields.
+  These public declarations establish layouts only; the conversion result is
+  established by the controlled private captures.
+
 ## Project-authored 0.3.50 distinguishing capsule-ray corpus
 
 - `src/CollisionProbeContract.h:24-64,300-326` defines schema 10's nine exact

@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.50.zip`.
+`dist/GrassOracle-0.3.51.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.50` collision mode calls the
+The separate development-only `GrassOracle 0.3.51` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -202,8 +202,8 @@ agree exactly: runtime Ni owner bits equal serialized bits, while the
 corresponding Havok rotation columns differ by at most `2^-22`. A richer
 translated aspen serializes a capsule but its demanded runtime graph omits the
 collision owner in three agreeing runs. Exact owner-to-Havok conversion,
-translated/scaled placement, scene membership, and query behavior therefore
-remain unsupported rather than approximated.
+translated/scaled placement, scene membership, and query behavior were
+therefore left unsupported at that checkpoint rather than approximated.
 
 Schema 7 calls the exact identity-gated capsule's const native AABB method at
 zero tolerance under both identity and captured rigid-motion transforms. Two
@@ -236,6 +236,16 @@ reverse cap, inside-start, oblique body, near-axis, clipped-fraction, and
 shortened-end cases while retaining exact input/output bits and unchanged
 shape/body checks. This is a distinguishing research corpus only; no result is
 wired to the collision catalog, compile plan, or CGID generation path.
+
+Schema 11 binds the exact nine-ray result classes to pine04, pine05, and one
+translated DLC1 capsule fixture; unknown paths or path/result mismatches fail
+closed. Three fresh translated-fixture processes agree exactly. Within its
+identity-rotation/unit-scale owner domain, serialized capsule fields are
+preserved and native rigid-motion translation equals component-wise binary32
+owner translation times captured Havok world scale. An isolated standalone
+candidate encodes only that bounded placement domain and rejects rotation or
+scale outside it. It is not connected to catalog, scene-provider, compile-plan,
+or CGID behavior.
 
 An additional opt-in runner observer attempts a bounded external read of the
 `0x0B21760` GetContainer window without giving the plugin a raw-output path.

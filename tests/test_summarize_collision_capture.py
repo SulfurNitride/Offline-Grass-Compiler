@@ -26,7 +26,7 @@ def capture_record() -> dict[str, object]:
         for name in summarizer.ARRAY_NAMES
     }
     record = {
-        "schema": 10,
+        "schema": 11,
         "event": "collision-loader-capture",
         "status": "unsupported-type",
         "model_path": "meshes/private/selected.nif",
@@ -207,6 +207,7 @@ def ready_capsule_capture_record() -> dict[str, object]:
     record = capture_record()
     record.update(
         {
+            "model_path": summarizer.CAPSULE_PINE05_FIXTURE_PATH,
             "status": "ready",
             "semantic_digest": digest("d"),
             "native_root_shape_type": "hkpCapsuleShape",
@@ -348,6 +349,29 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         self.assertFalse(
             result["summary"]["native_capsule_motion_aabb_matches_project_f32_v1"]
         )
+
+    def test_capsule_fixture_path_selects_exact_result_contract(self) -> None:
+        pine04 = ready_capsule_capture_record()
+        pine04["model_path"] = summarizer.CAPSULE_PINE04_FIXTURE_PATH
+        pine04["native_capsule_ray_extra_info_bits"][6] = 0
+        result = summarizer.summarize_records(
+            [pine04, copy.deepcopy(pine04), copy.deepcopy(pine04)]
+        )
+        self.assertTrue(result["agreement"])
+
+        mismatched = copy.deepcopy(pine04)
+        mismatched["model_path"] = summarizer.CAPSULE_PINE05_FIXTURE_PATH
+        with self.assertRaisesRegex(ValueError, "capsule ray inputs/results"):
+            summarizer.summarize_records(
+                [mismatched, copy.deepcopy(mismatched), copy.deepcopy(mismatched)]
+            )
+
+        unknown = ready_capsule_capture_record()
+        unknown["model_path"] = "meshes/private/unknown-capsule.nif"
+        with self.assertRaisesRegex(ValueError, "not an exact schema-11 fixture"):
+            summarizer.summarize_records(
+                [unknown, copy.deepcopy(unknown), copy.deepcopy(unknown)]
+            )
 
     def test_distinguishing_capsule_classifies_separate_mul_add_tree(self) -> None:
         record = ready_capsule_capture_record()

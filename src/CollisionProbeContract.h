@@ -10,7 +10,13 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 10u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 11u;
+    inline constexpr std::string_view kCapsulePine05FixturePath =
+        "meshes/landscape/trees/treepineforest05.nif";
+    inline constexpr std::string_view kCapsulePine04FixturePath =
+        "meshes/landscape/trees/treepineforest04.nif";
+    inline constexpr std::string_view kCapsuleTranslatedFixturePath =
+        "meshes/dlc01/landscape/plants/dlc1treepinefallenbranch01.nif";
     // Project-owned orthonormal transform chosen to expose binary32
     // association differences while remaining independent of game assets.
     // Rotation is three XYZ columns; translation is XYZ.
@@ -55,6 +61,24 @@ namespace grass_oracle::collision_probe
             0x3F800000u, 0x3F800000u, 0x3F800000u,
             0x3F800000u, 0x3F800000u, 0x3F800000u,
             0x3F800000u, 0x3E800000u, 0x3F800000u };
+    inline constexpr std::array<std::uint32_t, kCapsuleRayCount>
+        kCapsulePineRayHitBits{
+            1u, 0u, 1u, 1u, 0u, 1u, 1u, 0u, 0u };
+    inline constexpr std::array<std::uint32_t, kCapsuleRayCount>
+        kCapsulePine05RayExtraInfoBits{
+            2u, UINT32_MAX, 1u, 0u, UINT32_MAX,
+            2u, 2u, UINT32_MAX, UINT32_MAX };
+    inline constexpr std::array<std::uint32_t, kCapsuleRayCount>
+        kCapsulePine04RayExtraInfoBits{
+            2u, UINT32_MAX, 1u, 0u, UINT32_MAX,
+            2u, 0u, UINT32_MAX, UINT32_MAX };
+    inline constexpr std::array<std::uint32_t, kCapsuleRayCount>
+        kCapsuleTranslatedRayHitBits{
+            1u, 0u, 1u, 1u, 0u, 0u, 1u, 1u, 1u };
+    inline constexpr std::array<std::uint32_t, kCapsuleRayCount>
+        kCapsuleTranslatedRayExtraInfoBits{
+            0u, UINT32_MAX, 2u, 2u, UINT32_MAX,
+            UINT32_MAX, 2u, 0u, 0u };
     inline constexpr std::size_t kMaximumModelPathBytes = 512u;
     inline constexpr std::size_t kMaximumSceneObjects = 4096u;
     inline constexpr std::size_t kMaximumSceneDepth = 128u;

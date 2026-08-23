@@ -1,5 +1,39 @@
 # Reproducible build report
 
+## 2026-08-23 - Translated capsule placement checkpoint
+
+- GrassOracle 0.3.51 schema 11 binds exact local-ray classes to pine04,
+  pine05, and one translated DLC1 branch; unknown capsule paths and mismatched
+  results fail closed. Three fresh isolated translated-fixture processes agree
+  on semantic digest
+  `8f1754b708ce5fb929eac009f73172443140e74c90ed22649c955cb37cfc166b`
+  and normalized-summary SHA-256
+  `d0f6bdd805c14129f80f1d14e98b2e62609a8575799e0cc74dd72ece96622600`.
+  All used plugin SHA-256
+  `1ab956ccab9bb0eb7842a77fa2c720fea7233c10f70531d27b1141af1ecb6059`.
+- The translated fixture preserves serialized capsule radius/endpoints and Ni
+  owner transform bits. Its native rigid-motion translation exactly equals
+  component-wise binary32 owner translation times Havok world scale. The
+  standalone placement candidate accepts only the observed identity-rotation,
+  unit-scale domain. The SSE local-ray candidate matches all nine new exact
+  outcomes, expanding controlled coverage to 27 comparisons.
+- Standard Release, pinned-LZ4 Release, and Debug offline builds each passed
+  29/29 CTests with at most four jobs. Focused host-native collision-contract
+  and capsule tests passed; Python discovery passed 79/79, including the
+  schema-11 summarizer's 11 tests. Python byte-compilation, tracked shell
+  syntax checks, and `git diff --check` passed. The final clean four-job
+  Windows rebuild produced `dist/GrassOracle-0.3.51.zip` (428,464 bytes),
+  SHA-256
+  `e5ce6fc89dd23e26c744a2aa2e33f059238de1d44fa63422ba3224587538ec21`;
+  its 1,256,960-byte DLL has SHA-256
+  `42e601c15d10c395816abc2762fd8c449d9fb00025e0dff4df8e1943b8ac6916`.
+  The capture plugin hash above identifies the earlier exact runtime input;
+  clean rebuild binary hashes are recorded separately and are not substituted
+  into that evidence.
+- Private captures and catalog manifests remain ignored. No final modlist,
+  attached collision scene, provider/generator wiring, or CGID output was
+  accessed.
+
 ## 2026-08-23 - Distinguishing nine-ray capsule checkpoint
 
 - GrassOracle 0.3.50 schema 10 expands the fixed local capsule corpus from

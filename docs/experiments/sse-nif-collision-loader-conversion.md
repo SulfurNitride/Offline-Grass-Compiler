@@ -654,3 +654,38 @@ degenerate geometry, arbitrary inputs, CPU-independent `RSQRTSS`, nonzero
 filters, transforms/world scale, attached bodies, broadphase, multiple-hit
 ordering, CELL/world membership, and NGIO equivalence remain **Unknown**. No
 catalog, provider, CLI, or CGID path consumes these results.
+
+## 2026-08-23 schema-11 translated-capsule placement slice
+
+**Confirmed selection:** A bounded five-master stock catalog found 252 capsule
+owners. Six assets retain a nonzero serialized owner translation and none has
+non-unit owner scale. The selected DLC1 fallen branch has one serialized-ready
+capsule owner with identity rotation, unit scale, and nonzero translation. The
+ignored catalog manifest and private asset inputs are not redistributed.
+
+**Invalid preflight:** One schema-10 launch loaded the selected asset and
+showed that its ray result classes differ from the pine-only contract, so the
+runner rejected storage. That launch is diagnostic/non-evidence and is not one
+of the exact-three group.
+
+**Confirmed controlled result:** Schema 11 makes pine04, pine05, and the
+translated branch explicit fixture contracts and rejects every other capsule
+path. Three fresh isolated translated-fixture runs agree exactly on semantic
+digest `8f1754b708ce5fb929eac009f73172443140e74c90ed22649c955cb37cfc166b`
+and normalized-summary SHA-256
+`d0f6bdd805c14129f80f1d14e98b2e62609a8575799e0cc74dd72ece96622600`.
+The serialized radius/endpoints equal native local fields bit-for-bit. Runtime
+Ni owner local/world transforms equal serialized identity/unit/nonzero-
+translation fields. Each native rigid-motion translation component equals the
+corresponding owner component multiplied once in binary32 by captured Havok
+world scale. The local SSE candidate also matches all nine ray results exactly
+on the controlled host.
+
+**Boundary and next experiment:** The new standalone placement candidate
+accepts only identity owner rotation and unit scale. It is not a scene backend.
+The smallest next placement experiment selects one Demand-surviving capsule
+with non-identity rotation and, separately, one with non-unit scale if any
+mod-independent stock/DLC asset exists. Until exact repeats establish those
+domains, general owner composition, body attachment, filter/material mapping,
+broadphase, multiple-body order, CELL/world membership, and NGIO equivalence
+remain **Unknown**.

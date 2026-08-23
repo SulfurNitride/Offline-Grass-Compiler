@@ -57,7 +57,7 @@ namespace ogc
 
     // Clean-room transcription of the complete observed AE 1.6.1170 local
     // capsule-ray instruction flow. It is a research candidate, not yet a
-    // compiler scene backend: only two stock capsule fixtures and nine fixed
+    // compiler scene backend: only three stock capsule fixtures and nine fixed
     // rays have exact oracle comparisons, and x86 RSQRT approximation may vary
     // across processors.
     [[nodiscard]] NativeCapsuleRayResult EvaluateNativeCapsuleRayCandidate(

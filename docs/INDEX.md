@@ -115,6 +115,7 @@
 - [ADR-0035: Exact local capsule-ray capture boundary](decisions/0035-exact-local-capsule-ray-capture.md)
 - [ADR-0036: Isolated native capsule-ray arithmetic candidate](decisions/0036-native-capsule-ray-candidate.md)
 - [ADR-0037: Distinguishing local capsule-ray corpus](decisions/0037-distinguishing-local-capsule-ray-corpus.md)
+- [ADR-0038: Bounded translated-capsule placement candidate](decisions/0038-translated-capsule-placement-candidate.md)
 
 ## Evidence policy
 

@@ -1,4 +1,5 @@
 #include "ogc/NativeCapsuleRay.h"
+#include "ogc/NativeCapsulePlacement.h"
 
 #include <array>
 #include <bit>
@@ -178,6 +179,50 @@ namespace
         }
     }
 
+    void TestTranslatedDlc1BranchExactOracleBits()
+    {
+        constexpr std::array<std::uint32_t, 4> a{
+            1047878406u, 1076447360u, 3217213655u, 1072759524u };
+        constexpr std::array<std::uint32_t, 4> b{
+            1047878406u, 3220903813u, 3217213650u, 1072759524u };
+        constexpr std::array<std::uint32_t, 9> fractions{
+            1024157852u, 1065353216u, 1035769024u,
+            1062714027u, 1065353216u, 1065353216u,
+            1062714027u, 1024157852u, 1034484457u };
+        constexpr std::array<std::uint32_t, 27> normals{
+            3187822246u, 1058222895u, 1062135289u,
+            2143289344u, 2143289344u, 2143289344u,
+            3205939969u, 0u, 1062135286u,
+            1058456318u, 0u, 1062135287u,
+            2143289344u, 2143289344u, 2143289344u,
+            2143289344u, 2143289344u, 2143289344u,
+            1058456318u, 864548319u, 1062135287u,
+            3187822246u, 1058222895u, 1062135289u,
+            3187822246u, 1058222896u, 1062135291u };
+        constexpr std::array<NativeCapsuleRayHitType, 9> types{
+            NativeCapsuleRayHitType::capA,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::body,
+            NativeCapsuleRayHitType::body,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::body,
+            NativeCapsuleRayHitType::capA,
+            NativeCapsuleRayHitType::capA };
+        for (std::size_t ray = 0u; ray < types.size(); ++ray) {
+            const auto result = EvaluateNativeCapsuleRayCandidate(
+                Input(a, b, 1072759524u, ray));
+            RequireBits(
+                result,
+                types[ray] != NativeCapsuleRayHitType::none,
+                types[ray],
+                fractions[ray],
+                { normals[ray * 3u], normals[ray * 3u + 1u],
+                  normals[ray * 3u + 2u] },
+                "translated DLC1 branch exact native ray bits");
+        }
+    }
+
     void TestValidation()
     {
         NativeCapsuleRayInput input{};
@@ -232,6 +277,56 @@ namespace
             !inside.hardwareReciprocalSquareRootUsed,
             "inside-start rejection precedes reciprocal square root");
     }
+
+    void TestTranslatedDlc1BranchPlacementCandidate()
+    {
+        NativeCapsulePlacementInput input;
+        input.vertexA = {
+            Float(1047878406u), Float(1076447360u),
+            Float(3217213655u), Float(1072759524u) };
+        input.vertexB = {
+            Float(1047878406u), Float(3220903813u),
+            Float(3217213650u), Float(1072759524u) };
+        input.radius = Float(1072759524u);
+        input.ownerWorldRotation = {
+            1.0F, 0.0F, 0.0F,
+            0.0F, 1.0F, 0.0F,
+            0.0F, 0.0F, 1.0F };
+        input.ownerWorldTranslation = {
+            Float(3262450660u), Float(3267138144u), Float(1113701380u) };
+        input.ownerWorldScale = 1.0F;
+        input.havokWorldScale = Float(1013585438u);
+        const auto result = EvaluateNativeCapsulePlacementCandidate(input);
+        Require(
+            static_cast<bool>(result),
+            "translated DLC1 capsule placement is accepted");
+        Require(
+            result.vertexA == input.vertexA &&
+                result.vertexB == input.vertexB &&
+                std::bit_cast<std::uint32_t>(result.radius) == 1072759524u,
+            "native capsule fields preserve serialized bits");
+        constexpr std::array<std::uint32_t, 3> expectedTranslation{
+            3210744330u, 3215748630u, 1062103388u };
+        for (std::size_t axis = 0u; axis < expectedTranslation.size(); ++axis) {
+            Require(
+                std::bit_cast<std::uint32_t>(
+                    result.rigidMotionTranslation[axis]) ==
+                    expectedTranslation[axis],
+                "owner translation times Havok scale matches native bits");
+        }
+
+        input.ownerWorldRotation[1] = 1.0F;
+        Require(
+            EvaluateNativeCapsulePlacementCandidate(input).status ==
+                NativeCapsulePlacementStatus::unsupportedOwnerRotation,
+            "unobserved owner rotation fails closed");
+        input.ownerWorldRotation[1] = 0.0F;
+        input.ownerWorldScale = 2.0F;
+        Require(
+            EvaluateNativeCapsulePlacementCandidate(input).status ==
+                NativeCapsulePlacementStatus::unsupportedOwnerScale,
+            "unobserved owner scale fails closed");
+    }
 }
 
 int main()
@@ -239,7 +334,9 @@ int main()
     try {
         TestPine05ExactOracleBits();
         TestPine04ExactOracleBits();
+        TestTranslatedDlc1BranchExactOracleBits();
         TestValidation();
+        TestTranslatedDlc1BranchPlacementCandidate();
         std::cout << "All native capsule-ray candidate tests passed\n";
         return 0;
     } catch (const std::exception& error) {

@@ -56,7 +56,9 @@ native RNAM merge/attachment result, neighborhood scope, runtime filter-layer
 mapping, missing owner/shape conversions (the first blocker in 4,966 stock
 cells), and a bounded policy for the one over-limit stock cell.
 
-- Skyrim/Havok unit conversion and primitive conversion/query semantics;
+- Skyrim/Havok unit conversion beyond F-128's one exact identity-rotation,
+  unit-scale translated-capsule owner, and general primitive conversion/query
+  semantics;
 - filter and material mapping, rigid-body ownership, and owner/world transform
   composition;
 - scene membership/order, wrapper/nested shape traversal, and overlap/ray
@@ -163,9 +165,12 @@ order alone is insufficient.
    owner rotation survives into runtime Ni local/world bits and observes the
    corresponding Havok columns within `2^-22`, but does not establish the
    conversion algorithm. The richer translated aspen fixture loses its
-   collision owner during Demand. Nonzero owner translation/scale,
-   owner/reference composition, and all capsule query/hit/filter/order behavior
-   remain Unknown. F-123 confirms zero-tolerance native identity and rigid-
+   collision owner during Demand. F-128 now confirms one nonzero owner
+   translation survives Demand and maps to rigid-motion translation by
+   component-wise binary32 multiplication with Havok world scale; its identity
+   rotation/unit scale do not resolve rotated or scaled owners. Owner/reference
+   composition and all attached capsule filter/order behavior remain Unknown.
+   F-123 confirms zero-tolerance native identity and rigid-
    motion AABB outputs for two pine fixtures. F-124's nonzero-translation
    transform uniquely selects `(translation + product2) + (product0 +
    product1)` among all 15 separate-rounded-multiply/add trees across those
@@ -183,7 +188,8 @@ order alone is insufficient.
    inside-start, oblique body, fixture-dependent near-axis body/cap selection,
    a clipped `0.25f` miss, and shortened-segment miss. Constructed tangencies,
    the exact parallel threshold, surface starts, zero-length/degenerate inputs,
-   arbitrary capsules/rays, filtering, attachment, world transforms, multiple-
+   arbitrary capsules/rays, filtering, attachment, rotated/scaled world
+   transforms, multiple-
    hit ordering, and scene equivalence remain Unknown.
 3. How does Skyrim convert the now-exact serialized compressed-MOPP records
    into narrowed material arrays, inserted transform/big-triangle fields,

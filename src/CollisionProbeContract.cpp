@@ -709,20 +709,30 @@ namespace grass_oracle::collision_probe
                 }
                 return true;
             };
-            const auto validRays = [&capture]() {
-                constexpr std::array<std::uint32_t, kCapsuleRayCount>
-                    expectedHits{ 1u, 0u, 1u, 1u, 0u, 1u, 1u, 0u, 0u };
-                constexpr std::array<std::uint32_t, kCapsuleRayCount>
-                    expectedExtraInfo{
-                        2u, UINT32_MAX, 1u, 0u, UINT32_MAX,
-                        2u, UINT32_MAX, UINT32_MAX, UINT32_MAX };
+            const auto validRays = [&capture, &path]() {
+                const std::array<std::uint32_t, kCapsuleRayCount>*
+                    expectedHits{};
+                const std::array<std::uint32_t, kCapsuleRayCount>*
+                    expectedExtraInfo{};
+                if (path.normalized == kCapsulePine05FixturePath) {
+                    expectedHits = &kCapsulePineRayHitBits;
+                    expectedExtraInfo = &kCapsulePine05RayExtraInfoBits;
+                } else if (path.normalized == kCapsulePine04FixturePath) {
+                    expectedHits = &kCapsulePineRayHitBits;
+                    expectedExtraInfo = &kCapsulePine04RayExtraInfoBits;
+                } else if (path.normalized == kCapsuleTranslatedFixturePath) {
+                    expectedHits = &kCapsuleTranslatedRayHitBits;
+                    expectedExtraInfo = &kCapsuleTranslatedRayExtraInfoBits;
+                } else {
+                    return false;
+                }
                 if (!capture.nativeCapsuleRaysPresent ||
                     capture.nativeCapsuleRayFromBits !=
                         kCapsuleRayFromBits ||
                     capture.nativeCapsuleRayToBits != kCapsuleRayToBits ||
                     capture.nativeCapsuleRayInitialFractionBits !=
                         kCapsuleRayInitialFractionBits ||
-                    capture.nativeCapsuleRayHitBits != expectedHits ||
+                    capture.nativeCapsuleRayHitBits != *expectedHits ||
                     !std::ranges::all_of(
                         capture.nativeCapsuleRayShapeKeyBits,
                         [](std::uint32_t value) {
@@ -738,13 +748,10 @@ namespace grass_oracle::collision_probe
                         [](std::uint32_t value) { return value == 0u; })) {
                     return false;
                 }
-                for (std::size_t ray = 0u; ray < expectedHits.size(); ++ray) {
+                for (std::size_t ray = 0u; ray < expectedHits->size(); ++ray) {
                     const auto extraInfo =
                         capture.nativeCapsuleRayExtraInfoBits[ray];
-                    if (ray == 6u) {
-                        if (extraInfo != 0u && extraInfo != 2u)
-                            return false;
-                    } else if (extraInfo != expectedExtraInfo[ray]) {
+                    if (extraInfo != (*expectedExtraInfo)[ray]) {
                         return false;
                     }
                     const auto initialFraction = std::bit_cast<float>(
@@ -762,7 +769,7 @@ namespace grass_oracle::collision_probe
                         return false;
                     }
                     const auto normalOffset = ray * 3u;
-                    if (expectedHits[ray] != 0u) {
+                    if ((*expectedHits)[ray] != 0u) {
                         if (fraction >= initialFraction) {
                             return false;
                         }

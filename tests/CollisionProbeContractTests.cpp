@@ -33,7 +33,7 @@ namespace
     {
         CaptureRecord capture{};
         capture.status = CaptureStatus::ready;
-        capture.modelPath = "Meshes\\Synthetic\\Test.NIF";
+        capture.modelPath = std::string(kCapsulePine05FixturePath);
         capture.rootPresent = true;
         capture.rootParentNull = true;
         capture.rootUserDataNull = true;
@@ -171,8 +171,7 @@ namespace
         capture.nativeCapsuleRayToBits = kCapsuleRayToBits;
         capture.nativeCapsuleRayInitialFractionBits =
             kCapsuleRayInitialFractionBits;
-        capture.nativeCapsuleRayHitBits = {
-            1u, 0u, 1u, 1u, 0u, 1u, 1u, 0u, 0u };
+        capture.nativeCapsuleRayHitBits = kCapsulePineRayHitBits;
         capture.nativeCapsuleRayNormalBits.fill(0x7FC00000u);
         for (const auto ray : { 0u, 2u, 3u, 5u, 6u }) {
             capture.nativeCapsuleRayNormalBits[ray * 3u] = 0x3F800000u;
@@ -183,9 +182,8 @@ namespace
             0x3F000000u, 0x3F800000u, 0x3E800000u,
             0x3DCCCCCDu, 0x3F800000u, 0x3F000000u,
             0x3F000000u, 0x3E800000u, 0x3F800000u };
-        capture.nativeCapsuleRayExtraInfoBits = {
-            2u, 0xFFFFFFFFu, 1u, 0u, 0xFFFFFFFFu,
-            2u, 2u, 0xFFFFFFFFu, 0xFFFFFFFFu };
+        capture.nativeCapsuleRayExtraInfoBits =
+            kCapsulePine05RayExtraInfoBits;
         capture.nativeCapsuleRayShapeKeyBits.fill(0xFFFFFFFFu);
         capture.nativeCapsuleRayHierarchyKeyBits.fill(0xFFFFFFFFu);
         capture.nativeRootShapeCodeRanges.clear();
@@ -270,7 +268,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":10") != std::string::npos &&
+                json.find("\"schema\":11") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -289,10 +287,47 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":10") != std::string::npos &&
+            capsuleJson.find("\"schema\":11") != std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 10 emits exact native capsule local-ray fields");
+            "schema 11 emits exact native capsule local-ray fields");
+
+        auto pine04 = capsule;
+        pine04.modelPath = std::string(kCapsulePine04FixturePath);
+        pine04.nativeCapsuleRayExtraInfoBits =
+            kCapsulePine04RayExtraInfoBits;
+        Require(
+            ValidateCapture(pine04).valid,
+            "pine04 exact local-ray fixture validates");
+
+        auto translated = capsule;
+        translated.modelPath = std::string(kCapsuleTranslatedFixturePath);
+        translated.nativeCapsuleRayHitBits =
+            kCapsuleTranslatedRayHitBits;
+        translated.nativeCapsuleRayExtraInfoBits =
+            kCapsuleTranslatedRayExtraInfoBits;
+        translated.nativeCapsuleRayNormalBits.fill(0x7FC00000u);
+        translated.nativeCapsuleRayFractionBits =
+            kCapsuleRayInitialFractionBits;
+        for (const auto ray : { 0u, 2u, 3u, 6u, 7u, 8u }) {
+            translated.nativeCapsuleRayNormalBits[ray * 3u] = 0x3F800000u;
+            translated.nativeCapsuleRayNormalBits[ray * 3u + 1u] = 0u;
+            translated.nativeCapsuleRayNormalBits[ray * 3u + 2u] = 0u;
+            translated.nativeCapsuleRayFractionBits[ray] = 0u;
+        }
+        Require(
+            ValidateCapture(translated).valid,
+            "translated DLC1 exact local-ray fixture validates");
+        auto mismatchedFixture = translated;
+        mismatchedFixture.modelPath = std::string(kCapsulePine05FixturePath);
+        Require(
+            !ValidateCapture(mismatchedFixture).valid,
+            "fixture path and exact local-ray classes cannot disagree");
+        auto unknownFixture = capsule;
+        unknownFixture.modelPath = "meshes/synthetic/unknown-capsule.nif";
+        Require(
+            !ValidateCapture(unknownFixture).valid,
+            "unknown capsule fixture fails closed");
     }
 
     void TestModuleRvaNormalization()

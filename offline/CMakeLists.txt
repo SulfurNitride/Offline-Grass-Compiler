@@ -48,6 +48,7 @@ add_library(
     src/LoadOrder.cpp
     src/LogicalCgidAssembler.cpp
     src/NativeCapsuleRay.cpp
+    src/NativeCapsulePlacement.cpp
     src/NativeRefrRotation.cpp
     src/Json.cpp
     src/NifGeometry.cpp

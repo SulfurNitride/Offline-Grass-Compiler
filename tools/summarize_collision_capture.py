@@ -17,7 +17,12 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 10
+CAPTURE_SCHEMA = 11
+CAPSULE_PINE05_FIXTURE_PATH = "meshes/landscape/trees/treepineforest05.nif"
+CAPSULE_PINE04_FIXTURE_PATH = "meshes/landscape/trees/treepineforest04.nif"
+CAPSULE_TRANSLATED_FIXTURE_PATH = (
+    "meshes/dlc01/landscape/plants/dlc1treepinefallenbranch01.nif"
+)
 CAPSULE_DISTINGUISHING_ROTATION_BITS = (
     0x3EB851EC, 0x3EF5C28F, 0xBF4CCCCD,
     0xBF4CCCCD, 0x3F19999A, 0x00000000,
@@ -54,6 +59,22 @@ CAPSULE_RAY_INITIAL_FRACTION_BITS = (
     0x3F800000, 0x3E800000, 0x3F800000,
 )
 CAPSULE_RAY_COUNT = 9
+UINT32_MAX = (1 << 32) - 1
+UINT64_MAX = (1 << 64) - 1
+CAPSULE_FIXTURE_RESULTS = {
+    CAPSULE_PINE05_FIXTURE_PATH: (
+        [1, 0, 1, 1, 0, 1, 1, 0, 0],
+        [2, UINT32_MAX, 1, 0, UINT32_MAX, 2, 2, UINT32_MAX, UINT32_MAX],
+    ),
+    CAPSULE_PINE04_FIXTURE_PATH: (
+        [1, 0, 1, 1, 0, 1, 1, 0, 0],
+        [2, UINT32_MAX, 1, 0, UINT32_MAX, 2, 0, UINT32_MAX, UINT32_MAX],
+    ),
+    CAPSULE_TRANSLATED_FIXTURE_PATH: (
+        [1, 0, 1, 1, 0, 0, 1, 1, 1],
+        [0, UINT32_MAX, 2, 2, UINT32_MAX, UINT32_MAX, 2, 0, 0],
+    ),
+}
 MAX_LOG_BYTES = 8 * 1024 * 1024
 MAX_ARRAY_ELEMENTS = 1 << 20
 MAX_DETAIL_ELEMENTS = 8192
@@ -67,8 +88,6 @@ MAX_CODE_RANGE_BYTES = 256 * 1024
 MAX_CODE_AGGREGATE_BYTES = 4 * 1024 * 1024
 MAX_STRING_BYTES = 256
 EXPECTED_RUNS = 3
-UINT32_MAX = (1 << 32) - 1
-UINT64_MAX = (1 << 64) - 1
 INT32_MIN = -(1 << 31)
 INT32_MAX = (1 << 31) - 1
 EXPERIMENT_STATUSES = {
@@ -468,6 +487,10 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     for name, length in capsule_ray_fields:
         normalized[name] = _bounded_int_list(record, name, length)
     if normalized["native_capsule_rays_present"]:
+        fixture = CAPSULE_FIXTURE_RESULTS.get(record.get("model_path"))
+        if fixture is None:
+            raise ValueError("native capsule model is not an exact schema-11 fixture")
+        expected_hits, expected_extra_info = fixture
         if (
             tuple(normalized["native_capsule_ray_from_bits"])
             != CAPSULE_RAY_FROM_BITS
@@ -475,8 +498,7 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
             != CAPSULE_RAY_TO_BITS
             or tuple(normalized["native_capsule_ray_initial_fraction_bits"])
             != CAPSULE_RAY_INITIAL_FRACTION_BITS
-            or normalized["native_capsule_ray_hit_bits"]
-            != [1, 0, 1, 1, 0, 1, 1, 0, 0]
+            or normalized["native_capsule_ray_hit_bits"] != expected_hits
             or normalized["native_capsule_ray_shape_key_bits"]
             != [UINT32_MAX] * CAPSULE_RAY_COUNT
             or normalized["native_capsule_ray_hierarchy_key_bits"]
@@ -485,16 +507,9 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
             != [0] * CAPSULE_RAY_COUNT
         ):
             raise ValueError("native capsule ray inputs/results changed")
-        expected_extra_info = [
-            2, UINT32_MAX, 1, 0, UINT32_MAX,
-            2, None, UINT32_MAX, UINT32_MAX,
-        ]
         for ray, hit in enumerate(normalized["native_capsule_ray_hit_bits"]):
             extra_info = normalized["native_capsule_ray_extra_info_bits"][ray]
-            if (
-                (ray == 6 and extra_info not in (0, 2))
-                or (ray != 6 and extra_info != expected_extra_info[ray])
-            ):
+            if extra_info != expected_extra_info[ray]:
                 raise ValueError("native capsule ray inputs/results changed")
             initial_fraction = _float32_from_bits(
                 normalized["native_capsule_ray_initial_fraction_bits"][ray]
