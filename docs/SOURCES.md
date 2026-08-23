@@ -1,5 +1,37 @@
 # Sources
 
+## Project-authored 0.3.57 native quaternion-helper identity
+
+- `src/CollisionProbe.cpp:507-1205` verifies the exact SetRotation direct-call
+  identity at `0xBE65FE`, resolves the pinned `0xA89B70` target through
+  Windows unwind metadata, scans its complete reachable flow, and follows a
+  bounded cycle/overflow/executable-region closure. `src/CollisionProbe.cpp`
+  also retains only normalized range metadata and SHA-256 digests.
+- Schema 17 fields/caps are declared in `src/CollisionProbeContract.h:13,
+  345-357`; validation, canonical hashing, and JSON are in
+  `src/CollisionProbeContract.cpp:790-930,1440-1462,1737-1764`. Focused C++
+  contract tests are in `tests/CollisionProbeContractTests.cpp:315-429`.
+  Independent normalization and exact-three agreement are implemented in
+  `tools/summarize_collision_capture.py:19-31,140-175,522-639,1621-1650` with
+  tests in `tests/test_summarize_collision_capture.py:390-556`.
+- Three ignored private processes agree on semantic digest
+  `15ac4e89712fd3835d43f7134261a8e3a82d4a25b406b04828eb938732f8d0a2` and
+  normalized-summary SHA-256
+  `3c4e7bc4bcf680605f0519eb6962fa2fbb069713dd638a039c5588f229649c9a`.
+  Their helper range is `[0xA89B70,0xA89C07)`, digest
+  `09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885`,
+  and all used DLL SHA-256
+  `586bc4a6d2b5a26421768347aed97136f74426107cc76fa39b0ad32168edafb5`.
+  Package SHA-256 is
+  `94551119bfaab5c487951b4d3598490781aabf5ebb5e078603595a82ae0d28ac`.
+  Private raw runtime bytes and proprietary assets remain ignored.
+- CommonLibSSE-NG commit `b93280e832f263dbef44e44cbe2936622a02f91a`
+  supplies the declared `hkpMotion` slot/layout at
+  `include/RE/H/hkpMotion.h:15-55,76-94`; this establishes the call-site
+  layout, not helper ABI or arithmetic. Zydis 4.1.1 is pinned through vcpkg
+  commit `ec62869cdd9f80413abb5e4c1d8b68688df932f4` and is used only for
+  structural reachability.
+
 ## Project-authored 0.3.56 native SetRotation target closure
 
 - `src/CollisionProbe.cpp:507-931` validates unwind-described ranges, the two

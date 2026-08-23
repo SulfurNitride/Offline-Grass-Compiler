@@ -184,9 +184,11 @@ order alone is insufficient.
    Unknown. F-133 proves pine04's residual matrix is reproduced exactly by
    native `hkpMotion::SetRotation` with the same captured quaternion, ruling
    out a separate loader-only matrix. F-134 resolves the exact two-adapter
-   vtable closure and final implementation range; its direct callee at RVA
-   `0xA89B70`, the callee's complete control-flow range/ABI, and the native
-   SIMD/association sequence remain unresolved. F-130 supplies a one-ULP
+   vtable closure and final implementation range. F-135 now confirms that
+   the direct callee at RVA `0xA89B70` has one unwind-described range and a
+   one-member complete reachable-flow closure, bound to call site `0xBE65FE`.
+   The helper ABI, register ownership, SIMD/association sequence, and
+   arithmetic remain unresolved. F-130 supplies a one-ULP
    translation discriminator: direct
    serialized rigid Y matches native, while component-wise binary32 owner Y
    times captured scale does not. Higher-precision causal alternatives,

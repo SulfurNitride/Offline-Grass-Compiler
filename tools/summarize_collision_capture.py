@@ -17,7 +17,7 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 16
+CAPTURE_SCHEMA = 17
 CAPSULE_PINE05_FIXTURE_PATH = "meshes/landscape/trees/treepineforest05.nif"
 CAPSULE_PINE04_FIXTURE_PATH = "meshes/landscape/trees/treepineforest04.nif"
 CAPSULE_TRANSLATED_FIXTURE_PATH = (
@@ -145,7 +145,10 @@ INT_FIELDS = (
     "native_root_shape_child_user_data_vtable_rva",
     "native_rigid_motion_set_rotation_slot_rva",
     "native_rigid_motion_set_rotation_resolved_rva",
+    "native_rigid_motion_set_rotation_quaternion_helper_rva",
+    "native_rigid_motion_set_rotation_quaternion_helper_call_rva",
     "native_rigid_motion_set_rotation_direct_jump_count",
+    "native_rigid_motion_set_rotation_quaternion_helper_closure_count",
 )
 SIGNED_INT_FIELDS = ("native_root_shape_container_offset",)
 BOOL_FIELDS = (
@@ -161,6 +164,7 @@ BOOL_FIELDS = (
     "native_rigid_motion_quaternions_present",
     "native_rigid_motion_rotation_reset_present",
     "native_rigid_motion_set_rotation_target_present",
+    "native_rigid_motion_set_rotation_quaternion_helper_present",
     "native_root_shape_present",
     "native_capsule_fields_present",
     "native_capsule_aabbs_present",
@@ -324,6 +328,8 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
                 "native_root_shape_vtable_rva",
                 "native_rigid_motion_set_rotation_slot_rva",
                 "native_rigid_motion_set_rotation_resolved_rva",
+                "native_rigid_motion_set_rotation_quaternion_helper_rva",
+                "native_rigid_motion_set_rotation_quaternion_helper_call_rva",
             }
             else _require_int(record, name)
         )
@@ -513,6 +519,124 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
         normalized["status"] != "ready" and not partial_target_shape
     ):
         raise ValueError("native rigid motion SetRotation target is malformed")
+    normalized["code_ranges"] = _bounded_code_ranges(record)
+    helper_closure_rvas = _bounded_u64_list(
+        record,
+        "native_rigid_motion_set_rotation_quaternion_helper_closure_rvas",
+        MAX_DIRECT_JUMP_HOPS,
+    )
+    helper_closure_count = normalized[
+        "native_rigid_motion_set_rotation_quaternion_helper_closure_count"
+    ]
+    populated_helper_closure_rvas = sum(value != 0 for value in helper_closure_rvas)
+    helper_present = normalized[
+        "native_rigid_motion_set_rotation_quaternion_helper_present"
+    ]
+    helper_rva = normalized[
+        "native_rigid_motion_set_rotation_quaternion_helper_rva"
+    ]
+    helper_call_rva = normalized[
+        "native_rigid_motion_set_rotation_quaternion_helper_call_rva"
+    ]
+    helper_ranges = [
+        item
+        for item in normalized.get("code_ranges", [])
+        if item["role"] == "motion-set-rotation-quaternion-helper"
+        and item["target_rva"] == helper_rva
+    ]
+    helper_closure_ranges = [
+        item
+        for item in normalized.get("code_ranges", [])
+        if item["role"] == "motion-set-rotation-quaternion-helper-closure"
+    ]
+    set_rotation_ranges = [
+        item
+        for item in normalized.get("code_ranges", [])
+        if item["role"] == "motion-set-rotation"
+        and item["target_rva"] == 0x0BE65D0
+    ]
+    helper_call_in_set_rotation = bool(
+        set_rotation_ranges
+        and set_rotation_ranges[0]["begin_rva"] <= helper_call_rva
+        < set_rotation_ranges[0]["end_rva"]
+    )
+    exact_set_rotation_range = bool(
+        set_rotation_ranges
+        and resolved_rva == 0x0BE65D0
+        and set_rotation_ranges[0]["begin_rva"] == 0x0BE65D0
+        and set_rotation_ranges[0]["end_rva"] == 0x0BE665B
+        and set_rotation_ranges[0]["size"] == 139
+    )
+    exact_helper_range = bool(
+        helper_ranges
+        and helper_ranges[0]["begin_rva"] == 0x0A89B70
+        and helper_ranges[0]["end_rva"] == 0x0A89C07
+        and helper_ranges[0]["size"] == 151
+    )
+    unique_ordered_helper_closure = (
+        0 < helper_closure_count <= MAX_DIRECT_JUMP_HOPS
+        and helper_closure_rvas[0] == 0x0A89B70
+        and all(value != 0 for value in helper_closure_rvas[:helper_closure_count])
+        and all(value == 0 for value in helper_closure_rvas[helper_closure_count:])
+        and len(set(helper_closure_rvas[:helper_closure_count]))
+        == helper_closure_count
+        and len(helper_closure_ranges) == helper_closure_count - 1
+        and all(
+            any(
+                item["target_rva"] == value
+                and item["role"] == (
+                    "motion-set-rotation-quaternion-helper"
+                    if index == 0
+                    else "motion-set-rotation-quaternion-helper-closure"
+                )
+                for item in normalized["code_ranges"]
+            )
+            for index, value in enumerate(
+                helper_closure_rvas[:helper_closure_count]
+            )
+        )
+    )
+    valid_helper_shape = (
+        helper_present
+        and helper_rva == 0x0A89B70
+        and helper_call_rva == 0x0BE65FE
+        and 0 < helper_closure_count <= MAX_DIRECT_JUMP_HOPS
+        and populated_helper_closure_rvas == helper_closure_count
+        and helper_closure_rvas[0] == helper_rva
+        and len(helper_ranges) == 1
+        and helper_call_in_set_rotation
+        and exact_set_rotation_range
+        and exact_helper_range
+        and unique_ordered_helper_closure
+    )
+    empty_helper_shape = (
+        not helper_present
+        and helper_rva == 0
+        and helper_call_rva == 0
+        and helper_closure_count == 0
+        and populated_helper_closure_rvas == 0
+    )
+    partial_helper_shape = (
+        not helper_present
+        and helper_rva == 0
+        and helper_closure_count <= MAX_DIRECT_JUMP_HOPS
+        and populated_helper_closure_rvas == helper_closure_count
+        and (
+            helper_closure_count == 0
+            or (helper_call_rva != 0 and helper_closure_rvas[0] == 0)
+        )
+    )
+    if (rotation_reset_required and not valid_helper_shape) or (
+        normalized["status"] == "ready"
+        and not rotation_reset_required
+        and not empty_helper_shape
+    ) or (
+        normalized["status"] != "ready"
+        and not valid_helper_shape
+        and not empty_helper_shape
+        and not partial_helper_shape
+    ):
+        raise ValueError("native SetRotation quaternion helper is malformed")
     normalized["native_capsule_vertex_a_bits"] = _bounded_int_list(
         record, "native_capsule_vertex_a_bits", 4
     )
@@ -620,7 +744,7 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     if normalized["native_capsule_rays_present"]:
         fixture = CAPSULE_FIXTURE_RESULTS.get(record.get("model_path"))
         if fixture is None:
-            raise ValueError("native capsule model is not an exact schema-16 fixture")
+            raise ValueError("native capsule model is not an exact schema-17 fixture")
         expected_hits, expected_extra_info = fixture
         if (
             tuple(normalized["native_capsule_ray_from_bits"])
@@ -824,7 +948,6 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
         or normalized["native_root_shape_child_user_data_vtable_match"]
     ):
         raise ValueError("partial scaled MOPP boundary contains child data")
-    normalized["code_ranges"] = _bounded_code_ranges(record)
     set_rotation_ranges = [
         item
         for item in normalized["code_ranges"]
@@ -1510,6 +1633,21 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "native_rigid_motion_set_rotation_direct_jump_rvas": record[
             "native_rigid_motion_set_rotation_direct_jump_rvas"
         ],
+        "native_rigid_motion_set_rotation_quaternion_helper_present": record[
+            "native_rigid_motion_set_rotation_quaternion_helper_present"
+        ],
+        "native_rigid_motion_set_rotation_quaternion_helper_rva": record[
+            "native_rigid_motion_set_rotation_quaternion_helper_rva"
+        ],
+        "native_rigid_motion_set_rotation_quaternion_helper_call_rva": record[
+            "native_rigid_motion_set_rotation_quaternion_helper_call_rva"
+        ],
+        "native_rigid_motion_set_rotation_quaternion_helper_closure_count": record[
+            "native_rigid_motion_set_rotation_quaternion_helper_closure_count"
+        ],
+        "native_rigid_motion_set_rotation_quaternion_helper_closure_rvas": record[
+            "native_rigid_motion_set_rotation_quaternion_helper_closure_rvas"
+        ],
         "native_capsule_fields_present": record[
             "native_capsule_fields_present"
         ],
@@ -1803,6 +1941,9 @@ def _validate_ready_record(record: dict[str, object]) -> None:
                 2
                 + record[
                     "native_rigid_motion_set_rotation_direct_jump_count"
+                ]
+                + record[
+                    "native_rigid_motion_set_rotation_quaternion_helper_closure_count"
                 ]
                 if pine04
                 else 1

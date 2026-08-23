@@ -876,3 +876,31 @@ and normalized-summary SHA-256
 the pinned runtime. The final function's direct call to RVA `0xA89B70` is the
 smallest next experiment. Its range, ABI, and SIMD arithmetic, general owner
 conversion, attachment, and production collision/CGID use remain **Unknown**.
+
+## 2026-08-23 schema-17 SetRotation quaternion-helper identity
+
+**Confirmed identity:** The exact pinned SetRotation implementation range
+`[0xBE65D0,0xBE665B)` contains one direct call at RVA `0xBE65FE` to the pinned
+quaternion helper RVA `0xA89B70`. Windows unwind metadata resolves that target
+to the unique executable/readable range `[0xA89B70,0xA89C07)` (151 bytes).
+Complete reachable Zydis analysis reports no direct calls or external tail
+jumps, so the bounded helper closure has exactly one member. Public capture
+records retain normalized ranges, sizes, closure RVAs, and SHA-256 digests;
+raw runtime bytes remain private and ignored.
+
+**Confirmed reproducibility:** Three fresh isolated pine04 processes agree on
+semantic digest
+`15ac4e89712fd3835d43f7134261a8e3a82d4a25b406b04828eb938732f8d0a2` and
+normalized-summary SHA-256
+`3c4e7bc4bcf680605f0519eb6962fa2fbb069713dd638a039c5588f229649c9a`.
+The helper-range digest is
+`09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885`; all
+three runs used DLL SHA-256
+`586bc4a6d2b5a26421768347aed97136f74426107cc76fa39b0ad32168edafb5`.
+
+**Boundary:** This establishes loaded identity and control flow only. The
+helper ABI, register ownership, SIMD association, quaternion normalization,
+matrix layout, and general arithmetic remain **Unknown**. The smallest
+decisive next experiment is a bounded helper ABI probe with multiple exact
+quaternion inputs and all 12 output matrix bits. No approximation or
+production provider/generator/CGID wiring is permitted by this result.

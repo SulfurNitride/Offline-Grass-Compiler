@@ -273,7 +273,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":16") != std::string::npos &&
+                json.find("\"schema\":17") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -292,12 +292,12 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":16") != std::string::npos &&
+            capsuleJson.find("\"schema\":17") != std::string::npos &&
                 capsuleJson.find("native_rigid_motion_quaternion0_bits") !=
                     std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 16 emits exact native quaternion and capsule-ray fields");
+            "schema 17 emits exact native quaternion and capsule-ray fields");
 
         auto pine04 = capsule;
         pine04.modelPath = std::string(kCapsulePine04FixturePath);
@@ -320,9 +320,15 @@ namespace
             pine04.nativeRigidMotionQuaternion1Bits;
         pine04.nativeRigidMotionSetRotationTargetPresent = true;
         pine04.nativeRigidMotionSetRotationSlotRva = 0x4000u;
-        pine04.nativeRigidMotionSetRotationResolvedRva = 0x5000u;
+        pine04.nativeRigidMotionSetRotationResolvedRva = 0xBE65D0u;
         pine04.nativeRigidMotionSetRotationDirectJumpCount = 1u;
         pine04.nativeRigidMotionSetRotationDirectJumpRvas[0] = 0x4000u;
+        pine04.nativeRigidMotionSetRotationQuaternionHelperPresent = true;
+        pine04.nativeRigidMotionSetRotationQuaternionHelperRva = 0xA89B70u;
+        pine04.nativeRigidMotionSetRotationQuaternionHelperCallRva = 0xBE65FEu;
+        pine04.nativeRigidMotionSetRotationQuaternionHelperClosureCount = 1u;
+        pine04.nativeRigidMotionSetRotationQuaternionHelperClosureRvas[0] =
+            0xA89B70u;
         pine04.nativeRootShapeCodeRanges.push_back(CodeRangeSummary{
             "motion-set-rotation-adapter",
             0x4000u,
@@ -334,11 +340,20 @@ namespace
         });
         pine04.nativeRootShapeCodeRanges.push_back(CodeRangeSummary{
             "motion-set-rotation",
-            0x5000u,
-            0x5000u,
-            0x5100u,
-            0x100u,
+            0xBE65D0u,
+            0xBE65D0u,
+            0xBE665Bu,
+            0x8Bu,
             Digest("motion-set-rotation-code"),
+            false,
+        });
+        pine04.nativeRootShapeCodeRanges.push_back(CodeRangeSummary{
+            "motion-set-rotation-quaternion-helper",
+            0xA89B70u,
+            0xA89B70u,
+            0xA89C07u,
+            151u,
+            Digest("motion-set-rotation-quaternion-helper-code"),
             false,
         });
         Require(
@@ -360,6 +375,86 @@ namespace
         Require(
             !ValidateCapture(missingSetRotationTarget).valid,
             "pine04 missing SetRotation target fails closed");
+        auto missingQuaternionHelper = pine04;
+        missingQuaternionHelper.nativeRigidMotionSetRotationQuaternionHelperPresent =
+            false;
+        missingQuaternionHelper.nativeRigidMotionSetRotationQuaternionHelperRva =
+            0u;
+        missingQuaternionHelper.nativeRigidMotionSetRotationQuaternionHelperCallRva =
+            0u;
+        missingQuaternionHelper.nativeRigidMotionSetRotationQuaternionHelperClosureCount =
+            0u;
+        missingQuaternionHelper.nativeRigidMotionSetRotationQuaternionHelperClosureRvas.fill(
+            0u);
+        Require(
+            !ValidateCapture(missingQuaternionHelper).valid,
+            "pine04 missing quaternion helper fails closed");
+        auto changedQuaternionCall = pine04;
+        changedQuaternionCall.nativeRigidMotionSetRotationQuaternionHelperCallRva +=
+            1u;
+        Require(
+            !ValidateCapture(changedQuaternionCall).valid,
+            "changed quaternion helper call identity fails closed");
+        auto changedQuaternionTarget = pine04;
+        changedQuaternionTarget.nativeRigidMotionSetRotationQuaternionHelperRva +=
+            1u;
+        Require(
+            !ValidateCapture(changedQuaternionTarget).valid,
+            "changed quaternion helper target fails closed");
+        auto changedSetRotationTarget = pine04;
+        changedSetRotationTarget.nativeRigidMotionSetRotationResolvedRva =
+            0xBE65D1u;
+        Require(
+            !ValidateCapture(changedSetRotationTarget).valid,
+            "changed SetRotation target fails helper binding");
+        auto changedSetRotationRange = pine04;
+        changedSetRotationRange.nativeRootShapeCodeRanges[2].endRva++;
+        changedSetRotationRange.nativeRootShapeCodeRanges[2].size++;
+        Require(
+            !ValidateCapture(changedSetRotationRange).valid,
+            "changed SetRotation range fails helper binding");
+        auto changedHelperRange = pine04;
+        changedHelperRange.nativeRootShapeCodeRanges[3].endRva++;
+        changedHelperRange.nativeRootShapeCodeRanges[3].size++;
+        Require(
+            !ValidateCapture(changedHelperRange).valid,
+            "changed helper range fails closed");
+        auto duplicateHelperClosure = pine04;
+        duplicateHelperClosure.nativeRigidMotionSetRotationQuaternionHelperClosureCount =
+            2u;
+        duplicateHelperClosure.nativeRigidMotionSetRotationQuaternionHelperClosureRvas[1] =
+            0xA89B70u;
+        Require(
+            !ValidateCapture(duplicateHelperClosure).valid,
+            "duplicate helper closure target fails closed");
+        auto missingSecondaryClosure = pine04;
+        missingSecondaryClosure.nativeRigidMotionSetRotationQuaternionHelperClosureCount =
+            2u;
+        missingSecondaryClosure.nativeRigidMotionSetRotationQuaternionHelperClosureRvas[1] =
+            0xA89C10u;
+        Require(
+            !ValidateCapture(missingSecondaryClosure).valid,
+            "missing helper secondary range fails closed");
+        auto wrongSecondaryClosureRole = missingSecondaryClosure;
+        wrongSecondaryClosureRole.nativeRootShapeCodeRanges.push_back(
+            CodeRangeSummary{
+                "unexpected-helper-closure-role",
+                0xA89C10u,
+                0xA89C10u,
+                0xA89C20u,
+                16u,
+                Digest("unexpected-helper-closure-code"),
+                false,
+            });
+        Require(
+            !ValidateCapture(wrongSecondaryClosureRole).valid,
+            "wrong helper secondary range role fails closed");
+        auto nonzeroHelperSuffix = pine04;
+        nonzeroHelperSuffix.nativeRigidMotionSetRotationQuaternionHelperClosureRvas[1] =
+            0xA89C10u;
+        Require(
+            !ValidateCapture(nonzeroHelperSuffix).valid,
+            "nonzero helper closure suffix fails closed");
         auto excessiveJumpCount = pine04;
         excessiveJumpCount.nativeRigidMotionSetRotationDirectJumpCount =
             static_cast<std::uint32_t>(kMaximumDirectJumpHops + 1u);

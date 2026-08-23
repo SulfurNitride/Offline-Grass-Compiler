@@ -663,6 +663,36 @@ namespace grass_oracle
             return true;
         }
 
+        bool VerifyCapturedCodeRangeSnapshot(
+            std::uintptr_t target,
+            const ModuleBounds& module,
+            const CaptureRecord& capture,
+            std::string_view role,
+            std::span<const std::byte> bytes,
+            std::string& error)
+        {
+            const auto targetRva = collision_probe::NormalizeModuleRva(
+                module.base,
+                module.end,
+                target);
+            if (!targetRva.valid) {
+                error = targetRva.error;
+                return false;
+            }
+            const auto range = std::ranges::find_if(
+                capture.nativeRootShapeCodeRanges,
+                [targetRva, role](const collision_probe::CodeRangeSummary& item) {
+                    return item.targetRva == targetRva.rva &&
+                        item.role == role;
+                });
+            if (range == capture.nativeRootShapeCodeRanges.end() ||
+                range->digest != collision_probe::Sha256Hex(bytes)) {
+                error = "loaded code snapshot changed after digest capture";
+                return false;
+            }
+            return true;
+        }
+
         bool CaptureLoadedCodeRange(
             std::uintptr_t target,
             const ModuleBounds& module,
@@ -917,6 +947,261 @@ namespace grass_oracle
                     sourceRva.rva;
                 target = *destination;
             }
+        }
+
+        bool CaptureSetRotationQuaternionHelper(
+            const ModuleBounds& module,
+            CaptureRecord& capture,
+            std::string& error)
+        {
+            constexpr std::uint64_t kSetRotationRva = 0x0BE65D0u;
+            constexpr std::uint64_t kQuaternionHelperRva = 0x0A89B70u;
+            constexpr std::size_t kMaximumClosure =
+                collision_probe::kMaximumDirectJumpHops;
+
+            if (module.base > UINTPTR_MAX - kSetRotationRva) {
+                error = "native motion SetRotation implementation address overflows";
+                return false;
+            }
+            const auto finalTarget = collision_probe::NormalizeModuleRva(
+                module.base,
+                module.end,
+                module.base + kSetRotationRva);
+            if (!finalTarget.valid || finalTarget.rva != kSetRotationRva) {
+                error = "native motion SetRotation implementation identity changed";
+                return false;
+            }
+            std::uintptr_t finalBegin{};
+            std::uintptr_t finalEnd{};
+            if (!LookupLoadedFunctionRange(
+                    module.base + kSetRotationRva,
+                    module,
+                    finalBegin,
+                    finalEnd,
+                    error) ||
+                !IsReadableRange(finalBegin, finalEnd - finalBegin)) {
+                error = "native motion SetRotation implementation range is unreadable";
+                return false;
+            }
+            std::vector<std::byte> finalBytes(finalEnd - finalBegin);
+            std::memcpy(
+                finalBytes.data(),
+                reinterpret_cast<const void*>(finalBegin),
+                finalBytes.size());
+            const auto finalScan = refr_control_flow::Scan(
+                std::span<const std::byte>(
+                    finalBytes.data(),
+                    finalBytes.size()));
+            if (!VerifyCapturedCodeRangeSnapshot(
+                    module.base + kSetRotationRva,
+                    module,
+                    capture,
+                    "motion-set-rotation",
+                    std::span<const std::byte>(
+                        finalBytes.data(),
+                        finalBytes.size()),
+                    error)) {
+                return false;
+            }
+            if (!finalScan.complete || finalScan.unsafe) {
+                error = "native motion SetRotation implementation control flow is incomplete";
+                return false;
+            }
+            if (module.base > UINTPTR_MAX - kQuaternionHelperRva) {
+                error = "native motion quaternion helper address overflows";
+                return false;
+            }
+            const auto expectedHelper = module.base + kQuaternionHelperRva;
+            std::uintptr_t helperCall{};
+            std::size_t helperCallMatches = 0u;
+            for (const auto& call : finalScan.directCalls) {
+                const auto destination = refr_control_flow::AddSignedAddress(
+                    finalBegin,
+                    call.destinationOffset);
+                if (!destination) {
+                    error = "native motion SetRotation direct call overflows";
+                    return false;
+                }
+                if (*destination != expectedHelper) {
+                    continue;
+                }
+                const auto callAddress = refr_control_flow::AddSignedAddress(
+                    finalBegin,
+                    static_cast<std::int64_t>(call.offset));
+                if (!callAddress) {
+                    error = "native motion SetRotation call-site address overflows";
+                    return false;
+                }
+                const auto callRva = collision_probe::NormalizeModuleRva(
+                    module.base,
+                    module.end,
+                    *callAddress);
+                if (!callRva.valid) {
+                    error = callRva.error;
+                    return false;
+                }
+                helperCall = *callAddress;
+                ++helperCallMatches;
+            }
+            if (helperCallMatches != 1u) {
+                error = "native motion SetRotation quaternion helper call identity changed";
+                return false;
+            }
+
+            std::array<std::uintptr_t, kMaximumClosure> pending{};
+            std::array<std::uintptr_t, kMaximumClosure> visited{};
+            std::size_t pendingCount = 1u;
+            std::size_t visitedCount = 0u;
+            pending[0] = expectedHelper;
+            std::array<std::uint64_t, kMaximumClosure> closureRvas{};
+            while (visitedCount < pendingCount) {
+                const auto target = pending[visitedCount];
+                if (std::find(
+                        visited.begin(),
+                        visited.begin() + static_cast<std::ptrdiff_t>(visitedCount),
+                        target) !=
+                    visited.begin() + static_cast<std::ptrdiff_t>(visitedCount)) {
+                    error = "native motion quaternion helper closure cycle detected";
+                    return false;
+                }
+                visited[visitedCount] = target;
+                if (!IsInRange(target, module.textBegin, module.textEnd) &&
+                    !IsInRange(
+                        target,
+                        module.writableTextBegin,
+                        module.writableTextEnd)) {
+                    error = "native motion quaternion helper closure escaped executable regions";
+                    return false;
+                }
+                std::uintptr_t begin{};
+                std::uintptr_t end{};
+                if (!LookupLoadedFunctionRange(
+                        target,
+                        module,
+                        begin,
+                        end,
+                        error)) {
+                    error = "native motion quaternion helper has no auditable runtime range";
+                    return false;
+                }
+                if (!CaptureVerifiedCodeRange(
+                        target,
+                        begin,
+                        end,
+                        module,
+                        capture,
+                        visitedCount == 0u ?
+                            "motion-set-rotation-quaternion-helper" :
+                            "motion-set-rotation-quaternion-helper-closure",
+                        error)) {
+                    return false;
+                }
+                const auto targetRva = collision_probe::NormalizeModuleRva(
+                    module.base,
+                    module.end,
+                    target);
+                if (!targetRva.valid) {
+                    error = targetRva.error;
+                    return false;
+                }
+                closureRvas[visitedCount] = targetRva.rva;
+                std::vector<std::byte> bytes(end - begin);
+                std::memcpy(
+                    bytes.data(),
+                    reinterpret_cast<const void*>(begin),
+                    bytes.size());
+                if (!VerifyCapturedCodeRangeSnapshot(
+                        target,
+                        module,
+                        capture,
+                        visitedCount == 0u ?
+                            "motion-set-rotation-quaternion-helper" :
+                            "motion-set-rotation-quaternion-helper-closure",
+                        std::span<const std::byte>(
+                            bytes.data(),
+                            bytes.size()),
+                        error)) {
+                    return false;
+                }
+                const auto scan = refr_control_flow::Scan(
+                    std::span<const std::byte>(bytes.data(), bytes.size()));
+                if (!scan.complete || scan.unsafe) {
+                    error = "native motion quaternion helper control flow is incomplete";
+                    return false;
+                }
+                const auto queueDestination =
+                    [&](std::int64_t destinationOffset) {
+                        const auto destination =
+                            refr_control_flow::AddSignedAddress(
+                                begin,
+                                destinationOffset);
+                        if (!destination) {
+                            error = "native motion quaternion helper closure address overflows";
+                            return false;
+                        }
+                        if (*destination >= begin && *destination < end) {
+                            return true;
+                        }
+                        if (std::find(
+                                visited.begin(),
+                                visited.begin() + static_cast<std::ptrdiff_t>(visitedCount),
+                                *destination) !=
+                            visited.begin() + static_cast<std::ptrdiff_t>(visitedCount)) {
+                            error = "native motion quaternion helper closure cycle detected";
+                            return false;
+                        }
+                        if (pendingCount >= kMaximumClosure) {
+                            error = "native motion quaternion helper closure exceeds hop limit";
+                            return false;
+                        }
+                        if (std::find(
+                                pending.begin(),
+                                pending.begin() + static_cast<std::ptrdiff_t>(pendingCount),
+                                *destination) ==
+                            pending.begin() + static_cast<std::ptrdiff_t>(pendingCount)) {
+                            pending[pendingCount++] = *destination;
+                        }
+                        return true;
+                    };
+                for (const auto& call : scan.directCalls) {
+                    if (!call.inRange &&
+                        !queueDestination(call.destinationOffset)) {
+                        return false;
+                    }
+                }
+                for (const auto& tail : scan.directTailJumps) {
+                    if (tail.destinationOffset < 0 ||
+                        tail.destinationOffset >=
+                            static_cast<std::int64_t>(bytes.size())) {
+                        if (!queueDestination(tail.destinationOffset)) {
+                            return false;
+                        }
+                    }
+                }
+                ++visitedCount;
+            }
+            if (visitedCount == 0u || visitedCount > kMaximumClosure) {
+                error = "native motion quaternion helper closure is empty";
+                return false;
+            }
+            capture.nativeRigidMotionSetRotationQuaternionHelperRva =
+                kQuaternionHelperRva;
+            const auto helperCallRva = collision_probe::NormalizeModuleRva(
+                module.base,
+                module.end,
+                helperCall);
+            if (!helperCallRva.valid) {
+                error = helperCallRva.error;
+                return false;
+            }
+            capture.nativeRigidMotionSetRotationQuaternionHelperCallRva =
+                helperCallRva.rva;
+            capture.nativeRigidMotionSetRotationQuaternionHelperClosureCount =
+                static_cast<std::uint32_t>(visitedCount);
+            capture.nativeRigidMotionSetRotationQuaternionHelperClosureRvas =
+                closureRvas;
+            capture.nativeRigidMotionSetRotationQuaternionHelperPresent = true;
+            return true;
         }
 
         bool CaptureContainerVtable(
@@ -2019,6 +2304,13 @@ namespace grass_oracle
                     }
                     if (!CaptureDirectJumpResolvedCodeRange(
                             setRotationTarget,
+                            *module,
+                            capture,
+                            error)) {
+                        capture.status = CaptureStatus::unreadable;
+                        return false;
+                    }
+                    if (!CaptureSetRotationQuaternionHelper(
                             *module,
                             capture,
                             error)) {

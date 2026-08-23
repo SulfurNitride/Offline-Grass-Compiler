@@ -1,5 +1,38 @@
 # Research log
 
+## 2026-08-23 - Native SetRotation quaternion helper identity
+
+**Confirmed control-flow boundary:** GrassOracle `0.3.57`/schema 17 requires
+the exact direct call instruction at RVA `0xBE65FE` inside the verified
+SetRotation range `[0xBE65D0,0xBE665B)` to target pinned RVA `0xA89B70`.
+Windows unwind lookup resolves `0xA89B70` to the unique executable range
+`[0xA89B70,0xA89C07)` (151 bytes). The range is readable, executable, fully
+reachable under the existing Zydis analysis, and contains no direct calls or
+external tail jumps, so its bounded closure contains exactly one target. The
+public schema retains only normalized RVAs, size, SHA-256, call-site RVA, and
+closure RVAs; raw helper bytes remain ignored private data.
+
+**Confirmed reproducibility:** Three fresh isolated pine04 processes agree on
+semantic digest
+`15ac4e89712fd3835d43f7134261a8e3a82d4a25b406b04828eb938732f8d0a2` and
+normalized-summary SHA-256
+`3c4e7bc4bcf680605f0519eb6962fa2fbb069713dd638a039c5588f229649c9a`.
+Every process used DLL SHA-256
+`586bc4a6d2b5a26421768347aed97136f74426107cc76fa39b0ad32168edafb5`, and
+the final package SHA-256 is
+`94551119bfaab5c487951b4d3598490781aabf5ebb5e078603595a82ae0d28ac`.
+The helper range digest is
+`09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885`.
+
+**Conclusion and boundary:** The helper's loaded identity and complete
+control-flow closure are Confirmed for Skyrim 1.6.1170 and the pine04 fixture.
+This does not establish its ABI, input/output ownership beyond the verified
+SetRotation call edge, SIMD instruction association, or general quaternion
+arithmetic. The smallest decisive next experiment is a fresh controlled helper
+ABI probe with multiple exact quaternion inputs and all 12 output matrix bits;
+until then no arithmetic or production path is promoted. A pine05 run remains
+ready with helper fields absent, confirming fixture gating.
+
 ## 2026-08-23 - Native SetRotation target closure
 
 **Confirmed boundary:** GrassOracle 0.3.56/schema 16 retains the normalized

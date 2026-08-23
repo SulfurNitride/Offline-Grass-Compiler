@@ -5,6 +5,14 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.57` and schema 17. Three fresh
+  isolated pine04 processes resolve the final `SetRotation` call at
+  `0xBE65FE` to the unique unwind-described quaternion helper at
+  `0xA89B70`, range `[0xA89B70,0xA89C07)`, with complete reachable control
+  flow and no helper callees/tail jumps. Added bounded helper identity and
+  closure fields, F-135, and ADR-0046. The helper ABI, SIMD association, and
+  general quaternion arithmetic remain Unknown; no standalone provider or
+  production collision/CGID behavior is wired.
 - Bumped the development oracle to `0.3.56` and schema 16, resolving
   `hkpMotion::SetRotation` through two exact pinned leaf adapters into one
   unwind-described implementation range. Three fresh isolated pine04

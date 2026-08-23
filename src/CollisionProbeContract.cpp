@@ -796,6 +796,153 @@ namespace grass_oracle::collision_probe
                 "capture lacks the bounded pine04 SetRotation target";
             return result;
         }
+        constexpr std::uint64_t kSetRotationImplementationRva = 0x0BE65D0u;
+        constexpr std::uint64_t kSetRotationImplementationBeginRva =
+            0x0BE65D0u;
+        constexpr std::uint64_t kSetRotationImplementationEndRva =
+            0x0BE665Bu;
+        constexpr std::uint32_t kSetRotationImplementationSize = 139u;
+        constexpr std::uint64_t kSetRotationQuaternionHelperRva = 0x0A89B70u;
+        constexpr std::uint64_t kSetRotationQuaternionHelperBeginRva =
+            0x0A89B70u;
+        constexpr std::uint64_t kSetRotationQuaternionHelperEndRva =
+            0x0A89C07u;
+        constexpr std::uint32_t kSetRotationQuaternionHelperSize = 151u;
+        constexpr std::uint64_t kSetRotationQuaternionHelperCallRva =
+            0x0BE65FEu;
+        const auto helperClosureRvas =
+            capture.nativeRigidMotionSetRotationQuaternionHelperClosureRvas;
+        const auto populatedHelperClosureRvas = std::ranges::count_if(
+            helperClosureRvas,
+            [](std::uint64_t value) { return value != 0u; });
+        const auto helperRangeCount = std::ranges::count_if(
+            capture.nativeRootShapeCodeRanges,
+            [&capture](const CodeRangeSummary& range) {
+                return range.role ==
+                        "motion-set-rotation-quaternion-helper" &&
+                    range.targetRva == capture.nativeRigidMotionSetRotationQuaternionHelperRva;
+            });
+        const auto finalRangeIt = std::ranges::find_if(
+            capture.nativeRootShapeCodeRanges,
+            [](const CodeRangeSummary& range) {
+                return range.role == "motion-set-rotation" &&
+                    range.targetRva == kSetRotationImplementationRva;
+            });
+        const auto helperRangeIt = std::ranges::find_if(
+            capture.nativeRootShapeCodeRanges,
+            [&capture](const CodeRangeSummary& range) {
+                return range.role ==
+                        "motion-set-rotation-quaternion-helper" &&
+                    range.targetRva ==
+                        capture.nativeRigidMotionSetRotationQuaternionHelperRva;
+            });
+        const auto helperClosureRangeCount = std::ranges::count_if(
+            capture.nativeRootShapeCodeRanges,
+            [](const CodeRangeSummary& range) {
+                return range.role ==
+                    "motion-set-rotation-quaternion-helper-closure";
+            });
+        const bool helperCallInFinalRange =
+            finalRangeIt != capture.nativeRootShapeCodeRanges.end() &&
+            capture.nativeRigidMotionSetRotationQuaternionHelperCallRva >=
+                finalRangeIt->beginRva &&
+            capture.nativeRigidMotionSetRotationQuaternionHelperCallRva <
+                finalRangeIt->endRva;
+        const bool exactFinalRange =
+            finalRangeIt != capture.nativeRootShapeCodeRanges.end() &&
+            capture.nativeRigidMotionSetRotationResolvedRva ==
+                kSetRotationImplementationRva &&
+            finalRangeIt->beginRva == kSetRotationImplementationBeginRva &&
+            finalRangeIt->endRva == kSetRotationImplementationEndRva &&
+            finalRangeIt->size == kSetRotationImplementationSize;
+        const bool exactHelperRange =
+            helperRangeIt != capture.nativeRootShapeCodeRanges.end() &&
+            helperRangeIt->beginRva == kSetRotationQuaternionHelperBeginRva &&
+            helperRangeIt->endRva == kSetRotationQuaternionHelperEndRva &&
+            helperRangeIt->size == kSetRotationQuaternionHelperSize;
+        const auto closureCount =
+            capture.nativeRigidMotionSetRotationQuaternionHelperClosureCount;
+        bool uniqueOrderedHelperClosure =
+            closureCount > 0u && closureCount <= kMaximumDirectJumpHops &&
+            helperClosureRvas[0] == kSetRotationQuaternionHelperRva;
+        if (uniqueOrderedHelperClosure) {
+            for (std::size_t index = 0u; index < closureCount; ++index) {
+                const auto rva = helperClosureRvas[index];
+                if (rva == 0u ||
+                    std::ranges::count(
+                        helperClosureRvas,
+                        rva) != 1) {
+                    uniqueOrderedHelperClosure = false;
+                    break;
+                }
+                const auto expectedRole = index == 0u ?
+                    "motion-set-rotation-quaternion-helper" :
+                    "motion-set-rotation-quaternion-helper-closure";
+                const auto matchingRanges = std::ranges::count_if(
+                    capture.nativeRootShapeCodeRanges,
+                    [rva, expectedRole](const CodeRangeSummary& range) {
+                        return range.targetRva == rva &&
+                            range.role == expectedRole;
+                    });
+                if (matchingRanges != 1) {
+                    uniqueOrderedHelperClosure = false;
+                    break;
+                }
+            }
+            for (std::size_t index = closureCount;
+                 index < helperClosureRvas.size();
+                 ++index) {
+                if (helperClosureRvas[index] != 0u) {
+                    uniqueOrderedHelperClosure = false;
+                    break;
+                }
+            }
+        }
+        const bool validQuaternionHelper =
+            capture.nativeRigidMotionSetRotationQuaternionHelperPresent &&
+            capture.nativeRigidMotionSetRotationQuaternionHelperRva ==
+                kSetRotationQuaternionHelperRva &&
+            capture.nativeRigidMotionSetRotationQuaternionHelperCallRva != 0u &&
+            capture.nativeRigidMotionSetRotationQuaternionHelperCallRva ==
+                kSetRotationQuaternionHelperCallRva &&
+            capture.nativeRigidMotionSetRotationQuaternionHelperClosureCount >
+                0u &&
+            closureCount <= kMaximumDirectJumpHops &&
+            populatedHelperClosureRvas ==
+                closureCount &&
+            helperClosureRvas[0] ==
+                capture.nativeRigidMotionSetRotationQuaternionHelperRva &&
+            helperRangeCount == 1 &&
+            helperClosureRangeCount + 1 == closureCount &&
+            exactFinalRange && exactHelperRange &&
+            helperCallInFinalRange && uniqueOrderedHelperClosure;
+        const bool emptyQuaternionHelper =
+            !capture.nativeRigidMotionSetRotationQuaternionHelperPresent &&
+            capture.nativeRigidMotionSetRotationQuaternionHelperRva == 0u &&
+            capture.nativeRigidMotionSetRotationQuaternionHelperCallRva == 0u &&
+            capture.nativeRigidMotionSetRotationQuaternionHelperClosureCount ==
+                0u &&
+            populatedHelperClosureRvas == 0;
+        const bool partialQuaternionHelper =
+            !capture.nativeRigidMotionSetRotationQuaternionHelperPresent &&
+            capture.nativeRigidMotionSetRotationQuaternionHelperRva == 0u &&
+            capture.nativeRigidMotionSetRotationQuaternionHelperClosureCount <=
+                kMaximumDirectJumpHops &&
+            populatedHelperClosureRvas ==
+                capture.nativeRigidMotionSetRotationQuaternionHelperClosureCount &&
+            (capture.nativeRigidMotionSetRotationQuaternionHelperClosureCount ==
+                0u ||
+             (capture.nativeRigidMotionSetRotationQuaternionHelperCallRva != 0u &&
+              helperClosureRvas[0] == 0u));
+        if ((rotationResetRequired && !validQuaternionHelper) ||
+            (!rotationResetRequired && !emptyQuaternionHelper) ||
+            (capture.status != CaptureStatus::ready &&
+             !validQuaternionHelper && !emptyQuaternionHelper &&
+             !partialQuaternionHelper)) {
+            result.error =
+                "capture lacks the bounded SetRotation quaternion helper";
+            return result;
+        }
         if (capture.nativeRootShapeVtableMatch ==
             "hkScaledMoppBvTreeShape") {
             if (!capture.nativeRootShapeContainerPresent ||
@@ -822,6 +969,16 @@ namespace grass_oracle::collision_probe
         const bool capsuleCapture =
             capture.nativeRootShapeVtableMatch == "hkpCapsuleShape";
         if (capsuleCapture) {
+            const auto expectedCodeRangeCount = rotationResetRequired ?
+                2u +
+                    capture.nativeRigidMotionSetRotationDirectJumpCount +
+                    capture.nativeRigidMotionSetRotationQuaternionHelperClosureCount :
+                1u;
+            if (capture.nativeRootShapeCodeRanges.size() !=
+                expectedCodeRangeCount) {
+                result.error = "capture has unexpected capsule code-range closure";
+                return result;
+            }
             const auto validAabb = [](
                 const std::array<std::uint32_t, 3>& minimum,
                 const std::array<std::uint32_t, 3>& maximum) {
@@ -1289,6 +1446,21 @@ namespace grass_oracle::collision_probe
         for (const auto rva :
              capture.nativeRigidMotionSetRotationDirectJumpRvas)
             AppendU64(canonical, rva);
+        AppendBool(
+            canonical,
+            capture.nativeRigidMotionSetRotationQuaternionHelperPresent);
+        AppendU64(
+            canonical,
+            capture.nativeRigidMotionSetRotationQuaternionHelperRva);
+        AppendU64(
+            canonical,
+            capture.nativeRigidMotionSetRotationQuaternionHelperCallRva);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationQuaternionHelperClosureCount);
+        for (const auto rva :
+             capture.nativeRigidMotionSetRotationQuaternionHelperClosureRvas)
+            AppendU64(canonical, rva);
         AppendBool(canonical, capture.nativeRootShapePresent);
         AppendU32(canonical, capture.nativeRootShapeRuntimeType);
         AppendBool(canonical, capture.nativeCapsuleFieldsPresent);
@@ -1561,6 +1733,35 @@ namespace grass_oracle::collision_probe
             }
             output.append(std::to_string(
                 capture.nativeRigidMotionSetRotationDirectJumpRvas[index]));
+        }
+        output.push_back(']');
+        output.append(
+            ",\"native_rigid_motion_set_rotation_quaternion_helper_present\":");
+        AppendJsonBool(
+            output,
+            capture.nativeRigidMotionSetRotationQuaternionHelperPresent);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_quaternion_helper_rva\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationQuaternionHelperRva));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_quaternion_helper_call_rva\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationQuaternionHelperCallRva));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_quaternion_helper_closure_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationQuaternionHelperClosureCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_quaternion_helper_closure_rvas\":[");
+        for (std::size_t index = 0u;
+             index < capture.nativeRigidMotionSetRotationQuaternionHelperClosureRvas.size();
+             ++index) {
+            if (index != 0u) {
+                output.push_back(',');
+            }
+            output.append(std::to_string(
+                capture.nativeRigidMotionSetRotationQuaternionHelperClosureRvas[index]));
         }
         output.push_back(']');
         output.append(",\"native_root_shape_present\":");

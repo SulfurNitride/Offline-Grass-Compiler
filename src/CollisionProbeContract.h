@@ -10,7 +10,7 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 16u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 17u;
     inline constexpr std::string_view kCapsulePine05FixturePath =
         "meshes/landscape/trees/treepineforest05.nif";
     inline constexpr std::string_view kCapsulePine04FixturePath =
@@ -348,6 +348,13 @@ namespace grass_oracle::collision_probe
         std::uint32_t nativeRigidMotionSetRotationDirectJumpCount{};
         std::array<std::uint64_t, kMaximumDirectJumpHops>
             nativeRigidMotionSetRotationDirectJumpRvas{};
+        bool nativeRigidMotionSetRotationQuaternionHelperPresent{};
+        std::uint64_t nativeRigidMotionSetRotationQuaternionHelperRva{};
+        std::uint64_t nativeRigidMotionSetRotationQuaternionHelperCallRva{};
+        std::uint32_t
+            nativeRigidMotionSetRotationQuaternionHelperClosureCount{};
+        std::array<std::uint64_t, kMaximumDirectJumpHops>
+            nativeRigidMotionSetRotationQuaternionHelperClosureRvas{};
         bool nativeRootShapePresent{};
         std::uint32_t nativeRootShapeRuntimeType{};
         bool nativeCapsuleFieldsPresent{};

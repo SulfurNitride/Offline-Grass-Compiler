@@ -1,5 +1,34 @@
 # Reproducible build report
 
+## 2026-08-23 - Native SetRotation quaternion-helper checkpoint
+
+- GrassOracle 0.3.57/schema 17 requires the exact SetRotation direct call at
+  RVA `0xBE65FE` to target `0xA89B70`. Windows unwind metadata and complete
+  reachable Zydis flow resolve one helper range, `[0xA89B70,0xA89C07)` (151
+  bytes), with no direct calls or external tail jumps. The normalized record
+  contains only RVAs, sizes, SHA-256s, and closure metadata.
+- Three fresh isolated pine04 processes agree on semantic digest
+  `15ac4e89712fd3835d43f7134261a8e3a82d4a25b406b04828eb938732f8d0a2` and
+  normalized-summary SHA-256
+  `3c4e7bc4bcf680605f0519eb6962fa2fbb069713dd638a039c5588f229649c9a`.
+  All used DLL SHA-256
+  `586bc4a6d2b5a26421768347aed97136f74426107cc76fa39b0ad32168edafb5`.
+- The four-job Windows Release package is
+  `dist/GrassOracle-0.3.57.zip` (441,821 bytes), SHA-256
+  `94551119bfaab5c487951b4d3598490781aabf5ebb5e078603595a82ae0d28ac`.
+  Arithmetic, provider/generator wiring, collision/CGID behavior, and GUI
+  behavior remain unchanged and unsupported.
+- Final validation passed with no more than four build jobs: standard offline
+  Release, pinned-LZ4 offline Release, and offline Debug each passed 29/29
+  CTests; Windows Release rebuilt the plugin/package and Windows Debug rebuilt
+  `GrassOracle.dll` plus both native test targets using the disposable
+  release-CRT include. Focused C++ contract/control-flow tests passed, Python
+  discovery passed 79/79, the capture summarizer passed 11/11, and compileall,
+  tracked shell syntax, and `git diff --check` passed. One isolated process
+  produced no completion record and was rejected as non-evidence; it was not
+  included in the exact-three agreement and its private runtime residue was
+  removed.
+
 ## 2026-08-23 - Native SetRotation target-closure checkpoint
 
 - GrassOracle 0.3.56/schema 16 resolves pine04's checked motion vtable slot

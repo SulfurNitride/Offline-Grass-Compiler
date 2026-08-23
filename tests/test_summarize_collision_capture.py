@@ -130,6 +130,11 @@ def capture_record() -> dict[str, object]:
         "native_rigid_motion_set_rotation_resolved_rva": 0,
         "native_rigid_motion_set_rotation_direct_jump_count": 0,
         "native_rigid_motion_set_rotation_direct_jump_rvas": [0] * 8,
+        "native_rigid_motion_set_rotation_quaternion_helper_present": False,
+        "native_rigid_motion_set_rotation_quaternion_helper_rva": 0,
+        "native_rigid_motion_set_rotation_quaternion_helper_call_rva": 0,
+        "native_rigid_motion_set_rotation_quaternion_helper_closure_count": 0,
+        "native_rigid_motion_set_rotation_quaternion_helper_closure_rvas": [0] * 8,
         "native_root_shape_present": True,
         "native_root_shape_runtime_type": 10,
         "native_capsule_fields_present": False,
@@ -392,10 +397,17 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         )
         pine04["native_rigid_motion_set_rotation_target_present"] = True
         pine04["native_rigid_motion_set_rotation_slot_rva"] = 0x4000
-        pine04["native_rigid_motion_set_rotation_resolved_rva"] = 0x5000
+        pine04["native_rigid_motion_set_rotation_resolved_rva"] = 0xBE65D0
         pine04["native_rigid_motion_set_rotation_direct_jump_count"] = 1
         pine04["native_rigid_motion_set_rotation_direct_jump_rvas"] = [
             0x4000, 0, 0, 0, 0, 0, 0, 0,
+        ]
+        pine04["native_rigid_motion_set_rotation_quaternion_helper_present"] = True
+        pine04["native_rigid_motion_set_rotation_quaternion_helper_rva"] = 0xA89B70
+        pine04["native_rigid_motion_set_rotation_quaternion_helper_call_rva"] = 0xBE65FE
+        pine04["native_rigid_motion_set_rotation_quaternion_helper_closure_count"] = 1
+        pine04["native_rigid_motion_set_rotation_quaternion_helper_closure_rvas"] = [
+            0xA89B70, 0, 0, 0, 0, 0, 0, 0,
         ]
         pine04["native_root_shape_code_ranges"].append(
             {
@@ -411,17 +423,103 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         pine04["native_root_shape_code_ranges"].append(
             {
                 "role": "motion-set-rotation",
-                "target_rva": 0x5000,
-                "begin_rva": 0x5000,
-                "end_rva": 0x5100,
-                "size": 0x100,
+                "target_rva": 0xBE65D0,
+                "begin_rva": 0xBE65D0,
+                "end_rva": 0xBE665B,
+                "size": 0x8B,
                 "digest": digest("e"),
+                "raw_dump_written": False,
+            }
+        )
+        pine04["native_root_shape_code_ranges"].append(
+            {
+                "role": "motion-set-rotation-quaternion-helper",
+                "target_rva": 0xA89B70,
+                "begin_rva": 0xA89B70,
+                "end_rva": 0xA89C07,
+                "size": 151,
+                "digest": digest("a"),
                 "raw_dump_written": False,
             }
         )
         result = summarizer.summarize_records(
             [pine04, copy.deepcopy(pine04), copy.deepcopy(pine04)]
         )
+        changed_final = copy.deepcopy(pine04)
+        changed_final["native_rigid_motion_set_rotation_resolved_rva"] += 1
+        with self.assertRaisesRegex(ValueError, "quaternion helper"):
+            summarizer.summarize_records(
+                [changed_final, copy.deepcopy(changed_final), copy.deepcopy(changed_final)]
+            )
+        changed_helper_range = copy.deepcopy(pine04)
+        changed_helper_range["native_root_shape_code_ranges"][-1]["end_rva"] += 1
+        changed_helper_range["native_root_shape_code_ranges"][-1]["size"] += 1
+        with self.assertRaisesRegex(ValueError, "quaternion helper"):
+            summarizer.summarize_records(
+                [
+                    changed_helper_range,
+                    copy.deepcopy(changed_helper_range),
+                    copy.deepcopy(changed_helper_range),
+                ]
+            )
+        duplicate_closure = copy.deepcopy(pine04)
+        duplicate_closure["native_rigid_motion_set_rotation_quaternion_helper_closure_count"] = 2
+        duplicate_closure["native_rigid_motion_set_rotation_quaternion_helper_closure_rvas"][1] = 0xA89B70
+        with self.assertRaisesRegex(ValueError, "quaternion helper"):
+            summarizer.summarize_records(
+                [
+                    duplicate_closure,
+                    copy.deepcopy(duplicate_closure),
+                    copy.deepcopy(duplicate_closure),
+                ]
+            )
+        missing_secondary = copy.deepcopy(pine04)
+        missing_secondary[
+            "native_rigid_motion_set_rotation_quaternion_helper_closure_count"
+        ] = 2
+        missing_secondary[
+            "native_rigid_motion_set_rotation_quaternion_helper_closure_rvas"
+        ][1] = 0xA89C10
+        with self.assertRaisesRegex(ValueError, "capsule|quaternion helper"):
+            summarizer.summarize_records(
+                [
+                    missing_secondary,
+                    copy.deepcopy(missing_secondary),
+                    copy.deepcopy(missing_secondary),
+                ]
+            )
+        wrong_secondary_role = copy.deepcopy(missing_secondary)
+        wrong_secondary_role["native_root_shape_code_ranges"].append(
+            {
+                "role": "unexpected-helper-closure-role",
+                "target_rva": 0xA89C10,
+                "begin_rva": 0xA89C10,
+                "end_rva": 0xA89C20,
+                "size": 16,
+                "digest": digest("b"),
+                "raw_dump_written": False,
+            }
+        )
+        with self.assertRaisesRegex(ValueError, "quaternion helper"):
+            summarizer.summarize_records(
+                [
+                    wrong_secondary_role,
+                    copy.deepcopy(wrong_secondary_role),
+                    copy.deepcopy(wrong_secondary_role),
+                ]
+            )
+        nonzero_suffix = copy.deepcopy(pine04)
+        nonzero_suffix[
+            "native_rigid_motion_set_rotation_quaternion_helper_closure_rvas"
+        ][1] = 0xA89C10
+        with self.assertRaisesRegex(ValueError, "quaternion helper"):
+            summarizer.summarize_records(
+                [
+                    nonzero_suffix,
+                    copy.deepcopy(nonzero_suffix),
+                    copy.deepcopy(nonzero_suffix),
+                ]
+            )
         self.assertTrue(result["agreement"])
         self.assertTrue(
             result["summary"]["native_rigid_motion_rotation_reset_present"]
@@ -484,6 +582,11 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         mismatched["native_rigid_motion_set_rotation_resolved_rva"] = 0
         mismatched["native_rigid_motion_set_rotation_direct_jump_count"] = 0
         mismatched["native_rigid_motion_set_rotation_direct_jump_rvas"] = [0] * 8
+        mismatched["native_rigid_motion_set_rotation_quaternion_helper_present"] = False
+        mismatched["native_rigid_motion_set_rotation_quaternion_helper_rva"] = 0
+        mismatched["native_rigid_motion_set_rotation_quaternion_helper_call_rva"] = 0
+        mismatched["native_rigid_motion_set_rotation_quaternion_helper_closure_count"] = 0
+        mismatched["native_rigid_motion_set_rotation_quaternion_helper_closure_rvas"] = [0] * 8
         mismatched["native_root_shape_code_ranges"] = [
             mismatched["native_root_shape_code_ranges"][0]
         ]
@@ -494,7 +597,7 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
 
         unknown = ready_capsule_capture_record()
         unknown["model_path"] = "meshes/private/unknown-capsule.nif"
-        with self.assertRaisesRegex(ValueError, "not an exact schema-16 fixture"):
+        with self.assertRaisesRegex(ValueError, "not an exact schema-17 fixture"):
             summarizer.summarize_records(
                 [unknown, copy.deepcopy(unknown), copy.deepcopy(unknown)]
             )

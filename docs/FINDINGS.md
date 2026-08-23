@@ -3182,6 +3182,36 @@ range, ABI, or arithmetic. No general quaternion conversion, attached-scene
 behavior, provider/generator integration, or CGID collision behavior is
 promoted. See ADR-0045.
 
+## F-135 - SetRotation quaternion helper has one exact leaf range
+
+**Status:** Exact-three loaded-code identity and control flow are **Confirmed
+for Skyrim 1.6.1170 and the pine04 unattached capsule**; helper ABI and
+quaternion arithmetic remain **Unknown**.
+
+Schema 17 requires the direct call instruction at RVA `0xBE65FE` in the exact
+SetRotation implementation `[0xBE65D0,0xBE665B)` to resolve to pinned target
+RVA `0xA89B70`. Windows unwind metadata resolves that target to the unique
+executable/readable range `[0xA89B70,0xA89C07)` (151 bytes), SHA-256
+`09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885`.
+Reachable Zydis analysis is complete and reports no direct calls or external
+tail jumps, so the bounded helper closure has one member: `0xA89B70`.
+
+Three fresh isolated processes agree on semantic digest
+`15ac4e89712fd3835d43f7134261a8e3a82d4a25b406b04828eb938732f8d0a2` and
+normalized-summary SHA-256
+`3c4e7bc4bcf680605f0519eb6962fa2fbb069713dd638a039c5588f229649c9a` using
+DLL SHA-256
+`586bc4a6d2b5a26421768347aed97136f74426107cc76fa39b0ad32168edafb5`.
+The final package SHA-256 is
+`94551119bfaab5c487951b4d3598490781aabf5ebb5e078603595a82ae0d28ac`.
+A ready pine05 control run contains no helper identity/range fields.
+
+This proves identity and control flow only. It does not prove the helper's
+ABI, SIMD association, register ownership, quaternion normalization, output
+matrix layout, or behavior for other branches/inputs. No standalone
+implementation, collision provider, generator, or CGID path is wired. See
+ADR-0046.
+
 ## F-133 - Native SetRotation reproduces pine04 motion residuals
 
 **Status:** Exact-three bounded mutation output is **Confirmed for one

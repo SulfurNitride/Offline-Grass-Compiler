@@ -123,6 +123,7 @@
 - [ADR-0043: Exact positive-Z quarter-turn capsule placement](decisions/0043-exact-positive-z-quarter-turn-placement.md)
 - [ADR-0044: Bounded native motion-rotation reset](decisions/0044-bounded-native-motion-rotation-reset.md)
 - [ADR-0045: Bounded native motion SetRotation target](decisions/0045-bounded-motion-set-rotation-target.md)
+- [ADR-0046: Bounded native SetRotation quaternion-helper identity](decisions/0046-bounded-motion-set-rotation-quaternion-helper.md)
 
 ## Evidence policy
 
