@@ -2996,9 +2996,8 @@ exact matrix classes were zero, and no repeat or promotion was justified.
 
 ## F-114 - The transform probe uses an exact six-reference Tamriel fixture
 
-**Status:** The stock cell parse, deterministic fixture contract, and one
-complete isolated runtime observation are **Confirmed**; repeat stability is
-not yet promoted.
+**Status:** The stock cell parse, deterministic fixture contract, and exact
+three-run isolated runtime agreement are **Confirmed**.
 
 The controlled fixture is Tamriel worldspace `0x0000003C`, exterior coordinates
 `(5,35)`, and exact CELL `0x0000392C`. Its six sorted stock group-9 children
@@ -3020,15 +3019,15 @@ prior ready post-tail capture remains historical evidence only: it lacked
 X-only input and had zero exact matrix classes, so no repeat or promotion is
 justified. Its normalized semantic SHA-256 was
 `acf8f61e8ebf46efbc9238919fc158c517ed1959adee6ddcbaedadf8a9590023`.
-The first final-source isolated run loaded the exact cell, observed all six IDs
-through attachment events, emitted status `ready`, and matched 54/54 native
-matrix bits in one convention class. Two same-source repeats remain required.
+Three final-source isolated runs loaded the exact cell, observed all six IDs
+through attachment events, emitted status `ready`, and agreed exactly at 54/54
+native matrix bits in one convention class. The strict promotion gate passed.
 
 ## F-115 - Native transform comparison has an explicit bounded f32 contract
 
 **Status:** The clean-room implementation, synthetic tests, archived aggregate,
-and one exact six-reference live run are **Confirmed** within the bounded
-normal domain; repeat stability and the large/table domain remain **Unknown**.
+and exact three-run six-reference evidence are **Confirmed** within the bounded
+normal domain; the large/table domain remains **Unknown**.
 
 `tools/summarize_refr_transform_capture.py` now exposes comparator
 `native-refr-transform-f32-v1`. It applies explicit binary32 conversion after
@@ -3057,8 +3056,8 @@ analyzer behavior on archived records, not live native equivalence.
 
 ## F-116 - Attach-event sampling closes temporary REFR fixture lifetimes
 
-**Status:** **Confirmed** by the isolated development sequence and one final
-ready capture.
+**Status:** **Confirmed** by the isolated development sequence and three final
+ready captures.
 
 The CELL load seam is asynchronous. Immediate capture and later global-form or
 retained-cell lookup each found only persistent REFR `0x000FF3F8`. The exact
@@ -3071,8 +3070,8 @@ CELL, Reference type, exact input bits, finite output, uniqueness, and sorted
 six-ID completeness. Repeated notifications are idempotent for the same unique
 FormID, and unrelated runtime occupants are ignored.
 
-The final-source capture is status `ready`, contains six samples and seven
+Each final-source capture is status `ready`, contains six samples and seven
 complete code ranges, covers identity plus X/Y/Z and noncommuting XYZ, and
 matches the bounded native comparator for 54/54 matrix bits in exactly one
-mathematical convention class. This does not itself satisfy the three-run
-promotion gate.
+mathematical convention class. All three normalized semantics agree and the
+promotion gate is true.

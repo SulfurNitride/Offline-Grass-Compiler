@@ -102,6 +102,7 @@
 - [ADR-0024: Project-normalized REFR collision placement diagnostic](decisions/0024-normalized-reference-placement-diagnostic.md)
 - [ADR-0025: Bounded native REFR transform probe](decisions/0025-native-refr-transform-probe.md)
 - [ADR-0026: Exact direct primitive collision catalog boundary](decisions/0026-exact-direct-primitive-catalog-boundary.md)
+- [ADR-0027: Bounded native REFR rotation convention](decisions/0027-bounded-native-refr-rotation.md)
 
 ## Evidence policy
 

@@ -15,19 +15,21 @@
   runner verified the pinned executable, private Address Library, source and
   overlay plugin identities, used a fresh Proton prefix, and removed the
   runtime child after bounded cleanup.
-- The final capture's exact five-file owner-only manifest verified. Runner
-  metadata reports complete launch, artifact preservation, cleanup, and
-  finalization. The schema-2 record is `ready` with six sorted samples, seven
-  complete code ranges, all sample/code completeness booleans true, the full
-  observation shape, and 54/54 exact comparator bits in one class. Its
-  normalized semantic SHA-256 is
+- Three final-source captures' exact five-file owner-only manifests verified.
+  Runner metadata reports complete launch, artifact preservation, cleanup, and
+  finalization for each. Every schema-2 record is `ready` with six sorted
+  samples, seven complete code ranges, all sample/code completeness booleans
+  true, the full observation shape, and 54/54 exact comparator bits in one
+  class. Their
+  normalized semantic SHA-256 for all three is
   `e1161b701c316a2aef5885ea2ca4f1cc3bf52badb979cec3dd00c0b4faa726e1`.
 - Earlier development runs remained fail-closed while establishing the
   asynchronous boundary: immediate/global/cell-list selection found one
   persistent reference, while event-retained selection found all six before
   the final idempotent allowlist contract reached `ready`. No private log,
   runtime code bytes, game binary, Address Library data, or capture is tracked.
-  No final modlist was accessed and no promotion is claimed before two repeats.
+  No final modlist was accessed. The strict three-run analyzer reports exact
+  semantic agreement and `promotion_gate=true`.
 
 ## 2026-08-23 - Clean-room f32 transform comparator validation
 

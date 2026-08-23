@@ -14,16 +14,19 @@ angle-bit, finite-output, and duplicate checks, closes that lifetime gap.
 Repeated attach notifications are idempotent by unique FormID; unrelated
 runtime occupants are outside the exact allowlist and never enter samples.
 
-One fresh final-source capture using Release plugin SHA-256
+Three fresh final-source captures using Release plugin SHA-256
 `fb7aaf6a007e1945beeead8a2b7b3675d2f23103aeb39c837604a30e21bc70a0`
-completed with an exact owner-only manifest, cleanup, status `ready`, six
+each completed with an exact owner-only manifest, cleanup, status `ready`, six
 sorted samples, identity/X/Y/Z/noncommuting coverage, and seven complete code
 ranges. The bounded native comparator found one mathematical convention class,
 54/54 exact matrix bits, and two bit-exact representation aliases. Normalized
 semantic SHA-256 is
 `e1161b701c316a2aef5885ea2ca4f1cc3bf52badb979cec3dd00c0b4faa726e1`.
-This is one-run **Confirmed** evidence only; promotion remains false until two
-fresh same-source repeats agree in the strict three-run analyzer.
+All normalized semantics agree at that same SHA-256, process tokens are
+distinct, and the strict analyzer reports `promotion_gate=true`. The bounded
+normal-domain convention is therefore **Confirmed/promoted**. The unimplemented
+large/table trig path and REFR-to-NiAV/collision-body composition remain
+outside this conclusion.
 
 ## 2026-08-23 - Clean-room binary32 native transform comparator
 
@@ -50,9 +53,9 @@ consumed through the explicit schema-1 migration/tooling boundary only. The
 normalized aggregate had 295 samples and `2655/2655` exact native matrix bits
 with `max_abs_error=0.0`; it remained `inconclusive`/non-promotable because
 the archived migration forces partial code evidence. No raw values or private
-paths were emitted. The later exact six-reference run confirms 54/54 bits for
-its bounded inputs. Native all-finite-domain coverage and repeat stability
-remain **Unknown**.
+paths were emitted. The later three exact six-reference runs agree at 54/54
+bits for their bounded inputs. Native all-finite-domain coverage remains
+**Unknown**.
 
 ## 2026-08-21 - Exact six-reference Tamriel transform fixture
 

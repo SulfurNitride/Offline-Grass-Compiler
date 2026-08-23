@@ -86,9 +86,9 @@ epsilon comparison is retained only as a diagnostic and is never promotion
 eligible. Promotion requires supported lanes, exact 9/9 matrix bits for every
 sample, one canonical equivalence class with aliases reported, complete
 fixture/code gates, and exact three-run semantic agreement. This implementation
-and its synthetic tests are Confirmed. One exact six-reference live run also
-matches 54/54 bits; repeat stability and unrestricted finite-domain coverage
-remain Unknown.
+and its synthetic tests are Confirmed. Three exact six-reference live runs
+agree at 54/54 bits and pass the strict promotion gate; unrestricted
+finite-domain coverage remains Unknown.
 
 The transform fixture is exact and deterministic: Tamriel worldspace
 `0x0000003C`, exterior coordinates `(5,35)`, resolved CELL `0x0000392C`, and
@@ -105,8 +105,8 @@ Schema-2 identity is
 `tamriel-cell-0000392c-transform-set-v1`. The archived Riverwood identity is
 accepted only by the explicit schema-1 partial migration and is never
 relabelled as the new fixture. No base-object/vtable traversal is inferred.
-One final-source run is ready, but the three-fresh-run promotion requirement
-remains unchanged.
+Three final-source runs are ready and satisfy the promotion requirement. The
+separate bounded offline convention is recorded in ADR-0027.
 
 The private runner quarantines its fresh runtime child under a randomized
 name, revalidates identity before deletion, and leaves residue on detected

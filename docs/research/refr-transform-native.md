@@ -12,12 +12,13 @@ native outputs, and uniqueness. It stores normalized `Sample` values only.
 Repeated notifications for one globally unique FormID are idempotent;
 unrelated runtime occupants are not authored fixture samples and are ignored.
 
-The first final-source capture is `ready`: exact six-ID shape, seven complete
+Three final-source captures are `ready`: exact six-ID shape, seven complete
 code ranges, all completeness flags true, one exact convention class, and
-54/54 matching native matrix bits. Semantic SHA-256 is
+54/54 matching native matrix bits in each. Their common semantic SHA-256 is
 `e1161b701c316a2aef5885ea2ca4f1cc3bf52badb979cec3dd00c0b4faa726e1`.
-This confirms the bounded formula for this run only. Two fresh same-source
-repeats and strict semantic agreement remain required before promotion.
+Their process tokens are distinct, normalized semantics agree exactly, and the
+strict promotion gate is true. The bounded formula is promoted; large/table
+trig reduction and downstream placement composition are not.
 
 ## 2026-08-23 clean-room binary32 comparator
 

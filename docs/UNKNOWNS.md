@@ -122,9 +122,8 @@ order alone is insufficient.
    `tamriel-cell-0000392c-transform-set-v1`. The prior ready capture is not
    relabeled as this fixture. One final-source isolated capture now confirms
    exact runtime loading, all six samples, the complete five-part shape, seven
-   complete code ranges, and 54/54 bounded native comparator bits. Repeat
-   stability remains **Unknown** until two more same-source runs pass the
-   strict analyzer.
+   complete code ranges, and 54/54 bounded native comparator bits. Two
+   same-source repeats agree exactly, so the strict promotion gate is now true.
 
    The clean-room `native-refr-transform-f32-v1` comparator is synthetic-test
    **Confirmed** for its documented tiny/normal binary32 paths and exact
@@ -133,9 +132,8 @@ order alone is insufficient.
    that Skyrim uses the same helper for every finite input. Archived run7--9
    tooling validation reached 2655/2655 exact matrix bits with zero reported
    error, but schema-1 migration keeps that historical result
-   non-promotable. One exact six-reference live run now matches completely;
-   three-run stability and the unimplemented large/table domain remain
-   **Unknown**.
+   non-promotable. Three exact six-reference live runs now agree completely;
+   the unimplemented large/table domain remains **Unknown**.
 
 1. How do the now-exact range/damage, switch, billboard, value, ordered, and
    multibound node fields affect active children, world transforms, culling,

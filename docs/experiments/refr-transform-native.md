@@ -11,14 +11,16 @@ that event, validates the complete object/parent/type/input/output contract,
 treats repeated notifications idempotently, and excludes unrelated runtime
 occupants from the exact allowlist.
 
-One final-source isolated capture has an exact private manifest and `ready`
-schema-2 record. It contains six sorted samples, seven complete code ranges,
+Three final-source isolated captures have exact private manifests and `ready`
+schema-2 records. Each contains six sorted samples, seven complete code ranges,
 complete sample/direct-callee/control-flow gates, identity/X/Y/Z/noncommuting
 coverage, one mathematical convention class, and 54/54 exact comparator bits.
 Its semantic SHA-256 is
 `e1161b701c316a2aef5885ea2ca4f1cc3bf52badb979cec3dd00c0b4faa726e1`.
-This is the first of three required same-source runs; no convention is promoted
-until two fresh repeats agree exactly.
+All three have distinct process tokens and identical normalized semantics. The
+strict analyzer reports one class, 54/54 exact bits, and
+`promotion_gate=true`; the bounded convention is promoted for offline
+integration.
 
 ## 2026-08-23 clean-room binary32 comparator
 

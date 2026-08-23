@@ -209,6 +209,14 @@
   cannot prove termination. Oracle discovery rejects any observed symlink
   anywhere below its root; same-UID namespace races between path checks remain
   outside the portable path API guarantee.
+- Three final-source captures have distinct process tokens, exact owner-only
+  manifests, identical normalized semantic SHA-256
+  `e1161b701c316a2aef5885ea2ca4f1cc3bf52badb979cec3dd00c0b4faa726e1`,
+  six samples, seven complete ranges, and 54/54 exact matrix bits. The strict
+  analyzer's true promotion gate supports
+  [ADR-0027](decisions/0027-bounded-native-refr-rotation.md), which promotes
+  only the bounded local REFR rotation formula and preserves every downstream
+  composition boundary as separate work.
 - The upstream runtime declaration evidence is pinned to CommonLibSSE-NG
   commit `b93280e832f263dbef44e44cbe2936622a02f91a` at
   `include/RE/T/TESObjectREFR.h:73-81,428` and
