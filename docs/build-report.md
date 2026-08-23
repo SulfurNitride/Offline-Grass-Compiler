@@ -1,5 +1,29 @@
 # Reproducible build report
 
+## 2026-08-23 - Native capsule-ray candidate checkpoint
+
+- Added the isolated standalone
+  `ae-1.6.1170-local-capsule-ray-x86-sse-candidate-v1` contract and one CTest.
+  On the controlled x86-64 host, exact-bit regression covers two captured stock
+  capsule inputs times three fixed rays and matches all schema-9 body/miss/cap
+  fractions, normals, types, and sentinels. Synthetic validation covers
+  non-finite values, radius and maximum-fraction gates, inside-start rejection,
+  sentinel preservation, and hardware reciprocal-square-root disclosure.
+- Standard Release, pinned-LZ4 Release, and Debug offline builds each passed
+  29/29 CTests with no more than four build jobs. The host-native focused
+  collision-probe contract passed. Python discovery passed 78/78; Python byte-
+  compilation, tracked shell syntax checks, and `git diff --check` passed.
+- After removal of the temporary semantic diagnostic, the clean four-job
+  Windows container build produced `dist/GrassOracle-0.3.49.zip` (428,057
+  bytes), SHA-256
+  `f60b2cb3582297f3aac635a4cfccbffbf4259cc287f470946e05cfe1c55a0b91`.
+  Its 1,255,424-byte DLL has SHA-256
+  `b91984a9d9fd10adfd878cfd61272e1f154d9b13f3d4d3de7579f40ac35e7800`.
+- No private capture, proprietary asset, game process, final modlist, scene
+  attachment, world query, or CGID output was accessed. The candidate remains
+  research-only pending broader branch coverage and a CPU-independent normal
+  arithmetic contract.
+
 ## 2026-08-23 - Exact local capsule-ray checkpoint
 
 - Added `GrassOracle 0.3.49` schema-9 local capsule-ray capture. The contract

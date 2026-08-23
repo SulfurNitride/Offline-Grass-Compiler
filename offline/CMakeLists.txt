@@ -47,6 +47,7 @@ add_library(
     src/GrassRandom.cpp
     src/LoadOrder.cpp
     src/LogicalCgidAssembler.cpp
+    src/NativeCapsuleRay.cpp
     src/NativeRefrRotation.cpp
     src/Json.cpp
     src/NifGeometry.cpp
@@ -99,6 +100,23 @@ else()
 endif()
 
 if(BUILD_TESTING)
+    add_executable(
+        offline_native_capsule_ray_tests
+        tests/NativeCapsuleRayTests.cpp
+    )
+    target_link_libraries(
+        offline_native_capsule_ray_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_native_capsule_ray_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_native_capsule_ray_tests
+        COMMAND offline_native_capsule_ray_tests
+    )
+
     add_executable(
         offline_large_reference_occurrences_tests
         tests/LargeReferenceOccurrencesTests.cpp

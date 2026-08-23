@@ -3158,6 +3158,29 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-126 - Native capsule-ray transcription matches the bounded oracle corpus
+
+**Status:** Bit-exact body/miss/cap results are **Confirmed for six schema-9
+comparisons on the controlled x86-64 host**; general and CPU-independent native
+equivalence remains **Unknown**.
+
+A bounded semantic audit of the complete captured main range and its reached
+helpers resolved the operation association and branch structure that the
+conventional analytic comparator lacked. The clean-room standalone candidate
+uses the observed closest-segment and closest-line paths, strict body/cap
+tests, scalar square root, cap-sphere path, and x86 reciprocal-square-root
+estimate plus one Newton refinement. It matches both fixtures' exact hit
+classes, fractions, finite normals, and miss sentinels, eliminating the former
+274-ULP maximum discrepancy within that corpus.
+
+The contract reports hardware reciprocal-square-root use and is isolated from
+all production collision and generation paths. X86 `RSQRTSS` is an approximate
+processor operation, and the corpus does not yet cover tangency, parallel or
+zero-length inputs, surface starts, clipped fractions, arbitrary capsules, or
+scene behavior. The result therefore does not promote the candidate into the
+catalog, BVH/provider, CLI, or CGID generator. See ADR-0036 and the loader-
+conversion experiment.
+
 ## F-125 - Local capsule rays expose exact outputs and a hidden-return ABI
 
 **Status:** Exact local `CastRayImpl` inputs, outputs, and the Skyrim calling

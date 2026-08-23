@@ -1,5 +1,39 @@
 # Research log
 
+## 2026-08-23 - Native local capsule-ray arithmetic candidate
+
+**Confirmed semantic evidence:** A bounded private audit covered the complete
+schema-9 main function range already pinned by SHA-256 and each reached local
+geometry helper needed by the six observed calls. It identified the closest-
+segment start-inside rejection, relative parallel-line threshold
+`0x35800000`, capsule-axis threshold `0x34000000`, strict body/cap branch
+comparisons, the cap-sphere discriminant path and factor `100.0f`, scalar
+`SQRTSS`, and the `RSQRTSS` estimate plus one Newton refinement used for axis
+and body-normal normalization. The temporary diagnostic retained no raw code
+and was removed before the clean package rebuild.
+
+**Confirmed project implementation:** The standalone contract
+`ae-1.6.1170-local-capsule-ray-x86-sse-candidate-v1` explicitly sequences the
+observed x86 SSE scalar/vector operations and rejects malformed inputs and
+unsupported architectures (`offline/include/ogc/NativeCapsuleRay.h:9-64`,
+`offline/src/NativeCapsuleRay.cpp:19-390`). Exact-bit tests use the two
+schema-9 capsule inputs and all three fixed rays. On the controlled x86-64 host
+the candidate matches every captured hit bit, hit type, fraction, normal, and
+miss sentinel for pine05 and pine04
+(`offline/tests/NativeCapsuleRayTests.cpp:30-134`). Synthetic validation covers
+non-finite input, radius/fraction gates, inside-start rejection, miss sentinels,
+and the hardware-arithmetic flag
+(`offline/tests/NativeCapsuleRayTests.cpp:137-189`).
+
+**Conclusion:** Exact agreement is **Confirmed for the six existing outcomes
+on the controlled host**. The transcription is a research candidate and is not
+connected to generation. A CPU-independent model for `RSQRTSS`, broader
+boundary/degenerate inputs, filters, transforms, attachment, broadphase,
+multiple-hit ordering, CELL/world membership, and NGIO equivalence remain
+**Unknown**. The smallest next experiment is a project-owned distinguishing
+local-ray corpus that exercises every unresolved branch and records processor
+identity without adding any proprietary fixture.
+
 ## 2026-08-23 - Exact local direct-capsule ray boundary
 
 **Confirmed source and ABI boundary:** CommonLibSSE-NG commit

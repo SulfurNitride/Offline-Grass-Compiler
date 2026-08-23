@@ -1,5 +1,24 @@
 # Sources
 
+## Project-authored native capsule-ray arithmetic candidate
+
+- `offline/include/ogc/NativeCapsuleRay.h:9-64` defines the explicit
+  `ae-1.6.1170-local-capsule-ray-x86-sse-candidate-v1` research contract,
+  statuses, exact-bit inputs/results, and hardware-normalization disclosure.
+  `offline/src/NativeCapsuleRay.cpp:19-390` is the clean-room x86 SSE
+  transcription. `offline/tests/NativeCapsuleRayTests.cpp:31-189` compares all
+  six schema-9 outcomes by exact binary32 bits and covers the input/sentinel
+  boundary. It is project code and is not derived by copying native bytes.
+- CommonLibSSE-NG commit
+  `e5c8fe320ff65df5af5ddb697e77d12f17cc5a8d` pins the complete ray input at
+  `include/RE/H/hkpShapeRayCastInput.h:8-18`. Commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` pins the output and capsule
+  declarations at `include/RE/H/hkpShapeRayCastCollectorOutput.h:8-27`,
+  `include/RE/H/hkpShapeRayCastOutput.h:8-37`,
+  `include/RE/H/hkpShape.h:103-120`, and
+  `include/RE/H/hkpCapsuleShape.h:8-33`. These headers establish layouts, not
+  the arithmetic transcription or CPU-independent normal behavior.
+
 ## Project-authored CMSD-local geometry decoder
 
 - `offline/include/ogc/NifCompressedMeshGeometry.h` defines the bounded

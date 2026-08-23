@@ -113,6 +113,7 @@
 - [ADR-0033: Exact native capsule-AABB capture boundary](decisions/0033-exact-native-capsule-aabb.md)
 - [ADR-0034: Distinguishing capsule-transform arithmetic boundary](decisions/0034-distinguishing-capsule-transform-arithmetic.md)
 - [ADR-0035: Exact local capsule-ray capture boundary](decisions/0035-exact-local-capsule-ray-capture.md)
+- [ADR-0036: Isolated native capsule-ray arithmetic candidate](decisions/0036-native-capsule-ray-candidate.md)
 
 ## Evidence policy
 

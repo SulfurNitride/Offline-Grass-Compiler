@@ -176,9 +176,12 @@ order alone is insufficient.
    for body-hit,
    miss, and cap-hit rays on two stock capsules. The conventional project
    analytic comparator matches their hit classes but differs by as much as 274
-   ULP in hit fraction, so native fraction/normal arithmetic, degeneracies,
-   filtering, attachment, world transforms, multiple-hit ordering, and scene
-   equivalence remain Unknown.
+   ULP in hit fraction. F-126's isolated x86 SSE transcription closes that
+   difference for all six controlled-host outcomes, including normals, but its
+   hardware `RSQRTSS` estimate is not a CPU-independent contract. Tangencies,
+   parallel and degenerate inputs, surface starts, clipped fractions, broader
+   capsules/rays, filtering, attachment, world transforms, multiple-hit
+   ordering, and scene equivalence remain Unknown.
 3. How does Skyrim convert the now-exact serialized compressed-MOPP records
    into narrowed material arrays, inserted transform/big-triangle fields,
    runtime chunks, filters, and body links? How are MOPP instructions,

@@ -616,3 +616,23 @@ broadphase, multiple-hit order, reference/CELL/world membership, and NGIO
 equivalence. The smallest decisive follow-up is a bounded distinguishing local
 ray corpus that isolates fraction arithmetic; scene integration must remain a
 separate experiment.
+
+## 2026-08-23 clean-room local capsule-ray transcription
+
+**Confirmed:** A bounded private semantic audit covered the complete schema-9
+main range and its reached local helpers. The resulting clean-room x86 SSE
+candidate matches all exact hit/type/fraction/normal/sentinel bits from the two
+capsules and three fixed rays on the controlled host. No raw native code was
+retained, and the temporary diagnostic was removed before rebuilding the clean
+oracle package. Project tests also confirm malformed-input gates, inside-start
+miss behavior, sentinel preservation, and explicit reporting of hardware
+reciprocal-square-root use.
+
+**Boundary:** The candidate remains outside the catalog, scene provider, CLI,
+and CGID paths. The approximate `RSQRTSS` instruction makes normal arithmetic
+processor-sensitive, and the existing corpus does not distinguish tangency,
+parallel/degenerate, surface-start, maximum-fraction, or arbitrary-input
+branches. These behaviors, plus filters, transforms, attachment, broadphase,
+multiple-hit order, world membership, and NGIO equivalence remain **Unknown**.
+The next experiment is a project-owned schema-10 local-ray corpus spanning
+those branches and recording a non-sensitive processor contract.

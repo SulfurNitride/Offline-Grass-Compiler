@@ -5,6 +5,15 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Added the isolated x86 SSE native capsule-ray arithmetic candidate to the
+  standalone core. Its clean-room operation order matches all body/miss/cap
+  fraction and normal bits from both schema-9 stock fixtures on the controlled
+  host, closing the previous 274-ULP discrepancy for those six comparisons.
+  The API fails closed on malformed inputs and non-x86-64 hosts, preserves miss
+  sentinels, and exposes hardware reciprocal-square-root use. Added exact-bit
+  and validation tests plus ADR-0036. The candidate is not wired to the
+  collision catalog, scene provider, CLI generation, or CGID output because
+  broader ray coverage and CPU-independent normal arithmetic remain Unknown.
 - Bumped the development oracle to `0.3.49` and added schema-9 exact local
   `hkpCapsuleShape::CastRayImpl` evidence. A later official CommonLibSSE-NG
   commit supplies the complete 0x30-byte input layout, while a private complete
