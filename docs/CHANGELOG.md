@@ -5,6 +5,18 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Added the explicitly project-normalized CMSD chunk-transform convention.
+  Valid transform indices now resolve serialized translation/XYZW quaternion
+  records, algebraically normalize nonzero quaternions in binary64, apply the
+  labeled chunk-local formula, and fail closed on invalid indices, non-finite
+  values, zero quaternions, range failure, or linked chunk references.
+  Transform records are included in aggregate input budgets. The deterministic
+  Skyrim.esm-plus-Update.esm census moves all 205 demanded decode attempts from
+  `unsupportedTransform` to normalized-local ready and materializes 41,162
+  triangles from 307 charged transform records; native Havok semantics and
+  compiler use remain blocked. The full public selection event is now schema 6
+  and names the convention; catalog-only remains schema 3. Added ADR-0028 and
+  expanded synthetic coverage.
 - Integrated the promoted bounded native REFR rotation into the offline C++
   placement diagnostic. The new allocation-free component preserves signed
   zero, applies explicit binary32 barriers, reproduces the captured tiny and

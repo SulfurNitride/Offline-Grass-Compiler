@@ -10,8 +10,8 @@ count, owner-chain status, CMSD transform/reference/malformed/index fields,
 physical cell groups, and local/global blockers. It also exercises two-ready-
 asset aggregate triangle/input/retained-byte caps. The observed result is
 deterministic catalog-order asset evaluation and physical-cell/direct-reference
-order in the output inventory, with no transforms or omitted-reference
-inference.
+order in the output inventory, with no unlabeled native-transform or
+omitted-reference inference.
 
 The JSON and private-output safety portions are separately covered by
 `offline/tests/JsonTests.cpp:17-47` and
@@ -50,7 +50,24 @@ The synthetic executable covers each membership class, structurally failed
 direct candidates, no-reference assets, shared eligible/ineligible references,
 missing binding, deterministic repeats, and a deliberately over-cap CMSD chain
 that succeeds when skipped but fails transactionally when demanded. The full
-selection diagnostic is schema 5 with raw-demand, decode-attempted, and
+selection diagnostic is schema 6 with the named normalized CMSD transform
+convention plus raw-demand, decode-attempted, and
 decode-skipped-not-demanded counters; catalog-only remains schema 3. This
 policy changes offline work selection only and does not claim native scene
 membership, MOPP execution, transforms, queries, or generation.
+
+## Normalized CMSD chunk-transform checkpoint
+
+**Confirmed project result:** ADR-0028 replaces only the blanket
+non-sentinel-transform rejection. Synthetic fixtures cover valid identity and
+normalized non-unit XYZW quaternion transforms, transform-after-chunk-local
+ordering, stable repeat output, invalid indices, zero/non-finite transforms,
+and charged input limits. Non-sentinel chunk-reference linkage remains
+unsupported.
+
+Two byte-identical controlled stock runs moved all 205 demanded decode attempts
+to normalized-local ready and produced 41,162 triangles from 307 charged
+transform records. This is an offline diagnostic convention; no native loader,
+Havok, MOPP, scene, query, or compiler behavior is inferred. A subsequent
+private placement-summary attempt exhausted its existing retained/string policy
+and created no output, so compact summary storage is the next experiment.

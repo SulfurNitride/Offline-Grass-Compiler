@@ -198,14 +198,18 @@ order alone is insufficient.
    intermittent-stability hardening is synthetic-test validated but was not used
    for the recorded 173-sample result; that result remains historical diagnostic
    evidence only.
-   F-101 separately closes only the parser-neutral CMSD-local geometry formula
-   boundary: a bounded decoder can produce normalized local triangles for
-   chunks using the explicit `0xFFFF` transform/reference tool conventions from
-   already parsed arrays; non-sentinel chunk linkage is rejected. Native scaling, rigid-body
-   and world transforms, materials/filters, shape keys, MOPP execution and
-   ordering, scene membership, native triangle order, and query equivalence are
-   still Unknown; `compressedMeshReconstructionUnknown` remains appropriate
-   for those runtime semantics.
+   F-101/F-118 close only the parser-neutral CMSD-local geometry formula
+   boundary. The decoder preserves the explicit `0xFFFF` tool conventions and
+   now resolves valid transform-table indices through a separately labeled
+   project-normalized XYZW quaternion/translation formula. The controlled
+   demand-filtered two-master census produces 41,162 local triangles from all
+   205 attempted assets. Native quaternion conversion/arithmetic, shape scaling,
+   rigid/NIF/REFR/world composition, materials/filters, shape keys, MOPP
+   execution and ordering, scene membership, native triangle order, and query
+   equivalence are still Unknown; `compressedMeshReconstructionUnknown`
+   remains appropriate for those runtime semantics. The subsequent full
+   placement-summary diagnostic currently fails transactionally on compact
+   retained/string storage before publication; limits must not simply be raised.
 4. Which sex/race/equipment/template state selects ARMO and NPC_ world models,
    and which resulting bodies are present in the owning and active CELL scenes?
 5. Which winning placed-reference types and enable/deletion states enter a

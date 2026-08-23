@@ -61,7 +61,7 @@ such as `unsupportedNamedMaterials` and `unsupportedConvexPieces` are not
 valid primitive combinations.
 
 The public `collision-asset-catalog` diagnostic reports aggregate primitive
-counts under schema 3. The full `collision-asset-selection` event is schema 5
+counts under schema 3. The full `collision-asset-selection` event is schema 6
 and adds only explicitly prefixed `primitive_serialized_*` authoring asset and
 reference counters. The immutable authoring join preserves status, chain
 presence, blocker bits, bounded errors, and typed kind without copying shape

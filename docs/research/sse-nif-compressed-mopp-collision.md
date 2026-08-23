@@ -256,10 +256,11 @@ Use project-authored canonical-SSE fixtures only:
 
 The serialized chain decoder closes serialization only. A separate F-101 API
 now returns bounded normalized local triangles for the already parsed CMSD
-arrays when every chunk uses the `0xFFFF` transform and unlinked-reference tool
-conventions. That local result
+arrays. It preserves the `0xFFFF` transform/unlinked-reference tool conventions;
+ADR-0028 additionally allows valid transform indices through an explicitly
+project-normalized XYZW quaternion/translation formula. That local result
 does not return world-space bounds, ray hits, native normals, runtime
 materials/filters, or a scene-ready claim. Native scaling, transforms, MOPP,
 shape keys, attachment, and query semantics remain blocked; see the
 [CMSD-local geometry note](nif-compressed-mesh-local-geometry.md) and
-ADR-0019.
+ADR-0019/ADR-0028.

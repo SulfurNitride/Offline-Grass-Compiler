@@ -21,6 +21,12 @@ scans, all-or-nothing preflight, checked resource limits, and the existing
 normalized triangle validator. It must not silently discard degenerate,
 malformed, or linked geometry.
 
+Revision 2026-08-23: ADR-0028 supersedes only the blanket non-sentinel
+transform rejection. Valid transform-table indices may now enter a separately
+named project-normalized quaternion/translation diagnostic. Invalid indices,
+zero/non-finite transforms, and all non-sentinel chunk references still fail
+closed. Native transform conversion remains outside this ADR.
+
 ## Rationale
 
 Pinned clean-room source facts establish local quantization, strip winding,

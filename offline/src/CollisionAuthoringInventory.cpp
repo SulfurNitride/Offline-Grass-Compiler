@@ -119,6 +119,9 @@ namespace ogc
             elements = 0u;
             bytes = 0u;
             if (!AddInputWork(
+                    elements, bytes, data.transforms.size(),
+                    sizeof(NifCompressedMeshTransform)) ||
+                !AddInputWork(
                     elements, bytes, data.bigVertices.size(),
                     sizeof(NifCollisionVector4)) ||
                 !AddInputWork(

@@ -103,6 +103,7 @@
 - [ADR-0025: Bounded native REFR transform probe](decisions/0025-native-refr-transform-probe.md)
 - [ADR-0026: Exact direct primitive collision catalog boundary](decisions/0026-exact-direct-primitive-catalog-boundary.md)
 - [ADR-0027: Bounded native REFR rotation convention](decisions/0027-bounded-native-refr-rotation.md)
+- [ADR-0028: Project-normalized CMSD chunk transforms](decisions/0028-normalized-cmsd-chunk-transform.md)
 
 ## Evidence policy
 

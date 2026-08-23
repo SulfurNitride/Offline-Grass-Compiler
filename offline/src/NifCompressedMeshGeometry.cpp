@@ -1,6 +1,7 @@
 #include "ogc/NifCompressedMeshGeometry.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <new>
@@ -97,6 +98,14 @@ namespace ogc
         {
             InputBudget budget;
             auto status = AddInputBudget(
+                budget,
+                data.transforms.size(),
+                sizeof(NifCompressedMeshTransform),
+                limits);
+            if (!status) {
+                return status;
+            }
+            status = AddInputBudget(
                 budget,
                 data.bigVertices.size(),
                 sizeof(NifCollisionVector4),
@@ -300,7 +309,84 @@ namespace ogc
             return Success();
         }
 
+        struct NormalizedChunkTransform
+        {
+            bool active{};
+            std::array<double, 9> rotation{
+                1.0, 0.0, 0.0,
+                0.0, 1.0, 0.0,
+                0.0, 0.0, 1.0 };
+            std::array<double, 3> translation{};
+        };
+
+        [[nodiscard]] NifCompressedMeshGeometryResult ResolveChunkTransform(
+            const NifCompressedMeshDataRecord& data,
+            const NifCompressedMeshChunk& chunk,
+            NormalizedChunkTransform& result)
+        {
+            result = {};
+            if (chunk.transformIndex == kNifCompressedMeshNoTransform)
+                return Success();
+            if (static_cast<std::size_t>(chunk.transformIndex) >=
+                data.transforms.size()) {
+                return Failure(
+                    NifCompressedMeshGeometryStatus::invalidIndex,
+                    "CMSD chunk transformIndex exceeds the transform table");
+            }
+            const auto& transform = data.transforms[chunk.transformIndex];
+            for (std::size_t axis = 0u; axis < 3u; ++axis) {
+                if (!std::isfinite(transform.translation[axis])) {
+                    return Failure(
+                        NifCompressedMeshGeometryStatus::nonFiniteCoordinate,
+                        "CMSD selected transform translation is non-finite");
+                }
+                result.translation[axis] =
+                    static_cast<double>(transform.translation[axis]);
+            }
+            const double x = static_cast<double>(transform.rotation[0]);
+            const double y = static_cast<double>(transform.rotation[1]);
+            const double z = static_cast<double>(transform.rotation[2]);
+            const double w = static_cast<double>(transform.rotation[3]);
+            if (!std::isfinite(x) || !std::isfinite(y) ||
+                !std::isfinite(z) || !std::isfinite(w)) {
+                return Failure(
+                    NifCompressedMeshGeometryStatus::nonFiniteCoordinate,
+                    "CMSD selected transform quaternion is non-finite");
+            }
+            const double xx = x * x;
+            const double yy = y * y;
+            const double zz = z * z;
+            const double ww = w * w;
+            const double normSquared = ((xx + yy) + zz) + ww;
+            if (!std::isfinite(normSquared) || normSquared == 0.0) {
+                return Failure(
+                    NifCompressedMeshGeometryStatus::unsupportedTransform,
+                    "CMSD selected transform quaternion cannot be normalized");
+            }
+            const double twiceOverNorm = 2.0 / normSquared;
+            result.rotation = {
+                1.0 - twiceOverNorm * (yy + zz),
+                twiceOverNorm * (x * y - z * w),
+                twiceOverNorm * (x * z + y * w),
+                twiceOverNorm * (x * y + z * w),
+                1.0 - twiceOverNorm * (xx + zz),
+                twiceOverNorm * (y * z - x * w),
+                twiceOverNorm * (x * z - y * w),
+                twiceOverNorm * (y * z + x * w),
+                1.0 - twiceOverNorm * (xx + yy) };
+            for (const double value : result.rotation) {
+                if (!std::isfinite(value)) {
+                    return Failure(
+                        NifCompressedMeshGeometryStatus::unsupportedTransform,
+                        "CMSD normalized transform rotation is non-finite");
+                }
+            }
+            result.active = true;
+            return Success();
+        }
+
         [[nodiscard]] NifCompressedMeshGeometryResult ValidateChunkShape(
+            const NifCompressedMeshDataRecord& data,
             const NifCompressedMeshChunk& chunk,
             std::size_t& triangleCount,
             const NifCompressedMeshGeometryLimits& limits)
@@ -310,11 +396,9 @@ namespace ogc
                     NifCompressedMeshGeometryStatus::unsupportedReference,
                     "CMSD chunk reference linkage is unsupported");
             }
-            if (chunk.transformIndex != kNifCompressedMeshNoTransform) {
-                return Failure(
-                    NifCompressedMeshGeometryStatus::unsupportedTransform,
-                    "CMSD chunk transformIndex is not the no-transform sentinel");
-            }
+            NormalizedChunkTransform transform;
+            auto transformStatus = ResolveChunkTransform(data, chunk, transform);
+            if (!transformStatus) return transformStatus;
             if (chunk.vertices.size() % 3u != 0u ||
                 chunk.vertices.size() > kMaximumNifCollisionChunkElements ||
                 chunk.indices.size() > kMaximumNifCollisionChunkElements ||
@@ -389,7 +473,7 @@ namespace ogc
                 data.bigVertices[index][2] };
         }
 
-        [[nodiscard]] CollisionVec3 ChunkVertex(
+        [[nodiscard]] CollisionVec3 RawChunkVertex(
             const NifCompressedMeshChunk& chunk,
             std::size_t index) noexcept
         {
@@ -401,6 +485,47 @@ namespace ogc
                     chunk.translation[1],
                 static_cast<float>(chunk.vertices[offset + 2u]) / 1000.0F +
                 chunk.translation[2] };
+        }
+
+        [[nodiscard]] NifCompressedMeshGeometryResult ChunkVertex(
+            const NifCompressedMeshChunk& chunk,
+            std::size_t index,
+            const NormalizedChunkTransform& transform,
+            CollisionVec3& result)
+        {
+            const auto raw = RawChunkVertex(chunk, index);
+            for (const float value : raw) {
+                if (!std::isfinite(value)) {
+                    return Failure(
+                        NifCompressedMeshGeometryStatus::nonFiniteCoordinate,
+                        "CMSD chunk vertex is non-finite");
+                }
+            }
+            if (!transform.active) {
+                result = raw;
+                return Success();
+            }
+            for (std::size_t axis = 0u; axis < 3u; ++axis) {
+                double output = transform.translation[axis];
+                for (std::size_t input = 0u; input < 3u; ++input) {
+                    output += transform.rotation[axis * 3u + input] *
+                        static_cast<double>(raw[input]);
+                }
+                if (!std::isfinite(output) ||
+                    std::abs(output) > static_cast<double>(
+                        std::numeric_limits<float>::max())) {
+                    return Failure(
+                        NifCompressedMeshGeometryStatus::nonFiniteCoordinate,
+                        "CMSD normalized transform output is outside binary32");
+                }
+                result[axis] = static_cast<float>(output);
+                if (!std::isfinite(result[axis])) {
+                    return Failure(
+                        NifCompressedMeshGeometryStatus::nonFiniteCoordinate,
+                        "CMSD normalized transform output is non-finite");
+                }
+            }
+            return Success();
         }
 
         [[nodiscard]] NifCompressedMeshGeometryResult ValidateGlobalVertexIndex(
@@ -461,7 +586,8 @@ namespace ogc
             if (!status) {
                 return status;
             }
-            if (data.bigVertices.size() > kMaximumNifCollisionArrayElements ||
+            if (data.transforms.size() > kMaximumNifCollisionArrayElements ||
+                data.bigVertices.size() > kMaximumNifCollisionArrayElements ||
                 data.bigTriangles.size() > kMaximumNifCollisionArrayElements ||
                 data.chunks.size() > kMaximumNifCollisionArrayElements) {
                 return Failure(
@@ -531,7 +657,8 @@ namespace ogc
                     "CMSD triangle output exceeds its bounded cap");
             }
             for (const auto& chunk : data.chunks) {
-                status = ValidateChunkShape(chunk, triangleCount, limits);
+                status = ValidateChunkShape(
+                    data, chunk, triangleCount, limits);
                 if (!status) {
                     return status;
                 }
@@ -558,6 +685,9 @@ namespace ogc
 
             std::size_t vertexBase = data.bigVertices.size();
             for (const auto& chunk : data.chunks) {
+                NormalizedChunkTransform transform;
+                status = ResolveChunkTransform(data, chunk, transform);
+                if (!status) return status;
                 const auto vertexCount = chunk.vertices.size() / 3u;
                 std::size_t consumed = 0u;
                 for (const auto stripLength : chunk.strips) {
@@ -592,11 +722,24 @@ namespace ogc
                         if (!status) {
                             return status;
                         }
-                        const auto firstVertex = ChunkVertex(chunk, first);
-                        const auto secondVertex = ChunkVertex(
-                            chunk, (step % 2u == 0u) ? second : third);
-                        const auto thirdVertex = ChunkVertex(
-                            chunk, (step % 2u == 0u) ? third : second);
+                        CollisionVec3 firstVertex{};
+                        CollisionVec3 secondVertex{};
+                        CollisionVec3 thirdVertex{};
+                        status = ChunkVertex(
+                            chunk, first, transform, firstVertex);
+                        if (!status) return status;
+                        status = ChunkVertex(
+                            chunk,
+                            (step % 2u == 0u) ? second : third,
+                            transform,
+                            secondVertex);
+                        if (!status) return status;
+                        status = ChunkVertex(
+                            chunk,
+                            (step % 2u == 0u) ? third : second,
+                            transform,
+                            thirdVertex);
+                        if (!status) return status;
                         const auto candidate = MakeTriangle(
                             stableBodyIdentity,
                             ordinal,
@@ -627,12 +770,24 @@ namespace ogc
                             return status;
                         }
                     }
+                    CollisionVec3 firstVertex{};
+                    CollisionVec3 secondVertex{};
+                    CollisionVec3 thirdVertex{};
+                    status = ChunkVertex(
+                        chunk, first, transform, firstVertex);
+                    if (!status) return status;
+                    status = ChunkVertex(
+                        chunk, second, transform, secondVertex);
+                    if (!status) return status;
+                    status = ChunkVertex(
+                        chunk, third, transform, thirdVertex);
+                    if (!status) return status;
                     const auto candidate = MakeTriangle(
                         stableBodyIdentity,
                         ordinal,
-                        ChunkVertex(chunk, first),
-                        ChunkVertex(chunk, second),
-                        ChunkVertex(chunk, third));
+                        firstVertex,
+                        secondVertex,
+                        thirdVertex);
                     status = ValidateTriangle(candidate);
                     if (!status) {
                         return status;
@@ -677,6 +832,9 @@ namespace ogc
                     BigVertex(data, source.vertices[2])));
             }
             for (const auto& chunk : data.chunks) {
+                NormalizedChunkTransform transform;
+                status = ResolveChunkTransform(data, chunk, transform);
+                if (!status) return status;
                 std::size_t consumed = 0u;
                 for (const auto stripLength : chunk.strips) {
                     for (std::size_t step = 0u;
@@ -685,25 +843,62 @@ namespace ogc
                         const auto first = chunk.indices[consumed + step];
                         const auto second = chunk.indices[consumed + step + 1u];
                         const auto third = chunk.indices[consumed + step + 2u];
+                        CollisionVec3 firstVertex{};
+                        CollisionVec3 secondVertex{};
+                        CollisionVec3 thirdVertex{};
+                        status = ChunkVertex(
+                            chunk, first, transform, firstVertex);
+                        if (!status) return status;
+                        status = ChunkVertex(
+                            chunk,
+                            (step % 2u == 0u) ? second : third,
+                            transform,
+                            secondVertex);
+                        if (!status) return status;
+                        status = ChunkVertex(
+                            chunk,
+                            (step % 2u == 0u) ? third : second,
+                            transform,
+                            thirdVertex);
+                        if (!status) return status;
                         triangles.push_back(MakeTriangle(
                             stableBodyIdentity,
                             ordinal++,
-                            ChunkVertex(chunk, first),
-                            ChunkVertex(
-                                chunk, (step % 2u == 0u) ? second : third),
-                            ChunkVertex(
-                                chunk, (step % 2u == 0u) ? third : second)));
+                            firstVertex,
+                            secondVertex,
+                            thirdVertex));
                     }
                     consumed += static_cast<std::size_t>(stripLength);
                 }
                 const auto remaining = chunk.indices.size() - consumed;
                 for (std::size_t index = 0u; index < remaining; index += 3u) {
+                    CollisionVec3 firstVertex{};
+                    CollisionVec3 secondVertex{};
+                    CollisionVec3 thirdVertex{};
+                    status = ChunkVertex(
+                        chunk,
+                        chunk.indices[consumed + index],
+                        transform,
+                        firstVertex);
+                    if (!status) return status;
+                    status = ChunkVertex(
+                        chunk,
+                        chunk.indices[consumed + index + 1u],
+                        transform,
+                        secondVertex);
+                    if (!status) return status;
+                    status = ChunkVertex(
+                        chunk,
+                        chunk.indices[consumed + index + 2u],
+                        transform,
+                        thirdVertex);
+                    if (!status) return status;
                     triangles.push_back(MakeTriangle(
                         stableBodyIdentity,
                         ordinal++,
-                        ChunkVertex(chunk, chunk.indices[consumed + index]),
-                        ChunkVertex(chunk, chunk.indices[consumed + index + 1u]),
-                        ChunkVertex(chunk, chunk.indices[consumed + index + 2u])));
+                        firstVertex,
+                        secondVertex,
+                        thirdVertex));
                 }
             }
 

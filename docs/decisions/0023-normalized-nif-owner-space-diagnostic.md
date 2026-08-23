@@ -28,6 +28,11 @@ Negative nonzero scale is preserved, vertex/key order is retained, and AABBs
 are recomputed from output vertices. Exact post-conversion degeneracy and
 non-finite/overflow results fail closed.
 
+Revision 2026-08-23: upstream local triangles may now contain ADR-0028's
+explicitly project-normalized CMSD chunk transform. This owner-space layer
+still performs no CMSD interpretation and does not promote either convention
+to native composition.
+
 The owning result keeps the raw ordered path, composed diagnostic transform,
 triangle keys/order, digest, capacities, and all serialized semantic blocker
 bits. A successful normalized result says only that this project convention
@@ -39,8 +44,9 @@ geometry inventory; membership and physical CELL classification are unchanged.
 The existing opt-in private asset manifest reports owner path metadata,
 normalized status, blockers, counts, and a canonical geometry digest. Digest
 work and private serialization are bounded and transactional. The full
-selection event is schema 5 because the additive primitive-authoring counters
-are exposed; `--catalog-only` remains its schema-3 aggregate event. The
+selection event is schema 6 because it now names ADR-0028's normalized CMSD
+transform convention in addition to exposing the primitive-authoring counters;
+`--catalog-only` remains its schema-3 aggregate event. The
 owner-space fields and existing MOPP counters remain backward-compatible. The CLI builds this diagnostic
 index only for `--private-manifest`; default execution does not add its
 allocation/failure boundary. No normalized triangles are wired to

@@ -47,7 +47,8 @@ and kind from owner to asset to four bound references; MOPP-only, unavailable,
 zero-owner, multiple-owner, and missing-binding rows remain explicit. The
 source catalog's primitive owner/ready/kind/unsupported counters are
 recomputed before output, and malformed status/chain/counter cases fail
-transactionally. Public selection diagnostics use schema 5 with
+transactionally. Public selection diagnostics now use schema 6 with the named
+normalized CMSD transform convention and
 `primitive_serialized_*` aggregate fields; `--catalog-only` remains schema 3.
 No primitive payload arrays are copied and no conversion/query/generation
 readiness is implied.
@@ -60,7 +61,7 @@ emits both `primitive_chain_status` and `primitive_serialized_status`. The
 separate authoring CMSD materialization policy reports raw asset demand
 explicitly, while each reference reports its own eligible-bound demand. A
 valid asset can be `notDemanded` for local geometry when no eligible direct
-CELL reference requires CMSD work; schema-5 decode-attempted and
+CELL reference requires CMSD work; schema-6 decode-attempted and
 decode-skipped-not-demanded counters cover only otherwise-decodable sole-owner
 assets. This does not alter primitive serialized-catalog status or imply native
 collision use.

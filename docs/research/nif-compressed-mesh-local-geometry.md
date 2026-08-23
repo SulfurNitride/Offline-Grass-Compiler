@@ -1,8 +1,9 @@
 # CMSD-local compressed-mesh geometry
 
-- Finding: **F-101**
+- Findings: **F-101, F-118**
 - Boundary status: **Confirmed** for bounded, normalized CMSD-local triangle
-  extraction; native conversion remains **Unknown**.
+  extraction including the project-normalized chunk-transform convention;
+  native conversion remains **Unknown**.
 
 ## Scope
 
@@ -35,30 +36,38 @@ by project-authored synthetic tests:
   of preceding chunks. The implementation checks this arithmetic and every
   derived global index even though it retains only decoded local coordinates.
 * **Inference (tool convention):** `transformIndex == 0xFFFF` is accepted as
-  the no-transform convention emitted by the pinned PyNifly writer. A
-  non-sentinel transform is an explicit `unsupportedTransform` result; no
-  serialized transform is applied or guessed, and this does not prove native
-  loader semantics.
+  the no-transform convention emitted by the pinned PyNifly writer.
+* **Confirmed project convention:** a valid non-sentinel index selects the
+  serialized translation/XYZW quaternion record and uses
+  `normalized-cmsd-chunk-transform-v1-xyzw`:
+  `transform.translation + R(normalized(q)) *
+  (chunk.translation + float(u16_xyz)/1000.0f)`. Quaternion normalization,
+  transform order, binary64 arithmetic, and final binary32 conversion are
+  explicitly project-owned; they are not native-loader claims. Invalid
+  indices, zero/non-finite selected transforms, and output range failure are
+  transactional.
 * **Inference (tool convention):** `reference == 0xFFFF` is accepted as the
   unlinked chunk convention. A non-sentinel chunk reference is an explicit
   `unsupportedReference` result; the decoder never follows or interprets the
   linkage. NifXML describes the field as an index to another chunk, so the
   linkage effect remains outside this local boundary.
 
-The implementation validates finite XYZ values, indices, strip accounting,
-flat remainder shape, checked counts and storage bytes, finite triangle bounds,
+The implementation validates finite XYZ/selected-transform values, quaternion
+norm, indices, strip accounting, flat remainder shape, checked counts and
+storage bytes, finite triangle bounds,
 and nonzero-area triangles through `ValidateCollisionTriangle`. Before any
 deep index/strip scan, it applies caller-configurable aggregate caps of at most
 8 million input elements and 64 MiB of geometry-relevant vector/object storage
-(with the same hard ceilings), including short strips and welding
+(with the same hard ceilings), including transforms, short strips, and welding
 arrays that emit no triangles. It reserves output only after a complete
 count/size preflight and catches `std::bad_alloc` without allocating an error
 message. Any later malformed chunk leaves the returned triangle vector empty.
 
 ## Explicit non-claims
 
-This boundary does not establish the meaning of `scaling`/`scaling2`, rigid-body
-units or transforms, owner/world composition, chunk-reference linkage,
+This boundary does not establish native quaternion conversion or numeric
+arithmetic, the meaning of `scaling`/`scaling2`, rigid-body transforms/units,
+owner/world composition, chunk-reference linkage,
 material/filter arrays, shape keys, MOPP execution, native chunk conversion,
 native triangle order, Havok query behavior, scene membership, or collision
 equivalence. Those remain
@@ -69,9 +78,9 @@ native omission rule has been established.
 ## Evidence and provenance
 
 The project adapter is at
-`offline/include/ogc/NifCompressedMeshGeometry.h:1-83` and
-`offline/src/NifCompressedMeshGeometry.cpp:13-724`; focused synthetic coverage
-is at `offline/tests/NifCompressedMeshGeometryTests.cpp:1-423`. The parser
+`offline/include/ogc/NifCompressedMeshGeometry.h` and
+`offline/src/NifCompressedMeshGeometry.cpp`; focused synthetic coverage
+is at `offline/tests/NifCompressedMeshGeometryTests.cpp`. The parser
 record fields and serialized order are pinned to Nifly commit
 `965a1da1be7bff145b7b3435def5c04d6e8c8cce`,
 `include/bhk.hpp:288-338,1113-1145` and `src/bhk.cpp:629-655`.
@@ -92,3 +101,13 @@ not copied or treated as a Skyrim CMSD decoder; its transform formula is not
 used as native evidence. OpenMW and PyNifly are GPLv3; NifSkope's `LICENSE.md`
 is BSD-style. This project copied no source code from those repositories and
 implements only the recorded format facts.
+
+xEdit commit `93cc0bc5a1251936c3c7859eee3150eda12a62d7`,
+`Core/wbDataFormatNifTypes.pas:1714-1719` and
+`Core/wbDataFormatNif.pas:6772-6795`, independently labels the transform table
+as translation plus Havok quaternion. CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`,
+`include/RE/H/hkpCompressedMeshShape.h:30-112` and
+`include/RE/H/hkQsTransform.h:8-16`, declares analogous runtime arrays but does
+not establish serialized conversion or application. ADR-0028 records why the
+implemented formula remains a normalized diagnostic.

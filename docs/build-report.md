@@ -1,5 +1,32 @@
 # Reproducible build report
 
+## 2026-08-23 - Normalized CMSD chunk-transform checkpoint
+
+- Added valid transform-table resolution and the explicitly project-owned
+  `normalized-cmsd-chunk-transform-v1-xyzw` formula. Transform records now
+  count toward decoder and authoring input caps. Complete standard Release,
+  pinned-LZ4 Release, and Debug builds passed 28/28 CTests each with no more
+  than four build jobs. Full Python discovery passed 73/73; `compileall`, all
+  tracked shell syntax checks, and `git diff --check` passed.
+- Two controlled read-only pinned-LZ4 selections used only the project stock
+  test copy's Skyrim.esm, Update.esm, Meshes1.bsa, then Meshes0.bsa. Their
+  3,058-byte schema-6 outputs were byte-identical with SHA-256
+  `eafc325a182e16d0cc5772163e91caf50afb1aad54bbce675932e5a5ca43f8e6`.
+  Schema 6 labels the exact normalized transform convention; catalog-only
+  remains schema 3.
+  All 205 demanded/attempted assets are normalized-local ready with zero
+  geometry failures, 41,162 triangles, 307,583 input elements, and 679,092
+  input bytes. The delta from the prior census is exactly 307 transform records
+  and 9,824 bytes; 5,085 viable undemanded assets remain skipped.
+- The opt-in private placement-summary run then failed transactionally at cell
+  ordinal 11,362/reference ordinal 2,219 with
+  `placement summary retained storage exceeds policy`. No output file was
+  created. This identifies compact summary/error storage as the next bounded
+  prerequisite rather than justifying a larger cap or dropped rows.
+- No Skyrim process was launched, no final modlist was accessed, and no game
+  asset, private manifest, Address Library data, or proprietary binary was
+  added to the repository.
+
 ## 2026-08-23 - Offline native REFR rotation integration
 
 - Added the standalone C++ `native-refr-transform-f32-v1` implementation and
@@ -2900,7 +2927,8 @@ sole-owner serialized-ready assets without demand receive `notDemanded` and
 consume zero CMSD input/triangle/retained-geometry work. Structural catalog and
 owner statuses remain unchanged, and shared assets are decoded once.
 
-The full `collision-asset-selection` event is diagnostic schema 5 and reports
+At that checkpoint, the full `collision-asset-selection` event was diagnostic
+schema 5 (superseded by schema 6 in the normalized-transform checkpoint) and reports
 raw `authoring_assets_geometry_demanded` ordinals plus
 `authoring_assets_geometry_decode_attempted`,
 `authoring_assets_geometry_decode_skipped_not_demanded`,

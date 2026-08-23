@@ -51,6 +51,16 @@ namespace
         return chunk;
     }
 
+    ogc::NifCompressedMeshTransform Transform(
+        ogc::NifCollisionVector4 translation,
+        ogc::NifCollisionVector4 rotation)
+    {
+        ogc::NifCompressedMeshTransform result{};
+        result.translation = translation;
+        result.rotation = rotation;
+        return result;
+    }
+
     void RequireVertex(
         const ogc::CollisionVec3& actual,
         ogc::CollisionVec3 expected,
@@ -191,6 +201,59 @@ namespace
             "chunk order is source order");
     }
 
+    void TestNormalizedChunkTransforms()
+    {
+        Require(
+            ogc::kNormalizedNifCompressedMeshTransform ==
+                "normalized-cmsd-chunk-transform-v1-xyzw",
+            "public CMSD transform convention identifier is stable");
+
+        ogc::NifCompressedMeshDataRecord identity;
+        identity.transforms.push_back(Transform(
+            { 10.0F, 20.0F, 30.0F, 0.0F },
+            { 0.0F, 0.0F, 0.0F, 1.0F }));
+        identity.chunks.push_back(ChunkWithFlatTriangle(2u, 0u));
+        const auto identityResult =
+            ogc::DecodeNifCompressedMeshLocalGeometry(identity, 13u);
+        Require(identityResult && identityResult.triangles.size() == 1u,
+            "identity indexed chunk transform decodes");
+        RequireVertex(
+            identityResult.triangles[0].vertices[0],
+            { 12.0F, 20.0F, 30.0F },
+            "transform translation follows chunk-local translation");
+        RequireVertex(
+            identityResult.triangles[0].vertices[1],
+            { 13.0F, 20.0F, 30.0F },
+            "identity quaternion preserves normalized chunk coordinates");
+
+        ogc::NifCompressedMeshDataRecord rotated;
+        // The deliberately non-unit XYZW quaternion is normalized by the
+        // project convention and represents an exact +90-degree Z rotation.
+        rotated.transforms.push_back(Transform(
+            { 10.0F, 0.0F, 0.0F, 0.0F },
+            { 0.0F, 0.0F, 1.0F, 1.0F }));
+        rotated.chunks.push_back(ChunkWithFlatTriangle(0u, 0u));
+        const auto rotatedResult =
+            ogc::DecodeNifCompressedMeshLocalGeometry(rotated, 14u);
+        const auto rotatedAgain =
+            ogc::DecodeNifCompressedMeshLocalGeometry(rotated, 14u);
+        Require(rotatedResult && rotatedAgain,
+            "normalized non-unit quaternion transform decodes");
+        RequireSameTriangles(rotatedResult.triangles, rotatedAgain.triangles);
+        RequireVertex(
+            rotatedResult.triangles[0].vertices[0],
+            { 10.0F, 0.0F, 0.0F },
+            "quaternion transform preserves its translation origin");
+        RequireVertex(
+            rotatedResult.triangles[0].vertices[1],
+            { 10.0F, 1.0F, 0.0F },
+            "normalized XYZW quaternion rotates X to positive Y");
+        RequireVertex(
+            rotatedResult.triangles[0].vertices[2],
+            { 9.0F, 0.0F, 0.0F },
+            "normalized XYZW quaternion rotates Y to negative X");
+    }
+
     void TestMultipleStrips()
     {
         ogc::NifCompressedMeshDataRecord data;
@@ -261,8 +324,28 @@ namespace
         transformed.chunks.push_back(ChunkWithFlatTriangle(0u, 2u));
         result = ogc::DecodeNifCompressedMeshLocalGeometry(transformed, 1u);
         Require(result.status ==
+                    ogc::NifCompressedMeshGeometryStatus::invalidIndex,
+            "out-of-range chunk transform is rejected");
+
+        auto zeroQuaternion = ogc::NifCompressedMeshDataRecord{};
+        zeroQuaternion.transforms.push_back(Transform({}, {}));
+        zeroQuaternion.chunks.push_back(ChunkWithFlatTriangle(0u, 0u));
+        result = ogc::DecodeNifCompressedMeshLocalGeometry(
+            zeroQuaternion, 1u);
+        Require(result.status ==
                     ogc::NifCompressedMeshGeometryStatus::unsupportedTransform,
-            "non-sentinel chunk transform is unsupported");
+            "zero selected quaternion is explicitly unsupported");
+
+        auto nonFiniteTransform = ogc::NifCompressedMeshDataRecord{};
+        nonFiniteTransform.transforms.push_back(Transform(
+            { std::numeric_limits<float>::infinity(), 0.0F, 0.0F, 0.0F },
+            { 0.0F, 0.0F, 0.0F, 1.0F }));
+        nonFiniteTransform.chunks.push_back(ChunkWithFlatTriangle(0u, 0u));
+        result = ogc::DecodeNifCompressedMeshLocalGeometry(
+            nonFiniteTransform, 1u);
+        Require(result.status ==
+                    ogc::NifCompressedMeshGeometryStatus::nonFiniteCoordinate,
+            "non-finite selected transform is rejected");
 
         auto linked = ogc::NifCompressedMeshDataRecord{};
         auto linkedChunk = ChunkWithFlatTriangle(0u);
@@ -376,6 +459,19 @@ namespace
                     ogc::NifCompressedMeshGeometryStatus::resourceLimit,
             "aggregate input byte limit rejects before deep scans");
 
+        auto transformInput = ogc::NifCompressedMeshDataRecord{};
+        transformInput.transforms.push_back(Transform(
+            {}, { 0.0F, 0.0F, 0.0F, 1.0F }));
+        auto transformInputLimits = ogc::NifCompressedMeshGeometryLimits{};
+        transformInputLimits.maximumInputElements = 0u;
+        result = ogc::DecodeNifCompressedMeshLocalGeometry(
+            transformInput,
+            4u,
+            transformInputLimits);
+        Require(result.status ==
+                    ogc::NifCompressedMeshGeometryStatus::resourceLimit,
+            "transform records are charged to the input-element budget");
+
         auto firstValidSecondInvalid = data;
         auto invalidChunk = ChunkWithFlatTriangle(3u);
         invalidChunk.indices[2] = 9u;
@@ -416,6 +512,7 @@ int main()
     TestEmptyAndDirectBigTriangles();
     TestChunkQuantizationStripsAndRemainder();
     TestChunkOrderAndRepeatability();
+    TestNormalizedChunkTransforms();
     TestMultipleStrips();
     TestMalformedAndUnsupportedInputs();
     TestLimitsAndAllOrNothing();

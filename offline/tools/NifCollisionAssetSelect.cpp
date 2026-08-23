@@ -1182,7 +1182,9 @@ int main(int argc, char** argv)
 
         const auto& counts = catalog.catalog.Counters();
         const auto& authoringCounts = authoring.inventory.Counters();
-        std::cout << "{\"diagnostic_schema\":5,\"event\":\"collision-asset-selection\""
+        std::cout << "{\"diagnostic_schema\":6,\"event\":\"collision-asset-selection\""
+                  << ",\"cmsd_transform_convention\":"
+                  << JsonString(ogc::kNormalizedNifCompressedMeshTransform)
                   << ",\"plugin_count\":" << inputs.size()
                   << ",\"winning_records\":" << winners.value.size()
                   << ",\"placed_reference_entries\":"

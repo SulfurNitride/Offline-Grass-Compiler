@@ -228,7 +228,12 @@ namespace
         for (std::uint32_t index = 0u; index < 4u; ++index)
             Append(bytes, std::uint32_t{ 0u });
         Append(bytes, std::uint32_t{ 0u });
-        Append(bytes, std::uint32_t{ 0u }); // transforms
+        Append(bytes, std::uint32_t{
+            kind == DataKind::unsupportedTransform ? 1u : 0u }); // transforms
+        if (kind == DataKind::unsupportedTransform) {
+            for (std::size_t index = 0u; index < 8u; ++index)
+                AppendFloat(bytes, 0.0F);
+        }
         if (kind == DataKind::triangle || kind == DataKind::invalidIndex ||
             kind == DataKind::degenerate) {
             Append(bytes, std::uint32_t{ 3u }); // big vertices

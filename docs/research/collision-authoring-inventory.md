@@ -37,6 +37,16 @@ catalog/owner statuses are preserved, and a direct candidate seeing
 `notDemanded` fails transactionally
 (`offline/src/CollisionAuthoringInventory.cpp:734-790,1000-1180`).
 
+**Confirmed project checkpoint (2026-08-23):** transform-table records now
+count in measured CMSD input work, and ADR-0028 permits valid indices through
+the explicitly normalized XYZW convention. The controlled two-master stock
+census attempts 205 demanded assets and reports all 205 normalized-local ready,
+41,162 triangles, 307,583 input elements, and 679,092 input bytes; 5,085 viable
+undemanded assets remain skipped. These triangles retain semantic blockers and
+do not become a native scene. The subsequent placement-summary diagnostic
+fails transactionally at its retained/string policy and publishes no partial
+manifest.
+
 **Confirmed:** binding validation rejects out-of-range asset indices, duplicate
 base bindings, and catalog/index count inconsistencies before output is
 published. Caller-narrowable caps bound assets, cells, references, CMSD input
@@ -94,9 +104,11 @@ unverifiable trust heuristic (`offline/include/ogc/PrivateOutput.h:18-31`,
 ## Non-claims
 
 The inventory does not interpret XESP or initially-disabled flags as runtime
-state, infer omitted non-direct references, apply any world transform or unit
-conversion, execute MOPP/Havok, or claim scene/query readiness. A local-ready
-CMSD triangle set is not passed to `NormalizedCollisionSceneProvider`.
+state, infer omitted non-direct references, apply a native world transform or
+unit conversion, execute MOPP/Havok, or claim scene/query readiness. Its
+project-normalized CMSD chunk transform is not a native conversion. A
+local-ready CMSD triangle set is not passed to
+`NormalizedCollisionSceneProvider`.
 
 The behavior is established by project-authored synthetic tests
 (`offline/tests/CollisionAuthoringInventoryTests.cpp:479-1121`) and existing

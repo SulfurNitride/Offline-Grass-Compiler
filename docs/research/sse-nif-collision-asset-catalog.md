@@ -120,7 +120,7 @@ separate from direct-reference membership. The focused synthetic contract is
 in `offline/include/ogc/CollisionAuthoringInventory.h` and
 `offline/tests/CollisionAuthoringInventoryTests.cpp`.
 
-`offline_nif_collision_asset_select` now emits diagnostic schema `5` for the
+`offline_nif_collision_asset_select` now emits diagnostic schema `6` for the
 full collision-selection event, retaining
 all prior catalog counters and adding `authoring_*` aggregate counts for local
 asset statuses, membership classifications, CMSD triangles/input work, and

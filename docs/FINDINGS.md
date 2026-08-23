@@ -2508,8 +2508,9 @@ binary32 expression `translation.xyz + float(u16) / 1000.0f`; strip step
 parity emits `(a,b,c)` then `(a,c,b)`; and chunk global bases advance by
 big-vertex and preceding chunk vertex-triplet counts. **Inference (tool
 convention):** the decoder accepts `0xFFFF` as the no-transform sentinel
-emitted by the pinned PyNifly writer; non-sentinel chunk transforms return an
-explicit unsupported status. The same tool convention is used for an
+emitted by the pinned PyNifly writer. ADR-0028 now permits valid transform
+indices only through its separately labeled project-normalized formula; this
+does not change the native evidence boundary. The same tool convention is used for an
 unlinked `reference`; non-sentinel chunk references return
 `unsupportedReference` rather than being followed. These values do not
 establish native loader transform or linkage semantics. Pinned source lines and
@@ -2524,16 +2525,18 @@ input-byte caps before deep scans, bounded retained-byte/output limits, and an
 all-or-nothing preflight before allocation. Focused tests cover direct big
 triangles, quantized chunks, alternating strips, flat remainders, multiple
 chunks and stable keys, malformed indices/accounting, non-finite and
-degenerate values, unsupported transforms/references, aggregate limits, and
+degenerate values, valid/invalid/zero transforms, unsupported references,
+aggregate limits, and
 later-failure rollback (`offline/src/NifCompressedMeshGeometry.cpp:13-724`,
 `offline/tests/NifCompressedMeshGeometryTests.cpp:1-423`).
 
 **Consequence:** `ready` means only CMSD-local normalized geometry. This does
-not establish Skyrim's scaling or rigid-body units, serialized transform
-composition, native shape keys, materials or filters, MOPP execution/order,
+not establish Skyrim's scaling or rigid-body units, native serialized-transform
+conversion/composition, shape keys, materials or filters, MOPP execution/order,
 scene membership, world-space attachment, native triangle omission/order,
-collision queries, or engine equivalence. The decoder is not wired to the
-asset catalog, provider, compiler, or CLI; ADR-0019 preserves that boundary.
+collision queries, or engine equivalence. The decoder is wired to the bounded
+authoring diagnostic/CLI but not a scene provider or compiler; ADR-0019 and
+ADR-0028 preserve that boundary.
 
 ## F-102 - Normalized triangles now have a bounded deterministic ray-provider seam
 
@@ -2839,10 +2842,11 @@ accounting before retaining output. Counter disagreement, impossible primitive
 status/chain combinations (including CMSD-only statuses), a serialized-ready
 status without a chain, chain/status mismatch, or kind overflow is
 transactional `invalidInput`; existing MOPP/CMSD authoring results are
-unchanged. The public selection event is schema 5 with explicitly prefixed
-aggregate fields, while catalog-only remains schema 3. The private reference
-manifest exposes both raw chain status and aggregate serialized status under
-its existing opt-in private boundary.
+unchanged. At that checkpoint the public selection event was schema 5 with
+explicitly prefixed aggregate fields; F-118 subsequently advances that event
+to schema 6 to label normalized CMSD transforms, while catalog-only remains
+schema 3. The private reference manifest exposes both raw chain status and
+aggregate serialized status under its existing opt-in private boundary.
 
 ## F-109 - Native REFR control-flow completeness is instruction-boundary-aware
 
@@ -2960,7 +2964,8 @@ observing `notDemanded` is an internal invalid-input condition. Existing input,
 triangle, and retained-byte policies are unchanged: over-cap work succeeds
 when undemanded and fails transactionally when demanded.
 
-The full selection event is diagnostic schema 5 with raw demanded-ordinal,
+The full selection event is diagnostic schema 6 with the named normalized CMSD
+transform convention, raw demanded-ordinal,
 decode-attempted, and decode-skipped-not-demanded asset counts plus requested
 CMSD input-work totals; catalog-only remains schema 3. The private reference
 manifest exposes independent reference demand plus prefixed asset demand/status
@@ -3098,3 +3103,30 @@ does not promote the transpose/application, owner geometry, XSCL/translation,
 or final coordinate arithmetic as Skyrim-equivalent. An angle outside the
 bounded domain yields `unsupportedRotationDomain` with no triangles rather
 than falling back to host libm or an epsilon approximation.
+
+## F-118 - Normalized CMSD transforms unlock every demanded stock decode
+
+**Status:** Serialized field/index relations and bounded project behavior are
+**Confirmed**; native transform conversion and collision equivalence remain
+**Unknown**.
+
+The CMSD-local decoder now accepts a non-sentinel chunk transform only when it
+indexes the parsed transform table. Convention
+`normalized-cmsd-chunk-transform-v1-xyzw` normalizes the finite nonzero XYZW
+quaternion algebraically in binary64 and applies
+`transform.translation + R(q) * (chunk.translation + u16/1000.0f)` before
+checked binary32 conversion. Invalid indices, zero/non-finite transforms,
+output range failure, and non-sentinel chunk references fail the whole decode.
+All transform records are charged to aggregate input budgets, while unused
+records are not interpreted. Big triangles remain unchanged.
+
+Two controlled Skyrim.esm-plus-Update.esm pinned-LZ4 runs were byte-identical.
+All 205 demanded decode attempts became normalized-local ready, producing
+41,162 triangles and zero local geometry failures from 307,583 input elements
+/ 679,092 bytes. The increase over the prior census is exactly 307 transform
+records / 9,824 bytes. The 5,085 viable undemanded assets remain skipped.
+
+This does not clear `compressedMeshReconstructionUnknown`, promote a Havok
+shape, or feed compiler collision decisions. The opt-in full placement summary
+advanced until its existing retained/string storage cap and published no
+partial file, exposing compact summary storage as the next safe prerequisite.

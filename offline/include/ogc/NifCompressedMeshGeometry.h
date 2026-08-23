@@ -6,14 +6,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ogc
 {
     // The pinned PyNifly writer uses 0xFFFF for an untransformed chunk. This is
-    // a tool convention, not proof of native loader semantics. A non-sentinel
-    // transform is not interpreted here.
+    // a tool convention, not proof of native loader semantics.
     inline constexpr std::uint16_t kNifCompressedMeshNoTransform = 0xFFFFu;
+
+    // Project-owned normalized diagnostic convention. A valid non-sentinel
+    // transform selects serialized XYZW quaternion/translation data. This does
+    // not claim native loader arithmetic, scale, or Havok equivalence.
+    inline constexpr std::string_view kNormalizedNifCompressedMeshTransform =
+        "normalized-cmsd-chunk-transform-v1-xyzw";
 
     // NifXML and the pinned writer use 0xFFFF as the unlinked chunk-reference
     // convention. A non-sentinel reference is not followed or interpreted.
@@ -51,7 +57,7 @@ namespace ogc
         invalidInput,          // Caller identity or policy is invalid.
         malformedInput,        // Array shape or strip accounting is invalid.
         invalidIndex,           // A triangle index is outside its vertex table.
-        unsupportedTransform,   // A non-sentinel chunk transform was supplied.
+        unsupportedTransform,   // A selected transform cannot be normalized.
         unsupportedReference,   // A chunk-link reference was supplied.
         nonFiniteCoordinate,    // Input or decoded XYZ is not finite.
         degenerateTriangle,     // A decoded triangle has zero exact area.

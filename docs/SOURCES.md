@@ -2,22 +2,35 @@
 
 ## Project-authored CMSD-local geometry decoder
 
-- `offline/include/ogc/NifCompressedMeshGeometry.h:1-83` defines the bounded
-  parser-neutral result/status contract and the explicit `0xFFFF` transform /
-  chunk-reference tool-convention policy. `offline/src/NifCompressedMeshGeometry.cpp:13-724`
+- `offline/include/ogc/NifCompressedMeshGeometry.h` defines the bounded
+  parser-neutral result/status contract, the explicit `0xFFFF` transform /
+  chunk-reference tool-convention policy, and the separately labeled normalized
+  transform convention. `offline/src/NifCompressedMeshGeometry.cpp`
   performs checked aggregate input preflight, chunk/global-index validation,
-  binary32 local quantization,
+  binary32 local quantization, bounded transform-index resolution, project-owned
+  normalized XYZW quaternion/translation application,
   alternating strip expansion, normalized triangle validation, and
   all-or-nothing bounded output without allocating an error string on
-  allocation failure. `offline/tests/NifCompressedMeshGeometryTests.cpp:1-423`
+  allocation failure. `offline/tests/NifCompressedMeshGeometryTests.cpp`
   covers direct big triangles, chunk quantization, strips/remainders, source
-  order, malformed input, unsupported transforms/references, aggregate limits,
-  deterministic keys, and no-partial-output failures.
+  order, valid/invalid/zero/non-finite transforms, unsupported references,
+  aggregate limits, deterministic keys, and no-partial-output failures.
 - Nifly, commit
   `965a1da1be7bff145b7b3435def5c04d6e8c8cce`,
   `include/bhk.hpp:288-338,1113-1145` and `src/bhk.cpp:629-655`, supplies the
   CMSD element fields and serialized read/write order. Repository:
   <https://github.com/ousnius/nifly>
+- xEdit, commit `93cc0bc5a1251936c3c7859eee3150eda12a62d7`,
+  `Core/wbDataFormatNifTypes.pas:1714-1719` and
+  `Core/wbDataFormatNif.pas:6772-6795`, independently identifies the serialized
+  transform table as translation plus Havok quaternion before the chunk table.
+  Repository: <https://github.com/TES5Edit/TES5Edit>
+- CommonLibSSE-NG, commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a`,
+  `include/RE/H/hkpCompressedMeshShape.h:30-112` and
+  `include/RE/H/hkQsTransform.h:8-16`, supplies analogous runtime table/index
+  declarations but no serialized conversion or arithmetic. Repository:
+  <https://github.com/CharmedBaryon/CommonLibSSE-NG>
 - OpenMW, commit `ae6eb37184683b33e7c951b2fcaecab3273123fe`,
   `components/nif/node.cpp:36-58`,
   `components/nif/physics.hpp:127-148`, and

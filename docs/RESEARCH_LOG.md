@@ -1,5 +1,50 @@
 # Research log
 
+## 2026-08-23 - Normalized CMSD chunk-transform diagnostic
+
+**Confirmed serialized evidence:** Nifly commit
+`965a1da1be7bff145b7b3435def5c04d6e8c8cce` retains a CMSD transform table of
+translation plus XYZW quaternion and a 16-bit transform index on each chunk
+(`include/bhk.hpp:288-338,1113-1145`; serialized order at
+`src/bhk.cpp:629-655`). xEdit commit
+`93cc0bc5a1251936c3c7859eee3150eda12a62d7` independently identifies the
+translation/quaternion transform record and its table before chunks
+(`Core/wbDataFormatNifTypes.pas:1714-1719`,
+`Core/wbDataFormatNif.pas:6772-6795`). CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` declares corresponding runtime
+`hkQsTransform` and chunk-index arrays, but supplies no conversion arithmetic.
+
+**Confirmed project implementation:** The local decoder now resolves valid
+non-sentinel indices under convention
+`normalized-cmsd-chunk-transform-v1-xyzw`. It algebraically normalizes finite,
+nonzero quaternions in binary64 without host trig, applies transform translation
+after the existing binary32 chunk translation/quantization expression, checks
+final binary32 range, counts every serialized transform in input budgets, and
+keeps invalid/zero/non-finite/linked input transactional. Synthetic identity,
+non-unit 90-degree, ordering, index, non-finite, zero-quaternion, budget, and
+repeatability tests pass.
+
+**Controlled stock result:** Two explicit pinned-LZ4 runs over Skyrim.esm,
+Update.esm, Meshes1.bsa, then Meshes0.bsa produced byte-identical 3,058-byte
+schema-6 output (SHA-256
+`eafc325a182e16d0cc5772163e91caf50afb1aad54bbce675932e5a5ca43f8e6`).
+All 205 demanded decode attempts are normalized-local ready, with zero geometry
+failures/unsupported transforms/references and 41,162 triangles. Input work is
+307,583 elements / 679,092 bytes, including 307 newly charged transform
+records; the 5,085 viable undemanded assets remain skipped.
+Schema 6 names the exact project transform convention in the public event;
+catalog-only remains schema 3.
+
+An opt-in private placement-summary attempt failed transactionally at the
+existing retained/string storage policy (`cell 11362`, `reference 2219`); no
+manifest was published. This is a compact-summary follow-up, not permission to
+raise limits or omit rows. No Skyrim process or final modlist was accessed.
+
+**Boundary:** Quaternion interpretation, operation order, and numeric policy
+are explicitly project-normalized. Native loader mapping, shape scaling,
+rigid/NIF/REFR composition, MOPP execution, materials/filters, triangle order,
+scene membership, and query equivalence remain **Unknown**.
+
 ## 2026-08-23 - Bounded native REFR rotation offline integration
 
 **Confirmed project implementation evidence:**
