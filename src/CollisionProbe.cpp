@@ -51,6 +51,7 @@ namespace grass_oracle
         std::string g_modelPath;
         RE::NiPointer<RE::NiNode> g_retainedModel;
         bool g_privateMotionWindow{};
+        bool g_privateSetRotationExperiment{};
 
         bool IsReadableRange(std::uintptr_t address, std::size_t size)
         {
@@ -2285,6 +2286,7 @@ namespace grass_oracle
                         nativeRigid);
                     auto* mutableMotion = static_cast<RE::hkpMotion*>(
                         std::addressof(mutableRigid->motion));
+                    const auto originalUserData = nativeRigid->userData;
                     const auto module = AuditedModuleBounds();
                     std::uintptr_t setRotationTarget{};
                     if (!module ||
@@ -2353,6 +2355,40 @@ namespace grass_oracle
                             std::addressof(sweptTransform.rotation1),
                             sizeof(quaternion1Bits));
                     };
+                    const auto captureOutputMatrix =
+                        [&motionTransform](
+                            std::array<std::uint32_t, 12>& matrixBits) {
+                            const std::array<const RE::hkVector4*, 3>
+                                outputColumns{
+                                    std::addressof(
+                                        motionTransform.rotation.col0),
+                                    std::addressof(
+                                        motionTransform.rotation.col1),
+                                    std::addressof(
+                                        motionTransform.rotation.col2),
+                                };
+                            for (std::size_t column = 0u;
+                                 column < outputColumns.size(); ++column) {
+                                std::memcpy(
+                                    matrixBits.data() + column * 4u,
+                                    outputColumns[column],
+                                    4u * sizeof(std::uint32_t));
+                            }
+                        };
+                    const auto motionInvariantsHold = [&]() {
+                        std::array<std::uint32_t, 3> translationBits{};
+                        std::memcpy(
+                            translationBits.data(),
+                            std::addressof(motionTransform.translation),
+                            sizeof(translationBits));
+                        return translationBits ==
+                                capture.nativeRigidMotionTranslationBits &&
+                            nativeRigid->world == nullptr &&
+                            nativeRigid->userData == originalUserData &&
+                            nativeRigid->collidable.shape == rootShape &&
+                            VtableMatchesAt(
+                                rootShape, RE::VTABLE_hkpCapsuleShape);
+                    };
                     RE::hkQuaternion identityRotation{};
                     identityRotation.vec.quad =
                         _mm_setr_ps(0.0F, 0.0F, 0.0F, 1.0F);
@@ -2361,6 +2397,10 @@ namespace grass_oracle
                         std::addressof(originalRotation),
                         capture.nativeRigidMotionQuaternion0Bits.data(),
                         sizeof(originalRotation));
+                    if (g_privateSetRotationExperiment) {
+                        captureOutputMatrix(
+                            capture.nativeRigidMotionSetRotationExperimentOriginalMatrixBits);
+                    }
                     setRotation(mutableMotion, identityRotation);
                     captureResetState(
                         capture.nativeRigidMotionIdentityResetRotationBits,
@@ -2371,20 +2411,108 @@ namespace grass_oracle
                         capture.nativeRigidMotionRestoredRotationBits,
                         capture.nativeRigidMotionRestoredQuaternion0Bits,
                         capture.nativeRigidMotionRestoredQuaternion1Bits);
-                    std::array<std::uint32_t, 3> resetTranslationBits{};
-                    std::memcpy(
-                        resetTranslationBits.data(),
-                        std::addressof(motionTransform.translation),
-                        sizeof(resetTranslationBits));
-                    if (resetTranslationBits !=
-                            capture.nativeRigidMotionTranslationBits ||
-                        nativeRigid->world != nullptr ||
-                        nativeRigid->collidable.shape != rootShape ||
-                        !VtableMatchesAt(
-                            rootShape, RE::VTABLE_hkpCapsuleShape)) {
+                    if (g_privateSetRotationExperiment) {
+                        captureOutputMatrix(
+                            capture.nativeRigidMotionSetRotationExperimentRestoredMatrixBits);
+                    }
+                    if (!motionInvariantsHold()) {
                         error = "native rigid body changed outside rotation reset";
                         capture.status = CaptureStatus::mutation;
                         return false;
+                    }
+                    if (g_privateSetRotationExperiment) {
+                        const auto originalCorpusBegin =
+                            collision_probe::kSetRotationExperimentInputQuaternionBits.begin() +
+                            4u *
+                                collision_probe::kSetRotationExperimentQuaternionLaneCount;
+                        if (!std::equal(
+                                originalCorpusBegin,
+                                originalCorpusBegin +
+                                    collision_probe::kSetRotationExperimentQuaternionLaneCount,
+                                capture.nativeRigidMotionQuaternion0Bits.begin())) {
+                            error =
+                                "pine04 original quaternion is outside the pinned experiment corpus";
+                            capture.status = CaptureStatus::unsupportedType;
+                            return false;
+                        }
+                        capture.nativeRigidMotionSetRotationExperimentPresent =
+                            true;
+                        capture.nativeRigidMotionSetRotationExperimentObservationKind =
+                            "verified-set-rotation-output";
+                        capture.nativeRigidMotionSetRotationExperimentSampleCount =
+                            static_cast<std::uint32_t>(
+                                collision_probe::kSetRotationExperimentSampleCount);
+                        capture.nativeRigidMotionSetRotationExperimentInputQuaternionBits =
+                            collision_probe::kSetRotationExperimentInputQuaternionBits;
+                        bool experimentValid = true;
+                        for (std::size_t sample = 0u;
+                             sample <
+                                 collision_probe::kSetRotationExperimentSampleCount;
+                             ++sample) {
+                            // Re-establish a common known state before each
+                            // corpus input so no sample inherits arithmetic
+                            // state from its predecessor.
+                            setRotation(mutableMotion, identityRotation);
+                            experimentValid = experimentValid &&
+                                motionInvariantsHold();
+                            if (!experimentValid) {
+                                break;
+                            }
+                            RE::hkQuaternion experimentInput{};
+                            std::memcpy(
+                                std::addressof(experimentInput),
+                                capture.nativeRigidMotionSetRotationExperimentInputQuaternionBits.data() +
+                                    sample * collision_probe::kSetRotationExperimentQuaternionLaneCount,
+                                sizeof(experimentInput));
+                            setRotation(mutableMotion, experimentInput);
+                            auto* output =
+                                capture.nativeRigidMotionSetRotationExperimentOutputMatrixBits.data() +
+                                sample * collision_probe::kSetRotationExperimentMatrixLaneCount;
+                            auto* outputTranslation =
+                                capture.nativeRigidMotionSetRotationExperimentOutputTranslationBits.data() +
+                                sample * 3u;
+                            std::array<std::uint32_t, 12> outputMatrix{};
+                            captureOutputMatrix(outputMatrix);
+                            std::copy(outputMatrix.begin(), outputMatrix.end(), output);
+                            std::memcpy(
+                                outputTranslation,
+                                std::addressof(motionTransform.translation),
+                                3u * sizeof(std::uint32_t));
+                            experimentValid = experimentValid &&
+                                std::ranges::all_of(
+                                    outputMatrix,
+                                    [](std::uint32_t bits) {
+                                        return std::isfinite(
+                                            std::bit_cast<float>(bits));
+                                    }) &&
+                                motionInvariantsHold();
+                            if (!experimentValid) {
+                                break;
+                            }
+                        }
+                        // Restoration is unconditional after the last
+                        // observation, including a malformed output path.
+                        setRotation(mutableMotion, originalRotation);
+                        captureResetState(
+                            capture.nativeRigidMotionRestoredRotationBits,
+                            capture.nativeRigidMotionRestoredQuaternion0Bits,
+                            capture.nativeRigidMotionRestoredQuaternion1Bits);
+                        captureOutputMatrix(
+                            capture.nativeRigidMotionSetRotationExperimentRestoredMatrixBits);
+                        experimentValid = experimentValid &&
+                            capture.nativeRigidMotionRestoredRotationBits ==
+                                capture.nativeRigidMotionRotationBits &&
+                            capture.nativeRigidMotionRestoredQuaternion0Bits ==
+                                capture.nativeRigidMotionQuaternion0Bits &&
+                            capture.nativeRigidMotionRestoredQuaternion1Bits ==
+                                capture.nativeRigidMotionQuaternion1Bits &&
+                            motionInvariantsHold();
+                        if (!experimentValid) {
+                            error =
+                                "native SetRotation experiment failed to preserve motion state";
+                            capture.status = CaptureStatus::mutation;
+                            return false;
+                        }
                     }
                     capture.nativeRigidMotionRotationResetPresent = true;
                 }
@@ -2854,6 +2982,13 @@ namespace grass_oracle
             static_cast<DWORD>(windowValue.size()));
         g_privateMotionWindow =
             windowLength == 1u && windowValue[0] == '1';
+        std::array<char, 2> experimentValue{};
+        const auto experimentLength = GetEnvironmentVariableA(
+            "GRASS_ORACLE_PRIVATE_SET_ROTATION_EXPERIMENT",
+            experimentValue.data(),
+            static_cast<DWORD>(experimentValue.size()));
+        g_privateSetRotationExperiment =
+            experimentLength == 1u && experimentValue[0] == '1';
         auto* messaging = SKSE::GetMessagingInterface();
         if (!messaging || !messaging->RegisterListener(CollisionMessageHandler)) {
             SKSE::log::critical(

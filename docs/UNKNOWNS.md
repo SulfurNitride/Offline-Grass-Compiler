@@ -188,7 +188,15 @@ order alone is insufficient.
    the direct callee at RVA `0xA89B70` has one unwind-described range and a
    one-member complete reachable-flow closure, bound to call site `0xBE65FE`.
    The helper ABI, register ownership, SIMD/association sequence, and
-   arithmetic remain unresolved. F-130 supplies a one-ULP
+   arithmetic remain unresolved. F-136 adds a schema-18 six-input through-path
+   SetRotation observation with complete 12-lane matrix columns and explicit
+   translation/restoration checks, but intentionally does not claim direct
+   helper input/output ownership. A restorable helper-entry observer, helper
+   ABI, register ownership, SIMD/association sequence, and general arithmetic
+   remain unresolved. A private clean-room comparison fits 216/216 declared
+   through-path matrix lanes, but conventional diagonal ordering and
+   normalize-first variants miss 9 and 96 lanes respectively; this does not
+   attribute the fit to the helper. F-130 supplies a one-ULP
    translation discriminator: direct
    serialized rigid Y matches native, while component-wise binary32 owner Y
    times captured scale does not. Higher-precision causal alternatives,

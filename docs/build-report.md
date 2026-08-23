@@ -1,5 +1,42 @@
 # Reproducible build report
 
+## 2026-08-23 - Schema-18 SetRotation through-path experiment
+
+- GrassOracle `0.3.58`/schema 18 records six fixed binary32 inputs and complete
+  12-lane matrix-column output through the exact verified SetRotation target.
+  The public provenance is `verified-set-rotation-output`; this is not a
+  direct helper ABI or arithmetic promotion.
+- Three fresh isolated pine04 processes accepted the final-source experiment
+  and agree on semantic digest
+  `294de386125cac5f31829fc0623620ca7171606004f066c53bb0f7e50bde630e` and
+  normalized-summary SHA-256
+  `a40e324b17b6235389c6e2aa4297f1ed02e644370787b0b048205b77a9290149`.
+  Accepted log hashes are `2901e35cd88e86ae098d80cfde057d8c634f1a95e17c1e9f4e3f02e7623ccfd5`,
+  `1b76cecc92806186697176dff871438007cedbf363e65d10d35b586b80ce0d50`, and
+  `b8415cc800cc1fb5c57a2ad82410e09f9dea6b741183f72454d2b3151ed69f40`.
+- The final-source DLL is 1,300,992 bytes, SHA-256
+  `2c457246f7c0607aa42121b9edb82a4c1a04e1ebe3bba085afb9f34b6735fcc5`.
+  The four-job Windows Release package is 444,399 bytes, SHA-256
+  `84f58a854582479c0f416d3251574f52819fb608acc0e05fe51eff7878abccf7`.
+- A private clean-room comparison fits `216/216` complete matrix lanes across
+  the six-input, three-process corpus. Conventional diagonal ordering misses
+  9 lanes and normalize-first misses 96; nonzero W/padded lanes are observed.
+  This is bounded SetRotation through-path evidence, not helper ABI or
+  arithmetic attribution, and no candidate is promoted.
+- Standard offline Release, pinned-LZ4 Release, and Debug matrices, focused
+  C++/Python contracts, full Python discovery, compileall, tracked shell
+  syntax, and `git diff --check` remain required validation; no production
+  provider/generator/CGID wiring changed.
+- Final validation completed with standard offline Release, pinned-LZ4 Release,
+  and Debug each passing 29/29 CTests; host strict contract tests passed in
+  Debug and `NDEBUG` builds. Windows Release and Debug schema-18 trees each
+  compiled the plugin and four test targets with no more than four jobs;
+  Windows test execution is unavailable because Wine is not installed, so
+  `ctest -N` confirmed the four registered targets in each tree.
+- Full Python unittest discovery passed 79/79; the focused summarizer suite
+  passed 11/11. Python compileall, tracked shell syntax, and `git diff --check`
+  also passed.
+
 ## 2026-08-23 - Native SetRotation quaternion-helper checkpoint
 
 - GrassOracle 0.3.57/schema 17 requires the exact SetRotation direct call at

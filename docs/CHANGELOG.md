@@ -5,6 +5,17 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.58` and schema 18. Added an isolated
+  pine04-only SetRotation through-path experiment with six fixed binary32
+  quaternion inputs, complete 12-lane matrix-column outputs, per-sample
+  translation invariants, common identity reset, and unconditional original
+  motion restoration. The record explicitly identifies verified SetRotation
+  output rather than claiming a direct helper ABI; helper ABI and arithmetic
+  remain Unknown. Added ADR-0047 and the schema-18 experiment entry.
+  A private clean-room comparison fits all `216/216` complete matrix lanes;
+  conventional diagonal ordering misses 9 and normalize-first misses 96.
+  This bounded through-path fit does not promote helper arithmetic or ABI
+  attribution.
 - Bumped the development oracle to `0.3.57` and schema 17. Three fresh
   isolated pine04 processes resolve the final `SetRotation` call at
   `0xBE65FE` to the unique unwind-described quaternion helper at

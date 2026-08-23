@@ -10,7 +10,30 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 17u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 18u;
+    // The development-only ABI experiment calls the already verified
+    // SetRotation target with a fixed binary32 corpus. Matrix output lanes
+    // are the three complete hkMatrix3 columns (XYZW, column-major); motion
+    // translation is recorded separately for each sample.
+    inline constexpr std::size_t kSetRotationExperimentSampleCount = 6u;
+    inline constexpr std::size_t kSetRotationExperimentQuaternionLaneCount =
+        4u;
+    inline constexpr std::size_t kSetRotationExperimentMatrixLaneCount = 12u;
+    inline constexpr std::array<std::uint32_t,
+                                kSetRotationExperimentSampleCount *
+                                    kSetRotationExperimentQuaternionLaneCount>
+        kSetRotationExperimentInputQuaternionBits{
+            // identity
+            0x00000000u, 0x00000000u, 0x00000000u, 0x3F800000u,
+            // +90 degree axis inputs represented by fixed binary32 values
+            0x3F3504F3u, 0x00000000u, 0x00000000u, 0x3F3504F3u,
+            0x00000000u, 0x3F3504F3u, 0x00000000u, 0x3F3504F3u,
+            0x00000000u, 0x00000000u, 0x3F3504F3u, 0x3F3504F3u,
+            // Original pine04 motion quaternion (captured, not guessed).
+            0x3EFFEE83u, 0xBEFFDDB4u, 0x3F001030u, 0x3F0009B1u,
+            // Finite mixed-sign branch-distinguishing input (norm squared
+            // 0.99; deliberately not normalized by the observer).
+            0x3E99999Au, 0xBECCCCCDu, 0x3F000000u, 0x3F333333u};
     inline constexpr std::string_view kCapsulePine05FixturePath =
         "meshes/landscape/trees/treepineforest05.nif";
     inline constexpr std::string_view kCapsulePine04FixturePath =
@@ -342,6 +365,27 @@ namespace grass_oracle::collision_probe
             nativeRigidMotionRestoredQuaternion0Bits{};
         std::array<std::uint32_t, 4>
             nativeRigidMotionRestoredQuaternion1Bits{};
+        bool nativeRigidMotionSetRotationExperimentPresent{};
+        // This is deliberately explicit: the experiment observes the
+        // verified SetRotation target's public motion-state I/O. It does not
+        // claim a directly observed helper ABI.
+        std::string nativeRigidMotionSetRotationExperimentObservationKind;
+        std::uint32_t nativeRigidMotionSetRotationExperimentSampleCount{};
+        std::array<std::uint32_t, kSetRotationExperimentMatrixLaneCount>
+            nativeRigidMotionSetRotationExperimentOriginalMatrixBits{};
+        std::array<std::uint32_t, kSetRotationExperimentMatrixLaneCount>
+            nativeRigidMotionSetRotationExperimentRestoredMatrixBits{};
+        std::array<std::uint32_t,
+                   kSetRotationExperimentSampleCount *
+                       kSetRotationExperimentQuaternionLaneCount>
+            nativeRigidMotionSetRotationExperimentInputQuaternionBits{};
+        std::array<std::uint32_t,
+                   kSetRotationExperimentSampleCount *
+                       kSetRotationExperimentMatrixLaneCount>
+            nativeRigidMotionSetRotationExperimentOutputMatrixBits{};
+        std::array<std::uint32_t,
+                   kSetRotationExperimentSampleCount * 3u>
+            nativeRigidMotionSetRotationExperimentOutputTranslationBits{};
         bool nativeRigidMotionSetRotationTargetPresent{};
         std::uint64_t nativeRigidMotionSetRotationSlotRva{};
         std::uint64_t nativeRigidMotionSetRotationResolvedRva{};

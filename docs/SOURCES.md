@@ -1,5 +1,52 @@
 # Sources
 
+## Project-authored 0.3.58 schema-18 SetRotation through-path experiment
+
+- `src/CollisionProbe.cpp:50-54,2295-2326,2327-2391,2415-2517` captures the
+  existing exact SetRotation/helper closure and runs the isolated six-input
+  observer at the native motion mutation block. The observer records complete
+  3×`hkVector4` matrix columns and separate translation lanes, resets identity
+  before each sample, and restores the original quaternion with invariant
+  checks.
+- Schema 18 constants and public fields are declared in
+  `src/CollisionProbeContract.h:13-36,368-388`; validation, canonical digest,
+  and JSON are implemented in `src/CollisionProbeContract.cpp:753-834,
+  1490-1570,1820-1858`. The independent bounded validator is
+  `tools/summarize_collision_capture.py:19-35,139-211,387-416,509-586,1737-1760`,
+  with adversarial C++ and Python coverage in
+  `tests/CollisionProbeContractTests.cpp:366-455` and
+  `tests/test_summarize_collision_capture.py:453-661`.
+- `scripts/run-oracle-collision-isolated.sh:1-28,47-51,526-562` exposes the
+  explicit `--capture-motion-set-rotation-experiment` mode, pins it to pine04,
+  requires the schema-18 provenance/sample gate, and invokes the independent
+  validator before retention. No raw runtime bytes or proprietary assets are
+  public.
+- Three accepted ignored private logs agree on semantic digest
+  `294de386125cac5f31829fc0623620ca7171606004f066c53bb0f7e50bde630e` and
+  normalized-summary SHA-256
+  `a40e324b17b6235389c6e2aa4297f1ed02e644370787b0b048205b77a9290149`.
+  Their log hashes are
+  `2901e35cd88e86ae098d80cfde057d8c634f1a95e17c1e9f4e3f02e7623ccfd5`,
+  `1b76cecc92806186697176dff871438007cedbf363e65d10d35b586b80ce0d50`, and
+  `b8415cc800cc1fb5c57a2ad82410e09f9dea6b741183f72454d2b3151ed69f40`.
+  Final-source DLL SHA-256 is
+  `2c457246f7c0607aa42121b9edb82a4c1a04e1ebe3bba085afb9f34b6735fcc5`, and
+  package SHA-256 is
+  `84f58a854582479c0f416d3251574f52819fb608acc0e05fe51eff7878abccf7`
+  (444,399 bytes).
+- The private clean-room output comparison over the public normalized fields
+  fits `216/216` matrix lanes across the six-input, three-process corpus;
+  conventional diagonal ordering misses 9 lanes and normalize-first misses
+  96. The nonzero W/padded lanes come from the complete-column capture at
+  `src/CollisionProbe.cpp:2358-2376,2467-2488`; this comparison is bounded
+  through-path evidence only and has no tracked arithmetic implementation.
+- CommonLibSSE-NG commit `b93280e832f263dbef44e44cbe2936622a02f91a` supplies
+  the declared `hkpMotion` layout/signature in
+  `include/RE/H/hkpMotion.h:15-55,76-94`; this supports the verified
+  SetRotation call-site observation only and does not establish helper ABI or
+  arithmetic. Zydis 4.1.1 remains pinned through vcpkg commit
+  `ec62869cdd9f80413abb5e4c1d8b68688df932f4` for structural flow checks.
+
 ## Project-authored 0.3.57 native quaternion-helper identity
 
 - `src/CollisionProbe.cpp:507-1205` verifies the exact SetRotation direct-call

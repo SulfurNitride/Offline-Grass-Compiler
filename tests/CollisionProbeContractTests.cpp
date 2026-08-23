@@ -273,7 +273,9 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":17") != std::string::npos &&
+                json.find("\"schema\":" +
+                    std::to_string(kCaptureSchemaVersion)) !=
+                    std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -292,7 +294,9 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":17") != std::string::npos &&
+                capsuleJson.find("\"schema\":" +
+                    std::to_string(kCaptureSchemaVersion)) !=
+                    std::string::npos &&
                 capsuleJson.find("native_rigid_motion_quaternion0_bits") !=
                     std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
@@ -359,6 +363,96 @@ namespace
         Require(
             ValidateCapture(pine04).valid,
             "pine04 exact local-ray fixture validates");
+        auto experiment = pine04;
+        experiment.nativeRigidMotionSetRotationExperimentPresent = true;
+        experiment.nativeRigidMotionSetRotationExperimentObservationKind =
+            "verified-set-rotation-output";
+        experiment.nativeRigidMotionSetRotationExperimentSampleCount =
+            static_cast<std::uint32_t>(kSetRotationExperimentSampleCount);
+        experiment.nativeRigidMotionSetRotationExperimentInputQuaternionBits =
+            kSetRotationExperimentInputQuaternionBits;
+        experiment.nativeRigidMotionSetRotationExperimentOriginalMatrixBits = {
+            0x3F800000u, 0u, 0u, 0u,
+            0u, 0x3F800000u, 0u, 0u,
+            0u, 0u, 0x3F800000u, 0u};
+        experiment.nativeRigidMotionSetRotationExperimentRestoredMatrixBits =
+            experiment.nativeRigidMotionSetRotationExperimentOriginalMatrixBits;
+        for (std::size_t sample = 0u;
+             sample < kSetRotationExperimentSampleCount;
+             ++sample) {
+            constexpr std::array<std::uint32_t, 12> kIdentityOutput{
+                    0x3F800000u, 0u, 0u, 0u,
+                    0u, 0x3F800000u, 0u, 0u,
+                    0u, 0u, 0x3F800000u, 0u};
+            std::copy(
+                kIdentityOutput.begin(),
+                kIdentityOutput.end(),
+                experiment.nativeRigidMotionSetRotationExperimentOutputMatrixBits
+                    .begin() + sample * kSetRotationExperimentMatrixLaneCount);
+            std::copy(
+                experiment.nativeRigidMotionTranslationBits.begin(),
+                experiment.nativeRigidMotionTranslationBits.end(),
+                experiment.nativeRigidMotionSetRotationExperimentOutputTranslationBits
+                    .begin() + sample * 3u);
+        }
+        Require(
+            ValidateCapture(experiment).valid,
+            "bounded SetRotation experiment validates");
+        auto changedExperimentInput = experiment;
+        changedExperimentInput
+            .nativeRigidMotionSetRotationExperimentInputQuaternionBits[0] ^= 1u;
+        Require(
+            !ValidateCapture(changedExperimentInput).valid,
+            "changed SetRotation experiment input fails closed");
+        auto malformedExperimentOutput = experiment;
+        malformedExperimentOutput
+            .nativeRigidMotionSetRotationExperimentOutputMatrixBits[0] =
+            0x7FC00000u;
+        Require(
+            !ValidateCapture(malformedExperimentOutput).valid,
+            "nonfinite SetRotation experiment output fails closed");
+        auto absentNonzeroExperiment = pine04;
+        absentNonzeroExperiment
+            .nativeRigidMotionSetRotationExperimentInputQuaternionBits[0] = 1u;
+        Require(
+            !ValidateCapture(absentNonzeroExperiment).valid,
+            "absent nonzero SetRotation experiment fails closed");
+        auto absentPartialExperiment = pine04;
+        absentPartialExperiment
+            .nativeRigidMotionSetRotationExperimentObservationKind =
+            "verified-set-rotation-output";
+        Require(
+            !ValidateCapture(absentPartialExperiment).valid,
+            "absent partial SetRotation experiment fails closed");
+        auto otherFixtureExperiment = experiment;
+        otherFixtureExperiment.modelPath = kCapsulePine05FixturePath;
+        Require(
+            !ValidateCapture(otherFixtureExperiment).valid,
+            "SetRotation experiment on another fixture fails closed");
+        auto wrongExperimentKind = experiment;
+        wrongExperimentKind.nativeRigidMotionSetRotationExperimentObservationKind =
+            "guessed-helper-abi";
+        Require(
+            !ValidateCapture(wrongExperimentKind).valid,
+            "wrong SetRotation experiment provenance fails closed");
+        auto wrongExperimentCount = experiment;
+        ++wrongExperimentCount.nativeRigidMotionSetRotationExperimentSampleCount;
+        Require(
+            !ValidateCapture(wrongExperimentCount).valid,
+            "wrong SetRotation experiment count fails closed");
+        auto unstableExperimentTranslation = experiment;
+        unstableExperimentTranslation
+            .nativeRigidMotionSetRotationExperimentOutputTranslationBits[0] =
+            0x3F800000u;
+        Require(
+            !ValidateCapture(unstableExperimentTranslation).valid,
+            "unstable SetRotation experiment translation fails closed");
+        auto unrecoveredExperiment = experiment;
+        unrecoveredExperiment
+            .nativeRigidMotionSetRotationExperimentRestoredMatrixBits[0] ^= 1u;
+        Require(
+            !ValidateCapture(unrecoveredExperiment).valid,
+            "unrestored SetRotation experiment motion fails closed");
         Require(
             ToJson(pine04).find(
                 "native_rigid_motion_rotation_reset_present") !=

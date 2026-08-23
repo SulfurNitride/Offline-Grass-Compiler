@@ -3182,6 +3182,47 @@ range, ABI, or arithmetic. No general quaternion conversion, attached-scene
 behavior, provider/generator integration, or CGID collision behavior is
 promoted. See ADR-0045.
 
+## F-136 - SetRotation through-path corpus is bounded but helper ABI remains unknown
+
+**Status:** Through-verified SetRotation I/O is **Confirmed** for the declared
+pine04 corpus only; direct helper ABI and general arithmetic remain **Unknown**.
+
+Schema 18 adds an explicit isolated experiment that calls only the already
+verified SetRotation target. It records six fixed binary32 quaternion inputs,
+all four lanes of each of three matrix columns (12 bits per sample), and three
+translation bits per sample. Identity is reapplied before every input, and the
+captured original quaternion, matrix, translation, body attachment, shape, and
+user-data invariants are checked after unconditional restoration. The public
+provenance is `verified-set-rotation-output`; it is not a direct helper ABI
+claim and is not wired into any standalone provider or generator.
+
+The six inputs are identity, binary32 positive X/Y/Z axis quarter-turn inputs,
+the captured pine04 quaternion, and a finite mixed-sign input with norm squared
+0.99. Three fresh isolated final-source processes agree on semantic digest
+`294de386125cac5f31829fc0623620ca7171606004f066c53bb0f7e50bde630e` and
+normalized-summary SHA-256
+`a40e324b17b6235389c6e2aa4297f1ed02e644370787b0b048205b77a9290149`.
+The accepted log hashes are `2901e35cd88e86ae098d80cfde057d8c634f1a95e17c1e9f4e3f02e7623ccfd5`,
+`1b76cecc92806186697176dff871438007cedbf363e65d10d35b586b80ce0d50`, and
+`b8415cc800cc1fb5c57a2ad82410e09f9dea6b741183f72454d2b3151ed69f40`.
+The final-source DLL hash is
+`2c457246f7c0607aa42121b9edb82a4c1a04e1ebe3bba085afb9f34b6735fcc5`; the
+package is `444399` bytes with SHA-256
+`84f58a854582479c0f416d3251574f52819fb608acc0e05fe51eff7878abccf7`.
+This confirms reproducible through-path output for the declared corpus only.
+A private clean-room comparison of the three final summaries fits all
+`216/216` observed matrix lanes (six inputs × 12 lanes × three processes).
+The conventional diagonal-order candidate misses 9 lanes and the
+normalize-first candidate misses 96; nonzero W/padded lanes are present in the
+observed complete columns. This is **Confirmed** only as a bounded fit to the
+through-path output. It is an **Inference**, not attribution to RVA `0xA89B70`:
+helper register ownership, subterm/association choices, branch behavior, and
+the general quaternion domain remain **Unknown**. No candidate implementation
+is retained or wired into production. A direct helper ABI probe remains the
+smallest next experiment, but only a restorable fail-closed observer is
+allowed.
+See ADR-0047 and the schema-18 experiment entry.
+
 ## F-135 - SetRotation quaternion helper has one exact leaf range
 
 **Status:** Exact-three loaded-code identity and control flow are **Confirmed

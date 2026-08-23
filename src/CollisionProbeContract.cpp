@@ -750,6 +750,89 @@ namespace grass_oracle::collision_probe
             result.error = "capture lacks the bounded pine04 rotation reset";
             return result;
         }
+        const auto experimentArraysAreZero = [&capture]() {
+            return capture.nativeRigidMotionSetRotationExperimentSampleCount ==
+                       0u &&
+                   std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationExperimentInputQuaternionBits,
+                       [](std::uint32_t value) { return value == 0u; }) &&
+                   std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationExperimentOutputMatrixBits,
+                       [](std::uint32_t value) { return value == 0u; }) &&
+                   std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationExperimentOutputTranslationBits,
+                       [](std::uint32_t value) { return value == 0u; }) &&
+                   std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationExperimentOriginalMatrixBits,
+                       [](std::uint32_t value) { return value == 0u; }) &&
+                   std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationExperimentRestoredMatrixBits,
+                       [](std::uint32_t value) { return value == 0u; });
+        };
+        if (!capture.nativeRigidMotionSetRotationExperimentPresent) {
+            if (!capture.nativeRigidMotionSetRotationExperimentObservationKind.empty() ||
+                !experimentArraysAreZero()) {
+                result.error =
+                    "unpopulated SetRotation experiment fields are nonzero";
+                return result;
+            }
+        } else {
+            const auto expectedInput =
+                kSetRotationExperimentInputQuaternionBits;
+            const auto finiteOutput = std::ranges::all_of(
+                capture.nativeRigidMotionSetRotationExperimentOutputMatrixBits,
+                IsFiniteFloatBits);
+            const auto finiteTranslation = std::ranges::all_of(
+                capture.nativeRigidMotionSetRotationExperimentOutputTranslationBits,
+                IsFiniteFloatBits);
+            const auto finiteRestoration =
+                std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationExperimentOriginalMatrixBits,
+                    IsFiniteFloatBits) &&
+                std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationExperimentRestoredMatrixBits,
+                    IsFiniteFloatBits);
+            bool translationStable = true;
+            for (std::size_t sample = 0u;
+                 sample < kSetRotationExperimentSampleCount;
+                 ++sample) {
+                for (std::size_t lane = 0u; lane < 3u; ++lane) {
+                    translationStable = translationStable &&
+                        capture.nativeRigidMotionSetRotationExperimentOutputTranslationBits[
+                            sample * 3u + lane] ==
+                        capture.nativeRigidMotionTranslationBits[lane];
+                }
+            }
+            bool originalRotationMatches = true;
+            for (std::size_t column = 0u;
+                 column < 3u;
+                 ++column) {
+                for (std::size_t lane = 0u; lane < 3u; ++lane) {
+                    originalRotationMatches = originalRotationMatches &&
+                        capture.nativeRigidMotionSetRotationExperimentOriginalMatrixBits[
+                            column * 4u + lane] ==
+                        capture.nativeRigidMotionRotationBits[column * 3u + lane];
+                }
+            }
+            if (!rotationResetRequired ||
+                capture.nativeRigidMotionSetRotationExperimentObservationKind !=
+                    "verified-set-rotation-output" ||
+                capture.nativeRigidMotionSetRotationExperimentSampleCount !=
+                    kSetRotationExperimentSampleCount ||
+                capture.nativeRigidMotionSetRotationExperimentInputQuaternionBits !=
+                    expectedInput ||
+                !finiteOutput || !finiteTranslation || !finiteRestoration ||
+                !translationStable ||
+                !originalRotationMatches ||
+                capture.nativeRigidMotionSetRotationExperimentRestoredMatrixBits !=
+                    capture.nativeRigidMotionSetRotationExperimentOriginalMatrixBits ||
+                capture.nativeRigidMotionRestoredRotationBits !=
+                    capture.nativeRigidMotionRotationBits) {
+                result.error =
+                    "SetRotation experiment corpus or restoration is malformed";
+                return result;
+            }
+        }
         const auto setRotationRangeCount = std::ranges::count_if(
             capture.nativeRootShapeCodeRanges,
             [&capture](const CodeRangeSummary& range) {
@@ -1433,6 +1516,30 @@ namespace grass_oracle::collision_probe
             AppendU32(canonical, bits);
         AppendBool(
             canonical,
+            capture.nativeRigidMotionSetRotationExperimentPresent);
+        AppendString(
+            canonical,
+            capture.nativeRigidMotionSetRotationExperimentObservationKind);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationExperimentSampleCount);
+        for (const auto bits :
+             capture.nativeRigidMotionSetRotationExperimentOriginalMatrixBits)
+            AppendU32(canonical, bits);
+        for (const auto bits :
+             capture.nativeRigidMotionSetRotationExperimentRestoredMatrixBits)
+            AppendU32(canonical, bits);
+        for (const auto bits :
+             capture.nativeRigidMotionSetRotationExperimentInputQuaternionBits)
+            AppendU32(canonical, bits);
+        for (const auto bits :
+             capture.nativeRigidMotionSetRotationExperimentOutputMatrixBits)
+            AppendU32(canonical, bits);
+        for (const auto bits :
+             capture.nativeRigidMotionSetRotationExperimentOutputTranslationBits)
+            AppendU32(canonical, bits);
+        AppendBool(
+            canonical,
             capture.nativeRigidMotionSetRotationTargetPresent);
         AppendU64(
             canonical,
@@ -1710,6 +1817,45 @@ namespace grass_oracle::collision_probe
         output.append(",\"native_rigid_motion_restored_quaternion1_bits\":");
         AppendJsonBits(
             output, capture.nativeRigidMotionRestoredQuaternion1Bits);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_experiment_present\":");
+        AppendJsonBool(
+            output,
+            capture.nativeRigidMotionSetRotationExperimentPresent);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_experiment_observation_kind\":");
+        AppendJsonString(
+            output,
+            capture.nativeRigidMotionSetRotationExperimentObservationKind);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_experiment_sample_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationExperimentSampleCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_experiment_original_matrix_bits\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationExperimentOriginalMatrixBits);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_experiment_restored_matrix_bits\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationExperimentRestoredMatrixBits);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_experiment_input_quaternion_bits\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationExperimentInputQuaternionBits);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_experiment_output_matrix_bits\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationExperimentOutputMatrixBits);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_experiment_output_translation_bits\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationExperimentOutputTranslationBits);
         output.append(",\"native_rigid_motion_set_rotation_target_present\":");
         AppendJsonBool(
             output,

@@ -75,6 +75,7 @@
 - [Native REFR transform](experiments/refr-transform-native.md)
 - [SSE direct primitive leaf framing](experiments/sse-nif-primitive-shape-catalog.md)
 - [Normalized direct-CELL collision slice](experiments/nif-collision-direct-cell-scene.md)
+- [Schema-18 SetRotation through-path helper experiment](experiments/native-set-rotation-helper-abi-probe.md)
 
 ## Decisions
 
@@ -124,6 +125,7 @@
 - [ADR-0044: Bounded native motion-rotation reset](decisions/0044-bounded-native-motion-rotation-reset.md)
 - [ADR-0045: Bounded native motion SetRotation target](decisions/0045-bounded-motion-set-rotation-target.md)
 - [ADR-0046: Bounded native SetRotation quaternion-helper identity](decisions/0046-bounded-motion-set-rotation-quaternion-helper.md)
+- [ADR-0047: Observe the quaternion helper through the verified SetRotation path](decisions/0047-set-rotation-through-path-observation.md)
 
 ## Evidence policy
 

@@ -17,7 +17,16 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 17
+CAPTURE_SCHEMA = 18
+SET_ROTATION_EXPERIMENT_SAMPLE_COUNT = 6
+SET_ROTATION_EXPERIMENT_INPUT_QUATERNION_BITS = (
+    0x00000000, 0x00000000, 0x00000000, 0x3F800000,
+    0x3F3504F3, 0x00000000, 0x00000000, 0x3F3504F3,
+    0x00000000, 0x3F3504F3, 0x00000000, 0x3F3504F3,
+    0x00000000, 0x00000000, 0x3F3504F3, 0x3F3504F3,
+    0x3EFFEE83, 0xBEFFDDB4, 0x3F001030, 0x3F0009B1,
+    0x3E99999A, 0xBECCCCCD, 0x3F000000, 0x3F333333,
+)
 CAPSULE_PINE05_FIXTURE_PATH = "meshes/landscape/trees/treepineforest05.nif"
 CAPSULE_PINE04_FIXTURE_PATH = "meshes/landscape/trees/treepineforest04.nif"
 CAPSULE_TRANSLATED_FIXTURE_PATH = (
@@ -149,6 +158,7 @@ INT_FIELDS = (
     "native_rigid_motion_set_rotation_quaternion_helper_call_rva",
     "native_rigid_motion_set_rotation_direct_jump_count",
     "native_rigid_motion_set_rotation_quaternion_helper_closure_count",
+    "native_rigid_motion_set_rotation_experiment_sample_count",
 )
 SIGNED_INT_FIELDS = ("native_root_shape_container_offset",)
 BOOL_FIELDS = (
@@ -165,6 +175,7 @@ BOOL_FIELDS = (
     "native_rigid_motion_rotation_reset_present",
     "native_rigid_motion_set_rotation_target_present",
     "native_rigid_motion_set_rotation_quaternion_helper_present",
+    "native_rigid_motion_set_rotation_experiment_present",
     "native_root_shape_present",
     "native_capsule_fields_present",
     "native_capsule_aabbs_present",
@@ -191,6 +202,7 @@ STRING_FIELDS = (
     "native_root_shape_vtable_match",
     "native_root_shape_vtable_digest",
     "native_root_shape_rtti_type",
+    "native_rigid_motion_set_rotation_experiment_observation_kind",
     "native_root_shape_container_type",
     "native_root_shape_container_vtable_match",
     "native_root_shape_container_vtable_digest",
@@ -375,6 +387,32 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     )
     for name, length in transform_bit_fields:
         normalized[name] = _bounded_int_list(record, name, length)
+    normalized[
+        "native_rigid_motion_set_rotation_experiment_input_quaternion_bits"
+    ] = _bounded_int_list(
+        record,
+        "native_rigid_motion_set_rotation_experiment_input_quaternion_bits",
+        SET_ROTATION_EXPERIMENT_SAMPLE_COUNT * 4,
+    )
+    normalized[
+        "native_rigid_motion_set_rotation_experiment_output_matrix_bits"
+    ] = _bounded_int_list(
+        record,
+        "native_rigid_motion_set_rotation_experiment_output_matrix_bits",
+        SET_ROTATION_EXPERIMENT_SAMPLE_COUNT * 12,
+    )
+    normalized[
+        "native_rigid_motion_set_rotation_experiment_output_translation_bits"
+    ] = _bounded_int_list(
+        record,
+        "native_rigid_motion_set_rotation_experiment_output_translation_bits",
+        SET_ROTATION_EXPERIMENT_SAMPLE_COUNT * 3,
+    )
+    for name in (
+        "native_rigid_motion_set_rotation_experiment_original_matrix_bits",
+        "native_rigid_motion_set_rotation_experiment_restored_matrix_bits",
+    ):
+        normalized[name] = _bounded_int_list(record, name, 12)
     if normalized["collision_owner_transforms_present"]:
         owner_bits = (
             normalized["collision_owner_local_rotation_bits"]
@@ -468,6 +506,84 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
         any(normalized[name]) for name, _ in rotation_reset_fields
     ):
         raise ValueError("native rigid motion rotation reset is missing or nonzero")
+    experiment_present = normalized[
+        "native_rigid_motion_set_rotation_experiment_present"
+    ]
+    experiment_input = normalized[
+        "native_rigid_motion_set_rotation_experiment_input_quaternion_bits"
+    ]
+    experiment_output = normalized[
+        "native_rigid_motion_set_rotation_experiment_output_matrix_bits"
+    ]
+    if not experiment_present:
+        if (
+            normalized[
+                "native_rigid_motion_set_rotation_experiment_observation_kind"
+            ]
+            or normalized["native_rigid_motion_set_rotation_experiment_sample_count"]
+            or any(experiment_input)
+            or any(experiment_output)
+            or any(
+                normalized[
+                    "native_rigid_motion_set_rotation_experiment_output_translation_bits"
+                ]
+            )
+            or any(
+                normalized[
+                    "native_rigid_motion_set_rotation_experiment_original_matrix_bits"
+                ]
+            )
+            or any(
+                normalized[
+                    "native_rigid_motion_set_rotation_experiment_restored_matrix_bits"
+                ]
+            )
+        ):
+            raise ValueError("unpopulated SetRotation experiment fields are nonzero")
+    else:
+        output_values = [_float32_from_bits(value) for value in experiment_output]
+        output_translation = normalized[
+            "native_rigid_motion_set_rotation_experiment_output_translation_bits"
+        ]
+        original_matrix = normalized[
+            "native_rigid_motion_set_rotation_experiment_original_matrix_bits"
+        ]
+        restored_matrix = normalized[
+            "native_rigid_motion_set_rotation_experiment_restored_matrix_bits"
+        ]
+        original_rotation_matches = all(
+            original_matrix[column * 4 + lane]
+            == normalized["native_rigid_motion_rotation_bits"][column * 3 + lane]
+            for column in range(3)
+            for lane in range(3)
+        )
+        translation_stable = all(
+            output_translation[sample * 3 + lane]
+            == normalized["native_rigid_motion_translation_bits"][lane]
+            for sample in range(SET_ROTATION_EXPERIMENT_SAMPLE_COUNT)
+            for lane in range(3)
+        )
+        if (
+            not rotation_reset_required
+            or normalized[
+                "native_rigid_motion_set_rotation_experiment_observation_kind"
+            ]
+            != "verified-set-rotation-output"
+            or normalized["native_rigid_motion_set_rotation_experiment_sample_count"]
+            != SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
+            or tuple(experiment_input)
+            != SET_ROTATION_EXPERIMENT_INPUT_QUATERNION_BITS
+            or not all(math.isfinite(value) for value in output_values)
+            or not all(math.isfinite(_float32_from_bits(value)) for value in output_translation)
+            or not translation_stable
+            or not original_rotation_matches
+            or restored_matrix != original_matrix
+            or not all(math.isfinite(_float32_from_bits(value)) for value in original_matrix)
+            or not all(math.isfinite(_float32_from_bits(value)) for value in restored_matrix)
+            or normalized["native_rigid_motion_restored_rotation_bits"]
+            != normalized["native_rigid_motion_rotation_bits"]
+        ):
+            raise ValueError("SetRotation experiment corpus or restoration is malformed")
     normalized["native_rigid_motion_set_rotation_direct_jump_rvas"] = (
         _bounded_u64_list(
             record,
@@ -1617,6 +1733,30 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         ],
         "native_rigid_motion_restored_quaternion1_bits": record[
             "native_rigid_motion_restored_quaternion1_bits"
+        ],
+        "native_rigid_motion_set_rotation_experiment_present": record[
+            "native_rigid_motion_set_rotation_experiment_present"
+        ],
+        "native_rigid_motion_set_rotation_experiment_observation_kind": record[
+            "native_rigid_motion_set_rotation_experiment_observation_kind"
+        ],
+        "native_rigid_motion_set_rotation_experiment_sample_count": record[
+            "native_rigid_motion_set_rotation_experiment_sample_count"
+        ],
+        "native_rigid_motion_set_rotation_experiment_input_quaternion_bits": record[
+            "native_rigid_motion_set_rotation_experiment_input_quaternion_bits"
+        ],
+        "native_rigid_motion_set_rotation_experiment_output_matrix_bits": record[
+            "native_rigid_motion_set_rotation_experiment_output_matrix_bits"
+        ],
+        "native_rigid_motion_set_rotation_experiment_output_translation_bits": record[
+            "native_rigid_motion_set_rotation_experiment_output_translation_bits"
+        ],
+        "native_rigid_motion_set_rotation_experiment_original_matrix_bits": record[
+            "native_rigid_motion_set_rotation_experiment_original_matrix_bits"
+        ],
+        "native_rigid_motion_set_rotation_experiment_restored_matrix_bits": record[
+            "native_rigid_motion_set_rotation_experiment_restored_matrix_bits"
         ],
         "native_rigid_motion_set_rotation_target_present": record[
             "native_rigid_motion_set_rotation_target_present"

@@ -2,6 +2,50 @@
 
 ## 2026-08-23 - Native SetRotation quaternion helper identity
 
+## 2026-08-23 - Schema-18 SetRotation through-path helper experiment
+
+**Confirmed design boundary:** The safe observer uses only the already verified
+`hkpMotion::SetRotation` target and its established ABI. It does not directly
+call RVA `0xA89B70` or install an entry hook. Six fixed binary32 quaternion
+inputs are applied to the unattached pine04 body, with identity reapplied before
+each sample. Each sample records the complete 12 lanes of the three
+column-major `hkMatrix3` vectors and separately records translation bits.
+
+**Confirmed safety contract:** The observer requires the pinned original
+quaternion, checks translation/body/shape/user-data invariants after every
+sample, restores the original motion state unconditionally, and requires exact
+final rotation/quaternion restoration. Public schema-18 evidence includes only
+normalized input/output bits and bounded provenance; private code windows remain
+ignored.
+
+**Unknown boundary:** This through-path output does not prove helper ABI,
+register ownership, SIMD lane association, normalization, operation ordering,
+or general quaternion arithmetic. No provider or production collision/CGID
+behavior is promoted. Exact-three fresh isolated runs with final-source hashes
+are required before classifying the corpus output as reproducible evidence.
+
+**Confirmed exact-three result:** Three fresh isolated final-source processes
+accepted the six-input corpus and agree on semantic digest
+`294de386125cac5f31829fc0623620ca7171606004f066c53bb0f7e50bde630e` and
+normalized-summary SHA-256
+`a40e324b17b6235389c6e2aa4297f1ed02e644370787b0b048205b77a9290149`.
+The accepted log SHA-256s are
+`2901e35cd88e86ae098d80cfde057d8c634f1a95e17c1e9f4e3f02e7623ccfd5`,
+`1b76cecc92806186697176dff871438007cedbf363e65d10d35b586b80ce0d50`, and
+`b8415cc800cc1fb5c57a2ad82410e09f9dea6b741183f72454d2b3151ed69f40`.
+The final-source DLL is
+`2c457246f7c0607aa42121b9edb82a4c1a04e1ebe3bba085afb9f34b6735fcc5`; the
+444,399-byte package is
+`84f58a854582479c0f416d3251574f52819fb608acc0e05fe51eff7878abccf7`.
+
+**Confirmed bounded comparison:** A private clean-room comparison against the
+three final normalized summaries fits `216/216` matrix lanes (six inputs × 12
+lanes × three processes). A conventional diagonal-order candidate misses 9
+lanes, while a normalize-first candidate misses 96; observed W/padded lanes
+are nonzero. This is a through-path output fit only (**Inference** about any
+formula); helper ABI ownership, subterms, association, branches, and general
+domain remain **Unknown**, so no arithmetic implementation is promoted.
+
 **Confirmed control-flow boundary:** GrassOracle `0.3.57`/schema 17 requires
 the exact direct call instruction at RVA `0xBE65FE` inside the verified
 SetRotation range `[0xBE65D0,0xBE665B)` to target pinned RVA `0xA89B70`.

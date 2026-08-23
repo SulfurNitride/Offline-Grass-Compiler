@@ -125,6 +125,14 @@ def capture_record() -> dict[str, object]:
         "native_rigid_motion_restored_rotation_bits": [0] * 9,
         "native_rigid_motion_restored_quaternion0_bits": [0] * 4,
         "native_rigid_motion_restored_quaternion1_bits": [0] * 4,
+        "native_rigid_motion_set_rotation_experiment_present": False,
+        "native_rigid_motion_set_rotation_experiment_observation_kind": "",
+        "native_rigid_motion_set_rotation_experiment_sample_count": 0,
+        "native_rigid_motion_set_rotation_experiment_input_quaternion_bits": [0] * 24,
+        "native_rigid_motion_set_rotation_experiment_output_matrix_bits": [0] * 72,
+        "native_rigid_motion_set_rotation_experiment_output_translation_bits": [0] * 18,
+        "native_rigid_motion_set_rotation_experiment_original_matrix_bits": [0] * 12,
+        "native_rigid_motion_set_rotation_experiment_restored_matrix_bits": [0] * 12,
         "native_rigid_motion_set_rotation_target_present": False,
         "native_rigid_motion_set_rotation_slot_rva": 0,
         "native_rigid_motion_set_rotation_resolved_rva": 0,
@@ -445,6 +453,137 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         result = summarizer.summarize_records(
             [pine04, copy.deepcopy(pine04), copy.deepcopy(pine04)]
         )
+        experiment = copy.deepcopy(pine04)
+        experiment["native_rigid_motion_set_rotation_experiment_present"] = True
+        experiment[
+            "native_rigid_motion_set_rotation_experiment_observation_kind"
+        ] = "verified-set-rotation-output"
+        experiment["native_rigid_motion_set_rotation_experiment_sample_count"] = (
+            summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
+        )
+        experiment[
+            "native_rigid_motion_set_rotation_experiment_input_quaternion_bits"
+        ] = list(summarizer.SET_ROTATION_EXPERIMENT_INPUT_QUATERNION_BITS)
+        experiment[
+            "native_rigid_motion_set_rotation_experiment_output_matrix_bits"
+        ] = [
+            value
+            for _ in range(summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT)
+            for value in (
+                0x3F800000, 0, 0, 0,
+                0, 0x3F800000, 0, 0,
+                0, 0, 0x3F800000, 0,
+            )
+        ]
+        experiment[
+            "native_rigid_motion_set_rotation_experiment_output_translation_bits"
+        ] = [0, 0, 0] * summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
+        experiment[
+            "native_rigid_motion_set_rotation_experiment_original_matrix_bits"
+        ] = [
+            0x3F800000, 0, 0, 0,
+            0, 0x3F800000, 0, 0,
+            0, 0, 0x3F800000, 0,
+        ]
+        experiment[
+            "native_rigid_motion_set_rotation_experiment_restored_matrix_bits"
+        ] = list(
+            experiment[
+                "native_rigid_motion_set_rotation_experiment_original_matrix_bits"
+            ]
+        )
+        experiment_result = summarizer.summarize_records(
+            [experiment, copy.deepcopy(experiment), copy.deepcopy(experiment)]
+        )
+        self.assertTrue(experiment_result["agreement"])
+        self.assertEqual(
+            experiment_result["summary"][
+                "native_rigid_motion_set_rotation_experiment_sample_count"
+            ],
+            summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT,
+        )
+        malformed_experiment = copy.deepcopy(experiment)
+        malformed_experiment[
+            "native_rigid_motion_set_rotation_experiment_input_quaternion_bits"
+        ][0] ^= 1
+        with self.assertRaisesRegex(ValueError, "experiment corpus"):
+            summarizer.summarize_records(
+                [
+                    malformed_experiment,
+                    copy.deepcopy(malformed_experiment),
+                    copy.deepcopy(malformed_experiment),
+                ]
+            )
+        absent_nonzero = copy.deepcopy(pine04)
+        absent_nonzero[
+            "native_rigid_motion_set_rotation_experiment_input_quaternion_bits"
+        ][0] = 1
+        with self.assertRaisesRegex(ValueError, "unpopulated SetRotation"):
+            summarizer.summarize_records(
+                [absent_nonzero, copy.deepcopy(absent_nonzero), copy.deepcopy(absent_nonzero)]
+            )
+        absent_partial = copy.deepcopy(pine04)
+        absent_partial[
+            "native_rigid_motion_set_rotation_experiment_observation_kind"
+        ] = "verified-set-rotation-output"
+        with self.assertRaisesRegex(ValueError, "unpopulated SetRotation"):
+            summarizer.summarize_records(
+                [absent_partial, copy.deepcopy(absent_partial), copy.deepcopy(absent_partial)]
+            )
+        other_fixture_experiment = copy.deepcopy(experiment)
+        other_fixture_experiment["model_path"] = summarizer.CAPSULE_PINE05_FIXTURE_PATH
+        with self.assertRaisesRegex(ValueError, "rotation reset|experiment corpus"):
+            summarizer.summarize_records(
+                [
+                    other_fixture_experiment,
+                    copy.deepcopy(other_fixture_experiment),
+                    copy.deepcopy(other_fixture_experiment),
+                ]
+            )
+        wrong_kind = copy.deepcopy(experiment)
+        wrong_kind[
+            "native_rigid_motion_set_rotation_experiment_observation_kind"
+        ] = "guessed-helper-abi"
+        with self.assertRaisesRegex(ValueError, "experiment corpus"):
+            summarizer.summarize_records(
+                [wrong_kind, copy.deepcopy(wrong_kind), copy.deepcopy(wrong_kind)]
+            )
+        wrong_count = copy.deepcopy(experiment)
+        wrong_count[
+            "native_rigid_motion_set_rotation_experiment_sample_count"
+        ] += 1
+        with self.assertRaisesRegex(ValueError, "experiment corpus"):
+            summarizer.summarize_records(
+                [wrong_count, copy.deepcopy(wrong_count), copy.deepcopy(wrong_count)]
+            )
+        unstable_translation = copy.deepcopy(experiment)
+        unstable_translation[
+            "native_rigid_motion_set_rotation_experiment_output_translation_bits"
+        ][0] = 0x3F800000
+        with self.assertRaisesRegex(ValueError, "experiment corpus"):
+            summarizer.summarize_records(
+                [
+                    unstable_translation,
+                    copy.deepcopy(unstable_translation),
+                    copy.deepcopy(unstable_translation),
+                ]
+            )
+        unrecovered = copy.deepcopy(experiment)
+        unrecovered[
+            "native_rigid_motion_set_rotation_experiment_restored_matrix_bits"
+        ][0] ^= 1
+        with self.assertRaisesRegex(ValueError, "experiment corpus"):
+            summarizer.summarize_records(
+                [unrecovered, copy.deepcopy(unrecovered), copy.deepcopy(unrecovered)]
+            )
+        nonfinite = copy.deepcopy(experiment)
+        nonfinite[
+            "native_rigid_motion_set_rotation_experiment_output_matrix_bits"
+        ][0] = 0x7FC00000
+        with self.assertRaisesRegex(ValueError, "experiment corpus"):
+            summarizer.summarize_records(
+                [nonfinite, copy.deepcopy(nonfinite), copy.deepcopy(nonfinite)]
+            )
         changed_final = copy.deepcopy(pine04)
         changed_final["native_rigid_motion_set_rotation_resolved_rva"] += 1
         with self.assertRaisesRegex(ValueError, "quaternion helper"):

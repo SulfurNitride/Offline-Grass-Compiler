@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.57.zip`.
+`dist/GrassOracle-0.3.58.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.57` collision mode calls the
+The separate development-only `GrassOracle 0.3.58` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -195,6 +195,14 @@ bit-exactly: serialized XYZ/radius copy to native XYZ/radius and native W equals
 radius. This loader-field evidence is not wired into the offline compiler
 and does not establish native conversion, MOPP execution, triangles,
 attachment, or queries.
+
+The isolated `--capture-motion-set-rotation-experiment` mode is a
+development-only schema-18 observation for pine04. It calls only the already
+verified `hkpMotion::SetRotation` target, records six fixed binary32 quaternion
+inputs, complete 12-lane `hkMatrix3` column output, and per-sample translation
+invariants, then restores the original motion state. This proves no direct
+helper ABI or general quaternion arithmetic; those remain Unknown and the
+experiment is not wired into the standalone provider or generator.
 
 Schema 6 additionally retains declared runtime Ni owner local/world and native
 rigid-motion transform components. Three non-identity-rotation pine captures
