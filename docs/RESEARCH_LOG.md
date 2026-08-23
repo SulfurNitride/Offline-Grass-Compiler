@@ -1,5 +1,45 @@
 # Research log
 
+## 2026-08-23 - Distinguishing nine-ray local capsule corpus
+
+**Confirmed implementation:** GrassOracle 0.3.50 schema 10 preserves the
+schema-9 exact identity, hidden-return ABI, complete code-range, sentinel/key,
+unattached-body, and post-call mutation checks. Nine fixed project-owned rays
+and nine initial fraction bits are declared at
+`src/CollisionProbeContract.h:24-64`; capture is at
+`src/CollisionProbe.cpp:1609-1720`; validation, semantic hashing, and JSON are
+at `src/CollisionProbeContract.cpp:713-790,1141-1165,1374-1404`. The private
+summarizer independently requires the same fixed inputs, bounded classes,
+fractions, normals, and keys (`tools/summarize_collision_capture.py:20-67,
+456-540`).
+
+**Confirmed controlled result:** Three fresh pine05 processes agree on semantic
+digest `6814961950f8f6649ea7239717f0930b012cf9f440f251b32e8a780d5b7e5832`
+and normalized-summary SHA-256
+`cf4a9160623e35d8eb19f2a629507ae15a2533630c97e43278180c322b8a07d9`.
+Three fresh pine04 processes agree on semantic digest
+`2dd94cdbda1c3d24988a6f9b81b57d0ebe4bd688407fe3f604b9023ed37482f1`
+and summary SHA-256
+`098a2b91eaa4c6835c7c496867659e74ed858f66020a416a3feb52a926c47c20`.
+All six used plugin SHA-256
+`a09860a9575306e2b6fd67c3c5044027a2fc9a2a3bebe3deececb42e343c0123`
+and the unchanged complete native range digest from F-125.
+
+Both fixtures return hit bits `[1,0,1,1,0,1,1,0,0]`. Their added rays confirm
+cap A, inside-start miss, oblique body, clipped miss retaining
+initial fraction `0.25f`, and shortened-end miss. The near-axis ray selects
+body for pine05 and cap A for pine04. Every hit fraction/normal and every miss
+sentinel repeats exactly. The standalone x86 SSE candidate exact-bit tests now
+match all 18 outcomes (`offline/tests/NativeCapsuleRayTests.cpp:30-250`).
+
+**Conclusion:** The expanded exact agreement is **Confirmed on the controlled
+x86-64 host**. The conventional analytic comparator still matches hit classes
+but differs by as much as 169,739 ULP on pine05's near-axis hit; it remains
+non-native. True tangency, the exact parallel threshold, degenerate geometry,
+arbitrary capsule/ray coverage, processor-independent `RSQRTSS`, filters,
+transforms, attachment, broadphase, hit ordering, scene membership, and NGIO
+equivalence remain **Unknown**. No modlist validation or CGID output occurred.
+
 ## 2026-08-23 - Native local capsule-ray arithmetic candidate
 
 **Confirmed semantic evidence:** A bounded private audit covered the complete

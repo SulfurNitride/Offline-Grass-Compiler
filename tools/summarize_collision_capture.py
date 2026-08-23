@@ -17,7 +17,7 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 9
+CAPTURE_SCHEMA = 10
 CAPSULE_DISTINGUISHING_ROTATION_BITS = (
     0x3EB851EC, 0x3EF5C28F, 0xBF4CCCCD,
     0xBF4CCCCD, 0x3F19999A, 0x00000000,
@@ -30,12 +30,30 @@ CAPSULE_RAY_FROM_BITS = (
     0x00000000, 0x40800000, 0x00000000,
     0x00000000, 0x40800000, 0x40800000,
     0xC0800000, 0x00000000, 0x00000000,
+    0x41F00000, 0x00000000, 0x00000000,
+    0x00000000, 0x00000000, 0x00000000,
+    0x40800000, 0x40800000, 0x3E4CCCCD,
+    0x41F00000, 0x3E800000, 0x00000000,
+    0x00000000, 0x40800000, 0x00000000,
+    0x00000000, 0x40800000, 0x00000000,
 )
 CAPSULE_RAY_TO_BITS = (
     0x00000000, 0xC0800000, 0x00000000,
     0x00000000, 0xC0800000, 0x40800000,
     0x41F00000, 0x00000000, 0x00000000,
+    0xC0800000, 0x00000000, 0x00000000,
+    0x00000000, 0x40800000, 0x00000000,
+    0x40800000, 0xC0800000, 0xBE4CCCCD,
+    0xC0800000, 0x3E800000, 0x00000000,
+    0x00000000, 0xC0800000, 0x00000000,
+    0x00000000, 0x3F333333, 0x00000000,
 )
+CAPSULE_RAY_INITIAL_FRACTION_BITS = (
+    0x3F800000, 0x3F800000, 0x3F800000,
+    0x3F800000, 0x3F800000, 0x3F800000,
+    0x3F800000, 0x3E800000, 0x3F800000,
+)
+CAPSULE_RAY_COUNT = 9
 MAX_LOG_BYTES = 8 * 1024 * 1024
 MAX_ARRAY_ELEMENTS = 1 << 20
 MAX_DETAIL_ELEMENTS = 8192
@@ -436,15 +454,16 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     )):
         raise ValueError("unpopulated distinguishing capsule AABB is nonzero")
     capsule_ray_fields = (
-        ("native_capsule_ray_from_bits", 9),
-        ("native_capsule_ray_to_bits", 9),
-        ("native_capsule_ray_hit_bits", 3),
-        ("native_capsule_ray_normal_bits", 9),
-        ("native_capsule_ray_fraction_bits", 3),
-        ("native_capsule_ray_extra_info_bits", 3),
-        ("native_capsule_ray_shape_key_bits", 3),
-        ("native_capsule_ray_hierarchy_key_bits", 24),
-        ("native_capsule_ray_hierarchy_index_bits", 3),
+        ("native_capsule_ray_from_bits", CAPSULE_RAY_COUNT * 3),
+        ("native_capsule_ray_to_bits", CAPSULE_RAY_COUNT * 3),
+        ("native_capsule_ray_initial_fraction_bits", CAPSULE_RAY_COUNT),
+        ("native_capsule_ray_hit_bits", CAPSULE_RAY_COUNT),
+        ("native_capsule_ray_normal_bits", CAPSULE_RAY_COUNT * 3),
+        ("native_capsule_ray_fraction_bits", CAPSULE_RAY_COUNT),
+        ("native_capsule_ray_extra_info_bits", CAPSULE_RAY_COUNT),
+        ("native_capsule_ray_shape_key_bits", CAPSULE_RAY_COUNT),
+        ("native_capsule_ray_hierarchy_key_bits", CAPSULE_RAY_COUNT * 8),
+        ("native_capsule_ray_hierarchy_index_bits", CAPSULE_RAY_COUNT),
     )
     for name, length in capsule_ray_fields:
         normalized[name] = _bounded_int_list(record, name, length)
@@ -454,18 +473,32 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
             != CAPSULE_RAY_FROM_BITS
             or tuple(normalized["native_capsule_ray_to_bits"])
             != CAPSULE_RAY_TO_BITS
-            or normalized["native_capsule_ray_hit_bits"] != [1, 0, 1]
-            or normalized["native_capsule_ray_extra_info_bits"]
-            != [2, UINT32_MAX, 1]
+            or tuple(normalized["native_capsule_ray_initial_fraction_bits"])
+            != CAPSULE_RAY_INITIAL_FRACTION_BITS
+            or normalized["native_capsule_ray_hit_bits"]
+            != [1, 0, 1, 1, 0, 1, 1, 0, 0]
             or normalized["native_capsule_ray_shape_key_bits"]
-            != [UINT32_MAX] * 3
+            != [UINT32_MAX] * CAPSULE_RAY_COUNT
             or normalized["native_capsule_ray_hierarchy_key_bits"]
-            != [UINT32_MAX] * 24
+            != [UINT32_MAX] * (CAPSULE_RAY_COUNT * 8)
             or normalized["native_capsule_ray_hierarchy_index_bits"]
-            != [0] * 3
+            != [0] * CAPSULE_RAY_COUNT
         ):
             raise ValueError("native capsule ray inputs/results changed")
+        expected_extra_info = [
+            2, UINT32_MAX, 1, 0, UINT32_MAX,
+            2, None, UINT32_MAX, UINT32_MAX,
+        ]
         for ray, hit in enumerate(normalized["native_capsule_ray_hit_bits"]):
+            extra_info = normalized["native_capsule_ray_extra_info_bits"][ray]
+            if (
+                (ray == 6 and extra_info not in (0, 2))
+                or (ray != 6 and extra_info != expected_extra_info[ray])
+            ):
+                raise ValueError("native capsule ray inputs/results changed")
+            initial_fraction = _float32_from_bits(
+                normalized["native_capsule_ray_initial_fraction_bits"][ray]
+            )
             fraction = _float32_from_bits(
                 normalized["native_capsule_ray_fraction_bits"][ray]
             )
@@ -483,21 +516,23 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
                 ]
             ]
             if (
-                not math.isfinite(fraction)
+                not math.isfinite(initial_fraction)
+                or not 0.0 < initial_fraction <= 1.0
+                or not math.isfinite(fraction)
                 or fraction < 0.0
-                or fraction > 1.0
+                or fraction > initial_fraction
                 or hierarchy_index < 0
                 or hierarchy_index >= 8
             ):
                 raise ValueError("native capsule ray output is malformed")
             if hit:
-                if fraction >= 1.0 or not all(
+                if fraction >= initial_fraction or not all(
                     math.isfinite(value) for value in normals
                 ):
                     raise ValueError("native capsule ray hit is malformed")
             elif (
                 normalized["native_capsule_ray_fraction_bits"][ray]
-                != 0x3F800000
+                != normalized["native_capsule_ray_initial_fraction_bits"][ray]
                 or not all(math.isnan(value) for value in normals)
             ):
                 raise ValueError("native capsule ray miss is malformed")
@@ -1013,6 +1048,7 @@ def _project_capsule_ray_v1(
     radius: float,
     ray_from: list[float],
     ray_to: list[float],
+    maximum_fraction: float = 1.0,
 ) -> tuple[int, int, int]:
     """Conventional analytic binary32 capsule ray; explicitly non-native."""
 
@@ -1046,7 +1082,7 @@ def _project_capsule_ray_v1(
         _f32_mul(quadratic_a, quadratic_c),
     )
     if discriminant < 0.0 or quadratic_a == 0.0:
-        return 0, 0x3F800000, UINT32_MAX
+        return 0, _float32_bits(maximum_fraction), UINT32_MAX
     root = _float32(math.sqrt(discriminant))
     fraction = _float32(
         _f32_sub(-quadratic_b, root) / quadratic_a
@@ -1054,7 +1090,10 @@ def _project_capsule_ray_v1(
     projection = _f32_add(
         axis_origin, _f32_mul(fraction, axis_direction)
     )
-    if 0.0 < projection < axis_squared and 0.0 <= fraction < 1.0:
+    if (
+        0.0 < projection < axis_squared
+        and 0.0 <= fraction < maximum_fraction
+    ):
         return 1, _float32_bits(fraction), 2
 
     cap_origin = origin if projection <= 0.0 else _f32_vec_sub(
@@ -1067,13 +1106,13 @@ def _project_capsule_ray_v1(
         _f32_mul(direction_squared, cap_c),
     )
     if cap_discriminant < 0.0 or direction_squared == 0.0:
-        return 0, 0x3F800000, UINT32_MAX
+        return 0, _float32_bits(maximum_fraction), UINT32_MAX
     fraction = _float32(
         _f32_sub(-cap_b, _float32(math.sqrt(cap_discriminant))) /
         direction_squared
     )
-    if not 0.0 <= fraction < 1.0:
-        return 0, 0x3F800000, UINT32_MAX
+    if not 0.0 <= fraction < maximum_fraction:
+        return 0, _float32_bits(maximum_fraction), UINT32_MAX
     return 1, _float32_bits(fraction), 0 if projection <= 0.0 else 1
 
 
@@ -1094,7 +1133,7 @@ def _project_capsule_rays_v1(
     hits: list[int] = []
     fractions: list[int] = []
     hit_types: list[int] = []
-    for ray in range(3):
+    for ray in range(CAPSULE_RAY_COUNT):
         offset = ray * 3
         ray_from = [
             _float32_from_bits(value)
@@ -1108,8 +1147,16 @@ def _project_capsule_rays_v1(
                 offset : offset + 3
             ]
         ]
+        maximum_fraction = _float32_from_bits(
+            record["native_capsule_ray_initial_fraction_bits"][ray]
+        )
         hit, fraction, hit_type = _project_capsule_ray_v1(
-            vertex_a, vertex_b, radius, ray_from, ray_to
+            vertex_a,
+            vertex_b,
+            radius,
+            ray_from,
+            ray_to,
+            maximum_fraction,
         )
         hits.append(hit)
         fractions.append(fraction)
@@ -1298,6 +1345,9 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         ],
         "native_capsule_ray_to_bits": record[
             "native_capsule_ray_to_bits"
+        ],
+        "native_capsule_ray_initial_fraction_bits": record[
+            "native_capsule_ray_initial_fraction_bits"
         ],
         "native_capsule_ray_hit_bits": record[
             "native_capsule_ray_hit_bits"

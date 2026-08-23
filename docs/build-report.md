@@ -1,5 +1,36 @@
 # Reproducible build report
 
+## 2026-08-23 - Distinguishing nine-ray capsule checkpoint
+
+- GrassOracle 0.3.50 schema 10 expands the fixed local capsule corpus from
+  three to nine rays and records each initial output fraction. Three fresh
+  pine05 processes agree on semantic digest
+  `6814961950f8f6649ea7239717f0930b012cf9f440f251b32e8a780d5b7e5832`
+  and summary SHA-256
+  `cf4a9160623e35d8eb19f2a629507ae15a2533630c97e43278180c322b8a07d9`.
+  Three pine04 processes agree on digest
+  `2dd94cdbda1c3d24988a6f9b81b57d0ebe4bd688407fe3f604b9023ed37482f1`
+  and summary SHA-256
+  `098a2b91eaa4c6835c7c496867659e74ed858f66020a416a3feb52a926c47c20`.
+  All used plugin SHA-256
+  `a09860a9575306e2b6fd67c3c5044027a2fc9a2a3bebe3deececb42e343c0123`.
+- Both fixtures return hit bits `[1,0,1,1,0,1,1,0,0]`; the near-axis hit is
+  body for pine05 and cap A for pine04. The isolated standalone candidate
+  matches all 18 exact fractions, normals, types, and sentinels on this host.
+  The conventional analytic comparator's maximum fraction error rises to
+  169,739 ULP, while its class predictions still match.
+- Standard Release, pinned-LZ4 Release, and Debug offline builds each passed
+  29/29 CTests with no more than four build jobs. The host-native focused
+  collision contract passed; Python discovery passed 78/78; Python byte-
+  compilation, tracked shell syntax checks, and `git diff --check` passed.
+  The final clean four-job Windows rebuild produced
+  `dist/GrassOracle-0.3.50.zip` (428,346 bytes), SHA-256
+  `7809ba0ce692b8c785b69c2372796c7daf660ceefa72e0f928b03a16e652fe3d`;
+  its 1,256,960-byte DLL has SHA-256
+  `92feda39f4dbf8874edb3c41858f4988c17c7cffa8dcfe90f7b4871d5b5cbb0a`.
+- The six private captures remain ignored. No final modlist validation, CGID
+  output, attached body, world query, or production collision wiring occurred.
+
 ## 2026-08-23 - Native capsule-ray candidate checkpoint
 
 - Added the isolated standalone

@@ -636,3 +636,21 @@ branches. These behaviors, plus filters, transforms, attachment, broadphase,
 multiple-hit order, world membership, and NGIO equivalence remain **Unknown**.
 The next experiment is a project-owned schema-10 local-ray corpus spanning
 those branches and recording a non-sensitive processor contract.
+
+## 2026-08-23 schema-10 distinguishing local-ray corpus
+
+**Confirmed:** Schema 10 extends the fixed corpus to nine rays and retains each
+call's initial output fraction. Three fresh processes per pine fixture agree
+exactly. Added outcomes include cap A, inside-start miss, oblique body hit,
+a near-axis case, a clipped miss preserving `0.25f`, and a shortened-end
+miss. The near-axis case selects the body for pine05 and cap A for pine04. The
+standalone x86 SSE candidate matches all 18 exact fractions, normals, types,
+and sentinels on the controlled host; the conventional analytic comparator
+reaches 169,739 ULP error while retaining the observed classes.
+
+**Boundary:** This closes only the expanded local corpus. A true tangent, the
+relative parallel threshold, surface-start construction, zero-length and
+degenerate geometry, arbitrary inputs, CPU-independent `RSQRTSS`, nonzero
+filters, transforms/world scale, attached bodies, broadphase, multiple-hit
+ordering, CELL/world membership, and NGIO equivalence remain **Unknown**. No
+catalog, provider, CLI, or CGID path consumes these results.

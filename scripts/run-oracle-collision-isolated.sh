@@ -500,10 +500,10 @@ case "${capture_status}" in
         ;;
     ready)
         capsule_ready_count="$(grep -Ec \
-            '"schema":9,"event":"collision-loader-capture","status":"ready".*"native_root_shape_vtable_match":"hkpCapsuleShape".*"collision_owner_transforms_present":true.*"native_rigid_motion_transform_present":true.*"native_capsule_fields_present":true.*"native_capsule_aabbs_present":true.*"native_capsule_distinguishing_aabb_present":true.*"native_capsule_rays_present":true.*"semantic_digest":"[0-9a-f]{64}"' \
+            '"schema":10,"event":"collision-loader-capture","status":"ready".*"native_root_shape_vtable_match":"hkpCapsuleShape".*"collision_owner_transforms_present":true.*"native_rigid_motion_transform_present":true.*"native_capsule_fields_present":true.*"native_capsule_aabbs_present":true.*"native_capsule_distinguishing_aabb_present":true.*"native_capsule_rays_present":true.*"semantic_digest":"[0-9a-f]{64}"' \
             "${capture_directory}/GrassOracle.log" || true)"
         if [[ "${capsule_ready_count}" != 1 ]]; then
-            echo "Refusing to store capture: ready status lacks the schema-9 local capsule-ray contract." >&2
+            echo "Refusing to store capture: ready status lacks the schema-10 local capsule-ray contract." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi

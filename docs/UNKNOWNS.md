@@ -178,10 +178,13 @@ order alone is insufficient.
    analytic comparator matches their hit classes but differs by as much as 274
    ULP in hit fraction. F-126's isolated x86 SSE transcription closes that
    difference for all six controlled-host outcomes, including normals, but its
-   hardware `RSQRTSS` estimate is not a CPU-independent contract. Tangencies,
-   parallel and degenerate inputs, surface starts, clipped fractions, broader
-   capsules/rays, filtering, attachment, world transforms, multiple-hit
-   ordering, and scene equivalence remain Unknown.
+   hardware `RSQRTSS` estimate is not a CPU-independent contract. F-127 expands
+   the exact controlled-host agreement to 18 outcomes and covers reverse cap,
+   inside-start, oblique body, fixture-dependent near-axis body/cap selection,
+   a clipped `0.25f` miss, and shortened-segment miss. Constructed tangencies,
+   the exact parallel threshold, surface starts, zero-length/degenerate inputs,
+   arbitrary capsules/rays, filtering, attachment, world transforms, multiple-
+   hit ordering, and scene equivalence remain Unknown.
 3. How does Skyrim convert the now-exact serialized compressed-MOPP records
    into narrowed material arrays, inserted transform/big-triangle fields,
    runtime chunks, filters, and body links? How are MOPP instructions,

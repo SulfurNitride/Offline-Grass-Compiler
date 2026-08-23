@@ -1,5 +1,22 @@
 # Sources
 
+## Project-authored 0.3.50 distinguishing capsule-ray corpus
+
+- `src/CollisionProbeContract.h:24-64,300-326` defines schema 10's nine exact
+  project-ray inputs, initial fractions, and bounded result storage.
+  `src/CollisionProbe.cpp:1609-1720` performs the identity-gated calls through
+  the established hidden-return ABI. `src/CollisionProbeContract.cpp:713-790,
+  1141-1165,1374-1404` validates, hashes, and serializes the records.
+- `tools/summarize_collision_capture.py:20-67,456-540` independently validates
+  the private schema-10 record and emits bounded aggregate evidence.
+  `tests/CollisionProbeContractTests.cpp` and
+  `tests/test_summarize_collision_capture.py` cover fixed-input, initial-
+  fraction, hit/type, sentinel, malformed, and repeat boundaries.
+- `offline/tests/NativeCapsuleRayTests.cpp:30-250` contains only the retained
+  numeric fixture/ray result bits and proves controlled-host exact agreement
+  for all 18 comparisons. The input/output layouts remain pinned to the two
+  CommonLibSSE-NG commits cited by the candidate and schema-9 sections below.
+
 ## Project-authored native capsule-ray arithmetic candidate
 
 - `offline/include/ogc/NativeCapsuleRay.h:9-64` defines the explicit

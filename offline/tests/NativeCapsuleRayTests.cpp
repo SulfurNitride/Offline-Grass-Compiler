@@ -34,14 +34,30 @@ namespace
         std::uint32_t radius,
         std::size_t ray)
     {
-        constexpr std::array<std::uint32_t, 9> from{
+        constexpr std::array<std::uint32_t, 27> from{
             0x00000000u, 0x40800000u, 0x00000000u,
             0x00000000u, 0x40800000u, 0x40800000u,
-            0xC0800000u, 0x00000000u, 0x00000000u };
-        constexpr std::array<std::uint32_t, 9> to{
+            0xC0800000u, 0x00000000u, 0x00000000u,
+            0x41F00000u, 0x00000000u, 0x00000000u,
+            0x00000000u, 0x00000000u, 0x00000000u,
+            0x40800000u, 0x40800000u, 0x3E4CCCCDu,
+            0x41F00000u, 0x3E800000u, 0x00000000u,
+            0x00000000u, 0x40800000u, 0x00000000u,
+            0x00000000u, 0x40800000u, 0x00000000u };
+        constexpr std::array<std::uint32_t, 27> to{
             0x00000000u, 0xC0800000u, 0x00000000u,
             0x00000000u, 0xC0800000u, 0x40800000u,
-            0x41F00000u, 0x00000000u, 0x00000000u };
+            0x41F00000u, 0x00000000u, 0x00000000u,
+            0xC0800000u, 0x00000000u, 0x00000000u,
+            0x00000000u, 0x40800000u, 0x00000000u,
+            0x40800000u, 0xC0800000u, 0xBE4CCCCDu,
+            0xC0800000u, 0x3E800000u, 0x00000000u,
+            0x00000000u, 0xC0800000u, 0x00000000u,
+            0x00000000u, 0x3F333333u, 0x00000000u };
+        constexpr std::array<std::uint32_t, 9> maximumFractions{
+            0x3F800000u, 0x3F800000u, 0x3F800000u,
+            0x3F800000u, 0x3F800000u, 0x3F800000u,
+            0x3F800000u, 0x3E800000u, 0x3F800000u };
         const std::size_t offset = ray * 3u;
         return {
             Vector({ vertexA[0], vertexA[1], vertexA[2] }),
@@ -49,7 +65,7 @@ namespace
             Float(radius),
             Vector({ from[offset], from[offset + 1u], from[offset + 2u] }),
             Vector({ to[offset], to[offset + 1u], to[offset + 2u] }),
-            1.0F,
+            Float(maximumFractions[ray]),
         };
     }
 
@@ -80,22 +96,36 @@ namespace
             1099328140u, 3174984969u, 1031445187u, 1050254979u };
         constexpr std::array<std::uint32_t, 4> b{
             3212120737u, 3174984827u, 1024128047u, 1050254979u };
-        constexpr std::array<std::uint32_t, 3> fractions{
-            1055909940u, 1065353216u, 1034258989u };
-        constexpr std::array<std::uint32_t, 9> normals{
+        constexpr std::array<std::uint32_t, 9> fractions{
+            1055909940u, 1065353216u, 1034258989u,
+            1052926178u, 1065353216u, 1055907014u,
+            1060196210u, 1048576000u, 1065353216u };
+        constexpr std::array<std::uint32_t, 27> normals{
             960322032u, 1065236076u, 3186726654u,
             2143289344u, 2143289344u, 2143289344u,
-            3212525324u, 1042197160u, 3186069393u };
-        constexpr std::array<NativeCapsuleRayHitType, 3> types{
+            3212525324u, 1042197160u, 3186069393u,
+            1064793707u, 1042197279u, 3192967071u,
+            2143289344u, 2143289344u, 2143289344u,
+            958014893u, 1065275068u, 3183833281u,
+            963863502u, 1065160797u, 3189417107u,
+            2143289344u, 2143289344u, 2143289344u,
+            2143289344u, 2143289344u, 2143289344u };
+        constexpr std::array<NativeCapsuleRayHitType, 9> types{
             NativeCapsuleRayHitType::body,
             NativeCapsuleRayHitType::none,
-            NativeCapsuleRayHitType::capB };
-        for (std::size_t ray = 0u; ray < 3u; ++ray) {
+            NativeCapsuleRayHitType::capB,
+            NativeCapsuleRayHitType::capA,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::body,
+            NativeCapsuleRayHitType::body,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::none };
+        for (std::size_t ray = 0u; ray < types.size(); ++ray) {
             const auto result = EvaluateNativeCapsuleRayCandidate(
                 Input(a, b, 1050254979u, ray));
             RequireBits(
                 result,
-                ray != 1u,
+                types[ray] != NativeCapsuleRayHitType::none,
                 types[ray],
                 fractions[ray],
                 { normals[ray * 3u], normals[ray * 3u + 1u],
@@ -110,22 +140,36 @@ namespace
             1103987428u, 1013662563u, 1013659348u, 1058164178u };
         constexpr std::array<std::uint32_t, 4> b{
             3207565459u, 3116958874u, 3116953724u, 1058164178u };
-        constexpr std::array<std::uint32_t, 3> fractions{
-            1054567563u, 1065353216u, 1034237203u };
-        constexpr std::array<std::uint32_t, 9> normals{
+        constexpr std::array<std::uint32_t, 9> fractions{
+            1054567563u, 1065353216u, 1034237203u,
+            1038173930u, 1065353216u, 1054560748u,
+            1038373984u, 1048576000u, 1065353216u };
+        constexpr std::array<std::uint32_t, 27> normals{
             3121811532u, 1065353213u, 3030930846u,
             2143289344u, 2143289344u, 2143289344u,
-            3212836873u, 976215655u, 976211150u };
-        constexpr std::array<NativeCapsuleRayHitType, 3> types{
+            3212836873u, 976215655u, 976211150u,
+            1065342602u, 3167605859u, 3167603045u,
+            2143289344u, 2143289344u, 2143289344u,
+            3122293518u, 1065335274u, 1027431431u,
+            1063854882u, 1054022545u, 3167603045u,
+            2143289344u, 2143289344u, 2143289344u,
+            2143289344u, 2143289344u, 2143289344u };
+        constexpr std::array<NativeCapsuleRayHitType, 9> types{
             NativeCapsuleRayHitType::body,
             NativeCapsuleRayHitType::none,
-            NativeCapsuleRayHitType::capB };
-        for (std::size_t ray = 0u; ray < 3u; ++ray) {
+            NativeCapsuleRayHitType::capB,
+            NativeCapsuleRayHitType::capA,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::body,
+            NativeCapsuleRayHitType::capA,
+            NativeCapsuleRayHitType::none,
+            NativeCapsuleRayHitType::none };
+        for (std::size_t ray = 0u; ray < types.size(); ++ray) {
             const auto result = EvaluateNativeCapsuleRayCandidate(
                 Input(a, b, 1058164178u, ray));
             RequireBits(
                 result,
-                ray != 1u,
+                types[ray] != NativeCapsuleRayHitType::none,
                 types[ray],
                 fractions[ray],
                 { normals[ray * 3u], normals[ray * 3u + 1u],

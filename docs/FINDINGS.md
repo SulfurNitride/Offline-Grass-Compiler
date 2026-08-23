@@ -3158,6 +3158,27 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-127 - Nine-ray corpus distinguishes cap/body and fraction boundaries
+
+**Status:** Exact repeat output and candidate agreement are **Confirmed for 18
+fixture/ray comparisons on the controlled x86-64 host**; general native query
+equivalence remains **Unknown**.
+
+Schema 10 expands each fixture with reverse cap A, inside-start, oblique body,
+near-axis, clipped-fraction, and shortened-end cases. Three fresh processes
+per fixture agree exactly. Both return hit bits `[1,0,1,1,0,1,1,0,0]`; the
+near-axis hit is body for pine05 and cap A for pine04. A body ray initialized
+with maximum fraction `0.25f` returns miss and preserves that fraction, its NaN
+normal, invalid type/key sentinels, and zero hierarchy index.
+
+The isolated x86 SSE candidate matches all returned fractions, normals, hit
+types, and sentinels bit-for-bit on this host. The conventional analytic model
+still matches classes but reaches 169,739 ULP error on pine05's near-axis hit,
+showing why it cannot substitute for native arithmetic. This larger corpus
+still does not cover a constructed tangent, the exact parallel threshold,
+degenerate inputs, arbitrary shapes/rays, CPU-independent normal arithmetic,
+or any attached scene. No compiler path is promoted. See ADR-0037.
+
 ## F-126 - Native capsule-ray transcription matches the bounded oracle corpus
 
 **Status:** Bit-exact body/miss/cap results are **Confirmed for six schema-9

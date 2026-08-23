@@ -5,6 +5,16 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.50` and expanded the exact local
+  capsule-ray corpus from three to nine project-owned rays with per-call
+  initial fractions. Six fresh isolated runs across the same two stock
+  capsules agree exactly on reverse-cap, inside-start, oblique-body, near-axis,
+  clipped-fraction, and shortened-end additions. The near-axis ray
+  selects body on pine05 and cap A on pine04; the clipped ray misses and
+  preserves `0.25f`. The standalone x86 SSE candidate matches all 18 exact
+  fractions, normals, types, and sentinels on the controlled host. Added schema-
+  10 validation/summarization, expanded exact-bit tests, and ADR-0037. Catalog,
+  scene-provider, CLI-generation, and CGID behavior remain unchanged.
 - Added the isolated x86 SSE native capsule-ray arithmetic candidate to the
   standalone core. Its clean-room operation order matches all body/miss/cap
   fraction and normal bits from both schema-9 stock fixtures on the controlled

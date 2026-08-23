@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.49.zip`.
+`dist/GrassOracle-0.3.50.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.49` collision mode calls the
+The separate development-only `GrassOracle 0.3.50` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -230,6 +230,12 @@ unchanged unattached shape/body state. A conventional project analytic
 candidate matches hit classes but differs from native fractions by up to 274
 ULP. It therefore remains diagnostic only; exact offline ray arithmetic,
 filters, attachment, world queries, and ordering are still unsupported.
+
+Schema 10 expands that project-owned local corpus to nine rays. It adds the
+reverse cap, inside-start, oblique body, near-axis, clipped-fraction, and
+shortened-end cases while retaining exact input/output bits and unchanged
+shape/body checks. This is a distinguishing research corpus only; no result is
+wired to the collision catalog, compile plan, or CGID generation path.
 
 An additional opt-in runner observer attempts a bounded external read of the
 `0x0B21760` GetContainer window without giving the plugin a raw-output path.

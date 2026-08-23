@@ -10,7 +10,7 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 9u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 10u;
     // Project-owned orthonormal transform chosen to expose binary32
     // association differences while remaining independent of game assets.
     // Rotation is three XYZ columns; translation is XYZ.
@@ -22,17 +22,39 @@ namespace grass_oracle::collision_probe
     inline constexpr std::array<std::uint32_t, 3>
         kCapsuleDistinguishingTranslationBits{
             0x42F68000u, 0xC25E0000u, 0x3D000000u };
-    // Three fixed shape-local XYZ rays: transverse hit, offset miss, and
-    // axial hit for both bounded stock capsule fixtures. W is positive zero,
-    // collision filter storage is zero, and the collection filter is null.
-    inline constexpr std::array<std::uint32_t, 9> kCapsuleRayFromBits{
+    // Nine fixed shape-local XYZ rays extend the schema-9 body/miss/cap-B
+    // corpus with reverse cap-A, inside-start, oblique-body, near-axis,
+    // clipped-body, and shortened-end cases. W is positive zero, collision
+    // filter storage is zero, and the collection filter is null.
+    inline constexpr std::size_t kCapsuleRayCount = 9u;
+    inline constexpr std::size_t kCapsuleRayHierarchyDepth = 8u;
+    inline constexpr std::array<std::uint32_t, kCapsuleRayCount * 3u>
+        kCapsuleRayFromBits{
         0x00000000u, 0x40800000u, 0x00000000u,
         0x00000000u, 0x40800000u, 0x40800000u,
-        0xC0800000u, 0x00000000u, 0x00000000u };
-    inline constexpr std::array<std::uint32_t, 9> kCapsuleRayToBits{
+        0xC0800000u, 0x00000000u, 0x00000000u,
+        0x41F00000u, 0x00000000u, 0x00000000u,
+        0x00000000u, 0x00000000u, 0x00000000u,
+        0x40800000u, 0x40800000u, 0x3E4CCCCDu,
+        0x41F00000u, 0x3E800000u, 0x00000000u,
+        0x00000000u, 0x40800000u, 0x00000000u,
+        0x00000000u, 0x40800000u, 0x00000000u };
+    inline constexpr std::array<std::uint32_t, kCapsuleRayCount * 3u>
+        kCapsuleRayToBits{
         0x00000000u, 0xC0800000u, 0x00000000u,
         0x00000000u, 0xC0800000u, 0x40800000u,
-        0x41F00000u, 0x00000000u, 0x00000000u };
+        0x41F00000u, 0x00000000u, 0x00000000u,
+        0xC0800000u, 0x00000000u, 0x00000000u,
+        0x00000000u, 0x40800000u, 0x00000000u,
+        0x40800000u, 0xC0800000u, 0xBE4CCCCDu,
+        0xC0800000u, 0x3E800000u, 0x00000000u,
+        0x00000000u, 0xC0800000u, 0x00000000u,
+        0x00000000u, 0x3F333333u, 0x00000000u };
+    inline constexpr std::array<std::uint32_t, kCapsuleRayCount>
+        kCapsuleRayInitialFractionBits{
+            0x3F800000u, 0x3F800000u, 0x3F800000u,
+            0x3F800000u, 0x3F800000u, 0x3F800000u,
+            0x3F800000u, 0x3E800000u, 0x3F800000u };
     inline constexpr std::size_t kMaximumModelPathBytes = 512u;
     inline constexpr std::size_t kMaximumSceneObjects = 4096u;
     inline constexpr std::size_t kMaximumSceneDepth = 128u;
@@ -283,15 +305,27 @@ namespace grass_oracle::collision_probe
         std::array<std::uint32_t, 3>
             nativeCapsuleDistinguishingAabbMaxBits{};
         bool nativeCapsuleRaysPresent{};
-        std::array<std::uint32_t, 9> nativeCapsuleRayFromBits{};
-        std::array<std::uint32_t, 9> nativeCapsuleRayToBits{};
-        std::array<std::uint32_t, 3> nativeCapsuleRayHitBits{};
-        std::array<std::uint32_t, 9> nativeCapsuleRayNormalBits{};
-        std::array<std::uint32_t, 3> nativeCapsuleRayFractionBits{};
-        std::array<std::uint32_t, 3> nativeCapsuleRayExtraInfoBits{};
-        std::array<std::uint32_t, 3> nativeCapsuleRayShapeKeyBits{};
-        std::array<std::uint32_t, 24> nativeCapsuleRayHierarchyKeyBits{};
-        std::array<std::uint32_t, 3> nativeCapsuleRayHierarchyIndexBits{};
+        std::array<std::uint32_t, kCapsuleRayCount * 3u>
+            nativeCapsuleRayFromBits{};
+        std::array<std::uint32_t, kCapsuleRayCount * 3u>
+            nativeCapsuleRayToBits{};
+        std::array<std::uint32_t, kCapsuleRayCount>
+            nativeCapsuleRayInitialFractionBits{};
+        std::array<std::uint32_t, kCapsuleRayCount>
+            nativeCapsuleRayHitBits{};
+        std::array<std::uint32_t, kCapsuleRayCount * 3u>
+            nativeCapsuleRayNormalBits{};
+        std::array<std::uint32_t, kCapsuleRayCount>
+            nativeCapsuleRayFractionBits{};
+        std::array<std::uint32_t, kCapsuleRayCount>
+            nativeCapsuleRayExtraInfoBits{};
+        std::array<std::uint32_t, kCapsuleRayCount>
+            nativeCapsuleRayShapeKeyBits{};
+        std::array<std::uint32_t,
+                   kCapsuleRayCount * kCapsuleRayHierarchyDepth>
+            nativeCapsuleRayHierarchyKeyBits{};
+        std::array<std::uint32_t, kCapsuleRayCount>
+            nativeCapsuleRayHierarchyIndexBits{};
         std::uint32_t nativeWorldScaleBits{};
         std::uint32_t nativeWorldScaleInverseBits{};
         bool moppChildPresent{};

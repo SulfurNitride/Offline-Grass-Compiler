@@ -114,6 +114,7 @@
 - [ADR-0034: Distinguishing capsule-transform arithmetic boundary](decisions/0034-distinguishing-capsule-transform-arithmetic.md)
 - [ADR-0035: Exact local capsule-ray capture boundary](decisions/0035-exact-local-capsule-ray-capture.md)
 - [ADR-0036: Isolated native capsule-ray arithmetic candidate](decisions/0036-native-capsule-ray-candidate.md)
+- [ADR-0037: Distinguishing local capsule-ray corpus](decisions/0037-distinguishing-local-capsule-ray-corpus.md)
 
 ## Evidence policy
 

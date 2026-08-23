@@ -169,15 +169,23 @@ namespace
         capture.nativeCapsuleRaysPresent = true;
         capture.nativeCapsuleRayFromBits = kCapsuleRayFromBits;
         capture.nativeCapsuleRayToBits = kCapsuleRayToBits;
-        capture.nativeCapsuleRayHitBits = { 1u, 0u, 1u };
-        capture.nativeCapsuleRayNormalBits = {
-            0x3F800000u, 0u, 0u,
-            0x7FC00000u, 0x7FC00000u, 0x7FC00000u,
-            0xBF800000u, 0u, 0u };
+        capture.nativeCapsuleRayInitialFractionBits =
+            kCapsuleRayInitialFractionBits;
+        capture.nativeCapsuleRayHitBits = {
+            1u, 0u, 1u, 1u, 0u, 1u, 1u, 0u, 0u };
+        capture.nativeCapsuleRayNormalBits.fill(0x7FC00000u);
+        for (const auto ray : { 0u, 2u, 3u, 5u, 6u }) {
+            capture.nativeCapsuleRayNormalBits[ray * 3u] = 0x3F800000u;
+            capture.nativeCapsuleRayNormalBits[ray * 3u + 1u] = 0u;
+            capture.nativeCapsuleRayNormalBits[ray * 3u + 2u] = 0u;
+        }
         capture.nativeCapsuleRayFractionBits = {
-            0x3F000000u, 0x3F800000u, 0x3E800000u };
+            0x3F000000u, 0x3F800000u, 0x3E800000u,
+            0x3DCCCCCDu, 0x3F800000u, 0x3F000000u,
+            0x3F000000u, 0x3E800000u, 0x3F800000u };
         capture.nativeCapsuleRayExtraInfoBits = {
-            2u, 0xFFFFFFFFu, 1u };
+            2u, 0xFFFFFFFFu, 1u, 0u, 0xFFFFFFFFu,
+            2u, 2u, 0xFFFFFFFFu, 0xFFFFFFFFu };
         capture.nativeCapsuleRayShapeKeyBits.fill(0xFFFFFFFFu);
         capture.nativeCapsuleRayHierarchyKeyBits.fill(0xFFFFFFFFu);
         capture.nativeRootShapeCodeRanges.clear();
@@ -262,7 +270,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":9") != std::string::npos &&
+                json.find("\"schema\":10") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -281,10 +289,10 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":9") != std::string::npos &&
+            capsuleJson.find("\"schema\":10") != std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 9 emits exact native capsule local-ray fields");
+            "schema 10 emits exact native capsule local-ray fields");
     }
 
     void TestModuleRvaNormalization()
@@ -566,6 +574,11 @@ namespace
         Require(
             !ValidateCapture(malformedCapsule).valid,
             "changed native capsule ray input fails closed");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeCapsuleRayInitialFractionBits[7] = 0u;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "changed native capsule ray initial fraction fails closed");
         malformedCapsule = ReadyCapsuleCapture();
         malformedCapsule.nativeCapsuleRayFractionBits[1] = 0u;
         Require(

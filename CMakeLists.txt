@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(
     GrassOracle
-    VERSION 0.3.49
+    VERSION 0.3.50
     LANGUAGES CXX
 )
 

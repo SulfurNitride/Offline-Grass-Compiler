@@ -1610,6 +1610,8 @@ namespace grass_oracle
                     collision_probe::kCapsuleRayFromBits;
                 capture.nativeCapsuleRayToBits =
                     collision_probe::kCapsuleRayToBits;
+                capture.nativeCapsuleRayInitialFractionBits =
+                    collision_probe::kCapsuleRayInitialFractionBits;
                 const auto module = AuditedModuleBounds();
                 std::uintptr_t rayTarget{};
                 if (!module || !ReadVtableSlot(rootShape, 8u, rayTarget) ||
@@ -1663,7 +1665,8 @@ namespace grass_oracle
                         capture.nativeCapsuleRayToBits[inputOffset + 2u]);
                     RE::hkpShapeRayCastOutput rayOutput{};
                     rayOutput.normal = RE::hkVector4(quietNaN);
-                    rayOutput.hitFraction = 1.0F;
+                    rayOutput.hitFraction = std::bit_cast<float>(
+                        capture.nativeCapsuleRayInitialFractionBits[rayIndex]);
                     rayOutput.extraInfo = -1;
                     rayOutput.shapeKey = RE::HK_INVALID_SHAPE_KEY;
                     std::ranges::fill(

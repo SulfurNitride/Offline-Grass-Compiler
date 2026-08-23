@@ -710,16 +710,19 @@ namespace grass_oracle::collision_probe
                 return true;
             };
             const auto validRays = [&capture]() {
-                constexpr std::array<std::uint32_t, 3> expectedHits{
-                    1u, 0u, 1u };
-                constexpr std::array<std::uint32_t, 3> expectedExtraInfo{
-                    2u, UINT32_MAX, 1u };
+                constexpr std::array<std::uint32_t, kCapsuleRayCount>
+                    expectedHits{ 1u, 0u, 1u, 1u, 0u, 1u, 1u, 0u, 0u };
+                constexpr std::array<std::uint32_t, kCapsuleRayCount>
+                    expectedExtraInfo{
+                        2u, UINT32_MAX, 1u, 0u, UINT32_MAX,
+                        2u, UINT32_MAX, UINT32_MAX, UINT32_MAX };
                 if (!capture.nativeCapsuleRaysPresent ||
                     capture.nativeCapsuleRayFromBits !=
                         kCapsuleRayFromBits ||
                     capture.nativeCapsuleRayToBits != kCapsuleRayToBits ||
+                    capture.nativeCapsuleRayInitialFractionBits !=
+                        kCapsuleRayInitialFractionBits ||
                     capture.nativeCapsuleRayHitBits != expectedHits ||
-                    capture.nativeCapsuleRayExtraInfoBits != expectedExtraInfo ||
                     !std::ranges::all_of(
                         capture.nativeCapsuleRayShapeKeyBits,
                         [](std::uint32_t value) {
@@ -736,18 +739,31 @@ namespace grass_oracle::collision_probe
                     return false;
                 }
                 for (std::size_t ray = 0u; ray < expectedHits.size(); ++ray) {
+                    const auto extraInfo =
+                        capture.nativeCapsuleRayExtraInfoBits[ray];
+                    if (ray == 6u) {
+                        if (extraInfo != 0u && extraInfo != 2u)
+                            return false;
+                    } else if (extraInfo != expectedExtraInfo[ray]) {
+                        return false;
+                    }
+                    const auto initialFraction = std::bit_cast<float>(
+                        capture.nativeCapsuleRayInitialFractionBits[ray]);
                     const auto fraction = std::bit_cast<float>(
                         capture.nativeCapsuleRayFractionBits[ray]);
                     const auto hierarchyIndex = std::bit_cast<std::int32_t>(
                         capture.nativeCapsuleRayHierarchyIndexBits[ray]);
-                    if (!std::isfinite(fraction) || fraction < 0.0F ||
-                        fraction > 1.0F || hierarchyIndex < 0 ||
-                        hierarchyIndex >= 8) {
+                    if (!std::isfinite(initialFraction) ||
+                        initialFraction <= 0.0F || initialFraction > 1.0F ||
+                        !std::isfinite(fraction) || fraction < 0.0F ||
+                        fraction > initialFraction || hierarchyIndex < 0 ||
+                        hierarchyIndex >= static_cast<std::int32_t>(
+                            kCapsuleRayHierarchyDepth)) {
                         return false;
                     }
                     const auto normalOffset = ray * 3u;
                     if (expectedHits[ray] != 0u) {
-                        if (fraction >= 1.0F) {
+                        if (fraction >= initialFraction) {
                             return false;
                         }
                         for (std::size_t axis = 0u; axis < 3u; ++axis) {
@@ -759,7 +775,7 @@ namespace grass_oracle::collision_probe
                         }
                     } else {
                         if (capture.nativeCapsuleRayFractionBits[ray] !=
-                                0x3F800000u) {
+                            capture.nativeCapsuleRayInitialFractionBits[ray]) {
                             return false;
                         }
                         for (std::size_t axis = 0u; axis < 3u; ++axis) {
@@ -861,6 +877,9 @@ namespace grass_oracle::collision_probe
                        [](std::uint32_t value) { return value != 0u; }) ||
                    std::ranges::any_of(
                        capture.nativeCapsuleRayToBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleRayInitialFractionBits,
                        [](std::uint32_t value) { return value != 0u; }) ||
                    std::ranges::any_of(
                        capture.nativeCapsuleRayHitBits,
@@ -1127,6 +1146,8 @@ namespace grass_oracle::collision_probe
             AppendU32(canonical, bits);
         for (const auto bits : capture.nativeCapsuleRayToBits)
             AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleRayInitialFractionBits)
+            AppendU32(canonical, bits);
         for (const auto bits : capture.nativeCapsuleRayHitBits)
             AppendU32(canonical, bits);
         for (const auto bits : capture.nativeCapsuleRayNormalBits)
@@ -1358,6 +1379,9 @@ namespace grass_oracle::collision_probe
         AppendJsonBits(output, capture.nativeCapsuleRayFromBits);
         output.append(",\"native_capsule_ray_to_bits\":");
         AppendJsonBits(output, capture.nativeCapsuleRayToBits);
+        output.append(",\"native_capsule_ray_initial_fraction_bits\":");
+        AppendJsonBits(
+            output, capture.nativeCapsuleRayInitialFractionBits);
         output.append(",\"native_capsule_ray_hit_bits\":");
         AppendJsonBits(output, capture.nativeCapsuleRayHitBits);
         output.append(",\"native_capsule_ray_normal_bits\":");
