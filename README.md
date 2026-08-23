@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.60.zip`.
+`dist/GrassOracle-0.3.62.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.60` collision mode calls the
+The separate development-only `GrassOracle 0.3.62` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -207,13 +207,14 @@ no direct helper ABI or general quaternion arithmetic; those remain Unknown,
 and the experiment is not wired into the standalone provider or generator.
 
 The optional development-only `--capture-motion-set-rotation-abi-observer`
-mode is schema 20 and remains **Hypothesis/Unknown**: the pinned Windows
-build is complete, but the helper entry's RIP-relative instruction is not
-relocation-safe under the current observer, so no exact-three ABI capture is
-claimed. It installs only a transactional observer at the verified helper
-entry and post-call instruction; it does not call RVA `0xA89B70` directly,
-does not publish raw contexts, and rejects incomplete or unrestorable
-observations. No ABI or arithmetic behavior is promoted.
+mode is schema 20 and remains **Hypothesis/Unknown**. The bounded RIP-relative
+relocation analyzer is confirmed synthetic groundwork, but the generated
+context cave is not runtime-admitted: installation fails closed with the
+distinct `unwind-metadata-unproven` reason before cave allocation, quiescence,
+patching, callback publication, or sampling. No exact-three ABI capture is
+claimed, and no ABI or arithmetic behavior is promoted. The replacement
+owner-thread hardware-breakpoint/VEH design is recorded in ADR-0052 and has
+not been integrated.
 
 Schema 6 additionally retains declared runtime Ni owner local/world and native
 rigid-motion transform components. Three non-identity-rotation pine captures
@@ -306,7 +307,8 @@ bounded process/thread traversal, and also checks prefix environment,
 candidate PID start-time/UID, executable device/inode/digest, and transactional
 private output. Its decoder allows only classified ordinary data/branch/near-
 return instructions; unknown or privileged/trap/system instructions fail
-closed, and observer termination escalates from TERM to KILL within a bound.
+closed. Direct observer/launcher waits are read-only and bounded; any
+termination is deferred to the exact-prefix scanner's held-pidfd path.
 The three earlier `final7-0-*` attempts predate these hardening changes and
 remain invalid/non-evidence; one post-hardening retry failed closed before
 memory access with no artifact or metadata. No loaded bytes or leaf semantics
@@ -325,6 +327,12 @@ promoted. Two earlier parser-failure launches are retained as invalid
 implementation diagnostics. The smallest next
 step remains a runner-created ownership primitive or pre-launch supervisor/
 cgroup scope, not a name-based process match.
+
+The isolated collision runner's cleanup tags its launcher, external observer,
+and wineserver helpers with the exact canonical `WINEPREFIX` and
+`STEAM_COMPAT_DATA_PATH`. No production lifecycle code sends TERM/KILL to a
+numeric PID; only the exact-prefix scanner may signal after held-pidfd
+identity revalidation. Cleanup failure preserves the private runtime evidence.
 
 The current census implementation streams numeric `/proc` entries and applies
 aggregate PID/thread/child/map/metadata/deadline budgets. It resets stability

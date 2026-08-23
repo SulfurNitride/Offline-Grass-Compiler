@@ -1,18 +1,52 @@
 # Prioritized unknowns
 
+## 0.3.62 runtime observer admission
+
+The synthetic RIP-relative relocation contract is **Confirmed**, but the
+generated context cave is deliberately not runtime-admitted. Its shared
+install gate fails closed with `unwind-metadata-unproven` before allocation,
+quiescence, patching, callback publication, or sampling because unwind metadata
+for the RSP-changing/nested-call frame is not proven. Exact-three helper ABI
+capture and arithmetic promotion therefore remain **Unknown** and prohibited.
+The proposed owner-thread hardware-breakpoint plus allocation-free VEH design
+in ADR-0052 is a **Hypothesis**; slot ownership, controller synchronization,
+exception filtering, and failed-removal behavior require fixture-first proof.
+
+## Isolated collision-runner Wine cleanup
+
+The confirmed 44-process cleanup incident is addressed by an exact-prefix,
+bounded `/proc` state machine and pidfd-only signaling after final identity
+revalidation, plus one non-Skyrim Proton smoke. Its process ownership and
+root-removal proof are **Confirmed** for the tested host and fresh prefix.
+Behavior for other Proton releases, proc visibility policies, unreadable Wine
+descendants, and stale prefixes from unrelated launches remains **Unknown**.
+No process-name or numeric-PID kill, or normal Steam prefix cleanup, is
+permitted.
+
 ## Schema-20 helper ABI observer
 
 The pinned helper identity and SetRotation call closure remain **Confirmed** by
 the earlier static/runtime boundary, but helper input/output ownership is
 **Unknown**. The first ABI attempt failed closed before installation. The typed
 source diagnostic identifies helper entry `0xA89B70` as a RIP-relative
-displaced instruction, while the post-call site `0xBE6603` has a safe 7-byte
-boundary.
+displaced instruction; the observer now has a bounded synthetic relocation
+proof for that class, while the post-call site `0xBE6603` has a safe 7-byte
+boundary. Relocation does not enable exact-three capture: the current context
+cave is unconditionally rejected with `unwind-metadata-unproven` before any
+runtime mutation.
+The decoder's synthetic safety proof now also rejects CET protected-state
+instructions except ENDBR landing markers, undefined/interrupt-return forms,
+and TSX transaction instructions, matching the repository's conservative CFG
+policy; this changes no runtime evidence.
 The pinned Windows Release build and one window-only three-site diagnostic are
-complete, but no accepted runtime capture exists. Before promotion, prove
-readable return-slot filtering, stable thread quiescence during code writes,
-full-range source snapshot/hash binding, safe callback lifetime after failed
-restore, and exact-three accepted entry/exit samples.
+historical design evidence only; no accepted runtime capture exists. Before
+promotion, implement and fixture-test ADR-0052's two free execute slots,
+controller-thread install/restore, complete DR0-DR7 save/restore, lock-free
+owner handshake, generation/reentrancy rules, unrelated-exception pass-through,
+and process-lifetime disabled state after failed handler removal. Actual
+Skyrim task-thread exclusivity remains Unknown. The official Microsoft
+SetThreadContext/GetThreadContext restrictions on self-targeting are
+**Confirmed from documentation** and motivate the controller-thread boundary.
 SIMD association, operation ordering, normalization, branches, FTZ/DAZ
 behavior, and general domain remain **Unknown**. See
 `docs/experiments/set-rotation-helper-abi-observer.md` and ADR-0049.

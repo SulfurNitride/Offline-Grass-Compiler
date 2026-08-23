@@ -74,64 +74,359 @@ namespace grass_oracle::restorable_context_hook
         [[nodiscard]] bool IsTerminalInstruction(
             const ZydisDecodedInstruction& instruction) noexcept
         {
+            // Branch metadata is the decoder's generic control-transfer
+            // signal. Keep the category checks below as defense in depth for
+            // instructions such as UIRET whose Zydis category is a control
+            // family but whose branch_type is intentionally NONE.
+            if (instruction.meta.branch_type != ZYDIS_BRANCH_TYPE_NONE) {
+                return true;
+            }
             switch (instruction.meta.category) {
             case ZYDIS_CATEGORY_CALL:
             case ZYDIS_CATEGORY_COND_BR:
+            case ZYDIS_CATEGORY_INTERRUPT:
             case ZYDIS_CATEGORY_RET:
+            case ZYDIS_CATEGORY_SGX:
             case ZYDIS_CATEGORY_SYSCALL:
             case ZYDIS_CATEGORY_SYSRET:
             case ZYDIS_CATEGORY_SYSTEM:
+            case ZYDIS_CATEGORY_UINTR:
             case ZYDIS_CATEGORY_UNCOND_BR:
+            case ZYDIS_CATEGORY_VTX:
+                return true;
+            default:
+                break;
+            }
+
+            // Keep this list aligned with the REFR CFG's conservative
+            // dangerous-category/mnemonic policy (see
+            // RefrTransformControlFlow.cpp:112-139,366-376).  ENDBR is the
+            // sole CET instruction that is an ordinary fall-through marker;
+            // other CET instructions alter protected control-flow state and
+            // must not be replayed from a context cave.
+            if (instruction.meta.category == ZYDIS_CATEGORY_CET &&
+                instruction.mnemonic != ZYDIS_MNEMONIC_ENDBR32 &&
+                instruction.mnemonic != ZYDIS_MNEMONIC_ENDBR64) {
+                return true;
+            }
+            switch (instruction.mnemonic) {
+            case ZYDIS_MNEMONIC_UD0:
+            case ZYDIS_MNEMONIC_UD1:
+            case ZYDIS_MNEMONIC_UD2:
+            case ZYDIS_MNEMONIC_IRET:
+            case ZYDIS_MNEMONIC_IRETD:
+            case ZYDIS_MNEMONIC_IRETQ:
+            case ZYDIS_MNEMONIC_RSM:
+            case ZYDIS_MNEMONIC_XBEGIN:
+            case ZYDIS_MNEMONIC_XEND:
+            case ZYDIS_MNEMONIC_XABORT:
                 return true;
             default:
                 return false;
             }
         }
 
-        // The observer intentionally supports only copied straight-line
-        // instructions.  Decoding owns the relocation safety decision: a
-        // caller cannot bypass it with a metadata boolean.  Relative calls,
-        // branches, and RIP-relative data operands all remain rejected until
-        // a concrete relocation plan exists.
-        [[nodiscard]] bool ValidateDisplacedInstructions(
-            std::span<const std::uint8_t> bytes) noexcept
+        [[nodiscard]] bool AddSignedAddress(
+            std::uintptr_t base,
+            std::int64_t offset,
+            std::uintptr_t& result) noexcept
         {
+            constexpr auto maximum =
+                std::numeric_limits<std::uintptr_t>::max();
+            if (offset >= 0) {
+                const auto magnitude = static_cast<std::uintptr_t>(offset);
+                if (base > maximum - magnitude) {
+                    return false;
+                }
+                result = base + magnitude;
+                return true;
+            }
+            const auto magnitude = static_cast<std::uint64_t>(
+                -(offset + 1)) + 1u;
+            if (magnitude > base) {
+                return false;
+            }
+            result = base - static_cast<std::uintptr_t>(magnitude);
+            return true;
+        }
+
+        [[nodiscard]] bool SignedDisplacement(
+            std::uintptr_t target,
+            std::uintptr_t instructionEnd,
+            std::int32_t& displacement) noexcept
+        {
+            if (target >= instructionEnd) {
+                const auto difference = target - instructionEnd;
+                if (difference > static_cast<std::uintptr_t>(
+                        std::numeric_limits<std::int32_t>::max())) {
+                    return false;
+                }
+                displacement = static_cast<std::int32_t>(difference);
+                return true;
+            }
+            const auto difference = instructionEnd - target;
+            const auto minimumMagnitude = static_cast<std::uintptr_t>(
+                std::numeric_limits<std::int32_t>::max()) + 1u;
+            if (difference > minimumMagnitude) {
+                return false;
+            }
+            displacement = static_cast<std::int32_t>(
+                -static_cast<std::int64_t>(difference));
+            return true;
+        }
+
+        [[nodiscard]] bool SameRelocation(
+            const RipRelativeRelocation& left,
+            const RipRelativeRelocation& right) noexcept
+        {
+            return left.instructionOffset == right.instructionOffset &&
+                left.instructionSize == right.instructionSize &&
+                left.displacementOffset == right.displacementOffset &&
+                left.displacementSize == right.displacementSize &&
+                left.targetAddress == right.targetAddress;
+        }
+
+        [[nodiscard]] bool SamePlan(
+            const DisplacementPlan& left,
+            const DisplacementPlan& right) noexcept
+        {
+            if (left.analyzed != right.analyzed ||
+                left.relocationCount != right.relocationCount) {
+                return false;
+            }
+            for (std::size_t i = 0u;
+                 i < kMaximumDisplacementRelocations;
+                 ++i) {
+                if (!SameRelocation(
+                        left.relocations[i],
+                        right.relocations[i])) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        [[nodiscard]] OperationResult DecodeDisplacementPlan(
+            const SiteSnapshot& snapshot,
+            DisplacementPlan& plan) noexcept
+        {
+            plan = DisplacementPlan{};
             ZydisDecoder decoder{};
             if (!ZYAN_SUCCESS(ZydisDecoderInit(
                     &decoder,
                     ZYDIS_MACHINE_MODE_LONG_64,
                     ZYDIS_STACK_WIDTH_64))) {
-                return false;
+                return Failure(FailureReason::displaced_instruction_unsafe);
             }
+            const auto original = std::span<const std::uint8_t>(
+                snapshot.originalBytes.data(), snapshot.patchSize);
             std::size_t offset = 0u;
-            while (offset < bytes.size()) {
+            while (offset < original.size()) {
                 ZydisDecodedInstruction instruction{};
                 ZydisDecodedOperand operands[ZYDIS_MAX_OPERAND_COUNT]{};
                 const auto status = ZydisDecoderDecodeFull(
                     &decoder,
-                    bytes.data() + offset,
-                    bytes.size() - offset,
+                    original.data() + offset,
+                    original.size() - offset,
                     &instruction,
                     operands);
                 if (!ZYAN_SUCCESS(status) || instruction.length == 0u ||
-                    instruction.length > bytes.size() - offset ||
+                    instruction.length > original.size() - offset ||
                     IsTerminalInstruction(instruction)) {
-                    return false;
+                    return Failure(FailureReason::displaced_instruction_unsafe);
                 }
+                if (offset > std::numeric_limits<std::uint8_t>::max() ||
+                    instruction.length > std::numeric_limits<std::uint8_t>::max()) {
+                    return Failure(FailureReason::displaced_instruction_unsafe);
+                }
+                if (snapshot.patchAddress >
+                        std::numeric_limits<std::uintptr_t>::max() - offset) {
+                    return Failure(FailureReason::displaced_instruction_unsafe);
+                }
+                const auto instructionAddress = snapshot.patchAddress + offset;
+                if (instructionAddress >
+                        std::numeric_limits<std::uintptr_t>::max() -
+                            instruction.length) {
+                    return Failure(FailureReason::displaced_instruction_unsafe);
+                }
+                const auto instructionEnd = instructionAddress +
+                    instruction.length;
+                std::size_t ripOperandCount = 0u;
                 for (std::size_t i = 0u;
-                     i < instruction.operand_count_visible;
+                     i < instruction.operand_count;
                      ++i) {
                     const auto& operand = operands[i];
-                    if ((operand.type == ZYDIS_OPERAND_TYPE_IMMEDIATE &&
-                         operand.imm.is_relative) ||
-                        (operand.type == ZYDIS_OPERAND_TYPE_MEMORY &&
-                         operand.mem.base == ZYDIS_REGISTER_RIP)) {
-                        return false;
+                    if (operand.type == ZYDIS_OPERAND_TYPE_IMMEDIATE &&
+                        operand.imm.is_relative) {
+                        return Failure(FailureReason::displaced_instruction_unsafe);
                     }
+                    if (operand.type == ZYDIS_OPERAND_TYPE_MEMORY &&
+                        (operand.mem.base == ZYDIS_REGISTER_IP ||
+                         operand.mem.base == ZYDIS_REGISTER_EIP)) {
+                        // Address-size overrides can decode an IP-relative
+                        // memory operand as EIP (or IP). It is still
+                        // position-dependent and cannot be copied unchanged;
+                        // this relocator intentionally supports RIP/disp32
+                        // only.
+                        return Failure(FailureReason::displaced_instruction_unsafe);
+                    }
+                    if (operand.type != ZYDIS_OPERAND_TYPE_MEMORY ||
+                        operand.mem.base != ZYDIS_REGISTER_RIP) {
+                        continue;
+                    }
+                    ++ripOperandCount;
+                    if (ripOperandCount != 1u ||
+                        instruction.address_width != 64u ||
+                        operand.mem.type != ZYDIS_MEMOP_TYPE_MEM ||
+                        operand.mem.index != ZYDIS_REGISTER_NONE ||
+                        (operand.mem.segment != ZYDIS_REGISTER_NONE &&
+                         operand.mem.segment != ZYDIS_REGISTER_DS) ||
+                        !operand.mem.disp.has_displacement ||
+                        instruction.length < sizeof(std::int32_t) ||
+                        instruction.raw.disp.size != 32u ||
+                        instruction.raw.disp.offset >= instruction.length ||
+                        instruction.raw.disp.offset >
+                            instruction.length - 4u ||
+                        operand.mem.disp.value != instruction.raw.disp.value ||
+                        instruction.raw.disp.value <
+                            std::numeric_limits<std::int32_t>::min() ||
+                        instruction.raw.disp.value >
+                            std::numeric_limits<std::int32_t>::max()) {
+                        return Failure(FailureReason::displaced_instruction_unsafe);
+                    }
+                    std::uintptr_t targetAddress = 0u;
+                    if (!AddSignedAddress(
+                            instructionEnd,
+                            instruction.raw.disp.value,
+                            targetAddress)) {
+                        return Failure(FailureReason::relocation_target_outside_module);
+                    }
+                    if (operand.size == 0u || operand.size % 8u != 0u) {
+                        return Failure(FailureReason::displaced_instruction_unsafe);
+                    }
+                    const auto memorySize = static_cast<std::size_t>(
+                        operand.size / 8u);
+                    if (memorySize == 0u ||
+                        targetAddress < snapshot.moduleBase ||
+                        targetAddress >= snapshot.moduleEnd ||
+                        memorySize > snapshot.moduleEnd - targetAddress) {
+                        return Failure(FailureReason::relocation_target_outside_module);
+                    }
+                    if (plan.relocationCount >=
+                        kMaximumDisplacementRelocations) {
+                        return Failure(FailureReason::displaced_instruction_unsafe);
+                    }
+                    plan.relocations[plan.relocationCount++] =
+                        RipRelativeRelocation{
+                            static_cast<std::uint8_t>(offset),
+                            static_cast<std::uint8_t>(instruction.length),
+                            static_cast<std::uint8_t>(
+                                offset + instruction.raw.disp.offset),
+                            static_cast<std::uint8_t>(
+                                instruction.raw.disp.size / 8u),
+                            targetAddress };
                 }
                 offset += instruction.length;
             }
-            return offset == bytes.size();
+            plan.analyzed = true;
+            return Success();
+        }
+
+        [[nodiscard]] OperationResult ValidateSnapshotBase(
+            const SiteSnapshot& snapshot) noexcept
+        {
+            if (snapshot.patchAddress == 0u) {
+                return Failure(FailureReason::invalid_address);
+            }
+            if (snapshot.moduleBase == 0u ||
+                snapshot.moduleBase >= snapshot.moduleEnd) {
+                return Failure(FailureReason::invalid_module);
+            }
+            if (snapshot.patchAddress < snapshot.moduleBase ||
+                snapshot.patchAddress >= snapshot.moduleEnd) {
+                return Failure(FailureReason::outside_module);
+            }
+            if (snapshot.patchSize < 5u ||
+                snapshot.patchSize > kMaximumPatchBytes) {
+                return Failure(FailureReason::invalid_patch_size);
+            }
+            if (snapshot.moduleEnd - snapshot.patchAddress <
+                static_cast<std::uintptr_t>(snapshot.patchSize)) {
+                return Failure(FailureReason::outside_module);
+            }
+            if (!snapshot.readable || !snapshot.executable) {
+                return Failure(FailureReason::outside_module);
+            }
+            const auto original = std::span<const std::uint8_t>(
+                snapshot.originalBytes.data(), snapshot.patchSize);
+            if (snapshot.originalHash == 0u ||
+                HashBytes(original) != snapshot.originalHash) {
+                return Failure(FailureReason::invalid_hash);
+            }
+            return Success();
+        }
+
+        [[nodiscard]] OperationResult BuildRelocatedBytes(
+            const SiteSnapshot& snapshot,
+            const DisplacementPlan& plan,
+            std::uintptr_t relocatedAddress,
+            std::span<std::uint8_t> output) noexcept
+        {
+            if (relocatedAddress == 0u ||
+                output.size() < snapshot.patchSize ||
+                relocatedAddress >
+                    std::numeric_limits<std::uintptr_t>::max() -
+                        snapshot.patchSize) {
+                return Failure(FailureReason::relocation_displacement_unrepresentable);
+            }
+            std::copy_n(
+                snapshot.originalBytes.begin(),
+                snapshot.patchSize,
+                output.begin());
+            for (std::size_t i = 0u; i < plan.relocationCount; ++i) {
+                const auto& relocation = plan.relocations[i];
+                if (relocation.displacementSize != sizeof(std::int32_t) ||
+                    relocation.instructionOffset > snapshot.patchSize ||
+                    relocation.instructionSize > snapshot.patchSize -
+                        relocation.instructionOffset ||
+                    relocation.displacementOffset > snapshot.patchSize ||
+                    relocation.displacementSize > snapshot.patchSize -
+                        relocation.displacementOffset ||
+                    relocation.displacementOffset < relocation.instructionOffset ||
+                    relocation.displacementOffset + relocation.displacementSize >
+                        relocation.instructionOffset + relocation.instructionSize) {
+                    return Failure(FailureReason::relocation_plan_mismatch);
+                }
+                const auto relocatedInstructionAddress = relocatedAddress +
+                    relocation.instructionOffset;
+                if (relocatedInstructionAddress >
+                        std::numeric_limits<std::uintptr_t>::max() -
+                            relocation.instructionSize) {
+                    return Failure(FailureReason::relocation_displacement_unrepresentable);
+                }
+                const auto relocatedInstructionEnd =
+                    relocatedInstructionAddress + relocation.instructionSize;
+                std::int32_t displacement = 0;
+                if (!SignedDisplacement(
+                        relocation.targetAddress,
+                        relocatedInstructionEnd,
+                        displacement)) {
+                    return Failure(FailureReason::relocation_displacement_unrepresentable);
+                }
+                std::uintptr_t reconstitutedTarget = 0u;
+                if (!AddSignedAddress(
+                        relocatedInstructionEnd,
+                        displacement,
+                        reconstitutedTarget) ||
+                    reconstitutedTarget != relocation.targetAddress) {
+                    return Failure(FailureReason::relocation_displacement_unrepresentable);
+                }
+                std::memcpy(
+                    output.data() + relocation.displacementOffset,
+                    &displacement,
+                    sizeof(displacement));
+            }
+            return Success();
         }
     }
 
@@ -147,38 +442,95 @@ namespace grass_oracle::restorable_context_hook
         return hash;
     }
 
+    OperationResult ValidateRuntimeObserverAdmission() noexcept
+    {
+        // The current generated context cave changes RSP, captures CONTEXT,
+        // and makes nested calls without a proven .pdata/.xdata entry.  Do
+        // not let any caller reach cave sizing/allocation or transaction
+        // quiescence until the replacement observer has an unwind proof.
+        return Failure(FailureReason::unwind_metadata_unproven);
+    }
+
+    OperationResult RuntimeObserverInstallGate(
+        RuntimeObserverAdmissionMutation mutation,
+        void* user) noexcept
+    {
+        const auto admission = ValidateRuntimeObserverAdmission();
+        if (!admission) {
+            return admission;
+        }
+        if (mutation != nullptr) {
+            mutation(user);
+        }
+        return Success();
+    }
+
     OperationResult ValidateSnapshot(const SiteSnapshot& snapshot) noexcept
     {
-        if (snapshot.patchAddress == 0u) {
-            return Failure(FailureReason::invalid_address);
+        const auto baseResult = ValidateSnapshotBase(snapshot);
+        if (!baseResult) {
+            return baseResult;
         }
-        if (snapshot.moduleBase == 0u ||
-            snapshot.moduleBase >= snapshot.moduleEnd) {
-            return Failure(FailureReason::invalid_module);
+        DisplacementPlan expected{};
+        const auto analysis = DecodeDisplacementPlan(snapshot, expected);
+        if (!analysis) {
+            return analysis;
         }
-        if (snapshot.patchAddress < snapshot.moduleBase ||
-            snapshot.patchAddress >= snapshot.moduleEnd) {
-            return Failure(FailureReason::outside_module);
+        if (!snapshot.displacementPlan.analyzed) {
+            return Failure(FailureReason::relocation_plan_missing);
         }
-        if (snapshot.patchSize < 5u ||
-            snapshot.patchSize > kMaximumPatchBytes) {
-            return Failure(FailureReason::invalid_patch_size);
+        if (!SamePlan(snapshot.displacementPlan, expected)) {
+            return Failure(FailureReason::relocation_plan_mismatch);
         }
-        if (snapshot.moduleEnd - snapshot.patchAddress <
-            static_cast<std::uintptr_t>(snapshot.patchSize)) {
-            return Failure(FailureReason::outside_module);
+        return Success();
+    }
+
+    OperationResult AnalyzeDisplacement(SiteSnapshot& snapshot) noexcept
+    {
+        snapshot.displacementPlan = DisplacementPlan{};
+        const auto baseResult = ValidateSnapshotBase(snapshot);
+        if (!baseResult) {
+            return baseResult;
         }
-        if (!snapshot.readable || !snapshot.executable) {
-            return Failure(FailureReason::outside_module);
+        DisplacementPlan plan{};
+        const auto result = DecodeDisplacementPlan(snapshot, plan);
+        if (result) {
+            snapshot.displacementPlan = plan;
         }
-        const auto original = std::span<const std::uint8_t>(
-            snapshot.originalBytes.data(), snapshot.patchSize);
-        if (!ValidateDisplacedInstructions(original)) {
-            return Failure(FailureReason::displaced_instruction_unsafe);
+        return result;
+    }
+
+    OperationResult ValidateRelocatedCopy(
+        const PreparedSite& site,
+        std::span<const std::uint8_t> actualBytes) noexcept
+    {
+        const auto snapshotResult = ValidateSnapshot(site.snapshot);
+        if (!snapshotResult) {
+            return snapshotResult;
         }
-        if (snapshot.originalHash == 0u ||
-            HashBytes(original) != snapshot.originalHash) {
-            return Failure(FailureReason::invalid_hash);
+        if (!site.relocationReady || site.relocatedAddress == 0u ||
+            site.relocatedSize != site.snapshot.patchSize) {
+            return Failure(FailureReason::relocation_copy_mismatch);
+        }
+        if (actualBytes.size() != site.snapshot.patchSize) {
+            return Failure(FailureReason::relocation_copy_mismatch);
+        }
+        std::array<std::uint8_t, kMaximumPatchBytes> expectedRelocated{};
+        const auto relocationResult = BuildRelocatedBytes(
+            site.snapshot,
+            site.snapshot.displacementPlan,
+            site.relocatedAddress,
+            std::span<std::uint8_t>(
+                expectedRelocated.data(),
+                site.snapshot.patchSize));
+        if (!relocationResult) {
+            return relocationResult;
+        }
+        if (!SameBytes(
+                std::span<const std::uint8_t>(
+                    expectedRelocated.data(), site.snapshot.patchSize),
+                actualBytes)) {
+            return Failure(FailureReason::relocation_copy_mismatch);
         }
         return Success();
     }
@@ -195,6 +547,13 @@ namespace grass_oracle::restorable_context_hook
         if (site.patchSize != site.snapshot.patchSize ||
             site.patchSize < 5u || site.patchSize > kMaximumPatchBytes) {
             return Failure(FailureReason::invalid_patch_size);
+        }
+        const auto relocationResult = ValidateRelocatedCopy(
+            site,
+            std::span<const std::uint8_t>(
+                site.relocatedBytes.data(), site.relocatedSize));
+        if (!relocationResult) {
+            return relocationResult;
         }
         if (site.patchBytes[0] != 0xE9u) {
             return Failure(FailureReason::invalid_patch);
@@ -225,6 +584,36 @@ namespace grass_oracle::restorable_context_hook
             destination != site.caveAddress) {
             return Failure(FailureReason::cave_out_of_range);
         }
+        return Success();
+    }
+
+    OperationResult BuildRelocatedCopy(
+        PreparedSite& site,
+        std::uintptr_t relocatedAddress) noexcept
+    {
+        site.relocatedBytes.fill(0u);
+        site.relocatedAddress = 0u;
+        site.relocatedSize = 0u;
+        site.relocationReady = false;
+        const auto snapshotResult = ValidateSnapshot(site.snapshot);
+        if (!snapshotResult) {
+            return snapshotResult;
+        }
+        std::array<std::uint8_t, kMaximumPatchBytes> relocated{};
+        const auto result = BuildRelocatedBytes(
+            site.snapshot,
+            site.snapshot.displacementPlan,
+            relocatedAddress,
+            std::span<std::uint8_t>(
+                relocated.data(),
+                site.snapshot.patchSize));
+        if (!result) {
+            return result;
+        }
+        site.relocatedBytes = relocated;
+        site.relocatedAddress = relocatedAddress;
+        site.relocatedSize = site.snapshot.patchSize;
+        site.relocationReady = true;
         return Success();
     }
 
@@ -1209,9 +1598,15 @@ namespace grass_oracle::restorable_context_hook
             } catch (...) {
                 return false;
             }
+            prepared.snapshot = snapshot;
+            if (!BuildRelocatedCopy(
+                    prepared,
+                    reinterpret_cast<std::uintptr_t>(copiedInstructions))) {
+                return false;
+            }
             std::memcpy(
                 copiedInstructions,
-                snapshot.originalBytes.data(),
+                prepared.relocatedBytes.data(),
                 snapshot.patchSize);
             auto* absoluteJump = copiedInstructions + snapshot.patchSize;
             constexpr std::array<std::uint8_t, 6u> jumpPrefix{
@@ -1224,10 +1619,21 @@ namespace grass_oracle::restorable_context_hook
                 absoluteJump + jumpPrefix.size(),
                 &resumeAddress,
                 sizeof(resumeAddress));
-            prepared.snapshot = snapshot;
-            return static_cast<bool>(BuildRelativeJumpPatch(
+            const auto patchResult = BuildRelativeJumpPatch(
                 prepared,
-                reinterpret_cast<std::uintptr_t>(cave)));
+                reinterpret_cast<std::uintptr_t>(cave));
+            if (!patchResult || !ValidatePreparedSite(prepared) ||
+                !ValidateRelocatedCopy(
+                    prepared,
+                    std::span<const std::uint8_t>(
+                        copiedInstructions,
+                        snapshot.patchSize))) {
+                return false;
+            }
+            return FlushInstructionCache(
+                       GetCurrentProcess(),
+                       cave,
+                       totalSize) != FALSE;
         }
     }
 
@@ -1256,6 +1662,10 @@ namespace grass_oracle::restorable_context_hook
         std::span<const SiteSnapshot> snapshots,
         const MemoryAccess& memory) noexcept
     {
+        const auto admission = RuntimeObserverInstallGate(nullptr, nullptr);
+        if (!admission) {
+            return admission;
+        }
         if (callback_ == nullptr) {
             return Failure(FailureReason::null_backend);
         }

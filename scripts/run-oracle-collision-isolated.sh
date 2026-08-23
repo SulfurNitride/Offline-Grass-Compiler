@@ -124,6 +124,50 @@ gamescope_bin="$(command -v gamescope || true)"
 headless_fixture_launcher="${project_root}/scripts/launch-headless-fixture.sh"
 capture_window_tool="${project_root}/tools/capture_process_window.py"
 ownership_diagnostic_tool="${project_root}/tools/diagnose_process_ownership.py"
+observer_prefix_scan_tool="${project_root}/scripts/observer-prefix-process-scan.py"
+OBSERVER_PREFIX_INITIALIZED=0
+
+launcher_pid=""
+launcher_uid=""
+launcher_starttime=""
+external_capture_pid=""
+external_capture_starttime=""
+external_capture_complete=1
+runner_final_success=0
+external_error=""
+external_metadata=""
+external_mode=""
+OBSERVER_PREFIX_SCAN_TOOL="${observer_prefix_scan_tool}"
+OBSERVER_RUNNER_CLEANUP_DONE=0
+OBSERVER_RUNNER_CLEANUP_RUNNING=0
+OBSERVER_RUNNER_CLEANUP_STATUS=125
+cleanup()
+{
+    observer_runner_cleanup "$@"
+}
+observer_handle_signal()
+{
+    local exit_status="$1"
+    if ! cleanup 1 >/dev/null 2>&1; then
+        echo "Collision loader signal cleanup failed; runtime evidence was preserved at ${capture_directory}." >&2
+    fi
+    trap - EXIT INT TERM
+    exit "${exit_status}"
+}
+observer_exit_cleanup()
+{
+    local body_status="$?"
+    if ! cleanup 1 >/dev/null 2>&1; then
+        echo "Collision loader EXIT cleanup failed; runtime evidence was preserved at ${capture_directory}." >&2
+        if [[ "${body_status}" == 0 ]]; then
+            exit 1
+        fi
+    fi
+    return "${body_status}"
+}
+trap 'observer_exit_cleanup' EXIT
+trap 'observer_handle_signal 130' INT
+trap 'observer_handle_signal 143' TERM
 
 expected_exe_hash="c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9"
 expected_address_library_hash="c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452"
@@ -134,6 +178,7 @@ for required in \
     "${headless_fixture_launcher}" \
     "${proton_bin}" \
     "${wineserver_bin}" \
+    "${observer_prefix_scan_tool}" \
     "${plugin_source}" \
     "${address_library_source}"; do
     if [[ -z "${required}" || ! -e "${required}" ]]; then
@@ -186,7 +231,7 @@ mkdir -p \
 prefix_root="$(realpath -e -- "${prefix_root}")"
 overlay_game="$(realpath -e -- "${overlay_game}")"
 if [[ "${prefix_root}" != "${runtime_root}/"* ||
-    "${overlay_game}" != "${runtime_root}/"* ]]; then
+        "${overlay_game}" != "${runtime_root}/"* ]]; then
     echo "Refusing to run: prefix or overlay escaped fresh runtime directory." >&2
     exit 1
 fi
@@ -208,13 +253,6 @@ proton_env=(
     GRASS_ORACLE_PRIVATE_SET_ROTATION_ABI_OBSERVER="${capture_motion_abi_observer}"
 )
 
-launcher_pid=""
-external_capture_pid=""
-external_capture_complete=1
-runner_final_success=0
-external_error=""
-external_metadata=""
-external_mode=""
 record_external_failure()
 {
     local reason="$1"
@@ -235,15 +273,14 @@ remove_external_artifacts()
         "${capture_loaded_window}" "${diagnose_process_ownership}" \
         "${capture_directory}" "${external_capture_complete}" "${runner_final_success}"
 }
-cleanup()
-{
-    observer_runner_cleanup "$@"
-}
-trap 'cleanup 1' EXIT INT TERM
-
 if [[ ! -d "${prefix_pfx}" ]]; then
     "${proton_env[@]}" "${proton_bin}" run cmd.exe /c exit
 fi
+if [[ ! -d "${prefix_pfx}" || -L "${prefix_pfx}" ]]; then
+    echo "Refusing to run: dedicated Proton prefix was not initialized safely." >&2
+    exit 1
+fi
+OBSERVER_PREFIX_INITIALIZED=1
 
 steam_prefix="/var/home/luke/.local/share/Steam/steamapps/compatdata/489830"
 steam_prefix_canonical="$(realpath -m -- "${steam_prefix}")"
@@ -270,6 +307,12 @@ fi
 documents_canonical="$(realpath -e -- "${documents}")"
 if [[ "${documents_canonical}" != "${prefix_pfx_canonical}/"* ]]; then
     echo "Refusing to run: dedicated Documents path escaped the fresh prefix." >&2
+    exit 1
+fi
+
+if ! observer_prefix_scope_is_safe \
+    "${runtime_root_canonical}" "${prefix_root}" "${prefix_pfx_canonical}"; then
+    echo "Refusing to run: dedicated process ownership scope could not be validated." >&2
     exit 1
 fi
 
@@ -330,6 +373,8 @@ cmake -E copy_if_different \
 cmake -E remove -f "${log_file}"
 
 (
+    export STEAM_COMPAT_DATA_PATH="${prefix_root}"
+    export WINEPREFIX="${prefix_pfx}"
     cd "${overlay_game}"
     "${gamescope_bin}" \
         --backend headless --output-width 854 --output-height 480 \
@@ -338,29 +383,15 @@ cmake -E remove -f "${log_file}"
         "${proton_bin}" "${overlay_game}" "${log_file}"
 ) >"${capture_directory}/gamescope.log" 2>&1 &
 launcher_pid="$!"
-launcher_uid=""
-launcher_starttime=""
-if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]; then
-launcher_uid="$(stat -c '%u' "/proc/${launcher_pid}")"
-launcher_starttime="$(python3 - "${launcher_pid}" <<'PY'
-import pathlib
-import sys
-
-text = pathlib.Path(f"/proc/{int(sys.argv[1])}/stat").read_text(encoding="ascii")
-close = text.rfind(")")
-if close < 0:
-    raise SystemExit(1)
-fields = text[close + 2 :].split()
-if len(fields) <= 19:
-    raise SystemExit(1)
-print(fields[19])
-PY
-)"
+launcher_uid="$(stat -c '%u' "/proc/${launcher_pid}" 2>/dev/null || true)"
+launcher_starttime="$(observer_process_starttime "${launcher_pid}" || true)"
+if [[ "${launcher_uid}" =~ ^[0-9]+$ &&
+    "${launcher_starttime}" =~ ^[0-9]+$ ]]; then
+    observer_prefix_verify_identity "${launcher_pid}" "${launcher_starttime}" || true
+fi
 if [[ ! "${launcher_uid}" =~ ^[0-9]+$ ||
     ! "${launcher_starttime}" =~ ^[0-9]+$ ]]; then
-    echo "Refusing to capture: launcher identity could not be bound." >&2
-    exit 1
-fi
+    echo "Launcher identity could not be captured; cleanup will preserve evidence if it remains live." >&2
 fi
 
 if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]; then
@@ -379,7 +410,10 @@ if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]
         echo "Refusing to capture: external metadata output already exists." >&2
         record_external_failure "observer output already exists"
     elif [[ "${capture_loaded_window}" == 1 ]]; then
-        python3 "${capture_window_tool}" \
+        (
+        export STEAM_COMPAT_DATA_PATH="${prefix_root}"
+        export WINEPREFIX="${prefix_pfx}"
+        exec python3 "${capture_window_tool}" \
             --launcher-pid "${launcher_pid}" \
             --overlay-root "${overlay_game}" \
             --image "${overlay_game}/SkyrimSE.exe" \
@@ -393,10 +427,14 @@ if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]
             --launcher-uid "${launcher_uid}" \
             --launcher-starttime "${launcher_starttime}" \
             --wait-seconds 90 \
-            > /dev/null 2> "${external_error}" &
+            > /dev/null 2> "${external_error}"
+        ) &
         external_capture_pid="$!"
     else
-        python3 "${ownership_diagnostic_tool}" \
+        (
+        export STEAM_COMPAT_DATA_PATH="${prefix_root}"
+        export WINEPREFIX="${prefix_pfx}"
+        exec python3 "${ownership_diagnostic_tool}" \
             --launcher-pid "${launcher_pid}" \
             --launcher-uid "${launcher_uid}" \
             --launcher-starttime "${launcher_starttime}" \
@@ -410,8 +448,16 @@ if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]
             --prefix-root "${prefix_root}" \
             --wait-seconds 90 \
             --sample-interval 0.1 \
-            > /dev/null 2> "${external_error}" &
+            > /dev/null 2> "${external_error}"
+        ) &
         external_capture_pid="$!"
+    fi
+    external_capture_starttime="$(observer_process_starttime "${external_capture_pid}" || true)"
+    if [[ "${external_capture_starttime}" =~ ^[0-9]+$ ]]; then
+        observer_prefix_verify_identity \
+            "${external_capture_pid}" "${external_capture_starttime}" || true
+    else
+        record_external_failure "observer identity could not be captured"
     fi
 fi
 
@@ -438,17 +484,17 @@ if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]
         done
         observer_timeout_reason=""
         if kill -0 "${external_capture_pid}" 2>/dev/null; then
-            observer_timeout_reason="observer timed out and was terminated"
+            observer_timeout_reason="observer timed out; exact-prefix pidfd cleanup was deferred"
         fi
-        observer_wait_and_escalate "${external_capture_pid}" 20
+        observer_wait_and_escalate "${external_capture_pid}" 20 || true
         observer_rc="${OBSERVER_WAIT_STATUS}"
         if [[ "${observer_timeout_reason}" != "" ]]; then
-            if [[ "${OBSERVER_WAIT_ESCALATED}" == 1 ]]; then
-                observer_timeout_reason="${observer_timeout_reason}; observer ignored TERM and was killed"
-            fi
             record_external_failure "${observer_timeout_reason}"
         fi
-        external_capture_pid=""
+        if [[ "${OBSERVER_WAIT_REAPED:-0}" == 1 ]]; then
+            external_capture_pid=""
+            external_capture_starttime=""
+        fi
         if [[ "${observer_timeout_reason}" == "" && "${observer_rc}" != 0 ]]; then
             record_external_failure "observer exited without a verified window (status ${observer_rc})"
         fi
@@ -469,7 +515,10 @@ if [[ "${capture_loaded_window}" == 1 || "${diagnose_process_ownership}" == 1 ]]
     fi
 fi
 
-cleanup 0
+if ! cleanup 0; then
+    echo "Collision loader cleanup could not prove exact dedicated-prefix quiescence; runtime evidence was preserved at ${capture_directory}." >&2
+    exit 1
+fi
 if [[ -f "${log_file}" ]]; then
     cmake -E copy "${log_file}" "${capture_directory}/GrassOracle.log"
 fi
@@ -523,7 +572,7 @@ capture_status="$(printf '%s\n' "${capture_status_matches}" |
     sed -n '1s/.*"status":"\([^"]*\)".*/\1/p')"
 if [[ "${capture_status_count}" != 1 ]]; then
     echo "Refusing to store capture: expected exactly one collision capture record." >&2
-    cmake -E remove_directory "${runtime_root}"
+    observer_remove_runtime_root_after_cleanup || true
     exit 1
 fi
 case "${capture_status}" in
@@ -535,28 +584,28 @@ case "${capture_status}" in
             "${capture_directory}/GrassOracle.log" || true)"
         if [[ "${capsule_ready_count}" != 1 ]]; then
             echo "Refusing to store capture: ready status lacks the schema-20 exact fixture contract." >&2
-            cmake -E remove_directory "${runtime_root}"
+            observer_remove_runtime_root_after_cleanup || true
             exit 1
         fi
         if [[ "${model_path}" == "meshes/landscape/trees/treepineforest04.nif" ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_target_present":true.*"native_rigid_motion_set_rotation_slot_rva":[1-9][0-9]*.*"native_rigid_motion_set_rotation_resolved_rva":[1-9][0-9]*' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: pine04 lacks the schema-20 SetRotation target contract." >&2
-            cmake -E remove_directory "${runtime_root}"
+            observer_remove_runtime_root_after_cleanup || true
             exit 1
         fi
         if [[ "${model_path}" == "meshes/landscape/trees/treepineforest04.nif" ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_quaternion_helper_present":true.*"native_rigid_motion_set_rotation_quaternion_helper_rva":11049840.*"native_rigid_motion_set_rotation_quaternion_helper_call_rva":12477950.*"native_rigid_motion_set_rotation_quaternion_helper_closure_count":[1-8]' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: pine04 lacks the schema-20 quaternion-helper identity contract." >&2
-            cmake -E remove_directory "${runtime_root}"
+            observer_remove_runtime_root_after_cleanup || true
             exit 1
         fi
         if [[ "${capture_motion_experiment}" == 1 ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_experiment_present":true.*"native_rigid_motion_set_rotation_experiment_observation_kind":"verified-set-rotation-output".*"native_rigid_motion_set_rotation_experiment_sample_count":13' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: pine04 lacks the complete schema-20 SetRotation experiment contract." >&2
-            cmake -E remove_directory "${runtime_root}"
+            observer_remove_runtime_root_after_cleanup || true
             exit 1
         fi
         if [[ "${capture_motion_experiment}" == 1 ]] &&
@@ -564,14 +613,14 @@ case "${capture_status}" in
                 'import sys; from pathlib import Path; import tools.summarize_collision_capture as s; s.normalized_fields(s.read_record(Path(sys.argv[1])))' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: SetRotation experiment failed normalized validation." >&2
-            cmake -E remove_directory "${runtime_root}"
+            observer_remove_runtime_root_after_cleanup || true
             exit 1
         fi
         if [[ "${capture_motion_abi_observer}" == 1 ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_abi_observer_present":true.*"native_rigid_motion_set_rotation_abi_observer_observation_kind":"verified-set-rotation-helper-entry-exit".*"native_rigid_motion_set_rotation_abi_observer_sample_count":13.*"native_rigid_motion_set_rotation_abi_observer_entry_accepted_count":13.*"native_rigid_motion_set_rotation_abi_observer_post_accepted_count":13.*"native_rigid_motion_set_rotation_abi_observer_entry_site_rva":11049840.*"native_rigid_motion_set_rotation_abi_observer_post_site_rva":12477955.*"native_rigid_motion_set_rotation_abi_observer_expected_return_rva":12477955' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: ABI observer did not produce the complete accepted-entry/exit contract." >&2
-            cmake -E remove_directory "${runtime_root}"
+            observer_remove_runtime_root_after_cleanup || true
             exit 1
         fi
         if [[ "${capture_motion_abi_observer}" == 1 ]] &&
@@ -579,13 +628,13 @@ case "${capture_status}" in
                 'import sys; from pathlib import Path; import tools.summarize_collision_capture as s; r=s.read_record(Path(sys.argv[1])); s.normalized_fields(r)' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: ABI observer failed normalized validation." >&2
-            cmake -E remove_directory "${runtime_root}"
+            observer_remove_runtime_root_after_cleanup || true
             exit 1
         fi
         ;;
     *)
         echo "Refusing to store capture: unsupported evidence status '${capture_status}'." >&2
-        cmake -E remove_directory "${runtime_root}"
+        observer_remove_runtime_root_after_cleanup || true
         exit 1
         ;;
 esac
@@ -597,7 +646,7 @@ if [[ "${plugin_source_hash_after}" != "${plugin_source_hash_before}" ||
     "${overlay_plugin_hash_after}" != "${plugin_source_hash_before}" ||
     "${overlay_address_library_hash_after}" != "${actual_address_library_hash}" ]]; then
     echo "Refusing to store capture: plugin or Address Library hash changed during run." >&2
-    cmake -E remove_directory "${runtime_root}"
+    observer_remove_runtime_root_after_cleanup || true
     exit 1
 fi
 
@@ -620,7 +669,10 @@ elif [[ "${diagnose_process_ownership}" == 1 ]]; then
     sha256sum "${capture_directory}/ProcessOwnership.json" \
         >>"${capture_directory}/SHA256SUMS"
 fi
-cmake -E remove_directory "${runtime_root}"
+if ! observer_remove_runtime_root_after_cleanup; then
+    echo "Refusing to claim success: exact zero-process proof or runtime-root removal failed." >&2
+    exit 1
+fi
 runner_final_success=1
 trap - EXIT INT TERM
 

@@ -1,14 +1,107 @@
 # Sources
 
-## Project-authored 0.3.60 schema-20 helper entry/exit observer design
+## Project-authored 0.3.62 runtime observer admission checkpoint
+
+- The explicit `unwind-metadata-unproven` reason, platform-neutral admission
+  seam, and public contract are declared in
+  `src/RestorableContextHook.h:239-259`. The gate is implemented in
+  `src/RestorableContextHook.cpp:445-466` and is called by the actual
+  `WindowsContextObserver::Install` entry at `:1661-1691`; it rejects the
+  generated RSP-changing/nested-call context cave before cave allocation,
+  quiescence, patching, callback publication, or sample execution.
+- The narrow Windows ABI path invokes the same gate before observer-state
+  reset/publication in `src/CollisionProbe.cpp:3038-3050`. The mutation-callback
+  test at `tests/RestorableContextHookTests.cpp:292-312` proves the shared gate
+  does not reach a caller mutation on rejection. Relocation and transaction
+  tests remain synthetic safety groundwork and do not establish runtime ABI
+  ownership.
+- **Confirmed lifecycle:** `src/Plugin.cpp:379-435` registers the message
+  listener at plugin load; the observer is not installed there. The message
+  handler and task chain are at `src/Plugin.cpp:379-385` and
+  `src/CollisionProbe.cpp:3791-3867`, while the capture routine contains the
+  retained design-only observer install/sample/disarm sequence at
+  `src/CollisionProbe.cpp:3670-3721,3038-3399`.
+  “Main thread” and task-thread exclusivity are **Inference/Unknown**.
+- **Confirmed synthetic relocation groundwork:** the fixed-capacity plan and
+  prepared-copy contract are declared in `src/RestorableContextHook.h:261-288`
+  and implemented in `src/RestorableContextHook.cpp:74-127,129-333,468-618`;
+  transactional install/restore and the retained Windows cave are at
+  `src/RestorableContextHook.cpp:715-1092,1249-1637`. Synthetic coverage is
+  `tests/RestorableContextHookTests.cpp:347-693`; this does not enable runtime
+  ABI capture or bypass the admission gate.
+- **Confirmed exact-prefix cleanup:** the bounded lifecycle and runner are at
+  `scripts/observer-process-lifecycle.sh:43-581` and
+  `scripts/run-oracle-collision-isolated.sh:144-679`; exact identity and
+  held-pidfd signaling are at `scripts/observer-prefix-process-scan.py:37-451`.
+  Focused coverage is in `tests/test_observer_prefix_cleanup.sh:1-297` and
+  `tests/test_observer_prefix_process_scan.py:1-280`.
+
+## Proposed replacement observer evidence (Hypothesis)
+
+- ADR-0052 and `docs/experiments/replacement-hardware-breakpoint-veh-observer.md`
+  specify two owner-thread execute hardware breakpoints handled by a minimal
+  allocation-free VEH. A controller thread must install/restore saved DR0-DR7
+  state while the owner waits at a lock-free handshake; two free slots are
+  required, unrelated exceptions pass through, and failed handler removal
+  leaves an atomically disabled process-lifetime state. No implementation is
+  present.
+- Pinned upstream lifecycle references: SKSE commit
+  `6498c52871859c92ab584ab97112f798b409698d`,
+  `Hooks_Threads.cpp:313-360`,
+  `https://github.com/ianpatt/skse64/blob/6498c52871859c92ab584ab97112f798b409698d/skse64_common/Hooks_Threads.cpp#L313-L360`;
+  CommonLibSSE-NG commit `b93280e832f263dbef44e44cbe2936622a02f91a`,
+  `Interfaces.cpp:1149-1169`,
+  `https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/src/REL/Interfaces.cpp#L1149-L1169`.
+- Official Microsoft documentation retrieved 2026-08-23: [SetThreadContext](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadcontext),
+  [GetThreadContext](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadcontext),
+  [SuspendThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-suspendthread),
+  [ResumeThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-resumethread),
+  [AddVectoredExceptionHandler](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-addvectoredexceptionhandler),
+  and [RemoveVectoredExceptionHandler](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-removevectoredexceptionhandler).
+  The Microsoft thread-context documentation makes self-targeted context
+  mutation invalid or unpredictable; this is why the replacement design uses
+  a controller thread. These sources do not establish Skyrim helper ABI.
+
+## Project-authored 0.3.61 exact-prefix collision-runner cleanup
+
+- The bounded cleanup state machine, exact scope validation, tagged helper/
+  observer/launcher ownership, read-only direct waits, pidfd-only TERM/KILL
+  dispatch, escalation, and idempotent normal/trap paths are in
+  `scripts/observer-process-lifecycle.sh:1-581`.
+- The `/proc` scanner parses same-UID status, environment, cwd, and stat
+  starttime with fixed caps, then opens a pidfd before final identity
+  revalidation and signals only through that descriptor in
+  `scripts/observer-prefix-process-scan.py:1-451`; it emits only exact
+  normalized `WINEPREFIX`/`STEAM_COMPAT_DATA_PATH` matches and never signals
+  by numeric process ID. Runtime-cwd candidates with mismatched/partial
+  ownership metadata fail closed; complete unrelated-prefix identities outside
+  the runtime remain unblocked.
+- Runner trap installation, prefix initialization, exact ownership-variable
+  tagging, cleanup gating, and guarded runtime-root removal are in
+  `scripts/run-oracle-collision-isolated.sh:100-297,350-679`. The runtime root
+  is removed only after cleanup success and a fresh zero-process scan.
+- Project-owned lifecycle coverage is in
+  `tests/test_observer_prefix_cleanup.sh` and scanner identity/ambiguity
+  coverage is in `tests/test_observer_prefix_process_scan.py`; existing
+  abnormal observer and collision-mode guards remain in
+  `tests/test_observer_process_lifecycle.sh`,
+  `tests/test_oracle_ownership_cleanup.sh`, and
+  `tests/test_oracle_collision_modes.sh`.
+- **Confirmed/Unknown:** One bounded project-owned Proton `cmd.exe /c exit`
+  smoke removed its fresh runtime root with no matching Wine descendant. This
+  does not establish universal host/Proton cleanup behavior; unreadable or
+  ambiguous likely-owned processes fail closed.
+
+## Project-authored 0.3.61 schema-20 helper entry/exit observer design
 
 - Schema-20 bounded observer constants and public normalized fields are in
   `src/CollisionProbeContract.h:13-39,424-457`. The Windows callback captures
   only normalized role/RVA metadata and exact XMM/MXCSR bits in
-  `src/CollisionProbe.cpp:68-111`; exact site snapshot construction,
-  normalized role/RVA rejection diagnostics, fixed-buffer source digest checks,
-  and install/disarm quiescence wrappers are at
-  `src/CollisionProbe.cpp:459-642`.
+  `src/CollisionProbe.cpp:262-368`; exact site snapshot construction and
+  normalized role/RVA rejection diagnostics are at
+  `src/CollisionProbe.cpp:471-548`, where each candidate is concretely
+  analyzed before validation. Fixed-buffer source digest checks and the
+  install/disarm memory adapters are at `src/CollisionProbe.cpp:551-725`.
 - C++ fail-closed ABI presence/accepted-count/RVA/role validation, canonical
   digest, and JSON serialization are in
   `src/CollisionProbeContract.cpp:632-975,1645-1748,2050-2142`.
@@ -20,29 +113,40 @@
   Focused C++ adversarial coverage is in
   `tests/CollisionProbeContractTests.cpp:398-458`; Python coverage is in
   `tests/test_summarize_collision_capture.py:539-624`.
-- The development-only install, 13-sample common-baseline loop, unconditional
-  restoration, observed rejection-counter export, and failed-disarm lifetime
-  handling are implemented at
-  `src/CollisionProbe.cpp:2900-3314`. This remains a design-only path until
-  independent quiescence audit and exact-three
-  isolated runtime evidence exist.
+- The retained development-only ABI observer state machine, 13-sample
+  common-baseline loop, restoration, rejection-counter export, and failed-
+  disarm lifetime handling are at `src/CollisionProbe.cpp:3038-3399`, but the
+  shared admission gate at `src/CollisionProbe.cpp:3038-3050` rejects before
+  state publication, cave installation, or sampling. This path therefore
+  remains non-admitted until the replacement observer is implemented and
+  independently reviewed.
 - The private-only fixed-window diagnostic emits 16 bounded lines for the
   SetRotation implementation, target/post, and helper ranges at
-  `src/CollisionProbe.cpp:3703-3759`; the runner requires all three line sets
+  `src/CollisionProbe.cpp:3732-3789`; the runner requires all three line sets
   at `scripts/run-oracle-collision-isolated.sh:486-489`. Raw windows remain
   ignored private data. One run is recorded in `docs/build-report.md`; the
   failed ABI attempt is non-evidence.
-- The platform-neutral Win64 frame contract and transactional memory API are
-  declared in `src/RestorableContextHook.h:23-51,153-190,242-339`; bounded
-  thread-set quiescence, shadow-space-safe context-cave construction, and
-  return-slot dispatch are implemented in
-  `src/RestorableContextHook.cpp:981-1055,1098-1172,1322-1348`. The framing
-  contract has focused coverage in `tests/RestorableContextHookTests.cpp:244-271`.
+- The platform-neutral Win64 frame contract, fixed-capacity displacement-plan
+  API, and transactional memory API are declared in
+  `src/RestorableContextHook.h:24-57,261-339,422-474`; bounded thread-set
+  quiescence, shadow-space-safe context-cave construction, actual relocated
+  copy verification, cave instruction-cache flushing, and return-slot dispatch
+  are implemented in
+  `src/RestorableContextHook.cpp:1249-1637`. The framing and
+  synthetic relocation contract have focused coverage in
+  `tests/RestorableContextHookTests.cpp:248-345,347-625`.
+- The displacement decoder's generic branch/category gate and explicit
+  CET/undefined/interrupt-return/TSX fail-closed policy are in
+  `src/RestorableContextHook.cpp:74-127`, with the repository precedent at
+  `src/RefrTransformControlFlow.cpp:112-139,366-376`. Synthetic regressions
+  for UD2, CET INCSSPD, XEND, and XABORT are in
+  `tests/RestorableContextHookTests.cpp:473-625`.
 - **Confirmed diagnostic boundary:** the typed source classification of the
   helper-entry rejection is `displaced-instruction-unsafe`; private inspection
   classifies the helper's second entry instruction as RIP-relative, while
-  post-call `0xBE6603` has a safe 7-byte boundary. This does not establish ABI
-  ownership.
+  post-call `0xBE6603` has a safe 7-byte boundary. Synthetic project-owned
+  bytes prove bounded RIP-relative disp32 relocation at the copied address,
+  but not helper ABI ownership.
 - **Unknown/non-evidence:** no schema-20 ABI runtime capture is attested. The
   pinned Windows Release build is complete, but safe code-write quiescence,
   complete source-snapshot binding, and failed-restore lifetime still require

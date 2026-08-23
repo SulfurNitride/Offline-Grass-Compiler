@@ -77,6 +77,8 @@
 - [Normalized direct-CELL collision slice](experiments/nif-collision-direct-cell-scene.md)
 - [Schema-19 SetRotation finite discriminator experiment](experiments/native-set-rotation-helper-abi-probe.md)
 - [Schema-20 helper entry/exit observer](experiments/set-rotation-helper-abi-observer.md)
+- [Exact-prefix observer process cleanup](experiments/observer-process-cleanup.md)
+- [Replacement owner-thread hardware-breakpoint/VEH observer](experiments/replacement-hardware-breakpoint-veh-observer.md)
 
 ## Decisions
 
@@ -129,6 +131,9 @@
 - [ADR-0047: Observe the quaternion helper through the verified SetRotation path](decisions/0047-set-rotation-through-path-observation.md)
 - [ADR-0048: Keep finite SetRotation discrimination aggregate and fail-closed](decisions/0048-finite-set-rotation-discriminator-boundary.md)
 - [ADR-0049: Keep the helper observer isolated until transactional proof](decisions/0049-restorable-helper-observer-boundary.md)
+- [ADR-0050: Bound RIP-relative helper-entry relocation](decisions/0050-bounded-rip-relative-helper-entry-relocation.md)
+- [ADR-0051: Exact-prefix bounded observer process cleanup](decisions/0051-exact-prefix-observer-process-cleanup.md)
+- [ADR-0052: Replacement owner-thread hardware-breakpoint observer](decisions/0052-replacement-hardware-breakpoint-veh-observer.md)
 
 ## Evidence policy
 

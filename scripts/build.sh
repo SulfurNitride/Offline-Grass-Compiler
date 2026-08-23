@@ -2,6 +2,7 @@
 set -euo pipefail
 
 export VCPKG_MAX_CONCURRENCY=4
+export CMAKE_BUILD_PARALLEL_LEVEL=4
 
 cmake \
     -S /work \
@@ -20,7 +21,7 @@ cmake --build /work/build --target package_mod --parallel 4
 
 mkdir -p /work/dist
 cmake -E copy_if_different \
-    /work/build/GrassOracle-0.3.60.zip \
-    /work/dist/GrassOracle-0.3.60.zip
+    /work/build/GrassOracle-0.3.62.zip \
+    /work/dist/GrassOracle-0.3.62.zip
 
-echo "Built /work/dist/GrassOracle-0.3.60.zip"
+echo "Built /work/dist/GrassOracle-0.3.62.zip"

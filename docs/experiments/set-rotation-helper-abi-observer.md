@@ -1,4 +1,4 @@
-# Schema-20 helper entry/exit observer (helper-entry boundary found)
+# Schema-20 helper entry/exit observer (bounded helper-entry relocation)
 
 Date: 2026-08-23
 
@@ -22,11 +22,49 @@ RVAs, MXCSR, register-role masks, and exact XMM bits.
 
 The observer must validate instruction boundaries before mutation, use a
 caller-owned quiescence state, install transactionally, reject relative or
-RIP-relative displaced instructions, and restore every patch before returning
-public evidence. A failed restoration is non-evidence and must retain callback
+unsupported RIP-relative displaced instructions, and restore every patch
+before returning public evidence. A failed restoration is non-evidence and must retain callback
 state safely until the process can terminate; it must never leave a dangling
 stack callback target. No rejection count is claimed unless the observer
 actually records it.
+
+## 0.3.61 relocation groundwork and 0.3.62 admission boundary
+
+The implementation now admits one narrowly bounded exception to the earlier
+relocation-free copy rule. A `SiteSnapshot` is first decoded into a fixed
+`DisplacementPlan`; each record identifies a complete instruction, its encoded
+disp32 field, and the resolved absolute target. Only ordinary 64-bit RIP-based
+memory operands with no index or FS/GS segment are supported. The complete
+operand byte range must be inside the audited module. Any non-NONE branch
+metadata, interrupt/UINTR, SGX/VTX transition or system category, CET
+non-ENDBR instruction, explicitly listed undefined/interrupt-return/TSX
+mnemonics, and IP/EIP-relative form is rejected. At cave construction time,
+the concrete copy address is known, and only the recorded four-byte
+displacement is rewritten.
+
+`ValidatePreparedSite` independently re-decodes the snapshot, compares every
+plan record, reconstructs each target from the relocated instruction end, and
+compares all copied bytes. The cave then validates the actual written copy and
+flushes the complete generated cave. A missing/tampered plan, copied
+opcode/displacement, wrong copy address/size, unsupported control flow,
+outside-module target, or unrepresentable new displacement fails before
+transactional patching.
+
+Project-owned synthetic tests cover relocation-free bytes, one and multiple
+positive/negative loads, first-complete-boundary selection, target bounds,
+disp32 overflow, branch metadata, INT3/software-interrupt/UIRET, SGX/VTX,
+EIP-relative, relative call/branch/return rejection, truncated decoding, and
+prepared-copy tampering. Representative synthetic cases cover UD2, CET
+INCSSPD, XEND, and XABORT; the full explicit mnemonic policy remains
+fail-closed. The pinned helper's runtime capture remains
+**Hypothesis/Unknown** even though the site selector now calls
+`AnalyzeDisplacement` for each candidate; an exact-three capture is still
+required for any ABI conclusion. The relocation analyzer is synthetic safety
+groundwork only. In 0.3.62 the shared runtime admission gate rejects the
+generated context cave with `unwind-metadata-unproven` before allocation,
+quiescence, patching, callback publication, or sampling. Exact-three capture
+is prohibited until the replacement observer in ADR-0052 is implemented and
+independently reviewed.
 
 ## Evidence classification
 
@@ -44,7 +82,8 @@ actually records it.
   helper windows. Private inspection shows
   the helper's first safe boundary is followed by a RIP-relative SIMD load,
   while post-call `0xBE6603` begins on a safe 7-byte straight-line boundary.
-  The raw windows remain ignored and are not part of the public schema.
+- The raw windows remain ignored and are not part of the public schema. The
+  relocator's synthetic proof is not a runtime observation of those bytes.
 - **Hypothesis:** A complete accepted entry/exit sequence can identify the
   helper's input/output register ownership.
 - **Unknown:** The observer has no accepted ABI runtime capture yet. ABI ownership,
@@ -54,19 +93,20 @@ actually records it.
 
 ## Smallest decisive next experiment
 
-Do not weaken relocation safety or launch a new hook architecture from this
-diagnostic. The smallest architecture-changing experiment is a separately
-reviewed return-hook/thunk design that preserves the real helper return address
-and does not replay the RIP-relative entry instruction. If that design is
-approved and implemented, it must first pass the existing transactional and
-restoration tests, then exactly three fresh isolated pine04 processes plus the
-pine05 absence run must agree on normalized evidence. Failed or partially
-restored runs are rejected and are not evidence.
+The next experiment is fixture-first validation of the replacement
+owner-thread hardware-breakpoint/VEH design: two execute slots, a controller
+thread, a lock-free owner handshake, saved/restored DR0-DR7, unrelated-exception
+pass-through, and process-lifetime disable on failed handler removal. Only
+after that implementation is independently reviewed may three fresh isolated
+pine04 processes plus the pine05 absence control be considered. All accepted
+records would need normalized agreement, zero rejection counters, and exact
+motion/code restoration; even then they would establish only helper
+input/output ownership hypotheses, not arithmetic or a production provider.
 
 Implementation references: `src/CollisionProbeContract.h:13-39,424-456`,
-`src/CollisionProbe.cpp:68-111,459-642,3143-3180,3703-3759`,
-`src/RestorableContextHook.h:23-51,153-190,242-339`,
-`src/RestorableContextHook.cpp:981-1055,1098-1172,1322-1348`,
+`src/CollisionProbe.cpp:77-88,471-548,3038-3224,3732-3789`,
+`src/RestorableContextHook.h:239-339,422-474`,
+`src/RestorableContextHook.cpp:445-466,468-618,715-1092,1458-1637,1661-1691`,
 `src/CollisionProbeContract.cpp:632-975,1658-1735,2058-2142`,
 `tools/summarize_collision_capture.py:19-29,150-245,430-480,647-748,1910-1988`,
 `scripts/run-oracle-collision-isolated.sh:1-35,195-209,519-583`,

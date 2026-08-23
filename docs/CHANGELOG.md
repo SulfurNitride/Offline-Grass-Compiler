@@ -3,7 +3,74 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-23 - 0.3.62 safety checkpoint
+
+- Bumped the development package to 0.3.62 while retaining schema 20. The
+  generated Windows context cave is now unconditionally rejected with the
+  explicit `unwind-metadata-unproven` admission reason before allocation,
+  quiescence, patching, callback publication, or sampling. The actual install
+  seam and the narrow ABI path share this pre-mutation gate; focused tests
+  prove a rejected install performs no synthetic mutation. Relocation and
+  transaction tests remain synthetic safety groundwork only.
+- Recorded the replacement architecture as a hypothesis: two owner-thread
+  execute hardware breakpoints observed by a minimal allocation-free VEH,
+  installed/restored by a controller thread with saved DR0-DR7 state and a
+  lock-free owner handshake. No replacement observer or runtime ABI capture
+  was implemented, and exact-three promotion remains prohibited.
+- Strict native and capped Windows/package validation passed; cross-built
+  Windows tests were compiled and registered but not executed because Wine is
+  unavailable. One clean bounded non-Skyrim `cmd.exe /c exit` Proton smoke
+  created a fresh exact project prefix, reached a zero-process proof with
+  ownership variables confined to tracked children, and removed only that
+  root. No Skyrim or ABI runtime was launched. An earlier parent-export harness
+  attempt is retained only as non-evidence.
+
 ## 2026-08-23
+
+- Corrected isolated collision cleanup so the launcher, external observer, and
+  wineserver helpers carry the exact canonical prefix variables and are only
+  observed by bounded read-only waits. Numeric TERM/KILL was removed from all
+  lifecycle paths; the exact-prefix scanner's held-pidfd operation is now the
+  sole process-termination route. Timed-out helpers are tracked, a second
+  helper is not started, and failures preserve the runtime root. Focused shell
+  regressions cover simulated live/reused PIDs, no unproven waits/signals,
+  exact environment propagation, and scanner-only cleanup. No runtime was
+  launched for this correction.
+
+- Closed the confirmed isolated collision-runner Wine descendant cleanup gap:
+  cleanup now addresses only same-UID processes whose normalized
+  `WINEPREFIX` and `STEAM_COMPAT_DATA_PATH` exactly match the validated fresh
+  runtime prefix. It performs bounded Proton `wineserver -k` and `-w`, opens a
+  pidfd before final identity revalidation, and signals only through that
+  retained pidfd; there is no numeric-PID fallback. Runtime-root removal still
+  requires a fresh zero-process proof, while cleanup failure preserves runtime
+  evidence and cannot claim success. Synthetic tests cover delayed/
+  TERM-ignoring services, deleted-cwd residue, unrelated-prefix survival,
+  ambiguous `/proc`, PID reuse, pidfd ordering/ESRCH/unsupported-kernel paths,
+  idempotence, runtime-cwd ambiguity, signal cleanup, and bounded
+  post-KILL/reap waits that never wait on an unproven live child. One controlled Proton
+  `cmd.exe /c exit` non-Skyrim smoke passed; no Skyrim launch or ABI capture
+  occurred.
+
+- Bumped the development oracle to 0.3.61 while retaining schema 20. Added a
+  fixed-capacity, independently verifiable RIP-relative disp32 relocator for
+  the helper-entry observer: only complete straight-line normal memory operands
+  whose absolute targets remain inside the audited module are admitted. The
+  prepared cave copy re-decodes the original, proves exact target equivalence,
+  verifies the actual cave bytes, flushes the complete generated cave, rejects
+  tampering and unrepresentable new displacements, and preserves the existing
+  transactional install/restore gates. Synthetic strict tests cover
+  positive/negative and multiple relocations, operand-width module bounds,
+  unsupported control flow, malformed plans, and copied-byte tampering.
+  The helper/post site selector now performs this analysis before admission.
+  The decoder also requires no branch metadata, rejects interrupt and UINTR
+  categories (including SGX/VTX transitions), and rejects IP/EIP-relative
+  address-size forms; synthetic INT3, software-interrupt, UIRET, virtualization,
+  enclave, and EIP-relative regressions are covered. The fail-closed policy now
+  mirrors the REFR control-flow safety precedent for CET (except ENDBR32/64),
+  UD0/UD1/UD2, IRET/IRETD/IRETQ, RSM, and XBEGIN/XEND/XABORT; synthetic UD2,
+  CET INCSSPD, XEND, and XABORT regressions are covered.
+  Runtime ABI capture, arithmetic promotion, and Skyrim launch remain absent.
 
 - Extended the ignored private SetRotation window diagnostic to capture the
   pinned quaternion-helper range as well as the implementation and post-call

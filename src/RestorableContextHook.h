@@ -17,6 +17,7 @@ namespace grass_oracle::restorable_context_hook
     // makes it possible to audit every allocation boundary.
     inline constexpr std::size_t kMaximumSites = 2u;
     inline constexpr std::size_t kMaximumPatchBytes = 32u;
+    inline constexpr std::size_t kMaximumDisplacementRelocations = 4u;
     inline constexpr std::uint32_t kMaximumActiveCallbacks = 8u;
     inline constexpr std::uint32_t kMaximumCallbackDepth = 1u;
 
@@ -55,6 +56,26 @@ namespace grass_oracle::restorable_context_hook
         }
     };
 
+    struct RipRelativeRelocation final
+    {
+        // All offsets are relative to the beginning of the copied site.
+        std::uint8_t instructionOffset{};
+        std::uint8_t instructionSize{};
+        std::uint8_t displacementOffset{};
+        std::uint8_t displacementSize{};
+        std::uintptr_t targetAddress{};
+    };
+
+    struct DisplacementPlan final
+    {
+        bool analyzed{};
+        std::uint8_t relocationCount{};
+        std::array<
+            RipRelativeRelocation,
+            kMaximumDisplacementRelocations>
+            relocations{};
+    };
+
     enum class FailureReason : std::uint8_t
     {
         none,
@@ -64,9 +85,15 @@ namespace grass_oracle::restorable_context_hook
         null_backend,
         invalid_address,
         invalid_module,
+        unwind_metadata_unproven,
         outside_module,
         invalid_patch_size,
         displaced_instruction_unsafe,
+        relocation_plan_missing,
+        relocation_plan_mismatch,
+        relocation_target_outside_module,
+        relocation_displacement_unrepresentable,
+        relocation_copy_mismatch,
         invalid_hash,
         invalid_patch,
         cave_not_ready,
@@ -142,6 +169,7 @@ namespace grass_oracle::restorable_context_hook
         // Optional runtime return-site discriminator.  Zero means the hook
         // accepts every caller; nonzero requires the exact value at [RSP].
         std::uintptr_t expectedReturnAddress{};
+        DisplacementPlan displacementPlan{};
         bool readable{};
         bool executable{};
     };
@@ -153,6 +181,10 @@ namespace grass_oracle::restorable_context_hook
         std::array<std::uint8_t, kMaximumPatchBytes> patchBytes{};
         std::uint8_t patchSize{};
         bool caveReady{};
+        std::array<std::uint8_t, kMaximumPatchBytes> relocatedBytes{};
+        std::uintptr_t relocatedAddress{};
+        std::uint8_t relocatedSize{};
+        bool relocationReady{};
     };
 
     struct PatchRange
@@ -210,15 +242,50 @@ namespace grass_oracle::restorable_context_hook
     [[nodiscard]] OperationResult ValidateSnapshot(
         const SiteSnapshot& snapshot) noexcept;
 
+    // The generated Windows context cave has no audited unwind metadata for
+    // its RSP-changing frame and nested calls.  Keep the admission boundary
+    // explicit and platform-neutral until the replacement observer is
+    // implemented and independently proved.
+    [[nodiscard]] OperationResult ValidateRuntimeObserverAdmission() noexcept;
+
+    using RuntimeObserverAdmissionMutation = void (*)(void*) noexcept;
+
+    // Platform-neutral seam used by the Windows Install entry point.  The
+    // mutation callback is intentionally not reached while runtime admission
+    // is rejected; tests use it to prove the ordering without constructing a
+    // Windows cave or touching executable memory.
+    [[nodiscard]] OperationResult RuntimeObserverInstallGate(
+        RuntimeObserverAdmissionMutation mutation,
+        void* user) noexcept;
+
+    // Re-decodes the snapshot and records the only supported displacement
+    // transformation.  Callers must use this concrete plan; a boolean claim
+    // that relocation is safe is intentionally not part of the contract.
+    [[nodiscard]] OperationResult AnalyzeDisplacement(
+        SiteSnapshot& snapshot) noexcept;
+
     [[nodiscard]] OperationResult ValidatePreparedSite(
         const PreparedSite& site) noexcept;
 
-    // Builds a five-byte E9 jump followed by NOPs.  The displaced bytes are
-    // never implicitly relocated; snapshot validation must prove that they
-    // are straight-line and relocation-free before this function succeeds.
+    // Verifies bytes already present at the concrete cave copy address
+    // against a freshly recomputed relocation result.  The Windows cave uses
+    // this after writing executable memory; the span form keeps the check
+    // unit-testable without dereferencing arbitrary addresses.
+    [[nodiscard]] OperationResult ValidateRelocatedCopy(
+        const PreparedSite& site,
+        std::span<const std::uint8_t> actualBytes) noexcept;
+
+    // Builds a five-byte E9 jump followed by NOPs.  The displaced copy must
+    // already have passed the concrete relocation-plan validator.
     [[nodiscard]] OperationResult BuildRelativeJumpPatch(
         PreparedSite& site,
         std::uintptr_t caveAddress) noexcept;
+
+    // Builds a fixed-size copy at its actual cave address.  Only the encoded
+    // disp32 field of a validated RIP-relative memory operand may change.
+    [[nodiscard]] OperationResult BuildRelocatedCopy(
+        PreparedSite& site,
+        std::uintptr_t relocatedAddress) noexcept;
 
     // Fail-closed return-site discriminator used by an entry observer.  The
     // reader is supplied by the platform layer so this check is unit-testable

@@ -6,14 +6,15 @@ Status: Accepted for development work only
 
 ## Decision
 
-Schema 20 may retain bounded helper entry/exit observations, but no ABI,
-arithmetic routine, provider, collision path, or CGID behavior is promoted.
-The observer must bind the exact SetRotation call/helper identity, observe only
-the real helper entry and verified post-call site, and require a safely read
-return address of `0xBE6603`. It must use fixed-capacity caller-owned state,
-transactional patching with quiescence/IP safety, and exact restoration before
-declaring evidence. Direct guessed helper calls and copied relative/RIP-relative
-instructions are prohibited.
+Schema 20 may retain bounded helper entry/exit fields, but no ABI, arithmetic
+routine, provider, collision path, or CGID behavior is promoted. The generated
+context-cave observer is not runtime-admitted: its shared install gate returns
+`unwind-metadata-unproven` before cave allocation, quiescence, patching,
+callback publication, or sampling because the RSP-changing/nested-call frame
+has no proven unwind metadata. The bounded disp32-only relocation rule remains
+synthetic groundwork in ADR-0050. A replacement owner-thread
+hardware-breakpoint/VEH observer is specified, but not implemented, in
+ADR-0052.
 
 ## Rationale
 
@@ -27,19 +28,16 @@ separation.
 
 ## Current status
 
-**Confirmed:** schema/contract parity and focused malformed-field gates.
-**Confirmed:** The pinned Windows Release build completes with the observer
-patch-range lifetime fix. A private window-only diagnostic also confirms the
-helper entry's relocation boundary is blocked by a RIP-relative displaced
-instruction, while the post-call site has a safe 7-byte boundary. The failed
-ABI attempt is non-evidence. **Unknown:** safe quiescence under thread
-creation, accepted runtime captures, ABI ownership, and arithmetic attribution.
-Do not weaken relocation validation. Any return-hook/thunk alternative is a
-new **Hypothesis** requiring review before implementation or runtime launch.
+**Confirmed:** schema/contract parity, focused malformed-field gates, and the
+pre-mutation admission rejection. The pinned helper entry has a RIP-relative
+displaced instruction and the post-call site has a safe 7-byte boundary, but
+the relocation proof is synthetic only. **Unknown:** accepted runtime captures,
+ABI ownership, arithmetic attribution, and the replacement VEH/controller
+protocol. Do not launch exact-three capture or weaken the admission gate.
 
-Implementation references: `src/CollisionProbe.cpp:68-111,459-642,3143-3180,3703-3759`,
-`src/RestorableContextHook.h:23-51,153-190,242-339`,
-`src/RestorableContextHook.cpp:981-1055,1098-1172,1322-1348`,
+Implementation references: `src/CollisionProbe.cpp:77-88,3038-3050,3791-3867`,
+`src/RestorableContextHook.h:239-259,422-474`,
+`src/RestorableContextHook.cpp:445-466,538-618,715-1092,1661-1691`,
 `src/CollisionProbeContract.h:424-456`,
 `src/CollisionProbeContract.cpp:632-975`,
 `tools/summarize_collision_capture.py:647-748`, and

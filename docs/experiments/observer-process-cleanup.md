@@ -1,0 +1,80 @@
+# Exact-prefix collision observer process cleanup
+
+Date: 2026-08-23
+
+## Question
+
+Can the isolated collision runner stop all of its own Proton/Wine descendants
+without killing unrelated Steam/Proton processes or deleting a prefix before
+its service children exit?
+
+## Confirmed incident boundary
+
+The prior cleanup issued `wineserver -k` without waiting for service shutdown,
+then removed the fresh runtime root. A later audit found 44 long-lived
+`winedevice.exe` processes whose environment identified project-owned
+`runtime/private/collision-loader-*/compatdata` prefixes; several cwd links
+pointed at deleted directories. No Skyrim or GrassOracle process was active at
+the audit. Root terminated only the verified project-owned identities with bounded
+TERM/KILL cleanup, and no matching process remains. Raw game output and
+private modlist data are not retained by this experiment.
+
+## 0.3.61 cleanup design
+
+The runner creates a fresh runtime root and retains its canonical runtime,
+`STEAM_COMPAT_DATA_PATH`, and `WINEPREFIX` paths. Cleanup invokes the exact
+configured Proton wineserver with `-k`, then bounded `-w`; these helpers are
+tagged with the exact ownership variables and observed only for bounded
+completion. They are never signaled by numeric PID. A bounded `/proc` scanner considers only same-UID processes
+whose two environment variables normalize exactly to the saved paths under
+the validated runtime root. Before every TERM or KILL, it opens a pidfd, then
+rereads the process environment and `/proc/<pid>/stat` starttime while holding
+that descriptor, and signals only through the pidfd. A changed/reused PID,
+unavailable pidfd, unreadable Wine-like/runtime-cwd candidate, duplicate
+ownership variable, or scan error fails closed. Unrelated prefixes are never
+signaled by numeric PID or process name.
+
+After the bounded observation window, exact remaining identities receive TERM
+and then KILL only through the scanner's held-pidfd signal path. A same-UID runtime-cwd process with mismatched/partial ownership
+variables blocks that scan; a complete different-prefix process with cwd
+outside the runtime remains unrelated. Post-KILL observation is bounded and
+`wait` runs only after a gone/zombie proof. The runner's normal, EXIT, INT, and
+TERM paths are idempotent. It copies or preserves capture evidence before
+deciding success. Runtime-root deletion is a separate operation gated by
+cleanup success and a fresh exact zero-process scan; any failure leaves the
+runtime root for diagnosis.
+
+A configured `wineserver -k/-w` helper returning nonzero is advisory if the
+subsequent exact scan proves zero owned processes; identity, scanner, pidfd
+signal, and remaining-process failures remain fail-closed.
+
+## Evidence classification
+
+- **Confirmed:** Shell tests cover `-k`/`-w`, delayed shutdown,
+  TERM-ignoring escalation, deleted-cwd residue, unrelated-prefix survival,
+  bounded wineserver failure, nonzero-idle-helper exact-zero success, abnormal
+  traps, and cleanup idempotence.
+- **Confirmed:** Shell lifecycle tests cover bounded no-signal waits for helper,
+  external-observer, and launcher paths, including simulated live/reused PID
+  state; the scanner is the sole termination path. Scanner tests cover exact matches, unrelated environments,
+  deleted prefix paths, duplicate variables, unreadable metadata, pidfd
+  ordering, PID starttime mismatch, ESRCH-after-validation, unsupported
+  pidfds, runtime-cwd mismatch blocking, unrelated-prefix non-signaling, and
+  pidfd-only signaling. Bounded non-reaping after simulated KILL resistance is
+  asserted by the shell lifecycle tests, not by scanner tests.
+- **Confirmed:** One fresh project-owned Proton prefix ran only
+  `cmd.exe /c exit` with a 60-second deadline. Exact cleanup removed the fresh
+  runtime root and left no matching Wine descendants. This is not a universal
+  Wine/Proton guarantee.
+- **Unknown:** Other Proton versions, host proc visibility policies, and stale
+  descendants whose ownership metadata cannot be read remain outside the
+  portable guarantee. No Skyrim launch or runtime ABI capture is authorized by
+  this experiment.
+
+Implementation references: the bounded lifecycle state machine and direct-child
+observation are in `scripts/observer-process-lifecycle.sh:43-581`; exact
+identity scanning and held-pidfd signaling are in
+`scripts/observer-prefix-process-scan.py:37-451`; runner trap/state and
+guarded root removal are in `scripts/run-oracle-collision-isolated.sh:144-679`.
+Focused coverage is in `tests/test_observer_prefix_cleanup.sh:1-297` and
+`tests/test_observer_prefix_process_scan.py:1-280`.

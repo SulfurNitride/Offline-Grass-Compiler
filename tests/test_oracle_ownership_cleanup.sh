@@ -15,8 +15,8 @@ bash -c '
     capture_directory="$2"
     record_external_failure()
     {
-        if [[ "${1}" == *"terminated"* ]]; then
-            : >"${capture_directory}/observer-reaped.marker"
+        if [[ "${1}" == *"deferred"* ]]; then
+            : >"${capture_directory}/observer-deferred.marker"
         fi
     }
     capture_loaded_window=0
@@ -32,7 +32,7 @@ bash -c '
     bash -c "trap \"\" TERM; while :; do :; done" &
     external_capture_pid="$!"
     sleep 0.2
-    trap "observer_runner_cleanup 1" EXIT INT TERM
+    trap "observer_runner_cleanup 1 || true; kill -KILL \"\${external_capture_pid}\" 2>/dev/null || true; wait \"\${external_capture_pid}\" 2>/dev/null || true" EXIT INT TERM
     kill -TERM $$
     exit 99
 ' bash-harness "${project_root}" "${temporary}"
@@ -47,8 +47,8 @@ if [[ -e "${temporary}/ProcessOwnership.json" ||
     echo "observer-ready ownership metadata survived abnormal cleanup" >&2
     exit 1
 fi
-if [[ ! -f "${temporary}/observer-reaped.marker" ]]; then
-    echo "runner cleanup did not reap/escalate the observer" >&2
+if [[ ! -f "${temporary}/observer-deferred.marker" ]]; then
+    echo "runner cleanup did not preserve the deferred exact-prefix observer path" >&2
     exit 1
 fi
 

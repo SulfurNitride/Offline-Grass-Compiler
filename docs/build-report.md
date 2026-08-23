@@ -1,5 +1,130 @@
 # Reproducible build report
 
+## 2026-08-23 - 0.3.62 runtime observer safety checkpoint
+
+The development version is 0.3.62 with schema 20 unchanged. The generated
+Windows context cave is deliberately not runtime-admitted: the shared
+`RuntimeObserverInstallGate` returns `unwind-metadata-unproven` before cave
+allocation, quiescence, patch writes, callback publication, or sampling. A
+focused mutation-callback test exercises the same gate used by the actual
+`WindowsContextObserver::Install` boundary and confirms zero mutation. The
+relocator and transaction tests are synthetic groundwork only; exact-three ABI
+capture and arithmetic promotion remain prohibited.
+
+The replacement owner-thread hardware-breakpoint/VEH design is recorded as a
+hypothesis in ADR-0052 and has not been implemented or launched. Capped native
+validation passed all five registered host CTests (including the strict hook
+test) in Debug and the strict hook test in NDEBUG/Release trees. The standard,
+pinned-LZ4, and Debug offline matrices each passed
+29/29 CTests. Python discovery passed 90/90; compileall, shell syntax, and
+`git diff --check` passed. The pinned Windows BUILD_TESTING=ON Release tree
+registered and compiled all five tests (cross-built Windows tests were not
+executed because Wine is unavailable). The package is 459,543 bytes with
+SHA-256
+`8eb4089216ce5794548d1ed34f61f3206583f9425c5c2a386d799fa6c1b66c9a`; its
+embedded `GrassOracle.dll` is 1,345,024 bytes with SHA-256
+`f66df08451761d1a019ae2a1ed88de47eb0ac72ed79a1b535e458b805bb16402`.
+
+Exactly one clean controlled non-Skyrim Proton 10.0 `cmd.exe /c exit` smoke ran
+in fresh project-owned root `runtime/private/abi-observer-smoke-clean-814627`.
+Ownership variables were set only on the Proton child and cleanup helpers, not
+the parent/scanner. One cleanup invocation returned success despite Proton's
+idle `wineserver -k` advisory nonzero, because the exact scanner proved zero
+owned processes; the guarded removal then removed only that root. The exact
+match count before removal was zero, unrelated WINEPREFIX/compatdata identities
+were unchanged before/after, and no project-owned process remained. An earlier
+parent-export harness attempt (`abi-observer-smoke-062-812024`) is explicitly
+non-evidence; its preserved root was later removed only after an exact zero
+scan. This smoke is not universal Proton evidence. No Skyrim, normal Steam
+prefix, unrelated profile, final modlist, or ABI runtime was accessed.
+
+## 2026-08-23 - 0.3.61 exact-prefix collision-runner cleanup
+
+Final lifecycle correction (shell/Python only): launcher, external observer,
+and wineserver helper processes now receive both exact canonical ownership
+variables. Their direct waits are bounded and read-only; no numeric PID
+TERM/KILL remains. Timed-out children remain tracked for exact-prefix scanner
+cleanup, and a timed-out helper does not start a second helper. Focused
+mocked live/reused-PID tests passed, including no-signal/no-unproven-wait
+assertions. No Wine, Proton, Skyrim, or modlist runtime was launched for this
+correction; the earlier smoke below is historical evidence from the prior
+cleanup milestone and was not rerun.
+
+The confirmed cleanup incident involved 44 long-lived project-owned
+`winedevice.exe` descendants under dedicated collision-loader prefixes, with
+deleted cwd paths. No Skyrim/GrassOracle process was active during the audit;
+verified project-owned PIDs were terminated and the matching count is now
+zero. This milestone changes shell/Python lifecycle code only; no plugin
+binary/package rebuild was required.
+
+Focused validation passed:
+
+- `bash tests/test_observer_process_lifecycle.sh`
+- `bash tests/test_oracle_ownership_cleanup.sh`
+- `bash tests/test_oracle_collision_modes.sh`
+- `bash tests/test_observer_prefix_cleanup.sh`
+- `python3 -m unittest discover -s tests -p 'test_*.py'` (90/90)
+- shell syntax, Python compile checks, and `git diff --check`
+
+The controlled smoke used one fresh project-owned prefix and only Proton
+`cmd.exe /c exit` under a 60-second deadline. Exact `-k`/`-w` cleanup,
+pidfd-only TERM/KILL signaling after final identity revalidation, and the final
+zero-process proof passed; the fresh runtime root was removed. No Skyrim,
+normal Steam prefix, final modlist, or runtime ABI capture was accessed. The
+smoke is not universal Wine/Proton evidence. No project-owned process was
+left running by the smoke or focused tests; the unrelated Fluorine prefix was
+verified read-only before/after and remained unchanged.
+
+The final post-KILL/reap-fix pidfd smoke used fresh root
+`runtime/private/collision-loader-final-cleanup-smoke-20260823T223545Z-788820`;
+its exact prefix scan returned zero after cleanup and only that root was
+removed.
+An earlier setup-only attempt omitted the empty `compatdata` directory and
+Proton failed before creating any process; that root was closed separately by
+the same exact zero-process proof and is not evidence. At the successful
+smoke's read-only preservation check, the unrelated Fluorine PID/starttime set
+was empty both before and after (an earlier check had observed 13 unchanged
+identities); no unrelated process was signaled.
+
+## 2026-08-23 - 0.3.61/schema 20 bounded RIP-relative relocator
+
+The pinned Windows container completed the four-job Release plugin/package
+build after the hook relocator, actual-cave verification, and concrete site
+analysis changes. The invocation exported
+`CMAKE_BUILD_PARALLEL_LEVEL=4` and `VCPKG_MAX_CONCURRENCY=4`; the package
+target was built with `cmake --build /work/build --target package_mod
+--parallel 4`. The package is 464,180 bytes with SHA-256
+`472a7d95ff004dcb34b645dae2618534bcc1c9a3060652de71a3f5bbdf0858bb`;
+its embedded `GrassOracle.dll` is 1,352,192 bytes with SHA-256
+`f72d70219807e1dfdf468fef50aa676787b4b8b2bd00853a1966f9879b1b9043`.
+The only compiler diagnostic is the existing non-fatal clang-cl
+`/Zc:preprocessor` warning; the new failure-reason mapping is exhaustive.
+The Zydis 4.1.1 audit additionally enforces non-NONE branch metadata and
+rejects INTERRUPT/UINTR, SGX/VTX/system families, non-ENDBR CET, explicit
+undefined/interrupt-return/TSX mnemonic families, and IP/EIP-relative forms.
+Focused INT3, software interrupt, UIRET, UD2, CET INCSSPD, XEND, XABORT, and
+address-size tests pass; the remaining enumerated mnemonic policy is enforced by
+the decoder's explicit fail-closed switch but is not represented as a separate
+fixture claim.
+
+A fresh pinned Windows `BUILD_TESTING=ON` Release tree
+(`build/hook-reloc-win-tests-final`) was configured with the same four-job
+limits and built the plugin plus all five registered test targets.
+`ctest -N` confirmed the five entries; cross-built Windows tests were not
+executed because Wine is unavailable.
+
+The strict native hook tests passed in normal and `NDEBUG` builds. Standard
+offline Release, pinned-LZ4 Release, and Debug matrices each passed 29/29
+CTests. Python discovery passed 90/90; compileall, tracked shell syntax, and
+`git diff --check` also passed. The concrete helper/post selector now calls
+`AnalyzeDisplacement` before `ValidateSnapshot`, so synthetic selection of the
+11-byte helper and 7-byte post boundaries requires a verified plan; the runtime
+admission gate still rejects the generated cave before installation.
+
+The earlier interrupted dependency build used an uncapped invocation that
+spawned `/usr/bin/ninja ... -j17`; it is not evidence for this milestone.
+No Skyrim process was launched and no private runtime bytes were retained.
+
 ## 2026-08-23 - 0.3.60/schema 20 helper-site diagnostic
 
 The pinned Windows container completed the 0.3.60/schema-20 Release plugin

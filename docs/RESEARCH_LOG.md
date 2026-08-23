@@ -1,5 +1,136 @@
 # Research log
 
+## 2026-08-23 - 0.3.62 runtime observer admission checkpoint
+
+**Confirmed:** The generated Windows context cave is not runtime-admitted.
+`ValidateRuntimeObserverAdmission` returns the distinct
+`unwind-metadata-unproven` reason, and the platform-neutral
+`RuntimeObserverInstallGate` used by `WindowsContextObserver::Install` rejects
+before cave allocation, thread suspension/quiescence, patch writes, callback
+publication, and sampling. The narrow CollisionProbe ABI path invokes the same
+gate before publishing observer state. Focused tests pass a mutation callback
+and prove it is never reached on rejection.
+
+The existing bounded RIP-relative relocator and transactional restore behavior
+remain **Confirmed synthetic groundwork**, not runtime helper ABI evidence.
+Schema 20 exact-three capture and arithmetic promotion remain prohibited. The
+replacement architecture is a **Hypothesis**: two owner-thread execute
+hardware breakpoints handled by a minimal allocation-free VEH, installed and
+restored by a controller thread while the owner waits at a lock-free event
+handshake. It must save/restore DR0-DR7, require two free slots, pass unrelated
+exceptions through, and retain an atomically disabled process-lifetime state
+after failed handler removal. No implementation or runtime launch was done.
+
+Lifecycle evidence remains bounded: `SKSEPluginLoad` registers the message
+listener, but the observer is not installed at plugin load;
+`kDataLoaded` queues `RunDemand`/`RunCapture`; `CaptureModel` contains the
+retained design-only observer install/sample/disarm sequence on the task
+stack. “Main thread” and single-task-thread exclusivity are
+**Inference/Unknown**.
+Microsoft's SetThreadContext/GetThreadContext documentation makes self-targeted
+thread context mutation invalid or unpredictable, so the replacement requires
+a controller thread. Pinned upstream sources are recorded in `docs/SOURCES.md`:
+SKSE commit `6498c52871859c92ab584ab97112f798b409698d`,
+`Hooks_Threads.cpp:313-360`, and CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`, `Interfaces.cpp:1149-1169`.
+
+**Confirmed cleanup smoke:** One clean Proton 10.0 `cmd.exe /c exit` run used
+fresh root `runtime/private/abi-observer-smoke-clean-814627`; ownership
+variables were confined to the Proton/tracked helper children. The single
+cleanup invocation accepted an idle `wineserver -k` advisory nonzero after its
+exact scanner proved zero owned processes, and guarded removal removed only the
+fresh root. Unrelated WINEPREFIX/compatdata identities were unchanged. The
+earlier parent-export harness attempt is non-evidence. This is bounded lifecycle
+evidence, not universal Proton behavior and not runtime ABI evidence.
+
+## 2026-08-23 - Exact-prefix Wine cleanup state machine
+
+**Confirmed incident:** An isolated collision-runner cleanup left 44 long-lived
+`winedevice.exe` descendants associated with project-owned
+`runtime/private/collision-loader-*/compatdata` prefixes. Several had deleted
+working directories. No Skyrim or GrassOracle process was active when the
+incident was audited; the verified project-owned PIDs were terminated with
+TERM/KILL and the current matching-process count is zero. The prior fire-and-
+forget `wineserver -k` plus unconditional runtime-root deletion was not a safe
+cleanup proof.
+
+**Confirmed implementation:** `observer-process-lifecycle.sh` now validates
+the exact runtime/data/prefix scope, tags the launcher, external observers, and
+exact configured Proton `wineserver -k`/`-w` helpers with both canonical
+ownership variables, and observes each direct child only for a bounded period.
+No direct lifecycle wait sends TERM/KILL. The scanner scans `/proc` for
+same-UID processes whose normalized `WINEPREFIX` and
+`STEAM_COMPAT_DATA_PATH` both match the saved dedicated paths. Every TERM/KILL
+signal invokes the helper's pidfd mode, which opens a pidfd before final
+PID/starttime and exact environment revalidation and sends only through that
+held descriptor. A PID
+reuse cannot retarget the signal; pidfd absence or any ambiguity returns
+nonzero. Remaining exact matches escalate from TERM to KILL within fixed
+deadlines. The runner's trap and normal paths are idempotent, preserve
+evidence on cleanup failure, and call a second exact zero-process proof before
+removing `runtime_root`. A same-UID runtime-cwd candidate with mismatched or
+missing ownership variables is an ambiguity that blocks the scan; a complete
+different-prefix process whose cwd is outside the runtime remains unrelated.
+All post-KILL observations are bounded and call `wait` only after a gone or
+zombie proof, so a D-state/nonexiting child cannot stall cleanup indefinitely.
+
+**Confirmed validation:** Project-owned shell tests pass for successful `-k`/
+`-w`, delayed service exit, TERM-ignoring bounded observation, no-signal
+helper/observer/launcher regressions, deleted-cwd residue,
+unrelated-prefix survival, bounded wineserver failure, runner pre/post-prefix
+state, idempotence/reentry, abnormal cleanup, and existing collision-mode/
+ownership guards. Scanner tests cover exact matches, unrelated paths, deleted
+prefix paths, duplicate variables, unreadable data, pidfd ordering, starttime
+mismatch, ESRCH-after-validation, unsupported pidfds, and unrelated-prefix
+non-signaling. One fresh project-owned Proton prefix ran only `cmd.exe /c
+exit`; bounded cleanup removed that exact runtime root and left no matching
+Wine descendants. This smoke does not establish universal Proton or Wine
+behavior and does not authorize a Skyrim/runtime ABI experiment.
+
+**Unknown/remaining boundary:** Processes with unreadable `/proc` metadata are
+never signaled unless exact ownership is established; Wine-like or runtime-cwd
+ambiguous candidates fail closed. Unrelated protected user processes are not
+name-killed. Universal cleanup behavior across Proton versions and host proc
+policies remains Unknown.
+
+Implementation references are pinned in `docs/SOURCES.md` under version 0.3.62.
+
+## 2026-08-23 - Bounded RIP-relative helper-entry relocation
+
+**Confirmed synthetic result:** The context observer now admits only complete
+straight-line x64 instructions and a fixed-capacity RIP-relative data
+relocation plan. Each supported operand must expose one normal encoded signed
+disp32 field, use 64-bit RIP addressing without an index or FS/GS segment,
+resolve with their complete operand byte range inside the caller's audited
+module, and retain the same absolute target after relocation. Relative
+calls/branches, returns, truncated
+decodes, unsupported address forms, outside-module targets, and new disp32
+overflow fail closed. The prepared-site contract re-decodes the original and
+compares the concrete plan and relocated bytes at the actual copied address;
+the Windows cave rechecks the actual written bytes and flushes the complete
+generated cave. No caller boolean can bypass these checks.
+
+**Confirmed synthetic integration:** A stack-adjustment plus RIP-relative-load
+boundary is admitted only at its first complete instruction boundary, while a
+relative call selector admits no candidate. The helper/post site selector now
+calls `AnalyzeDisplacement` before `ValidateSnapshot`; no raw helper bytes or
+runtime capture were added. The Zydis 4.1.1 category audit found the
+documented non-NONE branch types are CALL/COND_BR/RET/UNCOND_BR; explicit
+INTERRUPT, UINTR, SGX, VTX, SYSCALL/SYSRET, and SYSTEM rejection remains
+defense in depth, including UIRET whose branch metadata is NONE. The
+fail-closed policy also mirrors `RefrTransformControlFlow.cpp:112-139,366-376`:
+CET is rejected except ENDBR32/64, as are UD0/UD1/UD2, IRET/IRETD/IRETQ,
+RSM, and XBEGIN/XEND/XABORT. IP/EIP-relative address-size forms are
+rejected before the RIP-only path. Synthetic UD2, CET INCSSPD, XEND, and
+XABORT tests pass; the other explicitly enumerated mnemonics remain covered
+by policy but are not claimed as separate fixtures.
+
+**Hypothesis/Unknown:** The pinned helper's relocated constant-load semantics
+are not runtime-observed here. ABI ownership, arithmetic, SIMD association,
+and production behavior remain Unknown; no Skyrim process was launched.
+
+Implementation references are pinned in `docs/SOURCES.md` under version 0.3.62.
+
 ## 2026-08-23 - Schema-20 helper observer design boundary
 
 **Confirmed diagnostic boundary:** The first schema-20 ABI run was rejected

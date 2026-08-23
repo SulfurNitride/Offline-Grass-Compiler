@@ -1,5 +1,90 @@
 # Current findings
 
+## F-142 - Runtime context-cave observer is fail-closed pending unwind proof
+
+**Status:** The pre-mutation admission boundary is **Confirmed** by source and
+focused synthetic tests; runtime helper ABI ownership remains **Unknown**.
+
+The generated Windows context cave changes RSP, captures a `CONTEXT`, and makes
+nested calls without an audited `.pdata`/`.xdata` unwind entry. The shared
+platform-neutral install gate therefore returns
+`unwind-metadata-unproven` before cave allocation, thread quiescence, patch
+writes, callback publication, or sample execution. The real
+`WindowsContextObserver::Install` entry and the narrow CollisionProbe ABI path
+both use this gate. The RIP-relative relocator and transaction checks remain
+synthetic safety groundwork and do not admit runtime capture; exact-three
+promotion is prohibited.
+
+The replacement observer is a **Hypothesis** recorded in ADR-0052 and its
+experiment: two owner-thread execute hardware breakpoints handled by a minimal
+allocation-free VEH, with a controller thread installing/restoring saved
+DR0-DR7 state around a lock-free owner handshake. No replacement implementation
+or runtime evidence exists.
+
+## F-141 - Dedicated collision-runner Wine cleanup is exact and bounded
+
+**Status:** The cleanup state machine and controlled non-Skyrim smoke are
+**Confirmed**; universal Proton/process-host behavior remains **Unknown**.
+
+The runner tags the launcher, external observers, and helper children with
+exact normalized `WINEPREFIX` and `STEAM_COMPAT_DATA_PATH` values, performs
+bounded read-only helper/observer/launcher waits, and scans same-UID `/proc`
+identities under the validated runtime root. The scanner's signal mode opens a
+pidfd before final starttime/environment revalidation and sends TERM/KILL only
+through the held pidfd, so PID reuse cannot retarget a signal. No production
+lifecycle path sends TERM/KILL by numeric PID, process name, or normal Steam
+prefix. A second scan is required before guarded
+runtime-root removal. A same-UID process with a runtime-root cwd but mismatched
+or missing ownership variables is an ambiguity that blocks quiescence; a
+complete different-prefix process with cwd outside the runtime remains
+unrelated. Post-KILL child observation is bounded and waits only after gone or
+zombie proof, so D-state/nonexiting children preserve the root rather than
+stalling cleanup. Any unreadable/ambiguous candidate, signaling failure, or
+remaining exact match leaves the root and capture evidence in place and returns
+failure.
+The Proton `wineserver -k/-w` helper exit code is advisory once the exact scan
+proves zero owned processes; scan, identity, pidfd-signal, and remaining-process
+failures still fail closed.
+
+Focused project-owned tests confirm delayed and TERM-ignoring bounded
+observation, no-signal helper/observer/launcher paths, and exact scanner-only
+cleanup, deleted-cwd residue, unrelated-prefix survival,
+duplicate/unreadable metadata,
+pidfd ordering, starttime mismatch rejection, ESRCH-safe handling, unsupported
+pidfd failure, runtime-cwd ambiguity, runner state initialization,
+idempotence, bounded non-reaping, abnormal traps, finite failure paths, and
+nonzero-idle-helper exact-zero cleanup. One fresh project-owned Proton `cmd.exe /c exit` smoke
+removed its exact runtime root and left no matching Wine descendants. This is
+cleanup evidence only: no Skyrim process, private modlist, runtime ABI
+capture, or production behavior was used.
+
+## F-140 - Helper-entry RIP-relative relocation is bounded and independently checked
+
+**Status:** The relocation contract and synthetic behavior are **Confirmed**;
+runtime helper ABI ownership and arithmetic remain **Unknown**.
+
+The observer now accepts a concrete fixed-capacity plan only for complete
+straight-line x64 instructions with normal encoded RIP-relative signed disp32
+memory operands. Every relocated operand retains its original opcode,
+registers, instruction length, and absolute target; each complete operand byte
+range must remain inside the audited module and the new displacement must fit
+signed 32-bit. The prepared-site validator re-decodes the original, compares
+the plan, and checks the exact relocated bytes at the actual cave copy address.
+Relative control
+flow, malformed/truncated instructions, unsupported addressing, plan/copy
+tampering, and overflow are rejected before patching.
+
+Project-owned synthetic tests confirm relocation-free copies, positive and
+negative displacements, multiple operands, first-complete-boundary selection,
+operand-width module bounds, branch metadata, interrupt/UINTR/SGX/VTX
+categories, CET non-ENDBR state instructions, UD2, XEND, XABORT,
+IP/EIP-relative address-size forms, unsupported control flow, outside-module
+targets, actual-copy tampering, and copied-byte/address/size tampering. The
+decoder policy explicitly rejects the additional UD0/UD1, IRET/IRETD/IRETQ,
+RSM, and XBEGIN forms by mnemonic; representative synthetic coverage is
+listed above. This is an observer safety milestone only: no runtime capture, helper ABI claim,
+arithmetic provider, or production path is promoted.
+
 ## F-139 - Helper-entry relocation boundary blocks the ABI observer
 
 **Status:** The loaded-site classification is **Confirmed** from one bounded
@@ -16,28 +101,31 @@ relocation-free context cave. The post-call site at `0xBE6603` has a safe
 bounded windows with exactly 16 lines each, but raw bytes remain ignored and
 unpublished.
 
-The existing strict validator is therefore preserved. A return-hook/thunk
-alternative is only a **Hypothesis** requiring an explicit architecture and
-independent review; no new hook architecture, ABI claim, arithmetic routine,
-or production path is added.
+The existing strict validator is therefore preserved as synthetic groundwork.
+The generated context cave is unconditionally rejected by the 0.3.62 admission
+gate; the next architecture is the fixture-first owner-thread
+hardware-breakpoint/VEH design in ADR-0052. No new hook architecture, ABI
+claim, arithmetic routine, or production path is added.
 
 ## F-138 - Schema-20 helper observer remains an unproven design boundary
 
 **Status:** Schema/contract behavior is **Confirmed** by focused tests; helper
 ABI and runtime observer output are **Unknown**.
 
-Schema 20 defines a pine04-only, development-only observer around the exact
-verified helper entry at `0xA89B70` and post-call site `0xBE6603`. It records
-only bounded normalized RVAs, MXCSR, role masks, and exact XMM bits; direct
-helper calls, raw contexts, and runtime bytes remain prohibited. The C++ and
-Python validators require 13 accepted entry/exit samples and reject partial,
-wrong-return, unknown-role, absent-but-nonzero, and other-fixture records.
+Schema 20 retains a pine04-only, development-only record shape for a future
+observer around the exact verified helper entry at `0xA89B70` and post-call
+site `0xBE6603`. It records only bounded normalized RVAs, MXCSR, role masks,
+and exact XMM bits; direct helper calls, raw contexts, and runtime bytes remain
+prohibited. The C++ and Python validators require 13 accepted entry/exit
+samples and reject partial, wrong-return, unknown-role, absent-but-nonzero,
+and other-fixture records.
 
 No runtime ABI capture has been accepted. The pinned Windows Release build is
-Confirmed, including the retained patch-range fix used by post-restore source
-re-attestation. Transactional hook safety, full-range source snapshot binding,
-thread-set quiescence, and restoration lifetime remain runtime-admission
-review items. No arithmetic routine or production path is wired.
+Confirmed, including the retained synthetic patch-range and relocation checks.
+The generated context cave is not runtime-admitted because unwind metadata for
+its RSP-changing/nested-call frame is unproven; the replacement observer must
+pass fixture-first review before any exact-three run. No arithmetic routine or
+production path is wired.
 See ADR-0049 and the schema-20 observer experiment.
 
 ## F-001 - Skyrim owns base candidate generation

@@ -77,10 +77,22 @@ namespace grass_oracle
             case FailureReason::null_backend: return "null-backend";
             case FailureReason::invalid_address: return "invalid-address";
             case FailureReason::invalid_module: return "invalid-module";
+            case FailureReason::unwind_metadata_unproven:
+                return "unwind-metadata-unproven";
             case FailureReason::outside_module: return "outside-module";
             case FailureReason::invalid_patch_size: return "invalid-patch-size";
             case FailureReason::displaced_instruction_unsafe:
                 return "displaced-instruction-unsafe";
+            case FailureReason::relocation_plan_missing:
+                return "relocation-plan-missing";
+            case FailureReason::relocation_plan_mismatch:
+                return "relocation-plan-mismatch";
+            case FailureReason::relocation_target_outside_module:
+                return "relocation-target-outside-module";
+            case FailureReason::relocation_displacement_unrepresentable:
+                return "relocation-displacement-unrepresentable";
+            case FailureReason::relocation_copy_mismatch:
+                return "relocation-copy-mismatch";
             case FailureReason::invalid_hash: return "invalid-hash";
             case FailureReason::invalid_patch: return "invalid-patch";
             case FailureReason::cave_not_ready: return "cave-not-ready";
@@ -518,6 +530,12 @@ namespace grass_oracle
                 candidate.originalHash = restorable_context_hook::HashBytes(
                     std::span<const std::uint8_t>(
                         candidate.originalBytes.data(), patchSize));
+                const auto analysis =
+                    restorable_context_hook::AnalyzeDisplacement(candidate);
+                if (!analysis) {
+                    lastFailure = analysis.reason;
+                    continue;
+                }
                 const auto validation =
                     restorable_context_hook::ValidateSnapshot(candidate);
                 if (validation) {
@@ -3019,6 +3037,17 @@ namespace grass_oracle
 #if defined(_WIN32)
                         bool abiObserverInstalled = false;
                         if (g_privateSetRotationAbiObserver) {
+                            const auto admission =
+                                restorable_context_hook::RuntimeObserverInstallGate(
+                                    nullptr,
+                                    nullptr);
+                            if (!admission) {
+                                error = "ABI observer admission rejected: ";
+                                error += AbiObserverFailureReasonName(
+                                    admission.reason);
+                                capture.status = CaptureStatus::unreadable;
+                                return false;
+                            }
                             if ((g_abiObserver &&
                                  g_abiObserver->State() !=
                                      restorable_context_hook::TransactionState::disarmed) ||
