@@ -499,9 +499,14 @@ case "${capture_status}" in
     unsupported-type|unreadable|truncated|mutation)
         ;;
     ready)
-        echo "Refusing to store capture: ready status requires a complete typed chain." >&2
-        cmake -E remove_directory "${runtime_root}"
-        exit 1
+        capsule_ready_count="$(grep -Ec \
+            '"schema":5,"event":"collision-loader-capture","status":"ready".*"native_root_shape_vtable_match":"hkpCapsuleShape".*"native_capsule_fields_present":true.*"semantic_digest":"[0-9a-f]{64}"' \
+            "${capture_directory}/GrassOracle.log" || true)"
+        if [[ "${capsule_ready_count}" != 1 ]]; then
+            echo "Refusing to store capture: ready status lacks the schema-5 exact capsule contract." >&2
+            cmake -E remove_directory "${runtime_root}"
+            exit 1
+        fi
         ;;
     *)
         echo "Refusing to store capture: unsupported evidence status '${capture_status}'." >&2

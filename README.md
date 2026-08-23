@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.41.zip`.
+`dist/GrassOracle-0.3.45.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.41` collision mode calls the
+The separate development-only `GrassOracle 0.3.45` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -188,7 +188,11 @@ readable object in the earlier 0.3.40 boundary captures, whose vtable RVA
 packet fails closed because the GetContainer target has no audited unwind range
 and the six fresh runs did not retain an in-module container identity. No
 loaded bytes, child/layout read, or ownership claim is promoted. This is
-direct-loader identity evidence only; it is not wired into the offline compiler
+direct-loader identity evidence only. Schema 5 separately admits an exact
+direct `hkpCapsuleShape` root and retains only its pinned radius/endpoints plus
+the two world-scale globals. Three fresh stock identity-owner captures agree
+bit-exactly: serialized XYZ/radius copy to native XYZ/radius and native W equals
+radius. This loader-field evidence is not wired into the offline compiler
 and does not establish native conversion, MOPP execution, triangles,
 attachment, or queries.
 

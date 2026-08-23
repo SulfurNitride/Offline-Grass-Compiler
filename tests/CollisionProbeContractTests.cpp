@@ -110,6 +110,45 @@ namespace
         return capture;
     }
 
+    CaptureRecord ReadyCapsuleCapture()
+    {
+        auto capture = ReadyCapture();
+        capture.nativeRootShapeType = "hkpCapsuleShape";
+        capture.nativeRootShapeVtableRva = 0x17A96B8u;
+        capture.nativeRootShapeVtableMatch = "hkpCapsuleShape";
+        capture.nativeRootShapeVtableAddressLibraryId = 227306u;
+        capture.nativeRootShapeRttiType = ".?AVhkpCapsuleShape@@";
+        capture.nativeRootShapeRttiBases.front().typeName =
+            ".?AVhkpCapsuleShape@@";
+        capture.nativeRootShapeRuntimeType = 5u;
+        capture.nativeCapsuleFieldsPresent = true;
+        capture.nativeCapsuleRadiusBits = 0x3DCCCCCDu;
+        capture.nativeCapsuleVertexABits = {
+            0x3F800000u, 0x40000000u, 0x40400000u, 0u };
+        capture.nativeCapsuleVertexBBits = {
+            0x40800000u, 0x40A00000u, 0x40C00000u, 0u };
+        capture.nativeWorldScaleBits = 0x428BF8E4u;
+        capture.nativeWorldScaleInverseBits = 0x3C6A1909u;
+        capture.moppType.clear();
+        capture.compressedShapeType.clear();
+        capture.moppChildPresent = false;
+        capture.compressedWrapperPresent = false;
+        capture.compressedDataPresent = false;
+        capture.moppDataBytes = 0u;
+        capture.moppDigest.clear();
+        capture.materials32 = {};
+        capture.materials16 = {};
+        capture.materials8 = {};
+        capture.transforms = {};
+        capture.bigVertices = {};
+        capture.bigTriangles = {};
+        capture.chunks = {};
+        capture.convexPieces = {};
+        capture.transformValues.clear();
+        capture.chunkValues.clear();
+        return capture;
+    }
+
     void TestPathContract()
     {
         const auto normalized = NormalizeModelPath(
@@ -160,7 +199,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":4") != std::string::npos &&
+                json.find("\"schema\":5") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -171,6 +210,18 @@ namespace
             SemanticDigest(partial).empty() &&
                 DiagnosticDigest(partial).size() == 64u,
             "incomplete capture retains only a diagnostic digest");
+
+        const auto capsule = ReadyCapsuleCapture();
+        Require(
+            ValidateCapture(capsule).valid &&
+                SemanticDigest(capsule).size() == 64u,
+            "exact bounded native capsule capture validates");
+        const auto capsuleJson = ToJson(capsule);
+        Require(
+            capsuleJson.find("\"schema\":5") != std::string::npos &&
+                capsuleJson.find("native_capsule_vertex_a_bits") !=
+                    std::string::npos,
+            "schema 5 emits exact native capsule fields");
     }
 
     void TestModuleRvaNormalization()
@@ -383,6 +434,17 @@ namespace
         Require(
             ValidateCapture(nonNullBodyUserData).valid,
             "body user data remains diagnostic rather than attachment evidence");
+
+        auto malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeCapsuleRadiusBits = 0x7FC00000u;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "non-finite native capsule fields fail closed");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.moppChildPresent = true;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "capsule capture cannot claim a MOPP child");
     }
 
     void TestCodeRangeContract()

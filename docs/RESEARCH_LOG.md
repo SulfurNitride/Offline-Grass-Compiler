@@ -1,5 +1,48 @@
 # Research log
 
+## 2026-08-23 - Exact direct-capsule loader field mapping
+
+**Confirmed source boundary:** CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` declares
+`hkpCapsuleShape` as an 0x50-byte object with inherited radius at 0x20 and
+`vertexA`/`vertexB` at 0x30/0x40
+(`include/RE/H/hkpConvexShape.h:7-28`,
+`include/RE/H/hkpCapsuleShape.h:8-34`). The exact AE vtable is Address Library
+ID 227306 (`include/RE/Offsets_VTABLE.h:4960`). The same commit exposes world
+scale/inverse relocations 188105/187407
+(`include/RE/B/bhkWorld.h:40-51`). Nifly commit
+`965a1da1be7bff145b7b3435def5c04d6e8c8cce` establishes the serialized
+capsule field order already decoded by the project.
+
+**Confirmed controlled result:** Schema 5 admitted reads only after exact
+`hkpCapsuleShape` vtable identity and bounded RTTI parsing. Three fresh isolated
+`BSModelDB::Demand` processes over the stock
+`meshes/traps/trapdartportsingle01.nif` input agree on semantic digest
+`2f531007e5d6ee6a288e4b65a4df6e4f7a1ae1387ec987b157455a3520c14545`;
+the private normalized summary SHA-256 is
+`7e7787f93bd65419785da35abb5eec44a8c837fffee6588174c20f455d9f5d34`.
+Native runtime type is 5, radius bits are `0x3da75ce1`, vertex A is
+`[0x0,0x3b9905b1,0xb1ea161d,0x3da75ce1]`, and vertex B is
+`[0x0,0xbd057295,0xb1ea161d,0x3da75ce1]`. These XYZ/radius bits exactly match
+the ignored serialized manifest; W equals radius. World-scale bits are
+`0x3c6a161e` (0.0142875f) and inverse bits are `0x428bfb85`
+(69.991249f). All three captures are unattached (`bodyWorldNull=true`).
+
+**Confirmed diagnostic scope:** The cell census classifies 2,813 of 4,966
+first owner-unavailable cells as exact serialized primitive-ready: 211 box, 1
+sphere, 1,842 capsule, and 759 convex-vertices. The remaining 2,153 are not
+primitive-ready. Two complete census outputs agree at SHA-256
+`76be4b7478988b3193ac20de19314caca0eebb605ab86a8167b75474e61935cb`.
+The private selector manifest now retains capsule scalar and
+endpoint bits for exact offline/runtime comparison. Only the nine declared
+`bhkNiCollisionObject::Flag` bits are retained; undeclared storage bits varied
+between otherwise identical fresh processes and are not semantic evidence.
+
+**Boundary:** The single identity-owner fixture confirms loader field mapping,
+not owner transform composition, game-space conversion, collision filtering,
+CELL attachment, overlap/raycast behavior, ordering, or native scene
+membership. Those remain **Unknown**. No final modlist was accessed.
+
 ## 2026-08-23 - Bounded direct-CELL collision-slice census
 
 **Confirmed project implementation:** A stable project body namespace now maps

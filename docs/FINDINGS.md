@@ -3158,6 +3158,31 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-121 - Direct capsule loader fields preserve serialized bits
+
+**Status:** Exact identity and one stock loader field mapping are
+**Confirmed**; placement, attachment, and query semantics remain **Unknown**.
+
+The schema-5 probe accepts a direct primitive root only after its vtable matches
+the pinned AE `hkpCapsuleShape` identity (Address Library ID 227306), its full
+0x50-byte declared object is readable, and bounded MSVC RTTI confirms the class
+chain. It retains radius, both four-lane vertices, and both Skyrim world-scale
+globals only as fixed-width float bits. No world attachment or physics query is
+performed.
+
+Three fresh isolated demands of the selected stock identity-owner capsule agree
+exactly. Serialized radius and endpoint XYZ bits equal native radius and vertex
+XYZ bits; each native W lane equals the same radius. The world-scale globals are
+exactly 0.0142875f and 69.991249f in the observed runtime. This closes direct
+loader field copying for that fixture but does not prove which scale/owner/
+reference composition produces world query coordinates.
+
+The accompanying stock first-failure classifier identifies 2,813 primitive-
+ready owner-unavailable cells, including 1,842 whose first failing reference is
+a capsule. Capsule is therefore the next evidence-supported offline shape
+slice. It must remain explicitly non-native until owner placement and query
+semantics are established.
+
 ## F-120 - Bounded direct-CELL slices reach the normalized scene provider
 
 **Status:** Per-cell project assembly and stock census are **Confirmed**;

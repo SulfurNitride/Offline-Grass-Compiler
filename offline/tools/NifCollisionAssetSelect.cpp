@@ -124,6 +124,13 @@ namespace
         std::size_t incompletePhysicalBlocked{};
         std::size_t incompleteAssetUnavailable{};
         std::size_t incompleteOwnerUnavailable{};
+        std::size_t incompleteOwnerPrimitiveReady{};
+        std::size_t incompleteOwnerPrimitiveBox{};
+        std::size_t incompleteOwnerPrimitiveSphere{};
+        std::size_t incompleteOwnerPrimitiveCapsule{};
+        std::size_t incompleteOwnerPrimitiveConvexVertices{};
+        std::size_t incompleteOwnerPrimitiveUnknownKind{};
+        std::size_t incompleteOwnerPrimitiveNotReady{};
         std::size_t incompletePlacementFailure{};
         std::size_t unsupportedCollisionLayer{};
         std::size_t resourceLimit{};
@@ -603,11 +610,37 @@ namespace
                << JsonString(PrimitiveShapeName(chain.shape));
         std::visit(
             [&output](const auto& shape) {
+                using Shape = std::decay_t<decltype(shape)>;
                 output << ",\"block\":" << shape.blockIndex
                        << ",\"material\":" << shape.material;
                 if constexpr (requires { shape.verts; shape.normals; }) {
                     output << ",\"verts\":" << shape.verts.size()
                            << ",\"normals\":" << shape.normals.size();
+                } else if constexpr (
+                    std::is_same_v<Shape, ogc::NifCapsuleShapeRecord>) {
+                    const auto writeBits = [&output](float value) {
+                        output << "\"0x" << std::hex
+                               << std::bit_cast<std::uint32_t>(value)
+                               << std::dec << '"';
+                    };
+                    output << ",\"radius_bits\":";
+                    writeBits(shape.radius);
+                    output << ",\"point1_bits\":[";
+                    writeBits(shape.point1[0]);
+                    output << ',';
+                    writeBits(shape.point1[1]);
+                    output << ',';
+                    writeBits(shape.point1[2]);
+                    output << "],\"radius1_bits\":";
+                    writeBits(shape.radius1);
+                    output << ",\"point2_bits\":[";
+                    writeBits(shape.point2[0]);
+                    output << ',';
+                    writeBits(shape.point2[1]);
+                    output << ',';
+                    writeBits(shape.point2[2]);
+                    output << "],\"radius2_bits\":";
+                    writeBits(shape.radius2);
                 }
             },
             chain.shape);
@@ -1220,6 +1253,41 @@ int main(int argc, char** argv)
                         case ogc::NifCollisionReferencePlacementStatus::
                             ownerUnavailable:
                             ++cellSceneCensus.incompleteOwnerUnavailable;
+                            if (const auto* asset =
+                                    authoring.inventory.Asset(scene.assetIndex);
+                                asset != nullptr &&
+                                asset->primitiveSerializedStatus ==
+                                    ogc::CollisionAuthoringPrimitiveStatus::
+                                        serializedReady) {
+                                ++cellSceneCensus.incompleteOwnerPrimitiveReady;
+                                if (!asset->soleOwnerPrimitiveKind) {
+                                    ++cellSceneCensus.
+                                        incompleteOwnerPrimitiveUnknownKind;
+                                } else {
+                                    switch (*asset->soleOwnerPrimitiveKind) {
+                                    case ogc::NifPrimitiveShapeKind::box:
+                                        ++cellSceneCensus.
+                                            incompleteOwnerPrimitiveBox;
+                                        break;
+                                    case ogc::NifPrimitiveShapeKind::sphere:
+                                        ++cellSceneCensus.
+                                            incompleteOwnerPrimitiveSphere;
+                                        break;
+                                    case ogc::NifPrimitiveShapeKind::capsule:
+                                        ++cellSceneCensus.
+                                            incompleteOwnerPrimitiveCapsule;
+                                        break;
+                                    case ogc::NifPrimitiveShapeKind::
+                                        convexVertices:
+                                        ++cellSceneCensus.
+                                            incompleteOwnerPrimitiveConvexVertices;
+                                        break;
+                                    }
+                                }
+                            } else {
+                                ++cellSceneCensus.
+                                    incompleteOwnerPrimitiveNotReady;
+                            }
                             break;
                         default:
                             ++cellSceneCensus.incompletePlacementFailure;
@@ -1320,6 +1388,20 @@ int main(int argc, char** argv)
                   << cellSceneCensus.incompleteAssetUnavailable
                   << ",\"direct_slice_incomplete_owner_unavailable_cells\":"
                   << cellSceneCensus.incompleteOwnerUnavailable
+                  << ",\"direct_slice_incomplete_owner_primitive_ready_cells\":"
+                  << cellSceneCensus.incompleteOwnerPrimitiveReady
+                  << ",\"direct_slice_incomplete_owner_primitive_box_cells\":"
+                  << cellSceneCensus.incompleteOwnerPrimitiveBox
+                  << ",\"direct_slice_incomplete_owner_primitive_sphere_cells\":"
+                  << cellSceneCensus.incompleteOwnerPrimitiveSphere
+                  << ",\"direct_slice_incomplete_owner_primitive_capsule_cells\":"
+                  << cellSceneCensus.incompleteOwnerPrimitiveCapsule
+                  << ",\"direct_slice_incomplete_owner_primitive_convex_vertices_cells\":"
+                  << cellSceneCensus.incompleteOwnerPrimitiveConvexVertices
+                  << ",\"direct_slice_incomplete_owner_primitive_unknown_kind_cells\":"
+                  << cellSceneCensus.incompleteOwnerPrimitiveUnknownKind
+                  << ",\"direct_slice_incomplete_owner_primitive_not_ready_cells\":"
+                  << cellSceneCensus.incompleteOwnerPrimitiveNotReady
                   << ",\"direct_slice_incomplete_placement_failure_cells\":"
                   << cellSceneCensus.incompletePlacementFailure
                   << ",\"direct_slice_unsupported_layer_cells\":"

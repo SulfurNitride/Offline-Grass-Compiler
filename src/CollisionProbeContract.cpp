@@ -1,7 +1,9 @@
 #include "CollisionProbeContract.h"
 
 #include <algorithm>
+#include <bit>
 #include <cctype>
+#include <cmath>
 #include <limits>
 
 namespace grass_oracle::collision_probe
@@ -185,6 +187,11 @@ namespace grass_oracle::collision_probe
             return std::ranges::all_of(digest, [](const char value) {
                 return std::isxdigit(static_cast<unsigned char>(value)) != 0;
             });
+        }
+
+        bool IsFiniteFloatBits(std::uint32_t bits)
+        {
+            return std::isfinite(std::bit_cast<float>(bits));
         }
 
         void AppendU32(std::string& output, std::uint32_t value)
@@ -616,12 +623,10 @@ namespace grass_oracle::collision_probe
         }
         if (capture.collisionObjectType.empty() || capture.bodyType.empty() ||
             capture.nativeRigidType.empty() ||
-            capture.nativeRootShapeType.empty() || capture.moppType.empty() ||
-            capture.compressedShapeType.empty() ||
+            capture.nativeRootShapeType.empty() ||
             !capture.collisionSceneObjectMatches || !capture.bodyWorldNull ||
             !capture.nativeRigidVtableMatched ||
-            !capture.nativeRootShapePresent || !capture.moppChildPresent ||
-            !capture.compressedWrapperPresent || !capture.compressedDataPresent) {
+            !capture.nativeRootShapePresent) {
             result.error = "capture lacks a complete typed unattached chain";
             return result;
         }
@@ -661,6 +666,42 @@ namespace grass_oracle::collision_probe
                 result.error = "capture lacks scaled MOPP child boundary evidence";
                 return result;
             }
+        }
+        const bool capsuleCapture =
+            capture.nativeRootShapeVtableMatch == "hkpCapsuleShape";
+        if (capsuleCapture) {
+            if (capture.nativeRootShapeType != "hkpCapsuleShape" ||
+                !capture.nativeCapsuleFieldsPresent ||
+                !IsFiniteFloatBits(capture.nativeCapsuleRadiusBits) ||
+                std::bit_cast<float>(capture.nativeCapsuleRadiusBits) < 0.0F ||
+                !std::ranges::all_of(
+                    capture.nativeCapsuleVertexABits,
+                    IsFiniteFloatBits) ||
+                !std::ranges::all_of(
+                    capture.nativeCapsuleVertexBBits,
+                    IsFiniteFloatBits) ||
+                !IsFiniteFloatBits(capture.nativeWorldScaleBits) ||
+                !IsFiniteFloatBits(capture.nativeWorldScaleInverseBits) ||
+                std::bit_cast<float>(capture.nativeWorldScaleBits) <= 0.0F ||
+                std::bit_cast<float>(
+                    capture.nativeWorldScaleInverseBits) <= 0.0F ||
+                !capture.moppType.empty() ||
+                !capture.compressedShapeType.empty() ||
+                capture.moppChildPresent ||
+                capture.compressedWrapperPresent ||
+                capture.compressedDataPresent ||
+                capture.moppDataBytes != 0u || !capture.moppDigest.empty()) {
+                result.error = "capture lacks exact native capsule field evidence";
+                return result;
+            }
+        } else if (capture.moppType.empty() ||
+                   capture.compressedShapeType.empty() ||
+                   !capture.moppChildPresent ||
+                   !capture.compressedWrapperPresent ||
+                   !capture.compressedDataPresent ||
+                   capture.nativeCapsuleFieldsPresent) {
+            result.error = "capture lacks a complete MOPP/compressed chain";
+            return result;
         }
         for (const auto& target : capture.nativeRootShapeVtableTargets) {
             if (target.rva == 0u || target.classification.empty()) {
@@ -714,9 +755,10 @@ namespace grass_oracle::collision_probe
             }
             aggregateCodeBytes += range.size;
         }
-        if (capture.moppDataBytes == 0u ||
-            capture.moppDataBytes > kMaximumMoppBytes ||
-            !IsHexDigest(capture.moppDigest)) {
+        if (!capsuleCapture &&
+            (capture.moppDataBytes == 0u ||
+             capture.moppDataBytes > kMaximumMoppBytes ||
+             !IsHexDigest(capture.moppDigest))) {
             result.error = "capture MOPP data is missing or unbounded";
             return result;
         }
@@ -732,14 +774,32 @@ namespace grass_oracle::collision_probe
             }
             return true;
         };
-        if (!validateArray(capture.materials32, "materials32") ||
-            !validateArray(capture.materials16, "materials16") ||
-            !validateArray(capture.materials8, "materials8") ||
-            !validateArray(capture.transforms, "transforms") ||
-            !validateArray(capture.bigVertices, "bigVertices") ||
-            !validateArray(capture.bigTriangles, "bigTriangles") ||
-            !validateArray(capture.chunks, "chunks") ||
-            !validateArray(capture.convexPieces, "convexPieces")) {
+        if (capsuleCapture) {
+            const auto isEmpty = [](const ArraySummary& array) {
+                return array.count == 0u && array.capacity == 0u &&
+                    array.digest.empty();
+            };
+            if (!isEmpty(capture.materials32) ||
+                !isEmpty(capture.materials16) ||
+                !isEmpty(capture.materials8) ||
+                !isEmpty(capture.transforms) ||
+                !isEmpty(capture.bigVertices) ||
+                !isEmpty(capture.bigTriangles) ||
+                !isEmpty(capture.chunks) ||
+                !isEmpty(capture.convexPieces) ||
+                !capture.transformValues.empty() ||
+                !capture.chunkValues.empty()) {
+                result.error = "native capsule capture contains MOPP array data";
+                return result;
+            }
+        } else if (!validateArray(capture.materials32, "materials32") ||
+                   !validateArray(capture.materials16, "materials16") ||
+                   !validateArray(capture.materials8, "materials8") ||
+                   !validateArray(capture.transforms, "transforms") ||
+                   !validateArray(capture.bigVertices, "bigVertices") ||
+                   !validateArray(capture.bigTriangles, "bigTriangles") ||
+                   !validateArray(capture.chunks, "chunks") ||
+                   !validateArray(capture.convexPieces, "convexPieces")) {
             return result;
         }
         if (capture.transformValues.size() != capture.transforms.count ||
@@ -834,6 +894,16 @@ namespace grass_oracle::collision_probe
         AppendBool(canonical, capture.nativeRigidVtableMatched);
         AppendBool(canonical, capture.nativeRootShapePresent);
         AppendU32(canonical, capture.nativeRootShapeRuntimeType);
+        AppendBool(canonical, capture.nativeCapsuleFieldsPresent);
+        AppendU32(canonical, capture.nativeCapsuleRadiusBits);
+        for (const auto bits : capture.nativeCapsuleVertexABits) {
+            AppendU32(canonical, bits);
+        }
+        for (const auto bits : capture.nativeCapsuleVertexBBits) {
+            AppendU32(canonical, bits);
+        }
+        AppendU32(canonical, capture.nativeWorldScaleBits);
+        AppendU32(canonical, capture.nativeWorldScaleInverseBits);
         AppendBool(canonical, capture.moppChildPresent);
         AppendBool(canonical, capture.compressedWrapperPresent);
         AppendBool(canonical, capture.compressedDataPresent);
@@ -988,6 +1058,18 @@ namespace grass_oracle::collision_probe
         AppendJsonBool(output, capture.nativeRootShapePresent);
         output.append(",\"native_root_shape_runtime_type\":");
         output.append(std::to_string(capture.nativeRootShapeRuntimeType));
+        output.append(",\"native_capsule_fields_present\":");
+        AppendJsonBool(output, capture.nativeCapsuleFieldsPresent);
+        output.append(",\"native_capsule_radius_bits\":");
+        output.append(std::to_string(capture.nativeCapsuleRadiusBits));
+        output.append(",\"native_capsule_vertex_a_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleVertexABits);
+        output.append(",\"native_capsule_vertex_b_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleVertexBBits);
+        output.append(",\"native_world_scale_bits\":");
+        output.append(std::to_string(capture.nativeWorldScaleBits));
+        output.append(",\"native_world_scale_inverse_bits\":");
+        output.append(std::to_string(capture.nativeWorldScaleInverseBits));
         output.append(",\"mopp_child_present\":");
         AppendJsonBool(output, capture.moppChildPresent);
         output.append(",\"compressed_wrapper_present\":");

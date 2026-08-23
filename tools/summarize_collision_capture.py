@@ -10,12 +10,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import struct
 from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 4
+CAPTURE_SCHEMA = 5
 MAX_LOG_BYTES = 8 * 1024 * 1024
 MAX_ARRAY_ELEMENTS = 1 << 20
 MAX_DETAIL_ELEMENTS = 8192
@@ -56,6 +57,9 @@ INT_FIELDS = (
     "maximum_depth",
     "collision_owner_count",
     "native_root_shape_runtime_type",
+    "native_capsule_radius_bits",
+    "native_world_scale_bits",
+    "native_world_scale_inverse_bits",
     "collision_flags",
     "mopp_data_bytes",
     "native_root_shape_vtable_rva",
@@ -76,6 +80,7 @@ BOOL_FIELDS = (
     "body_user_data_null",
     "native_rigid_vtable_matched",
     "native_root_shape_present",
+    "native_capsule_fields_present",
     "mopp_child_present",
     "compressed_wrapper_present",
     "compressed_data_present",
@@ -259,6 +264,40 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     normalized["mopp_code_info"] = _bounded_int_list(
         record, "mopp_code_info", 4
     )
+    normalized["native_capsule_vertex_a_bits"] = _bounded_int_list(
+        record, "native_capsule_vertex_a_bits", 4
+    )
+    normalized["native_capsule_vertex_b_bits"] = _bounded_int_list(
+        record, "native_capsule_vertex_b_bits", 4
+    )
+    capsule_scalar_names = (
+        "native_capsule_radius_bits",
+        "native_world_scale_bits",
+        "native_world_scale_inverse_bits",
+    )
+    if normalized["native_capsule_fields_present"]:
+        values = [
+            normalized[name] for name in capsule_scalar_names
+        ] + normalized["native_capsule_vertex_a_bits"] + normalized[
+            "native_capsule_vertex_b_bits"
+        ]
+        float_values = [
+            struct.unpack("<f", struct.pack("<I", value))[0]
+            for value in values
+        ]
+        if (
+            normalized["native_root_shape_vtable_match"] != "hkpCapsuleShape"
+            or normalized["native_root_shape_type"] != "hkpCapsuleShape"
+            or not all(math.isfinite(value) for value in float_values)
+            or float_values[0] < 0.0
+            or float_values[1] <= 0.0
+            or float_values[2] <= 0.0
+        ):
+            raise ValueError("native capsule fields are malformed")
+    elif any(normalized[name] for name in capsule_scalar_names) or any(
+        normalized["native_capsule_vertex_a_bits"]
+    ) or any(normalized["native_capsule_vertex_b_bits"]):
+        raise ValueError("unpopulated native capsule fields are nonzero")
     normalized["vtable_targets"] = _bounded_vtable_targets(
         record, "native_root_shape_vtable_targets"
     )
@@ -604,6 +643,20 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "mopp_data_bytes": record["mopp_data_bytes"],
         "mopp_digest": record["mopp_digest"],
         "native_root_shape_runtime_type": record["native_root_shape_runtime_type"],
+        "native_capsule_fields_present": record[
+            "native_capsule_fields_present"
+        ],
+        "native_capsule_radius_bits": record["native_capsule_radius_bits"],
+        "native_capsule_vertex_a_bits": record[
+            "native_capsule_vertex_a_bits"
+        ],
+        "native_capsule_vertex_b_bits": record[
+            "native_capsule_vertex_b_bits"
+        ],
+        "native_world_scale_bits": record["native_world_scale_bits"],
+        "native_world_scale_inverse_bits": record[
+            "native_world_scale_inverse_bits"
+        ],
         "arrays": arrays,
         "native_root_shape_vtable_rva": record[
             "native_root_shape_vtable_rva"
@@ -722,9 +775,6 @@ def _validate_ready_record(record: dict[str, object]) -> None:
         "body_world_null",
         "native_rigid_vtable_matched",
         "native_root_shape_present",
-        "mopp_child_present",
-        "compressed_wrapper_present",
-        "compressed_data_present",
     )
     if not all(record[name] is True for name in required_true):
         raise ValueError("ready capture lacks required link/attachment evidence")
@@ -734,13 +784,10 @@ def _validate_ready_record(record: dict[str, object]) -> None:
         or record["maximum_depth"] > MAX_SCENE_DEPTH
         or record["collision_owner_count"] == 0
         or record["collision_owner_count"] > record["scene_object_count"]
-        or record["mopp_data_bytes"] == 0
-        or record["mopp_data_bytes"] > MAX_MOPP_BYTES
-        or not record["mopp_digest"]
     ):
-        raise ValueError("ready capture has invalid bounded counts or MOPP data")
+        raise ValueError("ready capture has invalid bounded counts")
     for name in ("collision_object_type", "body_type", "native_rigid_type",
-                 "native_root_shape_type", "mopp_type", "compressed_shape_type"):
+                 "native_root_shape_type"):
         if not record[name]:
             raise ValueError(f"ready capture has empty type field {name!r}")
     if (
@@ -755,6 +802,31 @@ def _validate_ready_record(record: dict[str, object]) -> None:
         or not record["rtti_bases"]
     ):
         raise ValueError("ready capture lacks native shape identity evidence")
+    capsule = record["native_root_shape_vtable_match"] == "hkpCapsuleShape"
+    if capsule:
+        if (
+            not record["native_capsule_fields_present"]
+            or record["mopp_type"]
+            or record["compressed_shape_type"]
+            or record["mopp_child_present"]
+            or record["compressed_wrapper_present"]
+            or record["compressed_data_present"]
+            or record["mopp_data_bytes"]
+            or record["mopp_digest"]
+        ):
+            raise ValueError("ready capsule capture mixes incompatible evidence")
+    elif (
+        record["native_capsule_fields_present"]
+        or not record["mopp_type"]
+        or not record["compressed_shape_type"]
+        or not record["mopp_child_present"]
+        or not record["compressed_wrapper_present"]
+        or not record["compressed_data_present"]
+        or record["mopp_data_bytes"] == 0
+        or record["mopp_data_bytes"] > MAX_MOPP_BYTES
+        or not record["mopp_digest"]
+    ):
+        raise ValueError("ready capture lacks complete MOPP data")
     if record["native_root_shape_vtable_match"] == "hkScaledMoppBvTreeShape" and (
         not record["native_root_shape_container_present"]
         or record["native_root_shape_container_type"]
@@ -776,6 +848,14 @@ def _validate_ready_record(record: dict[str, object]) -> None:
         raise ValueError("ready capture lacks scaled MOPP child boundary evidence")
     arrays = record["arrays"]
     assert isinstance(arrays, dict)
+    if capsule:
+        if any(
+            arrays[name]["count"] or arrays[name]["capacity"] or
+            arrays[name]["digest"]
+            for name in ARRAY_NAMES
+        ) or record["transform_values"] or record["chunk_values"]:
+            raise ValueError("ready capsule capture contains MOPP array data")
+        return
     for name in ("materials32", "materials16", "materials8", "transforms",
                  "big_vertices", "big_triangles", "chunks", "convex_pieces"):
         value = arrays[name]

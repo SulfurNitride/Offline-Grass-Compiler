@@ -26,7 +26,7 @@ def capture_record() -> dict[str, object]:
         for name in summarizer.ARRAY_NAMES
     }
     record = {
-        "schema": 4,
+        "schema": 5,
         "event": "collision-loader-capture",
         "status": "unsupported-type",
         "model_path": "meshes/private/selected.nif",
@@ -99,6 +99,12 @@ def capture_record() -> dict[str, object]:
         "native_rigid_vtable_matched": True,
         "native_root_shape_present": True,
         "native_root_shape_runtime_type": 10,
+        "native_capsule_fields_present": False,
+        "native_capsule_radius_bits": 0,
+        "native_capsule_vertex_a_bits": [0, 0, 0, 0],
+        "native_capsule_vertex_b_bits": [0, 0, 0, 0],
+        "native_world_scale_bits": 0,
+        "native_world_scale_inverse_bits": 0,
         "mopp_child_present": False,
         "compressed_wrapper_present": False,
         "compressed_data_present": False,
@@ -157,6 +163,39 @@ def ready_capture_record() -> dict[str, object]:
     return record
 
 
+def ready_capsule_capture_record() -> dict[str, object]:
+    record = capture_record()
+    record.update(
+        {
+            "status": "ready",
+            "semantic_digest": digest("d"),
+            "native_root_shape_type": "hkpCapsuleShape",
+            "native_root_shape_vtable_match": "hkpCapsuleShape",
+            "native_root_shape_vtable_address_library_id": 227306,
+            "native_root_shape_runtime_type": 5,
+            "native_capsule_fields_present": True,
+            "native_capsule_radius_bits": 0x3DA75CE1,
+            "native_capsule_vertex_a_bits": [0, 0x3B9905B1, 0xB1EA161D, 0x3DA75CE1],
+            "native_capsule_vertex_b_bits": [0, 0xBD057295, 0xB1EA161D, 0x3DA75CE1],
+            "native_world_scale_bits": 0x3C6A161E,
+            "native_world_scale_inverse_bits": 0x428BFB85,
+            "native_root_shape_container_present": False,
+            "native_root_shape_container_type": "",
+            "native_root_shape_container_vtable_rva": 0,
+            "native_root_shape_container_vtable_match": "",
+            "native_root_shape_container_vtable_targets_complete": False,
+            "native_root_shape_container_vtable_targets": [],
+            "native_root_shape_container_vtable_digest": "",
+            "native_root_shape_code_ranges": [],
+            "body_user_data_null": True,
+            "error": "",
+        }
+    )
+    for name in summarizer.ARRAY_NAMES:
+        record[name] = {"count": 0, "capacity": 0, "digest": ""}
+    return record
+
+
 def write_log(directory: Path, record: dict[str, object], suffix: str = "") -> Path:
     path = directory / f"capture{suffix}.log"
     path.write_text(
@@ -167,6 +206,12 @@ def write_log(directory: Path, record: dict[str, object], suffix: str = "") -> P
 
 
 class SummarizeCollisionCaptureTests(unittest.TestCase):
+    def test_three_ready_capsule_runs_validate(self) -> None:
+        records = [ready_capsule_capture_record() for _ in range(3)]
+        result = summarizer.summarize_records(records)
+        self.assertTrue(result["agreement"])
+        self.assertTrue(result["summary"]["native_capsule_fields_present"])
+
     def test_three_run_agreement_excludes_model_path(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

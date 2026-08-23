@@ -482,3 +482,28 @@ mismatch blocks promotion of every result from that run.
 Only the evidence-labelled mapping summary, exact commit citations, aggregate
 counts, and non-sensitive hashes may enter the public record. All proprietary
 asset bytes and native memory remain private and ignored.
+## 2026-08-23 schema-5 direct-capsule field result
+
+**Confirmed:** `GrassOracle 0.3.45` adds a separate exact direct-capsule path.
+The root must match the pinned AE `hkpCapsuleShape` vtable (Address Library ID
+227306); the probe captures only the declared 18-slot vtable prefix, bounded
+RTTI, inherited radius, two declared vector fields, and the relocated world-
+scale globals. It performs no attachment, mutation, or query. Ready capsule
+records require empty MOPP fields and arrays, so the representations cannot be
+silently mixed.
+
+The ignored private selector manifest selected the stock identity-owner input
+`meshes/traps/trapdartportsingle01.nif` and retained its exact serialized bits.
+Three fresh isolated runs (`20260823-capsule-runtime-07` through `-09`) agree on
+semantic digest
+`2f531007e5d6ee6a288e4b65a4df6e4f7a1ae1387ec987b157455a3520c14545`.
+Serialized radius/XYZ equal native radius/XYZ bit-for-bit, native W equals the
+radius, and world scale/inverse are `0x3c6a161e`/`0x428bfb85`.
+
+**Unknown:** This fixture has an identity root-to-owner path. It therefore does
+not establish non-identity owner transforms, reference placement, the direction
+in which world scale participates in offline game-space geometry, filter
+mapping, overlap/raycast behavior, hit ordering, or scene membership. The
+smallest next experiment uses a non-identity capsule owner fixture plus bounded
+native query evidence; offline work before that gate must retain an explicit
+project-normalized label.

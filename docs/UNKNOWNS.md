@@ -157,7 +157,10 @@ order alone is insufficient.
    relational topology are closed by F-086.
 2. Which NIF `bhk*` shapes can appear in relevant exterior collision, and which
    project-authored primitive fixtures reproduce Havok capsule/box overlap and
-   ray hit ordering closely enough for NGIO compatibility?
+   ray hit ordering closely enough for NGIO compatibility? F-121 confirms one
+   identity-owner stock capsule's serialized-to-native field copying and the
+   two runtime world-scale values. Owner/reference composition and all capsule
+   query/hit/filter/order behavior remain Unknown.
 3. How does Skyrim convert the now-exact serialized compressed-MOPP records
    into narrowed material arrays, inserted transform/big-triangle fields,
    runtime chunks, filters, and body links? How are MOPP instructions,

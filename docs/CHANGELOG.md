@@ -5,6 +5,17 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.45` and added the bounded schema-5
+  direct-capsule capture. Exact pinned `hkpCapsuleShape` identity gates reads
+  of radius and two vector fields; the record also retains Skyrim's two world-
+  scale globals as float bits. Three fresh isolated stock captures agree
+  exactly and show serialized radius/XYZ copied bit-for-bit to native radius/
+  XYZ, with native W equal to radius. Collision flags are restricted to the
+  nine bits declared by pinned CommonLibSSE-NG because other loader storage
+  bits varied across fresh processes. Added exact capsule field bits to the
+  ignored private catalog and classified 2,813 owner-unavailable cells as
+  serialized-primitive-ready, led by 1,842 capsules. No attachment, query, or
+  native scene-completeness claim is made.
 - Added bounded normalized direct-CELL collision slices with stable nonzero
   reference body identities, preserved serialized rigid-body layer metadata,
   exact input/content provenance checks, canonical per-cell geometry, and

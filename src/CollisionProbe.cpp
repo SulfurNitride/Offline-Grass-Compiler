@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <limits>
 #include <new>
 
@@ -851,7 +852,7 @@ namespace grass_oracle
             return true;
         }
 
-        bool CaptureMoppIdentity(
+        bool CaptureShapeIdentity(
             const void* shape,
             CaptureRecord& capture,
             std::string& error)
@@ -897,8 +898,13 @@ namespace grass_oracle
                 }
                 return std::uint64_t{ 0u };
             };
-            const std::array<collision_probe::MoppVtableCandidate, 4>
+            const std::array<collision_probe::MoppVtableCandidate, 5>
                 candidates{
+                    collision_probe::MoppVtableCandidate{
+                        candidateRva(RE::VTABLE_hkpCapsuleShape),
+                        "hkpCapsuleShape",
+                        227306u,
+                    },
                     collision_probe::MoppVtableCandidate{
                         candidateRva(RE::VTABLE_hkMoppBvTreeShapeBase),
                         "hkMoppBvTreeShapeBase",
@@ -941,8 +947,14 @@ namespace grass_oracle
             capture.nativeRootShapeVtableTargets.reserve(
                 collision_probe::kMaximumShapeVtableTargets);
             bool terminationObserved = false;
+            // CommonLibSSE-NG's pinned hkpCapsuleShape declaration has exact
+            // virtual slots 0x00..0x11. Stop at that proven boundary instead
+            // of interpreting adjacent read-only data as another function.
+            const std::size_t maximumTargets =
+                capture.nativeRootShapeVtableMatch == "hkpCapsuleShape" ?
+                    18u : collision_probe::kMaximumShapeVtableTargets;
             for (std::size_t index = 0u;
-                 index < collision_probe::kMaximumShapeVtableTargets;
+                 index < maximumTargets;
                  ++index) {
                 if (index > (std::numeric_limits<std::size_t>::max() -
                              vtable) / sizeof(std::uintptr_t)) {
@@ -997,7 +1009,7 @@ namespace grass_oracle
                 collision_probe::IsTerminatedVtablePrefix(
                     capture.nativeRootShapeVtableTargets.size(),
                     terminationObserved,
-                    collision_probe::kMaximumShapeVtableTargets);
+                    maximumTargets);
             if (capture.nativeRootShapeVtableTargets.empty()) {
                 error = "native root vtable has no bounded targets";
                 capture.nativeRootShapeIdentityError = error;
@@ -1335,7 +1347,12 @@ namespace grass_oracle
             }
             capture.collisionOwnerCount = 1u;
             capture.collisionObjectType = ObjectTypeName(collision);
-            capture.collisionFlags = collision->flags.underlying();
+            // CommonLibSSE-NG pins only these nine bhkNiCollisionObject flag
+            // bits. The loader leaves other storage bits non-semantic across
+            // fresh Demand processes, so retain only the declared enum mask.
+            constexpr std::uint32_t kKnownCollisionFlagMask = 0xCFDu;
+            capture.collisionFlags =
+                collision->flags.underlying() & kKnownCollisionFlagMask;
             capture.collisionSceneObjectMatches =
                 collision->sceneObject == owner;
             if (!capture.collisionSceneObjectMatches) {
@@ -1397,8 +1414,50 @@ namespace grass_oracle
             }
             capture.nativeRootShapeRuntimeType = static_cast<std::uint32_t>(
                 rootShape->type);
-            if (!CaptureMoppIdentity(rootShape, capture, error)) {
+            if (!CaptureShapeIdentity(rootShape, capture, error)) {
                 return false;
+            }
+            if (capture.nativeRootShapeVtableMatch == "hkpCapsuleShape") {
+                if (!VtableMatchesAt(rootShape, RE::VTABLE_hkpCapsuleShape) ||
+                    !IsReadableRange(
+                        reinterpret_cast<std::uintptr_t>(rootShape),
+                        sizeof(RE::hkpCapsuleShape))) {
+                    error = "native capsule shape is unreadable or changed identity";
+                    capture.status = CaptureStatus::unreadable;
+                    return false;
+                }
+                const auto* capsule = static_cast<const RE::hkpCapsuleShape*>(
+                    rootShape);
+                const auto worldScale = RE::bhkWorld::GetWorldScale();
+                const auto worldScaleInverse =
+                    RE::bhkWorld::GetWorldScaleInverse();
+                if (!std::isfinite(capsule->radius) ||
+                    !std::isfinite(worldScale) ||
+                    !std::isfinite(worldScaleInverse) ||
+                    worldScale <= 0.0F || worldScaleInverse <= 0.0F) {
+                    error = "native capsule or world scale contains an invalid scalar";
+                    capture.status = CaptureStatus::unsupportedType;
+                    return false;
+                }
+                const auto captureVectorBits = [](const RE::hkVector4& value) {
+                    std::array<std::uint32_t, 4> bits{};
+                    static_assert(sizeof(bits) == sizeof(value));
+                    std::memcpy(bits.data(), std::addressof(value), sizeof(bits));
+                    return bits;
+                };
+                capture.nativeRootShapeType = "hkpCapsuleShape";
+                capture.nativeCapsuleFieldsPresent = true;
+                capture.nativeCapsuleRadiusBits =
+                    std::bit_cast<std::uint32_t>(capsule->radius);
+                capture.nativeCapsuleVertexABits =
+                    captureVectorBits(capsule->vertexA);
+                capture.nativeCapsuleVertexBBits =
+                    captureVectorBits(capsule->vertexB);
+                capture.nativeWorldScaleBits =
+                    std::bit_cast<std::uint32_t>(worldScale);
+                capture.nativeWorldScaleInverseBits =
+                    std::bit_cast<std::uint32_t>(worldScaleInverse);
+                return true;
             }
             if (capture.nativeRootShapeVtableMatch ==
                 "hkScaledMoppBvTreeShape") {

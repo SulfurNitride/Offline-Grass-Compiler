@@ -108,6 +108,7 @@
 - [ADR-0028: Project-normalized CMSD chunk transforms](decisions/0028-normalized-cmsd-chunk-transform.md)
 - [ADR-0029: Compact reference-placement summaries](decisions/0029-compact-reference-placement-summary.md)
 - [ADR-0030: Bounded normalized direct-CELL collision slices](decisions/0030-bounded-direct-cell-collision-slices.md)
+- [ADR-0031: Exact direct-capsule capture boundary](decisions/0031-exact-direct-capsule-capture.md)
 
 ## Evidence policy
 

@@ -122,6 +122,27 @@
   loaded-window hash exists because the retry failed before a unique verified
   descendant image process and produced no artifact or metadata.
 
+## Project-authored 0.3.45 direct-capsule boundary
+
+- CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` pins capsule layouts and identity:
+  `include/RE/H/hkpConvexShape.h:7-28`,
+  `include/RE/H/hkpCapsuleShape.h:8-34`,
+  `include/RE/B/bhkWorld.h:40-51`,
+  `include/RE/B/bhkNiCollisionObject.h:12-54`, and
+  `include/RE/Offsets_VTABLE.h:4960`.
+- `src/CollisionProbe.cpp`, `src/CollisionProbeContract.*`, and
+  `scripts/run-oracle-collision-isolated.sh` implement the exact identity,
+  bounded field, schema-5 validation, declared flag-mask, and contained runner
+  boundary. `tools/summarize_collision_capture.py` independently requires
+  exact-three normalized agreement.
+- `offline/tools/NifCollisionAssetSelect.cpp` emits exact serialized capsule
+  bits only to an explicitly requested ignored private manifest and reports
+  aggregate primitive first-failure classes publicly.
+- Private runs `20260823-capsule-runtime-07` through `-09` and their ignored
+  summary contain the controlled runtime records. Public interpretation is in
+  F-121, ADR-0031, and the loader-conversion experiment.
+
 ## Project-authored 0.3.41 loaded-code boundary
 
 - `src/CollisionProbe.cpp:481-760,785-860` implements the audited-module

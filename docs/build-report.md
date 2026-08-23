@@ -1,5 +1,37 @@
 # Reproducible build report
 
+## 2026-08-23 - Exact direct-capsule loader-field checkpoint
+
+- Added `GrassOracle 0.3.45` schema-5 exact `hkpCapsuleShape` identity and
+  bounded radius/vertex/world-scale capture. The 18-slot prefix follows the
+  pinned declaration; ready capsule records are disjoint from MOPP records.
+  The runner admits only schema-5 capsule-ready records with a semantic digest.
+  The Windows container build completed with four jobs; package SHA-256 is
+  `0f97fa7fd9c14a997f7c9402454f5e586e777d2ae583df2960a9ad5db454bb1a`.
+- The stock first-failure census classifies 2,813 of 4,966 owner-unavailable
+  cells as serialized primitive-ready: 211 box, 1 sphere, 1,842 capsule, 759
+  convex-vertices, zero unknown kind; 2,153 are not primitive-ready. Two full
+  outputs were byte-identical with SHA-256
+  `76be4b7478988b3193ac20de19314caca0eebb605ab86a8167b75474e61935cb`.
+- A new ignored 12,185-row private selector manifest (26,732,150 bytes,
+  SHA-256 `89f9a79a216de0b19f921e6ef1bb1b49c227788dbbc36ef55b25780264e41c08`)
+  retains exact capsule field bits. Its public output is 4,241 bytes with
+  SHA-256 `29e0a844ccf779bc9631041c4e131a6d3fc67fb4408ecb17c39cbdce1f64ccb1`.
+- Three final isolated runs used only the controlled project stock game copy
+  and selected `meshes/traps/trapdartportsingle01.nif`. Runs 07--09 agree on
+  semantic digest
+  `2f531007e5d6ee6a288e4b65a4df6e4f7a1ae1387ec987b157455a3520c14545`;
+  private normalized summary SHA-256 is
+  `7e7787f93bd65419785da35abb5eec44a8c837fffee6588174c20f455d9f5d34`.
+  Serialized radius/XYZ match native fields exactly and native W equals radius.
+  No final modlist, attachment, physics query, or cache output was accessed.
+- Complete standard Release, pinned-LZ4 Release, and Debug offline builds passed
+  28/28 CTests each. The focused native collision-contract test passed, Python
+  discovery passed 74/74, and Python byte-compilation, tracked shell syntax,
+  and `git diff --check` passed. Synthetic tests cover capsule readiness,
+  malformed/non-finite fields, MOPP/capsule separation, exact-three normalized
+  agreement, and runner/schema gating.
+
 ## 2026-08-23 - Bounded direct-CELL collision-slice checkpoint
 
 - Added stable project reference body identities, exact serialized rigid-body
