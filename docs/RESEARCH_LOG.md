@@ -1,5 +1,50 @@
 # Research log
 
+## 2026-08-23 - Bounded direct-CELL collision-slice census
+
+**Confirmed project implementation:** A stable project body namespace now maps
+each winning reference ID to `uint64(id)+1`; placed triangle keys use that body
+while retaining the owner triangle ordinal. Owner attachment retains the exact
+serialized rigid-body collision-filter layer byte. The new cell-local builder
+validates physical/authoring/owner snapshots and exact content provenance,
+requires a complete eligible direct slice, transforms and canonically sorts its
+bodies/triangles, and returns empty geometry on semantic, structural, layer, or
+resource failure. Synthetic tests feed a two-reference exterior slice into the
+normalized BVH provider and cover unrelated provenance, unsupported layer, and
+narrowed aggregate limits.
+
+The diagnostic demand flag permits geometry work when the sole effective
+blocker is `largeReferenceMergeUnknown`, but default demand remains unchanged
+and neither CELL/reference blocker nor `blockedCell` membership is cleared.
+Every successful result retains its unresolved blocker and
+`nativeSceneComplete=false`. Public collision-selection output is schema 7 and
+names the body-identity contract; `--cell-scene-census` creates no cache or
+private manifest.
+
+**Controlled stock result:** The explicit pinned-LZ4 Skyrim.esm, Update.esm,
+Meshes1.bsa, then Meshes0.bsa census examined 7,844 referenced cells. Ready
+output comprised 1,336 candidate-bearing exterior slices plus one excluded-only
+slice, 2,866 placed bodies, and 1,859,729 transformed triangles. All 1,337
+successful slices retained native-merge-unknown; native-complete count was
+zero. First failures were 1,266 physical-blocked, 236 asset-unavailable, 4,966
+owner-unavailable, 38 unsupported identities, and one resource-limited cell;
+unsupported-layer, placement-failure, and allocation-failure counts were zero.
+Opt-in demand decoded 1,918 of 3,257 demanded asset ordinals once, retaining
+635,090 asset-local triangles from 4,535,636 input elements / 10,148,692 bytes.
+
+The full 712,929-row private placement diagnostic also completed twice at its
+unchanged 531,567,023-byte size. Stable reference body keys changed only ready
+geometry digests, yielding repeat SHA-256
+`6f396b5510bf31cb551193670ef71d1ded73a4ee4a53d51ab93cf1c0bf764aa1`;
+the prior output remains a distinct historical diagnostic. Both captures are
+ignored under `captures/private/`.
+
+**Boundary:** This is real bounded per-cell geometry and provider plumbing, not
+native Skyrim collision. RNAM merge/membership, missing shapes, primitive and
+filter conversion, MOPP/Havok behavior, neighborhood scope, and query
+equivalence remain **Unknown**. No Skyrim process or final modlist was accessed.
+See ADR-0030 and `docs/research/nif-collision-direct-cell-scene.md`.
+
 ## 2026-08-23 - Compact stock reference-placement closure
 
 **Confirmed project implementation:** Reference-placement summary rows now

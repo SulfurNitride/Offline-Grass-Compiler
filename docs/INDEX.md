@@ -33,6 +33,7 @@
 - [Large-reference authoring audit](research/large-reference-audit.md)
 - [Normalized NIF owner-space attachment diagnostic](research/nif-collision-owner-space-attachment.md)
 - [Normalized REFR collision placement diagnostic](research/nif-collision-reference-placement.md)
+- [Normalized direct-CELL collision slices](research/nif-collision-direct-cell-scene.md)
 - [Native REFR transform capture boundary](research/refr-transform-native.md)
 - [Enable-parent scene boundary](research/enable-parent-scene-boundary.md)
 - [WRLD RNAM large-reference definitions](research/wrld-rnam-large-references.md)
@@ -73,6 +74,7 @@
 - [Normalized NIF owner-space convention](experiments/nif-collision-owner-space-normalization.md)
 - [Native REFR transform](experiments/refr-transform-native.md)
 - [SSE direct primitive leaf framing](experiments/sse-nif-primitive-shape-catalog.md)
+- [Normalized direct-CELL collision slice](experiments/nif-collision-direct-cell-scene.md)
 
 ## Decisions
 
@@ -105,6 +107,7 @@
 - [ADR-0027: Bounded native REFR rotation convention](decisions/0027-bounded-native-refr-rotation.md)
 - [ADR-0028: Project-normalized CMSD chunk transforms](decisions/0028-normalized-cmsd-chunk-transform.md)
 - [ADR-0029: Compact reference-placement summaries](decisions/0029-compact-reference-placement-summary.md)
+- [ADR-0030: Bounded normalized direct-CELL collision slices](decisions/0030-bounded-direct-cell-collision-slices.md)
 
 ## Evidence policy
 

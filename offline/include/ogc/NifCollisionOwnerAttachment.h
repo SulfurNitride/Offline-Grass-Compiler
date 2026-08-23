@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -86,6 +87,9 @@ namespace ogc
             NifCollisionChainStatus::invalidDirectory };
         NifCollisionSemanticBlocker semanticBlockers{
             NifCollisionSemanticBlocker::none };
+        // Exact serialized rigid-body filter byte. Its use as a runtime NGIO
+        // collision layer remains an explicitly unverified later boundary.
+        std::optional<std::uint8_t> serializedCollisionLayer;
         NifCollisionOwnerPathStatus pathStatus{
             NifCollisionOwnerPathStatus::notAttempted };
         std::vector<NifCollisionOwnerPathElement> rootToOwnerPath;

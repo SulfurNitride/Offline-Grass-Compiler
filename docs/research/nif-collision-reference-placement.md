@@ -30,9 +30,10 @@ construction is native-promoted; transpose/point application and the rest of
 the formula remain **Confirmed project-authored behavior**, not native
 evidence. Inputs outside the proven normal helper domain fail explicitly.
 Binary64 checks precede final binary32 conversion; no epsilon or normalization
-is introduced. Source keys and order survive, bounds are exact extrema, and
-the final geometry digest is canonical over little-endian key and binary32
-vertex bits.
+is introduced. Source triangle ordinals and order survive; ADR-0030 replaces
+the asset-local body component with stable project reference identity
+`winning-record-id-plus-one-v1`. Bounds are exact extrema, and the final
+geometry digest is canonical over little-endian key and binary32 vertex bits.
 
 The summary index joins CELL/reference/base/asset ordinals and, in placement
 mode, checks an exact seven-word raw DATA/XSCL snapshot aligned with each
@@ -60,8 +61,9 @@ consistent with the pinned xEdit display helper and existing decoder naming.
 **Unknown:** the large/table trig domain, native matrix point application,
 REFR/NiAV/NIF-owner/body composition, XSCL/translation order, world/CELL
 attachment, RNAM merge, enable/XESP/XATR and parent-worldspace behavior,
-rigid/MOPP/CMSD conversion, body identity, filters/materials, and scene/query
-readiness. A finite
+rigid/MOPP/CMSD conversion, native body identity, filters/materials, and
+scene/query readiness. ADR-0030's stable body ID is a project namespace only.
+A finite
 binary64 overflow is defensively classified by the adapter but cannot be
 reached with validated finite binary32 placement/geometry magnitudes alone
 (the largest product is roughly 1e77); binary32 range overflow remains

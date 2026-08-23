@@ -92,6 +92,11 @@ namespace ogc
         // Placement mode opts into retaining exact raw DATA/XSCL bits aligned
         // with ReferencesForCell. Default inventory behavior remains off.
         bool retainPhysicalPlacementBits{};
+        // Diagnostic direct-slice mode may decode temporary object geometry
+        // when the sole CELL blocker is the explicitly unresolved native
+        // large-reference merge. It does not clear that blocker or promote
+        // the row to native scene membership.
+        bool demandNormalizedDirectSlices{};
     };
 
     struct CollisionAuthoringOwner

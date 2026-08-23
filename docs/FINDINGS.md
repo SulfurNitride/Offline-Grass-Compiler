@@ -2682,10 +2682,12 @@ Status: The bounded per-reference placement adapter and summary join are
 **Confirmed** by synthetic tests. They do not establish native/world/scene
 collision equivalence.
 
-The adapter uses raw finite binary32 DATA position/rotation radians and XSCL,
-the named project convention `normalized-reference-space-v1-rz-ry-rx`,
-binary64 intermediates, final binary32 checks, exact AABBs, stable key/order,
-and canonical digest. The summary index emits every authoring reference in
+The adapter uses raw finite binary32 DATA position/rotation radians and XSCL.
+F-117 supersedes its original v1 rotation convention with the bounded native
+matrix and labeled v2 transpose/application diagnostic; F-120 supersedes its
+asset-local body key with a stable project reference-body key. Binary64
+placement intermediates, final binary32 checks, exact AABBs, triangle order,
+and canonical digests remain. The summary index emits every authoring reference in
 CELL/reference order, transforms only direct candidates, retains blockers, and
 releases placed triangles after each row. Placement mode retains an exact raw
 DATA/XSCL bit snapshot aligned with each authoring reference, guarding against
@@ -2695,8 +2697,8 @@ unrelated owner-attachment index; neither is a native body identity.
 
 This is project-authored behavior. Native Euler order/handedness,
 REFR-to-body composition, CELL/world attachment, RNAM merge,
-enable/XESP/XATR/parent-worldspace semantics, rigid/MOPP/CMSD transforms,
-body association, filters/materials, scene membership/order/query readiness,
+enable/XESP/XATR/parent-worldspace semantics, rigid/MOPP/CMSD native transforms,
+native body association, filters/materials, scene membership/order/query readiness,
 and native numeric equivalence are **Unknown**. See
 [ADR-0024](decisions/0024-normalized-reference-placement-diagnostic.md), the
 [research note](research/nif-collision-reference-placement.md), and the
@@ -3155,3 +3157,29 @@ The corpus-wide private JSON remains diagnostic and nearly reaches its 512 MiB
 logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
+
+## F-120 - Bounded direct-CELL slices reach the normalized scene provider
+
+**Status:** Per-cell project assembly and stock census are **Confirmed**;
+native scene completeness and collision equivalence remain **Unknown**.
+
+Reference placement now assigns each winning REFR a stable nonzero project body
+ID (`winning-record-id-plus-one-v1`) and preserves the owner triangle ordinal.
+Owner attachment retains the exact serialized rigid-body layer byte. A bounded
+one-CELL builder validates all snapshot/content relations, requires every
+eligible direct reference to be owner-ready, places and sorts bodies/triangles,
+and publishes no partial geometry on failure. Synthetic two-reference output
+constructs one normalized BVH provider scene with distinct body keys.
+
+The explicit diagnostic demand mode can decode geometry whose only physical
+blocker is unresolved native RNAM merge, without clearing that blocker,
+changing `blockedCell` membership, or affecting default demand. Every successful
+slice sets `nativeSceneComplete=false`.
+
+The controlled stock census assembles 1,336 candidate-bearing exterior slices,
+2,866 bodies, and 1,859,729 transformed triangles. One excluded-only slice also
+builds. All 1,337 retain native merge unknown; zero are native-complete. The
+remaining first-failure cells classify as 1,266 physical-blocked, 236 asset-
+unavailable, 4,966 owner-unavailable, 38 unsupported identities, and one
+resource-limit. This closes the bounded per-cell assembly prerequisite but not
+the evidence required to use those slices as exact generation collision.

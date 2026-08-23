@@ -297,6 +297,9 @@ namespace ogc
     {
         NifCollisionReferencePlacementResult result;
         result.rawPlacementBits = PlacementBits(reference);
+        result.stableReferenceBodyIdentity =
+            StableNifCollisionReferenceBodyIdentity(reference.reference);
+        result.serializedCollisionLayer = owner.serializedCollisionLayer;
         result.ownerSemanticBlockers = owner.semanticBlockers;
         try {
             const auto FailPlacement =
@@ -431,7 +434,9 @@ namespace ogc
                     return result;
                 }
                 CollisionTriangle placed;
-                placed.key = source.key;
+                placed.key = {
+                    result.stableReferenceBodyIdentity,
+                    source.key.triangle };
                 for (std::size_t vertex = 0u; vertex < 3u; ++vertex) {
                     const auto& input = source.vertices[vertex];
                     std::array<double, 3> rotated{};
@@ -582,6 +587,9 @@ namespace ogc
                 NifCollisionReferencePlacementStatus::allocationFailure;
             failure.rawPlacementBits = result.rawPlacementBits;
             failure.nativeRotationBits = result.nativeRotationBits;
+            failure.stableReferenceBodyIdentity =
+                result.stableReferenceBodyIdentity;
+            failure.serializedCollisionLayer = result.serializedCollisionLayer;
             failure.ownerSemanticBlockers = result.ownerSemanticBlockers;
             return failure;
         } catch (const std::length_error&) {
@@ -590,6 +598,9 @@ namespace ogc
                 NifCollisionReferencePlacementStatus::allocationFailure;
             failure.rawPlacementBits = result.rawPlacementBits;
             failure.nativeRotationBits = result.nativeRotationBits;
+            failure.stableReferenceBodyIdentity =
+                result.stableReferenceBodyIdentity;
+            failure.serializedCollisionLayer = result.serializedCollisionLayer;
             failure.ownerSemanticBlockers = result.ownerSemanticBlockers;
             return failure;
         }

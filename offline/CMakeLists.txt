@@ -53,6 +53,7 @@ add_library(
     src/NifBlockDirectory.cpp
     src/NifCollisionAssetCatalog.cpp
     src/NifCollisionChain.cpp
+    src/NifCollisionCellScene.cpp
     src/NifCollisionOwnerAttachment.cpp
     src/NifCollisionReferencePlacement.cpp
     src/NifCollisionReferencePlacementJson.cpp

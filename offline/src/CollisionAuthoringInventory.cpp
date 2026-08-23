@@ -299,6 +299,21 @@ namespace ogc
             }
         }
 
+        [[nodiscard]] bool IsNormalizedDirectSliceCandidate(
+            const PhysicalReferenceRow& row,
+            PhysicalReferenceBlocker effectiveBlockers) noexcept
+        {
+            if (row.kind != PhysicalReferenceKind::object ||
+                row.childGroupType != kCellTemporaryChildrenGroup ||
+                row.hasEnableParent || row.initiallyDisabled) {
+                return false;
+            }
+            constexpr auto nativeMergeUnknown = static_cast<std::uint32_t>(
+                PhysicalReferenceBlocker::largeReferenceMergeUnknown);
+            return (static_cast<std::uint32_t>(effectiveBlockers) &
+                ~nativeMergeUnknown) == 0u;
+        }
+
         [[nodiscard]] std::uint32_t Bits(
             NifCollisionSemanticBlocker value) noexcept
         {
@@ -775,8 +790,14 @@ namespace ogc
                 }
                 referenceCount = next;
                 for (const auto& row : cell->directReferences) {
-                    if (ClassifyMembership(row, cell->blockers) !=
-                        CollisionAuthoringMembershipStatus::directCellCandidate) {
+                    const auto membership =
+                        ClassifyMembership(row, cell->blockers);
+                    if (membership !=
+                            CollisionAuthoringMembershipStatus::
+                                directCellCandidate &&
+                        !(limits.demandNormalizedDirectSlices &&
+                            IsNormalizedDirectSliceCandidate(
+                                row, cell->blockers))) {
                         continue;
                     }
                     const auto binding = bindingByBase.find(row.base.value);
@@ -1328,11 +1349,12 @@ namespace ogc
                             result.assets_[binding->second].localGeometryStatus;
                         reference.localGeometryDemanded =
                             reference.membership ==
-                                CollisionAuthoringMembershipStatus::directCellCandidate;
-                        if (reference.membership ==
-                                CollisionAuthoringMembershipStatus::directCellCandidate &&
-                            (!reference.localGeometryDemanded ||
-                             !result.assets_[binding->second].localGeometryDemanded ||
+                                CollisionAuthoringMembershipStatus::directCellCandidate ||
+                            (limits.demandNormalizedDirectSlices &&
+                                IsNormalizedDirectSliceCandidate(
+                                    row, sourceCell->blockers));
+                        if (reference.localGeometryDemanded &&
+                            (!result.assets_[binding->second].localGeometryDemanded ||
                              reference.localGeometryStatus ==
                                  CollisionAuthoringLocalGeometryStatus::notDemanded)) {
                             return Failure(
@@ -1340,7 +1362,7 @@ namespace ogc
                                 binding->second,
                                 cellIndex,
                                 rowIndex,
-                                "direct cell candidate is bound to undemanded local geometry");
+                                "direct geometry demand is bound to undemanded local geometry");
                         }
                         reference.primitiveSerializedStatus =
                             result.assets_[binding->second].primitiveSerializedStatus;

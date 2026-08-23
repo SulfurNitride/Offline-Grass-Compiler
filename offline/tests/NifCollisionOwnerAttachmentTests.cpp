@@ -62,7 +62,8 @@ namespace
         std::vector<ogc::NifCollisionOwnerPathElement> path,
         ogc::NifCollisionSemanticBlocker blockers =
             ogc::NifCollisionSemanticBlocker::worldTransformCompositionUnknown |
-            ogc::NifCollisionSemanticBlocker::targetBodyAssociationUnknown)
+            ogc::NifCollisionSemanticBlocker::targetBodyAssociationUnknown,
+        std::uint8_t serializedCollisionLayer = 42u)
     {
         ogc::NifCollisionAssetEntry result;
         result.status = ogc::NifCollisionAssetStatus::decoded;
@@ -72,6 +73,7 @@ namespace
         ogc::NifSerializedCollisionChain chain;
         chain.ownerBlockIndex = owner.ownerBlockIndex;
         chain.semanticBlockers = blockers;
+        chain.rigidBody.collisionFilter.layer = serializedCollisionLayer;
         owner.chain = std::move(chain);
         owner.pathStatus = ogc::NifCollisionOwnerPathStatus::complete;
         owner.rootToOwnerPath = std::move(path);
@@ -97,6 +99,7 @@ namespace
                 result.triangles[0].key == triangles[0].key &&
                 result.triangles[0].vertices == triangles[0].vertices &&
                 result.pathStatus == ogc::NifCollisionOwnerPathStatus::complete &&
+                result.serializedCollisionLayer == 42u &&
                 result.rootToOwnerPath.size() == 2u &&
                 result.storage.triangleBytes ==
                     result.triangles.capacity() * sizeof(ogc::CollisionTriangle) &&

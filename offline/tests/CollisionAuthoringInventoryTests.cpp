@@ -28,6 +28,7 @@
 #include "ogc/NifCollisionOwnerAttachment.h"
 #include "ogc/NifCollisionReferencePlacement.h"
 #include "ogc/NifCollisionReferencePlacementJson.h"
+#include "ogc/NifCollisionCellScene.h"
 #include "ogc/EnableStateGraph.h"
 #include "ogc/GrassSettings.h"
 #include "ogc/LandscapeRecords.h"
@@ -118,13 +119,15 @@ namespace
 
     std::vector<std::byte> Rigid(
         std::uint32_t shape = 4u,
-        bool constrained = false)
+        bool constrained = false,
+        std::uint8_t collisionLayer = 7u)
     {
         std::vector<std::byte> bytes(250u, std::byte{ 0 });
         for (std::size_t index = 0u; index < sizeof(shape); ++index) {
             bytes[index] = static_cast<std::byte>(
                 (shape >> (index * 8u)) & 0xFFu);
         }
+        bytes[sizeof(shape)] = static_cast<std::byte>(collisionLayer);
         if (constrained) {
             bytes[244u] = std::byte{ 1u };
             bytes.insert(bytes.end() - 2, 4u, std::byte{ 0 });
@@ -300,7 +303,8 @@ namespace
         bool wrongChain = false,
         bool primitiveShape = false,
         std::string_view primitiveType = "bhkBoxShape",
-        bool constrained = false)
+        bool constrained = false,
+        std::uint8_t collisionLayer = 7u)
     {
         std::vector<std::string_view> types{
             "NiNode", "bhkCollisionObject", "bhkRigidBody",
@@ -313,7 +317,9 @@ namespace
                 std::vector<std::uint32_t>{ 1u }),
             Node(attachment ? (wrongChain ? 3u : 2u) :
                 ogc::kNifNoReference),
-            CollisionObject(), Rigid(primitiveShape ? 5u : 4u, constrained), Mopp(),
+            CollisionObject(),
+            Rigid(primitiveShape ? 5u : 4u, constrained, collisionLayer),
+            Mopp(),
             primitiveShape ? PrimitiveShape(primitiveType) : Shape(),
             Data(dataKind) };
         std::vector<std::uint16_t> typeIndices{
@@ -357,6 +363,7 @@ namespace
     {
         std::vector<std::byte> bytes;
         Append(bytes, Type("DATA"));
+        Append(bytes, std::uint16_t{ 2u });
         Append(bytes, std::uint16_t{ 0u });
         Append(bytes, Type("XCLC"));
         Append(bytes, std::uint16_t{ 8u });
@@ -1136,6 +1143,29 @@ int main()
 {
     TestDemandFilteredGeometry();
     TestPrimitiveAuthoringPropagation();
+    {
+        std::array arguments{
+            const_cast<char*>("offline_nif_collision_asset_select"),
+            const_cast<char*>("--cell-scene-census"),
+            const_cast<char*>("--asset-source"),
+            const_cast<char*>("loose=assets"),
+            const_cast<char*>("fixture.esm") };
+        Arguments parsed;
+        std::string error;
+        Require(
+            ParseArguments(
+                static_cast<int>(arguments.size()),
+                arguments.data(),
+                parsed,
+                error) &&
+                parsed.cellSceneCensus && !parsed.catalogOnly &&
+                HelpText().find("--cell-scene-census") != std::string::npos,
+            "cell-scene census CLI mode is explicit and documented");
+        parsed.catalogOnly = true;
+        Require(
+            !ValidateModeCompatibility(parsed, error),
+            "cell-scene census cannot be silently skipped by catalog-only mode");
+    }
     Fixture fixture;
     fixture.Add(Type("WRLD"), 0x3Cu);
     fixture.Add(Type("CELL"), 0x100u, 0u, 0u, 0u, InteriorCell());
@@ -1859,8 +1889,7 @@ int main()
 
     Fixture sharedFixture;
     sharedFixture.Add(Type("WRLD"), 0x3Cu);
-    sharedFixture.Add(
-        Type("CELL"), 0x100u, 0u, 0u, 0u, InteriorCell());
+    sharedFixture.Add(Type("CELL"), 0x100u, 0u, 0u, 0u, InteriorCell());
     sharedFixture.Add(Type("STAT"), 0x200u);
     sharedFixture.Add(Type("REFR"), 0x300u, 0u, 0x100u, 9u);
     sharedFixture.Add(Type("REFR"), 0x301u, 0u, 0x100u, 9u);
@@ -1926,6 +1955,140 @@ int main()
             sharedOwners.index.Entries()[0].attachment.triangles[0].vertices[1] ==
                 sharedOwnerVertex,
         "two references sharing one asset transform independently in canonical order");
+
+    Fixture sceneFixture;
+    sceneFixture.Add(Type("WRLD"), 0x3Cu);
+    sceneFixture.Add(
+        Type("CELL"), 0x100u, 0x3Cu, 0u, 0u, ExteriorCell());
+    sceneFixture.Add(Type("STAT"), 0x200u);
+    sceneFixture.Add(Type("REFR"), 0x300u, 0x3Cu, 0x100u, 9u);
+    sceneFixture.Add(Type("REFR"), 0x301u, 0x3Cu, 0x100u, 9u);
+    sceneFixture.Finalize();
+    ogc::PlacedReferenceInventory sceneReferences;
+    sceneReferences.entries.push_back(
+        Reference(sceneFixture, 0x301u, 0x200u, 0x100u, 9u));
+    sceneReferences.entries.push_back(
+        Reference(sceneFixture, 0x300u, 0x200u, 0x100u, 9u));
+    for (auto& entry : sceneReferences.entries) {
+        entry.record->worldspaceFormId = 0x3Cu;
+        entry.worldspace = ogc::FormKey{ "synthetic.esm", 0x3Cu };
+    }
+    sceneReferences.entries[0].record->transform->position[1] = 3.0F;
+    sceneReferences.entries[1].record->transform->position[0] = 2.0F;
+    const auto sceneGraph = ogc::EnableStateAuthoringGraph::Create(
+        sceneReferences, sceneFixture.winners);
+    Require(static_cast<bool>(sceneGraph), "direct-slice enable graph");
+    const auto scenePhysical = ogc::PhysicalReferenceIndex::Create(
+        std::array<std::span<const std::byte>, 1>{
+            std::span<const std::byte>(sceneFixture.plugin) },
+        std::array<ogc::PluginIndex, 1>{ sceneFixture.index },
+        sceneFixture.resolver,
+        sceneFixture.winners,
+        sceneReferences,
+        &sceneGraph.value);
+    Require(static_cast<bool>(scenePhysical), "direct-slice physical index");
+    const auto defaultSceneInventory = ogc::BuildCollisionAuthoringInventory(
+        scenePhysical.value, sharedCatalog.catalog, sharedInventoryLimits);
+    Require(
+        defaultSceneInventory &&
+            !defaultSceneInventory.inventory.Assets()[0].localGeometryDemanded &&
+            !defaultSceneInventory.inventory.ReferencesForCell(0u)[0]
+                 .localGeometryDemanded,
+        "native-merge-unknown geometry remains undemanded outside explicit direct-slice mode");
+    sharedInventoryLimits.demandNormalizedDirectSlices = true;
+    const auto sceneInventory = ogc::BuildCollisionAuthoringInventory(
+        scenePhysical.value, sharedCatalog.catalog, sharedInventoryLimits);
+    Require(static_cast<bool>(sceneInventory), "direct-slice inventory");
+    const auto sceneOwners = ogc::BuildNifCollisionOwnerAttachmentIndex(
+        sceneInventory.inventory, sharedCatalog.catalog, sharedOwnerLimits);
+    Require(static_cast<bool>(sceneOwners), "direct-slice owner index");
+    const auto sceneCell = ogc::BuildNifCollisionDirectCellScene(
+        0u,
+        scenePhysical.value,
+        sceneInventory.inventory,
+        sceneOwners.index,
+        sceneFixture.winners);
+    Require(
+        sceneCell && sceneCell.bodies.size() == 2u &&
+            sceneCell.triangles.size() == 2u &&
+            sceneCell.counters.directCandidates == 2u &&
+            sceneCell.counters.normalizedReferences == 2u &&
+            sceneCell.counters.excludedNonDirectReferences == 0u &&
+            sceneCell.bodies[0].bodyId != sceneCell.bodies[1].bodyId &&
+            sceneCell.triangles[0].key != sceneCell.triangles[1].key &&
+            sceneCell.triangles[0].key.body == sceneCell.bodies[0].bodyId &&
+            sceneCell.triangles[1].key.body == sceneCell.bodies[1].bodyId &&
+            !sceneCell.nativeSceneComplete &&
+            sceneCell.unresolvedPhysicalBlockers ==
+                ogc::PhysicalReferenceBlocker::largeReferenceMergeUnknown &&
+            sceneCell.identity.coordinates ==
+                std::array<std::int32_t, 2>{ 1, 2 },
+        "exterior direct slice merges distinct reference body identities without claiming native completeness");
+    ogc::NormalizedCollisionSceneProvider sceneProvider;
+    const std::array sceneDefinitions{ sceneCell.Definition() };
+    Require(
+        static_cast<bool>(sceneProvider.Build(sceneDefinitions)) &&
+            sceneProvider.SceneCount() == 1u,
+        "direct collision slice feeds the normalized BVH provider");
+    auto oneTriangleCellLimit = ogc::NifCollisionCellSceneLimits{};
+    oneTriangleCellLimit.maximumTriangles = 1u;
+    const auto limitedCellScene = ogc::BuildNifCollisionDirectCellScene(
+        0u,
+        scenePhysical.value,
+        sceneInventory.inventory,
+        sceneOwners.index,
+        sceneFixture.winners,
+        oneTriangleCellLimit);
+    Require(
+        !limitedCellScene && limitedCellScene.triangles.empty() &&
+            limitedCellScene.bodies.empty() &&
+            limitedCellScene.status ==
+                ogc::NifCollisionCellSceneStatus::resourceLimit,
+        "direct-slice aggregate triangle limit is transactional");
+    const auto mismatchedCellScene = ogc::BuildNifCollisionDirectCellScene(
+        0u,
+        scenePhysical.value,
+        sceneInventory.inventory,
+        alternateOwners.index,
+        sceneFixture.winners);
+    Require(
+        !mismatchedCellScene && mismatchedCellScene.triangles.empty() &&
+            mismatchedCellScene.bodies.empty() &&
+            mismatchedCellScene.status ==
+                ogc::NifCollisionCellSceneStatus::invalidInput,
+        "direct-slice builder rejects unrelated owner content provenance");
+    auto layerSource = std::make_shared<Source>(*source);
+    layerSource->entries["meshes/ready.nif"] = Nif(
+        true,
+        DataKind::triangle,
+        false,
+        false,
+        false,
+        "bhkBoxShape",
+        false,
+        64u);
+    const std::array<ogc::AssetSourcePtr, 1> layerSources{ layerSource };
+    const auto layerCatalog = ogc::BuildNifCollisionAssetCatalog(
+        sharedRequests, layerSources);
+    Require(static_cast<bool>(layerCatalog), "unsupported-layer catalog");
+    const auto layerInventory = ogc::BuildCollisionAuthoringInventory(
+        scenePhysical.value, layerCatalog.catalog, sharedInventoryLimits);
+    Require(static_cast<bool>(layerInventory), "unsupported-layer inventory");
+    const auto layerOwners = ogc::BuildNifCollisionOwnerAttachmentIndex(
+        layerInventory.inventory, layerCatalog.catalog, sharedOwnerLimits);
+    Require(static_cast<bool>(layerOwners), "unsupported-layer owner index");
+    const auto unsupportedLayerScene = ogc::BuildNifCollisionDirectCellScene(
+        0u,
+        scenePhysical.value,
+        layerInventory.inventory,
+        layerOwners.index,
+        sceneFixture.winners);
+    Require(
+        !unsupportedLayerScene && unsupportedLayerScene.triangles.empty() &&
+            unsupportedLayerScene.bodies.empty() &&
+            unsupportedLayerScene.status ==
+                ogc::NifCollisionCellSceneStatus::unsupportedCollisionLayer,
+        "serialized collision layers outside provider metadata fail transactionally");
 
     auto zeroScaleReferences = sharedReferences;
     zeroScaleReferences.entries[1].record->declaredScale = 0.0F;

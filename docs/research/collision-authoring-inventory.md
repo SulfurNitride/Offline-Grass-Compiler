@@ -49,6 +49,16 @@ twice without raising limits or omitting rows, exposing 634 normalized-ready
 references / 143,971 transformed triangles. Per-cell scene integration remains
 separate.
 
+**Confirmed project checkpoint (ADR-0030):** default demand remains the strict
+`directCellCandidate` policy above. The separately explicit
+`demandNormalizedDirectSlices` mode also demands a temporary object's geometry
+when the only effective CELL blocker is `largeReferenceMergeUnknown`. It does
+not clear that blocker, promote `blockedCell` membership, or claim runtime
+selection. The controlled direct-slice census demands 3,257 asset ordinals,
+decodes 1,918 viable assets once, and retains 635,090 local triangles for
+cell-by-cell placement. See
+[the direct-CELL slice note](nif-collision-direct-cell-scene.md).
+
 **Confirmed:** binding validation rejects out-of-range asset indices, duplicate
 base bindings, and catalog/index count inconsistencies before output is
 published. Caller-narrowable caps bound assets, cells, references, CMSD input

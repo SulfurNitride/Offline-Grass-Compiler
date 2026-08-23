@@ -5,6 +5,16 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Added bounded normalized direct-CELL collision slices with stable nonzero
+  reference body identities, preserved serialized rigid-body layer metadata,
+  exact input/content provenance checks, canonical per-cell geometry, and
+  transactional limits. Explicit direct-slice demand does not clear the native
+  RNAM-merge blocker or change default demand. The schema-7
+  `--cell-scene-census` writes no cache/private manifest and reports 1,336
+  candidate-bearing stock exterior slices ready (2,866 bodies / 1,859,729
+  transformed triangles), while all ready slices remain native-incomplete.
+  Added ADR-0030, focused research/experiment notes, blocker classifications,
+  and synthetic provider/provenance/layer/resource coverage.
 - Replaced per-reference placement-summary error/digest allocations with a
   finite diagnostic code and optional fixed 32-byte SHA-256. JSON preserves the
   exact error and digest text, unknown diagnostics and malformed digests fail

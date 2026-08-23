@@ -1,5 +1,44 @@
 # Reproducible build report
 
+## 2026-08-23 - Bounded direct-CELL collision-slice checkpoint
+
+- Added stable project reference body identities, exact serialized rigid-body
+  layer retention, opt-in direct-slice geometry demand, and a transactional
+  cell-local assembler that validates snapshot/content provenance and feeds the
+  normalized BVH provider. Successful results always retain unresolved
+  blockers and report `nativeSceneComplete=false`; default geometry demand is
+  unchanged. The public collision-selection event is schema 7 and the new
+  `--cell-scene-census` writes no private data or cache.
+- Complete standard Release, pinned-LZ4 Release, and Debug builds passed 28/28
+  CTests each with at most four build jobs. Full Python discovery passed 73/73;
+  Python byte-compilation, tracked shell syntax checks, and `git diff --check`
+  passed. Synthetic coverage includes shared
+  asset/reference body separation, canonical provider construction, unchanged
+  default demand, explicit slice demand, exact content-provenance rejection,
+  unsupported serialized layer, aggregate resource failure, stable placement
+  digest, and CLI mode compatibility.
+- Two final controlled pinned-LZ4 census runs used only the project stock test
+  copy's Skyrim.esm, Update.esm, Meshes1.bsa, then Meshes0.bsa. Their complete
+  schema-7 stdout was byte-identical with SHA-256
+  `b77fff2ed4bafc4b851207cb35b4ea975eda5263eac442d9ef5c3b1848d2cdb2`.
+  The census examined 7,844 referenced cells and built 1,336 candidate-bearing
+  exterior slices plus one excluded-only slice: 2,866 bodies and 1,859,729
+  transformed triangles. All 1,337 successful slices retained native merge
+  unknown and zero claimed native completeness. First failures were 1,266
+  physical-blocked, 236 asset-unavailable, 4,966 owner-unavailable, 38
+  unsupported identities, and one resource-limited cell; unsupported-layer,
+  placement-failure, and allocation-failure totals were zero.
+- Direct-slice demand marked 3,257 asset ordinals, decoded 1,918 viable assets,
+  and retained 635,090 local triangles from 4,535,636 input elements /
+  10,148,692 bytes. The default private-placement mode remains at 311 demanded /
+  205 decoded assets and 41,162 local triangles.
+- Two default-mode private placement runs remained exactly 712,929 lines and
+  531,567,023 bytes. Stable reference body keys changed ready-row digests as
+  intended; both new runs had SHA-256
+  `6f396b5510bf31cb551193670ef71d1ded73a4ee4a53d51ab93cf1c0bf764aa1`.
+  The ignored first output is under `captures/private/`. No Skyrim process or
+  final modlist was accessed, and no proprietary/private input is tracked.
+
 ## 2026-08-23 - Compact stock reference-placement checkpoint
 
 - Replaced dynamically owned placement-summary error and digest strings with a

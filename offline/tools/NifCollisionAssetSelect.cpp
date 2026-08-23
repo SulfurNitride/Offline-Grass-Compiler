@@ -5,6 +5,7 @@
 #include "ogc/GrassSettings.h"
 #include "ogc/Json.h"
 #include "ogc/NifCollisionAssetSelector.h"
+#include "ogc/NifCollisionCellScene.h"
 #include "ogc/PhysicalReferenceIndex.h"
 #include "ogc/NifCollisionOwnerAttachment.h"
 #include "ogc/NifCollisionReferencePlacement.h"
@@ -103,10 +104,30 @@ namespace
         std::optional<std::filesystem::path> privateManifest;
         std::optional<std::filesystem::path> privateReferenceManifest;
         std::optional<std::filesystem::path> privateReferencePlacementManifest;
+        bool cellSceneCensus{};
         bool catalogOnly{};
         bool help{};
         bool version{};
         std::vector<std::filesystem::path> plugins;
+    };
+
+    struct CellSceneCensus
+    {
+        std::size_t examinedCells{};
+        std::size_t readyCandidateCells{};
+        std::size_t readyExcludedOnlyCells{};
+        std::size_t readyReferences{};
+        std::size_t triangles{};
+        std::size_t nativeMergeUnknownCells{};
+        std::size_t unsupportedCellIdentity{};
+        std::size_t incompleteDirectReferences{};
+        std::size_t incompletePhysicalBlocked{};
+        std::size_t incompleteAssetUnavailable{};
+        std::size_t incompleteOwnerUnavailable{};
+        std::size_t incompletePlacementFailure{};
+        std::size_t unsupportedCollisionLayer{};
+        std::size_t resourceLimit{};
+        std::size_t allocationFailure{};
     };
 
     [[nodiscard]] std::string HelpText()
@@ -121,6 +142,8 @@ namespace
             "  --private-manifest PATH\n"
             "  --private-reference-manifest PATH\n"
             "  --private-reference-placement-manifest PATH\n"
+            "  --cell-scene-census (measure bounded normalized direct slices;\n"
+            "                       never claims native scene completeness)\n"
             "  --catalog-only (emit bounded catalog aggregates and skip authoring;\n"
             "                mutually exclusive with all private-output options)\n";
     }
@@ -357,6 +380,10 @@ namespace
                     "--private-reference-placement-manifest";
             return false;
         }
+        if (arguments.catalogOnly && arguments.cellSceneCensus) {
+            error = "--catalog-only cannot be combined with --cell-scene-census";
+            return false;
+        }
         return true;
     }
 
@@ -379,6 +406,8 @@ namespace
                 result.version = true;
             } else if (value == "--catalog-only") {
                 result.catalogOnly = true;
+            } else if (value == "--cell-scene-census") {
+                result.cellSceneCensus = true;
             } else if (value == "--asset-source") {
                 if (++argument >= argc) {
                     error = "--asset-source requires loose=<dir> or bsa=<archive>";
@@ -1107,7 +1136,10 @@ int main(int argc, char** argv)
         }
         auto authoringLimits = ogc::CollisionAuthoringInventoryLimits{};
         authoringLimits.retainPhysicalPlacementBits =
-            arguments.privateReferencePlacementManifest.has_value();
+            arguments.privateReferencePlacementManifest.has_value() ||
+            arguments.cellSceneCensus;
+        authoringLimits.demandNormalizedDirectSlices =
+            arguments.cellSceneCensus;
         const auto authoring = ogc::BuildCollisionAuthoringInventory(
             physicalReferences.value,
             catalog.catalog,
@@ -1119,11 +1151,14 @@ int main(int argc, char** argv)
         }
         std::optional<ogc::NifCollisionOwnerAttachmentIndex> ownerAttachment;
         std::optional<std::string> placementJson;
+        CellSceneCensus cellSceneCensus;
         if (arguments.privateManifest ||
-            arguments.privateReferencePlacementManifest) {
+            arguments.privateReferencePlacementManifest ||
+            arguments.cellSceneCensus) {
             auto attachmentLimits = ogc::NifCollisionOwnerAttachmentLimits{};
             attachmentLimits.retainAssetContentProvenance =
-                arguments.privateReferencePlacementManifest.has_value();
+                arguments.privateReferencePlacementManifest.has_value() ||
+                arguments.cellSceneCensus;
             const auto attachmentResult =
                 ogc::BuildNifCollisionOwnerAttachmentIndex(
                     authoring.inventory, catalog.catalog, attachmentLimits);
@@ -1134,6 +1169,78 @@ int main(int argc, char** argv)
                 return EXIT_FAILURE;
             }
             ownerAttachment.emplace(std::move(attachmentResult.index));
+            if (arguments.cellSceneCensus) {
+                for (std::size_t cellIndex = 0u;
+                     cellIndex < authoring.inventory.Cells().size(); ++cellIndex) {
+                    if (authoring.inventory.ReferencesForCell(cellIndex).empty())
+                        continue;
+                    ++cellSceneCensus.examinedCells;
+                    const auto scene = ogc::BuildNifCollisionDirectCellScene(
+                        cellIndex,
+                        physicalReferences.value,
+                        authoring.inventory,
+                        *ownerAttachment,
+                        winningIndex.value);
+                    if (scene) {
+                        if (scene.counters.directCandidates == 0u) {
+                            ++cellSceneCensus.readyExcludedOnlyCells;
+                        } else {
+                            ++cellSceneCensus.readyCandidateCells;
+                        }
+                        cellSceneCensus.readyReferences +=
+                            scene.counters.normalizedReferences;
+                        cellSceneCensus.triangles += scene.counters.triangles;
+                        if (ogc::HasPhysicalReferenceBlocker(
+                                scene.unresolvedPhysicalBlockers,
+                                ogc::PhysicalReferenceBlocker::
+                                    largeReferenceMergeUnknown)) {
+                            ++cellSceneCensus.nativeMergeUnknownCells;
+                        }
+                        continue;
+                    }
+                    switch (scene.status) {
+                    case ogc::NifCollisionCellSceneStatus::invalidInput:
+                        std::cerr << "direct cell scene census invariant failed at cell "
+                                  << cellIndex << ": " << scene.error << '\n';
+                        return EXIT_FAILURE;
+                    case ogc::NifCollisionCellSceneStatus::unsupportedCellIdentity:
+                        ++cellSceneCensus.unsupportedCellIdentity;
+                        break;
+                    case ogc::NifCollisionCellSceneStatus::incompleteDirectReferences:
+                        ++cellSceneCensus.incompleteDirectReferences;
+                        switch (scene.referenceStatus) {
+                        case ogc::NifCollisionReferencePlacementStatus::
+                            physicalBlocked:
+                            ++cellSceneCensus.incompletePhysicalBlocked;
+                            break;
+                        case ogc::NifCollisionReferencePlacementStatus::
+                            assetUnavailable:
+                            ++cellSceneCensus.incompleteAssetUnavailable;
+                            break;
+                        case ogc::NifCollisionReferencePlacementStatus::
+                            ownerUnavailable:
+                            ++cellSceneCensus.incompleteOwnerUnavailable;
+                            break;
+                        default:
+                            ++cellSceneCensus.incompletePlacementFailure;
+                            break;
+                        }
+                        break;
+                    case ogc::NifCollisionCellSceneStatus::unsupportedCollisionLayer:
+                        ++cellSceneCensus.unsupportedCollisionLayer;
+                        break;
+                    case ogc::NifCollisionCellSceneStatus::resourceLimit:
+                        ++cellSceneCensus.resourceLimit;
+                        break;
+                    case ogc::NifCollisionCellSceneStatus::allocationFailure:
+                        ++cellSceneCensus.allocationFailure;
+                        break;
+                    case ogc::NifCollisionCellSceneStatus::
+                        normalizedDirectSliceReady:
+                        break;
+                    }
+                }
+            }
             if (arguments.privateReferencePlacementManifest) {
                 const auto placement =
                     ogc::BuildNifCollisionReferencePlacementIndex(
@@ -1182,9 +1289,45 @@ int main(int argc, char** argv)
 
         const auto& counts = catalog.catalog.Counters();
         const auto& authoringCounts = authoring.inventory.Counters();
-        std::cout << "{\"diagnostic_schema\":6,\"event\":\"collision-asset-selection\""
+        std::cout << "{\"diagnostic_schema\":7,\"event\":\"collision-asset-selection\""
                   << ",\"cmsd_transform_convention\":"
                   << JsonString(ogc::kNormalizedNifCompressedMeshTransform)
+                  << ",\"reference_body_identity_contract\":"
+                  << JsonString(
+                         ogc::kNormalizedReferenceBodyIdentityContract)
+                  << ",\"cell_scene_census_requested\":"
+                  << (arguments.cellSceneCensus ? "true" : "false")
+                  << ",\"direct_slice_examined_cells\":"
+                  << cellSceneCensus.examinedCells
+                  << ",\"direct_slice_ready_candidate_cells\":"
+                  << cellSceneCensus.readyCandidateCells
+                  << ",\"direct_slice_ready_excluded_only_cells\":"
+                  << cellSceneCensus.readyExcludedOnlyCells
+                  << ",\"direct_slice_ready_references\":"
+                  << cellSceneCensus.readyReferences
+                  << ",\"direct_slice_triangles\":"
+                  << cellSceneCensus.triangles
+                  << ",\"direct_slice_native_complete_cells\":0"
+                  << ",\"direct_slice_native_merge_unknown_cells\":"
+                  << cellSceneCensus.nativeMergeUnknownCells
+                  << ",\"direct_slice_unsupported_identity_cells\":"
+                  << cellSceneCensus.unsupportedCellIdentity
+                  << ",\"direct_slice_incomplete_cells\":"
+                  << cellSceneCensus.incompleteDirectReferences
+                  << ",\"direct_slice_incomplete_physical_blocked_cells\":"
+                  << cellSceneCensus.incompletePhysicalBlocked
+                  << ",\"direct_slice_incomplete_asset_unavailable_cells\":"
+                  << cellSceneCensus.incompleteAssetUnavailable
+                  << ",\"direct_slice_incomplete_owner_unavailable_cells\":"
+                  << cellSceneCensus.incompleteOwnerUnavailable
+                  << ",\"direct_slice_incomplete_placement_failure_cells\":"
+                  << cellSceneCensus.incompletePlacementFailure
+                  << ",\"direct_slice_unsupported_layer_cells\":"
+                  << cellSceneCensus.unsupportedCollisionLayer
+                  << ",\"direct_slice_resource_limited_cells\":"
+                  << cellSceneCensus.resourceLimit
+                  << ",\"direct_slice_allocation_failure_cells\":"
+                  << cellSceneCensus.allocationFailure
                   << ",\"plugin_count\":" << inputs.size()
                   << ",\"winning_records\":" << winners.value.size()
                   << ",\"placed_reference_entries\":"

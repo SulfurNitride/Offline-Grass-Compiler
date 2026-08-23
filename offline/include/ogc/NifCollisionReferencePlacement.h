@@ -23,6 +23,17 @@ namespace ogc
     inline constexpr std::string_view
         kNormalizedReferenceSpaceConvention =
             "normalized-reference-space-v2-native-refr-rotation-transpose";
+    inline constexpr std::string_view kNormalizedReferenceBodyIdentityContract =
+        "winning-record-id-plus-one-v1";
+
+    // Snapshot-local, nonzero body identity for merging independently placed
+    // reference triangles. WinningRecordId is the stable dense identity for
+    // one immutable winning-record snapshot; no native Havok ID is inferred.
+    [[nodiscard]] constexpr std::uint64_t
+        StableNifCollisionReferenceBodyIdentity(WinningRecordId reference) noexcept
+    {
+        return static_cast<std::uint64_t>(reference.value) + 1u;
+    }
 
     inline constexpr std::size_t
         kMaximumNifCollisionReferencePlacementTriangles = 4u * 1024u * 1024u;
@@ -108,6 +119,8 @@ namespace ogc
             NifCollisionReferencePlacementStatus::invalidInput };
         std::array<std::uint32_t, 7> rawPlacementBits{};
         std::optional<std::array<std::uint32_t, 9>> nativeRotationBits;
+        std::uint64_t stableReferenceBodyIdentity{};
+        std::optional<std::uint8_t> serializedCollisionLayer;
         NifCollisionSemanticBlocker ownerSemanticBlockers{
             NifCollisionSemanticBlocker::none };
         std::vector<CollisionTriangle> triangles;

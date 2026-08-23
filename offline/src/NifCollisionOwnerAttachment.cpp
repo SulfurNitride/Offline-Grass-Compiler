@@ -305,6 +305,8 @@ namespace ogc
                     "sole owner lacks a serialized-ready collision chain");
                 return result;
             }
+            result.serializedCollisionLayer =
+                owner.chain->rigidBody.collisionFilter.layer;
             if (owner.chain->ownerBlockIndex != owner.ownerBlockIndex) {
                 Fail(result, NifCollisionOwnerAttachmentStatus::ownerMismatch,
                     "serialized chain owner identity does not match catalog owner");
@@ -726,6 +728,10 @@ namespace ogc
                         entry.attachment.semanticBlockers = owner.chain ?
                             owner.chain->semanticBlockers :
                             NifCollisionSemanticBlocker::none;
+                        if (owner.chain) {
+                            entry.attachment.serializedCollisionLayer =
+                                owner.chain->rigidBody.collisionFilter.layer;
+                        }
                     }
                 }
                 const auto& attachment = entry.attachment;

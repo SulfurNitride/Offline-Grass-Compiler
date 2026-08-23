@@ -47,6 +47,15 @@ offline authoring workload policy, not evidence about which references Skyrim
 actually attaches to a native scene. Native membership, MOPP execution,
 transforms, and query behavior remain **Unknown**.
 
+ADR-0030 additionally permits an explicit diagnostic-only demand for temporary
+objects when `largeReferenceMergeUnknown` is the sole CELL blocker. The stock
+census proves that 1,336 candidate-bearing exterior slices can be assembled,
+but every successful slice retains that blocker and reports native completeness
+false. Before exact generation can consume them, the project still needs the
+native RNAM merge/attachment result, neighborhood scope, runtime filter-layer
+mapping, missing owner/shape conversions (the first blocker in 4,966 stock
+cells), and a bounded policy for the one over-limit stock cell.
+
 - Skyrim/Havok unit conversion and primitive conversion/query semantics;
 - filter and material mapping, rigid-body ownership, and owner/world transform
   composition;

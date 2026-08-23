@@ -39,6 +39,7 @@ namespace
             ogc::NifCollisionOwnerAttachmentStatus::normalizedOwnerSpaceReady;
         result.semanticBlockers =
             ogc::NifCollisionSemanticBlocker::targetBodyAssociationUnknown;
+        result.serializedCollisionLayer = 7u;
         result.triangles.push_back(Triangle());
         return result;
     }
@@ -49,6 +50,8 @@ namespace
         float scale = 1.0F)
     {
         ogc::PhysicalReferenceRow result;
+        result.reference = { 4u };
+        result.base = { 5u };
         result.position = position;
         result.rotationRadians = rotation;
         result.scale = scale;
@@ -153,6 +156,12 @@ namespace
                     ogc::CollisionVec3{ 3.0F, 4.0F, 4.0F },
             "triangle bounds are exact");
         Require(
+            result.stableReferenceBodyIdentity == 5u &&
+                result.triangles.front().key.body == 5u &&
+                result.triangles.front().key.triangle == 11u &&
+                result.serializedCollisionLayer == 7u,
+            "placement assigns snapshot-local reference body metadata");
+        Require(
             result.ownerSemanticBlockers ==
                 ogc::NifCollisionSemanticBlocker::targetBodyAssociationUnknown,
             "owner semantic blockers are preserved");
@@ -170,7 +179,7 @@ namespace
             "exact native REFR rotation bits are retained");
         Require(
             result.geometryDigest ==
-                "80bdcf219d3bf2dc7a12900a2bd2682ed4cd0fddfd9a40d2c36275db4051c2dc",
+                "b3cdc5cb204302da97481ae5604554274e3ad3df10948793945161dc1135520b",
             "canonical identity digest is fixed");
         Require(
             result.geometryDigest ==
@@ -257,8 +266,12 @@ namespace
             static_cast<bool>(composed),
             "noncommuting Euler composition is ready");
         Require(
-            composed.triangles.front().key == Owner().triangles.front().key,
-            "triangle keys are preserved");
+            composed.triangles.front().key.body ==
+                    ogc::StableNifCollisionReferenceBodyIdentity(
+                        Reference().reference) &&
+                composed.triangles.front().key.triangle ==
+                    Owner().triangles.front().key.triangle,
+            "reference body identity replaces the owner body while the triangle ordinal is preserved");
         const auto& first = composed.triangles.front().vertices[1];
         const auto& second = composed.triangles.front().vertices[2];
         Require(
