@@ -47,6 +47,7 @@ add_library(
     src/GrassRandom.cpp
     src/LoadOrder.cpp
     src/LogicalCgidAssembler.cpp
+    src/NativeRefrRotation.cpp
     src/Json.cpp
     src/NifGeometry.cpp
     src/NifBlockDirectory.cpp

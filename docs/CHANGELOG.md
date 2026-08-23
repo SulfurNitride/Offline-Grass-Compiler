@@ -5,6 +5,16 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Integrated the promoted bounded native REFR rotation into the offline C++
+  placement diagnostic. The new allocation-free component preserves signed
+  zero, applies explicit binary32 barriers, reproduces the captured tiny and
+  split-pi normal trig paths, and constructs the exact right-associated
+  `Rx(-x) * (Ry(-y) * Rz(-z))` bits. Placement retains those nine bits,
+  transposes the matrix only for its existing active column-vector diagnostic,
+  reports the exact contract in private JSONL, and fails explicitly outside
+  the proven angle domain. Synthetic association/fixture tests match the
+  Python promotion oracle exactly; NIF-owner, Havok, scale/translation, and
+  scene semantics remain unpromoted.
 - Closed the exact Tamriel fixture's asynchronous runtime-selection boundary.
   The probe now waits for the exact CELL fully-loaded event, samples the six
   allowlisted REFRs from their attach events before temporary objects stream

@@ -1,5 +1,29 @@
 # Reproducible build report
 
+## 2026-08-23 - Offline native REFR rotation integration
+
+- Added the standalone C++ `native-refr-transform-f32-v1` implementation and
+  integrated its exact matrix bits into normalized collision-reference
+  placement. The core target's existing `-ffp-contract=off`/MSVC `/fp:strict`
+  policy remains active, and the implementation adds explicit binary32
+  volatile-store barriers at every promoted arithmetic boundary.
+- Focused standard-tree builds used `cmake --build build/offline --parallel 4`
+  for the placement and authoring-inventory targets; both focused CTests pass.
+  Complete standard Release, pinned-LZ4 Release, and fresh standard Debug
+  builds then passed 28/28 CTests each, always with at most four build/test
+  jobs. Exact tests cover signed zero, the tiny threshold, normal reduction,
+  noncommuting fixture bits, association-discriminator bits, bounded-domain
+  rejection, transposed diagnostic placement, retained audit bits, and JSONL
+  contract/convention fields. Full Python discovery passed 73/73; `compileall`,
+  shell syntax, and `git diff --check` passed.
+- A disposable optimized GCC parity harness compared the C++ implementation
+  with the Python promotion oracle over deterministic seed `0x52454652`: 4,096
+  random bounded angle triples plus five signed-zero/threshold/domain cases,
+  for 4,101/4,101 exact status-and-matrix results. Its generated binary remains
+  under ignored `build/`; no fixture or private input was persisted.
+- No Skyrim process was launched, no final modlist was accessed, and no private
+  capture, game asset, Address Library data, or proprietary binary was added.
+
 ## 2026-08-23 - Event-gated six-reference runtime closure
 
 - Fresh pinned-container Debug (`build/refr-debug-cell-event`) and

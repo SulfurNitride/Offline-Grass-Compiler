@@ -121,6 +121,7 @@ namespace ogc
             case Status::ownerUnavailable: return "owner-unavailable";
             case Status::invalidInput: return "invalid-input";
             case Status::nonFiniteInput: return "non-finite-input";
+            case Status::unsupportedRotationDomain: return "unsupported-rotation-domain";
             case Status::zeroScale: return "zero-scale";
             case Status::arithmeticOverflow: return "arithmetic-overflow";
             case Status::nonFiniteOutput: return "non-finite-output";
@@ -224,7 +225,9 @@ namespace ogc
             for (const auto& row : index.Rows()) {
                 const bool ready = row.status ==
                     NifCollisionReferencePlacementStatus::normalizedReferenceSpaceReady;
-                if ((ready && (!row.bounds || row.geometryDigest.empty())) ||
+                if ((ready &&
+                        (!row.nativeRotationBits || !row.bounds ||
+                            row.geometryDigest.empty())) ||
                     (!ready &&
                         (row.triangleCount != 0u || row.bounds ||
                             !row.geometryDigest.empty()))) {
@@ -272,6 +275,21 @@ namespace ogc
                 }
                 ok = ok && output.Append("],\"convention\":") &&
                     output.AppendJsonString(row.convention) &&
+                    output.Append(",\"native_refr_rotation_bits\":") &&
+                    (row.nativeRotationBits ? output.Append("[") : output.Append("null"));
+                if (ok && row.nativeRotationBits) {
+                    for (std::size_t bit = 0u;
+                         bit < row.nativeRotationBits->size(); ++bit) {
+                        if ((bit != 0u && !output.Append(",")) ||
+                            !AppendHex32(output, (*row.nativeRotationBits)[bit])) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    ok = ok && output.Append("]");
+                }
+                ok = ok && output.Append(",\"rotation_contract\":") &&
+                    output.AppendJsonString(kNativeRefrRotationContract) &&
                     output.Append(",\"status\":") &&
                     output.AppendJsonString(PlacementStatusName(row.status)) &&
                     output.Append(",\"owner_status\":") &&

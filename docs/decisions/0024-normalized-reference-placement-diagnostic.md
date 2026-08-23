@@ -8,12 +8,15 @@ Accepted for a bounded diagnostic/staging layer. This is not native collision
 attachment, world-space conversion, scene membership, query readiness, or a
 CGID/compiler behavior.
 
+The v1 host-libm rotation portion is superseded by ADR-0027 and the v2 bounded
+native-matrix integration. The point application, owner composition,
+scale/translation, and final-coordinate policy remain project diagnostics.
+
 ## Decision
 
 `PlaceNifCollisionReference` consumes one `PhysicalReferenceRow` and one
 normalized owner-space attachment. It retains the serialized DATA position and
-radian rotations and raw XSCL bits, and applies the explicitly project-owned
-`normalized-reference-space-v1-rz-ry-rx` convention:
+radian rotations and raw XSCL bits. The original v1 convention was:
 
 ```text
 R = Rz * Ry * Rx
@@ -50,6 +53,12 @@ parsed 32-byte SHA-256 when present) in an optional parallel owner-index vector;
 the existing owner-entry layout and default private asset-manifest storage
 remain unchanged. The placement join compares this exact content identity and
 does not treat it as a native body identity.
+
+Revision 2026-08-23: v2 constructs the bounded native REFR matrix exactly as
+`Rx(-x) * (Ry(-y) * Rz(-z))`, retains all nine bits, and transposes it before
+the existing active column-vector diagnostic. Inputs outside ADR-0027's proven
+domain fail explicitly. This revision promotes only matrix construction, not
+the surrounding placement formula.
 
 ## Evidence boundary
 

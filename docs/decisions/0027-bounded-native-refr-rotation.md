@@ -55,8 +55,9 @@ evidenced and fail closed when unsupported.
 
 ## Consequences
 
-- Offline collision reference placement can replace its labelled normalized
-  rotation approximation with this exact bounded contract.
+- Offline collision reference placement now replaces its labelled normalized
+  rotation approximation with this exact bounded contract, retains all nine
+  native bits, and exposes the contract in its private diagnostic JSONL.
 - Placement rows whose input angles leave the supported domain must carry an
   explicit blocker and cannot enter collision-ready output.
 - Tests must cover signed zero, the tiny threshold, normal reduction,

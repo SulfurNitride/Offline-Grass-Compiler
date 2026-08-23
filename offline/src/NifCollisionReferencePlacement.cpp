@@ -116,55 +116,6 @@ namespace ogc
             return std::isfinite(result);
         }
 
-        using Matrix = std::array<double, 9>;
-
-        [[nodiscard]] Matrix Multiply(const Matrix& left, const Matrix& right)
-            noexcept
-        {
-            Matrix result{};
-            for (std::size_t row = 0u; row < 3u; ++row) {
-                for (std::size_t column = 0u; column < 3u; ++column) {
-                    double sum = 0.0;
-                    for (std::size_t k = 0u; k < 3u; ++k)
-                        sum += left[row * 3u + k] * right[k * 3u + column];
-                    result[row * 3u + column] = sum;
-                }
-            }
-            return result;
-        }
-
-        [[nodiscard]] Matrix Rotation(
-            const std::array<float, 3>& radians) noexcept
-        {
-            const double sx = std::sin(static_cast<double>(radians[0]));
-            const double cx = std::cos(static_cast<double>(radians[0]));
-            const double sy = std::sin(static_cast<double>(radians[1]));
-            const double cy = std::cos(static_cast<double>(radians[1]));
-            const double sz = std::sin(static_cast<double>(radians[2]));
-            const double cz = std::cos(static_cast<double>(radians[2]));
-            const Matrix rx{
-                1.0, 0.0, 0.0,
-                0.0, cx, -sx,
-                0.0, sx, cx };
-            const Matrix ry{
-                cy, 0.0, sy,
-                0.0, 1.0, 0.0,
-                -sy, 0.0, cy };
-            const Matrix rz{
-                cz, -sz, 0.0,
-                sz, cz, 0.0,
-                0.0, 0.0, 1.0 };
-            return Multiply(Multiply(rz, ry), rx);
-        }
-
-        [[nodiscard]] bool FiniteMatrix(const Matrix& value) noexcept
-        {
-            for (const double element : value) {
-                if (!std::isfinite(element)) return false;
-            }
-            return true;
-        }
-
         [[nodiscard]] std::array<std::uint32_t, 7> PlacementBits(
             const PhysicalReferenceRow& reference) noexcept
         {
@@ -340,6 +291,27 @@ namespace ogc
                     "reference XSCL is exactly zero");
                 return result;
             }
+            std::array<std::uint32_t, 3> angleBits{};
+            for (std::size_t axis = 0u; axis < angleBits.size(); ++axis) {
+                angleBits[axis] = std::bit_cast<std::uint32_t>(
+                    reference.rotationRadians[axis]);
+            }
+            const auto nativeRotation = BuildNativeRefrRotation(angleBits);
+            if (!nativeRotation) {
+                FailPlacement(
+                    result,
+                    nativeRotation.status ==
+                            NativeRefrRotationStatus::nonFiniteInput ?
+                        NifCollisionReferencePlacementStatus::nonFiniteInput :
+                        NifCollisionReferencePlacementStatus::
+                            unsupportedRotationDomain,
+                    nativeRotation.status ==
+                            NativeRefrRotationStatus::nonFiniteInput ?
+                        "reference DATA rotation contains a non-finite float" :
+                        "reference DATA rotation leaves the bounded native helper domain");
+                return result;
+            }
+            result.nativeRotationBits = nativeRotation.matrixBits;
             if (owner.status !=
                 NifCollisionOwnerAttachmentStatus::normalizedOwnerSpaceReady) {
                 FailPlacement(
@@ -375,14 +347,6 @@ namespace ogc
                 return result;
             }
 
-            const Matrix rotation = Rotation(reference.rotationRadians);
-            if (!FiniteMatrix(rotation)) {
-                FailPlacement(
-                    result,
-                    NifCollisionReferencePlacementStatus::arithmeticOverflow,
-                    "reference rotation matrix arithmetic overflowed");
-                return result;
-            }
             result.triangles.reserve(owner.triangles.size());
             if (!MultiplyChecked(
                     result.triangles.capacity(), sizeof(CollisionTriangle),
@@ -420,7 +384,9 @@ namespace ogc
                         for (std::size_t k = 0u; k < 3u; ++k) {
                             double term{};
                             if (!SafeMultiply(
-                                    rotation[axis * 3u + k],
+                                    static_cast<double>(std::bit_cast<float>(
+                                        nativeRotation.matrixBits[
+                                            k * 3u + axis])),
                                     static_cast<double>(input[k]), term) ||
                                 !SafeAdd(sum, term, sum)) {
                                 result.failingTriangle = triangleIndex;
@@ -559,6 +525,7 @@ namespace ogc
             failure.status =
                 NifCollisionReferencePlacementStatus::allocationFailure;
             failure.rawPlacementBits = result.rawPlacementBits;
+            failure.nativeRotationBits = result.nativeRotationBits;
             failure.ownerSemanticBlockers = result.ownerSemanticBlockers;
             return failure;
         } catch (const std::length_error&) {
@@ -566,6 +533,7 @@ namespace ogc
             failure.status =
                 NifCollisionReferencePlacementStatus::allocationFailure;
             failure.rawPlacementBits = result.rawPlacementBits;
+            failure.nativeRotationBits = result.nativeRotationBits;
             failure.ownerSemanticBlockers = result.ownerSemanticBlockers;
             return failure;
         }
@@ -865,6 +833,7 @@ namespace ogc
                                 physicalReference,
                                 ownerAttachment->attachment,
                                 placementLimits);
+                            row.nativeRotationBits = placed.nativeRotationBits;
                             if (placed.status ==
                                     NifCollisionReferencePlacementStatus::resourceLimit ||
                                 placed.status ==
@@ -883,7 +852,10 @@ namespace ogc
                                 row.status = placed.status;
                                 row.error = placed.error;
                                 ++index.counters_.semanticFailures;
-                                ++index.counters_.ownerUnavailable;
+                                if (placed.status ==
+                                    NifCollisionReferencePlacementStatus::
+                                        ownerUnavailable)
+                                    ++index.counters_.ownerUnavailable;
                             } else {
                                 row.status = placed.status;
                                 row.triangleCount = placed.triangles.size();

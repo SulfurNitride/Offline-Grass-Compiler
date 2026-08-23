@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ogc/CollisionAuthoringInventory.h"
+#include "ogc/NativeRefrRotation.h"
 #include "ogc/NifCollisionOwnerAttachment.h"
 #include "ogc/PhysicalReferenceIndex.h"
 
@@ -15,12 +16,13 @@
 
 namespace ogc
 {
-    // This is a project-owned diagnostic convention. It is intentionally not
-    // named as a Skyrim/world/scene transform and makes no native-equivalence
-    // claim. The suffix documents the active right-handed Rz*Ry*Rx policy.
+    // This remains a project-owned placement diagnostic. Its REFR-local
+    // rotation matrix is native-equivalent only within ADR-0027's bounded
+    // domain; owner attachment, transpose/application, scale, and translation
+    // are not promoted as a native world/scene transform.
     inline constexpr std::string_view
         kNormalizedReferenceSpaceConvention =
-            "normalized-reference-space-v1-rz-ry-rx";
+            "normalized-reference-space-v2-native-refr-rotation-transpose";
 
     inline constexpr std::size_t
         kMaximumNifCollisionReferencePlacementTriangles = 4u * 1024u * 1024u;
@@ -44,6 +46,7 @@ namespace ogc
         ownerUnavailable,
         invalidInput,
         nonFiniteInput,
+        unsupportedRotationDomain,
         zeroScale,
         arithmeticOverflow,
         nonFiniteOutput,
@@ -68,6 +71,7 @@ namespace ogc
         NifCollisionReferencePlacementStatus status{
             NifCollisionReferencePlacementStatus::invalidInput };
         std::array<std::uint32_t, 7> rawPlacementBits{};
+        std::optional<std::array<std::uint32_t, 9>> nativeRotationBits;
         NifCollisionSemanticBlocker ownerSemanticBlockers{
             NifCollisionSemanticBlocker::none };
         std::vector<CollisionTriangle> triangles;
@@ -91,9 +95,10 @@ namespace ogc
     };
 
     // Applies the project convention to one already normalized owner-space
-    // attachment. DATA and XSCL are consumed as raw binary32 values; all
-    // arithmetic is evaluated in binary64 and the final coordinates are
-    // checked before conversion to binary32.
+    // attachment. DATA rotation uses the exact bounded native matrix contract;
+    // that matrix is transposed for the existing active column-vector
+    // diagnostic. Remaining placement arithmetic is evaluated in binary64 and
+    // final coordinates are checked before conversion to binary32.
     [[nodiscard]] NifCollisionReferencePlacementResult
         PlaceNifCollisionReference(
             const PhysicalReferenceRow& reference,
@@ -118,6 +123,7 @@ namespace ogc
         NifCollisionSemanticBlocker ownerSemanticBlockers{
             NifCollisionSemanticBlocker::none };
         std::array<std::uint32_t, 7> rawPlacementBits{};
+        std::optional<std::array<std::uint32_t, 9>> nativeRotationBits;
         std::string_view convention{kNormalizedReferenceSpaceConvention};
         NifCollisionReferencePlacementStatus status{
             NifCollisionReferencePlacementStatus::notAttempted };

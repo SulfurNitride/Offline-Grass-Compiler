@@ -1,6 +1,7 @@
 # Normalized REFR collision placement
 
-This note records the bounded project diagnostic introduced by ADR-0024.
+This note records the bounded project diagnostic introduced by ADR-0024 and
+its ADR-0027 native REFR matrix-construction revision.
 
 ## Confirmed serialized inputs
 
@@ -20,14 +21,18 @@ source. `Core/wbDefinitionsCommon.pas:8416-8432` is the XCLC schema citation.
 
 ## Diagnostic policy
 
-The placement adapter in
-`offline/src/NifCollisionReferencePlacement.cpp` evaluates active
-right-handed column-vector Rx/Ry/Rz matrices with `Rz * Ry * Rx` and applies
-translation plus scaled rotated owner coordinates. This is **Confirmed
-project-authored behavior**, not native evidence. Binary64 checks precede
-binary32 conversion; no epsilon or normalization is introduced. Source keys
-and order survive, bounds are exact extrema, and the final geometry digest is
-canonical over little-endian key and binary32 vertex bits.
+`offline/src/NativeRefrRotation.cpp` now constructs the **Confirmed** bounded
+native REFR-local matrix `Rx(-x) * (Ry(-y) * Rz(-z))` with the promoted exact
+binary32 contract. The placement adapter retains its nine bits and transposes
+it to preserve the prior active right-handed column-vector diagnostic before
+applying translation plus scaled rotated owner coordinates. Only matrix
+construction is native-promoted; transpose/point application and the rest of
+the formula remain **Confirmed project-authored behavior**, not native
+evidence. Inputs outside the proven normal helper domain fail explicitly.
+Binary64 checks precede final binary32 conversion; no epsilon or normalization
+is introduced. Source keys and order survive, bounds are exact extrema, and
+the final geometry digest is canonical over little-endian key and binary32
+vertex bits.
 
 The summary index joins CELL/reference/base/asset ordinals and, in placement
 mode, checks an exact seven-word raw DATA/XSCL snapshot aligned with each
@@ -43,17 +48,20 @@ never retained in the summary index.
 
 ## Evidence labels and limits
 
-**Confirmed:** synthetic tests establish identity, translation, individual and
-noncommuting rotations, negative scale, raw-bit/digest stability, exact AABB,
-range/zero/nonfinite failures, and release of placement storage on failure.
+**Confirmed:** synthetic tests establish exact native signed-zero, tiny,
+normal-reduction, noncommuting-fixture, and matrix-association bits plus
+identity, translation, individual rotations, negative scale, raw-bit/digest
+stability, exact AABB, range/zero/nonfinite/domain failures, and release of
+placement storage on failure.
 
 **Inference:** treating DATA rotations as radians in the project adapter is
 consistent with the pinned xEdit display helper and existing decoder naming.
 
-**Unknown:** native Euler order and handedness, native REFR/body composition,
-world/CELL attachment, RNAM merge, enable/XESP/XATR and parent-worldspace
-behavior, rigid/MOPP/CMSD conversion, body identity, filters/materials,
-scene/query readiness, and numeric equivalence across libraries. A finite
+**Unknown:** the large/table trig domain, native matrix point application,
+REFR/NiAV/NIF-owner/body composition, XSCL/translation order, world/CELL
+attachment, RNAM merge, enable/XESP/XATR and parent-worldspace behavior,
+rigid/MOPP/CMSD conversion, body identity, filters/materials, and scene/query
+readiness. A finite
 binary64 overflow is defensively classified by the adapter but cannot be
 reached with validated finite binary32 placement/geometry magnitudes alone
 (the largest product is roughly 1e77); binary32 range overflow remains

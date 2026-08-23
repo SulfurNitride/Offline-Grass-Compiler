@@ -1,5 +1,34 @@
 # Research log
 
+## 2026-08-23 - Bounded native REFR rotation offline integration
+
+**Confirmed project implementation evidence:**
+`offline/src/NativeRefrRotation.cpp` ports only the promoted clean-room
+`native-refr-transform-f32-v1` contract into the C++ core. It uses explicit
+binary32 operation barriers, deterministic nearest-even integer selection in
+the bounded reduction range, signed-zero-preserving bit operations, the exact
+captured constants, and right-associated matrix construction. Direct C++
+tests reproduce the Python oracle's signed-zero, tiny-threshold, normal-path,
+noncommuting fixture, and association-discriminator output bits exactly.
+Non-finite input and the unimplemented large/table argument domain return
+distinct non-ready statuses. A disposable deterministic cross-language harness
+also matched C++ status/matrix output to the Python oracle for 4,101/4,101
+cases (4,096 random bounded triples plus five boundary cases).
+
+`PlaceNifCollisionReference` now retains the exact nine native matrix bits and
+uses their transpose for the pre-existing active column-vector diagnostic.
+The remaining multiplication by normalized owner vertices, XSCL, and DATA
+translation remains project-owned binary64 staging behavior. JSONL labels both
+the v2 placement convention and exact rotation contract. Focused placement and
+authoring-inventory tests pass without accessing Skyrim, a final modlist, or
+private captures.
+
+**Boundary:** This confirms parity between the independently tested C++ port
+and the already promoted bounded comparator. It adds no evidence for NiAV/NIF
+owner composition, point-application convention, scale/translation order,
+Havok conversion, collision-body identity, CELL attachment, scene membership,
+or CGID collision behavior.
+
 ## 2026-08-23 - Exact six-reference runtime fixture closure
 
 **Confirmed runtime evidence:** The initial exact-Tamriel run completed its

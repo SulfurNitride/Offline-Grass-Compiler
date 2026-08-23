@@ -1,5 +1,16 @@
 # Native REFR transform experiment
 
+## 2026-08-23 offline integration check
+
+**Confirmed project result:** The promoted comparator was independently ported
+to `offline/src/NativeRefrRotation.cpp`. C++ exact-bit tests reproduce the
+Python oracle for signed zero, the tiny boundary, normal reduction, the exact
+noncommuting Tamriel fixture, and the right-association discriminator.
+Out-of-domain inputs fail explicitly. `PlaceNifCollisionReference` retains the
+native matrix bits and uses only their transpose inside its separately labeled
+v2 normalized diagnostic. This closes the bounded offline matrix-construction
+experiment; it does not test or infer NIF/Havok/world composition.
+
 ## 2026-08-23 exact six-reference ready run
 
 **Confirmed runtime result:** The asynchronous cell seam requires two bounded

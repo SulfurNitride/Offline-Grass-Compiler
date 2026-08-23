@@ -1,7 +1,9 @@
 #include "ogc/NifCollisionReferencePlacement.h"
 
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -53,6 +55,64 @@ namespace
         return result;
     }
 
+    void TestBoundedNativeRotationBits()
+    {
+        const auto positiveZero = ogc::EvaluateNativeRefrSinCos(0x00000000u);
+        const auto negativeZero = ogc::EvaluateNativeRefrSinCos(0x80000000u);
+        Require(
+            positiveZero && positiveZero.sinBits == 0x00000000u &&
+                positiveZero.cosBits == 0x3F800000u && negativeZero &&
+                negativeZero.sinBits == 0x80000000u &&
+                negativeZero.cosBits == 0x3F800000u,
+            "bounded native trig preserves signed zero");
+
+        const auto below = ogc::EvaluateNativeRefrSinCos(0x38FFFFFFu);
+        const auto threshold = ogc::EvaluateNativeRefrSinCos(0x39000000u);
+        const auto normal = ogc::EvaluateNativeRefrSinCos(0x3E800000u);
+        const auto negative = ogc::EvaluateNativeRefrSinCos(0xBE800000u);
+        Require(
+            below && below.sinBits == 0x38FFFFFFu &&
+                below.cosBits == 0x3F800000u && threshold &&
+                threshold.sinBits == 0x39000000u &&
+                threshold.cosBits == 0x3F800000u && normal &&
+                normal.sinBits == 0x3E7D5777u &&
+                normal.cosBits == 0x3F780AA5u && negative &&
+                negative.sinBits == 0xBE7D5777u &&
+                negative.cosBits == 0x3F780AA5u,
+            "tiny threshold and normal reduction are bit exact");
+
+        const std::array<std::uint32_t, 9> fixtureExpected{
+            0x343BBBE0u, 0xBF7FFE38u, 0x3BF1EFB1u,
+            0x3F7F6260u, 0x3A06341Cu, 0x3D8DF3D9u,
+            0xBD8DF4D6u, 0x3BF15AA0u, 0x3F7F6099u };
+        const auto fixture = ogc::BuildNativeRefrRotation(
+            { 0x3D8E1200u, 0xBBF1F041u, 0x4096CBE4u });
+        Require(
+            fixture && fixture.matrixBits == fixtureExpected,
+            "captured noncommuting fixture matrix is bit exact");
+
+        const std::array<std::uint32_t, 9> associationExpected{
+            0x3EC7AFF3u, 0x3D4F92D8u, 0x3F6B5EAAu,
+            0x3F5FD781u, 0x3E95D846u, 0xBEC62A92u,
+            0xBE93CFD3u, 0x3F74726Cu, 0x3D8F0465u };
+        const auto association = ogc::BuildNativeRefrRotation(
+            { 0xC0911593u, 0x4089DC99u, 0x405154E0u });
+        Require(
+            association && association.matrixBits == associationExpected,
+            "right-associated binary32 matrix sequencing is exact");
+
+        const auto finiteUnsupported = ogc::EvaluateNativeRefrSinCos(
+            std::bit_cast<std::uint32_t>(9999.0F));
+        const auto nonFinite = ogc::EvaluateNativeRefrSinCos(0x7F800000u);
+        Require(
+            finiteUnsupported.status ==
+                    ogc::NativeRefrRotationStatus::
+                        argumentOutOfSupportedDomain &&
+                nonFinite.status ==
+                    ogc::NativeRefrRotationStatus::nonFiniteInput,
+            "unimplemented native helper domains fail closed");
+    }
+
     void TestIdentityTranslationAndBits()
     {
         const auto result = ogc::PlaceNifCollisionReference(
@@ -77,6 +137,14 @@ namespace
             result.rawPlacementBits[0] == 0x40000000u &&
                 result.rawPlacementBits[6] == 0x3F800000u,
             "raw placement bits are retained");
+        const std::array<std::uint32_t, 9> identity{
+            0x3F800000u, 0u, 0u,
+            0u, 0x3F800000u, 0u,
+            0u, 0u, 0x3F800000u };
+        Require(
+            result.nativeRotationBits &&
+                *result.nativeRotationBits == identity,
+            "exact native REFR rotation bits are retained");
         Require(
             result.geometryDigest ==
                 "80bdcf219d3bf2dc7a12900a2bd2682ed4cd0fddfd9a40d2c36275db4051c2dc",
@@ -176,7 +244,7 @@ namespace
                 std::abs(second[0]) < 1e-6F &&
                 std::abs(second[1] - 1.0F) < 1e-6F &&
                 std::abs(second[2]) < 1e-6F,
-            "noncommuting Rz*Ry*Rx coordinates follow the project convention");
+            "transposed native REFR matrix preserves the active diagnostic convention");
         const auto reversed = ReverseOrderVertex(
             { halfPi, halfPi, halfPi }, { 1.0, 0.0, 0.0 });
         Require(
@@ -203,6 +271,19 @@ namespace
             zero.status ==
                 ogc::NifCollisionReferencePlacementStatus::zeroScale,
             "zero scale is rejected");
+
+        const auto unsupported = ogc::PlaceNifCollisionReference(
+            Reference(
+                {},
+                { 9999.0F, 0.0F, 0.0F }),
+            Owner());
+        Require(
+            unsupported.status ==
+                    ogc::NifCollisionReferencePlacementStatus::
+                        unsupportedRotationDomain &&
+                !unsupported.nativeRotationBits &&
+                unsupported.triangles.empty(),
+            "placement rejects angles outside the promoted native domain");
 
         auto nonfinite = Reference();
         nonfinite.position[0] = std::numeric_limits<float>::quiet_NaN();
@@ -288,6 +369,7 @@ namespace
 
 int main()
 {
+    TestBoundedNativeRotationBits();
     TestIdentityTranslationAndBits();
     TestEulerOrderAndNegativeScale();
     TestFailuresAndLimits();

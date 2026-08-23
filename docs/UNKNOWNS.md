@@ -135,6 +135,13 @@ order alone is insufficient.
    non-promotable. Three exact six-reference live runs now agree completely;
    the unimplemented large/table domain remains **Unknown**.
 
+   The bounded normal-domain matrix construction is now independently ported
+   to C++ and exact-bit tested against the promotion oracle (F-117). Placement
+   retains those bits and fails closed outside the domain. This closes only
+   REFR-local matrix construction: transpose/point application, NiAV and NIF
+   owner composition, XSCL/translation order, collision-body/Havok conversion,
+   CELL attachment, and scene/query membership remain **Unknown**.
+
 1. How do the now-exact range/damage, switch, billboard, value, ordered, and
    multibound node fields affect active children, world transforms, culling,
    and collision-scene membership at runtime? Serialized layout and child-only

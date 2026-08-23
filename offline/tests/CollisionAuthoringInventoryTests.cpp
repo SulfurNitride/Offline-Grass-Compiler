@@ -1577,6 +1577,12 @@ int main()
         placementJson && placementJson.jsonl.find(
             "\"geometry_sha256\":null") != std::string::npos &&
             placementJson.jsonl.find("\"raw_placement_bits\"") !=
+                std::string::npos &&
+            placementJson.jsonl.find(
+                "\"native_refr_rotation_bits\":null") !=
+                std::string::npos &&
+            placementJson.jsonl.find(
+                "\"rotation_contract\":\"native-refr-transform-f32-v1\"") !=
                 std::string::npos,
         "placement JSONL serializes deterministic non-ready rows");
     const auto ownerDigestBefore =
@@ -1804,7 +1810,13 @@ int main()
         readyJson && readyJsonAgain && readyJson.jsonl == readyJsonAgain.jsonl &&
             readyJson.jsonl.find("\"geometry_sha256\":\"") !=
                 std::string::npos &&
-            readyJson.jsonl.find("\"aabb\":{") != std::string::npos,
+            readyJson.jsonl.find("\"aabb\":{") != std::string::npos &&
+            readyJson.jsonl.find(
+                "\"convention\":\"normalized-reference-space-v2-native-refr-rotation-transpose\"") !=
+                std::string::npos &&
+            readyJson.jsonl.find(
+                "\"native_refr_rotation_bits\":[\"0x3f800000\"") !=
+                std::string::npos,
         "ready placement JSONL is deterministic with digest and AABB");
     auto tinyJsonLimits = ogc::NifCollisionReferencePlacementJsonLimits{};
     tinyJsonLimits.maximumBytes = readyJson.jsonl.size() - 1u;

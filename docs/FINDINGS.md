@@ -3075,3 +3075,26 @@ complete code ranges, covers identity plus X/Y/Z and noncommuting XYZ, and
 matches the bounded native comparator for 54/54 matrix bits in exactly one
 mathematical convention class. All three normalized semantics agree and the
 promotion gate is true.
+
+## F-117 - The bounded native REFR matrix is integrated bit-exactly offline
+
+**Status:** **Confirmed** project implementation within ADR-0027's promoted
+normal argument domain. Later placement composition remains diagnostic.
+
+The allocation-free C++ `NativeRefrRotation` component consumes raw DATA angle
+bits, preserves signed zero, rejects non-finite and unimplemented large/table
+inputs, and places a binary32 rounding barrier after each documented helper and
+matrix operation. It constructs the captured right-associated
+`Rx(-x) * (Ry(-y) * Rz(-z))` result. Synthetic tests match the independent
+Python promotion oracle exactly for both the six-reference noncommuting input
+and an input that distinguishes right from left association, as well as the
+tiny threshold and normal reduction outputs. A deterministic disposable
+cross-language harness additionally matched 4,101/4,101 oracle cases.
+
+Reference placement retains the exact nine matrix bits and labels contract
+`native-refr-transform-f32-v1`. Its v2 normalized diagnostic transposes that
+matrix to preserve the existing active column-vector staging convention; it
+does not promote the transpose/application, owner geometry, XSCL/translation,
+or final coordinate arithmetic as Skyrim-equivalent. An angle outside the
+bounded domain yields `unsupportedRotationDomain` with no triangles rather
+than falling back to host libm or an epsilon approximation.
