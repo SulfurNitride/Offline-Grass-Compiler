@@ -273,7 +273,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":14") != std::string::npos &&
+                json.find("\"schema\":15") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -292,20 +292,52 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":14") != std::string::npos &&
+            capsuleJson.find("\"schema\":15") != std::string::npos &&
                 capsuleJson.find("native_rigid_motion_quaternion0_bits") !=
                     std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 14 emits exact native quaternion and capsule-ray fields");
+            "schema 15 emits exact native quaternion and capsule-ray fields");
 
         auto pine04 = capsule;
         pine04.modelPath = std::string(kCapsulePine04FixturePath);
         pine04.nativeCapsuleRayExtraInfoBits =
             kCapsulePine04RayExtraInfoBits;
+        pine04.nativeRigidMotionRotationResetPresent = true;
+        pine04.nativeRigidMotionIdentityResetRotationBits = {
+            0x3F800000u, 0u, 0u,
+            0u, 0x3F800000u, 0u,
+            0u, 0u, 0x3F800000u };
+        pine04.nativeRigidMotionIdentityResetQuaternion0Bits = {
+            0u, 0u, 0u, 0x3F800000u };
+        pine04.nativeRigidMotionIdentityResetQuaternion1Bits =
+            pine04.nativeRigidMotionIdentityResetQuaternion0Bits;
+        pine04.nativeRigidMotionRestoredRotationBits =
+            pine04.nativeRigidMotionRotationBits;
+        pine04.nativeRigidMotionRestoredQuaternion0Bits =
+            pine04.nativeRigidMotionQuaternion0Bits;
+        pine04.nativeRigidMotionRestoredQuaternion1Bits =
+            pine04.nativeRigidMotionQuaternion1Bits;
         Require(
             ValidateCapture(pine04).valid,
             "pine04 exact local-ray fixture validates");
+        Require(
+            ToJson(pine04).find(
+                "native_rigid_motion_rotation_reset_present") !=
+                std::string::npos,
+            "pine04 schema emits bounded rotation reset fields");
+        auto missingRotationReset = pine04;
+        missingRotationReset.nativeRigidMotionRotationResetPresent = false;
+        Require(
+            !ValidateCapture(missingRotationReset).valid,
+            "pine04 missing rotation reset fails closed");
+        auto unexpectedRotationReset = capsule;
+        unexpectedRotationReset.nativeRigidMotionRotationResetPresent = true;
+        unexpectedRotationReset.nativeRigidMotionIdentityResetRotationBits =
+            pine04.nativeRigidMotionIdentityResetRotationBits;
+        Require(
+            !ValidateCapture(unexpectedRotationReset).valid,
+            "non-pine04 rotation reset fails closed");
 
         auto translated = capsule;
         translated.modelPath = std::string(kCapsuleTranslatedFixturePath);

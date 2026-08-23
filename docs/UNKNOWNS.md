@@ -181,7 +181,10 @@ order alone is insufficient.
    and disproves direct row-to-column copying because the native motion matrix
    contains nonzero and one-ULP residuals. Every other nonidentity matrix,
    the general conversion arithmetic, and nested owner composition remain
-   Unknown. F-130 supplies a one-ULP
+   Unknown. F-133 proves pine04's residual matrix is reproduced exactly by
+   native `hkpMotion::SetRotation` with the same captured quaternion, ruling
+   out a separate loader-only matrix but leaving the native SIMD/association
+   sequence unresolved. F-130 supplies a one-ULP
    translation discriminator: direct
    serialized rigid Y matches native, while component-wise binary32 owner Y
    times captured scale does not. Higher-precision causal alternatives,

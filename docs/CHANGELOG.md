@@ -5,6 +5,14 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.55` and schema 15 for a bounded
+  pine04-only `hkpMotion::SetRotation` reset. After exact identity was forced,
+  reapplying the captured quaternion restored both swept quaternions and all
+  nine original motion-matrix bits across three fresh processes. This proves
+  the pine04 diagonal residuals are reproduced by the native quaternion-to-
+  matrix path rather than retained independently by the loader. Added F-133
+  and ADR-0044. General SIMD arithmetic and production collision/CGID wiring
+  remain unsupported.
 - Added the first exact nonidentity owner-rotation placement slice. A private
   owner-only derivative changes pine05's Ni matrix to an exact positive-Z
   quarter turn while retaining the original rigid body. Three isolated schema-

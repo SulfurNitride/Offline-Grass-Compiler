@@ -118,6 +118,13 @@ def capture_record() -> dict[str, object]:
         "native_rigid_motion_quaternions_present": True,
         "native_rigid_motion_quaternion0_bits": [0, 0, 0, 0x3F800000],
         "native_rigid_motion_quaternion1_bits": [0, 0, 0, 0x3F800000],
+        "native_rigid_motion_rotation_reset_present": False,
+        "native_rigid_motion_identity_reset_rotation_bits": [0] * 9,
+        "native_rigid_motion_identity_reset_quaternion0_bits": [0] * 4,
+        "native_rigid_motion_identity_reset_quaternion1_bits": [0] * 4,
+        "native_rigid_motion_restored_rotation_bits": [0] * 9,
+        "native_rigid_motion_restored_quaternion0_bits": [0] * 4,
+        "native_rigid_motion_restored_quaternion1_bits": [0] * 4,
         "native_root_shape_present": True,
         "native_root_shape_runtime_type": 10,
         "native_capsule_fields_present": False,
@@ -357,10 +364,38 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         pine04 = ready_capsule_capture_record()
         pine04["model_path"] = summarizer.CAPSULE_PINE04_FIXTURE_PATH
         pine04["native_capsule_ray_extra_info_bits"][6] = 0
+        pine04["native_rigid_motion_rotation_reset_present"] = True
+        pine04["native_rigid_motion_identity_reset_rotation_bits"] = [
+            0x3F800000, 0, 0,
+            0, 0x3F800000, 0,
+            0, 0, 0x3F800000,
+        ]
+        pine04["native_rigid_motion_identity_reset_quaternion0_bits"] = [
+            0, 0, 0, 0x3F800000,
+        ]
+        pine04["native_rigid_motion_identity_reset_quaternion1_bits"] = [
+            0, 0, 0, 0x3F800000,
+        ]
+        pine04["native_rigid_motion_restored_rotation_bits"] = list(
+            pine04["native_rigid_motion_rotation_bits"]
+        )
+        pine04["native_rigid_motion_restored_quaternion0_bits"] = list(
+            pine04["native_rigid_motion_quaternion0_bits"]
+        )
+        pine04["native_rigid_motion_restored_quaternion1_bits"] = list(
+            pine04["native_rigid_motion_quaternion1_bits"]
+        )
         result = summarizer.summarize_records(
             [pine04, copy.deepcopy(pine04), copy.deepcopy(pine04)]
         )
         self.assertTrue(result["agreement"])
+        self.assertTrue(
+            result["summary"]["native_rigid_motion_rotation_reset_present"]
+        )
+        self.assertEqual(
+            result["summary"]["native_rigid_motion_restored_rotation_bits"],
+            pine04["native_rigid_motion_rotation_bits"],
+        )
 
         fish04 = ready_capsule_capture_record()
         fish04["model_path"] = summarizer.CAPSULE_FISH04_FIXTURE_PATH
@@ -400,6 +435,16 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
 
         mismatched = copy.deepcopy(pine04)
         mismatched["model_path"] = summarizer.CAPSULE_PINE05_FIXTURE_PATH
+        mismatched["native_rigid_motion_rotation_reset_present"] = False
+        for name in (
+            "native_rigid_motion_identity_reset_rotation_bits",
+            "native_rigid_motion_identity_reset_quaternion0_bits",
+            "native_rigid_motion_identity_reset_quaternion1_bits",
+            "native_rigid_motion_restored_rotation_bits",
+            "native_rigid_motion_restored_quaternion0_bits",
+            "native_rigid_motion_restored_quaternion1_bits",
+        ):
+            mismatched[name] = [0] * len(mismatched[name])
         with self.assertRaisesRegex(ValueError, "capsule ray inputs/results"):
             summarizer.summarize_records(
                 [mismatched, copy.deepcopy(mismatched), copy.deepcopy(mismatched)]
@@ -407,7 +452,7 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
 
         unknown = ready_capsule_capture_record()
         unknown["model_path"] = "meshes/private/unknown-capsule.nif"
-        with self.assertRaisesRegex(ValueError, "not an exact schema-14 fixture"):
+        with self.assertRaisesRegex(ValueError, "not an exact schema-15 fixture"):
             summarizer.summarize_records(
                 [unknown, copy.deepcopy(unknown), copy.deepcopy(unknown)]
             )

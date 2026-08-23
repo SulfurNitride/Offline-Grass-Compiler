@@ -1,5 +1,33 @@
 # Sources
 
+## Project-authored 0.3.55 native motion-rotation reset
+
+- `src/CollisionProbe.cpp:1732-1825` defines the pine04-only checked vtable
+  call, identity intermediate, original-quaternion reset, exact field copies,
+  and invariant gates. Schema/fields are in
+  `src/CollisionProbeContract.h:13-23,325-343`; validation, semantic hashing,
+  and JSON are in `src/CollisionProbeContract.cpp:690-752,1201-1228,
+  1449-1477`. C++ tests cover required/absent reset state.
+- `tools/summarize_collision_capture.py:20-29,417-455,1376-1396`
+  independently validates and publishes the bounded fields. Python tests cover
+  pine04 acceptance, agreement/output, wrong-path rejection, and schema gating.
+  `scripts/run-oracle-collision-isolated.sh:498-509` requires the complete
+  schema-15 ready record before retention.
+- Three ignored private processes agree on semantic digest
+  `4a32c553850d39bfe461ea122033ab6e796099b2150571f731f3e77cc371d17a`
+  and normalized-summary SHA-256
+  `70d5eeeb14dcd905adf0dbaea153318436bc51c64b21209675969449e09dd2ed`.
+  All used DLL SHA-256
+  `3bbaf548f9e226bf4814f6f7e823a3af6033b550529ad805d9c4296304ed639a`.
+  One preceding rejected unwind-range diagnostic is explicitly non-evidence.
+- CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` pins
+  `hkpMotion::SetRotation` at declared vtable slot `0x0D` and the motion-state
+  member at `include/RE/H/hkpMotion.h:15-55,76-94`, plus the embedded motion
+  placement in `include/RE/H/hkpEntity.h:98-108`. It establishes layout and
+  call signature, not arithmetic; exact restoration comes from the controlled
+  native captures.
+
 ## Project-authored exact positive-Z quarter-turn conversion
 
 - `offline/include/ogc/NativeCapsulePlacement.h:9-56` and

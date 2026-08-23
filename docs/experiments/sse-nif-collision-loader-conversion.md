@@ -831,3 +831,26 @@ disproved for this exact nonidentity input. The isolated placement candidate
 may encode this one input/output pair, but other signed permutations, general
 conversion arithmetic, nested composition, attachment, scene membership, and
 NGIO equivalence remain **Unknown**.
+
+## 2026-08-23 schema-15 same-quaternion motion reset
+
+**Confirmed boundary:** The named pine04 exact capsule resolves the checked
+executable `hkpMotion::SetRotation` vtable slot only while unattached. Schema
+15 forces exact identity, captures it, reapplies the original captured
+quaternion, and captures again. Translation, attachment, shape identity, and
+restored quaternion bits are invariant gates. One unwind-range diagnostic was
+rejected before mutation and is non-evidence.
+
+**Confirmed exact-three result:** Three corrected runs agree on semantic
+digest
+`4a32c553850d39bfe461ea122033ab6e796099b2150571f731f3e77cc371d17a`
+and normalized-summary SHA-256
+`70d5eeeb14dcd905adf0dbaea153318436bc51c64b21209675969449e09dd2ed`.
+Identity produces exact identity. Reapplying the original quaternion restores
+both swept quaternions and all nine original motion-matrix bits exactly.
+
+**Conclusion and boundary:** Pine04's three distinguishing diagonal bits are
+reproduced by native quaternion setting and are not a separate retained loader
+matrix. The native SIMD/operation association, other branches, general owner
+conversion, attachment, and scene/query equivalence remain **Unknown**. No
+offline production path is promoted.

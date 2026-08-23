@@ -17,7 +17,7 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 14
+CAPTURE_SCHEMA = 15
 CAPSULE_PINE05_FIXTURE_PATH = "meshes/landscape/trees/treepineforest05.nif"
 CAPSULE_PINE04_FIXTURE_PATH = "meshes/landscape/trees/treepineforest04.nif"
 CAPSULE_TRANSLATED_FIXTURE_PATH = (
@@ -155,6 +155,7 @@ BOOL_FIELDS = (
     "native_rigid_vtable_matched",
     "native_rigid_motion_transform_present",
     "native_rigid_motion_quaternions_present",
+    "native_rigid_motion_rotation_reset_present",
     "native_root_shape_present",
     "native_capsule_fields_present",
     "native_capsule_aabbs_present",
@@ -413,6 +414,45 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
                 raise ValueError("native rigid motion quaternion is malformed")
     elif any(any(normalized[name]) for name, _ in quaternion_fields):
         raise ValueError("unpopulated native rigid motion quaternion is nonzero")
+    rotation_reset_fields = (
+        ("native_rigid_motion_identity_reset_rotation_bits", 9),
+        ("native_rigid_motion_identity_reset_quaternion0_bits", 4),
+        ("native_rigid_motion_identity_reset_quaternion1_bits", 4),
+        ("native_rigid_motion_restored_rotation_bits", 9),
+        ("native_rigid_motion_restored_quaternion0_bits", 4),
+        ("native_rigid_motion_restored_quaternion1_bits", 4),
+    )
+    for name, length in rotation_reset_fields:
+        normalized[name] = _bounded_int_list(record, name, length)
+    rotation_reset_required = (
+        record.get("model_path") == CAPSULE_PINE04_FIXTURE_PATH
+        and record.get("status") == "ready"
+    )
+    if normalized["native_rigid_motion_rotation_reset_present"]:
+        reset_values = [
+            _float32_from_bits(value)
+            for name, _ in rotation_reset_fields
+            for value in normalized[name]
+        ]
+        if (
+            not rotation_reset_required
+            or not all(math.isfinite(value) for value in reset_values)
+            or normalized["native_rigid_motion_identity_reset_rotation_bits"]
+            != [0x3F800000, 0, 0, 0, 0x3F800000, 0, 0, 0, 0x3F800000]
+            or normalized["native_rigid_motion_identity_reset_quaternion0_bits"]
+            != [0, 0, 0, 0x3F800000]
+            or normalized["native_rigid_motion_identity_reset_quaternion1_bits"]
+            != [0, 0, 0, 0x3F800000]
+            or normalized["native_rigid_motion_restored_quaternion0_bits"]
+            != normalized["native_rigid_motion_quaternion0_bits"]
+            or normalized["native_rigid_motion_restored_quaternion1_bits"]
+            != normalized["native_rigid_motion_quaternion0_bits"]
+        ):
+            raise ValueError("native rigid motion rotation reset is malformed")
+    elif rotation_reset_required or any(
+        any(normalized[name]) for name, _ in rotation_reset_fields
+    ):
+        raise ValueError("native rigid motion rotation reset is missing or nonzero")
     normalized["native_capsule_vertex_a_bits"] = _bounded_int_list(
         record, "native_capsule_vertex_a_bits", 4
     )
@@ -520,7 +560,7 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     if normalized["native_capsule_rays_present"]:
         fixture = CAPSULE_FIXTURE_RESULTS.get(record.get("model_path"))
         if fixture is None:
-            raise ValueError("native capsule model is not an exact schema-14 fixture")
+            raise ValueError("native capsule model is not an exact schema-15 fixture")
         expected_hits, expected_extra_info = fixture
         if (
             tuple(normalized["native_capsule_ray_from_bits"])
@@ -1332,6 +1372,27 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         ],
         "native_rigid_motion_quaternion1_bits": record[
             "native_rigid_motion_quaternion1_bits"
+        ],
+        "native_rigid_motion_rotation_reset_present": record[
+            "native_rigid_motion_rotation_reset_present"
+        ],
+        "native_rigid_motion_identity_reset_rotation_bits": record[
+            "native_rigid_motion_identity_reset_rotation_bits"
+        ],
+        "native_rigid_motion_identity_reset_quaternion0_bits": record[
+            "native_rigid_motion_identity_reset_quaternion0_bits"
+        ],
+        "native_rigid_motion_identity_reset_quaternion1_bits": record[
+            "native_rigid_motion_identity_reset_quaternion1_bits"
+        ],
+        "native_rigid_motion_restored_rotation_bits": record[
+            "native_rigid_motion_restored_rotation_bits"
+        ],
+        "native_rigid_motion_restored_quaternion0_bits": record[
+            "native_rigid_motion_restored_quaternion0_bits"
+        ],
+        "native_rigid_motion_restored_quaternion1_bits": record[
+            "native_rigid_motion_restored_quaternion1_bits"
         ],
         "native_capsule_fields_present": record[
             "native_capsule_fields_present"

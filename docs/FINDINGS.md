@@ -3158,6 +3158,35 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-133 - Native SetRotation reproduces pine04 motion residuals
+
+**Status:** Exact-three bounded mutation output is **Confirmed for one
+unattached capsule on the controlled host**; general quaternion-to-matrix
+arithmetic remains **Unknown**.
+
+Schema 15 forces exact identity through the executable target in pinned
+`hkpMotion` vtable slot `0x0D`, then reapplies the original captured pine04
+quaternion. Three fresh processes agree on semantic digest
+`4a32c553850d39bfe461ea122033ab6e796099b2150571f731f3e77cc371d17a`
+and normalized-summary SHA-256
+`70d5eeeb14dcd905adf0dbaea153318436bc51c64b21209675969449e09dd2ed`.
+The body remains unattached; translation and capsule identity remain unchanged.
+
+The identity intermediate is exact. Reapplying
+`[0x3EFFEE83,0xBEFFDDB4,0x3F001030,0x3F0009B1]` restores both swept
+quaternions and all nine original motion-column bits exactly, including the
+three pine04 diagonals that a straightforward scalar binary32 expression
+misses. The loaded matrix is therefore reproducible from the same quaternion
+through native `SetRotation`, not an independent loader-only matrix.
+
+A reciprocal-based trace expression matches all captured matrix-to-quaternion
+bits across identity, positive-Z quarter turn, pine04, pine05, and pond fish,
+but the exact native quaternion-to-matrix SIMD/association sequence is still
+unresolved. No general offline conversion or production path is promoted.
+Other branches, nested owner composition, reference/CELL transforms,
+attachment, filters/materials, broadphase, ordering, scene membership, and
+NGIO equivalence remain **Unknown**. See ADR-0044.
+
 ## F-132 - Exact quarter turn exposes native conversion residuals
 
 **Status:** Exact-three controlled native output and standalone candidate

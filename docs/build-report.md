@@ -1,5 +1,29 @@
 # Reproducible build report
 
+## 2026-08-23 - Native same-quaternion reset checkpoint
+
+- GrassOracle 0.3.55/schema 15 forces identity then reapplies pine04's original
+  quaternion through checked executable `hkpMotion` vtable slot `0x0D` while
+  the body remains unattached. One initial unwind-range diagnostic was rejected
+  before mutation and is non-evidence. Three corrected isolated processes
+  agree on semantic digest
+  `4a32c553850d39bfe461ea122033ab6e796099b2150571f731f3e77cc371d17a`
+  and normalized-summary SHA-256
+  `70d5eeeb14dcd905adf0dbaea153318436bc51c64b21209675969449e09dd2ed`.
+  Identity is exact; the original quaternion restores both swept copies and all
+  nine original motion-matrix bits exactly.
+- The final four-job Windows build produced
+  `dist/GrassOracle-0.3.55.zip` (430,855 bytes), SHA-256
+  `9456749b93a204eb328d0aa8a153bf6075535fb45cc6da7037932d9763e94ff9`;
+  its 1,264,128-byte DLL has SHA-256
+  `3bbaf548f9e226bf4814f6f7e823a3af6033b550529ad805d9c4296304ed639a`.
+  Standard Release, pinned-LZ4 Release, and Debug offline builds each passed
+  29/29 CTests with at most four build jobs. Python discovery passed 79/79;
+  the host-native collision contract, Python byte-compilation, all tracked
+  shell syntax checks, and `git diff --check` passed. Private captures remain
+  ignored; Skyrim is closed, no loose override remains, and no final modlist,
+  provider/generator wiring, or CGID output was accessed.
+
 ## 2026-08-23 - Exact positive-Z quarter-turn checkpoint
 
 - A private bounded derivative changes only the stock pine05 owner Ni matrix

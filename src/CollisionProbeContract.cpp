@@ -687,6 +687,69 @@ namespace grass_oracle::collision_probe
             result.error = "capture lacks bounded native shape identity evidence";
             return result;
         }
+        const bool rotationResetRequired =
+            path.normalized == kCapsulePine04FixturePath;
+        const auto finiteResetBits = [&capture]() {
+            return std::ranges::all_of(
+                       capture.nativeRigidMotionIdentityResetRotationBits,
+                       IsFiniteFloatBits) &&
+                   std::ranges::all_of(
+                       capture.nativeRigidMotionIdentityResetQuaternion0Bits,
+                       IsFiniteFloatBits) &&
+                   std::ranges::all_of(
+                       capture.nativeRigidMotionIdentityResetQuaternion1Bits,
+                       IsFiniteFloatBits) &&
+                   std::ranges::all_of(
+                       capture.nativeRigidMotionRestoredRotationBits,
+                       IsFiniteFloatBits) &&
+                   std::ranges::all_of(
+                       capture.nativeRigidMotionRestoredQuaternion0Bits,
+                       IsFiniteFloatBits) &&
+                   std::ranges::all_of(
+                       capture.nativeRigidMotionRestoredQuaternion1Bits,
+                       IsFiniteFloatBits);
+        };
+        const auto resetBitsAreZero = [&capture]() {
+            const auto allZero = [](const auto& values) {
+                return std::ranges::all_of(
+                    values, [](std::uint32_t value) { return value == 0u; });
+            };
+            return allZero(
+                       capture.nativeRigidMotionIdentityResetRotationBits) &&
+                   allZero(
+                       capture.nativeRigidMotionIdentityResetQuaternion0Bits) &&
+                   allZero(
+                       capture.nativeRigidMotionIdentityResetQuaternion1Bits) &&
+                   allZero(capture.nativeRigidMotionRestoredRotationBits) &&
+                   allZero(
+                       capture.nativeRigidMotionRestoredQuaternion0Bits) &&
+                   allZero(
+                       capture.nativeRigidMotionRestoredQuaternion1Bits);
+        };
+        constexpr std::array<std::uint32_t, 9> kIdentityMatrixBits{
+            0x3F800000u, 0u, 0u,
+            0u, 0x3F800000u, 0u,
+            0u, 0u, 0x3F800000u };
+        constexpr std::array<std::uint32_t, 4> kIdentityQuaternionBits{
+            0u, 0u, 0u, 0x3F800000u };
+        if (capture.nativeRigidMotionRotationResetPresent !=
+                rotationResetRequired ||
+            (rotationResetRequired &&
+             (!finiteResetBits() ||
+              capture.nativeRigidMotionIdentityResetRotationBits !=
+                  kIdentityMatrixBits ||
+              capture.nativeRigidMotionIdentityResetQuaternion0Bits !=
+                  kIdentityQuaternionBits ||
+              capture.nativeRigidMotionIdentityResetQuaternion1Bits !=
+                  kIdentityQuaternionBits ||
+              capture.nativeRigidMotionRestoredQuaternion0Bits !=
+                  capture.nativeRigidMotionQuaternion0Bits ||
+              capture.nativeRigidMotionRestoredQuaternion1Bits !=
+                  capture.nativeRigidMotionQuaternion0Bits)) ||
+            (!rotationResetRequired && !resetBitsAreZero())) {
+            result.error = "capture lacks the bounded pine04 rotation reset";
+            return result;
+        }
         if (capture.nativeRootShapeVtableMatch ==
             "hkScaledMoppBvTreeShape") {
             if (!capture.nativeRootShapeContainerPresent ||
@@ -1145,6 +1208,24 @@ namespace grass_oracle::collision_probe
             AppendU32(canonical, bits);
         for (const auto bits : capture.nativeRigidMotionQuaternion1Bits)
             AppendU32(canonical, bits);
+        AppendBool(canonical, capture.nativeRigidMotionRotationResetPresent);
+        for (const auto bits :
+             capture.nativeRigidMotionIdentityResetRotationBits)
+            AppendU32(canonical, bits);
+        for (const auto bits :
+             capture.nativeRigidMotionIdentityResetQuaternion0Bits)
+            AppendU32(canonical, bits);
+        for (const auto bits :
+             capture.nativeRigidMotionIdentityResetQuaternion1Bits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeRigidMotionRestoredRotationBits)
+            AppendU32(canonical, bits);
+        for (const auto bits :
+             capture.nativeRigidMotionRestoredQuaternion0Bits)
+            AppendU32(canonical, bits);
+        for (const auto bits :
+             capture.nativeRigidMotionRestoredQuaternion1Bits)
+            AppendU32(canonical, bits);
         AppendBool(canonical, capture.nativeRootShapePresent);
         AppendU32(canonical, capture.nativeRootShapeRuntimeType);
         AppendBool(canonical, capture.nativeCapsuleFieldsPresent);
@@ -1375,6 +1456,25 @@ namespace grass_oracle::collision_probe
         AppendJsonBits(output, capture.nativeRigidMotionQuaternion0Bits);
         output.append(",\"native_rigid_motion_quaternion1_bits\":");
         AppendJsonBits(output, capture.nativeRigidMotionQuaternion1Bits);
+        output.append(",\"native_rigid_motion_rotation_reset_present\":");
+        AppendJsonBool(output, capture.nativeRigidMotionRotationResetPresent);
+        output.append(",\"native_rigid_motion_identity_reset_rotation_bits\":");
+        AppendJsonBits(
+            output, capture.nativeRigidMotionIdentityResetRotationBits);
+        output.append(",\"native_rigid_motion_identity_reset_quaternion0_bits\":");
+        AppendJsonBits(
+            output, capture.nativeRigidMotionIdentityResetQuaternion0Bits);
+        output.append(",\"native_rigid_motion_identity_reset_quaternion1_bits\":");
+        AppendJsonBits(
+            output, capture.nativeRigidMotionIdentityResetQuaternion1Bits);
+        output.append(",\"native_rigid_motion_restored_rotation_bits\":");
+        AppendJsonBits(output, capture.nativeRigidMotionRestoredRotationBits);
+        output.append(",\"native_rigid_motion_restored_quaternion0_bits\":");
+        AppendJsonBits(
+            output, capture.nativeRigidMotionRestoredQuaternion0Bits);
+        output.append(",\"native_rigid_motion_restored_quaternion1_bits\":");
+        AppendJsonBits(
+            output, capture.nativeRigidMotionRestoredQuaternion1Bits);
         output.append(",\"native_root_shape_present\":");
         AppendJsonBool(output, capture.nativeRootShapePresent);
         output.append(",\"native_root_shape_runtime_type\":");

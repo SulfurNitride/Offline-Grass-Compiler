@@ -1729,6 +1729,100 @@ namespace grass_oracle
                     capture.status = CaptureStatus::mutation;
                     return false;
                 }
+                if (capture.modelPath ==
+                    collision_probe::kCapsulePine04FixturePath) {
+                    auto* mutableRigid = const_cast<RE::hkpRigidBody*>(
+                        nativeRigid);
+                    auto* mutableMotion = static_cast<RE::hkpMotion*>(
+                        std::addressof(mutableRigid->motion));
+                    const auto module = AuditedModuleBounds();
+                    std::uintptr_t setRotationTarget{};
+                    if (!module ||
+                        !ReadVtableSlot(
+                            mutableMotion, 0x0Du, setRotationTarget) ||
+                        !(IsInRange(
+                              setRotationTarget,
+                              module->textBegin,
+                              module->textEnd) ||
+                          IsInRange(
+                              setRotationTarget,
+                              module->writableTextBegin,
+                              module->writableTextEnd))) {
+                        error = "native motion SetRotation slot is unavailable";
+                        capture.status = CaptureStatus::unreadable;
+                        return false;
+                    }
+                    using NativeSetRotation = void (*)(
+                        RE::hkpMotion*, const RE::hkQuaternion&);
+                    const auto setRotation =
+                        reinterpret_cast<NativeSetRotation>(
+                            setRotationTarget);
+                    const auto captureResetState = [
+                        &motionTransform,
+                        &sweptTransform](
+                        std::array<std::uint32_t, 9>& rotationBits,
+                        std::array<std::uint32_t, 4>& quaternion0Bits,
+                        std::array<std::uint32_t, 4>& quaternion1Bits) {
+                        const std::array<const RE::hkVector4*, 3>
+                            resetColumns{
+                                std::addressof(
+                                    motionTransform.rotation.col0),
+                                std::addressof(
+                                    motionTransform.rotation.col1),
+                                std::addressof(
+                                    motionTransform.rotation.col2),
+                            };
+                        for (std::size_t column = 0u;
+                             column < resetColumns.size(); ++column) {
+                            std::memcpy(
+                                rotationBits.data() + column * 3u,
+                                resetColumns[column],
+                                3u * sizeof(std::uint32_t));
+                        }
+                        std::memcpy(
+                            quaternion0Bits.data(),
+                            std::addressof(sweptTransform.rotation0),
+                            sizeof(quaternion0Bits));
+                        std::memcpy(
+                            quaternion1Bits.data(),
+                            std::addressof(sweptTransform.rotation1),
+                            sizeof(quaternion1Bits));
+                    };
+                    RE::hkQuaternion identityRotation{};
+                    identityRotation.vec.quad =
+                        _mm_setr_ps(0.0F, 0.0F, 0.0F, 1.0F);
+                    RE::hkQuaternion originalRotation{};
+                    std::memcpy(
+                        std::addressof(originalRotation),
+                        capture.nativeRigidMotionQuaternion0Bits.data(),
+                        sizeof(originalRotation));
+                    setRotation(mutableMotion, identityRotation);
+                    captureResetState(
+                        capture.nativeRigidMotionIdentityResetRotationBits,
+                        capture.nativeRigidMotionIdentityResetQuaternion0Bits,
+                        capture.nativeRigidMotionIdentityResetQuaternion1Bits);
+                    setRotation(mutableMotion, originalRotation);
+                    captureResetState(
+                        capture.nativeRigidMotionRestoredRotationBits,
+                        capture.nativeRigidMotionRestoredQuaternion0Bits,
+                        capture.nativeRigidMotionRestoredQuaternion1Bits);
+                    std::array<std::uint32_t, 3> resetTranslationBits{};
+                    std::memcpy(
+                        resetTranslationBits.data(),
+                        std::addressof(motionTransform.translation),
+                        sizeof(resetTranslationBits));
+                    if (resetTranslationBits !=
+                            capture.nativeRigidMotionTranslationBits ||
+                        nativeRigid->world != nullptr ||
+                        nativeRigid->collidable.shape != rootShape ||
+                        !VtableMatchesAt(
+                            rootShape, RE::VTABLE_hkpCapsuleShape)) {
+                        error = "native rigid body changed outside rotation reset";
+                        capture.status = CaptureStatus::mutation;
+                        return false;
+                    }
+                    capture.nativeRigidMotionRotationResetPresent = true;
+                }
                 capture.nativeCapsuleRaysPresent = true;
                 capture.nativeWorldScaleBits =
                     std::bit_cast<std::uint32_t>(worldScale);

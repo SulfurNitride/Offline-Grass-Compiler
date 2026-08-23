@@ -1,5 +1,42 @@
 # Research log
 
+## 2026-08-23 - Native same-quaternion motion reset
+
+**Confirmed probe boundary:** GrassOracle 0.3.55/schema 15 runs only for the
+named pine04 capsule after exact `hkpRigidBody`, unattached-world, capsule, and
+vtable checks. It resolves pinned `hkpMotion` vtable slot `0x0D`, requires an
+in-module executable target, forces project-owned identity, captures the
+result, reapplies the original captured quaternion, and captures again. It
+fails if translation, attachment, shape identity, or restored quaternion bits
+change. Other fixtures require the reset fields absent and zero.
+
+One initial diagnostic was rejected before mutation because the thunk had no
+unique unwind range and remains non-evidence. After removing only that
+unrelated range requirement, three fresh isolated processes agree on semantic
+digest
+`4a32c553850d39bfe461ea122033ab6e796099b2150571f731f3e77cc371d17a`
+and normalized-summary SHA-256
+`70d5eeeb14dcd905adf0dbaea153318436bc51c64b21209675969449e09dd2ed`.
+All used DLL SHA-256
+`3bbaf548f9e226bf4814f6f7e823a3af6033b550529ad805d9c4296304ed639a`.
+
+**Confirmed result:** The identity intermediate is exact in both swept
+quaternions and the motion matrix. Reapplying quaternion
+`[0x3EFFEE83,0xBEFFDDB4,0x3F001030,0x3F0009B1]` restores both quaternion
+copies and motion columns
+`[0x37F3C000,0x3A4F1600,0x3F7FFFFA,0xBF7FFFFE,0xB96E5800,
+0x37F50000,0x396E6800,0xBF7FFFFA,0x3A4F1600]` exactly, equal to the
+pre-reset loaded state.
+
+**Conclusion and boundary:** The pine04 matrix residuals are reproducible
+through native `SetRotation`; they are not merely a separate loader-retained
+owner matrix. A private clean-room comparator also finds that a reciprocal-
+based trace formula matches the complete five-fixture matrix-to-quaternion
+corpus, but no tested scalar quaternion-to-matrix association matches pine04's
+three diagonals. That comparator remains ignored and diagnostic. Native SIMD/
+association details, other quaternion branches, owner composition, attachment,
+scene queries, and CGID collision remain **Unknown**. See F-133 and ADR-0044.
+
 ## 2026-08-23 - Exact positive-Z quarter-turn owner conversion
 
 **Confirmed controlled input:** A bounded private patcher verified the exact
