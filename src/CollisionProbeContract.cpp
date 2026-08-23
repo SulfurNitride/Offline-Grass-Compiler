@@ -709,6 +709,78 @@ namespace grass_oracle::collision_probe
                 }
                 return true;
             };
+            const auto validRays = [&capture]() {
+                constexpr std::array<std::uint32_t, 3> expectedHits{
+                    1u, 0u, 1u };
+                constexpr std::array<std::uint32_t, 3> expectedExtraInfo{
+                    2u, UINT32_MAX, 1u };
+                if (!capture.nativeCapsuleRaysPresent ||
+                    capture.nativeCapsuleRayFromBits !=
+                        kCapsuleRayFromBits ||
+                    capture.nativeCapsuleRayToBits != kCapsuleRayToBits ||
+                    capture.nativeCapsuleRayHitBits != expectedHits ||
+                    capture.nativeCapsuleRayExtraInfoBits != expectedExtraInfo ||
+                    !std::ranges::all_of(
+                        capture.nativeCapsuleRayShapeKeyBits,
+                        [](std::uint32_t value) {
+                            return value == UINT32_MAX;
+                        }) ||
+                    !std::ranges::all_of(
+                        capture.nativeCapsuleRayHierarchyKeyBits,
+                        [](std::uint32_t value) {
+                            return value == UINT32_MAX;
+                        }) ||
+                    !std::ranges::all_of(
+                        capture.nativeCapsuleRayHierarchyIndexBits,
+                        [](std::uint32_t value) { return value == 0u; })) {
+                    return false;
+                }
+                for (std::size_t ray = 0u; ray < expectedHits.size(); ++ray) {
+                    const auto fraction = std::bit_cast<float>(
+                        capture.nativeCapsuleRayFractionBits[ray]);
+                    const auto hierarchyIndex = std::bit_cast<std::int32_t>(
+                        capture.nativeCapsuleRayHierarchyIndexBits[ray]);
+                    if (!std::isfinite(fraction) || fraction < 0.0F ||
+                        fraction > 1.0F || hierarchyIndex < 0 ||
+                        hierarchyIndex >= 8) {
+                        return false;
+                    }
+                    const auto normalOffset = ray * 3u;
+                    if (expectedHits[ray] != 0u) {
+                        if (fraction >= 1.0F) {
+                            return false;
+                        }
+                        for (std::size_t axis = 0u; axis < 3u; ++axis) {
+                            if (!IsFiniteFloatBits(
+                                    capture.nativeCapsuleRayNormalBits[
+                                        normalOffset + axis])) {
+                                return false;
+                            }
+                        }
+                    } else {
+                        if (capture.nativeCapsuleRayFractionBits[ray] !=
+                                0x3F800000u) {
+                            return false;
+                        }
+                        for (std::size_t axis = 0u; axis < 3u; ++axis) {
+                            if (!std::isnan(std::bit_cast<float>(
+                                    capture.nativeCapsuleRayNormalBits[
+                                        normalOffset + axis]))) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                return true;
+            };
+            const auto validRayCodeRange = [&capture]() {
+                return capture.nativeRootShapeVtableTargets.size() > 8u &&
+                    capture.nativeRootShapeCodeRanges.size() == 1u &&
+                    capture.nativeRootShapeCodeRanges[0].role ==
+                        "capsule-cast-ray" &&
+                    capture.nativeRootShapeCodeRanges[0].targetRva ==
+                        capture.nativeRootShapeVtableTargets[8].rva;
+            };
             if (capture.nativeRootShapeType != "hkpCapsuleShape" ||
                 !capture.nativeCapsuleFieldsPresent ||
                 !IsFiniteFloatBits(capture.nativeCapsuleRadiusBits) ||
@@ -735,6 +807,7 @@ namespace grass_oracle::collision_probe
                 !validAabb(
                     capture.nativeCapsuleDistinguishingAabbMinBits,
                     capture.nativeCapsuleDistinguishingAabbMaxBits) ||
+                !validRays() || !validRayCodeRange() ||
                 !IsFiniteFloatBits(capture.nativeWorldScaleBits) ||
                 !IsFiniteFloatBits(capture.nativeWorldScaleInverseBits) ||
                 std::bit_cast<float>(capture.nativeWorldScaleBits) <= 0.0F ||
@@ -781,6 +854,34 @@ namespace grass_oracle::collision_probe
                        [](std::uint32_t value) { return value != 0u; }) ||
                    std::ranges::any_of(
                        capture.nativeCapsuleDistinguishingAabbMaxBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   capture.nativeCapsuleRaysPresent ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleRayFromBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleRayToBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleRayHitBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleRayNormalBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleRayFractionBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleRayExtraInfoBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleRayShapeKeyBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleRayHierarchyKeyBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleRayHierarchyIndexBits,
                        [](std::uint32_t value) { return value != 0u; })) {
             result.error = "capture lacks a complete MOPP/compressed chain";
             return result;
@@ -1021,6 +1122,25 @@ namespace grass_oracle::collision_probe
             AppendU32(canonical, bits);
         for (const auto bits : capture.nativeCapsuleDistinguishingAabbMaxBits)
             AppendU32(canonical, bits);
+        AppendBool(canonical, capture.nativeCapsuleRaysPresent);
+        for (const auto bits : capture.nativeCapsuleRayFromBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleRayToBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleRayHitBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleRayNormalBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleRayFractionBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleRayExtraInfoBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleRayShapeKeyBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleRayHierarchyKeyBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleRayHierarchyIndexBits)
+            AppendU32(canonical, bits);
         AppendU32(canonical, capture.nativeWorldScaleBits);
         AppendU32(canonical, capture.nativeWorldScaleInverseBits);
         AppendBool(canonical, capture.moppChildPresent);
@@ -1232,6 +1352,26 @@ namespace grass_oracle::collision_probe
         output.append(",\"native_capsule_distinguishing_aabb_max_bits\":");
         AppendJsonBits(
             output, capture.nativeCapsuleDistinguishingAabbMaxBits);
+        output.append(",\"native_capsule_rays_present\":");
+        AppendJsonBool(output, capture.nativeCapsuleRaysPresent);
+        output.append(",\"native_capsule_ray_from_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleRayFromBits);
+        output.append(",\"native_capsule_ray_to_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleRayToBits);
+        output.append(",\"native_capsule_ray_hit_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleRayHitBits);
+        output.append(",\"native_capsule_ray_normal_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleRayNormalBits);
+        output.append(",\"native_capsule_ray_fraction_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleRayFractionBits);
+        output.append(",\"native_capsule_ray_extra_info_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleRayExtraInfoBits);
+        output.append(",\"native_capsule_ray_shape_key_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleRayShapeKeyBits);
+        output.append(",\"native_capsule_ray_hierarchy_key_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleRayHierarchyKeyBits);
+        output.append(",\"native_capsule_ray_hierarchy_index_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleRayHierarchyIndexBits);
         output.append(",\"native_world_scale_bits\":");
         output.append(std::to_string(capture.nativeWorldScaleBits));
         output.append(",\"native_world_scale_inverse_bits\":");

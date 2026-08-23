@@ -26,7 +26,7 @@ def capture_record() -> dict[str, object]:
         for name in summarizer.ARRAY_NAMES
     }
     record = {
-        "schema": 8,
+        "schema": 9,
         "event": "collision-loader-capture",
         "status": "unsupported-type",
         "model_path": "meshes/private/selected.nif",
@@ -132,6 +132,16 @@ def capture_record() -> dict[str, object]:
         "native_capsule_distinguishing_translation_bits": [0] * 3,
         "native_capsule_distinguishing_aabb_min_bits": [0] * 3,
         "native_capsule_distinguishing_aabb_max_bits": [0] * 3,
+        "native_capsule_rays_present": False,
+        "native_capsule_ray_from_bits": [0] * 9,
+        "native_capsule_ray_to_bits": [0] * 9,
+        "native_capsule_ray_hit_bits": [0] * 3,
+        "native_capsule_ray_normal_bits": [0] * 9,
+        "native_capsule_ray_fraction_bits": [0] * 3,
+        "native_capsule_ray_extra_info_bits": [0] * 3,
+        "native_capsule_ray_shape_key_bits": [0] * 3,
+        "native_capsule_ray_hierarchy_key_bits": [0] * 24,
+        "native_capsule_ray_hierarchy_index_bits": [0] * 3,
         "native_world_scale_bits": 0,
         "native_world_scale_inverse_bits": 0,
         "mopp_child_present": False,
@@ -201,6 +211,24 @@ def ready_capsule_capture_record() -> dict[str, object]:
             "native_root_shape_type": "hkpCapsuleShape",
             "native_root_shape_vtable_match": "hkpCapsuleShape",
             "native_root_shape_vtable_address_library_id": 227306,
+            "native_root_shape_vtable_targets": [
+                {
+                    "rva": 0xB1E000 + index * 0x100,
+                    "classification": "module-executable",
+                }
+                for index in range(18)
+            ],
+            "native_root_shape_code_ranges": [
+                {
+                    "role": "capsule-cast-ray",
+                    "target_rva": 0xB1E800,
+                    "begin_rva": 0xB1E800,
+                    "end_rva": 0xB1E900,
+                    "size": 0x100,
+                    "digest": digest("c"),
+                    "raw_dump_written": False,
+                }
+            ],
             "native_root_shape_runtime_type": 5,
             "native_capsule_fields_present": True,
             "native_capsule_radius_bits": 0x3DA75CE1,
@@ -232,6 +260,26 @@ def ready_capsule_capture_record() -> dict[str, object]:
             "native_capsule_distinguishing_aabb_max_bits": [
                 0x43000000, 0xC2500000, 0x3F800000
             ],
+            "native_capsule_rays_present": True,
+            "native_capsule_ray_from_bits": list(
+                summarizer.CAPSULE_RAY_FROM_BITS
+            ),
+            "native_capsule_ray_to_bits": list(
+                summarizer.CAPSULE_RAY_TO_BITS
+            ),
+            "native_capsule_ray_hit_bits": [1, 0, 1],
+            "native_capsule_ray_normal_bits": [
+                0x3F800000, 0, 0,
+                0x7FC00000, 0x7FC00000, 0x7FC00000,
+                0xBF800000, 0, 0,
+            ],
+            "native_capsule_ray_fraction_bits": [
+                0x3F000000, 0x3F800000, 0x3E800000
+            ],
+            "native_capsule_ray_extra_info_bits": [2, 0xFFFFFFFF, 1],
+            "native_capsule_ray_shape_key_bits": [0xFFFFFFFF] * 3,
+            "native_capsule_ray_hierarchy_key_bits": [0xFFFFFFFF] * 24,
+            "native_capsule_ray_hierarchy_index_bits": [0] * 3,
             "native_world_scale_bits": 0x3C6A161E,
             "native_world_scale_inverse_bits": 0x428BFB85,
             "native_root_shape_container_present": False,
@@ -241,10 +289,14 @@ def ready_capsule_capture_record() -> dict[str, object]:
             "native_root_shape_container_vtable_targets_complete": False,
             "native_root_shape_container_vtable_targets": [],
             "native_root_shape_container_vtable_digest": "",
-            "native_root_shape_code_ranges": [],
             "body_user_data_null": True,
             "error": "",
         }
+    )
+    record["native_root_shape_vtable_digest"] = (
+        summarizer.vtable_target_digest(
+            record["native_root_shape_vtable_targets"], False
+        )
     )
     for name in summarizer.ARRAY_NAMES:
         record[name] = {"count": 0, "capacity": 0, "digest": ""}
@@ -308,6 +360,29 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         )
         self.assertEqual(len(summarizer.CAPSULE_SEPARATE_MUL_ADD_TREES), 15)
 
+    def test_project_capsule_ray_candidate_is_explicit_and_bounded(self) -> None:
+        bits = summarizer._float32_bits
+        capsule_a = [1.0, 0.0, 0.0]
+        capsule_b = [-1.0, 0.0, 0.0]
+        hit, fraction, hit_type = summarizer._project_capsule_ray_v1(
+            capsule_a,
+            capsule_b,
+            0.5,
+            [0.0, 4.0, 0.0],
+            [0.0, -4.0, 0.0],
+        )
+        self.assertEqual((hit, fraction, hit_type), (1, bits(0.4375), 2))
+        self.assertEqual(
+            summarizer._project_capsule_ray_v1(
+                capsule_a,
+                capsule_b,
+                0.5,
+                [0.0, 4.0, 4.0],
+                [0.0, -4.0, 4.0],
+            ),
+            (0, 0x3F800000, summarizer.UINT32_MAX),
+        )
+
     def test_malformed_transform_fields_fail_closed(self) -> None:
         malformed = ready_capsule_capture_record()
         malformed["collision_owner_local_scale_bits"] = 0
@@ -326,6 +401,20 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         malformed = ready_capsule_capture_record()
         malformed["native_capsule_motion_aabb_min_bits"][0] = 0x7FC00000
         with self.assertRaisesRegex(ValueError, "capsule AABB is malformed"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = ready_capsule_capture_record()
+        malformed["native_capsule_ray_from_bits"][0] ^= 1
+        with self.assertRaisesRegex(ValueError, "capsule ray inputs/results"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = ready_capsule_capture_record()
+        malformed["native_capsule_ray_normal_bits"][0] = 0x7FC00000
+        with self.assertRaisesRegex(ValueError, "capsule ray hit is malformed"):
             summarizer.summarize_records(
                 [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
             )

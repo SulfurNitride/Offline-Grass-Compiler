@@ -170,8 +170,15 @@ order alone is insufficient.
    transform uniquely selects `(translation + product2) + (product0 +
    product1)` among all 15 separate-rounded-multiply/add trees across those
    fixtures. Fused arithmetic is not independently excluded, and bounds are
-   not contact/query evidence. The pinned headers still do not define the
-   local capsule CastRay input/output structures.
+   not contact/query evidence. The pinned dependency still does not define the
+   local capsule CastRay input structure. F-125 uses a later pinned upstream
+   layout to confirm it, the hidden-return Skyrim ABI, and exact local results
+   for body-hit,
+   miss, and cap-hit rays on two stock capsules. The conventional project
+   analytic comparator matches their hit classes but differs by as much as 274
+   ULP in hit fraction, so native fraction/normal arithmetic, degeneracies,
+   filtering, attachment, world transforms, multiple-hit ordering, and scene
+   equivalence remain Unknown.
 3. How does Skyrim convert the now-exact serialized compressed-MOPP records
    into narrowed material arrays, inserted transform/big-triangle fields,
    runtime chunks, filters, and body links? How are MOPP instructions,

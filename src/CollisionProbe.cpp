@@ -9,6 +9,29 @@
 #include <limits>
 #include <new>
 
+// CommonLibSSE-NG commit e5c8fe320ff65df5af5ddb697e77d12f17cc5a8d
+// supplies the exact layout that is only forward-declared by the project's
+// pinned 3.6.0 dependency. Keep this local until that dependency is upgraded.
+namespace RE
+{
+    struct hkpShapeRayCastInput
+    {
+        hkVector4 from;                                  // 00
+        hkVector4 to;                                    // 10
+        CFilter collisionFilterInfo{};                   // 20
+        std::uint8_t pad24[4]{};                         // 24
+        const hkpRayShapeCollectionFilter*
+            rayShapeCollectionFilter{ nullptr };         // 28
+    };
+    static_assert(sizeof(hkpShapeRayCastInput) == 0x30);
+    static_assert(offsetof(hkpShapeRayCastInput, from) == 0x00);
+    static_assert(offsetof(hkpShapeRayCastInput, to) == 0x10);
+    static_assert(
+        offsetof(hkpShapeRayCastInput, collisionFilterInfo) == 0x20);
+    static_assert(
+        offsetof(hkpShapeRayCastInput, rayShapeCollectionFilter) == 0x28);
+}
+
 namespace grass_oracle
 {
     namespace
@@ -1583,6 +1606,115 @@ namespace grass_oracle
                 capture.nativeCapsuleDistinguishingAabbMaxBits =
                     captureAabbVectorBits(distinguishingAabb.max);
                 capture.nativeCapsuleDistinguishingAabbPresent = true;
+                capture.nativeCapsuleRayFromBits =
+                    collision_probe::kCapsuleRayFromBits;
+                capture.nativeCapsuleRayToBits =
+                    collision_probe::kCapsuleRayToBits;
+                const auto module = AuditedModuleBounds();
+                std::uintptr_t rayTarget{};
+                if (!module || !ReadVtableSlot(rootShape, 8u, rayTarget) ||
+                    !(IsInRange(
+                          rayTarget, module->textBegin, module->textEnd) ||
+                      IsInRange(
+                          rayTarget,
+                          module->writableTextBegin,
+                          module->writableTextEnd))) {
+                    error = "native capsule CastRay slot is unavailable";
+                    capture.status = CaptureStatus::unreadable;
+                    return false;
+                }
+                std::string rayCodeError;
+                if (!CaptureLoadedCodeRange(
+                        rayTarget,
+                        *module,
+                        capture,
+                        "capsule-cast-ray",
+                        rayCodeError)) {
+                    error = "native capsule CastRay code range is unavailable: " +
+                        rayCodeError;
+                    capture.status = CaptureStatus::unreadable;
+                    return false;
+                }
+                // The audited native function's complete private unwind range
+                // establishes its actual Skyrim ABI: hkBool is returned via a
+                // one-byte hidden buffer in RDX, followed by input in R8 and
+                // output in R9. CommonLibSSE-NG 3.6.0 declares C++ bool and
+                // therefore cannot be called directly without shifting args.
+                using NativeCapsuleCastRay = void(
+                    *)(
+                        const RE::hkpCapsuleShape*,
+                        std::uint8_t*,
+                        const RE::hkpShapeRayCastInput&,
+                        RE::hkpShapeRayCastOutput&);
+                const auto castRay = reinterpret_cast<NativeCapsuleCastRay>(
+                    rayTarget);
+                for (std::size_t rayIndex = 0u;
+                     rayIndex < capture.nativeCapsuleRayHitBits.size();
+                     ++rayIndex) {
+                    const auto inputOffset = rayIndex * 3u;
+                    RE::hkpShapeRayCastInput rayInput{};
+                    rayInput.from.quad = makeVector(
+                        capture.nativeCapsuleRayFromBits[inputOffset],
+                        capture.nativeCapsuleRayFromBits[inputOffset + 1u],
+                        capture.nativeCapsuleRayFromBits[inputOffset + 2u]);
+                    rayInput.to.quad = makeVector(
+                        capture.nativeCapsuleRayToBits[inputOffset],
+                        capture.nativeCapsuleRayToBits[inputOffset + 1u],
+                        capture.nativeCapsuleRayToBits[inputOffset + 2u]);
+                    RE::hkpShapeRayCastOutput rayOutput{};
+                    rayOutput.normal = RE::hkVector4(quietNaN);
+                    rayOutput.hitFraction = 1.0F;
+                    rayOutput.extraInfo = -1;
+                    rayOutput.shapeKey = RE::HK_INVALID_SHAPE_KEY;
+                    std::ranges::fill(
+                        rayOutput.shapeKeys, RE::HK_INVALID_SHAPE_KEY);
+                    rayOutput.shapeKeyIndex = 0;
+                    rayOutput.pad1C = 0;
+                    rayOutput.pad44 = 0;
+                    rayOutput.pad48 = 0;
+                    std::uint8_t nativeHit{ 0xA5u };
+                    castRay(capsule, &nativeHit, rayInput, rayOutput);
+                    if (nativeHit > 1u) {
+                        error = "native capsule CastRay returned malformed hkBool";
+                        capture.status = CaptureStatus::unreadable;
+                        return false;
+                    }
+                    capture.nativeCapsuleRayHitBits[rayIndex] =
+                        nativeHit != 0u ? 1u : 0u;
+                    std::memcpy(
+                        capture.nativeCapsuleRayNormalBits.data() + inputOffset,
+                        std::addressof(rayOutput.normal),
+                        3u * sizeof(std::uint32_t));
+                    capture.nativeCapsuleRayFractionBits[rayIndex] =
+                        std::bit_cast<std::uint32_t>(rayOutput.hitFraction);
+                    capture.nativeCapsuleRayExtraInfoBits[rayIndex] =
+                        std::bit_cast<std::uint32_t>(rayOutput.extraInfo);
+                    capture.nativeCapsuleRayShapeKeyBits[rayIndex] =
+                        rayOutput.shapeKey;
+                    std::memcpy(
+                        capture.nativeCapsuleRayHierarchyKeyBits.data() +
+                            rayIndex * RE::hkpShapeRayCastOutput::kMaxHierarchyDepth,
+                        rayOutput.shapeKeys,
+                        RE::hkpShapeRayCastOutput::kMaxHierarchyDepth *
+                            sizeof(std::uint32_t));
+                    capture.nativeCapsuleRayHierarchyIndexBits[rayIndex] =
+                        std::bit_cast<std::uint32_t>(
+                            rayOutput.shapeKeyIndex);
+                }
+                if (nativeRigid->world != nullptr ||
+                    nativeRigid->collidable.shape != rootShape ||
+                    !VtableMatchesAt(rootShape, RE::VTABLE_hkpCapsuleShape) ||
+                    capture.nativeCapsuleRadiusBits !=
+                        std::bit_cast<std::uint32_t>(capsule->radius) ||
+                    capture.nativeCapsuleVertexABits !=
+                        captureVectorBits(capsule->vertexA) ||
+                    capture.nativeCapsuleVertexBBits !=
+                        captureVectorBits(capsule->vertexB)) {
+                    error = "native capsule/body changed during local ray capture";
+                    capture.status = CaptureStatus::mutation;
+                    return false;
+                }
+                capture.nativeCapsuleRaysPresent = true;
                 capture.nativeWorldScaleBits =
                     std::bit_cast<std::uint32_t>(worldScale);
                 capture.nativeWorldScaleInverseBits =

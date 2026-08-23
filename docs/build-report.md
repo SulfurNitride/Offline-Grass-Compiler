@@ -1,5 +1,38 @@
 # Reproducible build report
 
+## 2026-08-23 - Exact local capsule-ray checkpoint
+
+- Added `GrassOracle 0.3.49` schema-9 local capsule-ray capture. The contract
+  requires the exact three project ray inputs, audited slot-8 executable range,
+  hidden one-byte native result buffer, expected body/miss/cap hit classes,
+  finite hit fraction/normal fields, unchanged miss sentinels, invalid shape
+  keys, zero hierarchy indices, and unchanged unattached capsule/body state.
+- Three final `treepineforest05.nif` runs agree on semantic digest
+  `32616fc39b32729a18cfeb0a58893f04b29d9b1dfef7b07fd84a7f0b0cee2b2c`
+  and normalized summary SHA-256
+  `2d86c07f75631e771268334e23da44567cb13a52630af2b7e058938560a2f33f`.
+  Three `treepineforest04.nif` runs agree on digest
+  `cf025c6b315743ce467eab0b850927716184b13a1fc5da20541beba0b1baf9a0`
+  and summary SHA-256
+  `2c104f3c07d37e1348f9e41f6a072d72c0b95b97adbaa5f1ac50887c85d9b88f`.
+  All six captured plugin inputs have SHA-256
+  `c59378950e917a6850dde7068ca7d94e0189d1c9ff0e9c7c049c225d5a5592c3`.
+  The audited 1,391-byte function range has SHA-256
+  `2e4c509daa06a941d414ddae12800c333a3b429c5649e3b75d0c082b8ba511d0`;
+  no raw code was retained. The explicitly project-labelled analytic candidate
+  matches all hit classes but differs from native hit fractions by at most 274
+  ULP and is not promoted as exact compiler behavior.
+- The final four-job Windows container build produced
+  `dist/GrassOracle-0.3.49.zip` (428,057 bytes) with SHA-256
+  `e27154d08b36dc342ac3b96a1104a689147b55c8c44b161cc0a9a8dcecc7626b`;
+  its 1,255,424-byte DLL has SHA-256
+  `6b0f12742ed17d461632114569177e53fb0a0639ec073c9f6ef81c14cc0ce28b`.
+  Standard Release, pinned-LZ4 Release, and Debug offline builds passed 28/28
+  CTests each with at most four build jobs. The rebuilt focused host collision
+  contract passed, Python discovery passed 78/78, and Python byte-compilation,
+  all tracked shell syntax checks, and `git diff --check` passed. No final
+  modlist, body attachment, world physics query, or cache output was accessed.
+
 ## 2026-08-23 - Distinguishing capsule-transform checkpoint
 
 - Added `GrassOracle 0.3.48` schema-8 exact zero-tolerance capsule AABB capture

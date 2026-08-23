@@ -1,5 +1,62 @@
 # Research log
 
+## 2026-08-23 - Exact local direct-capsule ray boundary
+
+**Confirmed source and ABI boundary:** CommonLibSSE-NG commit
+`e5c8fe320ff65df5af5ddb697e77d12f17cc5a8d` defines the complete 0x30-byte
+`hkpShapeRayCastInput` at `include/RE/H/hkpShapeRayCastInput.h:8-18`: `from`
+at 0x00, `to` at 0x10, collision filter information at 0x20, padding at 0x24,
+and the collection-filter pointer at 0x28. The project's pinned commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` defines the 0x20-byte collector
+output and 0x50-byte shape output at
+`include/RE/H/hkpShapeRayCastCollectorOutput.h:8-27` and
+`include/RE/H/hkpShapeRayCastOutput.h:8-37`, and declares the capsule virtual
+boundary at `include/RE/H/hkpShape.h:103-120` and
+`include/RE/H/hkpCapsuleShape.h:8-33`.
+
+A private, temporary complete loaded-function-range audit established that the
+slot-8 function uses RCX for the shape, RDX for a hidden one-byte `hkBool`
+return buffer, R8 for input, and R9 for output; all audited exits write zero or
+one to that buffer. The complete unwind range begins at RVA `0xB1F0E0`, is
+1,391 bytes, and has SHA-256
+`2e4c509daa06a941d414ddae12800c333a3b429c5649e3b75d0c082b8ba511d0`.
+No raw code was retained. This evidence rejects a direct call through the
+pinned header's ordinary C++ `bool` declaration, which shifts the remaining
+arguments under the observed Skyrim ABI.
+
+**Confirmed controlled result:** Schema 9 uses three fixed project-owned local
+rays with zero filter information and no collection filter: transverse
+`(0,4,0)->(0,-4,0)`, offset `z=4` over the same Y span, and axial
+`(-4,0,0)->(30,0,0)`. Output begins with fraction one, NaN normal, invalid
+extra/key sentinels, and zero hierarchy index. The capsule remains unattached;
+the shape identity, fields, body world pointer, and body shape pointer are read
+again after all calls and any change fails closed.
+
+Three final `treepineforest05.nif` runs agree on semantic digest
+`32616fc39b32729a18cfeb0a58893f04b29d9b1dfef7b07fd84a7f0b0cee2b2c`
+and normalized summary SHA-256
+`2d86c07f75631e771268334e23da44567cb13a52630af2b7e058938560a2f33f`.
+Three `treepineforest04.nif` runs agree on digest
+`cf025c6b315743ce467eab0b850927716184b13a1fc5da20541beba0b1baf9a0`
+and summary SHA-256
+`2c104f3c07d37e1348f9e41f6a072d72c0b95b97adbaa5f1ac50887c85d9b88f`.
+All six used plugin SHA-256
+`c59378950e917a6850dde7068ca7d94e0189d1c9ff0e9c7c049c225d5a5592c3`.
+Both fixtures return hit bits `[1,0,1]` and extra-info values
+`[2,UINT32_MAX,1]`, identifying body, unchanged miss sentinel, and cap 1.
+Every shape and hierarchy key remains invalid and every hierarchy index is
+zero. Fractions, finite hit normals, and NaN miss normals are bit-identical
+within each exact-three group.
+
+**Inference and boundary:** The project-authored conventional analytic
+binary32 comparator matches all observed hit/miss and hit-type classes. Its hit
+fraction signed-ULP deltas are `[-227,-7]` for pine05 and `[274,0]` for pine04.
+It is therefore useful as a distinguishing candidate but is not native-exact.
+Exact native fraction/normal arithmetic, degenerate and boundary cases, filter
+semantics, transforms, world scale, body attachment, broadphase behavior,
+multiple-body ordering, reference/world placement, and NGIO query equivalence
+remain **Unknown**. No final modlist or cache output was accessed.
+
 ## 2026-08-23 - Distinguishing native capsule transform arithmetic
 
 **Confirmed call boundary:** GrassOracle 0.3.48 schema 8 constructs an

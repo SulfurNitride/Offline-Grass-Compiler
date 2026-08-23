@@ -587,3 +587,32 @@ pinned CommonLibSSE-NG headers forward-declare but do not define the local
 CastRay input/output structures. A query call, attachment, filter conversion,
 world membership, reference composition, world-scale behavior, contacts,
 fractions/normals, and hit ordering remain unauthorized without new evidence.
+
+## 2026-08-23 schema-9 exact local capsule-ray result
+
+**Confirmed:** A later official CommonLibSSE-NG commit supplies the exact
+0x30-byte input layout missing from the pinned dependency, while the pinned
+output layouts cover every retained field. A private complete loaded-function-
+range audit established the Skyrim slot-8 ABI: shape in RCX, hidden one-byte
+`hkBool` result buffer in RDX, input in R8, and output in R9. The raw diagnostic
+was removed; only its RVA, size, and SHA-256 are retained. Schema 9 rejects
+malformed result bytes and any post-call change to the capsule/body identity or
+fields.
+
+Three fixed local rays distinguish a transverse body hit, an offset miss, and
+an axial cap hit. Three fresh processes for each of `treepineforest05.nif` and
+`treepineforest04.nif` agree exactly on all retained inputs and outputs. Both
+return hit/type classes `[body,miss,cap1]`; per-fixture hit fractions and finite
+normals repeat exactly, while miss fraction/normal/key sentinels remain
+unchanged.
+
+**Inference:** A conventional project-authored binary32 analytic capsule
+candidate matches the observed classes. It is not exact: hit-fraction deltas
+reach 274 ULP. It must remain diagnostic until native arithmetic is resolved.
+
+**Unknown:** exact fraction and normal arithmetic, tangencies and degeneracies,
+nonzero filters, shape transforms and world scale, attached rigid bodies,
+broadphase, multiple-hit order, reference/CELL/world membership, and NGIO
+equivalence. The smallest decisive follow-up is a bounded distinguishing local
+ray corpus that isolates fraction arithmetic; scene integration must remain a
+separate experiment.

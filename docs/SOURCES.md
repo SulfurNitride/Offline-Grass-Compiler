@@ -122,6 +122,28 @@
   loaded-window hash exists because the retry failed before a unique verified
   descendant image process and produced no artifact or metadata.
 
+## Project-authored 0.3.49 local capsule-ray boundary
+
+- CommonLibSSE-NG commit
+  `e5c8fe320ff65df5af5ddb697e77d12f17cc5a8d` pins the complete input layout at
+  `include/RE/H/hkpShapeRayCastInput.h:8-18`. The project's pinned commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` pins the output and virtual
+  declarations at `include/RE/H/hkpShapeRayCastCollectorOutput.h:8-27`,
+  `include/RE/H/hkpShapeRayCastOutput.h:8-37`,
+  `include/RE/H/hkpShape.h:103-120`, and
+  `include/RE/H/hkpCapsuleShape.h:8-33`.
+- `src/CollisionProbe.cpp:12-32,1609-1712` implements the local layout, exact
+  fixed inputs, audited hidden-return ABI shim, sentinel initialization, output
+  capture, and post-call mutation check. `src/CollisionProbeContract.cpp` and
+  `tools/summarize_collision_capture.py` implement schema-9 validation,
+  semantic hashing, exact-three comparison, and the explicitly non-native
+  analytic candidate.
+- Private runs `20260823-capsule-rays-pine05-final01` through `-final03` and
+  `20260823-capsule-rays-pine04-final01` through `-final03` contain the ignored
+  records. The raw temporary loaded-code diagnostic was removed; only its
+  complete range metadata/digest enters the capture contract. Public
+  interpretation is F-125, ADR-0035, and the loader-conversion experiment.
+
 ## Project-authored 0.3.48 distinguishing capsule-AABB boundary
 
 - CommonLibSSE-NG commit

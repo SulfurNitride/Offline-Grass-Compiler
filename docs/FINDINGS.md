@@ -3158,6 +3158,35 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-125 - Local capsule rays expose exact outputs and a hidden-return ABI
+
+**Status:** Exact local `CastRayImpl` inputs, outputs, and the Skyrim calling
+boundary are **Confirmed for two stock capsules and three fixed rays**; an
+offline native-equivalent algorithm and all attached-scene behavior remain
+**Unknown**.
+
+The complete upstream input layout plus the pinned output layouts authorize
+constructing the local ray records. A private complete loaded-function-range
+audit shows that Skyrim returns `hkBool` through a one-byte hidden buffer in
+RDX, not as the ordinary C++ `bool` declared by the pinned wrapper. Schema 9
+therefore uses an explicit ABI shim and rejects a return value outside zero or
+one. It records only the audited range metadata and SHA-256; no native code
+bytes are retained.
+
+Across both pine fixtures, three repeated fixed rays yield body hit, miss, and
+cap-1 hit in that order. Fractions and normals repeat bit-for-bit per fixture;
+the miss preserves fraction one, NaN normal, invalid extra info, invalid shape
+and hierarchy keys, and hierarchy index zero. Shape identity/fields and the
+unattached body relationship remain unchanged after the calls.
+
+A clean-room conventional binary32 analytic capsule comparator reproduces the
+three hit classes but not all exact fractions: the maximum observed difference
+is 274 ULP. That comparator remains explicitly project-labelled evidence, not
+compiler behavior. The result closes the first local native query boundary; it
+does not authorize a collision-asset catalog to claim native-exact fractions or
+normals, nor does it establish transforms, filters, attachment, broadphase,
+multiple-hit ordering, or NGIO scene equivalence.
+
 ## F-124 - A distinguishing transform selects one separate-add capsule tree
 
 **Status:** One binary32 association is **Confirmed within the explicitly

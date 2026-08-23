@@ -131,6 +131,13 @@ namespace
         capture.nativeRootShapeVtableRva = 0x17A96B8u;
         capture.nativeRootShapeVtableMatch = "hkpCapsuleShape";
         capture.nativeRootShapeVtableAddressLibraryId = 227306u;
+        capture.nativeRootShapeVtableTargets.clear();
+        for (std::uint64_t index = 0u; index < 18u; ++index) {
+            capture.nativeRootShapeVtableTargets.push_back(
+                VtableTargetSummary{
+                    0xB1E000u + index * 0x100u,
+                    "module-executable" });
+        }
         capture.nativeRootShapeRttiType = ".?AVhkpCapsuleShape@@";
         capture.nativeRootShapeRttiBases.front().typeName =
             ".?AVhkpCapsuleShape@@";
@@ -159,6 +166,30 @@ namespace
             0x42F00000u, 0xC2700000u, 0xBF800000u };
         capture.nativeCapsuleDistinguishingAabbMaxBits = {
             0x43000000u, 0xC2500000u, 0x3F800000u };
+        capture.nativeCapsuleRaysPresent = true;
+        capture.nativeCapsuleRayFromBits = kCapsuleRayFromBits;
+        capture.nativeCapsuleRayToBits = kCapsuleRayToBits;
+        capture.nativeCapsuleRayHitBits = { 1u, 0u, 1u };
+        capture.nativeCapsuleRayNormalBits = {
+            0x3F800000u, 0u, 0u,
+            0x7FC00000u, 0x7FC00000u, 0x7FC00000u,
+            0xBF800000u, 0u, 0u };
+        capture.nativeCapsuleRayFractionBits = {
+            0x3F000000u, 0x3F800000u, 0x3E800000u };
+        capture.nativeCapsuleRayExtraInfoBits = {
+            2u, 0xFFFFFFFFu, 1u };
+        capture.nativeCapsuleRayShapeKeyBits.fill(0xFFFFFFFFu);
+        capture.nativeCapsuleRayHierarchyKeyBits.fill(0xFFFFFFFFu);
+        capture.nativeRootShapeCodeRanges.clear();
+        capture.nativeRootShapeCodeRanges.push_back(CodeRangeSummary{
+            "capsule-cast-ray",
+            capture.nativeRootShapeVtableTargets[8].rva,
+            capture.nativeRootShapeVtableTargets[8].rva,
+            capture.nativeRootShapeVtableTargets[8].rva + 0x100u,
+            0x100u,
+            Digest("capsule-ray-code"),
+            false,
+        });
         capture.nativeWorldScaleBits = 0x428BF8E4u;
         capture.nativeWorldScaleInverseBits = 0x3C6A1909u;
         capture.moppType.clear();
@@ -231,7 +262,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":8") != std::string::npos &&
+                json.find("\"schema\":9") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -250,10 +281,10 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":8") != std::string::npos &&
+            capsuleJson.find("\"schema\":9") != std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 8 emits exact native capsule distinguishing AABB fields");
+            "schema 9 emits exact native capsule local-ray fields");
     }
 
     void TestModuleRvaNormalization()
@@ -525,6 +556,31 @@ namespace
         Require(
             !ValidateCapture(malformedCapsule).valid,
             "changed distinguishing transform fails closed");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeCapsuleRaysPresent = false;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "missing native capsule rays fail closed");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeCapsuleRayFromBits[0] ^= 1u;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "changed native capsule ray input fails closed");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeCapsuleRayFractionBits[1] = 0u;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "miss ray with changed fraction fails closed");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeCapsuleRayExtraInfoBits[0] = 1u;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "changed native capsule ray hit type fails closed");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeRootShapeCodeRanges[0].targetRva += 1u;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "capsule ray code target mismatch fails closed");
     }
 
     void TestCodeRangeContract()

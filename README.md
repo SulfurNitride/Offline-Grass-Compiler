@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.48.zip`.
+`dist/GrassOracle-0.3.49.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.48` collision mode calls the
+The separate development-only `GrassOracle 0.3.49` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -220,6 +220,16 @@ addition trees over separately rounded binary32 translation/products is
 `(translation + z-product) + (x-product + y-product)`. This closes that scoped
 association family; it does not prove fused arithmetic, ray input/output ABI,
 or any attached-world collision behavior.
+
+Schema 9 adds three fixed local `hkpCapsuleShape::CastRayImpl` calls after a
+complete upstream input-layout citation and a private loaded-function-range
+audit established Skyrim's hidden one-byte return-buffer ABI. Two stock
+capsules each repeat exactly across three fresh processes for a body hit, miss,
+and cap hit, including fractions, normals, hit types, key sentinels, and
+unchanged unattached shape/body state. A conventional project analytic
+candidate matches hit classes but differs from native fractions by up to 274
+ULP. It therefore remains diagnostic only; exact offline ray arithmetic,
+filters, attachment, world queries, and ordering are still unsupported.
 
 An additional opt-in runner observer attempts a bounded external read of the
 `0x0B21760` GetContainer window without giving the plugin a raw-output path.

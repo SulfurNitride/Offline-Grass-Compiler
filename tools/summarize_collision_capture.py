@@ -17,7 +17,7 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 8
+CAPTURE_SCHEMA = 9
 CAPSULE_DISTINGUISHING_ROTATION_BITS = (
     0x3EB851EC, 0x3EF5C28F, 0xBF4CCCCD,
     0xBF4CCCCD, 0x3F19999A, 0x00000000,
@@ -25,6 +25,16 @@ CAPSULE_DISTINGUISHING_ROTATION_BITS = (
 )
 CAPSULE_DISTINGUISHING_TRANSLATION_BITS = (
     0x42F68000, 0xC25E0000, 0x3D000000,
+)
+CAPSULE_RAY_FROM_BITS = (
+    0x00000000, 0x40800000, 0x00000000,
+    0x00000000, 0x40800000, 0x40800000,
+    0xC0800000, 0x00000000, 0x00000000,
+)
+CAPSULE_RAY_TO_BITS = (
+    0x00000000, 0xC0800000, 0x00000000,
+    0x00000000, 0xC0800000, 0x40800000,
+    0x41F00000, 0x00000000, 0x00000000,
 )
 MAX_LOG_BYTES = 8 * 1024 * 1024
 MAX_ARRAY_ELEMENTS = 1 << 20
@@ -97,6 +107,7 @@ BOOL_FIELDS = (
     "native_capsule_fields_present",
     "native_capsule_aabbs_present",
     "native_capsule_distinguishing_aabb_present",
+    "native_capsule_rays_present",
     "mopp_child_present",
     "compressed_wrapper_present",
     "compressed_data_present",
@@ -424,6 +435,76 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
         "native_capsule_distinguishing_aabb_max_bits",
     )):
         raise ValueError("unpopulated distinguishing capsule AABB is nonzero")
+    capsule_ray_fields = (
+        ("native_capsule_ray_from_bits", 9),
+        ("native_capsule_ray_to_bits", 9),
+        ("native_capsule_ray_hit_bits", 3),
+        ("native_capsule_ray_normal_bits", 9),
+        ("native_capsule_ray_fraction_bits", 3),
+        ("native_capsule_ray_extra_info_bits", 3),
+        ("native_capsule_ray_shape_key_bits", 3),
+        ("native_capsule_ray_hierarchy_key_bits", 24),
+        ("native_capsule_ray_hierarchy_index_bits", 3),
+    )
+    for name, length in capsule_ray_fields:
+        normalized[name] = _bounded_int_list(record, name, length)
+    if normalized["native_capsule_rays_present"]:
+        if (
+            tuple(normalized["native_capsule_ray_from_bits"])
+            != CAPSULE_RAY_FROM_BITS
+            or tuple(normalized["native_capsule_ray_to_bits"])
+            != CAPSULE_RAY_TO_BITS
+            or normalized["native_capsule_ray_hit_bits"] != [1, 0, 1]
+            or normalized["native_capsule_ray_extra_info_bits"]
+            != [2, UINT32_MAX, 1]
+            or normalized["native_capsule_ray_shape_key_bits"]
+            != [UINT32_MAX] * 3
+            or normalized["native_capsule_ray_hierarchy_key_bits"]
+            != [UINT32_MAX] * 24
+            or normalized["native_capsule_ray_hierarchy_index_bits"]
+            != [0] * 3
+        ):
+            raise ValueError("native capsule ray inputs/results changed")
+        for ray, hit in enumerate(normalized["native_capsule_ray_hit_bits"]):
+            fraction = _float32_from_bits(
+                normalized["native_capsule_ray_fraction_bits"][ray]
+            )
+            hierarchy_index = struct.unpack(
+                "<i",
+                struct.pack(
+                    "<I",
+                    normalized["native_capsule_ray_hierarchy_index_bits"][ray],
+                ),
+            )[0]
+            normals = [
+                _float32_from_bits(value)
+                for value in normalized["native_capsule_ray_normal_bits"][
+                    ray * 3 : ray * 3 + 3
+                ]
+            ]
+            if (
+                not math.isfinite(fraction)
+                or fraction < 0.0
+                or fraction > 1.0
+                or hierarchy_index < 0
+                or hierarchy_index >= 8
+            ):
+                raise ValueError("native capsule ray output is malformed")
+            if hit:
+                if fraction >= 1.0 or not all(
+                    math.isfinite(value) for value in normals
+                ):
+                    raise ValueError("native capsule ray hit is malformed")
+            elif (
+                normalized["native_capsule_ray_fraction_bits"][ray]
+                != 0x3F800000
+                or not all(math.isnan(value) for value in normals)
+            ):
+                raise ValueError("native capsule ray miss is malformed")
+    elif any(
+        any(normalized[name]) for name, _ in capsule_ray_fields
+    ):
+        raise ValueError("unpopulated native capsule ray fields are nonzero")
     capsule_scalar_names = (
         "native_capsule_radius_bits",
         "native_world_scale_bits",
@@ -905,6 +986,137 @@ def _matching_capsule_distinguishing_candidates(
     ]
 
 
+def _f32_add(left: float, right: float) -> float:
+    return _float32(left + right)
+
+
+def _f32_sub(left: float, right: float) -> float:
+    return _float32(left - right)
+
+
+def _f32_mul(left: float, right: float) -> float:
+    return _float32(left * right)
+
+
+def _f32_vec_sub(left: list[float], right: list[float]) -> list[float]:
+    return [_f32_sub(a, b) for a, b in zip(left, right)]
+
+
+def _f32_dot(left: list[float], right: list[float]) -> float:
+    products = [_f32_mul(a, b) for a, b in zip(left, right)]
+    return _f32_add(_f32_add(products[0], products[1]), products[2])
+
+
+def _project_capsule_ray_v1(
+    vertex_a: list[float],
+    vertex_b: list[float],
+    radius: float,
+    ray_from: list[float],
+    ray_to: list[float],
+) -> tuple[int, int, int]:
+    """Conventional analytic binary32 capsule ray; explicitly non-native."""
+
+    axis = _f32_vec_sub(vertex_b, vertex_a)
+    origin = _f32_vec_sub(ray_from, vertex_a)
+    direction = _f32_vec_sub(ray_to, ray_from)
+    axis_squared = _f32_dot(axis, axis)
+    axis_direction = _f32_dot(axis, direction)
+    axis_origin = _f32_dot(axis, origin)
+    direction_squared = _f32_dot(direction, direction)
+    direction_origin = _f32_dot(direction, origin)
+    origin_squared = _f32_dot(origin, origin)
+    radius_squared = _f32_mul(radius, radius)
+    quadratic_a = _f32_sub(
+        _f32_mul(axis_squared, direction_squared),
+        _f32_mul(axis_direction, axis_direction),
+    )
+    quadratic_b = _f32_sub(
+        _f32_mul(axis_squared, direction_origin),
+        _f32_mul(axis_origin, axis_direction),
+    )
+    quadratic_c = _f32_sub(
+        _f32_sub(
+            _f32_mul(axis_squared, origin_squared),
+            _f32_mul(axis_origin, axis_origin),
+        ),
+        _f32_mul(radius_squared, axis_squared),
+    )
+    discriminant = _f32_sub(
+        _f32_mul(quadratic_b, quadratic_b),
+        _f32_mul(quadratic_a, quadratic_c),
+    )
+    if discriminant < 0.0 or quadratic_a == 0.0:
+        return 0, 0x3F800000, UINT32_MAX
+    root = _float32(math.sqrt(discriminant))
+    fraction = _float32(
+        _f32_sub(-quadratic_b, root) / quadratic_a
+    )
+    projection = _f32_add(
+        axis_origin, _f32_mul(fraction, axis_direction)
+    )
+    if 0.0 < projection < axis_squared and 0.0 <= fraction < 1.0:
+        return 1, _float32_bits(fraction), 2
+
+    cap_origin = origin if projection <= 0.0 else _f32_vec_sub(
+        ray_from, vertex_b
+    )
+    cap_b = _f32_dot(direction, cap_origin)
+    cap_c = _f32_sub(_f32_dot(cap_origin, cap_origin), radius_squared)
+    cap_discriminant = _f32_sub(
+        _f32_mul(cap_b, cap_b),
+        _f32_mul(direction_squared, cap_c),
+    )
+    if cap_discriminant < 0.0 or direction_squared == 0.0:
+        return 0, 0x3F800000, UINT32_MAX
+    fraction = _float32(
+        _f32_sub(-cap_b, _float32(math.sqrt(cap_discriminant))) /
+        direction_squared
+    )
+    if not 0.0 <= fraction < 1.0:
+        return 0, 0x3F800000, UINT32_MAX
+    return 1, _float32_bits(fraction), 0 if projection <= 0.0 else 1
+
+
+def _project_capsule_rays_v1(
+    record: dict[str, object]
+) -> tuple[list[int], list[int], list[int]]:
+    if not record["native_capsule_rays_present"]:
+        return [], [], []
+    vertex_a = [
+        _float32_from_bits(value)
+        for value in record["native_capsule_vertex_a_bits"][:3]
+    ]
+    vertex_b = [
+        _float32_from_bits(value)
+        for value in record["native_capsule_vertex_b_bits"][:3]
+    ]
+    radius = _float32_from_bits(record["native_capsule_radius_bits"])
+    hits: list[int] = []
+    fractions: list[int] = []
+    hit_types: list[int] = []
+    for ray in range(3):
+        offset = ray * 3
+        ray_from = [
+            _float32_from_bits(value)
+            for value in record["native_capsule_ray_from_bits"][
+                offset : offset + 3
+            ]
+        ]
+        ray_to = [
+            _float32_from_bits(value)
+            for value in record["native_capsule_ray_to_bits"][
+                offset : offset + 3
+            ]
+        ]
+        hit, fraction, hit_type = _project_capsule_ray_v1(
+            vertex_a, vertex_b, radius, ray_from, ray_to
+        )
+        hits.append(hit)
+        fractions.append(fraction)
+        hit_types.append(hit_type)
+    return hits, fractions, hit_types
+
+
 def _capsule_aabb_candidate(
     record: dict[str, object], transform: bool
 ) -> tuple[list[int], list[int]]:
@@ -962,6 +1174,18 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
     distinguishing_candidates = _matching_capsule_distinguishing_candidates(
         record
     )
+    project_ray_hits, project_ray_fractions, project_ray_types = (
+        _project_capsule_rays_v1(record)
+    )
+    ray_fraction_ulp_deltas = [
+        project - native
+        for project, native, hit in zip(
+            project_ray_fractions,
+            record["native_capsule_ray_fraction_bits"],
+            record["native_capsule_ray_hit_bits"],
+        )
+        if hit
+    ]
     return {
         "status": record["status"],
         "digest": record[digest_name],
@@ -1065,6 +1289,46 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         ],
         "native_capsule_distinguishing_separate_mul_add_candidates": (
             distinguishing_candidates
+        ),
+        "native_capsule_rays_present": record[
+            "native_capsule_rays_present"
+        ],
+        "native_capsule_ray_from_bits": record[
+            "native_capsule_ray_from_bits"
+        ],
+        "native_capsule_ray_to_bits": record[
+            "native_capsule_ray_to_bits"
+        ],
+        "native_capsule_ray_hit_bits": record[
+            "native_capsule_ray_hit_bits"
+        ],
+        "native_capsule_ray_normal_bits": record[
+            "native_capsule_ray_normal_bits"
+        ],
+        "native_capsule_ray_fraction_bits": record[
+            "native_capsule_ray_fraction_bits"
+        ],
+        "native_capsule_ray_extra_info_bits": record[
+            "native_capsule_ray_extra_info_bits"
+        ],
+        "native_capsule_ray_shape_key_bits": record[
+            "native_capsule_ray_shape_key_bits"
+        ],
+        "native_capsule_ray_hierarchy_key_bits": record[
+            "native_capsule_ray_hierarchy_key_bits"
+        ],
+        "native_capsule_ray_hierarchy_index_bits": record[
+            "native_capsule_ray_hierarchy_index_bits"
+        ],
+        "native_capsule_ray_project_analytic_v1_hit_class_matches": (
+            project_ray_hits == record["native_capsule_ray_hit_bits"]
+            and project_ray_types == record["native_capsule_ray_extra_info_bits"]
+        ),
+        "native_capsule_ray_project_analytic_v1_fraction_ulp_deltas": (
+            ray_fraction_ulp_deltas
+        ),
+        "native_capsule_ray_project_analytic_v1_max_fraction_ulp_delta": (
+            max(map(abs, ray_fraction_ulp_deltas), default=0)
         ),
         "native_world_scale_bits": record["native_world_scale_bits"],
         "native_world_scale_inverse_bits": record[
@@ -1219,10 +1483,13 @@ def _validate_ready_record(record: dict[str, object]) -> None:
         raise ValueError("ready capture lacks native shape identity evidence")
     capsule = record["native_root_shape_vtable_match"] == "hkpCapsuleShape"
     if capsule:
+        code_ranges = record["code_ranges"]
+        vtable_targets = record["vtable_targets"]
         if (
             not record["native_capsule_fields_present"]
             or not record["native_capsule_aabbs_present"]
             or not record["native_capsule_distinguishing_aabb_present"]
+            or not record["native_capsule_rays_present"]
             or record["mopp_type"]
             or record["compressed_shape_type"]
             or record["mopp_child_present"]
@@ -1230,12 +1497,17 @@ def _validate_ready_record(record: dict[str, object]) -> None:
             or record["compressed_data_present"]
             or record["mopp_data_bytes"]
             or record["mopp_digest"]
+            or len(vtable_targets) <= 8
+            or len(code_ranges) != 1
+            or code_ranges[0]["role"] != "capsule-cast-ray"
+            or code_ranges[0]["target_rva"] != vtable_targets[8]["rva"]
         ):
             raise ValueError("ready capsule capture mixes incompatible evidence")
     elif (
         record["native_capsule_fields_present"]
         or record["native_capsule_aabbs_present"]
         or record["native_capsule_distinguishing_aabb_present"]
+        or record["native_capsule_rays_present"]
         or not record["mopp_type"]
         or not record["compressed_shape_type"]
         or not record["mopp_child_present"]

@@ -5,6 +5,17 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.49` and added schema-9 exact local
+  `hkpCapsuleShape::CastRayImpl` evidence. A later official CommonLibSSE-NG
+  commit supplies the complete 0x30-byte input layout, while a private complete
+  loaded-function-range audit established Skyrim's hidden one-byte `hkBool`
+  return buffer ABI. Six fresh isolated runs across two stock capsules agree
+  exactly on transverse-body hit, offset miss, and axial-cap hit outputs,
+  including fractions, normals, hit types, invalid key sentinels, and unchanged
+  shape/body state. A separately labelled conventional binary32 analytic
+  comparator matches hit classes but differs from native hit fractions by up
+  to 274 ULP, so exact offline ray arithmetic, attachment, filtering, and world
+  queries remain unpromoted.
 - Bumped the development oracle to `0.3.48` and added schema-8 exact capsule
   AABBs under a fixed project-owned orthonormal transform with nonzero
   translation. Six fresh isolated captures across two stock capsule fixtures
