@@ -196,7 +196,13 @@ order alone is insufficient.
    remain unresolved. A private clean-room comparison fits 216/216 declared
    through-path matrix lanes, but conventional diagonal ordering and
    normalize-first variants miss 9 and 96 lanes respectively; this does not
-   attribute the fit to the helper. F-130 supplies a one-ULP
+   attribute the fit to the helper. F-137 extends the observer to 13 reviewed
+   finite inputs and separates four named aggregate output candidates
+   (124/156, 84/156, 72/156, and 67/156 matches). This remains through-path
+   output discrimination only: helper ownership, ABI, hidden branches,
+   FTZ/DAZ state, and general arithmetic remain Unknown. ADR-0048 therefore
+   keeps all arithmetic and production wiring fail-closed. F-130 supplies a
+   one-ULP
    translation discriminator: direct
    serialized rigid Y matches native, while component-wise binary32 owner Y
    times captured scale does not. Higher-precision causal alternatives,

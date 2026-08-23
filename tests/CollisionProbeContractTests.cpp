@@ -301,7 +301,7 @@ namespace
                     std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 17 emits exact native quaternion and capsule-ray fields");
+            "schema 19 emits exact native quaternion and capsule-ray fields");
 
         auto pine04 = capsule;
         pine04.modelPath = std::string(kCapsulePine04FixturePath);
@@ -404,6 +404,18 @@ namespace
         Require(
             !ValidateCapture(changedExperimentInput).valid,
             "changed SetRotation experiment input fails closed");
+        for (std::size_t lane =
+                 6u * kSetRotationExperimentQuaternionLaneCount;
+             lane < kSetRotationExperimentInputQuaternionBits.size();
+             ++lane) {
+            auto changedAddedInput = experiment;
+            changedAddedInput
+                .nativeRigidMotionSetRotationExperimentInputQuaternionBits[lane] ^=
+                1u;
+            Require(
+                !ValidateCapture(changedAddedInput).valid,
+                "every expanded SetRotation input lane is corpus-bound");
+        }
         auto malformedExperimentOutput = experiment;
         malformedExperimentOutput
             .nativeRigidMotionSetRotationExperimentOutputMatrixBits[0] =
@@ -411,6 +423,52 @@ namespace
         Require(
             !ValidateCapture(malformedExperimentOutput).valid,
             "nonfinite SetRotation experiment output fails closed");
+        for (std::size_t lane = 6u * kSetRotationExperimentMatrixLaneCount;
+             lane < experiment
+                       .nativeRigidMotionSetRotationExperimentOutputMatrixBits
+                       .size();
+             ++lane) {
+            auto changedAddedOutput = experiment;
+            changedAddedOutput
+                .nativeRigidMotionSetRotationExperimentOutputMatrixBits[lane] =
+                0x7FC00000u;
+            Require(
+                !ValidateCapture(changedAddedOutput).valid,
+                "every expanded SetRotation output lane is finite-bound");
+        }
+        for (std::size_t lane = 6u * 3u;
+             lane < experiment
+                       .nativeRigidMotionSetRotationExperimentOutputTranslationBits
+                       .size();
+             ++lane) {
+            auto changedAddedTranslation = experiment;
+            changedAddedTranslation
+                .nativeRigidMotionSetRotationExperimentOutputTranslationBits[lane] ^=
+                1u;
+            Require(
+                !ValidateCapture(changedAddedTranslation).valid,
+                "every expanded SetRotation translation lane is invariant-bound");
+        }
+        for (std::size_t lane = 0u;
+             lane < experiment
+                       .nativeRigidMotionSetRotationExperimentOriginalMatrixBits
+                       .size();
+             ++lane) {
+            auto changedOriginal = experiment;
+            changedOriginal
+                .nativeRigidMotionSetRotationExperimentOriginalMatrixBits[lane] =
+                0x7FC00000u;
+            Require(
+                !ValidateCapture(changedOriginal).valid,
+                "every original SetRotation matrix lane is finite-bound");
+            auto changedRestored = experiment;
+            changedRestored
+                .nativeRigidMotionSetRotationExperimentRestoredMatrixBits[lane] =
+                0x7FC00000u;
+            Require(
+                !ValidateCapture(changedRestored).valid,
+                "every restored SetRotation matrix lane is finite-bound");
+        }
         auto absentNonzeroExperiment = pine04;
         absentNonzeroExperiment
             .nativeRigidMotionSetRotationExperimentInputQuaternionBits[0] = 1u;

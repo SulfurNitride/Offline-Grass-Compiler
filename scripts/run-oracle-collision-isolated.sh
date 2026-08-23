@@ -524,31 +524,31 @@ case "${capture_status}" in
         ;;
     ready)
         capsule_ready_count="$(grep -Ec \
-            '"schema":18,"event":"collision-loader-capture","status":"ready".*"native_root_shape_vtable_match":"hkpCapsuleShape".*"collision_owner_transforms_present":true.*"native_rigid_motion_transform_present":true.*"native_rigid_motion_quaternions_present":true.*"native_capsule_fields_present":true.*"native_capsule_aabbs_present":true.*"native_capsule_distinguishing_aabb_present":true.*"native_capsule_rays_present":true.*"semantic_digest":"[0-9a-f]{64}"' \
+            '"schema":19,"event":"collision-loader-capture","status":"ready".*"native_root_shape_vtable_match":"hkpCapsuleShape".*"collision_owner_transforms_present":true.*"native_rigid_motion_transform_present":true.*"native_rigid_motion_quaternions_present":true.*"native_capsule_fields_present":true.*"native_capsule_aabbs_present":true.*"native_capsule_distinguishing_aabb_present":true.*"native_capsule_rays_present":true.*"semantic_digest":"[0-9a-f]{64}"' \
             "${capture_directory}/GrassOracle.log" || true)"
         if [[ "${capsule_ready_count}" != 1 ]]; then
-            echo "Refusing to store capture: ready status lacks the schema-18 exact fixture contract." >&2
+            echo "Refusing to store capture: ready status lacks the schema-19 exact fixture contract." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi
         if [[ "${model_path}" == "meshes/landscape/trees/treepineforest04.nif" ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_target_present":true.*"native_rigid_motion_set_rotation_slot_rva":[1-9][0-9]*.*"native_rigid_motion_set_rotation_resolved_rva":[1-9][0-9]*' \
                 "${capture_directory}/GrassOracle.log"; then
-            echo "Refusing to store capture: pine04 lacks the schema-18 SetRotation target contract." >&2
+            echo "Refusing to store capture: pine04 lacks the schema-19 SetRotation target contract." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi
         if [[ "${model_path}" == "meshes/landscape/trees/treepineforest04.nif" ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_quaternion_helper_present":true.*"native_rigid_motion_set_rotation_quaternion_helper_rva":11049840.*"native_rigid_motion_set_rotation_quaternion_helper_call_rva":12477950.*"native_rigid_motion_set_rotation_quaternion_helper_closure_count":[1-8]' \
                 "${capture_directory}/GrassOracle.log"; then
-            echo "Refusing to store capture: pine04 lacks the schema-18 quaternion-helper identity contract." >&2
+            echo "Refusing to store capture: pine04 lacks the schema-19 quaternion-helper identity contract." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi
         if [[ "${capture_motion_experiment}" == 1 ]] &&
-            ! grep -Eq '"native_rigid_motion_set_rotation_experiment_present":true.*"native_rigid_motion_set_rotation_experiment_observation_kind":"verified-set-rotation-output".*"native_rigid_motion_set_rotation_experiment_sample_count":6' \
+            ! grep -Eq '"native_rigid_motion_set_rotation_experiment_present":true.*"native_rigid_motion_set_rotation_experiment_observation_kind":"verified-set-rotation-output".*"native_rigid_motion_set_rotation_experiment_sample_count":13' \
                 "${capture_directory}/GrassOracle.log"; then
-            echo "Refusing to store capture: pine04 lacks the complete SetRotation experiment contract." >&2
+            echo "Refusing to store capture: pine04 lacks the complete schema-19 SetRotation experiment contract." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi

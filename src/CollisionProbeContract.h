@@ -10,12 +10,12 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 18u;
-    // The development-only ABI experiment calls the already verified
-    // SetRotation target with a fixed binary32 corpus. Matrix output lanes
-    // are the three complete hkMatrix3 columns (XYZW, column-major); motion
-    // translation is recorded separately for each sample.
-    inline constexpr std::size_t kSetRotationExperimentSampleCount = 6u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 19u;
+    // The development-only through-path experiment calls the already verified
+    // SetRotation target with a finite discriminator corpus. Matrix output
+    // lanes are the three complete hkMatrix3 columns (XYZW, column-major);
+    // motion translation is recorded separately for each sample.
+    inline constexpr std::size_t kSetRotationExperimentSampleCount = 13u;
     inline constexpr std::size_t kSetRotationExperimentQuaternionLaneCount =
         4u;
     inline constexpr std::size_t kSetRotationExperimentMatrixLaneCount = 12u;
@@ -31,9 +31,26 @@ namespace grass_oracle::collision_probe
             0x00000000u, 0x00000000u, 0x3F3504F3u, 0x3F3504F3u,
             // Original pine04 motion quaternion (captured, not guessed).
             0x3EFFEE83u, 0xBEFFDDB4u, 0x3F001030u, 0x3F0009B1u,
-            // Finite mixed-sign branch-distinguishing input (norm squared
-            // 0.99; deliberately not normalized by the observer).
-            0x3E99999Au, 0xBECCCCCDu, 0x3F000000u, 0x3F333333u};
+            // Finite mixed-sign comparator input (norm squared 0.99;
+            // deliberately not normalized by the observer).
+            0x3E99999Au, 0xBECCCCCDu, 0x3F000000u, 0x3F333333u,
+            // Reviewed finite discriminator extensions: sign, negative-W,
+            // norm, layout, and W=0 controls. These are aggregate
+            // SetRotation-output probes, not native branch claims.
+            // Negative-Z counterpart of the fixed binary32 axis input.
+            0x00000000u, 0x00000000u, 0x3F3504F3u, 0xBF3504F3u,
+            // Mixed input with negative W.
+            0x3E99999Au, 0xBECCCCCDu, 0x3F000000u, 0xBF333333u,
+            // Sign/component permutation.
+            0xBE99999Au, 0x3ECCCCCDu, 0xBF000000u, 0x3F333333u,
+            // Mixed finite norm below one.
+            0x3E4CCCCDu, 0x3ECCCCCDu, 0x3F0CCCCDu, 0x3F333333u,
+            // Finite unit-scale permutation.
+            0x3ECCCCCDu, 0x3F4CCCCDu, 0x3E4CCCCDu, 0x3ECCCCCDu,
+            // Finite W=0 mixed input.
+            0x3F4CCCCDu, 0xBF19999Au, 0x00000000u, 0x00000000u,
+            // Finite norm-above-one input.
+            0x3F99999Au, 0xBECCCCCDu, 0x3E99999Au, 0x3F333333u};
     inline constexpr std::string_view kCapsulePine05FixturePath =
         "meshes/landscape/trees/treepineforest05.nif";
     inline constexpr std::string_view kCapsulePine04FixturePath =

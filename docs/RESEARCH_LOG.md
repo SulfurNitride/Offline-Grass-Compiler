@@ -1,5 +1,48 @@
 # Research log
 
+## 2026-08-23 - Schema-19 finite SetRotation discriminator corpus
+
+**Confirmed design:** The development-only observer calls only the already
+verified SetRotation target, resets to identity before each sample, records
+complete 3x4 matrix columns plus separate translation, and restores the
+original matrix exactly. The ordered corpus has 13 finite inputs: the six
+schema-18 controls plus reviewed Z-negative, negative-W, sign/component
+permutation, norm/layout, W=0, and norm-above-one controls. C++ and Python
+contracts use the same input bits and reject malformed, partial, nonfinite,
+unstable, or unrestored records.
+
+**Confirmed exact-three result:** Three fresh final-source pine04 processes
+agree on semantic digest
+6508322b5de6b6308313ce430d9bd7a87b93de6bb0539799123a528ac07dc2d0 and
+normalized-summary SHA-256
+23f71250f80980ff60a5ddc151c9184e25d56686c29b25e24e48ca308fbbea78. The
+final-source DLL is 1,302,016 bytes with SHA-256
+022a76b11f113ff2190a288d36295b206ec7b14ff3f734407f459a9d0e4946ae; the
+444,488-byte package has SHA-256
+90a5c1abca4fe43a2c5c2b98dcee2dd237da91de27cf064d6f912d0c1ae63fd3. The
+three accepted log SHA-256 values are
+4f381990e5668d1f596b5640a2fc82c683a7ce0caba0dc97d91a5c93185ca19b,
+211485e02cc739296f3b4a45ee59cbd9de34a1e042f8dc91e94cd56ae2e6ff92, and
+0b4977ffc533716561e650a0843956b9df97eefc2ed461cfeeea2eeb6a380cf3. A
+separate pine05 process has the experiment absent, with log SHA-256
+7c88e176872960b1d4a6a87396cf2936b95aa34cc2ae38028c2a0333791f2c9c,
+confirming fixture gating.
+
+**Confirmed bounded comparison:** Private normalized-field comparisons keep
+named aggregate candidates separate. Separate-rounded conventional diagonal,
+normalize-first, transpose, and normalize-first-transpose candidates match
+124/156, 84/156, 72/156, and 67/156 matrix lanes respectively. These are
+candidate-output separation results only; no result attributes arithmetic to
+helper RVA 0xA89B70. For example, separate-rounded sample 1/lane 3 predicts
+00000000 versus observed BF7FFFFF, while normalize-first sample 5/lane 0
+predicts 3E2FD6A0 versus observed 3E3851EA.
+
+**Unknown boundary:** Helper ABI, register ownership, SIMD lane association,
+hidden branches, FTZ/DAZ state, normalization policy, operation ordering, and
+general domain remain Unknown. No standalone routine or production provider,
+collision, or CGID behavior is promoted. The smallest next experiment is a
+restorable helper-entry/exit observer with explicit ownership proof.
+
 ## 2026-08-23 - Native SetRotation quaternion helper identity
 
 ## 2026-08-23 - Schema-18 SetRotation through-path helper experiment

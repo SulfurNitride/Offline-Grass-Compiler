@@ -128,9 +128,12 @@ def capture_record() -> dict[str, object]:
         "native_rigid_motion_set_rotation_experiment_present": False,
         "native_rigid_motion_set_rotation_experiment_observation_kind": "",
         "native_rigid_motion_set_rotation_experiment_sample_count": 0,
-        "native_rigid_motion_set_rotation_experiment_input_quaternion_bits": [0] * 24,
-        "native_rigid_motion_set_rotation_experiment_output_matrix_bits": [0] * 72,
-        "native_rigid_motion_set_rotation_experiment_output_translation_bits": [0] * 18,
+        "native_rigid_motion_set_rotation_experiment_input_quaternion_bits": [0]
+        * (summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT * 4),
+        "native_rigid_motion_set_rotation_experiment_output_matrix_bits": [0]
+        * (summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT * 12),
+        "native_rigid_motion_set_rotation_experiment_output_translation_bits": [0]
+        * (summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT * 3),
         "native_rigid_motion_set_rotation_experiment_original_matrix_bits": [0] * 12,
         "native_rigid_motion_set_rotation_experiment_restored_matrix_bits": [0] * 12,
         "native_rigid_motion_set_rotation_target_present": False,
@@ -514,6 +517,22 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
                     copy.deepcopy(malformed_experiment),
                 ]
             )
+        for lane in range(
+            6 * 4,
+            len(summarizer.SET_ROTATION_EXPERIMENT_INPUT_QUATERNION_BITS),
+        ):
+            changed_added_input = copy.deepcopy(experiment)
+            changed_added_input[
+                "native_rigid_motion_set_rotation_experiment_input_quaternion_bits"
+            ][lane] ^= 1
+            with self.assertRaisesRegex(ValueError, "experiment corpus"):
+                summarizer.summarize_records(
+                    [
+                        changed_added_input,
+                        copy.deepcopy(changed_added_input),
+                        copy.deepcopy(changed_added_input),
+                    ]
+                )
         absent_nonzero = copy.deepcopy(pine04)
         absent_nonzero[
             "native_rigid_motion_set_rotation_experiment_input_quaternion_bits"
@@ -584,6 +603,61 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
             summarizer.summarize_records(
                 [nonfinite, copy.deepcopy(nonfinite), copy.deepcopy(nonfinite)]
             )
+        for lane in range(
+            6 * 12,
+            len(
+                experiment[
+                    "native_rigid_motion_set_rotation_experiment_output_matrix_bits"
+                ]
+            ),
+        ):
+            changed_added_output = copy.deepcopy(experiment)
+            changed_added_output[
+                "native_rigid_motion_set_rotation_experiment_output_matrix_bits"
+            ][lane] = 0x7FC00000
+            with self.assertRaisesRegex(ValueError, "experiment corpus"):
+                summarizer.summarize_records(
+                    [
+                        changed_added_output,
+                        copy.deepcopy(changed_added_output),
+                        copy.deepcopy(changed_added_output),
+                    ]
+                )
+        for lane in range(
+            6 * 3,
+            len(
+                experiment[
+                    "native_rigid_motion_set_rotation_experiment_output_translation_bits"
+                ]
+            ),
+        ):
+            changed_added_translation = copy.deepcopy(experiment)
+            changed_added_translation[
+                "native_rigid_motion_set_rotation_experiment_output_translation_bits"
+            ][lane] ^= 1
+            with self.assertRaisesRegex(ValueError, "experiment corpus"):
+                summarizer.summarize_records(
+                    [
+                        changed_added_translation,
+                        copy.deepcopy(changed_added_translation),
+                        copy.deepcopy(changed_added_translation),
+                    ]
+                )
+        for name in (
+            "native_rigid_motion_set_rotation_experiment_original_matrix_bits",
+            "native_rigid_motion_set_rotation_experiment_restored_matrix_bits",
+        ):
+            for lane in range(len(experiment[name])):
+                changed_snapshot = copy.deepcopy(experiment)
+                changed_snapshot[name][lane] = 0x7FC00000
+                with self.assertRaisesRegex(ValueError, "experiment corpus"):
+                    summarizer.summarize_records(
+                        [
+                            changed_snapshot,
+                            copy.deepcopy(changed_snapshot),
+                            copy.deepcopy(changed_snapshot),
+                        ]
+                    )
         changed_final = copy.deepcopy(pine04)
         changed_final["native_rigid_motion_set_rotation_resolved_rva"] += 1
         with self.assertRaisesRegex(ValueError, "quaternion helper"):

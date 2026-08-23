@@ -1,5 +1,48 @@
 # Sources
 
+## Project-authored 0.3.59 schema-19 finite SetRotation discriminator
+
+- The 13-input finite corpus and schema fields are declared in
+  src/CollisionProbeContract.h:13-53, with the observer mutation/capture loop
+  in src/CollisionProbe.cpp:2414-2517. The loop uses only the verified
+  SetRotation target, captures complete matrix columns and separate
+  translation, and restores the original matrix.
+- C++ validation, canonical digest, and JSON are implemented in
+  src/CollisionProbeContract.cpp:753-834,1490-1570,1820-1858. The independent
+  Python validator carries the matching schema/corpus and experiment gates in
+  tools/summarize_collision_capture.py:19-45,387-416,509-586,1737-1760.
+  Focused adversarial tests are in
+  tests/CollisionProbeContractTests.cpp:366-550 and
+  tests/test_summarize_collision_capture.py:453-680. The isolated runner
+  requires schema 19, the pine04 target/helper contract, sample count 13, and
+  independent normalized validation at
+  scripts/run-oracle-collision-isolated.sh:526-565.
+- Three accepted ignored final-source pine04 logs agree on semantic digest
+  6508322b5de6b6308313ce430d9bd7a87b93de6bb0539799123a528ac07dc2d0 and
+  normalized-summary SHA-256
+  23f71250f80980ff60a5ddc151c9184e25d56686c29b25e24e48ca308fbbea78.
+  Log hashes are
+  4f381990e5668d1f596b5640a2fc82c683a7ce0caba0dc97d91a5c93185ca19b,
+  211485e02cc739296f3b4a45ee59cbd9de34a1e042f8dc91e94cd56ae2e6ff92, and
+  0b4977ffc533716561e650a0843956b9df97eefc2ed461cfeeea2eeb6a380cf3.
+  Final-source DLL SHA-256 is
+  022a76b11f113ff2190a288d36295b206ec7b14ff3f734407f459a9d0e4946ae
+  (1,302,016 bytes); package SHA-256 is
+  90a5c1abca4fe43a2c5c2b98dcee2dd237da91de27cf064d6f912d0c1ae63fd3
+  (444,488 bytes).
+- A separate final-source pine05 log retains the experiment absent; its log
+  SHA-256 is
+  7c88e176872960b1d4a6a87396cf2936b95aa34cc2ae38028c2a0333791f2c9c.
+  The private candidate comparison is bounded to normalized fields and does
+  not claim helper ABI or native arithmetic attribution.
+- CommonLibSSE-NG commit b93280e832f263dbef44e44cbe2936622a02f91a supplies the
+  declared hkpMotion layout/signature at
+  include/RE/H/hkpMotion.h:15-55,76-94; this supports the verified
+  SetRotation call-site observation only. Zydis 4.1.1 remains pinned through
+  vcpkg commit ec62869cdd9f80413abb5e4c1d8b68688df932f4 for structural flow
+  checks. The helper identity/control-flow evidence remains the schema-17
+  record pinned to commit dd3b172.
+
 ## Project-authored 0.3.58 schema-18 SetRotation through-path experiment
 
 - `src/CollisionProbe.cpp:50-54,2295-2326,2327-2391,2415-2517` captures the

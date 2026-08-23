@@ -1,5 +1,42 @@
 # Reproducible build report
 
+## 2026-08-23 - Schema-19 finite SetRotation discriminator corpus
+
+- GrassOracle 0.3.59/schema 19 records 13 reviewed finite binary32 inputs
+  through the exact verified SetRotation target. It retains complete 12-lane
+  matrix output, separate translation, and exact original/restored matrix
+  snapshots. No helper ABI or arithmetic provider is promoted.
+- Three fresh isolated final-source pine04 processes agree on semantic digest
+  6508322b5de6b6308313ce430d9bd7a87b93de6bb0539799123a528ac07dc2d0 and
+  normalized-summary SHA-256
+  23f71250f80980ff60a5ddc151c9184e25d56686c29b25e24e48ca308fbbea78.
+  Accepted log hashes are
+  4f381990e5668d1f596b5640a2fc82c683a7ce0caba0dc97d91a5c93185ca19b,
+  211485e02cc739296f3b4a45ee59cbd9de34a1e042f8dc91e94cd56ae2e6ff92, and
+  0b4977ffc533716561e650a0843956b9df97eefc2ed461cfeeea2eeb6a380cf3.
+- The final-source DLL is 1,302,016 bytes, SHA-256
+  022a76b11f113ff2190a288d36295b206ec7b14ff3f734407f459a9d0e4946ae.
+  The four-job Windows Release package is 444,488 bytes, SHA-256
+  90a5c1abca4fe43a2c5c2b98dcee2dd237da91de27cf064d6f912d0c1ae63fd3.
+  A separate pine05 process retains experiment fields absent; its log hash is
+  7c88e176872960b1d4a6a87396cf2936b95aa34cc2ae38028c2a0333791f2c9c.
+- Private normalized-field candidate comparisons match 124/156 for
+  separate-rounded conventional diagonal order, 84/156 for normalize-first,
+  72/156 for transpose, and 67/156 for normalize-first transpose. These
+  named aggregate comparisons are evidence separation only; no native helper
+  association is established.
+- Strict host C++ contract tests passed in normal and NDEBUG builds. Standard
+  offline Release, pinned-LZ4 Release, and Debug trees each passed 29/29
+  CTests. The pinned Windows container compiled schema-19 Release and Debug
+  plugin/test trees with at most four jobs; each registered four CTest targets
+  with ctest -N. Debug used the disposable release-CRT include because debug
+  CRT import libraries are unavailable in the container; cross-built Windows
+  tests were not run because Wine is unavailable.
+- Full Python discovery passed 79/79, including the expanded C++/Python corpus
+  gates; compileall, tracked shell syntax, and git diff --check passed.
+  No normal profile, final modlist, proprietary tracked data, or new
+  controlled-runtime residue was retained.
+
 ## 2026-08-23 - Schema-18 SetRotation through-path experiment
 
 - GrassOracle `0.3.58`/schema 18 records six fixed binary32 inputs and complete

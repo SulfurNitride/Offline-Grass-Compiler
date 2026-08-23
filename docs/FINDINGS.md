@@ -3182,6 +3182,34 @@ range, ABI, or arithmetic. No general quaternion conversion, attached-scene
 behavior, provider/generator integration, or CGID collision behavior is
 promoted. See ADR-0045.
 
+## F-137 - Expanded SetRotation discrimination remains aggregate and bounded
+
+**Status:** The schema-19 through-path record is **Confirmed** for the
+declared pine04 corpus and exact-three final-source processes; helper ABI and
+general quaternion arithmetic remain **Unknown**.
+
+The development-only observer extends the six schema-18 inputs to 13 finite
+binary32 inputs. The seven reviewed extensions cover Z-negative, negative-W,
+sign/component permutation, norm/layout, W=0, and norm-above-one controls.
+Identity is reapplied before each sample, all 12 matrix lanes are recorded,
+translation is separate, and original/restored matrix bits are required to
+match. Three fresh processes agree on semantic digest
+6508322b5de6b6308313ce430d9bd7a87b93de6bb0539799123a528ac07dc2d0 and
+normalized summary
+23f71250f80980ff60a5ddc151c9184e25d56686c29b25e24e48ca308fbbea78. A
+separate pine05 process retains the experiment fields absent.
+
+Private normalized-field comparisons explicitly separate four named aggregate
+models: separate-rounded conventional diagonal ordering matches 124/156
+matrix lanes, normalize-first matches 84/156, transpose matches 72/156, and
+normalize-first transpose matches 67/156. These counts are output
+discrimination for the named candidates only (for example, sample 1/lane 3
+separate-rounded 00000000 versus observed BF7FFFFF, and sample 5/lane 0
+normalize-first 3E2FD6A0 versus observed 3E3851EA); they do not establish helper
+register ownership, native branches, or a general formula. No standalone
+routine or production path is promoted. See ADR-0048 and the schema-19
+experiment entry.
+
 ## F-136 - SetRotation through-path corpus is bounded but helper ABI remains unknown
 
 **Status:** Through-verified SetRotation I/O is **Confirmed** for the declared

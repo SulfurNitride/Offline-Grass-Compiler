@@ -5,6 +5,15 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to 0.3.59 and schema 19. Expanded the
+  pine04-only SetRotation through-path observer to 13 reviewed finite
+  discriminator inputs, including sign, negative-W, W=0, layout, and norm
+  controls. Three fresh final-source processes agree on all normalized output
+  fields; a separate pine05 process retains the experiment absent. Named
+  clean-room aggregate candidates remain diagnostic only: helper ABI,
+  register ownership, SIMD association, and general arithmetic remain
+  Unknown. Added ADR-0048 and updated the experiment entry.
+
 - Bumped the development oracle to `0.3.58` and schema 18. Added an isolated
   pine04-only SetRotation through-path experiment with six fixed binary32
   quaternion inputs, complete 12-lane matrix-column outputs, per-sample
