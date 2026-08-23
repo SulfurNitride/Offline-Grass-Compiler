@@ -3021,3 +3021,34 @@ justified. Its normalized semantic SHA-256 was
 `acf8f61e8ebf46efbc9238919fc158c517ed1959adee6ddcbaedadf8a9590023`.
 Native sin/cos bit-exactness and unchanged runtime loading remain Unknown
 pending a later controlled capture.
+
+## F-115 - Native transform comparison has an explicit bounded f32 contract
+
+**Status:** The clean-room implementation and synthetic tests are **Confirmed**;
+equivalence to Skyrim's live helper and coverage outside the bounded normal
+domain remain **Unknown**.
+
+`tools/summarize_refr_transform_capture.py` now exposes comparator
+`native-refr-transform-f32-v1`. It applies explicit binary32 conversion after
+each documented operation, including the tiny path, split-pi reduction,
+nearest-even quadrant selection, signed four-term Horner polynomial, and the
+right-associated `Rx(-x) * (Ry(-y) * Rz(-z))` matrix product with
+left-associated binary32 sums inside each element. It
+accepts only finite `x` and cosine lanes with `abs(v) < 10000.0f`; unsupported
+domain results carry an explicit reason and cannot fall through to host libm.
+The previous host-float64 epsilon comparator remains a diagnostic with an
+explicitly false promotion-eligibility flag.
+
+The promotion report now requires all comparator lanes supported, all 9 matrix
+bits exact, one canonical mathematical equivalence class (with per-alias bit
+metrics and the best exact representation reported),
+complete six-reference/code gates, and exact three-run semantic agreement.
+Synthetic tests cover constants, signed zero, the threshold, normal reduction,
+quadrant signs, matrix ordering, domain rejection, unsupported samples, bit
+mismatches, aliases, and legacy partial evidence.
+
+The approved archived run7--run9 validation produced 295 samples and
+`2655/2655` exact native matrix bits with `max_abs_error=0.0`; it remains
+inconclusive and non-promotable because explicit schema-1 migration forces
+partial historical code evidence. This aggregate confirms only the bounded
+analyzer behavior on archived records, not live native equivalence.

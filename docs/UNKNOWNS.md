@@ -123,6 +123,16 @@ order alone is insufficient.
    exact stock cell unchanged, and whether native outputs are bit-exact under
    the six-reference shape, remain **Unknown** until a later capture.
 
+   The clean-room `native-refr-transform-f32-v1` comparator is synthetic-test
+   **Confirmed** for its documented tiny/normal binary32 paths and exact
+   matrix sequencing. Its finite normal-domain limit (`abs(v) < 10000.0f` for
+   both logical lanes) is an intentional unsupported boundary, not evidence
+   that Skyrim uses the same helper for every finite input. Archived run7--9
+   tooling validation reached 2655/2655 exact matrix bits with zero reported
+   error, but schema-1 migration keeps that historical result
+   non-promotable. Live all-finite-domain equivalence and the exact six-ref
+   runtime result remain **Unknown**.
+
 1. How do the now-exact range/damage, switch, billboard, value, ordered, and
    multibound node fields affect active children, world transforms, culling,
    and collision-scene membership at runtime? Serialized layout and child-only

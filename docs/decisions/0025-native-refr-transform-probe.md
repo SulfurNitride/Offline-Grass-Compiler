@@ -2,12 +2,13 @@
 
 Date: 2026-08-20
 
-Revision: 2026-08-21 — instruction-boundary-aware control-flow completeness,
+Revision: 2026-08-23 — instruction-boundary-aware control-flow completeness,
 exact unwind-entry enforcement and review corrections, canonical candidate
 aliases, explicit schema-1 partial import, descriptor-backed
 private runner hardening, bounded diagnostic finalization, and the bounded
-direct tail-transfer closure. The controlled transform fixture is now the
-exact six-reference Tamriel CELL contract.
+direct tail-transfer closure, and the clean-room binary32 comparator. The
+controlled transform fixture is now the exact six-reference Tamriel CELL
+contract.
 
 ## Status
 
@@ -72,6 +73,21 @@ The default schema-2 parser rejects schema 1. An explicit
 `--legacy-schema-1-partial` path imports only the known archived schema-1 shape
 in memory, forces `partial-code` and missing control-flow completeness, and
 cannot satisfy the promotion gate.
+
+The promotion comparator is explicitly clean-room and bounded. It rounds every
+documented intermediate to IEEE binary32, implements the tiny and split-pi
+normal paths with nearest-even reduction and the audited four-term Horner
+polynomial, and evaluates the right-associated
+`Rx(-x) * (Ry(-y) * Rz(-z))` product with left-associated binary32 sums
+inside each matrix element. It supports only finite logical lanes with
+`abs(v) < 10000.0f`, including the cosine lane after the `pi/2_f32` addition;
+unsupported lanes are explicit inconclusive evidence. The prior host-float64
+epsilon comparison is retained only as a diagnostic and is never promotion
+eligible. Promotion requires supported lanes, exact 9/9 matrix bits for every
+sample, one canonical equivalence class with aliases reported, complete
+fixture/code gates, and exact three-run semantic agreement. This implementation
+and its synthetic tests are Confirmed; equivalence to the live native helper
+and unrestricted finite-domain coverage remain Unknown.
 
 The transform fixture is exact and deterministic: Tamriel worldspace
 `0x0000003C`, exterior coordinates `(5,35)`, resolved CELL `0x0000392C`, and

@@ -1,5 +1,23 @@
 # Reproducible build report
 
+## 2026-08-23 - Clean-room f32 transform comparator validation
+
+- This milestone changed only the Python summarizer/tests and documentation;
+  no C++ rebuild was required. The comparator uses explicit binary32 barriers,
+  bounded finite-lane checks, exact native matrix sequencing, and a separate
+  non-promotable host-float64 diagnostic.
+- Focused summarizer tests passed 11/11 and full Python discovery passed 73/73.
+  `compileall`, shell syntax checks, and `git diff --check` passed. The
+  existing pinned Windows Debug/Release plugin trees remain valid for this
+  Python-only change; cross-built CTest execution remains unavailable without
+  Wine.
+- Existing approved archived run7--run9 records were consumed only through
+  the explicit schema-1 migration/tooling boundary. Aggregate output was
+  295 samples, `2655/2655` exact native matrix bits, `max_abs_error=0.0`,
+  and `promotion_gate=false`; no raw values or private paths were emitted.
+- No Skyrim process was launched; no runtime capture, final modlist, tracked
+  private artifact, or promotion was produced.
+
 ## 2026-08-21 - Exact six-reference Tamriel fixture rebuild
 
 - Fresh pinned-container Debug (`build/refr-debug-tamriel-final`) and

@@ -1,5 +1,29 @@
 # Native REFR transform experiment
 
+## 2026-08-23 clean-room binary32 comparator
+
+**Confirmed implementation/test result:** The offline analyzer now has a
+`native-refr-transform-f32-v1` comparator that applies explicit binary32
+rounding after every documented reduction and matrix operation. It models the
+tiny path, split-pi normal path, nearest-even reduction, signed Horner
+polynomial, and the right-associated `Rx(-x) * (Ry(-y) * Rz(-z))` product
+with left-associated binary32 sums inside each matrix element.
+It uses no host `sin`/`cos` for promotion. Both logical lanes must be finite
+and below `abs(v) < 10000.0f`; unsupported values produce an explicit
+inconclusive domain result. The former host-float64 epsilon path is retained
+only as a non-promotable diagnostic.
+
+The report exposes supported-domain state, exact matrix-bit counts, canonical
+mathematical candidate classes, per-alias metrics, and the best exact
+representation. Promotion requires every supported
+sample to match all nine matrix lanes exactly, plus the existing exact
+fixture/code/three-run gates. Synthetic tests cover signed zero, threshold and
+normal reduction bits, matrix ordering, domain rejection, mismatches,
+unsupported samples, aliases, and legacy partial status. Existing approved
+run7--run9 tooling validation reached 2655/2655 exact matrix bits with
+`max_abs_error=0.0`, but remains historical/inconclusive under schema-1
+migration; live native equivalence remains **Unknown**.
+
 ## 2026-08-21 exact six-reference Tamriel fixture
 
 **Confirmed offline design boundary:** The fixture now loads Tamriel worldspace
@@ -169,9 +193,10 @@ logs remain ignored private artifacts.
 The analyzer consumes exactly three fresh captures. It rejects malformed,
 truncated, wrong-runtime, wrong-bounds, duplicate, missing, inconsistent, and
 raw-code-bearing records. It explicitly handles partial status as
-inconclusive. Candidate comparison covers six Euler orders, sign variants, and
-transpose variants, with exact bit comparison where the native output permits
-it and a declared bounded numeric fallback otherwise. The runtime scanner
+inconclusive. The clean-room comparator covers six Euler orders, sign variants,
+and transpose variants with exact native-f32 matrix bits; an unsupported lane
+is explicit inconclusive evidence. The former bounded numeric fallback is
+diagnostic-only and cannot promote. The runtime scanner
 marks unresolved direct calls and unsafe/truncated relative or indirect/far
 control transfers (`E9`/`EB`, `FF /2`, `FF /3`, `FF /4`, and `FF /5`) partial,
 and emits range-level `complete` from that same conservative classifier, so
@@ -185,11 +210,12 @@ recorded in the research log.
 
 The decisive gate requires an identity case, all three individual axis cases,
 one genuinely noncommuting finite XYZ case, stable repeated corrected-schema
-results, complete direct-callee/control-flow coverage, one unique candidate
-equivalence class, and exact matrix-bit coverage. Runs 7-9 are archived
-schema-1 records; conservative migration sets control-flow completeness
-false. They have no X-only sample, produce one admissible class with two
-aliases, and have no exact candidate. Until that gate passes,
+results, complete direct-callee/control-flow coverage, supported comparator
+domain, one unique candidate equivalence class, and exact matrix-bit coverage.
+Runs 7-9 are archived schema-1 records; conservative migration sets
+control-flow completeness false. They have no X-only sample, produce one
+canonical class with two aliases, and the clean-room comparator confirms
+2655/2655 exact matrix bits with zero reported error. Until that gate passes,
 `normalized-reference-space-v1-rz-ry-rx` stays a project diagnostic and no
 REFR-to-NiAV or collision-body semantics are inferred.
 

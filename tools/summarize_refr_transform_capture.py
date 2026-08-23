@@ -14,6 +14,7 @@ import json
 import math
 import struct
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,27 @@ EXPECTED_SAMPLE_ANGLES: dict[int, tuple[int, int, int]] = {
     0x000FF402: (0x00000000, 0x80000000, 0x3FC22734),
     0x00100591: (0x00000000, 0x80000000, 0x40AF7646),
 }
+NATIVE_COMPARATOR_ID = "native-refr-transform-f32-v1"
+NUMERIC_DIAGNOSTIC_ID = "bounded-host-float64-diagnostic-v1"
+F32_TINY_THRESHOLD_BITS = 0x39000000
+F32_PI_OVER_2_BITS = 0x3FC90FDB
+F32_INV_PI_BITS = 0x3EA2F983
+F32_PI_SPLIT_BITS = (
+    0x40490000,
+    0x3A7DA000,
+    0x34222000,
+    0x2CB4611A,
+)
+F32_SIN_POLY_BITS = (
+    0x362F0519,
+    0xB94FBAF1,
+    0x3C088773,
+    0xBE2AAAA5,
+)
+F32_ONE_BITS = 0x3F800000
+F32_ZERO_BITS = 0x00000000
+F32_SIGN_MASK = 0x80000000
+NATIVE_MAX_ABS_ARGUMENT = 10000.0
 MAX_SAMPLES = 512
 MAX_CODE_RANGES = 65
 MAX_CODE_RANGE_BYTES = 256 * 1024
@@ -350,7 +372,189 @@ def _matrix_multiply(left: list[list[float]], right: list[list[float]]) -> list[
     ]
 
 
+@dataclass(frozen=True)
+class NativeTrigResult:
+    supported: bool
+    sin_bits: int | None = None
+    cos_bits: int | None = None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class NativeMatrixResult:
+    supported: bool
+    matrix_bits: tuple[int, ...] = ()
+    reason: str | None = None
+
+
+def _f32(value: float) -> float:
+    """Round one Python value to IEEE binary32 without using libm."""
+    try:
+        return float_from_bits(float_bits(value))
+    except OverflowError:
+        return math.copysign(math.inf, value)
+
+
+def round_nearest_even(value: float) -> int:
+    """Round a finite binary32 value using the required ties-to-even rule."""
+    if not math.isfinite(value):
+        raise ValueError("round_nearest_even requires a finite value")
+    return int(round(value))
+
+
+_F32_TINY_THRESHOLD = float_from_bits(F32_TINY_THRESHOLD_BITS)
+_F32_PI_OVER_2 = float_from_bits(F32_PI_OVER_2_BITS)
+_F32_INV_PI = float_from_bits(F32_INV_PI_BITS)
+_F32_PI_SPLITS = tuple(float_from_bits(bits) for bits in F32_PI_SPLIT_BITS)
+_F32_SIN_POLY = tuple(float_from_bits(bits) for bits in F32_SIN_POLY_BITS)
+_F32_ONE = float_from_bits(F32_ONE_BITS)
+_F32_ZERO = float_from_bits(F32_ZERO_BITS)
+
+
+def _native_reduce_sin_bits(value: float) -> int:
+    t = _f32(value * _F32_INV_PI)
+    n = round_nearest_even(t)
+    nf = _f32(float(n))
+    p0 = _f32(nf * _F32_PI_SPLITS[0])
+    p1 = _f32(nf * _F32_PI_SPLITS[1])
+    p2 = _f32(nf * _F32_PI_SPLITS[2])
+    p3 = _f32(nf * _F32_PI_SPLITS[3])
+    r0 = _f32(_f32(_f32(value - p0) - p1) - p2)
+    r1 = _f32(r0 - p3)
+    z = _f32(r0 * r0)
+    p = _F32_SIN_POLY[0]
+    p = _f32(p * z)
+    p = _f32(p + _F32_SIN_POLY[1])
+    p = _f32(p * z)
+    p = _f32(p + _F32_SIN_POLY[2])
+    p = _f32(p * z)
+    p = _f32(p + _F32_SIN_POLY[3])
+    p = _f32(p * z)
+    p = _f32(p * r1)
+    out = _f32(p + r1)
+    return float_bits(out) ^ ((n << 31) & F32_SIGN_MASK)
+
+
+def native_sin_cos_bits(angle_bits: int) -> NativeTrigResult:
+    """Evaluate the bounded clean-room binary32 native helper contract."""
+    try:
+        bits = _u32(angle_bits, "angle_bits")
+    except CaptureError as error:
+        return NativeTrigResult(False, reason=str(error))
+    value = float_from_bits(bits)
+    if not math.isfinite(value):
+        return NativeTrigResult(False, reason="nonfinite_input")
+    if abs(value) < _F32_TINY_THRESHOLD:
+        x_squared = _f32(value * value)
+        half_x_squared = _f32(0.5 * x_squared)
+        cosine = _f32(1.0 - half_x_squared)
+        return NativeTrigResult(
+            True,
+            sin_bits=float_bits(value),
+            cos_bits=float_bits(cosine),
+        )
+    cosine_lane = _f32(abs(value) + _F32_PI_OVER_2)
+    for lane in (value, cosine_lane):
+        if not math.isfinite(lane) or abs(lane) >= NATIVE_MAX_ABS_ARGUMENT:
+            return NativeTrigResult(False, reason="argument_out_of_supported_domain")
+    return NativeTrigResult(
+        True,
+        sin_bits=_native_reduce_sin_bits(value),
+        cos_bits=_native_reduce_sin_bits(cosine_lane),
+    )
+
+
+def _native_matrix_multiply(
+    left: tuple[tuple[float, ...], ...],
+    right: tuple[tuple[float, ...], ...],
+) -> tuple[tuple[float, ...], ...]:
+    rows: list[tuple[float, ...]] = []
+    for row in range(3):
+        values: list[float] = []
+        for column in range(3):
+            first = _f32(left[row][0] * right[0][column])
+            second = _f32(left[row][1] * right[1][column])
+            third = _f32(left[row][2] * right[2][column])
+            partial = _f32(first + second)
+            values.append(_f32(partial + third))
+        rows.append(tuple(values))
+    return tuple(rows)
+
+
+def _native_axis_matrix(
+    axis: str, sin_bits: int, cos_bits: int
+) -> tuple[tuple[float, ...], ...]:
+    sine = float_from_bits(sin_bits)
+    cosine = float_from_bits(cos_bits)
+    negative_sine = _f32(-sine)
+    if axis == "X":
+        return (
+            (_F32_ONE, _F32_ZERO, _F32_ZERO),
+            (_F32_ZERO, cosine, negative_sine),
+            (_F32_ZERO, sine, cosine),
+        )
+    if axis == "Y":
+        return (
+            (cosine, _F32_ZERO, sine),
+            (_F32_ZERO, _F32_ONE, _F32_ZERO),
+            (negative_sine, _F32_ZERO, cosine),
+        )
+    if axis == "Z":
+        return (
+            (cosine, negative_sine, _F32_ZERO),
+            (sine, cosine, _F32_ZERO),
+            (_F32_ZERO, _F32_ZERO, _F32_ONE),
+        )
+    raise ValueError("unknown matrix axis")
+
+
+def native_matrix_bits(
+    angle_bits: list[int] | tuple[int, int, int],
+    order: str = "XYZ",
+    signs: tuple[int, int, int] = (-1, -1, -1),
+    transpose: bool = False,
+) -> NativeMatrixResult:
+    """Build one exact bounded native matrix candidate from three f32 angles."""
+    if not isinstance(angle_bits, (list, tuple)) or len(angle_bits) != 3 or any(
+        not isinstance(value, int) or isinstance(value, bool)
+        or not 0 <= value <= 0xFFFFFFFF
+        for value in angle_bits
+    ):
+        return NativeMatrixResult(False, reason="invalid_angle_bits")
+    if sorted(order) != ["X", "Y", "Z"]:
+        return NativeMatrixResult(False, reason="invalid_matrix_order")
+    if any(sign not in (-1, 1) for sign in signs):
+        return NativeMatrixResult(False, reason="invalid_matrix_signs")
+    axes: dict[str, tuple[tuple[float, ...], ...]] = {}
+    for index, axis in enumerate("XYZ"):
+        signed_bits = angle_bits[index]
+        if signs[index] == -1:
+            signed_bits ^= F32_SIGN_MASK
+        trig = native_sin_cos_bits(signed_bits)
+        if not trig.supported:
+            return NativeMatrixResult(False, reason=trig.reason)
+        if trig.sin_bits is None or trig.cos_bits is None:
+            return NativeMatrixResult(False, reason="missing_trig_output")
+        axes[axis] = _native_axis_matrix(axis, trig.sin_bits, trig.cos_bits)
+    # The captured native sequencing is right-associated.  This distinction
+    # is observable in binary32 even though matrix multiplication is
+    # algebraically associative over exact real values.
+    tail = _native_matrix_multiply(axes[order[1]], axes[order[2]])
+    matrix = _native_matrix_multiply(axes[order[0]], tail)
+    if transpose:
+        matrix = tuple(
+            tuple(matrix[column][row] for column in range(3))
+            for row in range(3)
+        )
+    return NativeMatrixResult(
+        True,
+        matrix_bits=tuple(float_bits(value) for row in matrix for value in row),
+    )
+
+
 def _axis(axis: str, angle: float) -> list[list[float]]:
+    # This host-libm path is retained only for the bounded numeric diagnostic
+    # and shape discriminator. It is never used by the promotion comparator.
     s = math.sin(angle)
     c = math.cos(angle)
     if axis == "X":
@@ -399,6 +603,8 @@ def _sample_shape(samples: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _candidate_results(samples: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    # Preserve the historical epsilon comparator as explicitly non-promotable
+    # diagnostic output. Exact promotion uses _native_candidate_results below.
     results: dict[tuple[str, tuple[int, int, int], bool], dict[str, Any]] = {}
     orders = ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX")
     for order in orders:
@@ -473,6 +679,99 @@ def _candidate_results(samples: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return ordered
 
 
+def _native_candidate_results(
+    samples: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], bool, str | None]:
+    """Compare all native-f32 variants, without a numeric approximation path."""
+    if not samples:
+        return [], False, "no_samples"
+    for sample_index, sample in enumerate(samples):
+        for angle_bits in sample["angle_bits"]:
+            trig = native_sin_cos_bits(angle_bits)
+            if not trig.supported:
+                return [], False, f"sample_{sample_index}:{trig.reason}"
+
+    results: dict[tuple[str, tuple[int, int, int], bool], dict[str, Any]] = {}
+    orders = ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX")
+    for order in orders:
+        for signs in ((x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)):
+            for transpose in (False, True):
+                exact = 0
+                compared = 0
+                for sample in samples:
+                    expected = native_matrix_bits(
+                        tuple(sample["angle_bits"]), order, signs, transpose
+                    )
+                    if not expected.supported:
+                        return [], False, expected.reason
+                    observed = sample["rotation_bits"]
+                    exact += sum(
+                        int(expected_bits == observed_bits)
+                        for expected_bits, observed_bits in zip(
+                            expected.matrix_bits, observed
+                        )
+                    )
+                    compared += len(expected.matrix_bits)
+                variant = (order, signs, transpose)
+                alias = (order[::-1], tuple(-sign for sign in signs), not transpose)
+                class_key = min(variant, alias)
+                descriptor = {
+                    "order": order,
+                    "signs": list(signs),
+                    "transpose": transpose,
+                    "exact_matrix_bits": exact,
+                    "compared_matrix_bits": compared,
+                    "exact": exact == compared,
+                }
+                result = results.get(class_key)
+                if result is None:
+                    result = {
+                        "class_id": "{}:{}:{}".format(
+                            class_key[0],
+                            ",".join(str(sign) for sign in class_key[1]),
+                            int(class_key[2]),
+                        ),
+                        "order": class_key[0],
+                        "signs": list(class_key[1]),
+                        "transpose": class_key[2],
+                        "aliases": [],
+                        "_alias_metrics": [],
+                    }
+                    results[class_key] = result
+                result["aliases"].append(descriptor)
+                result["_alias_metrics"].append({
+                    "exact_matrix_bits": exact,
+                    "compared_matrix_bits": compared,
+                    "descriptor": descriptor,
+                })
+    ordered = list(results.values())
+    for result in ordered:
+        result["aliases"].sort(
+            key=lambda item: (item["order"], item["signs"], item["transpose"])
+        )
+        alias_metrics = result.pop("_alias_metrics")
+        best_alias = min(
+            (item["descriptor"] for item in alias_metrics),
+            key=lambda item: (
+                -item["exact_matrix_bits"],
+                item["order"],
+                item["signs"],
+                item["transpose"],
+            ),
+        )
+        exact_aliases = [item for item in result["aliases"] if item["exact"]]
+        result["best_alias"] = best_alias
+        result["exact_alias_count"] = len(exact_aliases)
+        result["exact_aliases"] = exact_aliases
+        result["exact_matrix_bits"] = best_alias["exact_matrix_bits"]
+        result["compared_matrix_bits"] = alias_metrics[0]["compared_matrix_bits"]
+        result["supported"] = True
+    ordered.sort(key=lambda item: (
+        -item["exact_matrix_bits"], item["class_id"]
+    ))
+    return ordered, True, None
+
+
 def _semantic(record: dict[str, Any]) -> dict[str, Any]:
     ranges = [
         {key: item[key] for key in ("target_rva", "begin_rva", "end_rva", "size", "sha256", "module", "complete")}
@@ -526,17 +825,37 @@ def summarize_records(
         raise CaptureError("normalized fields disagree across fresh runs")
     status = "ready" if agreement and all(record["status"] == "ready" for record in validated) else "inconclusive"
     shape = _sample_shape(semantic["samples"])
-    candidates = _candidate_results(semantic["samples"]) if semantic["samples"] else []
-    admissible = [item for item in candidates if item["max_abs_error"] <= 2e-5]
-    unique = len(admissible) == 1
-    exact_admissible = [
-        item for item in admissible
+    native_candidates, native_supported, native_reason = _native_candidate_results(
+        semantic["samples"]
+    )
+    native_exact_admissible = [
+        item for item in native_candidates
         if item["exact_matrix_bits"] == item["compared_matrix_bits"]
     ]
-    # A small numeric residual can identify a useful diagnostic candidate, but
-    # it cannot promote a native convention. Promotion requires every
-    # observed matrix bit to agree with the candidate formula exactly.
-    exact = len(exact_admissible) == 1
+    native_unique = len(native_exact_admissible) == 1
+    native_has_exact = bool(native_exact_admissible) and native_supported
+    numeric_candidates = _candidate_results(semantic["samples"])
+    numeric_admissible = [
+        item for item in numeric_candidates if item["max_abs_error"] <= 2e-5
+    ]
+    native_gate = (
+        agreement
+        and status == "ready"
+        and all(shape.values())
+        and native_supported
+        and native_unique
+        and native_has_exact
+        and all(
+            record["direct_callee_complete"] is True
+            and record["control_flow_complete"] is True
+            and record["sample_selection_complete"] is True
+            for record in validated
+        )
+    )
+    native_best = native_candidates[0] if native_candidates else None
+    numeric_best = numeric_admissible[0] if numeric_admissible else (
+        numeric_candidates[0] if numeric_candidates else None
+    )
     return {
         "schema": 2,
         "event": "refr-transform-summary",
@@ -554,12 +873,50 @@ def summarize_records(
         },
         "observation_shape": shape,
         "candidate": {
-            "unique": unique,
-            "exact": exact,
-            "gate_satisfied": agreement and status == "ready" and all(shape.values()) and unique and exact,
-            "best": admissible[0] if admissible else (candidates[0] if candidates else None),
-            "admissible_count": len(admissible),
-            "admissible": admissible[:16],
+            "comparator": NATIVE_COMPARATOR_ID,
+            "supported": native_supported,
+            "domain_reason": native_reason,
+            "unique": native_unique,
+            "exact": native_has_exact,
+            "gate_satisfied": native_gate,
+            "best": native_best,
+            "admissible_count": len(native_exact_admissible),
+            "admissible": native_exact_admissible[:16],
+        },
+        "comparator": {
+            "id": NATIVE_COMPARATOR_ID,
+            "supported": native_supported,
+            "reason": native_reason,
+            "sample_count": len(semantic["samples"]),
+            "compared_matrix_bits": (
+                len(semantic["samples"]) * 9 if native_supported else 0
+            ),
+            "exact_matrix_bits": (
+                native_best["exact_matrix_bits"] if native_best else 0
+            ),
+            "all_matrix_bits_exact": bool(
+                native_best
+                and native_best["exact_matrix_bits"]
+                == native_best["compared_matrix_bits"]
+            ),
+            "max_abs_error": (
+                0.0
+                if native_best
+                and native_best["exact_matrix_bits"]
+                == native_best["compared_matrix_bits"]
+                else None
+            ),
+        },
+        "numeric_diagnostic": {
+            "id": NUMERIC_DIAGNOSTIC_ID,
+            "promotion_eligible": False,
+            "best": numeric_best,
+            "admissible_count": len(numeric_admissible),
+            "admissible": numeric_admissible[:16],
+        },
+        "promotion": {
+            "gate_satisfied": native_gate,
+            "comparator": NATIVE_COMPARATOR_ID,
         },
         "sample_count": len(semantic["samples"]),
         "samples": semantic["samples"],

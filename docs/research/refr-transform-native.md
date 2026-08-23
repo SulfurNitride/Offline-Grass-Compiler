@@ -1,5 +1,31 @@
 # Native TESObjectREFR transform boundary
 
+## 2026-08-23 clean-room binary32 comparator
+
+**Confirmed implementation/test boundary:** The summarizer's
+`native-refr-transform-f32-v1` comparator is a clean-room, explicitly bounded
+model of the audited helper semantics. It rounds every listed intermediate to
+IEEE binary32, uses nearest-even reduction and the four signed polynomial
+constants, and builds the right-associated
+`Rx(-x) * (Ry(-y) * Rz(-z))` product with left-associated binary32 sums
+inside each matrix element. It evaluates no host `sin`/`cos` in the promotion
+path.
+
+Both logical lanes must be finite and satisfy `abs(v) < 10000.0f`, including
+the cosine lane `f32(abs(x) + pi/2_f32)`. A nonfinite or out-of-domain lane is
+reported as explicit unsupported comparator evidence. The former host-float64
+epsilon comparison remains a diagnostic only and cannot promote. Exact output
+reports the canonical mathematical candidate equivalence class, per-alias bit
+metrics, and its best exact representation;
+promotion additionally requires exact 9/9 matrix bits for every sample,
+complete fixture/code gates, and three-run semantic agreement.
+
+Synthetic tests confirm the implementation contract. Approved archived run7--9
+tooling validation reached 2655/2655 exact matrix bits with zero reported
+error, but explicit schema-1 migration leaves the result historical and
+non-promotable. This is not live native equivalence: all-finite-domain runtime
+coverage and the exact six-reference capture remain **Unknown**.
+
 ## 2026-08-21 exact six-reference Tamriel fixture update
 
 **Confirmed offline stock evidence:** The controlled load seam now resolves
@@ -152,22 +178,24 @@ The comparator classifies observations independently of code order and requires
 an identity case, individual X, Y, and Z axis cases, plus a finite noncommuting
 XYZ case. It tests
 all six Euler multiplication orders, independent sign choices, and transpose
-variants using native matrix float bits. Candidate uniqueness is by the
-equivalence class `(order, signs, transpose) ~ (reverse(order), -signs,
-!transpose)`; all aliases are reported. Exact matrix-bit equality is reported
-when it occurs; otherwise the bounded 2e-5 comparison is explicitly weaker and
-cannot promote a convention. The archived runs 7-9 agree at normalized
+variants using only the bounded native-f32 helper. Candidate uniqueness is by
+the equivalence class `(order, signs, transpose) ~ (reverse(order), -signs,
+!transpose)`; all aliases are reported. Every supported matrix lane must match
+exactly for the native comparator; an out-of-domain lane is explicit
+unsupported evidence and cannot promote. The bounded 2e-5 host-float64
+comparison remains a named diagnostic only. The archived runs 7-9 agree at normalized
 semantic SHA-256
 `515b99925ccd0f379ef464aba58c8e2fc7f495d23df35d81bdacf0950352b708`, but
-lack X-only input and have no exact candidate. Conservative migration of their
-older schema-1 records (which lack corrected control-flow metadata) leaves
-them `partial-code`/`inconclusive`, not ready evidence. The corrected
-comparator reports one admissible equivalence class with two aliases; X-only
-is an independent shape requirement and cannot resolve that alias. Promotion
-requires three fresh corrected-schema runs, complete direct-callee and
-control-flow evidence, complete observation shape (including X-only), one
-admissible equivalence class, and exact matrix bits. REFR-to-NiAV/root and
-body composition require separate fixtures and remain Unknown.
+lack X-only input. Conservative migration of their older schema-1 records
+(which lack corrected control-flow metadata) leaves them
+`partial-code`/`inconclusive`, not ready evidence; the native comparator still
+reports their aggregate exact matrix match. It reports one canonical
+equivalence class with two aliases, but X-only is an independent shape
+requirement. Promotion requires three fresh corrected-schema runs, complete
+direct-callee and control-flow evidence, complete observation shape (including
+X-only), supported-domain coverage, one admissible equivalence class, and exact
+matrix bits. REFR-to-NiAV/root and body composition require separate fixtures
+and remain Unknown.
 
 ## Current conclusion
 

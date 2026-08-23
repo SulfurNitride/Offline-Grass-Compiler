@@ -183,13 +183,17 @@
   conservative transfer classifier; `tests/RefrTransformControlFlowTests.cpp:1-86`
   covers `E8`, `E9`, `EB`, `FF /2`, `FF /3`, `FF /4`, `FF /5`, truncation, and
   range caps with explicit checks that remain active under NDEBUG.
-- `tools/summarize_refr_transform_capture.py:1-589` strictly validates and
-  projects the public schema, canonicalizes order/sign/transpose aliases,
-  requires the exact Tamriel fixture identity/cell and six-ID/angle-bit sample
-  set for default schema-2 records, exposes the opt-in
-  `--legacy-schema-1-partial` migration for the bounded archived Riverwood
-  schema-1 shape, and requires exact-three-run agreement and the stronger
-  promotion gate.
+- `tools/summarize_refr_transform_capture.py:1-952` strictly validates and
+  projects the public schema, requires the exact Tamriel fixture identity/cell
+  and six-ID/angle-bit sample set for default schema-2 records, exposes the
+  opt-in `--legacy-schema-1-partial` migration for the bounded archived
+  Riverwood schema-1 shape, and implements the clean-room
+  `native-refr-transform-f32-v1` comparator with explicit domain/exactness
+  reporting. Its old host-float64 epsilon path is diagnostic-only; promotion
+  requires exact supported native matrix bits, canonical aliases, and
+  exact-three-run agreement. `tests/test_summarize_refr_transform_capture.py:1-509`
+  covers the f32 constants/reduction/matrix/domain contract, exact promotion
+  and mismatch gates, aliases, fixture identity, and legacy partial boundary.
   `tools/refr_transform_runner_security.py:1-742` and
   `tests/test_refr_transform_runner_containment.py` implement/test
   owner-only no-follow inputs, bounded exact-one Oracle-log discovery,

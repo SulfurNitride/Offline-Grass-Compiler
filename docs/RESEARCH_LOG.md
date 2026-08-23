@@ -1,5 +1,34 @@
 # Research log
 
+## 2026-08-23 - Clean-room binary32 native transform comparator
+
+**Confirmed implementation/test evidence:** The summarizer now provides the
+bounded `native-refr-transform-f32-v1` comparator. Its f32 conversion uses
+explicit IEEE binary32 pack/unpack barriers after every documented arithmetic
+operation; it implements the tiny path, split-pi reduction, nearest-even
+integer reduction, and the four-coefficient Horner chain with the audited bit
+constants. The matrix candidate is the exact right-associated
+`Rx(-x) * (Ry(-y) * Rz(-z))` convention with left-associated binary32 sums
+inside each matrix element. It never calls host `sin`/`cos` for promotion.
+
+The comparator supports only finite lanes with `abs(v) < 10000.0f`, including
+the cosine lane `f32(abs(x) + pi/2_f32)`. Unsupported/non-finite lanes produce
+an explicit domain reason and no promotion result. The prior host-float64
+epsilon comparison remains a named diagnostic and is permanently
+non-promotable. Promotion requires all supported samples, exact 9-lane
+matrix bits, one canonical mathematical equivalence class, an explicitly
+identified best bit-exact representation, complete sample/code gates, and
+three-run semantic agreement.
+
+**Confirmed aggregate validation:** Existing approved archived runs 7--9 were
+consumed through the explicit schema-1 migration/tooling boundary only. The
+normalized aggregate had 295 samples and `2655/2655` exact native matrix bits
+with `max_abs_error=0.0`; it remained `inconclusive`/non-promotable because
+the archived migration forces partial code evidence. No raw values or private
+paths were emitted. This confirms comparator behavior on the archived records,
+not equivalence to the live Skyrim implementation. Native all-finite-domain
+coverage and the exact six-reference runtime capture remain **Unknown**.
+
 ## 2026-08-21 - Exact six-reference Tamriel transform fixture
 
 **Confirmed offline stock evidence:** The controlled fixture is now Tamriel

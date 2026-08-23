@@ -3,6 +3,19 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-23
+
+- Added the clean-room `native-refr-transform-f32-v1` comparator to the
+  bounded transform summarizer. It rounds every documented intermediate to
+  IEEE binary32, implements the tiny path, split-pi normal reduction, and
+  exact `Rx(-x) * (Ry(-y) * Rz(-z))` matrix multiplication without host libm.
+  The comparator explicitly rejects non-finite or `abs(v) >= 10000.0f` lanes;
+  the historical host-float64 epsilon comparator remains diagnostic-only.
+  Promotion now requires supported-domain coverage, all 9 matrix bits exact,
+  one canonical candidate class, complete six-reference samples, complete
+  code closure, and exact three-run agreement. Synthetic tests confirm the
+  clean-room contract and the archived runs remain non-promotable.
+
 ## 2026-08-21
 
 - Replaced the Riverwood transform fixture with the exact stock Tamriel
