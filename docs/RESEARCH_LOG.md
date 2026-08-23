@@ -1,5 +1,47 @@
 # Research log
 
+## 2026-08-23 - Exact native direct-capsule AABB mapping
+
+**Confirmed source/call boundary:** CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` declares
+`hkpCapsuleShape::GetAabbImpl` at
+`include/RE/H/hkpCapsuleShape.h:8-33`, its inherited virtual slot at
+`include/RE/H/hkpShape.h:103-120`, and the two-vector `hkAabb` output at
+`include/RE/H/hkAabb.h:7-14`. Schema 7 calls that already identity-gated const
+virtual twice on the unattached capsule: once with an explicit identity
+`hkTransform`, once with the exact captured rigid-motion transform, both at
+positive-zero tolerance. Output starts as NaN and only the declared XYZ min/max
+lanes are retained after finite/non-inverted validation.
+
+**Confirmed controlled results:** Three fresh isolated runs of
+`treepineforest05.nif` agree on semantic digest
+`a030bd09656e48e2900b11ef95232cb60cad07cfe395c6b729448d9cf7a93550`
+and final normalized summary SHA-256
+`0fe36462ad9d8e2021335ca75c053935145087fe3da5462befc3e82a7a6063c1`.
+Three runs of the distinguishing `treepineforest04.nif` input agree on semantic
+digest `28d40619b1161cdd468d169dfb112a54dacabbf01c608ce68f477b2b6af7c0f4`
+and normalized summary SHA-256
+`bc6c258933a50ef53ca16f72653722972ec5c7bb61f14e90a6888ee76d2c874f`.
+All six runs used the same plugin binary hash
+`c91058a22b11a59a0869f0f2bcf1159d0f7bb99b2541b9a030eacbfb625120c6`.
+
+For both inputs, the native identity bounds equal binary32
+`min(endpointA, endpointB) - radius` and
+`max(endpointA, endpointB) + radius` on every axis. Their motion bounds also
+equal the project comparator that transforms each endpoint by the three
+captured Havok XYZ columns with a binary32 barrier after each product/add,
+then applies the same min/max radius expansion. Every one of the 24 bound
+components matches bit-for-bit. This mapping is **Confirmed for the two
+fixtures**. Their numeric values do not distinguish all valid addition orders,
+so the exact native accumulation association remains **Unknown** and the
+project comparator keeps its explicit `project_f32_v1` label.
+
+**Boundary:** The call proves local/rigid-motion bounds only. It does not prove
+the owner-to-Havok conversion algorithm, game-unit/world-scale direction,
+reference transform composition, body attachment, filter/layer conversion,
+ray or phantom contact behavior, normals/fractions, or hit ordering. No final
+modlist was accessed.
+
 ## 2026-08-23 - Direct-capsule owner and rigid-motion transforms
 
 **Confirmed source boundary:** CommonLibSSE-NG commit

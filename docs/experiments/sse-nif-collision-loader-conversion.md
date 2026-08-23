@@ -534,3 +534,32 @@ query/filter/order behavior remain **Unknown**. The smallest decisive follow-up
 is a demanded capsule fixture with a nonzero owner translation or scale, then a
 bounded native overlap/raycast comparison; no epsilon-based approximation is
 promoted by this result.
+
+## 2026-08-23 schema-7 native capsule AABB result
+
+**Confirmed:** After exact shape identity, GrassOracle 0.3.47 calls the pinned
+const `hkpCapsuleShape::GetAabbImpl` at positive-zero tolerance with an explicit
+identity transform and the exact captured unattached rigid-motion transform.
+Both outputs begin as NaN; the record retains only finite, non-inverted XYZ
+min/max lanes. AABB fields are mandatory for capsule readiness and forbidden
+on MOPP-ready records.
+
+Two distinguishing stock inputs each completed three fresh isolated processes.
+`treepineforest05.nif` agrees on semantic digest
+`a030bd09656e48e2900b11ef95232cb60cad07cfe395c6b729448d9cf7a93550`;
+`treepineforest04.nif` agrees on
+`28d40619b1161cdd468d169dfb112a54dacabbf01c608ce68f477b2b6af7c0f4`.
+For both groups the native identity bounds exactly match endpoint component
+min/max expanded by radius in binary32. Native motion bounds exactly match the
+independent `project_f32_v1` sequential-column transform followed by the same
+radius expansion. All 24 bound components match per input group.
+
+**Unknown:** These input values do not distinguish every possible binary32
+addition association, so the comparator remains project-labelled rather than
+asserted as Skyrim's general intermediate algorithm. The experiment does not
+establish world-scale direction, nonzero translation/scale, reference
+composition, attachment/membership, collision filters, ray or phantom
+contacts, returned fractions/normals, or hit order. The smallest next query
+experiment uses a project-owned distinguishing capsule/ray fixture or a safe
+native local `CastRayImpl` call with exact input/output structures; it must not
+attach the body or infer Havok-world semantics.

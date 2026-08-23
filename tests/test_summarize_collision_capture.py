@@ -26,7 +26,7 @@ def capture_record() -> dict[str, object]:
         for name in summarizer.ARRAY_NAMES
     }
     record = {
-        "schema": 6,
+        "schema": 7,
         "event": "collision-loader-capture",
         "status": "unsupported-type",
         "model_path": "meshes/private/selected.nif",
@@ -121,6 +121,12 @@ def capture_record() -> dict[str, object]:
         "native_capsule_radius_bits": 0,
         "native_capsule_vertex_a_bits": [0, 0, 0, 0],
         "native_capsule_vertex_b_bits": [0, 0, 0, 0],
+        "native_capsule_aabbs_present": False,
+        "native_capsule_aabb_tolerance_bits": 0,
+        "native_capsule_identity_aabb_min_bits": [0, 0, 0],
+        "native_capsule_identity_aabb_max_bits": [0, 0, 0],
+        "native_capsule_motion_aabb_min_bits": [0, 0, 0],
+        "native_capsule_motion_aabb_max_bits": [0, 0, 0],
         "native_world_scale_bits": 0,
         "native_world_scale_inverse_bits": 0,
         "mopp_child_present": False,
@@ -195,6 +201,19 @@ def ready_capsule_capture_record() -> dict[str, object]:
             "native_capsule_radius_bits": 0x3DA75CE1,
             "native_capsule_vertex_a_bits": [0, 0x3B9905B1, 0xB1EA161D, 0x3DA75CE1],
             "native_capsule_vertex_b_bits": [0, 0xBD057295, 0xB1EA161D, 0x3DA75CE1],
+            "native_capsule_aabbs_present": True,
+            "native_capsule_identity_aabb_min_bits": [
+                0xBDA75CE1, 0xBDEA162C, 0xBDA75CE2
+            ],
+            "native_capsule_identity_aabb_max_bits": [
+                0x3DA75CE1, 0x3DB0ED3C, 0x3DA75CE0
+            ],
+            "native_capsule_motion_aabb_min_bits": [
+                0xBDA75CE1, 0xBDEA162C, 0xBDA75CE2
+            ],
+            "native_capsule_motion_aabb_max_bits": [
+                0x3DA75CE1, 0x3DB0ED3C, 0x3DA75CE0
+            ],
             "native_world_scale_bits": 0x3C6A161E,
             "native_world_scale_inverse_bits": 0x428BFB85,
             "native_root_shape_container_present": False,
@@ -230,6 +249,20 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         self.assertTrue(result["agreement"])
         self.assertTrue(result["summary"]["native_capsule_fields_present"])
         self.assertTrue(result["summary"]["collision_owner_transforms_present"])
+        self.assertTrue(
+            result["summary"]["native_capsule_identity_aabb_matches_project_f32"]
+        )
+        self.assertTrue(
+            result["summary"]["native_capsule_motion_aabb_matches_project_f32_v1"]
+        )
+
+        differing_candidate = ready_capsule_capture_record()
+        differing_candidate["native_capsule_motion_aabb_max_bits"][0] += 1
+        differing = [copy.deepcopy(differing_candidate) for _ in range(3)]
+        result = summarizer.summarize_records(differing)
+        self.assertFalse(
+            result["summary"]["native_capsule_motion_aabb_matches_project_f32_v1"]
+        )
 
     def test_malformed_transform_fields_fail_closed(self) -> None:
         malformed = ready_capsule_capture_record()
@@ -242,6 +275,13 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         malformed = ready_capsule_capture_record()
         malformed["native_rigid_motion_rotation_bits"][0] = 0x7FC00000
         with self.assertRaisesRegex(ValueError, "rigid motion transform is malformed"):
+            summarizer.summarize_records(
+                [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
+            )
+
+        malformed = ready_capsule_capture_record()
+        malformed["native_capsule_motion_aabb_min_bits"][0] = 0x7FC00000
+        with self.assertRaisesRegex(ValueError, "capsule AABB is malformed"):
             summarizer.summarize_records(
                 [malformed, copy.deepcopy(malformed), copy.deepcopy(malformed)]
             )

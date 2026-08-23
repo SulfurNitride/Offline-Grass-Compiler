@@ -16,7 +16,7 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 6
+CAPTURE_SCHEMA = 7
 MAX_LOG_BYTES = 8 * 1024 * 1024
 MAX_ARRAY_ELEMENTS = 1 << 20
 MAX_DETAIL_ELEMENTS = 8192
@@ -58,6 +58,7 @@ INT_FIELDS = (
     "collision_owner_count",
     "native_root_shape_runtime_type",
     "native_capsule_radius_bits",
+    "native_capsule_aabb_tolerance_bits",
     "collision_owner_local_scale_bits",
     "collision_owner_world_scale_bits",
     "native_world_scale_bits",
@@ -85,6 +86,7 @@ BOOL_FIELDS = (
     "native_rigid_motion_transform_present",
     "native_root_shape_present",
     "native_capsule_fields_present",
+    "native_capsule_aabbs_present",
     "mopp_child_present",
     "compressed_wrapper_present",
     "compressed_data_present",
@@ -328,6 +330,37 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     normalized["native_capsule_vertex_b_bits"] = _bounded_int_list(
         record, "native_capsule_vertex_b_bits", 4
     )
+    capsule_aabb_fields = (
+        "native_capsule_identity_aabb_min_bits",
+        "native_capsule_identity_aabb_max_bits",
+        "native_capsule_motion_aabb_min_bits",
+        "native_capsule_motion_aabb_max_bits",
+    )
+    for name in capsule_aabb_fields:
+        normalized[name] = _bounded_int_list(record, name, 3)
+    if normalized["native_capsule_aabbs_present"]:
+        if normalized["native_capsule_aabb_tolerance_bits"] != 0:
+            raise ValueError("native capsule AABB tolerance is not exact zero")
+        for minimum_name, maximum_name in (
+            capsule_aabb_fields[:2], capsule_aabb_fields[2:]
+        ):
+            minimum = [
+                struct.unpack("<f", struct.pack("<I", value))[0]
+                for value in normalized[minimum_name]
+            ]
+            maximum = [
+                struct.unpack("<f", struct.pack("<I", value))[0]
+                for value in normalized[maximum_name]
+            ]
+            if (
+                not all(math.isfinite(value) for value in minimum + maximum)
+                or any(left > right for left, right in zip(minimum, maximum))
+            ):
+                raise ValueError("native capsule AABB is malformed")
+    elif normalized["native_capsule_aabb_tolerance_bits"] or any(
+        any(normalized[name]) for name in capsule_aabb_fields
+    ):
+        raise ValueError("unpopulated native capsule AABBs are nonzero")
     capsule_scalar_names = (
         "native_capsule_radius_bits",
         "native_world_scale_bits",
@@ -686,12 +719,72 @@ def _bounded_detail_values(
     return result
 
 
+def _float32(value: float) -> float:
+    return struct.unpack("<f", struct.pack("<f", value))[0]
+
+
+def _float32_from_bits(value: int) -> float:
+    return struct.unpack("<f", struct.pack("<I", value))[0]
+
+
+def _float32_bits(value: float) -> int:
+    return struct.unpack("<I", struct.pack("<f", value))[0]
+
+
+def _capsule_aabb_candidate(
+    record: dict[str, object], transform: bool
+) -> tuple[list[int], list[int]]:
+    """Project comparator: binary32 column transform, then radius expansion."""
+
+    radius = _float32_from_bits(record["native_capsule_radius_bits"])
+    endpoints = [
+        [_float32_from_bits(value) for value in record[name][:3]]
+        for name in (
+            "native_capsule_vertex_a_bits",
+            "native_capsule_vertex_b_bits",
+        )
+    ]
+    if transform:
+        rotation = [
+            _float32_from_bits(value)
+            for value in record["native_rigid_motion_rotation_bits"]
+        ]
+        translation = [
+            _float32_from_bits(value)
+            for value in record["native_rigid_motion_translation_bits"]
+        ]
+        transformed: list[list[float]] = []
+        for endpoint in endpoints:
+            point: list[float] = []
+            for axis in range(3):
+                value = translation[axis]
+                for column in range(3):
+                    product = _float32(
+                        rotation[column * 3 + axis] * endpoint[column]
+                    )
+                    value = _float32(value + product)
+                point.append(value)
+            transformed.append(point)
+        endpoints = transformed
+    minimum = [
+        _float32_bits(_float32(min(point[axis] for point in endpoints) - radius))
+        for axis in range(3)
+    ]
+    maximum = [
+        _float32_bits(_float32(max(point[axis] for point in endpoints) + radius))
+        for axis in range(3)
+    ]
+    return minimum, maximum
+
+
 def bounded_summary(record: dict[str, object]) -> dict[str, object]:
     arrays = {
         name: record[name]["count"]  # type: ignore[index]
         for name in ARRAY_NAMES
     }
     digest_name = "semantic_digest" if record["status"] == "ready" else "diagnostic_digest"
+    identity_candidate = _capsule_aabb_candidate(record, False)
+    motion_candidate = _capsule_aabb_candidate(record, True)
     return {
         "status": record["status"],
         "digest": record[digest_name],
@@ -747,6 +840,37 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "native_capsule_vertex_b_bits": record[
             "native_capsule_vertex_b_bits"
         ],
+        "native_capsule_aabbs_present": record[
+            "native_capsule_aabbs_present"
+        ],
+        "native_capsule_aabb_tolerance_bits": record[
+            "native_capsule_aabb_tolerance_bits"
+        ],
+        "native_capsule_identity_aabb_min_bits": record[
+            "native_capsule_identity_aabb_min_bits"
+        ],
+        "native_capsule_identity_aabb_max_bits": record[
+            "native_capsule_identity_aabb_max_bits"
+        ],
+        "native_capsule_motion_aabb_min_bits": record[
+            "native_capsule_motion_aabb_min_bits"
+        ],
+        "native_capsule_motion_aabb_max_bits": record[
+            "native_capsule_motion_aabb_max_bits"
+        ],
+        "native_capsule_identity_aabb_matches_project_f32": (
+            record["native_capsule_aabbs_present"]
+            and identity_candidate[0]
+            == record["native_capsule_identity_aabb_min_bits"]
+            and identity_candidate[1]
+            == record["native_capsule_identity_aabb_max_bits"]
+        ),
+        "native_capsule_motion_aabb_matches_project_f32_v1": (
+            record["native_capsule_aabbs_present"]
+            and motion_candidate[0]
+            == record["native_capsule_motion_aabb_min_bits"]
+            and motion_candidate[1] == record["native_capsule_motion_aabb_max_bits"]
+        ),
         "native_world_scale_bits": record["native_world_scale_bits"],
         "native_world_scale_inverse_bits": record[
             "native_world_scale_inverse_bits"
@@ -902,6 +1026,7 @@ def _validate_ready_record(record: dict[str, object]) -> None:
     if capsule:
         if (
             not record["native_capsule_fields_present"]
+            or not record["native_capsule_aabbs_present"]
             or record["mopp_type"]
             or record["compressed_shape_type"]
             or record["mopp_child_present"]
@@ -913,6 +1038,7 @@ def _validate_ready_record(record: dict[str, object]) -> None:
             raise ValueError("ready capsule capture mixes incompatible evidence")
     elif (
         record["native_capsule_fields_present"]
+        or record["native_capsule_aabbs_present"]
         or not record["mopp_type"]
         or not record["compressed_shape_type"]
         or not record["mopp_child_present"]

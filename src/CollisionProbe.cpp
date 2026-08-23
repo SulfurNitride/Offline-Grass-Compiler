@@ -1500,6 +1500,43 @@ namespace grass_oracle
                     captureVectorBits(capsule->vertexA);
                 capture.nativeCapsuleVertexBBits =
                     captureVectorBits(capsule->vertexB);
+                RE::hkTransform identityTransform{};
+                identityTransform.rotation.col0.quad =
+                    _mm_setr_ps(1.0F, 0.0F, 0.0F, 0.0F);
+                identityTransform.rotation.col1.quad =
+                    _mm_setr_ps(0.0F, 1.0F, 0.0F, 0.0F);
+                identityTransform.rotation.col2.quad =
+                    _mm_setr_ps(0.0F, 0.0F, 1.0F, 0.0F);
+                identityTransform.translation.quad = _mm_setzero_ps();
+                const auto quietNaN =
+                    std::numeric_limits<float>::quiet_NaN();
+                RE::hkAabb identityAabb{
+                    RE::hkVector4(quietNaN), RE::hkVector4(quietNaN) };
+                RE::hkAabb motionAabb{
+                    RE::hkVector4(quietNaN), RE::hkVector4(quietNaN) };
+                constexpr float kAabbTolerance = 0.0F;
+                capsule->GetAabbImpl(
+                    identityTransform, kAabbTolerance, identityAabb);
+                capsule->GetAabbImpl(
+                    motionTransform, kAabbTolerance, motionAabb);
+                const auto captureAabbVectorBits = [](
+                    const RE::hkVector4& value) {
+                    std::array<std::uint32_t, 3> bits{};
+                    std::memcpy(
+                        bits.data(), std::addressof(value), sizeof(bits));
+                    return bits;
+                };
+                capture.nativeCapsuleAabbToleranceBits =
+                    std::bit_cast<std::uint32_t>(kAabbTolerance);
+                capture.nativeCapsuleIdentityAabbMinBits =
+                    captureAabbVectorBits(identityAabb.min);
+                capture.nativeCapsuleIdentityAabbMaxBits =
+                    captureAabbVectorBits(identityAabb.max);
+                capture.nativeCapsuleMotionAabbMinBits =
+                    captureAabbVectorBits(motionAabb.min);
+                capture.nativeCapsuleMotionAabbMaxBits =
+                    captureAabbVectorBits(motionAabb.max);
+                capture.nativeCapsuleAabbsPresent = true;
                 capture.nativeWorldScaleBits =
                     std::bit_cast<std::uint32_t>(worldScale);
                 capture.nativeWorldScaleInverseBits =

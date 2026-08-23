@@ -110,6 +110,7 @@
 - [ADR-0030: Bounded normalized direct-CELL collision slices](decisions/0030-bounded-direct-cell-collision-slices.md)
 - [ADR-0031: Exact direct-capsule capture boundary](decisions/0031-exact-direct-capsule-capture.md)
 - [ADR-0032: Exact capsule transform-capture boundary](decisions/0032-exact-capsule-transform-capture.md)
+- [ADR-0033: Exact native capsule-AABB capture boundary](decisions/0033-exact-native-capsule-aabb.md)
 
 ## Evidence policy
 

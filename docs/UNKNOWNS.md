@@ -165,7 +165,10 @@ order alone is insufficient.
    conversion algorithm. The richer translated aspen fixture loses its
    collision owner during Demand. Nonzero owner translation/scale,
    owner/reference composition, and all capsule query/hit/filter/order behavior
-   remain Unknown.
+   remain Unknown. F-123 confirms zero-tolerance native identity and rigid-
+   motion AABB outputs for two distinguishing pine fixtures and an exact
+   project-labelled binary32 comparator, but the inputs do not distinguish all
+   transform addition orders and bounds are not contact/query evidence.
 3. How does Skyrim convert the now-exact serialized compressed-MOPP records
    into narrowed material arrays, inserted transform/big-triangle fields,
    runtime chunks, filters, and body links? How are MOPP instructions,

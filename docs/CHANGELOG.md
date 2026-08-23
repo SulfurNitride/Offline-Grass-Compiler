@@ -5,6 +5,14 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.47` and added schema-7 exact zero-
+  tolerance native capsule AABBs under identity and captured rigid-motion
+  transforms. Only declared XYZ bounds are retained. Two distinguishing stock
+  pine assets each agree across three fresh processes, and both identity and
+  motion bounds match the independent sequential-column binary32 comparator
+  bit-for-bit. This confirms the bounded mapping for those fixtures without
+  claiming the still-undistinguished native accumulation order, attachment,
+  filter, ray, overlap, or hit-order behavior.
 - Bumped the development oracle to `0.3.46` and added schema-6 exact collision-
   owner local/world transform plus native rigid-motion transform capture. Only
   the nine declared Havok matrix components and three translation components

@@ -3158,6 +3158,28 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-123 - Native capsule AABBs match bounded endpoint/radius arithmetic
+
+**Status:** Exact zero-tolerance identity and rigid-motion AABB results are
+**Confirmed for two stock fixtures**; native accumulation association and all
+scene/query semantics remain **Unknown**.
+
+After exact capsule and rigid-motion identity, schema 7 calls the capsule's
+native const `GetAabbImpl` with an explicit identity transform and with the
+captured unattached body transform. Three processes for each of two different
+pine capsules agree exactly. In both cases, identity bounds equal endpoint
+component min/max expanded by radius in binary32. Motion bounds equal the
+explicit `project_f32_v1` comparator: captured Havok columns transform both
+endpoints with per-operation binary32 barriers, then radius expands the
+component bounds. All 24 min/max components match exact bits.
+
+The two fixtures distinguish endpoints and rotations but do not distinguish
+every possible addition order inside the native endpoint transform. The result
+therefore authorizes an explicitly project-labelled capsule AABB comparator,
+not a claim that its intermediate association is Skyrim's general algorithm.
+It also does not authorize game-space scaling, reference placement, native
+membership, filtering, ray/phantom contact, or result ordering.
+
 ## F-122 - Runtime owner bits survive loading, but Havok rotation is converted
 
 **Status:** Exact owner and rigid-motion field capture plus two stock outcomes

@@ -141,6 +141,15 @@ namespace
             0x3F800000u, 0x40000000u, 0x40400000u, 0u };
         capture.nativeCapsuleVertexBBits = {
             0x40800000u, 0x40A00000u, 0x40C00000u, 0u };
+        capture.nativeCapsuleAabbsPresent = true;
+        capture.nativeCapsuleIdentityAabbMinBits = {
+            0x3F666666u, 0x3FF33333u, 0x4039999Au };
+        capture.nativeCapsuleIdentityAabbMaxBits = {
+            0x40833333u, 0x40A33333u, 0x40C33333u };
+        capture.nativeCapsuleMotionAabbMinBits =
+            capture.nativeCapsuleIdentityAabbMinBits;
+        capture.nativeCapsuleMotionAabbMaxBits =
+            capture.nativeCapsuleIdentityAabbMaxBits;
         capture.nativeWorldScaleBits = 0x428BF8E4u;
         capture.nativeWorldScaleInverseBits = 0x3C6A1909u;
         capture.moppType.clear();
@@ -213,7 +222,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":6") != std::string::npos &&
+                json.find("\"schema\":7") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -232,10 +241,10 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":6") != std::string::npos &&
+            capsuleJson.find("\"schema\":7") != std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 6 emits exact native capsule and transform fields");
+            "schema 7 emits exact native capsule transform and AABB fields");
     }
 
     void TestModuleRvaNormalization()
@@ -482,6 +491,21 @@ namespace
         Require(
             !ValidateCapture(malformedCapsule).valid,
             "capsule capture cannot claim a MOPP child");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeCapsuleAabbsPresent = false;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "capsule capture without native AABBs fails closed");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeCapsuleIdentityAabbMinBits[0] = 0x7FC00000u;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "non-finite native capsule AABB fails closed");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeCapsuleMotionAabbMinBits[0] = 0x41000000u;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "inverted native capsule AABB fails closed");
     }
 
     void TestCodeRangeContract()

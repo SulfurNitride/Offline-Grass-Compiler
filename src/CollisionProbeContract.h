@@ -10,7 +10,7 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 6u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 7u;
     inline constexpr std::size_t kMaximumModelPathBytes = 512u;
     inline constexpr std::size_t kMaximumSceneObjects = 4096u;
     inline constexpr std::size_t kMaximumSceneDepth = 128u;
@@ -245,6 +245,12 @@ namespace grass_oracle::collision_probe
         std::uint32_t nativeCapsuleRadiusBits{};
         std::array<std::uint32_t, 4> nativeCapsuleVertexABits{};
         std::array<std::uint32_t, 4> nativeCapsuleVertexBBits{};
+        bool nativeCapsuleAabbsPresent{};
+        std::uint32_t nativeCapsuleAabbToleranceBits{};
+        std::array<std::uint32_t, 3> nativeCapsuleIdentityAabbMinBits{};
+        std::array<std::uint32_t, 3> nativeCapsuleIdentityAabbMaxBits{};
+        std::array<std::uint32_t, 3> nativeCapsuleMotionAabbMinBits{};
+        std::array<std::uint32_t, 3> nativeCapsuleMotionAabbMaxBits{};
         std::uint32_t nativeWorldScaleBits{};
         std::uint32_t nativeWorldScaleInverseBits{};
         bool moppChildPresent{};

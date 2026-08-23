@@ -696,6 +696,19 @@ namespace grass_oracle::collision_probe
         const bool capsuleCapture =
             capture.nativeRootShapeVtableMatch == "hkpCapsuleShape";
         if (capsuleCapture) {
+            const auto validAabb = [](
+                const std::array<std::uint32_t, 3>& minimum,
+                const std::array<std::uint32_t, 3>& maximum) {
+                for (std::size_t axis = 0u; axis < minimum.size(); ++axis) {
+                    if (!IsFiniteFloatBits(minimum[axis]) ||
+                        !IsFiniteFloatBits(maximum[axis]) ||
+                        std::bit_cast<float>(minimum[axis]) >
+                            std::bit_cast<float>(maximum[axis])) {
+                        return false;
+                    }
+                }
+                return true;
+            };
             if (capture.nativeRootShapeType != "hkpCapsuleShape" ||
                 !capture.nativeCapsuleFieldsPresent ||
                 !IsFiniteFloatBits(capture.nativeCapsuleRadiusBits) ||
@@ -706,6 +719,14 @@ namespace grass_oracle::collision_probe
                 !std::ranges::all_of(
                     capture.nativeCapsuleVertexBBits,
                     IsFiniteFloatBits) ||
+                !capture.nativeCapsuleAabbsPresent ||
+                capture.nativeCapsuleAabbToleranceBits != 0u ||
+                !validAabb(
+                    capture.nativeCapsuleIdentityAabbMinBits,
+                    capture.nativeCapsuleIdentityAabbMaxBits) ||
+                !validAabb(
+                    capture.nativeCapsuleMotionAabbMinBits,
+                    capture.nativeCapsuleMotionAabbMaxBits) ||
                 !IsFiniteFloatBits(capture.nativeWorldScaleBits) ||
                 !IsFiniteFloatBits(capture.nativeWorldScaleInverseBits) ||
                 std::bit_cast<float>(capture.nativeWorldScaleBits) <= 0.0F ||
@@ -725,7 +746,21 @@ namespace grass_oracle::collision_probe
                    !capture.moppChildPresent ||
                    !capture.compressedWrapperPresent ||
                    !capture.compressedDataPresent ||
-                   capture.nativeCapsuleFieldsPresent) {
+                   capture.nativeCapsuleFieldsPresent ||
+                   capture.nativeCapsuleAabbsPresent ||
+                   capture.nativeCapsuleAabbToleranceBits != 0u ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleIdentityAabbMinBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleIdentityAabbMaxBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleMotionAabbMinBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleMotionAabbMaxBits,
+                       [](std::uint32_t value) { return value != 0u; })) {
             result.error = "capture lacks a complete MOPP/compressed chain";
             return result;
         }
@@ -944,6 +979,16 @@ namespace grass_oracle::collision_probe
         for (const auto bits : capture.nativeCapsuleVertexBBits) {
             AppendU32(canonical, bits);
         }
+        AppendBool(canonical, capture.nativeCapsuleAabbsPresent);
+        AppendU32(canonical, capture.nativeCapsuleAabbToleranceBits);
+        for (const auto bits : capture.nativeCapsuleIdentityAabbMinBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleIdentityAabbMaxBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleMotionAabbMinBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleMotionAabbMaxBits)
+            AppendU32(canonical, bits);
         AppendU32(canonical, capture.nativeWorldScaleBits);
         AppendU32(canonical, capture.nativeWorldScaleInverseBits);
         AppendBool(canonical, capture.moppChildPresent);
@@ -1128,6 +1173,18 @@ namespace grass_oracle::collision_probe
         AppendJsonBits(output, capture.nativeCapsuleVertexABits);
         output.append(",\"native_capsule_vertex_b_bits\":");
         AppendJsonBits(output, capture.nativeCapsuleVertexBBits);
+        output.append(",\"native_capsule_aabbs_present\":");
+        AppendJsonBool(output, capture.nativeCapsuleAabbsPresent);
+        output.append(",\"native_capsule_aabb_tolerance_bits\":");
+        output.append(std::to_string(capture.nativeCapsuleAabbToleranceBits));
+        output.append(",\"native_capsule_identity_aabb_min_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleIdentityAabbMinBits);
+        output.append(",\"native_capsule_identity_aabb_max_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleIdentityAabbMaxBits);
+        output.append(",\"native_capsule_motion_aabb_min_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleMotionAabbMinBits);
+        output.append(",\"native_capsule_motion_aabb_max_bits\":");
+        AppendJsonBits(output, capture.nativeCapsuleMotionAabbMaxBits);
         output.append(",\"native_world_scale_bits\":");
         output.append(std::to_string(capture.nativeWorldScaleBits));
         output.append(",\"native_world_scale_inverse_bits\":");

@@ -500,10 +500,10 @@ case "${capture_status}" in
         ;;
     ready)
         capsule_ready_count="$(grep -Ec \
-            '"schema":6,"event":"collision-loader-capture","status":"ready".*"native_root_shape_vtable_match":"hkpCapsuleShape".*"collision_owner_transforms_present":true.*"native_rigid_motion_transform_present":true.*"native_capsule_fields_present":true.*"semantic_digest":"[0-9a-f]{64}"' \
+            '"schema":7,"event":"collision-loader-capture","status":"ready".*"native_root_shape_vtable_match":"hkpCapsuleShape".*"collision_owner_transforms_present":true.*"native_rigid_motion_transform_present":true.*"native_capsule_fields_present":true.*"native_capsule_aabbs_present":true.*"semantic_digest":"[0-9a-f]{64}"' \
             "${capture_directory}/GrassOracle.log" || true)"
         if [[ "${capsule_ready_count}" != 1 ]]; then
-            echo "Refusing to store capture: ready status lacks the schema-6 exact capsule transform contract." >&2
+            echo "Refusing to store capture: ready status lacks the schema-7 exact capsule AABB contract." >&2
             cmake -E remove_directory "${runtime_root}"
             exit 1
         fi

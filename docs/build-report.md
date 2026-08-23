@@ -1,5 +1,32 @@
 # Reproducible build report
 
+## 2026-08-23 - Exact native capsule-AABB checkpoint
+
+- Added `GrassOracle 0.3.47` schema-7 zero-tolerance capsule AABB capture for
+  explicit identity and exact captured rigid-motion transforms. Output is
+  initialized to NaN; only declared XYZ lanes are retained; finite,
+  non-inverted, present bounds are mandatory for capsule readiness and remain
+  disjoint from MOPP records.
+- Three `treepineforest05.nif` runs agree on semantic digest
+  `a030bd09656e48e2900b11ef95232cb60cad07cfe395c6b729448d9cf7a93550`
+  and normalized summary SHA-256
+  `0fe36462ad9d8e2021335ca75c053935145087fe3da5462befc3e82a7a6063c1`.
+  Three distinguishing `treepineforest04.nif` runs agree on digest
+  `28d40619b1161cdd468d169dfb112a54dacabbf01c608ce68f477b2b6af7c0f4`
+  and summary SHA-256
+  `bc6c258933a50ef53ca16f72653722972ec5c7bb61f14e90a6888ee76d2c874f`.
+  Both exact-three groups match identity and `project_f32_v1` motion AABB
+  candidates in all 24 bound components. The six captured plugin inputs share
+  SHA-256 `c91058a22b11a59a0869f0f2bcf1159d0f7bb99b2541b9a030eacbfb625120c6`.
+- The four-job Windows container build produced
+  `dist/GrassOracle-0.3.47.zip` with SHA-256
+  `260275e69679f1ba6de4d513339c55c229c5ff919ac1c78b71c34a76ad8b046e`.
+  Standard Release, pinned-LZ4 Release, and Debug offline builds passed 28/28
+  CTests each with at most four build jobs. The focused host contract passed,
+  Python discovery passed 76/76, and Python byte-compilation, all tracked shell
+  syntax checks, and `git diff --check` passed. No attachment, physics query,
+  cache output, or final modlist was accessed.
+
 ## 2026-08-23 - Direct-capsule transform-capture checkpoint
 
 - Added `GrassOracle 0.3.46` schema-6 exact Ni owner local/world and native
