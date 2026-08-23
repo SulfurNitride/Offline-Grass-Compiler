@@ -727,6 +727,14 @@ namespace grass_oracle::collision_probe
                 !validAabb(
                     capture.nativeCapsuleMotionAabbMinBits,
                     capture.nativeCapsuleMotionAabbMaxBits) ||
+                !capture.nativeCapsuleDistinguishingAabbPresent ||
+                capture.nativeCapsuleDistinguishingRotationBits !=
+                    kCapsuleDistinguishingRotationBits ||
+                capture.nativeCapsuleDistinguishingTranslationBits !=
+                    kCapsuleDistinguishingTranslationBits ||
+                !validAabb(
+                    capture.nativeCapsuleDistinguishingAabbMinBits,
+                    capture.nativeCapsuleDistinguishingAabbMaxBits) ||
                 !IsFiniteFloatBits(capture.nativeWorldScaleBits) ||
                 !IsFiniteFloatBits(capture.nativeWorldScaleInverseBits) ||
                 std::bit_cast<float>(capture.nativeWorldScaleBits) <= 0.0F ||
@@ -760,6 +768,19 @@ namespace grass_oracle::collision_probe
                        [](std::uint32_t value) { return value != 0u; }) ||
                    std::ranges::any_of(
                        capture.nativeCapsuleMotionAabbMaxBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   capture.nativeCapsuleDistinguishingAabbPresent ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleDistinguishingRotationBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleDistinguishingTranslationBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleDistinguishingAabbMinBits,
+                       [](std::uint32_t value) { return value != 0u; }) ||
+                   std::ranges::any_of(
+                       capture.nativeCapsuleDistinguishingAabbMaxBits,
                        [](std::uint32_t value) { return value != 0u; })) {
             result.error = "capture lacks a complete MOPP/compressed chain";
             return result;
@@ -989,6 +1010,17 @@ namespace grass_oracle::collision_probe
             AppendU32(canonical, bits);
         for (const auto bits : capture.nativeCapsuleMotionAabbMaxBits)
             AppendU32(canonical, bits);
+        AppendBool(canonical, capture.nativeCapsuleDistinguishingAabbPresent);
+        for (const auto bits :
+             capture.nativeCapsuleDistinguishingRotationBits)
+            AppendU32(canonical, bits);
+        for (const auto bits :
+             capture.nativeCapsuleDistinguishingTranslationBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleDistinguishingAabbMinBits)
+            AppendU32(canonical, bits);
+        for (const auto bits : capture.nativeCapsuleDistinguishingAabbMaxBits)
+            AppendU32(canonical, bits);
         AppendU32(canonical, capture.nativeWorldScaleBits);
         AppendU32(canonical, capture.nativeWorldScaleInverseBits);
         AppendBool(canonical, capture.moppChildPresent);
@@ -1185,6 +1217,21 @@ namespace grass_oracle::collision_probe
         AppendJsonBits(output, capture.nativeCapsuleMotionAabbMinBits);
         output.append(",\"native_capsule_motion_aabb_max_bits\":");
         AppendJsonBits(output, capture.nativeCapsuleMotionAabbMaxBits);
+        output.append(",\"native_capsule_distinguishing_aabb_present\":");
+        AppendJsonBool(
+            output, capture.nativeCapsuleDistinguishingAabbPresent);
+        output.append(",\"native_capsule_distinguishing_rotation_bits\":");
+        AppendJsonBits(
+            output, capture.nativeCapsuleDistinguishingRotationBits);
+        output.append(",\"native_capsule_distinguishing_translation_bits\":");
+        AppendJsonBits(
+            output, capture.nativeCapsuleDistinguishingTranslationBits);
+        output.append(",\"native_capsule_distinguishing_aabb_min_bits\":");
+        AppendJsonBits(
+            output, capture.nativeCapsuleDistinguishingAabbMinBits);
+        output.append(",\"native_capsule_distinguishing_aabb_max_bits\":");
+        AppendJsonBits(
+            output, capture.nativeCapsuleDistinguishingAabbMaxBits);
         output.append(",\"native_world_scale_bits\":");
         output.append(std::to_string(capture.nativeWorldScaleBits));
         output.append(",\"native_world_scale_inverse_bits\":");

@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.47.zip`.
+`dist/GrassOracle-0.3.48.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.47` collision mode calls the
+The separate development-only `GrassOracle 0.3.48` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -212,6 +212,14 @@ motion bound component matches an independently implemented, explicitly
 project-labelled binary32 endpoint/column/radius comparator. This closes the
 bounded AABB mapping for those fixtures, not game-unit scaling, reference
 placement, attachment, filtering, ray/phantom contacts, or hit ordering.
+
+Schema 8 repeats that const local AABB call with a project-owned, exactly
+specified nonzero-translation transform. Across two pine capsule fixtures and
+three fresh runs per fixture, the only common match among all 15 commutative
+addition trees over separately rounded binary32 translation/products is
+`(translation + z-product) + (x-product + y-product)`. This closes that scoped
+association family; it does not prove fused arithmetic, ray input/output ABI,
+or any attached-world collision behavior.
 
 An additional opt-in runner observer attempts a bounded external read of the
 `0x0B21760` GetContainer window without giving the plugin a raw-output path.

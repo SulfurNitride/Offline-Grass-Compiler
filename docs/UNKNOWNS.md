@@ -166,9 +166,12 @@ order alone is insufficient.
    collision owner during Demand. Nonzero owner translation/scale,
    owner/reference composition, and all capsule query/hit/filter/order behavior
    remain Unknown. F-123 confirms zero-tolerance native identity and rigid-
-   motion AABB outputs for two distinguishing pine fixtures and an exact
-   project-labelled binary32 comparator, but the inputs do not distinguish all
-   transform addition orders and bounds are not contact/query evidence.
+   motion AABB outputs for two pine fixtures. F-124's nonzero-translation
+   transform uniquely selects `(translation + product2) + (product0 +
+   product1)` among all 15 separate-rounded-multiply/add trees across those
+   fixtures. Fused arithmetic is not independently excluded, and bounds are
+   not contact/query evidence. The pinned headers still do not define the
+   local capsule CastRay input/output structures.
 3. How does Skyrim convert the now-exact serialized compressed-MOPP records
    into narrowed material arrays, inserted transform/big-triangle fields,
    runtime chunks, filters, and body links? How are MOPP instructions,

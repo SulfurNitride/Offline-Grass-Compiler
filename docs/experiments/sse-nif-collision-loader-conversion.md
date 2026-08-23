@@ -563,3 +563,27 @@ contacts, returned fractions/normals, or hit order. The smallest next query
 experiment uses a project-owned distinguishing capsule/ray fixture or a safe
 native local `CastRayImpl` call with exact input/output structures; it must not
 attach the body or infer Havok-world semantics.
+
+## 2026-08-23 schema-8 distinguishing capsule-transform result
+
+**Confirmed:** GrassOracle 0.3.48 calls the same exact identity-gated const
+capsule AABB virtual with a project-owned orthonormal matrix and nonzero
+translation whose input bits are part of the schema. The call remains local,
+zero-tolerance, unattached, and non-mutating; output is NaN-initialized and
+only finite, non-inverted XYZ min/max bits are retained.
+
+Three fresh `treepineforest05.nif` captures agree on semantic digest
+`e17bf99a0be11a706d28fdac28970f4d4a1e2fd29c5f5934b032020a1eef7b8f`;
+three `treepineforest04.nif` captures agree on
+`8ef21af69c180446c58b1019fea6d3989bdf7a86898df9bd5472c26553c857bf`.
+The bounded summarizer enumerates all 15 commutative binary32 addition trees
+over translation and three separately rounded column/endpoint products.
+Pine05 matches two candidates, pine04 five, and their only common candidate is
+`((product0 + product1) + (product2 + translation))`.
+
+**Unknown:** This result is scoped to the enumerated separate-multiply/add
+family; it does not independently rule out coincident fused arithmetic. The
+pinned CommonLibSSE-NG headers forward-declare but do not define the local
+CastRay input/output structures. A query call, attachment, filter conversion,
+world membership, reference composition, world-scale behavior, contacts,
+fractions/normals, and hit ordering remain unauthorized without new evidence.

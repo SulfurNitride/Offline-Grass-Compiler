@@ -150,6 +150,15 @@ namespace
             capture.nativeCapsuleIdentityAabbMinBits;
         capture.nativeCapsuleMotionAabbMaxBits =
             capture.nativeCapsuleIdentityAabbMaxBits;
+        capture.nativeCapsuleDistinguishingAabbPresent = true;
+        capture.nativeCapsuleDistinguishingRotationBits =
+            kCapsuleDistinguishingRotationBits;
+        capture.nativeCapsuleDistinguishingTranslationBits =
+            kCapsuleDistinguishingTranslationBits;
+        capture.nativeCapsuleDistinguishingAabbMinBits = {
+            0x42F00000u, 0xC2700000u, 0xBF800000u };
+        capture.nativeCapsuleDistinguishingAabbMaxBits = {
+            0x43000000u, 0xC2500000u, 0x3F800000u };
         capture.nativeWorldScaleBits = 0x428BF8E4u;
         capture.nativeWorldScaleInverseBits = 0x3C6A1909u;
         capture.moppType.clear();
@@ -222,7 +231,7 @@ namespace
         const auto json = ToJson(first);
         Require(
                 json.find("collision-loader-capture") != std::string::npos &&
-                json.find("\"schema\":7") != std::string::npos &&
+                json.find("\"schema\":8") != std::string::npos &&
                 json.find(digest) != std::string::npos &&
                 json.find("diagnostic_digest") != std::string::npos,
             "capture JSON contains event and semantic digest");
@@ -241,10 +250,10 @@ namespace
             "exact bounded native capsule capture validates");
         const auto capsuleJson = ToJson(capsule);
         Require(
-            capsuleJson.find("\"schema\":7") != std::string::npos &&
+            capsuleJson.find("\"schema\":8") != std::string::npos &&
                 capsuleJson.find("native_capsule_vertex_a_bits") !=
                     std::string::npos,
-            "schema 7 emits exact native capsule transform and AABB fields");
+            "schema 8 emits exact native capsule distinguishing AABB fields");
     }
 
     void TestModuleRvaNormalization()
@@ -506,6 +515,16 @@ namespace
         Require(
             !ValidateCapture(malformedCapsule).valid,
             "inverted native capsule AABB fails closed");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeCapsuleDistinguishingAabbPresent = false;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "missing distinguishing native capsule AABB fails closed");
+        malformedCapsule = ReadyCapsuleCapture();
+        malformedCapsule.nativeCapsuleDistinguishingRotationBits[0] ^= 1u;
+        Require(
+            !ValidateCapture(malformedCapsule).valid,
+            "changed distinguishing transform fails closed");
     }
 
     void TestCodeRangeContract()

@@ -3158,6 +3158,29 @@ logical cap. The next compiler slice must join compact ready rows into bounded
 per-cell scene geometry directly; it must not treat successful private JSON
 publication as a generation prerequisite.
 
+## F-124 - A distinguishing transform selects one separate-add capsule tree
+
+**Status:** One binary32 association is **Confirmed within the explicitly
+bounded separate-rounded-multiply/add family for two stock fixtures**; fused
+arithmetic and all collision-query semantics remain **Unknown**.
+
+Schema 8 supplies an exact project-owned orthonormal transform with nonzero
+translation to the already authorized const capsule AABB virtual. It neither
+mutates nor attaches the body. Two capsule fixtures each agree across three
+fresh processes. A clean-room classifier enumerates all 15 commutative
+addition trees over the translation and three separately rounded products.
+Pine05 admits two candidates and pine04 five; their intersection contains only
+`(translation + product2) + (product0 + product1)`.
+
+This removes the schema-7 addition-order ambiguity inside that stated
+candidate family. It does not prove that Skyrim's implementation uses separate
+multiply and add instructions rather than a fused operation whose selected
+outputs coincide. Nor does an AABB call establish ray/overlap behavior,
+attachment, filtering, body/world membership, world-scale application,
+reference composition, returned fractions/normals, or hit ordering. The
+pinned headers still provide no complete local CastRay input/output layout, so
+invoking that ABI without new evidence would be an unlabeled guess.
+
 ## F-123 - Native capsule AABBs match bounded endpoint/radius arithmetic
 
 **Status:** Exact zero-tolerance identity and rigid-motion AABB results are

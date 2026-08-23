@@ -26,7 +26,7 @@ def capture_record() -> dict[str, object]:
         for name in summarizer.ARRAY_NAMES
     }
     record = {
-        "schema": 7,
+        "schema": 8,
         "event": "collision-loader-capture",
         "status": "unsupported-type",
         "model_path": "meshes/private/selected.nif",
@@ -127,6 +127,11 @@ def capture_record() -> dict[str, object]:
         "native_capsule_identity_aabb_max_bits": [0, 0, 0],
         "native_capsule_motion_aabb_min_bits": [0, 0, 0],
         "native_capsule_motion_aabb_max_bits": [0, 0, 0],
+        "native_capsule_distinguishing_aabb_present": False,
+        "native_capsule_distinguishing_rotation_bits": [0] * 9,
+        "native_capsule_distinguishing_translation_bits": [0] * 3,
+        "native_capsule_distinguishing_aabb_min_bits": [0] * 3,
+        "native_capsule_distinguishing_aabb_max_bits": [0] * 3,
         "native_world_scale_bits": 0,
         "native_world_scale_inverse_bits": 0,
         "mopp_child_present": False,
@@ -214,6 +219,19 @@ def ready_capsule_capture_record() -> dict[str, object]:
             "native_capsule_motion_aabb_max_bits": [
                 0x3DA75CE1, 0x3DB0ED3C, 0x3DA75CE0
             ],
+            "native_capsule_distinguishing_aabb_present": True,
+            "native_capsule_distinguishing_rotation_bits": list(
+                summarizer.CAPSULE_DISTINGUISHING_ROTATION_BITS
+            ),
+            "native_capsule_distinguishing_translation_bits": list(
+                summarizer.CAPSULE_DISTINGUISHING_TRANSLATION_BITS
+            ),
+            "native_capsule_distinguishing_aabb_min_bits": [
+                0x42F00000, 0xC2700000, 0xBF800000
+            ],
+            "native_capsule_distinguishing_aabb_max_bits": [
+                0x43000000, 0xC2500000, 0x3F800000
+            ],
             "native_world_scale_bits": 0x3C6A161E,
             "native_world_scale_inverse_bits": 0x428BFB85,
             "native_root_shape_container_present": False,
@@ -255,6 +273,12 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         self.assertTrue(
             result["summary"]["native_capsule_motion_aabb_matches_project_f32_v1"]
         )
+        self.assertEqual(
+            result["summary"][
+                "native_capsule_distinguishing_separate_mul_add_candidates"
+            ],
+            [],
+        )
 
         differing_candidate = ready_capsule_capture_record()
         differing_candidate["native_capsule_motion_aabb_max_bits"][0] += 1
@@ -263,6 +287,26 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         self.assertFalse(
             result["summary"]["native_capsule_motion_aabb_matches_project_f32_v1"]
         )
+
+    def test_distinguishing_capsule_classifies_separate_mul_add_tree(self) -> None:
+        record = ready_capsule_capture_record()
+        name = "((product0+product1)+(product2+translation))"
+        expression = summarizer.CAPSULE_SEPARATE_MUL_ADD_TREES[name]
+        minimum, maximum = summarizer._capsule_distinguishing_candidate(
+            record, expression
+        )
+        record["native_capsule_distinguishing_aabb_min_bits"] = minimum
+        record["native_capsule_distinguishing_aabb_max_bits"] = maximum
+        result = summarizer.summarize_records(
+            [record, copy.deepcopy(record), copy.deepcopy(record)]
+        )
+        self.assertIn(
+            name,
+            result["summary"][
+                "native_capsule_distinguishing_separate_mul_add_candidates"
+            ],
+        )
+        self.assertEqual(len(summarizer.CAPSULE_SEPARATE_MUL_ADD_TREES), 15)
 
     def test_malformed_transform_fields_fail_closed(self) -> None:
         malformed = ready_capsule_capture_record()

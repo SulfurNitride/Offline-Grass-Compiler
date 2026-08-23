@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import math
 import struct
@@ -16,7 +17,15 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 7
+CAPTURE_SCHEMA = 8
+CAPSULE_DISTINGUISHING_ROTATION_BITS = (
+    0x3EB851EC, 0x3EF5C28F, 0xBF4CCCCD,
+    0xBF4CCCCD, 0x3F19999A, 0x00000000,
+    0x3EF5C28F, 0x3F23D70A, 0x3F19999A,
+)
+CAPSULE_DISTINGUISHING_TRANSLATION_BITS = (
+    0x42F68000, 0xC25E0000, 0x3D000000,
+)
 MAX_LOG_BYTES = 8 * 1024 * 1024
 MAX_ARRAY_ELEMENTS = 1 << 20
 MAX_DETAIL_ELEMENTS = 8192
@@ -87,6 +96,7 @@ BOOL_FIELDS = (
     "native_root_shape_present",
     "native_capsule_fields_present",
     "native_capsule_aabbs_present",
+    "native_capsule_distinguishing_aabb_present",
     "mopp_child_present",
     "compressed_wrapper_present",
     "compressed_data_present",
@@ -338,6 +348,26 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     )
     for name in capsule_aabb_fields:
         normalized[name] = _bounded_int_list(record, name, 3)
+    normalized["native_capsule_distinguishing_rotation_bits"] = (
+        _bounded_int_list(
+            record, "native_capsule_distinguishing_rotation_bits", 9
+        )
+    )
+    normalized["native_capsule_distinguishing_translation_bits"] = (
+        _bounded_int_list(
+            record, "native_capsule_distinguishing_translation_bits", 3
+        )
+    )
+    normalized["native_capsule_distinguishing_aabb_min_bits"] = (
+        _bounded_int_list(
+            record, "native_capsule_distinguishing_aabb_min_bits", 3
+        )
+    )
+    normalized["native_capsule_distinguishing_aabb_max_bits"] = (
+        _bounded_int_list(
+            record, "native_capsule_distinguishing_aabb_max_bits", 3
+        )
+    )
     if normalized["native_capsule_aabbs_present"]:
         if normalized["native_capsule_aabb_tolerance_bits"] != 0:
             raise ValueError("native capsule AABB tolerance is not exact zero")
@@ -361,6 +391,39 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
         any(normalized[name]) for name in capsule_aabb_fields
     ):
         raise ValueError("unpopulated native capsule AABBs are nonzero")
+    if normalized["native_capsule_distinguishing_aabb_present"]:
+        if (
+            tuple(normalized["native_capsule_distinguishing_rotation_bits"])
+            != CAPSULE_DISTINGUISHING_ROTATION_BITS
+            or tuple(
+                normalized["native_capsule_distinguishing_translation_bits"]
+            ) != CAPSULE_DISTINGUISHING_TRANSLATION_BITS
+        ):
+            raise ValueError("native capsule distinguishing transform changed")
+        minimum = [
+            struct.unpack("<f", struct.pack("<I", value))[0]
+            for value in normalized[
+                "native_capsule_distinguishing_aabb_min_bits"
+            ]
+        ]
+        maximum = [
+            struct.unpack("<f", struct.pack("<I", value))[0]
+            for value in normalized[
+                "native_capsule_distinguishing_aabb_max_bits"
+            ]
+        ]
+        if (
+            not all(math.isfinite(value) for value in minimum + maximum)
+            or any(left > right for left, right in zip(minimum, maximum))
+        ):
+            raise ValueError("native capsule distinguishing AABB is malformed")
+    elif any(any(normalized[name]) for name in (
+        "native_capsule_distinguishing_rotation_bits",
+        "native_capsule_distinguishing_translation_bits",
+        "native_capsule_distinguishing_aabb_min_bits",
+        "native_capsule_distinguishing_aabb_max_bits",
+    )):
+        raise ValueError("unpopulated distinguishing capsule AABB is nonzero")
     capsule_scalar_names = (
         "native_capsule_radius_bits",
         "native_world_scale_bits",
@@ -731,6 +794,117 @@ def _float32_bits(value: float) -> int:
     return struct.unpack("<I", struct.pack("<f", value))[0]
 
 
+_CAPSULE_TERM_NAMES = ("translation", "product0", "product1", "product2")
+
+
+def _addition_trees(terms: tuple[int, ...]) -> list[object]:
+    if len(terms) == 1:
+        return [terms[0]]
+    result: list[object] = []
+    for split in range(1, len(terms)):
+        for left in _addition_trees(terms[:split]):
+            for right in _addition_trees(terms[split:]):
+                result.append((left, right))
+    return result
+
+
+def _canonical_addition_tree(expression: object) -> str:
+    if isinstance(expression, int):
+        return _CAPSULE_TERM_NAMES[expression]
+    left, right = expression  # type: ignore[misc]
+    operands = sorted(
+        (_canonical_addition_tree(left), _canonical_addition_tree(right))
+    )
+    return f"({operands[0]}+{operands[1]})"
+
+
+def _separate_mul_add_trees() -> dict[str, object]:
+    """Return the 15 commutative addition trees over four labeled terms."""
+
+    result: dict[str, object] = {}
+    for permutation in itertools.permutations(range(4)):
+        for expression in _addition_trees(permutation):
+            result[_canonical_addition_tree(expression)] = expression
+    return dict(sorted(result.items()))
+
+
+CAPSULE_SEPARATE_MUL_ADD_TREES = _separate_mul_add_trees()
+
+
+def _evaluate_f32_addition_tree(
+    expression: object, values: list[float]
+) -> float:
+    if isinstance(expression, int):
+        return values[expression]
+    left, right = expression  # type: ignore[misc]
+    return _float32(
+        _evaluate_f32_addition_tree(left, values) +
+        _evaluate_f32_addition_tree(right, values)
+    )
+
+
+def _capsule_distinguishing_candidate(
+    record: dict[str, object], expression: object
+) -> tuple[list[int], list[int]]:
+    """Evaluate one separate-rounded-multiply/add association candidate."""
+
+    radius = _float32_from_bits(record["native_capsule_radius_bits"])
+    rotation = [
+        _float32_from_bits(value)
+        for value in record["native_capsule_distinguishing_rotation_bits"]
+    ]
+    translation = [
+        _float32_from_bits(value)
+        for value in record["native_capsule_distinguishing_translation_bits"]
+    ]
+    endpoints = [
+        [_float32_from_bits(value) for value in record[name][:3]]
+        for name in (
+            "native_capsule_vertex_a_bits",
+            "native_capsule_vertex_b_bits",
+        )
+    ]
+    transformed: list[list[float]] = []
+    for endpoint in endpoints:
+        point: list[float] = []
+        for axis in range(3):
+            terms = [translation[axis]] + [
+                _float32(rotation[column * 3 + axis] * endpoint[column])
+                for column in range(3)
+            ]
+            point.append(_evaluate_f32_addition_tree(expression, terms))
+        transformed.append(point)
+    minimum = [
+        _float32_bits(
+            _float32(min(point[axis] for point in transformed) - radius)
+        )
+        for axis in range(3)
+    ]
+    maximum = [
+        _float32_bits(
+            _float32(max(point[axis] for point in transformed) + radius)
+        )
+        for axis in range(3)
+    ]
+    return minimum, maximum
+
+
+def _matching_capsule_distinguishing_candidates(
+    record: dict[str, object]
+) -> list[str]:
+    if not record["native_capsule_distinguishing_aabb_present"]:
+        return []
+    actual = (
+        record["native_capsule_distinguishing_aabb_min_bits"],
+        record["native_capsule_distinguishing_aabb_max_bits"],
+    )
+    return [
+        name
+        for name, expression in CAPSULE_SEPARATE_MUL_ADD_TREES.items()
+        if _capsule_distinguishing_candidate(record, expression) == actual
+    ]
+
+
 def _capsule_aabb_candidate(
     record: dict[str, object], transform: bool
 ) -> tuple[list[int], list[int]]:
@@ -785,6 +959,9 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
     digest_name = "semantic_digest" if record["status"] == "ready" else "diagnostic_digest"
     identity_candidate = _capsule_aabb_candidate(record, False)
     motion_candidate = _capsule_aabb_candidate(record, True)
+    distinguishing_candidates = _matching_capsule_distinguishing_candidates(
+        record
+    )
     return {
         "status": record["status"],
         "digest": record[digest_name],
@@ -870,6 +1047,24 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
             and motion_candidate[0]
             == record["native_capsule_motion_aabb_min_bits"]
             and motion_candidate[1] == record["native_capsule_motion_aabb_max_bits"]
+        ),
+        "native_capsule_distinguishing_aabb_present": record[
+            "native_capsule_distinguishing_aabb_present"
+        ],
+        "native_capsule_distinguishing_rotation_bits": record[
+            "native_capsule_distinguishing_rotation_bits"
+        ],
+        "native_capsule_distinguishing_translation_bits": record[
+            "native_capsule_distinguishing_translation_bits"
+        ],
+        "native_capsule_distinguishing_aabb_min_bits": record[
+            "native_capsule_distinguishing_aabb_min_bits"
+        ],
+        "native_capsule_distinguishing_aabb_max_bits": record[
+            "native_capsule_distinguishing_aabb_max_bits"
+        ],
+        "native_capsule_distinguishing_separate_mul_add_candidates": (
+            distinguishing_candidates
         ),
         "native_world_scale_bits": record["native_world_scale_bits"],
         "native_world_scale_inverse_bits": record[
@@ -1027,6 +1222,7 @@ def _validate_ready_record(record: dict[str, object]) -> None:
         if (
             not record["native_capsule_fields_present"]
             or not record["native_capsule_aabbs_present"]
+            or not record["native_capsule_distinguishing_aabb_present"]
             or record["mopp_type"]
             or record["compressed_shape_type"]
             or record["mopp_child_present"]
@@ -1039,6 +1235,7 @@ def _validate_ready_record(record: dict[str, object]) -> None:
     elif (
         record["native_capsule_fields_present"]
         or record["native_capsule_aabbs_present"]
+        or record["native_capsule_distinguishing_aabb_present"]
         or not record["mopp_type"]
         or not record["compressed_shape_type"]
         or not record["mopp_child_present"]

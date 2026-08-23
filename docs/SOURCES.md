@@ -122,6 +122,23 @@
   loaded-window hash exists because the retry failed before a unique verified
   descendant image process and produced no artifact or metadata.
 
+## Project-authored 0.3.48 distinguishing capsule-AABB boundary
+
+- CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` pins the const capsule call,
+  transform storage, and the still-incomplete ray ABI at
+  `include/RE/H/hkpCapsuleShape.h:8-33`,
+  `include/RE/H/hkpShape.h:8-23,103-120`, and
+  `include/RE/H/hkTransform.h:8-14`.
+- `src/CollisionProbe.cpp`, `src/CollisionProbeContract.*`, the isolated
+  runner, and `tools/summarize_collision_capture.py` implement schema-8 exact
+  input/output capture, fail-closed validation, exact-three agreement, and the
+  exhaustive 15-tree separate-rounded-multiply/add classifier. Private runs
+  `20260823-capsule-distinguishing-pine05-01` through `-03` and
+  `20260823-capsule-distinguishing-pine04-01` through `-03` contain the ignored
+  raw records. Public interpretation is F-124, ADR-0034, and the loader-
+  conversion experiment.
+
 ## Project-authored 0.3.47 capsule-AABB boundary
 
 - CommonLibSSE-NG commit

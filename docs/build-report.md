@@ -1,5 +1,35 @@
 # Reproducible build report
 
+## 2026-08-23 - Distinguishing capsule-transform checkpoint
+
+- Added `GrassOracle 0.3.48` schema-8 exact zero-tolerance capsule AABB capture
+  under a fixed project-owned orthonormal transform with nonzero translation.
+  The contract requires the exact 12 input bits, NaN-initialized finite/
+  non-inverted XYZ output, and strict MOPP/capsule field separation.
+- Three fresh `treepineforest05.nif` runs agree on semantic digest
+  `e17bf99a0be11a706d28fdac28970f4d4a1e2fd29c5f5934b032020a1eef7b8f`
+  and normalized summary SHA-256
+  `aae283f86667c27a77788936dcb0cdbef86e9c60c23b24242f4242c756ff3ff5`.
+  Three `treepineforest04.nif` runs agree on digest
+  `8ef21af69c180446c58b1019fea6d3989bdf7a86898df9bd5472c26553c857bf`
+  and summary SHA-256
+  `e1acfa848945a8dae5c27d7fbf43df965d1968301549a62c06f6e02e07492122`.
+  All six inputs used plugin SHA-256
+  `f8cf5519142a29d3e442cc29285531c57224a753ae68116bb83b63d15afec482`.
+  Their only common match among the 15 enumerated commutative separate-rounded-
+  multiply/add trees is
+  `((product0 + product1) + (product2 + translation))`.
+- The final four-job Windows container build produced
+  `dist/GrassOracle-0.3.48.zip` with SHA-256
+  `c26f94105913ac8da1fd3eb221b5324879ae9a30f828038c2ea8eb190999f40e`;
+  its DLL SHA-256 is
+  `a31cf75aad41db3f9d6148c090aa2893eba90c235b68952fc5ed80fa0441efde`.
+  Standard Release, pinned-LZ4 Release, and Debug offline builds passed 28/28
+  CTests each. The rebuilt focused host collision contract passed, Python
+  discovery passed 77/77, and Python byte-compilation, tracked shell syntax,
+  and `git diff --check` passed. No final modlist, body attachment, physics
+  world query, or cache output was accessed.
+
 ## 2026-08-23 - Exact native capsule-AABB checkpoint
 
 - Added `GrassOracle 0.3.47` schema-7 zero-tolerance capsule AABB capture for

@@ -1537,6 +1537,52 @@ namespace grass_oracle
                 capture.nativeCapsuleMotionAabbMaxBits =
                     captureAabbVectorBits(motionAabb.max);
                 capture.nativeCapsuleAabbsPresent = true;
+                RE::hkTransform distinguishingTransform{};
+                const auto& distinguishingRotation =
+                    collision_probe::kCapsuleDistinguishingRotationBits;
+                const auto& distinguishingTranslation =
+                    collision_probe::kCapsuleDistinguishingTranslationBits;
+                const auto makeVector = [](
+                    std::uint32_t x,
+                    std::uint32_t y,
+                    std::uint32_t z) {
+                    return _mm_setr_ps(
+                        std::bit_cast<float>(x),
+                        std::bit_cast<float>(y),
+                        std::bit_cast<float>(z),
+                        0.0F);
+                };
+                distinguishingTransform.rotation.col0.quad = makeVector(
+                    distinguishingRotation[0],
+                    distinguishingRotation[1],
+                    distinguishingRotation[2]);
+                distinguishingTransform.rotation.col1.quad = makeVector(
+                    distinguishingRotation[3],
+                    distinguishingRotation[4],
+                    distinguishingRotation[5]);
+                distinguishingTransform.rotation.col2.quad = makeVector(
+                    distinguishingRotation[6],
+                    distinguishingRotation[7],
+                    distinguishingRotation[8]);
+                distinguishingTransform.translation.quad = makeVector(
+                    distinguishingTranslation[0],
+                    distinguishingTranslation[1],
+                    distinguishingTranslation[2]);
+                RE::hkAabb distinguishingAabb{
+                    RE::hkVector4(quietNaN), RE::hkVector4(quietNaN) };
+                capsule->GetAabbImpl(
+                    distinguishingTransform,
+                    kAabbTolerance,
+                    distinguishingAabb);
+                capture.nativeCapsuleDistinguishingRotationBits =
+                    distinguishingRotation;
+                capture.nativeCapsuleDistinguishingTranslationBits =
+                    distinguishingTranslation;
+                capture.nativeCapsuleDistinguishingAabbMinBits =
+                    captureAabbVectorBits(distinguishingAabb.min);
+                capture.nativeCapsuleDistinguishingAabbMaxBits =
+                    captureAabbVectorBits(distinguishingAabb.max);
+                capture.nativeCapsuleDistinguishingAabbPresent = true;
                 capture.nativeWorldScaleBits =
                     std::bit_cast<std::uint32_t>(worldScale);
                 capture.nativeWorldScaleInverseBits =

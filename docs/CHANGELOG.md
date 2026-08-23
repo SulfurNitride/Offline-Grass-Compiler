@@ -5,6 +5,15 @@ yet a release-version changelog.
 
 ## 2026-08-23
 
+- Bumped the development oracle to `0.3.48` and added schema-8 exact capsule
+  AABBs under a fixed project-owned orthonormal transform with nonzero
+  translation. Six fresh isolated captures across two stock capsule fixtures
+  agree exactly. Their intersection uniquely selects
+  `(translation + product2) + (product0 + product1)` among all 15 commutative
+  binary32 addition trees with separately rounded products. The private
+  summarizer now enumerates and reports that bounded candidate family. Fused
+  arithmetic, local ray ABI/behavior, attachment, filtering, and world-query
+  semantics remain explicit unknowns.
 - Bumped the development oracle to `0.3.47` and added schema-7 exact zero-
   tolerance native capsule AABBs under identity and captured rigid-motion
   transforms. Only declared XYZ bounds are retained. Two distinguishing stock

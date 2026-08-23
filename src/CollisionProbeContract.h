@@ -10,7 +10,18 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 7u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 8u;
+    // Project-owned orthonormal transform chosen to expose binary32
+    // association differences while remaining independent of game assets.
+    // Rotation is three XYZ columns; translation is XYZ.
+    inline constexpr std::array<std::uint32_t, 9>
+        kCapsuleDistinguishingRotationBits{
+            0x3EB851ECu, 0x3EF5C28Fu, 0xBF4CCCCDu,
+            0xBF4CCCCDu, 0x3F19999Au, 0x00000000u,
+            0x3EF5C28Fu, 0x3F23D70Au, 0x3F19999Au };
+    inline constexpr std::array<std::uint32_t, 3>
+        kCapsuleDistinguishingTranslationBits{
+            0x42F68000u, 0xC25E0000u, 0x3D000000u };
     inline constexpr std::size_t kMaximumModelPathBytes = 512u;
     inline constexpr std::size_t kMaximumSceneObjects = 4096u;
     inline constexpr std::size_t kMaximumSceneDepth = 128u;
@@ -251,6 +262,15 @@ namespace grass_oracle::collision_probe
         std::array<std::uint32_t, 3> nativeCapsuleIdentityAabbMaxBits{};
         std::array<std::uint32_t, 3> nativeCapsuleMotionAabbMinBits{};
         std::array<std::uint32_t, 3> nativeCapsuleMotionAabbMaxBits{};
+        bool nativeCapsuleDistinguishingAabbPresent{};
+        std::array<std::uint32_t, 9>
+            nativeCapsuleDistinguishingRotationBits{};
+        std::array<std::uint32_t, 3>
+            nativeCapsuleDistinguishingTranslationBits{};
+        std::array<std::uint32_t, 3>
+            nativeCapsuleDistinguishingAabbMinBits{};
+        std::array<std::uint32_t, 3>
+            nativeCapsuleDistinguishingAabbMaxBits{};
         std::uint32_t nativeWorldScaleBits{};
         std::uint32_t nativeWorldScaleInverseBits{};
         bool moppChildPresent{};

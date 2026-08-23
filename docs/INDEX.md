@@ -111,6 +111,7 @@
 - [ADR-0031: Exact direct-capsule capture boundary](decisions/0031-exact-direct-capsule-capture.md)
 - [ADR-0032: Exact capsule transform-capture boundary](decisions/0032-exact-capsule-transform-capture.md)
 - [ADR-0033: Exact native capsule-AABB capture boundary](decisions/0033-exact-native-capsule-aabb.md)
+- [ADR-0034: Distinguishing capsule-transform arithmetic boundary](decisions/0034-distinguishing-capsule-transform-arithmetic.md)
 
 ## Evidence policy
 

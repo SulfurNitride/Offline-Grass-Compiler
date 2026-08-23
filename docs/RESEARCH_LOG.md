@@ -1,5 +1,47 @@
 # Research log
 
+## 2026-08-23 - Distinguishing native capsule transform arithmetic
+
+**Confirmed call boundary:** GrassOracle 0.3.48 schema 8 constructs an
+orthonormal `hkTransform` exclusively from fixed project-owned binary32 bits:
+columns `(0.36,0.48,-0.8)`, `(-0.8,0.6,0)`, `(0.48,0.64,0.6)` and translation
+`(123.25,-55.5,0.03125)`. It calls the already identity-gated capsule's const
+`GetAabbImpl` at positive-zero tolerance without changing the shape, body, or
+scene attachment. Output starts as NaN; validation requires the exact input
+bits and finite, non-inverted XYZ output. CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` pins the transform and call layouts
+at `include/RE/H/hkTransform.h:8-14`, `include/RE/H/hkpShape.h:103-120`, and
+`include/RE/H/hkpCapsuleShape.h:8-33`.
+
+**Confirmed controlled results:** Three fresh isolated
+`treepineforest05.nif` runs agree on semantic digest
+`e17bf99a0be11a706d28fdac28970f4d4a1e2fd29c5f5934b032020a1eef7b8f`
+and normalized summary SHA-256
+`aae283f86667c27a77788936dcb0cdbef86e9c60c23b24242f4242c756ff3ff5`.
+Three `treepineforest04.nif` runs agree on semantic digest
+`8ef21af69c180446c58b1019fea6d3989bdf7a86898df9bd5472c26553c857bf`
+and summary SHA-256
+`e1acfa848945a8dae5c27d7fbf43df965d1968301549a62c06f6e02e07492122`.
+All six used plugin SHA-256
+`f8cf5519142a29d3e442cc29285531c57224a753ae68116bb83b63d15afec482`.
+
+The clean-room classifier enumerates all 15 commutative binary addition trees
+over translation and three products, rounds each product and addition to
+binary32, then performs the already confirmed endpoint min/max and radius
+expansion. Pine05 matches two trees and pine04 matches five. Their intersection
+is exactly one tree:
+`((product0 + product1) + (product2 + translation))`. This association is
+**Confirmed for the separate-rounded-multiply/add candidate family and these
+two fixtures**.
+
+**Boundary:** The output experiment does not independently exclude a fused
+multiply-add implementation that happens to yield the same bounds. The pinned
+headers only forward-declare `hkpShapeRayCastInput` and
+`hkpShapeRayCastOutput`; they do not authorize constructing either object.
+Local ray ABI/behavior, attachment, filters, reference/world transforms,
+world-scale use, contacts, normals/fractions, and result ordering remain
+**Unknown**. No final modlist was accessed.
+
 ## 2026-08-23 - Exact native direct-capsule AABB mapping
 
 **Confirmed source/call boundary:** CommonLibSSE-NG commit
