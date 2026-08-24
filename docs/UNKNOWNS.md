@@ -1,35 +1,41 @@
 # Prioritized unknowns
 
+## 0.3.67 synchronized RNAM/map snapshot after confirmed Fixture A/B admission
+
+Fixture A and B each now have one **Confirmed** exact blocked admission with
+the repaired eight-plugin order, zero light plugins, WRLD `05000800`, and the
+order-dependent CELL FormIDs. The next decisive gate is a separately reviewed
+synchronized RNAM/map snapshot. Live map stability, RNAM decoding/attachment,
+merge/filter semantics, collision membership, CGID generation, grass
+generation, accuracy, and throughput remain **Unknown**. A blocked admission
+is not grass generation.
+
 ## 0.3.67 repaired Fixture A/B runtime identity
 
-The eight-plugin, zero-light contract is **Inference/Hypothesis** from the
-confirmed failed-A count mismatch and the architectural decision to preserve
-all five base masters. Synthetic generator/parser/validator tests prove the
-expected order and derived IDs only. A fresh live admission event must still
-prove runtime order, WRLD `05000800`, and A/B CELL IDs before any of these are
-promoted. The runtime event, not pre-launch Plugins.txt readback, is
-authoritative. No live run was performed in this checkpoint.
+This entry records the pre-live **Inference/Hypothesis** checkpoint. The later
+approved A/B admissions in F-164 promote the exact eight-plugin order, zero
+light gate, WRLD `05000800`, and derived A/B CELL IDs to **Confirmed** runtime
+evidence. The runtime event, not pre-launch Plugins.txt readback, remains
+authoritative.
 
-The exact runtime case/order and any engine-side load-order cause remain
-Unknown. The runner and native case/WRLD gates are only pre-launch/input
-attestation; they cannot establish what Skyrim loaded. A live admission event
-is still required before promoting `05000800` or the A/B CELL IDs.
+The engine-side load-order cause is no longer Unknown for these bounded cases:
+the runtime events directly observed the repaired order. Broader launcher,
+overlay, and map/RNAM behavior outside this admission-only contract remains
+Unknown.
 
-## 0.3.67 Fixture A load-order boundary
+## 0.3.67 Fixture A load-order boundary (pre-live checkpoint)
 
 One separately approved Fixture A attempt is **Confirmed** to reach the
 structured refusal path but not admission. It reported
 `full-plugin-count-mismatch` for `fixture-order-a`, expected 5 full plugins,
 observed 8, and no map/ready/forbidden event. The exact unit was collected
 with an empty cgroup, the retained root and ignored capture remain preserved,
-and no project-owned process survived. Fixture B was not run. The exact
-runtime order and its launcher/overlay cause remain unproven and are therefore
-**Unknown**. The confirmed count-eight observation and overlay audit support
-the bounded **Inference** that the eight full plugins are the five canonical
-masters plus the three synthetic fixture plugins; whether any other launcher
-or overlay detail diverges remains Unknown. No fixture CELL/RNAM/map semantics
-follow; the repaired contract still requires a separately reviewed live
-admission event.
+and no project-owned process survived. Fixture B was not run at this pre-live
+checkpoint. The exact runtime order and its launcher/overlay cause were then
+unproven and **Unknown**. The confirmed count-eight observation and overlay
+audit supported the bounded **Inference** that the eight full plugins were the
+five canonical masters plus the three synthetic fixture plugins. F-164 records
+the later bounded A/B runtime confirmation; map/RNAM semantics remain Unknown.
 
 ## 0.3.67 confirmed stock admission and retention
 

@@ -14,11 +14,11 @@ The blocked admission does not establish map stability or merge behavior. Its
 runtime root remains intentionally retained under the non-destructive
 finalization boundary; no runtime root is deleted until a parent-owned GC
 primitive is separately designed and proven. The first Fixture A attempt then
-failed closed on a five-versus-eight full-plugin load-order refusal; Fixture B
-remains gated pending diagnosis. The static repair now models five canonical
-base masters plus three synthetic full plugins (eight full, zero light), with
-inferred fixture WRLD `05000800` and order-specific CELL IDs; no live proof is
-claimed.
+failed closed on a five-versus-eight full-plugin load-order refusal. The later
+approved base-master-aware Fixture A and B admissions each confirmed the
+eight-full/zero-light contract, WRLD `05000800`, and order-specific CELL IDs.
+The blocked admissions remain separate from synchronized RNAM/map traversal;
+no grass generation or downstream accuracy claim follows.
 
 ## Living documents
 

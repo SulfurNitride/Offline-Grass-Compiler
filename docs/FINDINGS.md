@@ -1,5 +1,36 @@
 # Current findings
 
+## F-164 - Confirmed base-master-aware Fixture A/B runtime admission
+
+**Status:** One approved A run and, only after exact A success, one approved B
+run both **Confirmed** the repaired runtime contract. Each returned exit 0 and
+exactly one validator-accepted schema-1 admission with
+`status=blocked`/`reason=map-stability-unproven`, runtime `1.6.1170.0`, phase
+`kDataLoaded-read-only-before-cell-attachment`, zero light plugins accepted by
+the native gate, and no map/ready/forbidden event.
+
+Fixture A's retained capture is
+`captures/private/large-ref-admission-fixture-a-20260824T-base8-retain01`.
+It observed the exact order `Skyrim.esm`, `Update.esm`, `Dawnguard.esm`,
+`HearthFires.esm`, `Dragonborn.esm`, `MergeMaster.esm`, `MergeSiblingA.esp`,
+`MergeSiblingB.esp`, WRLD `05000800`, and cells `06000A08` at (5,0),
+`07000A09` at (7,0), `07000A0A` at (8,0). Fixture B's retained capture is
+`captures/private/large-ref-admission-fixture-b-20260824T-base8-retain01`.
+It observed the same base followed by `MergeSiblingB.esp`,
+`MergeSiblingA.esp`, with cells `07000A08` at (5,0), `06000A09` at (7,0), and
+`06000A0A` at (8,0). Every cell event carries WRLD `05000800`.
+
+Both events were produced by the reviewed implementation/runtime package at
+commit `5a8a235c066af92592af7abc07d4bbd3283055d7` (`Make fixture admission
+base-master aware`).
+
+Cleanup and retained-root finalization are **Confirmed** for both runs. The
+exact unit/root timings and device/inode identities are recorded in the
+research log and build report. Live RNAM/map traversal, synchronized map
+snapshot, merge/attachment, collision, CGID generation, grass generation,
+accuracy, and compiler throughput remain Unknown/unproven. A blocked admission
+is not grass generation.
+
 ## F-163 - Fixture A/B case-bound manifest and WRLD gates
 
 **Status:** The runner's exact A/B manifest attestation and native case-to-WRLD
@@ -11,35 +42,41 @@ listener registration or admission-plan construction. These checks attest
 inputs and fail closed; they do not promote the repaired runtime order or IDs
 to live evidence.
 
-The exact runtime order, WRLD, and derived A/B CELL IDs remain
-**Inference/Hypothesis** pending a separately authorized live admission event.
+The native checks themselves do not establish runtime behavior; the exact
+runtime order, WRLD, and derived A/B CELL IDs are now Confirmed by F-164.
 
-## F-162 - Base-master-aware Fixture A/B contract (synthetic only)
+## F-162 - Base-master-aware Fixture A/B contract (pre-live checkpoint)
 
-**Status:** The prior failed-A refusal is **Confirmed**: the old fixture plan
-expected five full plugins while the isolated runtime reported eight and
-failed closed before admission. The repaired contract is **Inference/Hypothesis**
-until a live admission event proves it. It retains the canonical five masters
-and adds `MergeMaster.esm`, then the A/B sibling order, for eight full plugins
-and zero lights. The fixture WRLD is expected to be `05000800`.
+**Status:** This section records the pre-live state. The prior failed-A
+refusal is **Confirmed**: the old fixture plan expected five full plugins while
+the isolated runtime reported eight and failed closed before admission. Before
+the approved runs, the repaired contract was **Inference/Hypothesis**: it
+retained the canonical five masters and added `MergeMaster.esm`, then the A/B
+sibling order, for eight full plugins and zero lights with expected WRLD
+`05000800`. F-164 now records the Confirmed live contract.
 
 Expected A cells are `06000A08` at (5,0), `07000A09` at (7,0), and
 `07000A0A` at (8,0). Expected B cells are `07000A08` at (5,0), `06000A09`
-at (7,0), and `06000A0A` at (8,0). These IDs are derived from inferred
-runtime sibling indices 6/7 and 7/6; they are not live runtime evidence.
+at (7,0), and `06000A0A` at (8,0). These IDs were derived from inferred
+runtime sibling indices 6/7 and 7/6 in the pre-live checkpoint; F-164 now
+confirms them in the bounded admission events, without promoting map/RNAM
+semantics.
 
 The generator manifest, production parser, runtime plan, validators, runner
-allowlist, and pre-launch Plugins.txt readback agree. Source/test locations
-in the current working tree are:
-`src/LargeReferenceRuntimeCapture.cpp:15-22,210-220,250-287,709-725,815-824`,
+allowlist, and pre-launch Plugins.txt readback agree. The reviewed
+implementation is pinned to commit
+`5a8a235c066af92592af7abc07d4bbd3283055d7` (`Make fixture admission
+base-master aware`). Source/test locations in that commit are:
+`src/LargeReferenceRuntimeCapture.cpp:18-22,211-220,250-287,686-724,800-824`,
 `tools/generate_large_ref_fixture.py:375-394`,
 `tools/validate_large_ref_admission.py:109-220`,
 `tools/validate_large_ref_refusal.py:65-196`,
 `scripts/run-oracle-large-ref-merge-isolated.sh:274-331,382-428`, and
-`offline/tests/LargeReferenceFixtureParserTests.cpp:270-315`. The working tree
-uses checkpoint `0d9da086052aa9d944b88e9acbb4afefc9b3e6f0` as baseline context;
-that prior commit does not contain these uncommitted edits. No live run was
-performed; map/RNAM, attachment, collision, and generation remain Unknown.
+`offline/tests/LargeReferenceFixtureParserTests.cpp:270-315`. The earlier
+`0d9da086052aa9d944b88e9acbb4afefc9b3e6f0` revision is historical baseline
+context only and does not contain the reviewed implementation. The live
+evidence is recorded in F-164; map/RNAM, attachment, collision, and
+generation remain Unknown.
 
 ## F-161 - Fixture A load-order refusal
 
@@ -68,10 +105,12 @@ retained runtime root
 with read-only identity device 54/inode 49929013, and no project-owned
 Skyrim/SKSE/Wine/wineserver process survived. This confirms only a fixture
 load-order/plugin-count refusal; it does not establish fixture CELL identity,
-RNAM/map stability, merge/attachment, collision, or generation semantics.
-Fixture B was not run. The smallest next step is a separately reviewed
-fixture overlay/load-order diagnosis explaining the eight full plugins before
-another fixture attempt.
+RNAM/map stability, merge/attachment, collision, or generation semantics. At
+this historical pre-live checkpoint, Fixture B was not run and the smallest
+next step was a separately reviewed fixture overlay/load-order diagnosis
+explaining the eight full plugins. F-164 records the later approved A/B
+admissions that supersede that pending boundary for bounded admission
+identity; map/RNAM semantics remain unproven.
 
 ## F-160 - Confirmed stock admission and retained cleanup
 

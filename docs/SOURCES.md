@@ -119,6 +119,38 @@
   transport only; the blocked event/empty `cells[]` is not RNAM/map or grass
   evidence, and no fixture A/B run followed.
 
+## Project-authored 0.3.67 confirmed base-master-aware Fixture A/B evidence
+
+- **Confirmed runtime admissions:** Exactly one approved A command and, only
+  after A passed, exactly one approved B command returned exit 0. A's ignored
+  capture is
+  `captures/private/large-ref-admission-fixture-a-20260824T-base8-retain01`;
+  B's is
+  `captures/private/large-ref-admission-fixture-b-20260824T-base8-retain01`.
+  Each contains exactly one validator-accepted blocked admission event with
+  runtime `1.6.1170.0`, phase
+  `kDataLoaded-read-only-before-cell-attachment`, eight full plugins, zero
+  light plugins accepted by the native gate, WRLD `05000800`, and no map,
+  ready, or forbidden event. A confirmed cells `06000A08`, `07000A09`,
+  `07000A0A`; B confirmed `07000A08`, `06000A09`, `06000A0A`, at the
+  contracted coordinates with WRLD `05000800`.
+- **Reviewed implementation/package:** Both captures were produced by commit
+  `5a8a235c066af92592af7abc07d4bbd3283055d7` (`Make fixture admission
+  base-master aware`).
+- **Confirmed cleanup/retention:** A's unit
+  `ogc-large-ref-merge-20260824T145755Z-1358459-22023.service` completed
+  success/inactive/dead with an empty cgroup; its retained root
+  `runtime/private/large-ref-merge-20260824T145755Z-1358467` matched device
+  54/inode 49936548. B's unit
+  `ogc-large-ref-merge-20260824T145912Z-1360488-9462.service` had the same
+  state; its root
+  `runtime/private/large-ref-merge-20260824T145912Z-1360496` matched device
+  54/inode 49940885. A was 16.203 seconds wall/13.473 CPU/1.4G peak; B was
+  16.304 seconds wall/13.518 CPU/1.4G peak. No project-owned survivor
+  remained. This is admission/order/FormID evidence only; synchronized
+  RNAM/map, merge/attachment, collision, CGID, generation, accuracy, and
+  throughput remain unproven.
+
 ## Project-authored 0.3.67 Fixture A refusal evidence
 
 - **Confirmed runtime event:** Exactly one separately approved Fixture A run
@@ -131,31 +163,33 @@
   `ogc-large-ref-merge-20260824T141648Z-1319643-4624.service` was collected
   (`not-found/inactive/dead`, `Result=success`, empty cgroup). The retained
   root `runtime/private/large-ref-merge-20260824T141648Z-1319652` matched
-  device 54/inode 49929013. Fixture B was not run. The exact runtime order and
-  cause are not yet **Confirmed**, but the bounded **Inference** is that the
-  observed eight full plugins are the five canonical masters plus the three
-  synthetic fixture plugins; the repaired contract remains unproven until a
-  live admission event. No CELL/RNAM/map or proprietary payload is promoted.
+  device 54/inode 49929013. Fixture B was not run at this historical pre-live
+  checkpoint. The exact runtime order and cause were then not **Confirmed**;
+  the bounded **Inference** was that the observed eight full plugins were the
+  five canonical masters plus the three synthetic fixture plugins. The later
+  A/B admission evidence above confirms the bounded order/FormID contract;
+  no CELL/RNAM/map or proprietary payload is promoted.
 
 ## Project-authored 0.3.67 base-master-aware Fixture A/B repair
 
-- **Confirmed static/synthetic implementation:** The current working tree,
-  based on checkpoint `0d9da086052aa9d944b88e9acbb4afefc9b3e6f0` for historical
-  context (the checkpoint does not contain these uncommitted edits), updates
-  the runtime plan at
-  `src/LargeReferenceRuntimeCapture.cpp:15-22,250-287`, generator manifest at
+- **Confirmed reviewed implementation:** Commit
+  `5a8a235c066af92592af7abc07d4bbd3283055d7` (`Make fixture admission
+  base-master aware`) records the runtime plan at
+  `src/LargeReferenceRuntimeCapture.cpp:18-22,250-287`, generator manifest at
   `tools/generate_large_ref_fixture.py:20-28,375-394`, admission validator at
   `tools/validate_large_ref_admission.py:109-220`, refusal validator at
   `tools/validate_large_ref_refusal.py:65-196`, runner and pre-launch
   Plugins.txt readback at
   `scripts/run-oracle-large-ref-merge-isolated.sh:274-331,382-428`, and production
   parser load-order oracle at
-  `offline/tests/LargeReferenceFixtureParserTests.cpp:270-315`.
+  `offline/tests/LargeReferenceFixtureParserTests.cpp:270-315`. The earlier
+  `0d9da086052aa9d944b88e9acbb4afefc9b3e6f0` revision is historical baseline
+  context only and does not contain this reviewed implementation.
 - **Confirmed case-binding hardening:** The runner's exact case-bound manifest
   attestation is at
   `scripts/run-oracle-large-ref-merge-isolated.sh:274-318,319-331`; native
   case-to-WRLD binding is at
-  `src/LargeReferenceRuntimeCapture.cpp:210-220,709-725,815-824`.
+  `src/LargeReferenceRuntimeCapture.cpp:211-220,711-724,817-824`.
   Behavioral regressions for A/B-swapped manifests and crossed stock/fixture
   WRLD pairs are at
   `tests/test_large_ref_admission.py:82-193`. These are static/synthetic
@@ -167,12 +201,13 @@
   with runtime worldspace/CELL declarations at
   [`TESWorldSpace.h:100-228`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/T/TESWorldSpace.h#L100-L228)
   and [`TESObjectCELL.h:42-270`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/T/TESObjectCELL.h#L42-L270).
-- **Inference/Hypothesis:** The five canonical masters plus three synthetic
+- **Pre-live Inference/Hypothesis:** The five canonical masters plus three synthetic
   full plugins imply MergeMaster index 5, WRLD `05000800`, and A/B CELL IDs
   A `06000A08`, `07000A09`, `07000A0A`; B `07000A08`, `06000A09`, `06000A0A`.
-  Synthetic tests pass, but no live event confirms this order or identity.
-  Pre-launch Plugins.txt readback is only input attestation; runtime admission
-  remains authoritative. No proprietary or private runtime bytes are tracked.
+  Synthetic tests passed before live admission. The subsequent A/B runtime
+  events confirm this bounded order and identity; pre-launch Plugins.txt
+  remains input attestation only. No proprietary or private runtime bytes are
+  tracked.
 
 ## Project-authored 0.3.66 controlled stock refusal evidence
 

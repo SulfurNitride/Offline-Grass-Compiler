@@ -1,5 +1,28 @@
 # WRLD RNAM runtime admission experiment
 
+## 0.3.67 confirmed base-master-aware Fixture A/B admission
+
+Exactly one approved Fixture A command returned exit 0 with one
+validator-accepted blocked admission event. It confirmed the five canonical
+masters followed by `MergeMaster.esm`, `MergeSiblingA.esp`,
+`MergeSiblingB.esp`, zero light plugins at the native gate, WRLD `05000800`,
+and cells `06000A08`, `07000A09`, `07000A0A` at (5,0), (7,0), and (8,0).
+
+Only after A passed, exactly one approved Fixture B command returned exit 0
+with one equivalent blocked admission event. It confirmed the same base,
+`MergeSiblingB.esp`, `MergeSiblingA.esp`, zero light plugins, WRLD `05000800`,
+and cells `07000A08`, `06000A09`, `06000A0A` at the same coordinates. Both
+captures contained no map payload or ready/forbidden event. Their exact event
+hashes, unit/root identities, timings, and cleanup states are recorded in the
+research log. The A/B order-dependent runtime FormID identities are now
+**Confirmed**; synchronized RNAM map snapshot is the next gate. This does not
+promote map traversal, merge/attachment, collision, CGID, generation,
+accuracy, or throughput.
+
+The reviewed implementation/runtime package used for both captures is commit
+`5a8a235c066af92592af7abc07d4bbd3283055d7` (`Make fixture admission
+base-master aware`).
+
 ## 0.3.67 case-bound Fixture A/B preflight
 
 The isolated runner now rejects a fixture manifest unless the requested case
@@ -41,7 +64,7 @@ status 1 after 16 seconds. It emitted one validator-accepted blocked admission
 with the canonical five-plugin order and no forbidden map/ready event, but its
 cleanup did not prove zero exact-prefix ownership. Its preserved root
 `runtime/private/large-ref-merge-20260824T075628Z-1061771` remains historical
-evidence only; fixtures were not run.
+evidence only; at that earlier pre-live checkpoint, fixtures were not run.
 
 ## 0.3.67 confirmed stock admission and retained cleanup
 
@@ -95,10 +118,13 @@ retained root
 `runtime/private/large-ref-merge-20260824T141648Z-1319652` remains intact;
 read-only identity matched device 54/inode 49929013, and no project-owned
 runtime process survived. This is a fixture load-order/plugin-count refusal
-only. It does not establish fixture CELL identity, RNAM/map stability,
-merge/attachment, collision, generation, or throughput. Fixture B was not run;
-the next decisive experiment is a separately reviewed diagnosis of the
-eight-plugin fixture load order.
+only. At this historical pre-live checkpoint, it did not establish fixture
+CELL identity, RNAM/map stability, merge/attachment, collision, generation,
+or throughput. Fixture B was not run then; the next decisive experiment was a
+separately reviewed diagnosis of the eight-plugin fixture load order. The
+later approved A/B admissions at the top of this experiment supersede that
+pending boundary for bounded admission identity; map/RNAM semantics remain
+unproven.
 
 ## 0.3.66 controlled stock refusal run
 
@@ -171,8 +197,9 @@ contents, merge order, attachment, collision membership, or generation.
 
 The earlier Fixture A refusal is **Confirmed** to have failed closed before
 admission with expected full-plugin count 5 and observed count 8. The repaired
-contract is **Inference/Hypothesis** pending a fresh live admission: it keeps
-the five canonical full masters visible, adds `MergeMaster.esm`, then orders
+contract was **Inference/Hypothesis** pending a fresh live admission at that
+pre-live checkpoint: it kept the five canonical full masters visible, added
+`MergeMaster.esm`, then ordered
 the two siblings A/B, with zero light plugins. MergeMaster is therefore
 expected at runtime index 5 and the WRLD is expected to be `05000800`.
 
@@ -180,8 +207,10 @@ Synthetic expected identity is A: `06000A08`, `07000A09`, `07000A0A`; B:
 `07000A08`, `06000A09`, `06000A0A`, with A coordinates (5,0), (7,0), (8,0)
 and the same B coordinates. Generator/parser/validator tests pass for both
 orders, and the runner performs a deterministic pre-launch Plugins.txt
-readback. That readback is input attestation only; a future runtime event is
-authoritative. No live run was performed in this checkpoint.
+readback. That readback is input attestation only; a future runtime event was
+authoritative for that pre-live checkpoint. No live run was performed in that
+checkpoint; the later A/B admission evidence is recorded at the top of this
+experiment.
 
 Before this procedure can mutate a capture/runtime root or invoke Proton, the
 runner now enters a unique transient user-systemd unit. Because the pinned

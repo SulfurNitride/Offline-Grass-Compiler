@@ -1,5 +1,59 @@
 # Research log
 
+## 2026-08-24 - Confirmed base-master-aware Fixture A/B admission
+
+**Confirmed runtime evidence:** The approved Fixture A command was run exactly
+once and returned exit 0. Its capture
+`captures/private/large-ref-admission-fixture-a-20260824T-base8-retain01`
+contains exactly one validator-accepted schema-1 admission event with
+`status=blocked`, `reason=map-stability-unproven`, runtime `1.6.1170.0`, phase
+`kDataLoaded-read-only-before-cell-attachment`, case `fixture-order-a`, WRLD
+`05000800`, and hashes `executable_sha256=`
+`c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9`,
+`address_library_sha256=`
+`c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`, and
+`target_input_sha256=`
+`0b76a2079d4b952f0062840c936a8c00919d5badfaac15416e3a95d2330ad42c`.
+The exact eight-plugin order is the five canonical masters, `MergeMaster.esm`,
+`MergeSiblingA.esp`, and `MergeSiblingB.esp`; cells are `06000A08` at (5,0),
+`07000A09` at (7,0), and `07000A0A` at (8,0), all with WRLD `05000800`.
+
+Only after A passed, the approved Fixture B command was run exactly once and
+returned exit 0. Its capture
+`captures/private/large-ref-admission-fixture-b-20260824T-base8-retain01`
+contains exactly one validator-accepted event with the same runtime/phase/WRLD
+and hashes `executable_sha256=`
+`c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9`,
+`address_library_sha256=`
+`c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`, and
+`target_input_sha256=`
+`19340ef2408f1b5bcc12fe5ea1edd09ae61ff0db1339f6bdca41e9f268a9c8bc`.
+Its order is the same five, `MergeMaster.esm`, `MergeSiblingB.esp`,
+`MergeSiblingA.esp`; cells are `07000A08` at (5,0), `06000A09` at (7,0),
+and `06000A0A` at (8,0), all with WRLD `05000800`.
+
+Both events were produced by the reviewed implementation/runtime package at
+commit `5a8a235c066af92592af7abc07d4bbd3283055d7` (`Make fixture admission
+base-master aware`).
+
+The native admission gate accepted zero light plugins for both events. Each
+capture contains `GrassOracle.log`, `admission.jsonl`, `Summary.json`, and an
+empty `gamescope.log`; there is no refusal, map, ready, or forbidden evidence.
+A's
+unit `ogc-large-ref-merge-20260824T145755Z-1358459-22023.service` completed
+`Result=success`, inactive/dead, empty cgroup, with 16.203 seconds wall,
+13.473 seconds CPU, and 1.4G peak. Its retained root
+`runtime/private/large-ref-merge-20260824T145755Z-1358467` is device 54/inode
+49936548. B's unit
+`ogc-large-ref-merge-20260824T145912Z-1360488-9462.service` likewise completed
+success, inactive/dead, empty cgroup, with 16.304 seconds wall, 13.518 seconds
+CPU, and 1.4G peak. Its retained root
+`runtime/private/large-ref-merge-20260824T145912Z-1360496` is device 54/inode
+49940885. Post-run process scans found no project-owned Skyrim/SKSE/Wine/
+wineserver survivor. These admissions confirm order-dependent runtime FormID
+identities, not RNAM/map traversal or grass generation; the next gate is a
+synchronized RNAM map snapshot.
+
 ## 2026-08-24 - Fixture A/B case-binding hardening
 
 **Confirmed static/synthetic evidence:** The isolated runner now attests the
@@ -56,9 +110,12 @@ The retained runtime root
 read-only identity matched device 54/inode 49929013. No project-owned
 Skyrim/SKSE/Wine/wineserver process survived. This establishes only a fixture
 load-order/plugin-count refusal; it does not establish CELL identity, RNAM/map
-stability, merge/attachment, collision, or generation semantics. Fixture B was
-not run. The next decisive experiment is a separately reviewed diagnosis of
-why the fixture load order presents eight full plugins instead of five.
+stability, merge/attachment, collision, or generation semantics. At this
+historical pre-live checkpoint, Fixture B was not run and the next decisive
+experiment was a separately reviewed diagnosis of why the fixture load order
+presents eight full plugins instead of five. The later approved A/B admissions
+at the top of this log supersede that pending boundary for bounded admission
+identity.
 
 ## 2026-08-24 - Base-master-aware Fixture A/B contract repair
 
@@ -68,15 +125,16 @@ it does not prove the exact order. The repaired plan therefore follows the
 architectural decision to keep the five canonical masters visible and expects
 `Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`,
 `Dragonborn.esm`, `MergeMaster.esm`, then A/B sibling order, with zero light
-plugins. The current working tree is based on checkpoint
-`0d9da086052aa9d944b88e9acbb4afefc9b3e6f0`; the changed implementation is at
-`src/LargeReferenceRuntimeCapture.cpp:15-22,42-48,210-220,250-287,709-725,815-824`,
+plugins. The reviewed implementation is pinned to commit
+`5a8a235c066af92592af7abc07d4bbd3283055d7` (`Make fixture admission
+base-master aware`), with source locations
+`src/LargeReferenceRuntimeCapture.cpp:18-22,42-48,211-220,250-287,686-724,800-824`,
 `tools/generate_large_ref_fixture.py:20-28,375-394`,
 `tools/validate_large_ref_admission.py:109-120,173-220`,
 `tools/validate_large_ref_refusal.py:27-35,65-67,158-196`, and
 `scripts/run-oracle-large-ref-merge-isolated.sh:27-30,274-331,346-428`.
-The checkpoint is baseline context only and does not claim to contain these
-uncommitted implementation edits.
+The earlier `0d9da086052aa9d944b88e9acbb4afefc9b3e6f0` revision is historical
+baseline context only; it does not contain the reviewed implementation.
 The runtime API surface remains pinned to CommonLibSSE-NG commit
 `b93280e832f263dbef44e44cbe2936622a02f91a`,
 `include/RE/T/TESDataHandler.h:53-62,115-145`, which exposes loaded full/light

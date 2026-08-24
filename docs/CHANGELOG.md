@@ -3,6 +3,26 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Confirmed base-master-aware Fixture A/B admission
+
+- Executed exactly one approved Fixture A command and, only after its exact
+  success, exactly one approved Fixture B command. Both exited 0 with one
+  validator-accepted blocked `large-ref-merge-admission` event and successful
+  cleanup/retained-root finalization.
+- Fixture A Confirmed the eight full-plugin order
+  `Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`,
+  `Dragonborn.esm`, `MergeMaster.esm`, `MergeSiblingA.esp`,
+  `MergeSiblingB.esp`, WRLD `05000800`, and cells `06000A08`, `07000A09`,
+  `07000A0A` at the contracted coordinates. Fixture B Confirmed the same base
+  with reversed siblings and cells `07000A08`, `06000A09`, `06000A0A`.
+- Both events were `status=blocked` / `reason=map-stability-unproven`, with
+  zero light plugins admitted by the native runtime gate and no map, ready, or
+  forbidden event. Live RNAM/map traversal, merge/attachment, collision,
+  CGID, generation, accuracy, and throughput remain unproven.
+- The reviewed implementation/runtime package used for both captures is pinned
+  to commit `5a8a235c066af92592af7abc07d4bbd3283055d7` (`Make fixture admission
+  base-master aware`).
+
 ## 2026-08-24 - Fixture A/B case-binding hardening
 
 - Made the isolated runner's fixture manifest attestation exact and case-bound:
@@ -32,9 +52,11 @@ yet a release-version changelog.
   with an empty cgroup, and retained root
   `runtime/private/large-ref-merge-20260824T141648Z-1319652` remains intact
   (device 54/inode 49929013). No project-owned runtime process survived.
-- Fixture B was not run. This identifies only a fixture load-order/plugin-count
-  boundary; CELL/RNAM/map, merge, attachment, generation, and throughput
-  remain unproven. The next step is a separately reviewed load-order diagnosis.
+- At this historical pre-live refusal checkpoint, Fixture B was not run. This
+  identified only a fixture load-order/plugin-count boundary; CELL/RNAM/map,
+  merge, attachment, generation, and throughput remained unproven. The next
+  step was a separately reviewed load-order diagnosis, later superseded for
+  bounded admission identity by the confirmed A/B evidence above.
 
 ## 2026-08-24 - Base-master-aware Fixture A/B contract repair
 
@@ -76,8 +98,9 @@ yet a release-version changelog.
   identity matched device 54/inode 49924587. The unit was collected with an
   empty cgroup and no project-owned Skyrim/SKSE/Wine process survived. This
   proves admission and cleanup/retention transport only; no RNAM/map, merge,
-  attachment, grass-generation, or throughput claim follows. Fixture A/B was
-  not run.
+  attachment, grass-generation, or throughput claim follows. At this earlier
+  stock-only checkpoint, Fixture A/B was not run; the later A/B evidence above
+  supersedes that pending boundary for bounded admission identity.
 
 ## 2026-08-24 - Descriptor-bound runtime-root retention repair
 

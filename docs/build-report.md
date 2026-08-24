@@ -1,5 +1,41 @@
 # Reproducible build report
 
+## 2026-08-24 - Confirmed base-master-aware Fixture A/B admission
+
+Exactly one A command and, only after exact A success, exactly one B command
+were run. Both returned exit 0 and produced one validator-accepted blocked
+admission event. No rebuild was needed; the reviewed artifacts remained:
+DLL SHA-256 `888151abeed8bf8c8ed54059ce5810b7fffdbb52fc0c3745ff0eb3d1dab06ac4`
+(1,374,720 bytes), ZIP SHA-256
+`abfded36e21405ef33b66281c4d754f39a05f162e9ce50b43534cdc6e02bb717`
+(471,141 bytes).
+
+The reviewed implementation/runtime package used for both captures is commit
+`5a8a235c066af92592af7abc07d4bbd3283055d7` (`Make fixture admission
+base-master aware`).
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh captures/private/large-ref-admission-fixture-a-20260824T-base8-retain01 a  # exit 0
+bash scripts/run-oracle-large-ref-merge-isolated.sh captures/private/large-ref-admission-fixture-b-20260824T-base8-retain01 b  # exit 0
+python3 tools/validate_large_ref_admission.py captures/private/large-ref-admission-fixture-a-20260824T-base8-retain01/GrassOracle.log --expected-exe-sha256 c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9 --expected-address-library-sha256 c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452 --expected-target-input-sha256 0b76a2079d4b952f0062840c936a8c00919d5badfaac15416e3a95d2330ad42c --expected-case fixture-order-a --expected-worldspace 05000800  # passed
+python3 tools/validate_large_ref_admission.py captures/private/large-ref-admission-fixture-b-20260824T-base8-retain01/GrassOracle.log --expected-exe-sha256 c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9 --expected-address-library-sha256 c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452 --expected-target-input-sha256 19340ef2408f1b5bcc12fe5ea1edd09ae61ff0db1339f6bdca41e9f268a9c8bc --expected-case fixture-order-b --expected-worldspace 05000800  # passed
+```
+
+A's event had the exact A order, WRLD, and cells `06000A08`, `07000A09`,
+`07000A0A`; B's event had the exact B order, WRLD, and cells `07000A08`,
+`06000A09`, `06000A0A`. Both native gates accepted zero light plugins. Each
+capture contained no map payload or ready/forbidden event. A's unit
+`ogc-large-ref-merge-20260824T145755Z-1358459-22023.service` was inactive/dead,
+`Result=success`, empty cgroup, 16.203 seconds wall, 13.473 seconds CPU, 1.4G
+peak; root `runtime/private/large-ref-merge-20260824T145755Z-1358467` was
+device 54/inode 49936548. B's unit
+`ogc-large-ref-merge-20260824T145912Z-1360488-9462.service` had the same final
+state, 16.304 seconds wall, 13.518 seconds CPU, 1.4G peak; root
+`runtime/private/large-ref-merge-20260824T145912Z-1360496` was device 54/inode
+49940885. No project-owned survivor remained. This confirms runtime order/FormID
+identity only; synchronized RNAM/map, merge/attachment, collision, CGID,
+generation, accuracy, and throughput remain unproven.
+
 ## 2026-08-24 - Fixture A/B case-binding hardening
 
 This follow-up changed native runtime source, so the package was rebuilt with
@@ -44,17 +80,20 @@ The exact unit
 (`not-found/inactive/dead`, `Result=success`, empty `ControlGroup`). The
 retained root `runtime/private/large-ref-merge-20260824T141648Z-1319652`
 matched device 54/inode 49929013 and remains intact; no project-owned runtime
-process survived. This is a fixture load-order refusal only. Fixture B was not
-run, and no CELL/RNAM/map/merge/attachment/generation or throughput conclusion
-follows. The next step is a separately reviewed diagnosis of the eight-plugin
-fixture load order.
+process survived. This is a fixture load-order refusal only. At this
+historical pre-live checkpoint, Fixture B was not run and no
+CELL/RNAM/map/merge/attachment/generation or throughput conclusion followed;
+the next step was a separately reviewed diagnosis of the eight-plugin fixture
+load order. The later approved A/B admissions are recorded at the top of this
+report and supersede that pending boundary for bounded admission identity.
 
 ## 2026-08-24 - Base-master-aware Fixture A/B contract repair
 
 This was a static/synthetic milestone; no Skyrim process, normal Steam/Proton
 profile, modlist, or live Fixture A/B run was started. The retained failed-A
 refusal remains **Confirmed** evidence of the old five-versus-eight mismatch.
-The repaired contract is **Inference/Hypothesis** pending runtime admission:
+At that pre-live checkpoint, the repaired contract was **Inference/Hypothesis**
+pending runtime admission:
 five canonical full masters, `MergeMaster.esm`, then A/B sibling order; eight
 full plugins, zero lights, WRLD `05000800`; A cells `06000A08`, `07000A09`,
 `07000A0A`; B cells `07000A08`, `06000A09`, `06000A0A`.
@@ -112,7 +151,9 @@ device 54/inode 49924587. The unit was `not-found/inactive/dead`,
 `Result=success`, with an empty `ControlGroup`, and no project-owned runtime
 process survived. This is admission and cleanup/retention transport evidence
 only; it does not establish map/RNAM/merge/attachment/grass behavior or
-compiler throughput. Fixture A/B remains separately gated and was not run.
+compiler throughput. At that earlier stock-only checkpoint, Fixture A/B
+remained separately gated and was not run; the later A/B evidence at the top of
+this report supersedes that pending boundary for bounded admission identity.
 
 ## 2026-08-24 - Descriptor-bound runtime-root retention repair
 
@@ -351,7 +392,9 @@ blocked admission with `reason=map-stability-unproven`, phase
 `runtime/private/large-ref-merge-20260824T140507Z-1309461` matched device
 54/inode 49924587. This confirms admission and exact cleanup/retention
 transport only; the blocked event/empty `cells[]` is not map/RNAM/grass or
-throughput evidence. Fixture A/B remains gated and was not run.
+throughput evidence. At that earlier stock-only checkpoint, Fixture A/B
+remained gated and was not run; the later A/B evidence at the top of this
+report supersedes that pending boundary for bounded admission identity.
 
 Validation after the five-master source changes:
 

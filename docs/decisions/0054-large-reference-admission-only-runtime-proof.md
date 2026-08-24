@@ -27,8 +27,10 @@ full masters, `MergeMaster.esm`, and the ordered sibling pair. It derives the
 master-slot WRLD runtime ID `05000800` and validates the three sibling-created
 exterior CELL IDs, XCLC coordinates, and worldspace provenance through
 readability-checked CommonLib objects. Zero loaded light plugins remains
-required. The expected A/B IDs are an unproven static contract until a fresh
-live admission event.
+required. The expected A/B IDs were a static contract until the fresh live
+admissions recorded below; those exact order/WRLD/CELL identities are now
+Confirmed for the two bounded cases. Map/RNAM traversal and all downstream
+semantics remain outside this decision.
 
 The runner polls for exactly one validated admission event while the launcher
 is still active. Once found, it finalizes through the existing exact-prefix
@@ -75,15 +77,54 @@ matched device 54/inode 49924587. This confirms admission and exact
 cleanup/retention transport only; it does not alter the prohibition on live
 map traversal or authorize fixture A/B.
 
+## 0.3.67 confirmed base-master-aware Fixture A/B evidence
+
+Exactly one approved Fixture A command and, only after its exact success, one
+approved Fixture B command returned exit 0. Each emitted exactly one
+validator-accepted `large-ref-merge-admission` event with
+`status=blocked`, `reason=map-stability-unproven`, runtime `1.6.1170.0`, phase
+`kDataLoaded-read-only-before-cell-attachment`, eight full plugins, zero light
+plugins accepted by the native gate, and no map/ready/forbidden event.
+
+Fixture A's retained capture
+`captures/private/large-ref-admission-fixture-a-20260824T-base8-retain01`
+confirmed the five canonical masters, `MergeMaster.esm`, A then B siblings,
+WRLD `05000800`, and cells `06000A08` at (5,0), `07000A09` at (7,0), and
+`07000A0A` at (8,0). Fixture B's retained capture
+`captures/private/large-ref-admission-fixture-b-20260824T-base8-retain01`
+confirmed the same base, B then A siblings, WRLD `05000800`, and cells
+`07000A08` at (5,0), `06000A09` at (7,0), and `06000A0A` at (8,0). Every
+reported cell carried WRLD `05000800`.
+
+The A unit `ogc-large-ref-merge-20260824T145755Z-1358459-22023.service`
+finished `Result=success`, inactive/dead, empty cgroup, 16.203 seconds wall,
+13.473 seconds CPU, 1.4G peak; retained root
+`runtime/private/large-ref-merge-20260824T145755Z-1358467` was device 54/inode
+49936548. B's unit
+`ogc-large-ref-merge-20260824T145912Z-1360488-9462.service` finished with the
+same final state, 16.304 seconds wall, 13.518 seconds CPU, 1.4G peak; retained
+root `runtime/private/large-ref-merge-20260824T145912Z-1360496` was device
+54/inode 49940885. This confirms admission/order/FormID identity only. The
+next separately reviewed gate is a synchronized RNAM map snapshot; merge,
+attachment, collision, CGID, grass generation, accuracy, and throughput remain
+unproven.
+
+Both events were produced by the reviewed implementation/runtime package at
+commit `5a8a235c066af92592af7abc07d4bbd3283055d7` (`Make fixture admission
+base-master aware`).
+
 ## Fixture A evidence boundary
 
 One separately approved Fixture A attempt then returned status 3 with exactly
 one validated `large-ref-merge-refusal` record for `fixture-order-a`, WRLD
 `02000800`, reason `full-plugin-count-mismatch`, expected 5 full plugins and
 observed 8. Its unit was collected with an empty cgroup and its retained root
-remains intact. This is a load-order/plugin-count refusal, not CELL/RNAM/map
-evidence. Fixture B remains gated until a separately reviewed diagnosis
-explains the eight-plugin fixture load order.
+remains intact. At this historical pre-live checkpoint, this was a
+load-order/plugin-count refusal, not CELL/RNAM/map evidence; Fixture B was
+then gated pending a separately reviewed diagnosis of the eight-plugin
+fixture load order. The later approved A/B admissions in the section above
+supersede that pending boundary for the bounded admission contract; map/RNAM
+semantics remain outside this decision.
 
 ## Base-master-aware Fixture A/B repair
 
@@ -103,12 +144,14 @@ static/synthetic contract is **Inference/Hypothesis**, not live confirmation:
   `06000A09`, `06000A0A`, at the generated coordinates.
 
 The generator manifest, C++ admission plan, validators, runner allowlist and
-pre-launch Plugins.txt readback, and production parser test are in the current
-working tree at the source locations listed in `docs/SOURCES.md`. The tree is
-based on checkpoint `0d9da086052aa9d944b88e9acbb4afefc9b3e6f0` for historical
-context; that prior commit does not contain these uncommitted edits. No Skyrim
-launch or Fixture B run was performed. The future runtime event remains
-authoritative over Plugins.txt.
+pre-launch Plugins.txt readback, and production parser test are pinned to the
+reviewed implementation commit
+`5a8a235c066af92592af7abc07d4bbd3283055d7` (`Make fixture admission
+base-master aware`) at the source locations listed in `docs/SOURCES.md`. The
+earlier `0d9da086052aa9d944b88e9acbb4afefc9b3e6f0` revision is historical
+baseline context only and does not contain this reviewed implementation. The
+approved A/B runtime events are recorded above and remain authoritative over
+Plugins.txt.
 
 ## Fixture A/B case-binding hardening
 
