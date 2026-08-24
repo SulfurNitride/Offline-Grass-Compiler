@@ -40,6 +40,16 @@ Wine registry hives.
 `tools/write_large_ref_prefix_initialization.py:1-348`, and
 `tests/test_prefix_initialization_diagnostic.py:1-463`.
 
-**Unknown:** The final tracked-helper `exec` identity repair was not live
-proven after the three-attempt milestone limit. A future fresh harmless probe
-is required before any A authorization.
+**Confirmed live gate:** One fresh post-repair harmless probe succeeded under
+unit `ogc-large-ref-merge-20260824T221053Z-1708499-20247.service`, producing
+the strict private artifact at
+`captures/private/prefix-initialization-probe-20260824T221053Z-1708516` with
+SHA-256 `1aca46ef6310385744e54388ab7c5a7793eaefc9abe55af02a1ce7245ebd4116`.
+The final unit was `not-found/inactive/dead`, its cgroup was absent, and no
+matching process survived. This confirms only the harmless developer probe;
+it does not promote Skyrim or the runner registry stage.
+
+The one gated Fixture A run remained separate and failed closed in the Linux
+census on `proc cmdline contains an empty argument`; no accepted root or ACK
+was produced. Fixture B remains gated, and further live retries require a
+newly authorized milestone after static/synthetic diagnosis.

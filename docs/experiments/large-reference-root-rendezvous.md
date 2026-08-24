@@ -44,6 +44,25 @@ self-reported launch metadata. The runner requires one strict native
 `large-ref-root-release-ack` repeating nonce/root/case/hashes and the bounded
 hold marker before success, under one monotonic deadline.
 
+**Confirmed bounded failure:** After the successful one-shot prefix gate,
+exactly one new synthetic Fixture A run used capture
+`captures/private/evidence-controlled-a-20260824T221053Z` and runtime root
+`runtime/private/large-ref-merge-20260824T221457Z-1710500` under unit
+`ogc-large-ref-merge-20260824T221457Z-1710492-5010.service`. The current
+admission validator accepted the blocked `map-stability-unproven` event and
+the current census validator accepted the exclusive held root event, but the
+bounded census refused `proc cmdline contains an empty argument`. Therefore no
+`RootRendezvous.json`, `RootReleaseAck.json`, or nonce-bound release exists;
+the unit ended `not-found/inactive/dead`, its cgroup was absent, and the
+matching process inventory was empty. Fixture A is not accepted and Fixture B
+was not started.
+
+**Confirmed static diagnosis:** A synthetic proc payload consisting of the
+staged path followed by consecutive NULs reproduces the census's
+`proc cmdline contains an empty argument` refusal. This confirms the current
+fail-closed boundary only; whether the live runtime shape is expected remains
+**Unknown**, so no parser weakening or live retry is authorized.
+
 **Unknown:** live Fixture A/B rendezvous identity until a bounded run proves the
 correlated launch metadata and unique root owner. Initial through final12 A
 diagnostics, followed by `evidence-a-root-rendezvous-20260824` and the
@@ -56,5 +75,6 @@ SIGABRT/SIGKILL collection of one `winedevice.exe`, then ended absent/empty
 with no survivor. Together with final12 and the earlier post-repair A attempt,
 this is the third consecutive post-repair setup/lifecycle failure. B was not
 started; further retries are stopped. The smallest next experiment diagnoses
-prefix initialization/cleanup, then runs one A. No proprietary capture or
-live graph evidence is recorded by this experiment.
+the bounded census cmdline shape with static/synthetic evidence, then requires
+a separately authorized A. No proprietary capture or live graph evidence is
+recorded by this experiment.

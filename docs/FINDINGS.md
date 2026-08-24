@@ -1,10 +1,10 @@
 # Current findings
 
-## F-169 - Bounded dedicated-prefix bootstrap evidence remains live-Unknown
+## F-169 - Confirmed bounded dedicated-prefix bootstrap; Fixture A remains gated
 
-**Status:** The diagnostic boundary and fail-closed refusal wiring are
-**Confirmed** by source and synthetic tests; a stable live bootstrap after the
-final repair remains **Unknown**.
+**Status:** The diagnostic boundary, fail-closed refusal wiring, and one live
+successful final-repair harmless bootstrap are **Confirmed**. Fixture A root
+ownership remains **Unknown**.
 
 The prior large-reference runner suppressed tagged-helper output and exposed
 neither its exact exit status nor its identity/timeout result. The latest
@@ -28,6 +28,33 @@ runner-installed Skyrim installed-path / `reg.exe` registry stage, Skyrim,
 Gamescope, SKSE, modlist, or Fixture B operation was performed. “No registry
 setup” here is limited to that runner stage; Proton prefix initialization did
 create normal Wine hives (`system.reg`, `user.reg`, and `userdef.reg`).
+
+**Confirmed live result:** Exactly one fresh probe was run after the final
+`exec` repair under unit
+`ogc-large-ref-merge-20260824T221053Z-1708499-20247.service`. Its private
+capture/runtime leaves are
+`captures/private/prefix-initialization-probe-20260824T221053Z-1708516` and
+`runtime/private/prefix-initialization-probe-20260824T221053Z-1708516`.
+The current writer accepted the mode-`0600` 847-byte artifact with SHA-256
+`1aca46ef6310385744e54388ab7c5a7793eaefc9abe55af02a1ce7245ebd4116` and
+`outcome=success`, `helper_status=0`, `timed_out=false`,
+`identity=verified`. The fresh prefix stayed below its authenticated runtime
+root and contained normal Wine hives. The unit ended
+`not-found/inactive/dead`, its cgroup was absent, and no matching process
+survived. This proves the harmless developer probe only; it does not promote
+the runner-installed registry stage, Skyrim, or a production dependency.
+
+The one gated synthetic Fixture A run then reached a strictly validated
+admission and root event but exited 1 because the bounded census refused
+`proc cmdline contains an empty argument`. No root census acceptance, native
+release ACK, or Fixture B run exists. The smallest next step is a bounded
+static/synthetic diagnosis of that parser/runtime shape; no live retry is
+authorized by this checkpoint.
+
+**Confirmed static diagnosis:** A synthetic `<staged-path>\0\0` proc command
+line reproduces the same fail-closed parser refusal. Whether that empty
+argument is an expected runtime launcher shape or an unexpected input remains
+**Unknown**; no acceptance weakening or live retry follows from this test.
 
 Evidence: `scripts/observer-process-lifecycle.sh:766-958`,
 `scripts/run-oracle-large-ref-merge-isolated.sh:208-219,362-388`,
@@ -77,6 +104,19 @@ Evidence: `tools/large_ref_root_census.py`,
 `scripts/run-oracle-large-ref-merge-isolated.sh`. The dedicated census is
 oracle-validation infrastructure only; offline core and production CLI paths
 remain cross-platform and free of Wine/Proton/Skyrim requirements.
+
+**Confirmed bounded live failure:** After the one successful harmless prefix
+gate, exactly one synthetic Fixture A run used capture
+`captures/private/evidence-controlled-a-20260824T221053Z` and runtime root
+`runtime/private/large-ref-merge-20260824T221457Z-1710500` under unit
+`ogc-large-ref-merge-20260824T221457Z-1710492-5010.service`. The current
+admission validator accepted the blocked `map-stability-unproven` event and
+the current census validator accepted the exclusive held root event, but the
+bounded census refused `proc cmdline contains an empty argument`. Therefore no
+`RootRendezvous.json`, `RootReleaseAck.json`, or nonce-bound release exists;
+the unit ended `not-found/inactive/dead`, its cgroup was absent, and the
+matching process inventory was empty. Fixture A is not accepted and Fixture B
+was not started. No live retry is authorized without a new bounded diagnosis.
 
 **Confirmed:** early controlled A attempts exposed a malformed native event
 serialization defect, which was fixed and rebuilt; subsequent attempts

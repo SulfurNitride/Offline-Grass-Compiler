@@ -1,11 +1,12 @@
 # Documentation index
 
 The 2026-08-24 bounded prefix-bootstrap diagnostic is recorded in
-[F-169](FINDINGS.md#f-169---bounded-dedicated-prefix-bootstrap-evidence-remains-live-unknown),
+[F-169](FINDINGS.md#f-169---confirmed-bounded-dedicated-prefix-bootstrap-fixture-a-remains-gated),
 [the prefix-initialization experiment](experiments/prefix-initialization-diagnostic.md),
 and [ADR-0060](decisions/0060-bounded-prefix-initialization-diagnostic.md).
-It is developer-only infrastructure; stable live bootstrap remains Unknown
-and the offline compiler has no Wine/Proton/Skyrim dependency. “No registry
+It is developer-only infrastructure; one harmless final-repair bootstrap is
+**Confirmed**, while Fixture A root ownership remains **Unknown**; the offline
+compiler has no Wine/Proton/Skyrim dependency. “No registry
 setup” means no runner-installed Skyrim installed-path / `reg.exe` stage;
 Proton prefix initialization itself creates normal Wine registry hives.
 
@@ -39,9 +40,9 @@ self-reported launch metadata under the trusted cgroup. It labels
 when Wine maps do not expose the file. A native nonce/root/case/hash-bound
 release acknowledgement is required before success. Address-to-process
 ownership remains unproven until a decisive A then B run;
-the post-repair `evidence-a-root-rendezvous-20260824` run exited before
-registry/Skyrim logs and required bounded `winedevice.exe` collection, so B
-remains gated. No live graph read, map traversal, freeze, or
+the latest one-shot Fixture A reached the held event but census refused on an
+empty `cmdline` argument, so no root/ACK was accepted and B remains gated. No
+live graph read, map traversal, freeze, or
 `process_vm_readv` is authorized, and offline core/CLI paths remain
 independent of Wine/Proton/Skyrim.
 

@@ -3,7 +3,41 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
-## 2026-08-24 - Bounded Proton-prefix initialization diagnostics
+## 2026-08-24 - Final bounded Proton probe and controlled Fixture A result
+
+- Executed exactly one fresh post-repair harmless probe through the existing
+  authenticated transient service: `Proton run cmd.exe /c exit` only. Capture
+  `captures/private/prefix-initialization-probe-20260824T221053Z-1708516` and
+  runtime `runtime/private/prefix-initialization-probe-20260824T221053Z-1708516`
+  are ignored, mode `0700`; the descriptor-attested
+  `PrefixInitialization.json` is mode `0600`, SHA-256
+  `1aca46ef6310385744e54388ab7c5a7793eaefc9abe55af02a1ce7245ebd4116`, and
+  records `outcome=success`, `helper_status=0`, `timed_out=false`, and
+  `identity=verified`. The fresh prefix and normal Wine hives remained within
+  the fresh runtime root. Unit
+  `ogc-large-ref-merge-20260824T221053Z-1708499-20247.service` ended
+  `LoadState=not-found,ActiveState=inactive,SubState=dead`; its cgroup was
+  absent and the matching process inventory was empty.
+- After that successful gate, executed exactly one synthetic Fixture A run
+  with capture `captures/private/evidence-controlled-a-20260824T221053Z`.
+  The admission artifact was accepted by the current validator as the
+  expected blocked `map-stability-unproven` event, and the strict native root
+  event was preserved. The Linux census failed closed with
+  `proc cmdline contains an empty argument`; no `RootRendezvous.json`,
+  `RootReleaseAck.json`, or nonce-bound release was published, so Fixture A
+  was not accepted and Fixture B was not started. Unit
+  `ogc-large-ref-merge-20260824T221457Z-1710492-5010.service` ended
+  `LoadState=not-found,ActiveState=inactive,SubState=dead`; no matching Wine,
+  Proton, Skyrim, or Gamescope process survived. This is developer-oracle
+  evidence only and does not add a Wine/Proton/Skyrim dependency to the
+  offline compiler.
+- Added deterministic synthetic coverage for the exact bounded A refusal
+  shape: a command line containing an empty argument (consecutive NULs) is
+  still rejected by the census parser. No acceptance weakening or live retry
+  was made; whether the runtime-generated shape is expected remains
+  **Unknown**.
+
+## 2026-08-24 - Bounded Proton-prefix initialization diagnostics (historical pre-final-repair checkpoint)
 
 - Added a descriptor-attested, exclusive `PrefixInitialization.json` artifact
   for the isolated prefix bootstrap. It records the exact bounded helper exit
@@ -16,12 +50,15 @@ yet a release-version changelog.
 - Added the harmless authenticated `run-prefix-initialization-probe-isolated.sh`
   harness. It runs only `Proton run cmd.exe /c exit`, preserves private
   diagnostics, and uses the existing exact-prefix cleanup/no-survivor proof.
-- The first probe exposed a diagnostic implementation defect (`ulimit -f`
-  caused Proton `OSError: [Errno 27] File too large`); that unsafe approach was
-  removed. The next two probes created complete prefixes but still refused on
-  tracked-helper identity before the final `exec` repair could be live-proven;
-  all three transient units were collected and no Wine survivor remained.
-  Stable post-repair live bootstrap therefore remains **Unknown**.
+- The first three probes in this historical pre-final-repair checkpoint were
+  bounded and private. The first exposed a diagnostic implementation defect
+  (`ulimit -f` caused Proton `OSError: [Errno 27] File too large`); that unsafe
+  approach was removed. The next two created complete prefixes but still
+  refused on tracked-helper identity before the final `exec` repair could be
+  live-proven; all three transient units were collected and no Wine survivor
+  remained. At that historical checkpoint, stable post-repair live bootstrap
+  remained **Unknown**. It is superseded by the successful final-repair probe
+  recorded above, without removing this earlier evidence.
 - Here, “no registry setup” means the runner-installed Skyrim installed-path /
   `reg.exe` stage did not run. Proton prefix initialization did create its
   normal Wine registry hives (`system.reg`, `user.reg`, and `userdef.reg`) in

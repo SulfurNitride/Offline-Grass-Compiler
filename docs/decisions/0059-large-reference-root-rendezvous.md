@@ -65,6 +65,21 @@ in `tools/large_ref_root_census.py`. The runner integration is in
 `scripts/run-oracle-large-ref-merge-isolated.sh`. Existing offline CMake/CLI
 paths do not import this tool and remain Wine/Proton/Skyrim independent.
 
+**Confirmed bounded failure:** The one post-prefix-gate Fixture A run
+preserved a validator-accepted admission and root event, then refused in the
+current census with `proc cmdline contains an empty argument`. Its capture is
+`captures/private/evidence-controlled-a-20260824T221053Z`, runtime root is
+`runtime/private/large-ref-merge-20260824T221457Z-1710500`, and unit is
+`ogc-large-ref-merge-20260824T221457Z-1710492-5010.service`. No
+`RootRendezvous.json`, `RootReleaseAck.json`, or release file was accepted;
+cleanup ended `not-found/inactive/dead` with no matching survivor. Fixture B
+was not run.
+
+**Confirmed static diagnosis:** The current strict census parser and a
+synthetic `<staged-path>\0\0` proc payload reproduce the observed empty-argument
+refusal. Whether that is an expected launcher shape remains **Unknown**; the
+acceptance contract is not widened and no live retry is authorized.
+
 **Unknown:** whether the nonce-correlated launch metadata remains stable for a
 successful live A/B run. The post-repair `evidence-a-root-rendezvous-20260824` attempt
 exited before registry/Skyrim logs and its unit required bounded

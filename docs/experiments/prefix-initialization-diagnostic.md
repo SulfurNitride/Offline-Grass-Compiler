@@ -43,13 +43,31 @@ prefix but no registry/Skyrim/capture artifact. Its final unit was absent or
 empty after bounded cleanup and no Wine survivor remained. This established
 the failure layer but not its cause while output was suppressed.
 
-**Confirmed:** Three harmless live attempts were bounded and private. The
-first exposed the diagnostic's unsafe `ulimit -f 16`; the two corrected
+**Confirmed historical pre-final-repair record:** Three harmless live attempts
+were bounded and private. The first exposed the diagnostic's unsafe
+`ulimit -f 16`; the two corrected
 attempts created complete prefixes and reported Proton status 0 but were
 refused by the tracked helper identity check before the final `exec` repair.
 All units were collected and no survivor remained.
 
-**Unknown:** Whether the final `exec`-replacement repair yields a stable live
-identity/bootstrap result. The smallest next experiment is one fresh probe
-run followed by an exact cgroup scan and unit absence/empty inventory check.
-No A/B or game launch follows automatically.
+**Confirmed:** Exactly one fresh post-repair probe succeeded under unit
+`ogc-large-ref-merge-20260824T221053Z-1708499-20247.service`. The private
+capture/runtime leaves are
+`captures/private/prefix-initialization-probe-20260824T221053Z-1708516` and
+`runtime/private/prefix-initialization-probe-20260824T221053Z-1708516`; the
+exclusive mode-`0600` artifact SHA-256 is
+`1aca46ef6310385744e54388ab7c5a7793eaefc9abe55af02a1ce7245ebd4116` and
+strict validation reports `success`, helper `0`, `timed_out=false`, and
+`verified` identity. The fresh prefix remained fully contained below the
+runtime root, and the final unit was `not-found/inactive/dead` with an absent
+cgroup and no matching process survivor. This is developer-oracle evidence
+only; it does not authorize Skyrim, the runner registry stage, or a production
+Wine dependency.
+
+The single allowed follow-on Fixture A run did not pass its separate root
+identity gate: census refused `proc cmdline contains an empty argument`, with
+no accepted root or release ACK. Fixture B was not started. Further live
+retries are not implied; diagnose the bounded census input with static or
+synthetic evidence first. A synthetic `<staged-path>\0\0` proc payload now
+reproduces that strict refusal; whether the runtime-generated empty argument is
+expected remains **Unknown**.

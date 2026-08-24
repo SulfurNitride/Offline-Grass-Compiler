@@ -344,6 +344,22 @@ class RootCensusTests(unittest.TestCase):
                 )
             (proc / "200" / "cmdline").write_bytes(str(image).encode() + b"\0")
 
+            # An empty argv element is an untrusted launch shape. Preserve
+            # the strict refusal that bounded A observed rather than treating
+            # it as equivalent to a missing or normalized argument.
+            (proc / "200" / "cmdline").write_bytes(
+                str(image).encode("utf-8") + b"\0\0"
+            )
+            with self.assertRaisesRegex(
+                census.CensusError, "proc cmdline contains an empty argument"
+            ):
+                census._launch_correlation(
+                    proc_root=proc, identity=identity, image=image_identity,
+                    event=event(), expected_release_path=None,
+                    proc_reader=census._proc_read,
+                )
+            (proc / "200" / "cmdline").write_bytes(str(image).encode() + b"\0")
+
             (proc / "200" / "cmdline").write_bytes(b"not-skyrim.exe\0")
             with self.assertRaises(census.LaunchCorrelationAbsent):
                 census._launch_correlation(

@@ -11,10 +11,9 @@
   is in `tools/write_large_ref_prefix_initialization.py:1-348`; synthetic
   coverage is in `tests/test_prefix_initialization_diagnostic.py:1-463`.
 - **Evidence boundary:** This is repository-authored diagnostic
-  infrastructure, not an upstream engine claim. Three harmless live attempts
-  were capped at the lifecycle boundary; stable post-final-repair bootstrap
-  remains **Unknown**. No external source is needed for the local failure
-  record.
+  infrastructure, not an upstream engine claim. One final-repair harmless
+  live probe is **Confirmed** by the strict private artifact and cleanup proof.
+  No external source is needed for the local failure record.
 
 ## Bounded root rendezvous and Linux root-owner correlation
 
@@ -31,10 +30,15 @@
   grammar/root-range check, nonce-correlated argv[0]/comm/cwd/environment
   metadata, deadline seams, strict ACK extraction, private artifact writes,
   and CLI exit contract are in `tools/large_ref_root_census.py:1-1470`;
-  synthetic/adversarial coverage is in `tests/test_large_ref_root_census.py:1-734`
+  synthetic/adversarial coverage is in `tests/test_large_ref_root_census.py:1-750`
   and native/runner source assertions are in
   `tests/test_large_ref_runtime_capture.py:450-500`.
-- **Evidence boundary:** Controlled Wine diagnostics found valid helper
+- **Latest live evidence boundary:** One final-repair harmless prefix probe
+  succeeded with a strict descriptor-attested artifact (see
+  `docs/RESEARCH_LOG.md`). The one gated Fixture A run then failed closed in
+  the current census with `proc cmdline contains an empty argument`; no root
+  census/ACK artifact was accepted and Fixture B was not run. Controlled Wine
+  diagnostics found valid helper
   `(deleted)` map paths and no staged image mapping. The result contract
   therefore records `staged_image_mapping=not-observed`,
   `launch_correlation=nonce-bound-metadata`, and

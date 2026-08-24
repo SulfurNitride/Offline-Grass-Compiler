@@ -1,6 +1,73 @@
 # Research log
 
-## 2026-08-24 - Prefix bootstrap diagnostic boundary
+## 2026-08-24 - Final tracked-helper probe succeeds; Fixture A census refuses
+
+**Confirmed:** Preflight was clean at source `d1d841d` (parent
+`692e2e9`), with both private roots git-ignored, no active `ogc-*` unit, and
+no matching Wine/Proton/Skyrim process. The probe source statically asserts
+that it writes only fresh children of `runtime/private` and
+`captures/private`, invokes only `Proton run cmd.exe /c exit`, and contains no
+modlist, launcher, Gamescope, or Skyrim executable path.
+
+**Confirmed:** One and only one fresh post-repair probe was executed through
+unit `ogc-large-ref-merge-20260824T221053Z-1708499-20247.service`. Capture
+`captures/private/prefix-initialization-probe-20260824T221053Z-1708516` and
+runtime `runtime/private/prefix-initialization-probe-20260824T221053Z-1708516`
+were created with mode `0700`; runtime-root retention reported device `54`,
+inode `50150600`. Current source
+`tools/write_large_ref_prefix_initialization.py` strictly validated the
+exclusive mode-`0600` 847-byte artifact (SHA-256
+`1aca46ef6310385744e54388ab7c5a7793eaefc9abe55af02a1ce7245ebd4116`) as
+`schema=1`, `outcome=success`, `helper_status=0`, `timed_out=false`,
+`identity=verified`, with both bounded streams captured. The fresh prefix
+canonical path stayed below the fresh runtime root and contained normal
+`system.reg`, `user.reg`, and `userdef.reg` hives. The final unit state was
+`LoadState=not-found,ActiveState=inactive,SubState=dead`; its cgroup
+directory was absent and the matching process inventory was empty. No Skyrim,
+Gamescope, SKSE, modlist, stock, or Fixture A/B path ran during this probe.
+
+**Confirmed:** Only after the probe gate passed, one synthetic Fixture A run
+was executed:
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh \
+  captures/private/evidence-controlled-a-20260824T221053Z a
+```
+
+It exited `1` under unit
+`ogc-large-ref-merge-20260824T221457Z-1710492-5010.service`, with runtime
+root `runtime/private/large-ref-merge-20260824T221457Z-1710500`. The current
+admission validator accepted exactly one mode-`0600` normalized artifact
+(`status=blocked`, `reason=map-stability-unproven`); the current census event
+validator accepted the exclusive mode-`0600` `RootRendezvousEvent.json` and
+its SHA-256 sidecar. The held event published root `0x00000000860C9420` and
+nonce `64e070cb2bf0ca1ee18bd85596284a2fc8d779f37f43a36221ac2f14de2bfaf1`,
+but the bounded census refused with `proc cmdline contains an empty argument`.
+No accepted `RootRendezvous.json`, `RootReleaseAck.json`, or
+`root-release-*` file exists. The fixture parser/resolver validator accepted
+the retained synthetic manifest, but A is not a fully accepted identity
+experiment. The final unit was `LoadState=not-found,ActiveState=inactive,
+SubState=dead`, its cgroup directory was absent, and the matching process
+inventory was empty. Fixture B was not run and no live retry is authorized by
+this result.
+
+**Inference:** The final repair establishes harmless prefix bootstrap for the
+developer probe, but not live Fixture A root ownership. The empty argument in
+the bounded `cmdline` record is a fail-closed census input defect or runtime
+shape requiring a static/synthetic diagnosis; it must not be weakened into an
+approximation or used to infer native merge policy. The offline compiler and
+CLI remain independent of Wine/Proton/Skyrim.
+
+**Confirmed static diagnosis:** The current parser maps a bounded payload of
+`<staged-path>\0\0` to the existing `proc cmdline contains an empty argument`
+refusal. A deterministic synthetic census test now exercises that exact byte
+shape. This establishes the observed refusal boundary, but not whether the
+runtime-generated empty argument is an expected launcher argument or an
+unexpected process shape; that distinction remains **Unknown**. No parser
+weakening, project-code repair, or additional live attempt is justified by
+the retained evidence.
+
+## 2026-08-24 - Prefix bootstrap diagnostic boundary (historical pre-final-repair checkpoint)
 
 **Confirmed:** The latest retained live root
 `runtime/private/large-ref-merge-20260824T204623Z-1623326` contained a
@@ -36,12 +103,12 @@ reopens runtime output through held descriptors and creates one exclusive
 helper status/timeout/identity outcome. The production runner now explicitly
 refuses a nonzero, timeout, identity, or diagnostic-preservation failure.
 
-**Unknown:** Whether the final `exec`-based tracked-helper identity repair
-produces one stable successful live bootstrap remains unproven because the
-three-live-attempt limit was reached. The smallest next experiment is one
-fresh dedicated prefix run of the harmless probe only, followed by one exact
-zero-process/unit-collection check; no Skyrim/A/B retry is authorized by this
-milestone.
+**Historical checkpoint:** Whether the final `exec`-based tracked-helper
+identity repair produced one stable successful live bootstrap remained
+**Unknown** because the three-live-attempt limit had been reached. That
+pre-final-repair conclusion is superseded by the successful fresh probe in the
+newest entry above; the smallest next experiment stated at that time was
+completed there. No evidence from this historical record is removed.
 
 ## 2026-08-24 - Confirmed bounded root-owner correlation and native release ACK; live identity pending
 

@@ -1,9 +1,10 @@
 # Prioritized unknowns
 
-## 2026-08-24 - Final tracked-helper identity repair is not live-proven
+## 2026-08-24 - Harmless final tracked-helper probe is live-confirmed
 
 The bounded prefix-initialization artifact and explicit production refusal
-boundary are **Confirmed** by synthetic tests. A first live probe was invalid
+boundary are **Confirmed** by synthetic tests and one final-repair live probe.
+A first live probe was invalid
 as bootstrap evidence because the diagnostic implementation applied a file
 size limit to Proton itself; its private artifact records the resulting
 `OSError: [Errno 27] File too large`. That limit was removed. Two corrected
@@ -12,16 +13,26 @@ but the existing verifier rejected the shell/wrapper identity before the
 final `exec`-replacement repair. All three exact units were collected and no
 Wine survivor remained.
 
-Whether the final tracked-helper identity repair yields one stable harmless
-bootstrap remains **Unknown**. The next decisive experiment is one fresh
-dedicated-prefix `cmd.exe /c exit` probe under the authenticated cgroup,
-followed by the exact scanner zero-process proof and unit absence/empty
-inventory check. Here “no registry setup” means no runner-installed Skyrim
+The final-repair probe is now **Confirmed** once: capture
+`captures/private/prefix-initialization-probe-20260824T221053Z-1708516`, runtime
+`runtime/private/prefix-initialization-probe-20260824T221053Z-1708516`, and unit
+`ogc-large-ref-merge-20260824T221053Z-1708499-20247.service` produced a strict
+success artifact (SHA-256
+`1aca46ef6310385744e54388ab7c5a7793eaefc9abe55af02a1ce7245ebd4116`) and
+ended `not-found/inactive/dead` with an absent cgroup and empty matching
+process inventory. Here “no registry setup” means no runner-installed Skyrim
 installed-path / `reg.exe` stage; Proton prefix initialization did create
-normal Wine hives (`system.reg`, `user.reg`, and `userdef.reg`) in the corrected
-attempts. This does not authorize Skyrim, that runner registry stage, Gamescope,
-SKSE, modlist access, Fixture A, or Fixture B. The offline compiler remains
-cross-platform and runtime-independent.
+normal Wine hives (`system.reg`, `user.reg`, and `userdef.reg`).
+
+The one post-probe synthetic Fixture A run is separately **Confirmed** as a
+bounded failure: admission and the held root event validated, but census
+refused `proc cmdline contains an empty argument`; no root census artifact,
+release ACK, or Fixture B result exists. No further live retry is authorized.
+A deterministic `<staged-path>\0\0` synthetic payload reproduces this strict
+refusal. Whether the runtime-generated empty argument is expected or
+unexpected remains **Unknown**; the smallest decisive next experiment is a
+bounded diagnosis of that runtime shape, not another prefix or A/B run. The
+offline compiler remains cross-platform and runtime-independent.
 
 ## 2026-08-24 - Root rendezvous does not establish graph applicability
 
@@ -61,6 +72,16 @@ accuracy remain **Unknown**. The rendezvous cannot authorize
 `process_vm_readv`, `cgroup.freeze`, map traversal, or production use. The
 Linux module is private oracle infrastructure; no offline CLI or core path may
 depend on Wine, Proton, or Skyrim.
+
+The one post-probe Fixture A attempt is the latest bounded live result:
+`captures/private/evidence-controlled-a-20260824T221053Z` and runtime
+`runtime/private/large-ref-merge-20260824T221457Z-1710500` under unit
+`ogc-large-ref-merge-20260824T221457Z-1710492-5010.service`. Admission and the
+held root event validated, but the census refused `proc cmdline contains an
+empty argument`; no accepted root/ACK artifact exists. Its unit ended
+`not-found/inactive/dead` with no matching survivor. The next decisive work is
+static/synthetic diagnosis of the bounded cmdline parser/runtime shape, not a
+live retry.
 
 ## 2026-08-24 - Dynamic synthetic graph does not establish live applicability
 

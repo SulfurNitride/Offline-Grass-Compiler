@@ -1,6 +1,53 @@
 # Reproducible build report
 
-## 2026-08-24 - Bounded prefix-initialization diagnostic milestone
+## 2026-08-24 - Final harmless prefix probe and bounded Fixture A failure
+
+**Confirmed live preflight:** Source was clean at `d1d841d` (parent
+`692e2e9`); `runtime/private` and `captures/private` were git-ignored; no
+matching Wine/Proton/Skyrim process or `ogc-*` unit was active. Static probe
+assertions confirmed only fresh private-root writes and the exact
+`Proton run cmd.exe /c exit` helper command.
+
+**Confirmed live probe:** Exactly one fresh probe ran under
+`ogc-large-ref-merge-20260824T221053Z-1708499-20247.service`. Capture
+`captures/private/prefix-initialization-probe-20260824T221053Z-1708516` and
+runtime `runtime/private/prefix-initialization-probe-20260824T221053Z-1708516`
+were mode `0700`; the exclusive `PrefixInitialization.json` was mode `0600`,
+847 bytes, SHA-256
+`1aca46ef6310385744e54388ab7c5a7793eaefc9abe55af02a1ce7245ebd4116`, and
+strictly validated as `success`, helper `0`, `timed_out=false`,
+`identity=verified`. The prefix was fully contained under the fresh runtime
+root and contained `system.reg`, `user.reg`, and `userdef.reg`. The final unit
+was `not-found/inactive/dead`, its cgroup directory was absent, and the
+matching process inventory was empty.
+
+**Confirmed bounded A result:** After the probe gate, exactly one command ran:
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh \
+  captures/private/evidence-controlled-a-20260824T221053Z a
+```
+
+It exited `1` under unit
+`ogc-large-ref-merge-20260824T221457Z-1710492-5010.service` and runtime root
+`runtime/private/large-ref-merge-20260824T221457Z-1710500`. Current validators
+accepted the one blocked admission and held root event, but the bounded census
+refused `proc cmdline contains an empty argument`. No root census acceptance,
+native release ACK, or nonce-bound release exists. The final unit was
+`not-found/inactive/dead`, its cgroup was absent, and the matching process
+inventory was empty. Fixture B was not run. This is developer-oracle evidence
+only; no offline compiler dependency changed.
+
+**Offline validation after the bounded live gate:** strict current-schema
+validation of the probe and A artifacts passed; the production Fixture A
+manifest parser/resolver passed; focused validation passed (158 tests, one
+opt-in skip); full Python discovery passed (295 tests, one opt-in skip);
+`python3 -m compileall -q tools tests`, `bash -n scripts/*.sh`, both lifecycle
+shell suites, CTest (30/30 with `--parallel 4`), and `git diff --check` all
+passed. The deterministic empty-argument census refusal test is included in
+the current source hash `0919d12b65921d90713ae7d07ec51da012e36759dfe54cab511ee1ad49759943`.
+
+## 2026-08-24 - Bounded prefix-initialization diagnostic milestone (historical pre-final-repair checkpoint)
 
 **Confirmed static checks:** `bash -n scripts/*.sh`,
 `python3 -m unittest -v tests/test_prefix_initialization_diagnostic.py`
@@ -27,7 +74,8 @@ tools/write_large_ref_prefix_initialization.py a247af4d920f3ead37330ad8ebd45a135
 tests/test_prefix_initialization_diagnostic.py 482156ca2d4b86575f38eed5fa5e74d8b37e961783c3634a4f1aed1b70ee9729
 ```
 
-**Controlled live diagnostics:** Three total fresh-prefix probes were run,
+**Historical pre-final-repair controlled live diagnostics:** Three total
+fresh-prefix probes were run,
 each under the existing authenticated transient service/cgroup boundary and
 only `Proton run cmd.exe /c exit`. The first exposed an instrumentation defect:
 `ulimit -f 16` caused Proton's prefix copy to fail with
@@ -41,10 +89,13 @@ artifacts are under ignored `captures/private/prefix-initialization-probe-*`
 and roots under `runtime/private/prefix-initialization-probe-*`. All transient
 units were collected and read-only checks found no Wine survivor. The final
 `exec` repair was covered statically but not live-proven because the three-run
-limit was reached. Stable live bootstrap remains **Unknown**; no Skyrim,
+limit was reached. At this historical checkpoint only, stable live bootstrap
+remained **Unknown**; no Skyrim,
 Gamescope, SKSE, runner-installed Skyrim installed-path / `reg.exe` registry
 stage, modlist, A, or B operation occurred. Proton prefix initialization did
 create normal Wine registry hives in the corrected attempts.
+This historical record is superseded by the successful final-repair probe in
+the checkpoint at the top of this report.
 
 ## 2026-08-24 - Bounded root-owner correlation, deadline, and ACK validation
 
