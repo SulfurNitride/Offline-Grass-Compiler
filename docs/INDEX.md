@@ -1,14 +1,16 @@
 # Documentation index
 
-Current development checkpoint: 0.3.66/schema 20. The bounded WRLD RNAM
+Current development checkpoint: 0.3.67/schema 20. The bounded WRLD RNAM
 runtime-map capture mode is synthetic/build-proven and remains separate from
 offline collision generation. The fixture-first
 owner-thread observer is build-proven with a documented normal-Proton
 debug-register compatibility boundary; native/general execution and
 CollisionProbe integration remain unproven. Runtime ABI capture and
-exact-three promotion remain prohibited. One controlled 0.3.66 stock run now
-confirms the structured plugin-count refusal path; it does not establish map
-stability or merge behavior.
+exact-three promotion remain prohibited. The prior controlled 0.3.66 stock
+run confirmed the structured plugin-count refusal path; the 0.3.67 contract
+now has one controlled admission confirming the canonical five-master order,
+but does not establish map stability or merge behavior. That run's cleanup
+returned nonzero and preserved its exact runtime root.
 
 ## Living documents
 

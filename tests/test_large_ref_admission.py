@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shlex
 import subprocess
 import tempfile
@@ -75,6 +76,100 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                 expected_case=case_id,
                 expected_worldspace="00037EDF" if case_id == "stock-solitude" else "02000800",
             )
+
+    def test_stock_requires_canonical_five_master_order(self) -> None:
+        expected = [
+            "Skyrim.esm",
+            "Update.esm",
+            "Dawnguard.esm",
+            "HearthFires.esm",
+            "Dragonborn.esm",
+        ]
+        self.assertEqual(VALIDATOR.expected_plugins("stock-solitude"), expected)
+        for index in range(len(expected)):
+            invalid = event()
+            plugins = invalid["plugins"]
+            assert isinstance(plugins, list)
+            plugins[index]["name"] = "Wrong.esm"
+            with self.subTest(kind="wrong-name", index=index), self.assertRaisesRegex(
+                ValueError, "order/index"
+            ):
+                VALIDATOR.validate_record(invalid)
+        for left, right in ((0, 1), (1, 2), (2, 3), (3, 4)):
+            invalid = event()
+            plugins = invalid["plugins"]
+            assert isinstance(plugins, list)
+            plugins[left], plugins[right] = plugins[right], plugins[left]
+            with self.subTest(kind="swapped", left=left, right=right), self.assertRaisesRegex(
+                ValueError, "order/index"
+            ):
+                VALIDATOR.validate_record(invalid)
+        invalid = event()
+        invalid["plugins"] = invalid["plugins"][:-1]
+        with self.assertRaisesRegex(ValueError, "length"):
+            VALIDATOR.validate_record(invalid)
+
+    def test_runner_renders_case_specific_plugins_files(self) -> None:
+        runner = RUNNER_SOURCE.read_text(encoding="utf-8")
+        match = re.search(
+            r"(?ms)^write_plugins_file\(\) \{.*?^\}\n",
+            runner,
+        )
+        self.assertIsNotNone(match)
+        assert match is not None
+        function = match.group(0)
+        expected = {
+            "stock": [
+                "*Skyrim.esm",
+                "*Update.esm",
+                "*Dawnguard.esm",
+                "*HearthFires.esm",
+                "*Dragonborn.esm",
+            ],
+            "a": [
+                "*Skyrim.esm",
+                "*Update.esm",
+                "*MergeMaster.esm",
+                "*MergeSiblingA.esp",
+                "*MergeSiblingB.esp",
+            ],
+            "b": [
+                "*Skyrim.esm",
+                "*Update.esm",
+                "*MergeMaster.esm",
+                "*MergeSiblingB.esp",
+                "*MergeSiblingA.esp",
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            for case_id, expected_lines in expected.items():
+                output = Path(temporary) / f"{case_id}.txt"
+                subprocess.run(
+                    [
+                        "bash",
+                        "-c",
+                        function + '\nwrite_plugins_file "$1" "$2"',
+                        "plugins-test",
+                        case_id,
+                        str(output),
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(
+                    output.read_text(encoding="utf-8").splitlines(),
+                    expected_lines,
+                )
+                if case_id == "stock":
+                    self.assertFalse(any("Merge" in line for line in expected_lines))
+                    self.assertFalse(any(name in expected_lines for name in (
+                        "*MergeMaster.esm", "*MergeSiblingA.esp", "*MergeSiblingB.esp"
+                    )))
+                else:
+                    self.assertFalse(any(name in expected_lines for name in (
+                        "*Dawnguard.esm", "*HearthFires.esm", "*Dragonborn.esm"
+                    )))
 
     def test_duplicate_events_and_ready_map_event_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -197,6 +292,11 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
         self.assertIn("EmitAdmissionEvent", source)
         self.assertIn("BSTHashMap", source)
         self.assertIn("Never iterate these live maps speculatively", source)
+        self.assertIn('plan.plugins[2] = { "Dawnguard.esm" }', source)
+        self.assertIn('plan.plugins[3] = { "HearthFires.esm" }', source)
+        self.assertIn('plan.plugins[4] = { "Dragonborn.esm" }', source)
+        self.assertIn('if (caseId != "stock-solitude")', source)
+        self.assertNotIn('if (plan.pluginCount == 5u)', source)
         runner = RUNNER_SOURCE.read_text(encoding="utf-8")
         self.assertIn("validate_large_ref_admission.py", runner)
         self.assertIn('admission_validator = sys.argv[7]', runner)
@@ -219,6 +319,10 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
         self.assertIn('runtime_fd, ("gamescope.log",)', runner)
         self.assertIn("GrassOracle.log", runner)
         self.assertIn("gamescope.log", runner)
+        self.assertIn(
+            "*Skyrim.esm\\n*Update.esm\\n*Dawnguard.esm\\n*HearthFires.esm\\n*Dragonborn.esm\\n",
+            runner,
+        )
         self.assertIn("observer_child_reaped_or_gone", runner)
         self.assertNotIn("expected exactly one ready large-ref-merge event", runner)
 

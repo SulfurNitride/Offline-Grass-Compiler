@@ -1,5 +1,38 @@
 # Sources
 
+## Project-authored 0.3.67 canonical stock-master contract
+
+- **Confirmed implementation:** `src/LargeReferenceRuntimeCapture.cpp` now
+  requires the five stock names at indices 0–4 and gates sibling-index
+  recomputation on fixture case IDs. `tools/validate_large_ref_admission.py`
+  and `scripts/run-oracle-large-ref-merge-isolated.sh` use the same stock
+  sequence.
+- **Evidence label:** The previous runtime count of five is Confirmed; mapping
+  it to the canonical names/order was Inference/Hypothesis before the approved
+  run recorded below and is now Confirmed. The
+  runner's stock `target_input_sha256` is the Skyrim.esm hash only and is not a
+  five-master content attestation.
+- **Current source/test extents:** `src/LargeReferenceRuntimeCapture.cpp:1-820`,
+  `tools/validate_large_ref_admission.py:1-347`,
+  `tests/test_large_ref_admission.py:1-994`, and
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-964`. The capped 0.3.67
+  package build produced the DLL SHA-256
+  `c4be02371b1d1770153a2df3cf8dc2be1b2cef225f12dbd182f5fb9ea9a1a804`
+  (1,374,208 bytes) and ZIP SHA-256
+  `a71ab08c8256eb75c0d4a0b456fbb935118c6a0493fd37fef051fd57c6a1f6f3`
+  (470,868 bytes).
+- **Confirmed runtime evidence:** One approved stock run used
+  `captures/private/large-ref-admission-stock-20260824T-fivebase01` and
+  emitted one validator-accepted blocked admission with the canonical five
+  plugins. It returned status 1 after 16 seconds because exact-prefix cleanup
+  did not prove zero ownership; runtime root
+  `runtime/private/large-ref-merge-20260824T075628Z-1061771` remains
+  preserved. `admission.jsonl` SHA-256 is
+  `a2a5e8d4a98b40abdeae2c529cdf66461d680a85d6e9324302de1f48bfa0ec75` and
+  `Summary.json` SHA-256 is
+  `7d65048b213f0b18fbae54b5d1b4fada0909b0206d1579d9fded10287972b3cf`.
+  This confirms order/admission only; it is not map evidence.
+
 ## Project-authored 0.3.66 controlled stock refusal evidence
 
 - **Confirmed runtime event:** The single approved command used
@@ -19,7 +52,7 @@
 
 ## Project-authored 0.3.66 refusal diagnostic
 
-- **Confirmed project source:** `src/LargeReferenceRuntimeCapture.cpp:1-812` defines
+- **Confirmed project source:** `src/LargeReferenceRuntimeCapture.cpp:1-820` defines
   the bounded `ValidationFailure`/`FailureText` reason table, separate
   `large-ref-merge-refusal` builder, and normal-vs-exception logging boundary.
   The map gate remains admission-only; no `BSTHashMap` node is read.
@@ -27,7 +60,7 @@
   `tools/validate_large_ref_refusal.py:1-286` and
   `tests/test_large_ref_refusal.py:1-389` define and test schema 1, exact fields,
   closed reasons, bounded count/index details, expected identity checks, and
-  held descriptor reads. `scripts/run-oracle-large-ref-merge-isolated.sh:1-957`
+  held descriptor reads. `scripts/run-oracle-large-ref-merge-isolated.sh:1-964`
   keeps refusal output separate from `Summary.json` and returns status 3 only
   after descriptor validation and raw-diagnostic preservation.
 - **Scope:** This is project-owned contract/test evidence, not engine evidence.
@@ -38,17 +71,17 @@
 ## Project-authored 0.3.65 admission-only runtime proof
 
 - The admission implementation is
-  `src/LargeReferenceRuntimeCapture.cpp:1-583`. It validates the exact
+  `src/LargeReferenceRuntimeCapture.cpp:1-820`. It validates the exact
   Skyrim/runtime/hash identity, loaded plugin count/index/name, zero loaded
   light mods, allowlisted WRLD, and fixture CELL runtime IDs/coordinates/
   worldspace provenance before emitting a blocked event. TESFile names are
   compared with a bounded NUL search. It only checks the address range of
   `BGSLargeRefData`; it never reads or iterates any `BSTHashMap` node/value.
 - The separate event validator is
-  `tools/validate_large_ref_admission.py:1-341`; focused adversarial coverage
-  is `tests/test_large_ref_admission.py:1-885`. The isolated runner polls one
+  `tools/validate_large_ref_admission.py:1-347`; focused adversarial coverage
+  is `tests/test_large_ref_admission.py:1-994`. The isolated runner polls one
   admission event while the launcher remains active in
-  `scripts/run-oracle-large-ref-merge-isolated.sh:1-891`, then delegates
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-964`, then delegates
   bounded exact-prefix cleanup to the existing pidfd lifecycle. The runner
   holds prefix/runtime/capture directory descriptors, uses descriptor-relative
   no-follow reads for mutable logs, and performs exclusive capture writes.
@@ -77,15 +110,15 @@
   launch or runtime map evidence exists.
 
 - **Confirmed harness-parity source/test boundary:** The current launcher
-  additions are in `scripts/run-oracle-large-ref-merge-isolated.sh:1-891` and
-  `tests/test_large_ref_admission.py:1-885`. The runner holds the explicit
+  additions are in `scripts/run-oracle-large-ref-merge-isolated.sh:1-964` and
+  `tests/test_large_ref_admission.py:1-994`. The runner holds the explicit
   Steam client-root identity, supplies it to every Proton invocation, and
   performs a bounded dedicated-prefix registry write/readback after
   containment proof. The normal Steam compatdata path is overlap-guard scope
   only. These checks are not runtime evidence and make no causal claim about
   the earlier absent event.
 - **Confirmed attestation/cleanup prerequisite:** The launcher source at
-  `scripts/run-oracle-large-ref-merge-isolated.sh:1-891` creates exact constant
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-964` creates exact constant
   bytes for `query-installed-path.cmd` under the held dedicated prefix and
   invokes it through `cmd.exe /d /s /c call`; that script redirects both
   streams to the fixed `C:\ogc-registry\installed-path-query.txt` path. It
@@ -95,7 +128,7 @@
   `scripts/observer-prefix-process-scan.py:1-650` still requires both exact
   ownership variables for any signal; its only exemption is a clearly external
   non-Wine one-variable partial environment with external cwd/value. Focused
-  synthetic coverage is in `tests/test_large_ref_admission.py:1-885` and
+  synthetic coverage is in `tests/test_large_ref_admission.py:1-994` and
   `tests/test_observer_prefix_process_scan.py:1-348`.
 
 - **Confirmed current approved run:** Exactly one fresh stock command,
@@ -152,7 +185,7 @@
   `tests/test_large_ref_runtime_capture.py:24-225`;
   the summarizer/comparator is `tools/summarize_large_ref_runtime_capture.py:1-363`;
   the isolated private runner is
-  `scripts/run-oracle-large-ref-merge-isolated.sh:1-891`. The runner reuses the
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-964`. The runner reuses the
   headless Gamescope/INI/archive/plugin-list setup and delegates exact prefix
   cleanup to `observer-process-lifecycle.sh` and its pidfd scanner.
 - **Confirmed upstream declaration:** CommonLibSSE-NG commit

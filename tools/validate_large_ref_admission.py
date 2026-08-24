@@ -101,7 +101,13 @@ def _read_regular_at(directory_fd: int, name: str, expected_device: int | None, 
 
 def expected_plugins(case_id: str) -> list[str]:
     if case_id == "stock-solitude":
-        return ["Skyrim.esm", "Update.esm"]
+        return [
+            "Skyrim.esm",
+            "Update.esm",
+            "Dawnguard.esm",
+            "HearthFires.esm",
+            "Dragonborn.esm",
+        ]
     if case_id == "fixture-order-a":
         return ["Skyrim.esm", "Update.esm", "MergeMaster.esm", "MergeSiblingA.esp", "MergeSiblingB.esp"]
     return ["Skyrim.esm", "Update.esm", "MergeMaster.esm", "MergeSiblingB.esp", "MergeSiblingA.esp"]

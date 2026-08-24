@@ -1,5 +1,53 @@
 # Research log
 
+## 2026-08-24 - 0.3.67 canonical stock-master contract
+
+**Confirmed implementation:** The stock admission plan now requires five
+exact full-plugin entries at indices 0 through 4:
+`Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`, and
+`Dragonborn.esm`, plus zero loaded light mods. The admission validator and
+stock `Plugins.txt` use the same sequence. Fixture A/B retains its existing
+five-plugin order and sibling-created CELL checks; runtime sibling-index
+recomputation is explicitly gated to fixture cases.
+
+**Evidence status before runtime:** The prior controlled refusal established a
+loaded full plugin count of five, but not the names/order. The canonical
+mapping was an **Inference/Hypothesis** before the separately approved run
+recorded below. The runner's
+`target_input_sha256` remains the Skyrim.esm attestation only; it does not
+attest all five base-master files. No runtime was launched for this
+implementation milestone.
+
+**Verification:** Focused admission/refusal/runtime-capture tests passed 47/47;
+full Python discovery passed 167 tests (166 passed, one opt-in skip). Offline
+Release, pinned-LZ4 Release, and Debug CTest matrices each passed 30/30. The
+capped Windows package build used the four-job environment and
+`cmake --build /work/build --target package_mod --parallel 4`; the fresh DLL
+is 1,374,208 bytes with SHA-256
+`c4be02371b1d1770153a2df3cf8dc2be1b2cef225f12dbd182f5fb9ea9a1a804` and the
+0.3.67 package is 470,868 bytes with SHA-256
+`a71ab08c8256eb75c0d4a0b456fbb935118c6a0493fd37fef051fd57c6a1f6f3`.
+Shell syntax, compileall, focused lifecycle suites, and diff-check also
+passed. These are source/build tests only; no runtime was launched.
+
+**Confirmed runtime result:** One separately approved stock command,
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-fivebase01 stock`,
+returned status 1 after 16 seconds. The preserved capture contains exactly one
+validator-accepted `large-ref-merge-admission` record with status `blocked`,
+reason `map-stability-unproven`, runtime `1.6.1170.0`, WRLD `00037EDF`, and
+plugins at indices 0–4 equal to the canonical five. `admission.jsonl` SHA-256
+is `a2a5e8d4a98b40abdeae2c529cdf66461d680a85d6e9324302de1f48bfa0ec75` and
+`Summary.json` SHA-256 is
+`7d65048b213f0b18fbae54b5d1b4fada0909b0206d1579d9fded10287972b3cf`.
+The runtime root
+`runtime/private/large-ref-merge-20260824T075628Z-1061771` remains preserved
+because exact-prefix cleanup did not prove zero ownership. Registry setup
+produced an exact installed-path row; its diagnostic SHA-256 is
+`ceb204d3d4a6d43ba2546785522de5cb81d44467a8ef1b06ca9590af8e76d301`.
+This confirms the stock five-plugin admission mapping only; it does not prove
+map stability or any merge/attachment behavior, and no fixture run followed.
+
 ## 2026-08-24 - 0.3.66 controlled stock refusal run
 
 **Confirmed runtime evidence:** Exactly one approved command was executed:
@@ -24,7 +72,7 @@ approved load-order identity diagnosis.
 
 ## 2026-08-24 - 0.3.66 structured kDataLoaded refusal diagnostic
 
-**Confirmed implementation:** `src/LargeReferenceRuntimeCapture.cpp:1-812` now
+**Confirmed implementation:** `src/LargeReferenceRuntimeCapture.cpp:1-820` now
 returns a bounded `ValidationFailure` from each normal pre-map gate and emits
 one separate schema-1 `large-ref-merge-refusal` record at info level. The
 closed reasons distinguish runtime/environment identity, data-handler and
@@ -44,7 +92,7 @@ bounded count/index values, and expected identities. It rejects admission,
 ready/map/capture content, duplicate/mixed events, booleans as integers, and
 unknown fields. `tests/test_large_ref_refusal.py:1-389` covers these cases,
 including valid deterministic summary JSON and unlink/replacement rejection.
-`scripts/run-oracle-large-ref-merge-isolated.sh:1-957` validates a
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-964` validates a
 refusal with the separate tool, writes only `refusal.jsonl` plus deterministic
 valid non-success `RefusalSummary.json`, re-attests both held objects after
 summary creation, preserves raw diagnostics, and returns
@@ -75,7 +123,7 @@ launched.
 ## 2026-08-24 - Scoped transient launcher ownership boundary
 
 **Confirmed implementation:** Before any capture/runtime directory creation or
-Proton invocation, `scripts/run-oracle-large-ref-merge-isolated.sh:1-891`
+Proton invocation, `scripts/run-oracle-large-ref-merge-isolated.sh:1-964`
 re-execs through a unique user-systemd transient exec service. On the pinned
 systemd host, `--scope --wait` is rejected as an invalid combination; the
 tested equivalent is `--service-type=exec --wait --collect` with
@@ -119,12 +167,13 @@ runner does not inspect such outside-cgroup entries.
 
 ## 2026-08-24 - 0.3.65 admission-only runtime proof
 
-**Confirmed implementation:** `src/LargeReferenceRuntimeCapture.cpp:1-583`
+**Confirmed implementation:** `src/LargeReferenceRuntimeCapture.cpp:1-820`
 still refuses every live `BGSLargeRefData`/`BSTHashMap` traversal. After exact
 runtime/hash/WRLD validation it now verifies loaded plugin identities and
 indices through the pinned CommonLib data-handler APIs and requires zero loaded
-light mods. Stock requires exactly Skyrim.esm and Update.esm; fixture A/B
-requires the exact five-plugin order.
+light mods. The historical 0.3.65 stock assumption was exactly Skyrim.esm and
+Update.esm; 0.3.67 supersedes it with the canonical five-master hypothesis.
+Fixture A/B requires the exact five-plugin order.
 Fixture admission derives order-specific runtime IDs for all three
 sibling-created exterior cells and validates XCLC coordinates and worldspace
 provenance only after full object/runtime-data/exterior-pointer readability
@@ -135,8 +184,8 @@ checks.
 `status=blocked`, `reason=map-stability-unproven`, runtime/case/worldspace,
 hash identities including runner-attested `target_input_sha256`, and
 fixture-cell identities. It has no `maps`
-field. `tools/validate_large_ref_admission.py:1-341` and
-`tests/test_large_ref_admission.py:1-885` reject duplicate/multiple events,
+field. `tools/validate_large_ref_admission.py:1-347` and
+`tests/test_large_ref_admission.py:1-994` reject duplicate/multiple events,
 ready/map events, wrong case/order/hash/worldspace, and malformed fixture
 cells. The event is admission evidence only; map stability, merge, attachment,
 collision membership, and generation remain **Unknown**.
@@ -161,7 +210,7 @@ whether it caused the prior no-event result remains **Unknown** and is not
 claimed.
 
 **Confirmed registry observability repair:**
-`scripts/run-oracle-large-ref-merge-isolated.sh:1-891` now creates exact
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-964` now creates exact
 constant bytes for `query-installed-path.cmd` under the held
 `C:\ogc-registry` directory and invokes it through
 `cmd.exe /d /s /c call`. The script preserves the full key/value operands and
@@ -172,7 +221,7 @@ pre-created script/output objects, validates their device/inode/regular-file/
 size/content state, decodes and checks one exact case-sensitive row, then
 copies only validated bytes to the held runtime diagnostic. Outer Proton
 stdout/stderr is not parsed. Focused behavior tests in
-`tests/test_large_ref_admission.py:1-885` cover UTF-16 success, fixed argv and
+`tests/test_large_ref_admission.py:1-994` cover UTF-16 success, fixed argv and
 script bytes, query nonzero, preexisting script symlink, missing output,
 symlink replacement, malformed rows, and path mismatch.
 
@@ -185,7 +234,7 @@ owned runtime, and that value is outside the runtime. Likely-Wine, runtime-cwd,
 in-scope, malformed, unreadable, duplicate, and uncertain metadata remain
 fail-closed. Synthetic coverage is
 `tests/test_observer_prefix_process_scan.py:1-348`; admission coverage is
-`tests/test_large_ref_admission.py:1-885`.
+`tests/test_large_ref_admission.py:1-994`.
 
 **Confirmed host cleanup boundary:** A read-only scan of the already-preserved
 failed stock root still refused cleanup on unrelated unreadable
@@ -195,7 +244,7 @@ external-partial exemption is established only by deterministic synthetic
 fixtures, and no runtime causality is claimed.
 
 **Confirmed runner boundary:**
-`scripts/run-oracle-large-ref-merge-isolated.sh:1-891` polls the exact fresh
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-964` polls the exact fresh
 prefix for one validated admission while the launcher is still active. It then
 uses the existing bounded pidfd cleanup state machine rather than waiting for
 Skyrim to exit naturally. Stock is the only first runtime candidate; A/B is

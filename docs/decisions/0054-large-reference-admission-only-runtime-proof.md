@@ -4,7 +4,8 @@ Date: 2026-08-24
 
 ## Status
 
-Accepted for development version 0.3.65/schema 20. This milestone proves
+Accepted for development version 0.3.65/schema 20; the stock plugin-order
+assumption is superseded for 0.3.67. This milestone proves
 only validated `kDataLoaded` target/load-order admission. It does not read,
 iterate, merge, attach, or summarize live `BGSLargeRefData` maps.
 
@@ -14,8 +15,10 @@ The `large-ref-merge` mode emits a separate
 `large-ref-merge-admission` JSON event only after exact runtime, hash, target,
 loaded-plugin, and fixture-cell checks pass. The event is `status=blocked` with
 `reason=map-stability-unproven` and contains no map arrays or map content.
-Stock admission requires exactly Skyrim.esm and Update.esm at indices 0 and 1.
-It also requires zero loaded light mods and compares bounded, NUL-terminated
+The superseding 0.3.67 stock admission contract requires exactly
+`Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`, and
+`Dragonborn.esm` at indices 0 through 4. It also requires zero loaded light
+mods and compares bounded, NUL-terminated
 TESFile names before any WRLD lookup. The runner's `target_input_sha256`
 identifies the attested Skyrim.esm or fixture manifest input; it is not a DLL
 identity.
@@ -48,6 +51,15 @@ The poll keeps `admission.jsonl` open while invoking the validator with
 `--admission-fd`; it never validates by reopening the mutable pathname. It
 re-attests the entry's device/inode before and after exclusive summary
 creation. Unlink/replace attempts are rejected without summary output.
+
+## 0.3.67 stock evidence
+
+One approved stock run validated the canonical five-plugin sequence and
+emitted exactly one blocked admission event. It returned status 1 because the
+exact-prefix cleanup path did not prove zero ownership, so
+`runtime/private/large-ref-merge-20260824T075628Z-1061771` remains preserved.
+This is **Confirmed** load-order/admission evidence only; it does not alter
+the prohibition on live map traversal or authorize fixture A/B.
 
 ## Launcher and cleanup prerequisite boundary
 
@@ -86,10 +98,10 @@ numeric signal. Inside-cgroup partial/malformed metadata fails closed.
 plugin count/index/name lookup, and its pinned `TESWorldSpace`/`TESObjectCELL`
 declarations expose the WRLD/CELL runtime identity fields used by the narrow
 admission check. The implementation is in
-`src/LargeReferenceRuntimeCapture.cpp:1-583`; schema validation is in
-`tools/validate_large_ref_admission.py:1-341`; runner polling and bounded raw
+`src/LargeReferenceRuntimeCapture.cpp:1-820`; schema validation is in
+`tools/validate_large_ref_admission.py:1-347`; runner polling and bounded raw
 diagnostic preservation are in
-`scripts/run-oracle-large-ref-merge-isolated.sh:1-891`,
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-964`,
 `scripts/observer-process-lifecycle.sh:1-744`,
 `scripts/observer-prefix-process-scan.py:1-650`,
 `scripts/observer-cgroup-scope.sh:1-103`, and

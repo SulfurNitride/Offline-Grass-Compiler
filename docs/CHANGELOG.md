@@ -3,6 +3,34 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - 0.3.67 canonical stock-master admission contract
+
+- Updated only the stock admission plan from the prior two-master assumption
+  to the exact five-name/index hypothesis: `Skyrim.esm`, `Update.esm`,
+  `Dawnguard.esm`, `HearthFires.esm`, and `Dragonborn.esm`, with zero light
+  plugins still required.
+- Updated stock `Plugins.txt`, admission validation, and permutation tests.
+  Fixture A/B remains the existing five-plugin sibling contract; sibling index
+  recomputation is now explicitly fixture-case-only.
+- The earlier observed count of five is **Confirmed**; mapping those entries
+  to this canonical base-master order was an **Inference/Hypothesis** during
+  implementation. Target-input attestation still covers Skyrim.esm only and
+  does not claim hashes for all five masters. No runtime was launched during
+  implementation.
+- Verification passed: focused admission/refusal/runtime-capture tests 47/47,
+  full Python discovery 167 (166 passed, one opt-in skip), and offline Release,
+  pinned-LZ4 Release, and Debug CTest matrices 30/30 each. The fresh capped
+  0.3.67 package contains a 1,374,208-byte DLL (SHA-256
+  `c4be02371b1d1770153a2df3cf8dc2be1b2cef225f12dbd182f5fb9ea9a1a804`) and a
+  470,868-byte ZIP (SHA-256
+  `a71ab08c8256eb75c0d4a0b456fbb935118c6a0493fd37fef051fd57c6a1f6f3`).
+- One approved stock run then emitted exactly one validator-accepted blocked
+  admission with the canonical five-plugin order and returned status 1 after
+  16 seconds because exact-prefix cleanup did not prove zero ownership. Its
+  runtime root remains preserved at
+  `runtime/private/large-ref-merge-20260824T075628Z-1061771`; no fixture,
+  map, modlist, or unrelated-process action followed.
+
 ## 2026-08-24 - 0.3.66 controlled stock refusal run
 
 - Executed exactly one approved stock-solitude run with the current 0.3.66

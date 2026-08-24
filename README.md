@@ -148,9 +148,9 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.66.zip`.
+`dist/GrassOracle-0.3.67.zip`.
 
-The development-only `large-ref-merge` mode (0.3.66) is a separately gated
+The development-only `large-ref-merge` mode (0.3.67) is a separately gated
 Skyrim 1.6.1170.0 diagnostic. At `kDataLoaded` it validates exact runtime,
 hash, WRLD, loaded-plugin, and fixture-CELL identities, then emits one
 `large-ref-merge-admission` event with `status=blocked` and
@@ -160,6 +160,15 @@ offline fixture generator, production parser/resolver validator, strict
 admission/refusal event validators, and Gamescope/INI/archive exact-prefix runner remain research
 tooling; runtime merge/winner/attachment, collision, generation, modlist, and
 GUI semantics are not claimed.
+
+For stock admission the current exact loaded-plugin hypothesis is
+`Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`, and
+`Dragonborn.esm` at indices 0–4, with zero light plugins. The stock
+`target_input_sha256` still attests Skyrim.esm only; it is not a combined hash
+of all five masters. The prior observed count of five is confirmed, while the
+name/order mapping was confirmed by one controlled blocked-admission run. That
+run's exact-prefix cleanup returned nonzero and preserved its runtime root;
+this does not promote map stability or merge behavior.
 
 When a validated `kDataLoaded` prerequisite fails, the mode emits a separate
 `large-ref-merge-refusal` record with schema 1, `status=blocked`, a closed

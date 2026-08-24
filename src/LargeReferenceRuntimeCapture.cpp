@@ -12,8 +12,9 @@ namespace grass_oracle
 {
     namespace
     {
-        // The fixture's WRLD is the third full plugin after Skyrim.esm and
-        // Update.esm. The runner derives this value from its manifest.
+        // Fixture WRLD/CELL FormIDs are derived from the fixture manifest.
+        // MergeMaster is runtime index 2 after Skyrim.esm/Update.esm. Stock
+        // admission separately proves the complete five-master base order.
         constexpr std::array<RE::FormID, 2u> kAllowedWorldspaces{
             ogc::kSolitudeWorldspaceFormId,
             0x02000800u,
@@ -237,7 +238,10 @@ namespace grass_oracle
             if (caseId == "stock-solitude") {
                 plan.plugins[0] = { "Skyrim.esm" };
                 plan.plugins[1] = { "Update.esm" };
-                plan.pluginCount = 2u;
+                plan.plugins[2] = { "Dawnguard.esm" };
+                plan.plugins[3] = { "HearthFires.esm" };
+                plan.plugins[4] = { "Dragonborn.esm" };
+                plan.pluginCount = 5u;
                 return plan;
             }
             plan.plugins[0] = { "Skyrim.esm" };
@@ -301,7 +305,8 @@ namespace grass_oracle
                 return false;
             }
             const auto loadedCount = dataHandler->GetLoadedModCount();
-            const auto expectedLoadedCount = caseId == "stock-solitude" ? 2u : 5u;
+            const auto expectedLoadedCount = static_cast<std::uint32_t>(
+                plan.pluginCount);
             if (loadedCount != expectedLoadedCount) {
                 SetFailure(
                     failure,
@@ -381,7 +386,10 @@ namespace grass_oracle
                     siblingBIndex = loadedIndex;
                 }
             }
-            if (plan.pluginCount == 5u) {
+            // Only fixture cases contain sibling-created forms whose runtime
+            // indices must be recomputed. Stock's five canonical masters do
+            // not use fixture sibling logic.
+            if (caseId != "stock-solitude") {
                 if (siblingAIndex == 0u || siblingBIndex == 0u) {
                     SetFailure(
                         failure,

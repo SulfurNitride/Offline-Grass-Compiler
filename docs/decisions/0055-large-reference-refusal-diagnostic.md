@@ -41,3 +41,13 @@ Structured event construction occurs only inside the existing `noexcept`
 normal/catch boundary. Allocation/unknown exception paths retain the literal
 `OutputDebugStringA` fallback and do not attempt to allocate an error record.
 No runtime evidence is claimed by this decision.
+
+## 0.3.67 follow-on constraint
+
+The refusal observation showed five full plugins, and the approved stock
+admission run confirmed the canonical base-master sequence
+`Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`,
+`Dragonborn.esm`. The run returned status 1 because cleanup did not prove
+zero exact-prefix ownership; this does not affect the event's order evidence.
+The runner still hashes Skyrim.esm only in `target_input_sha256`; no combined
+master attestation is implied. Fixture A/B sibling handling remains separate.

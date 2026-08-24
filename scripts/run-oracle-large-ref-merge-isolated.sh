@@ -303,14 +303,21 @@ cp -- "${config_ini}" "${ini_directory}/Skyrim.ini"
 cp -- "${config_prefs}" "${ini_directory}/SkyrimPrefs.ini"
 plugins_file="${prefix_pfx}/drive_c/users/steamuser/AppData/Local/Skyrim Special Edition/Plugins.txt"
 mkdir -m 700 -p -- "$(dirname -- "${plugins_file}")"
-{
-    printf '*Skyrim.esm\n*Update.esm\n'
-    if [[ "${2}" != stock ]]; then
-        printf '*MergeMaster.esm\n'
-        if [[ "${2}" == a ]]; then printf '*MergeSiblingA.esp\n*MergeSiblingB.esp\n';
-        else printf '*MergeSiblingB.esp\n*MergeSiblingA.esp\n'; fi
+write_plugins_file() {
+    local case_id="$1"
+    local output_path="$2"
+    if [[ "${case_id}" == stock ]]; then
+        printf '*Skyrim.esm\n*Update.esm\n*Dawnguard.esm\n*HearthFires.esm\n*Dragonborn.esm\n' >"${output_path}"
+    elif [[ "${case_id}" == a ]]; then
+        printf '*Skyrim.esm\n*Update.esm\n*MergeMaster.esm\n*MergeSiblingA.esp\n*MergeSiblingB.esp\n' >"${output_path}"
+    elif [[ "${case_id}" == b ]]; then
+        printf '*Skyrim.esm\n*Update.esm\n*MergeMaster.esm\n*MergeSiblingB.esp\n*MergeSiblingA.esp\n' >"${output_path}"
+    else
+        echo "unsupported large-reference case for Plugins.txt: ${case_id}" >&2
+        return 1
     fi
-} >"${plugins_file}"
+}
+write_plugins_file "${2}" "${plugins_file}"
 
 if [[ "$(sha256sum "${overlay_game}/SkyrimSE.exe" | cut -d' ' -f1)" != "${exe_hash}" ||
     "$(sha256sum "${overlay_game}/Data/SKSE/Plugins/GrassOracle.dll" | cut -d' ' -f1)" != "${oracle_dll_hash}" ||

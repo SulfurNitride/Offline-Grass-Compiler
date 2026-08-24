@@ -1,5 +1,17 @@
 # Prioritized unknowns
 
+## 0.3.67 canonical stock-master order and cleanup
+
+One controlled stock run **Confirmed** indices 0–4 as exactly
+`Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`, and
+`Dragonborn.esm`, with zero light plugins, through one validated blocked
+admission event. The target-input hash still covers Skyrim.esm only, not all
+five master files. The runner returned status 1 because exact-prefix cleanup
+did not prove zero ownership and preserved its runtime root; the precise
+cleanup ambiguity remains **Unknown** and requires a separate safety repair.
+Fixture A/B remains gated. Live map stability, merge/filter/order, attachment,
+collision membership, and generation remain **Unknown**.
+
 ## 0.3.66 controlled stock refusal result
 
 One approved stock run is now **Confirmed** to reach the structured refusal

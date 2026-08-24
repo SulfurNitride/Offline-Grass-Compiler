@@ -1,5 +1,53 @@
 # Reproducible build report
 
+## 2026-08-24 - 0.3.67 canonical stock-master contract
+
+Version 0.3.67 retains schema 20. The stock runtime/validator/Plugins.txt
+contract now requires `Skyrim.esm`, `Update.esm`, `Dawnguard.esm`,
+`HearthFires.esm`, and `Dragonborn.esm` at indices 0–4, with zero light mods.
+Fixture A/B remains unchanged; only fixture cases recompute sibling indices.
+The prior count-five refusal is Confirmed. The exact name/order mapping was
+Inference/Hypothesis during this implementation pass; it is addressed by the
+separate controlled run recorded below. No runtime was launched during the
+implementation pass itself.
+
+Exactly one subsequently approved stock command was run:
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-fivebase01 stock`. It
+returned status 1 after 16 seconds. The preserved capture contains exactly one
+validator-accepted blocked admission record with the five canonical plugins,
+runtime `1.6.1170.0`, case `stock-solitude`, WRLD `00037EDF`, and no map/ready
+event. `admission.jsonl` SHA-256 is
+`a2a5e8d4a98b40abdeae2c529cdf66461d680a85d6e9324302de1f48bfa0ec75`;
+`Summary.json` SHA-256 is
+`7d65048b213f0b18fbae54b5d1b4fada0909b0206d1579d9fded10287972b3cf`.
+The runtime root
+`runtime/private/large-ref-merge-20260824T075628Z-1061771` remains preserved
+because cleanup did not prove zero exact-prefix ownership. Registry setup
+produced an exact installed-path row (diagnostic SHA-256
+`ceb204d3d4a6d43ba2546785522de5cb81d44467a8ef1b06ca9590af8e76d301`). This
+is confirmed admission and five-plugin order evidence only; map semantics and
+cleanup success are not claimed. No fixtures or modlists were accessed.
+
+Validation after the five-master source changes:
+
+- Focused admission/refusal/runtime-capture Python tests: 47/47 passed. The
+  new coverage rejects wrong, missing, and swapped canonical DLC entries,
+  behaviorally renders stock/A/B `Plugins.txt`, and proves fixture
+  sibling-index logic is case-gated.
+- Full Python discovery: 167 tests (166 passed, one opt-in skip).
+- Offline Release, pinned-LZ4 Release, and Debug CTest matrices: 30/30 each.
+- The capped Windows Release/package build used
+  `CMAKE_BUILD_PARALLEL_LEVEL=4`, `VCPKG_MAX_CONCURRENCY=4`, and
+  `cmake --build /work/build --target package_mod --parallel 4`.
+  `GrassOracle.dll` is 1,374,208 bytes, SHA-256
+  `c4be02371b1d1770153a2df3cf8dc2be1b2cef225f12dbd182f5fb9ea9a1a804`;
+  `GrassOracle-0.3.67.zip` is 470,868 bytes, SHA-256
+  `a71ab08c8256eb75c0d4a0b456fbb935118c6a0493fd37fef051fd57c6a1f6f3`.
+- Tracked shell syntax, compileall, three focused lifecycle/ownership shell
+  suites, and `git diff --check` passed. No runtime was launched and no
+  private root/capture was removed.
+
 ## 2026-08-24 - 0.3.66 controlled stock refusal run
 
 Exactly one approved command was run:

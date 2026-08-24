@@ -1,5 +1,35 @@
 # WRLD RNAM runtime admission experiment
 
+## 0.3.67 canonical stock-master experiment
+
+The stock experiment required exactly five full plugins in this order:
+`Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`, and
+`Dragonborn.esm`, with zero light plugins. This is the smallest test that can
+distinguish the observed count-five refusal from the canonical base-master
+hypothesis. A wrong, missing, or swapped entry must yield a granular refusal;
+the event must not reach map access. Fixture A/B remains unchanged and is not
+authorized by this experiment.
+
+The runner's `target_input_sha256` still hashes Skyrim.esm for stock. It is an
+input attestation, not a combined hash of all five masters. The canonical
+mapping was **Inference/Hypothesis** before the run and is now **Confirmed** by
+the single validated event below.
+
+The implementation checkpoint passed 47/47 focused admission/refusal/runtime
+tests, 167-test Python discovery (one opt-in skip), and 30/30 in each offline
+Release, pinned-LZ4 Release, and Debug matrix. The capped 0.3.67 package is
+recorded in the build report; no runtime was launched for this source change.
+
+Exactly one approved stock run used
+`captures/private/large-ref-admission-stock-20260824T-fivebase01` and returned
+status 1 after 16 seconds. It emitted one validator-accepted blocked admission
+with the canonical five-plugin order and no forbidden map/ready event. The
+runtime root
+`runtime/private/large-ref-merge-20260824T075628Z-1061771` remains preserved
+because cleanup did not prove zero exact-prefix ownership. This is Confirmed
+plugin-order/admission evidence only; no map content or semantics follow, and
+fixtures were not run.
+
 ## 0.3.66 controlled stock refusal run
 
 Exactly one fresh stock-solitude run was executed after the refusal validator
@@ -49,8 +79,9 @@ After all offline/native/package gates pass, run exactly one fresh stock
 SolitudeWorld smoke through the validated Gamescope/INI/archive launcher. The
 runner searches the exact fresh prefix for one `large-ref-merge-admission`
 event, validates schema 1, runtime/hash/case/worldspace identity, and requires
-`status=blocked`, `reason=map-stability-unproven`, no `maps` key, and the exact
-Skyrim.esm/Update.esm order. It polls while the launcher is active and then
+`status=blocked`, `reason=map-stability-unproven`, no `maps` key, and the
+historical Skyrim.esm/Update.esm order. The 0.3.67 procedure supersedes that
+stock assumption with the canonical five-master order. It polls while the launcher is active and then
 uses bounded exact-prefix pidfd cleanup; no natural Skyrim exit wait is used.
 Candidate logs are read only from a held fresh-prefix descriptor through
 component-by-component `O_DIRECTORY|O_NOFOLLOW` opens. Admission, summary, and

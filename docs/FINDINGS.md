@@ -1,5 +1,23 @@
 # Current findings
 
+## F-149 - 0.3.67 canonical stock-master admission
+
+**Status:** The count-five observation and canonical name/index mapping are
+now **Confirmed** by one validated stock admission event. The stock admission
+contract requires, in exact order,
+`Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`, and
+`Dragonborn.esm`, with zero light mods. The validator, runtime plan, and
+`Plugins.txt` agree. Fixture sibling-index recomputation is explicitly not
+used for stock.
+
+`target_input_sha256` remains a runner attestation of Skyrim.esm only. It must
+not be interpreted as a combined five-master content hash. The run emitted
+exactly one `large-ref-merge-admission` record with status `blocked` and
+reason `map-stability-unproven`, but returned status 1 because cleanup did not
+prove zero exact-prefix ownership; its runtime root remains preserved. This
+does not promote map stability, merge/order, attachment, collision, or
+generation. Fixture A/B remains gated.
+
 ## F-148 - 0.3.66 controlled stock refusal event
 
 **Status:** One live refusal event is **Confirmed** by the isolated runner and
@@ -59,7 +77,7 @@ merge, attachment, collision, generation, modlist, or GUI behavior.
 synthetic tests, and one harmless `/bin/true` systemd probe. It is not runtime
 Skyrim evidence and does not alter the **Unknown** admission/map state.
 
-`scripts/run-oracle-large-ref-merge-isolated.sh:1-891` now fails closed before
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-964` now fails closed before
 capture/runtime mutation unless a unique transient user-systemd exec service
 has been established. The host's systemd rejects `--scope --wait` together;
 the runner therefore uses the tested `--service-type=exec --wait --collect`
@@ -101,7 +119,7 @@ live Skyrim admission remains **Unknown** after one inconclusive stock smoke
 and one pre-launch parity-harness failure; all map/merge/attachment semantics
 remain **Unknown**.
 
-`src/LargeReferenceRuntimeCapture.cpp:1-583` continues to reject live
+`src/LargeReferenceRuntimeCapture.cpp:1-820` continues to reject live
 `BGSLargeRefData`/`BSTHashMap` traversal. On the validated kDataLoaded path it
 checks the exact runtime/module/hash identity, loaded plugin order and indices,
 requires zero loaded light mods,
@@ -112,8 +130,8 @@ It then emits only `large-ref-merge-admission` with `status=blocked` and
 Skyrim.esm/fixture-manifest input attestation, while the DLL hash is kept
 separate; no map arrays or content are emitted.
 
-`tools/validate_large_ref_admission.py:1-341` and
-`tests/test_large_ref_admission.py:1-885` strictly reject duplicate or
+`tools/validate_large_ref_admission.py:1-347` and
+`tests/test_large_ref_admission.py:1-994` strictly reject duplicate or
 multiple events, ready/map events, wrong identities/order/worldspace, missing
 fixture cells, and unexpected fields. The isolated runner polls one validated
 event while the launcher is active and finalizes via the exact-prefix pidfd
