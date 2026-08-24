@@ -191,7 +191,7 @@ def read_private_bytes(directory_fd: int, name: str, maximum: int = MAX_JSON) ->
         payload = read_fd_bounded(fd, maximum)
         after = os.fstat(fd)
         current = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
-        if stat.S_IMODE(after.st_mode) & 0o077 or stat.S_IMODE(current.st_mode) & 0o077 or (after.st_dev, after.st_ino, after.st_size) != (before.st_dev, before.st_ino, len(payload)) or (current.st_dev, current.st_ino, current.st_size) != (before.st_dev, before.st_ino, len(payload)):
+        if stat.S_IMODE(after.st_mode) & 0o077 or stat.S_IMODE(current.st_mode) & 0o077 or not stat.S_ISREG(current.st_mode) or current.st_uid != os.getuid() or (after.st_dev, after.st_ino, after.st_size) != (before.st_dev, before.st_ino, len(payload)) or (current.st_dev, current.st_ino, current.st_size) != (before.st_dev, before.st_ino, len(payload)):
             raise fail("protocol-identity", "record changed during read")
         return payload, before
     finally:
@@ -229,9 +229,10 @@ def read_private_json(directory_fd: int, name: str, maximum: int = MAX_JSON) -> 
     return value
 
 
-def write_exclusive(directory_fd: int, name: str, payload: bytes) -> tuple[int, int, int]:
+def write_exclusive(directory_fd: int, name: str, payload: bytes, maximum: int | None = None) -> tuple[int, int, int]:
     name = _name(name)
-    if len(payload) > MAX_READ + MAX_JSON:
+    byte_cap = MAX_READ + MAX_JSON if maximum is None else maximum
+    if isinstance(byte_cap, bool) or not isinstance(byte_cap, int) or byte_cap < 0 or len(payload) > byte_cap:
         raise fail("output-bound", "output exceeds its byte cap")
     try:
         fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0), 0o600, dir_fd=directory_fd)
@@ -809,12 +810,15 @@ def wait_entry(fd: int, name: str, timeout: float) -> None:
     raise fail("timeout", f"timed out waiting for {name}")
 
 
-def systemd_run(unit: str, command: list[str], *, wait: bool, env: dict[str, str], stop_post: bool = False) -> subprocess.CompletedProcess[str]:
+def systemd_run(unit: str, command: list[str], *, wait: bool, env: dict[str, str], stop_post: bool = False, recovery_script: pathlib.Path | None = None) -> subprocess.CompletedProcess[str]:
     argv = ["systemd-run", "--user", f"--unit={unit}", "--service-type=exec", "--collect", "--quiet", "--property=KillMode=control-group", "--property=TimeoutStopSec=5s", "--property=TimeoutStartSec=10s"]
     if wait:
         argv.append("--wait")
     if stop_post:
-        escaped = str(RECOVERY).replace("\\", "\\\\").replace('"', '\\"')
+        recovery = RECOVERY if recovery_script is None else recovery_script
+        if not recovery.is_absolute() or "\x00" in str(recovery):
+            raise fail("recovery-path", "recovery script path is not absolute and NUL-free")
+        escaped = str(recovery).replace("\\", "\\\\").replace('"', '\\"')
         argv.append(f'--property=ExecStopPost=/usr/bin/python3 "{escaped}"')
     for key, value in env.items():
         argv.append(f"--setenv={key}={value}")

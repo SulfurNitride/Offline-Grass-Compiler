@@ -32,6 +32,18 @@ historical/debug evidence. It is a project-owned
 fixture-only synchronization prerequisite. No Skyrim/Wine memory,
 `BGSLargeRefData`, or `BSTHashMap` traversal was performed.
 
+The follow-on synthetic multi-range graph snapshot is recorded in
+[F-166](FINDINGS.md#f-166---confirmed-synthetic-bgslargerefdata-multi-range-graph-snapshot),
+[its experiment](experiments/rnam-graph-snapshot.md), and
+[ADR-0058](decisions/0058-synthetic-rnam-graph-snapshot.md). It proves only
+the dynamic/raw-replay update in [F-167](FINDINGS.md#f-167---confirmed-dynamic-graph-discovery-and-raw-replay-boundary),
+and [ADR-0058](decisions/0058-synthetic-rnam-graph-snapshot.md). It proves
+only the pinned CommonLib shape, root-first pointer chasing, raw replay, and
+bounded same-UID fixture decoder; it does not clear the live
+`map-stability-unproven` gate. The current final17 roots in the research log
+also prove mandatory graph-harness publication/attestation and direct
+graph-recovery entry-point coverage; final12/final13/final14/final15/final16 roots are superseded.
+
 ## Living documents
 
 - [Findings](FINDINGS.md): current evidence-backed conclusions.
@@ -116,6 +128,7 @@ fixture-only synchronization prerequisite. No Skyrim/Wine memory,
 - [Replacement owner-thread hardware-breakpoint/VEH observer](experiments/replacement-hardware-breakpoint-veh-observer.md)
 - [Exact-prefix cleanup/runtime-retain proof](experiments/observer-cleanup-root-removal.md)
 - [Harmless cgroup-freeze RNAM snapshot transport](experiments/rnam-freeze-snapshot-transport.md)
+- [Synthetic RNAM graph snapshot](experiments/rnam-graph-snapshot.md)
 
 ## Decisions
 
@@ -176,6 +189,7 @@ fixture-only synchronization prerequisite. No Skyrim/Wine memory,
 - [ADR-0052: Replacement owner-thread hardware-breakpoint observer](decisions/0052-replacement-hardware-breakpoint-veh-observer.md)
 - [ADR-0053: Bounded WRLD RNAM runtime-map capture](decisions/0053-bounded-wrld-rnam-runtime-map-capture.md)
 - [ADR-0057: Kernel-freeze immutable snapshot transport](decisions/0057-kernel-freeze-immutable-snapshot-transport.md)
+- [ADR-0058: Synthetic RNAM graph snapshot](decisions/0058-synthetic-rnam-graph-snapshot.md)
 
 ## Evidence policy
 

@@ -1,5 +1,158 @@
 # Reproducible build report
 
+## Historical superseded synthetic multi-range RNAM graph snapshot
+
+> Superseded by the dynamic root-first/raw-replay report below; retained as
+> historical pre-redesign evidence.
+
+## 2026-08-24 - Confirmed dynamic graph snapshot, raw replay, and final17 attestation
+
+The current schema-2 source performs root-first remote pointer discovery,
+retains exact bytes in private `graph-snapshot.bin`, and publishes a mandatory
+attested `graph-harness.json`; no child-range manifest is accepted. Current
+source identities are:
+
+```text
+tools/rnam_graph_snapshot.py 6fef7a148c20cc8b1b89aa8af100c27b7d991eef93adb8b242865053b00ff335 (1575 lines)
+tests/test_rnam_graph_snapshot.py 65fc50d067f7823db488143ba306ddce62652d2b01c6a94c03e92d2e3da8d796 (770 lines)
+tools/rnam_freeze_snapshot.py 1b61283557bcf14fed1905c4d614e7e14de2064831d90a47b3c80254fa204fd1
+scripts/rnam-graph-thaw-recovery.py fc71a4e9fcdb19adc7dd720319cec8e67ac5acf8918dc7331a46893a80e305c3
+scripts/rnam-freeze-thaw-recovery.py fd2bb0cfe9c13a15d67d38ff9e92de259aa624b9854deef071536c204e219cea
+```
+
+Focused graph+sentinel validation is 41/41 (19 graph tests plus 22
+schema-1 transport tests); full discovery is 260 collected, 259 passed, one
+opt-in skipped. `compileall`, `py_compile`, `bash -n`, semantic validator
+checks, lifecycle shell suites, and `git diff --check` passed.
+
+Fresh harmless final17 roots for this source identity are:
+
+```text
+success order-A: captures/private/rnam-graph-final17-a-H5XVsf
+  graph-harness.json sha256 af15b31feceb1001a97d4bd752afea8e14b18f19a21da5fdc11b6ed341999096
+  graph-accepted.json sha256 5d4dc3241dec1b94bc80ca5d17bc64edc721efd1663333212b7c5223e1ff8049
+  graph-artifact.json sha256 33d3dea5338a1081f8874d632468cb961a30357de2c40fdbb9660aa4065bb532
+  graph-snapshot.bin sha256 c5ebb2ed8f4c4fa408eded77da05c0b2bc57cf1266fde7c334da87afa8b2801a size 716 mode 0600
+  graph-semantic.jsonl sha256 04113befe821a9356c13862cf3b0181bf83822976e9d38a56603814a1cab1c29
+  canonical-content sha256 7cfd34296e0857cb62875abc88267c5692c7ea9e71d09668872d0e5eea8de82a
+  iteration sha256 dd110bba4a7ce54662b00ce67a66449571eb9ecf75901d75349ba6c123715521
+success order-B: captures/private/rnam-graph-final17-b-tsaFNz
+  graph-harness.json sha256 9788ed2e599036e69948e8b5b2c2f24bfe04c6e63e06af7300a09f631cfdd17c
+  graph-accepted.json sha256 1f8f96581ca4ac57ef0b5e20f7e4a95f2b7f0cac6796f3f31dcda4b847460b42
+  graph-artifact.json sha256 ef1c4ad9969bedb3494fb9e952914f50bfadc7d0104044ec2f78b7e38b479ccb
+  graph-snapshot.bin sha256 dfc6e9f1ceec7a3d43b8ba6545a974983264c3e3c8988c1a47db82725935710c size 716 mode 0600
+  graph-semantic.jsonl sha256 e6af67cfb543e0c3c898bfc3c18097d9ac510fbcbaf6617b2b47d01485632120
+  canonical-content sha256 7cfd34296e0857cb62875abc88267c5692c7ea9e71d09668872d0e5eea8de82a
+  iteration sha256 6938d9a4713fa5f059df3ac06796b80078077934a2f3b68574c9055a38c56ea5
+declared failure: captures/private/rnam-graph-final17-failure-sgSPsF (helper status 1, thaw/recovery status 0)
+  graph-harness.json sha256 a033ee37c5ee69e6910004ca296e739e8f1c37ee8742e42f03e546d19197161b
+  graph-recovery.json sha256 c41072604ed86344f25dd6947075a75cf649696e470ea04359836cf735e61876
+forced termination: captures/private/rnam-graph-final17-forced-bUsqBh (manager recovery confirmed)
+  graph-harness.json sha256 d078650d1969a3a82fc98c676cb098864f6de25dda16c07c3782237de1ed3c0f
+  graph-recovery.json sha256 66dabb0be64b0e49ae061d5464a651c7047530af4e2c16a26b8bb930ebd50e3a
+pre-frozen: captures/private/rnam-graph-final17-prefrozen-RBsOrp (refusal preserved freeze until harness cleanup)
+  graph-harness.json sha256 fa507f886a82a3d3bfa50fc23e49c193c61ef39ccf540afe01d47d87e5fcafe3
+  graph-recovery.json sha256 b3f75e157d1c741fa94359c43246d93cd0b8e07be68bb21dd8d88d826d394b78
+
+Both success raw files replayed through `read_graph_artifact` and both
+semantic files passed the existing summarizer. Their canonical-content hash is
+equal while raw iterator hashes differ. Every final17 harness report binds
+the nested result/recovery/accepted evidence (or explicit refusal), exact
+`not-found/inactive/dead` unit states, empty membership, and zero cleanup
+errors. No graph unit remains. Earlier final12, final13, final14, final15,
+and final16 roots are historical/superseded by final17.
+
+The final17 live matrix was run after the report/recovery test edits. It used
+only the project-owned harmless fixture; no Skyrim/Wine/Gamescope process,
+modlist, or proprietary data was accessed.
+
+<!-- Historical final12 records retained below for provenance. -->
+
+success order-A (historical final12): captures/private/rnam-graph-final12-a-fB9yAW
+  graph-accepted.json sha256 2ebadcfb709ebbc54fd955ab362becc142bbb942a928ced1f1394d7071d8563c
+  graph-artifact.json sha256 cdfba544a8b3e075411ccddc11b9a15ffb562e89f3359c88b2a7e45ff1fc6f51
+  graph-snapshot.bin sha256 a453808270cdc03de4cc506fd0cac7a076c411caf84320dc32bb1e7e36c96842 size 716 mode 0600
+  graph-semantic.jsonl sha256 04113befe821a9356c13862cf3b0181bf83822976e9d38a56603814a1cab1c29
+  canonical sha256 165f52d1bd99aae73459c1f2d725d6b54666dac8857e5da4e95dc4bf88ff511c
+  canonical-content sha256 7cfd34296e0857cb62875abc88267c5692c7ea9e71d09668872d0e5eea8de82a
+  iteration sha256 dd110bba4a7ce54662b00ce67a66449571eb9ecf75901d75349ba6c123715521
+success order-B (historical final12): captures/private/rnam-graph-final12-b-Nq93vy
+  graph-accepted.json sha256 08b4c0160eaf5f888337403b311c75a896d3dc81ebd360ae39d827a9186a38e2
+  graph-artifact.json sha256 ae93b9e61422718c31b48e74b82a0d69f90ac2cb416d03ff4c14a3be54f4a6ff
+  graph-snapshot.bin sha256 054c34cc675e025aa448e9bd1bc7a8817b3759cce086bad825ff5c49e6a69963 size 716 mode 0600
+  graph-semantic.jsonl sha256 e6af67cfb543e0c3c898bfc3c18097d9ac510fbcbaf6617b2b47d01485632120
+  canonical sha256 08570ee90c6334452f5fc023f4de1810e6583d4096540de1565ae0b28f6a089d
+  canonical-content sha256 7cfd34296e0857cb62875abc88267c5692c7ea9e71d09668872d0e5eea8de82a
+  iteration sha256 6938d9a4713fa5f059df3ac06796b80078077934a2f3b68574c9055a38c56ea5
+declared failure (historical final12): captures/private/rnam-graph-final12-failure-02Zgwo (helper status 1, thaw/recovery status 0)
+forced termination (historical final12): captures/private/rnam-graph-final12-forced-j05MJf (manager recovery confirmed, thaw 0/0/1)
+pre-frozen (historical final12): captures/private/rnam-graph-final12-prefrozen-2h8ENw (refused and preserved freeze until harness cleanup)
+```
+
+Both success rendezvous files contain no `sections` or `sentinel_address`
+field. Both semantic files validate through the existing summarizer; their
+content-only canonical SHA-256 is
+`7cfd34296e0857cb62875abc88267c5692c7ea9e71d09668872d0e5eea8de82a`, while
+raw iteration hashes differ. Every final root reports both transient units
+`not-found/inactive/dead` with empty membership. No tracked private files or
+project fixture processes remain.
+
+> The historical pre-redesign source hashes, test totals, and `final3-*` roots
+> in the following body are superseded and are not evidence for this source.
+
+The separate schema-2 graph diagnostic added no native/package target. It uses
+the pinned CommonLib layout evidence recorded in `docs/SOURCES.md` and leaves
+the production map gate unchanged.
+
+### Historical pre-redesign graph checkpoint (superseded)
+
+Working-tree source identities for this graph checkpoint are:
+`tools/rnam_graph_snapshot.py` SHA-256
+`13f83833fd41b592a8d05a93e6ef33d8f35e9efce1fda1df12b7e0af42622065`,
+`scripts/run-rnam-graph-snapshot.sh` SHA-256
+`14dc42bae16bdbc5a518e4e22c2135debd35626b52b8f15e3050babfa4a83545`,
+`scripts/rnam-freeze-thaw-recovery.py` SHA-256
+`a0235b145cb77662d74bdf4a97fdd829a3ee50a99ac5f5e33e1479d99b863175`, and
+`tests/test_rnam_graph_snapshot.py` SHA-256
+`6ad8d67aa73068134036e8e2e30f0eb939b0e10d293052b7abecbdd161377dbf`.
+
+```text
+python3 -m unittest tests.test_rnam_graph_snapshot -v  # Ran 10 tests, OK
+python3 -m unittest tests.test_rnam_graph_snapshot tests.test_rnam_freeze_snapshot -q  # Ran 32 tests, OK
+python3 -m unittest discover -s tests -p 'test_*.py' -q  # Ran 251 tests: 250 passed, 1 opt-in skip
+python3 -m compileall -q tools tests scripts  # passed
+python3 -m py_compile tools/rnam_graph_snapshot.py scripts/rnam-freeze-thaw-recovery.py tests/test_rnam_graph_snapshot.py  # passed
+bash -n scripts/run-rnam-graph-snapshot.sh  # passed
+python3 tools/summarize_large_ref_runtime_capture.py validate captures/private/rnam-graph-final3-success-a-UzIrMV/graph-semantic.jsonl  # passed
+python3 tools/summarize_large_ref_runtime_capture.py validate captures/private/rnam-graph-final3-success-b-kUkqox/graph-semantic.jsonl  # passed
+bash tests/test_observer_process_lifecycle.sh  # passed
+bash tests/test_observer_prefix_cleanup.sh  # passed
+bash tests/test_oracle_ownership_cleanup.sh  # passed
+bash tests/test_oracle_collision_modes.sh  # passed
+git diff --check  # passed
+```
+
+Fresh harmless live schema-2 runs used unique ignored `captures/private/` roots:
+success order-A and order-B, declared failure, forced reader termination, and
+pre-frozen refusal all returned 0 at the harness boundary. Armed runs emitted
+exclusive graph artifact/semantic/accepted records, thawed/recovered to
+`freeze=0,frozen=0,populated=1`, and collected both transient units; the
+pre-frozen run preserved its pre-existing freeze until harness cleanup. The
+semantic records were accepted by the existing runtime-map validator and had
+equal content-only canonical hashes (`7cfd34296e0857cb62875abc88267c5692c7ea9e71d09668872d0e5eea8de82a`)
+with distinct raw iteration hashes. These are diagnostic
+live-host transport checks, not Skyrim/Wine or engine evidence.
+
+Current retained private success roots are
+`captures/private/rnam-graph-final3-success-a-UzIrMV` (accepted SHA-256
+`33dcc46eb73d2cd856d9cfdac7f48438bd7b60d09717b05eb90bec720163ade2`) and
+`captures/private/rnam-graph-final3-success-b-kUkqox` (accepted SHA-256
+`1a9f92f2bdb8fc7102d488bac514457993c50663ca9265a2a7471fb75bee9cf2`). Their
+content-only canonical SHA-256 is
+`7cfd34296e0857cb62875abc88267c5692c7ea9e71d09668872d0e5eea8de82a`; the
+declared-failure, forced-termination, and pre-frozen roots and receipt hashes
+are listed in `docs/RESEARCH_LOG.md`.
+
 ## 2026-08-24 - Confirmed repaired harmless RNAM freeze/read/thaw transport
 
 This milestone added no native/package target and therefore did not rebuild

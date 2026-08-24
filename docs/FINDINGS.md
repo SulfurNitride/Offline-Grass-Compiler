@@ -1,5 +1,84 @@
 # Current findings
 
+## F-167 - Confirmed dynamic graph discovery and raw replay boundary
+
+**Status:** Dynamic discovery, bounded replay, semantic-validator feed, and
+same-UID freeze/recovery are **Confirmed** for the project-owned synthetic
+fixture. Live Skyrim/Wine graph capture and engine semantics remain
+**Unknown**.
+
+Schema-2 rendezvous now contains no child section manifest. Under one proven
+freeze, `tools/rnam_graph_snapshot.py` reads root `0x90`, derives and validates
+all three pinned `BSTHashMap` headers and their common sentinel, reads exact
+entry arrays, validates physical occupancy/chains, then reads each array's
+four-byte count and exact payload. Read budgets include prefixes and payloads;
+pointer ranges are canonical, aligned, bounded, unique, and non-overlapping.
+
+The exact discovered bytes are retained in exclusive private no-follow
+`graph-snapshot.bin`. Result/artifact records bind its device/inode/size/hash
+and each remote/local section descriptor. Acceptance reopens/re-stats/
+re-hashes raw bytes, verifies descriptor offsets/hashes/ranges, re-decodes the
+image, and reruns `summarize_large_ref_runtime_capture.py`; tampered,
+truncated, appended, replaced, or symlink raw/control files refuse. Physical
+iterator order remains separate from sorted semantic content; order-A/B have
+different raw iteration digests and equal content-only canonical digest.
+
+The graph harness rejects an existing regular, symlink, or replacement-shaped
+`graph-harness.json` before invoking `systemd_run`. After cleanup it publishes
+that report exactly once, then reopens/re-stats/re-hashes it and validates the
+operation nonce/identity, nested result/recovery/accepted payload, exact final
+unit states, and cleanup errors. Direct tests invoke the production graph
+recovery entry point for authenticated success, already-thawed, refusal,
+mutation, and post-thaw failure paths. Fresh final17 roots supersede final12,
+final13, final14, final15, and final16; focused coverage is 41/41 and full discovery is 260 collected
+(259 passed, one opt-in skip).
+
+The CommonLib layout evidence is pinned to commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`,
+`include/RE/T/TESWorldSpace.h:55-112` and
+`include/RE/B/BSTHashMap.h:11-24,40-143,536-603,627-670,755-765`.
+Padding-zero and exact array framing are synthetic assumptions that fail
+closed. Schema-1 recovery remains isolated and unchanged; no production C++
+map gate or `map-stability-unproven` admission changed.
+
+## F-166 - Confirmed synthetic BGSLargeRefData multi-range graph snapshot
+
+> Superseded by F-167's dynamic discovery/raw replay evidence; retained for
+> historical checkpoint context.
+
+**Status:** Synthetic layout, bounded decoder, semantic-validator feed, and
+same-UID freeze/recovery harness are **Confirmed**; live Skyrim/Wine graph
+capture and engine semantics remain **Inference/Unknown**.
+
+`tools/rnam_graph_snapshot.py` implements a separate schema-2 diagnostic
+transport. Its project-owned fixture allocates a non-contiguous root, sentinel,
+three chained entry arrays, and six count-prefixed FormID arrays. The pinned
+CommonLibSSE-NG commit `b93280e832f263dbef44e44cbe2936622a02f91a` establishes
+the relevant declarations at `include/RE/T/TESWorldSpace.h:55-112` and
+`include/RE/B/BSTHashMap.h:11-24,40-143,536-603,627-670,755-765`: `CellID` bytes, root/map
+sizes and offsets, entry occupancy (`next != nullptr`), physical iterator
+order, CRC home bucket, allocator entry pointer, and sentinel bytes.
+
+One authenticated freezer window reads all sections with 64-KiB primitive
+chunks and bounded aggregate/map/entry/FormID/JSON budgets. Identity,
+membership, and frozen-state checks run before and between section reads and
+immediately before thaw. `graph-artifact.json`, `graph-semantic.jsonl`, and
+`graph-accepted.json` are exclusive, no-follow, private records binding the
+operation nonce/PID/starttime/UID/cgroup, root, each remote section/local
+offset/size/hash, aggregate hash, semantic hashes, and thaw/recovery receipt.
+The artifact also records a content-only canonical hash, so order-A/B fixtures
+have equivalent canonical content and distinct raw iteration; the validator's
+canonical view retains iteration markers as provenance, and the existing
+`summarize_large_ref_runtime_capture.py` validator accepts both.
+
+Malformed capacities, free/good/occupied mismatch, pointer null/overflow/
+misalignment/noncanonical/alias/overlap, bad sentinel/next pointers, chains,
+cycles, array truncation/oversize, unreadable sections, and aggregate limits
+refuse before acceptance. This does not prove native map allocation contents,
+merge/filter/winner policy, attachment timing, collision membership, CGID,
+generation, or production readiness. `src/LargeReferenceRuntimeCapture.cpp`
+and `largeReferenceMergeUnknown` remain unchanged.
+
 ## F-165 - Confirmed kernel-freeze immutable snapshot transport fixture
 
 **Status:** A project-owned dummy process, exact transient target unit, and

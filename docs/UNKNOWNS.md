@@ -1,5 +1,52 @@
 # Prioritized unknowns
 
+## 2026-08-24 - Dynamic synthetic graph does not establish live applicability
+
+The schema-2 fixture's root-first pointer chasing, raw replay, mandatory
+graph-harness report, and direct graph recovery entry-point behavior are
+**Confirmed** only for project-owned same-UID memory under the approved
+transport (fresh final17 roots). Whether a live Skyrim/Wine process can be
+authenticated, frozen as one coherent cgroup, and safely expose the same
+allocator-owned graph remains **Unknown**. Windows PID versus Linux PID, Wine
+multi-process membership, allocator lifetime, lock/synchronization,
+merge/filter/attachment semantics, collision membership, CGID, generation,
+and production acceptance remain **Unknown**. Final12/final13/final14/final15/final16 roots are
+historical/superseded, not current evidence.
+
+The exact padding-zero and count-prefixed-array framing rules are synthetic
+fail-closed assumptions, not engine claims. The smallest next decisive
+experiment is a separately authorized harmless non-proprietary target with
+equivalent ownership/layout evidence and dynamically discovered frozen ranges;
+this milestone does not authorize Skyrim, Wine, Gamescope, or modlist access.
+
+## 2026-08-24 - Synthetic graph boundary and live applicability
+
+> Superseded by the dynamic-discovery/raw-replay clarification above; retained
+> for historical context.
+
+The schema-2 graph fixture/decoder is **Confirmed** only as a project-owned
+same-UID synthetic experiment. CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` pins the declaration and container
+field evidence cited in `docs/SOURCES.md`; it does not prove that a live
+Skyrim/Wine allocation has identical allocator contents, map ownership,
+lock/synchronization behavior, or safe process-memory permissions. Whether a
+complete Skyrim process can be bound to this exact cgroup lease remains
+**Unknown**.
+
+The decoder's exact padding-zero and count-prefixed-array section framing are
+synthetic fail-closed assumptions. Runtime array allocation size, duplicate
+winner policy, merge/filter order, reverse-map policy, attachment timing,
+neighborhood scope, collision membership, CGID, and grass generation remain
+**Unknown**. The semantic output is diagnostic input to the existing runtime
+map validator only; it does not clear `map-stability-unproven` or authorize a
+ready/live event.
+
+The smallest next decisive experiment is a separately authorized harmless
+non-proprietary target that publishes an equivalent layout manifest and proves
+one frozen multi-range capture while retaining all existing identity,
+ownership, and no-production-gate boundaries. No Skyrim launch or modlist
+access is implied by this synthetic milestone.
+
 ## 2026-08-24 - Applicability of harmless freeze transport to Skyrim
 
 The exact fixture transport is **Confirmed** only for a same-UID project-owned

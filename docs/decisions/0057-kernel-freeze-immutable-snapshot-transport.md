@@ -40,7 +40,7 @@ used; systemd is consulted only for exact unit identity and stop/collection.
 ## Evidence and limits
 
 Implementation is `tools/rnam_freeze_snapshot.py:1-1190`; recovery is
-`scripts/rnam-freeze-thaw-recovery.py:1-17`; focused/live tests are
+`scripts/rnam-freeze-thaw-recovery.py:1-24`; focused/live tests are
 `tests/test_rnam_freeze_snapshot.py:1-415`. The decisive 2026-08-24 roots
 `rnam-freeze-final4-success-65U6Dh`,
 `rnam-freeze-final4-declared-failure-TipTPI`,

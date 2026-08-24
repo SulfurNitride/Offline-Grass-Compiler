@@ -3,6 +3,46 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Dynamic synthetic BGSLargeRefData graph snapshot transport
+
+- Closed the final graph-harness review boundary: the actual
+  `graph-harness.json` name is now forbidden before launch, publication is
+  mandatory and exclusive after cleanup, and the report is re-opened,
+  re-stated, re-hashed, and validated for operation identity, nested
+  result/recovery/accepted evidence, exact unit states, and cleanup errors.
+- Added direct mocked coverage that invokes production
+  `graph_recovery_main_from_env()` across forged/missing/replaced lease,
+  work/cgroup/target identity, malformed pre-thaw, cgroup-write/post-thaw,
+  existing receipt, thaw, and already-thawed paths. The pre-frozen harness
+  setup now waits for cgroup.events to report the exact frozen state.
+- Fresh final17 harmless roots supersede final12/final13/final14/final15/final16 as current evidence;
+  focused validation is 41/41 and full discovery is 260 collected (259
+  passed, one opt-in skip).
+- Reworked schema-2 graph capture to publish only authenticated fixture
+  identity and root metadata. While frozen, the helper reads root `0x90`
+  first, derives and validates all three headers and their common sentinel,
+  then follows entry pointers and count-prefixed FormID-array pointers. No
+  child section address/size/hash manifest is accepted or needed; every read
+  remains bounded and identity/freeze state is revalidated around it.
+- Enforced the section-count cap before each dynamic remote read, with focused
+  coverage proving an over-cap graph cannot trigger the next pointer read.
+- Added the exclusive private no-follow `graph-snapshot.bin` raw image. Its
+  exact concatenated bytes, device/inode/size/SHA-256, section offsets and
+  remote addresses are bound by the artifact/result. Acceptance reopens and
+  re-stats the raw file, verifies every descriptor/hash/range, reconstructs
+  sections, re-decodes the graph, and re-runs the existing semantic validator.
+- Added `scripts/rnam-graph-thaw-recovery.py` for graph-only manager recovery;
+  schema-1 `scripts/rnam-freeze-thaw-recovery.py` is restored byte-for-byte to
+  commit `457ce46` (SHA-256
+  `fd2bb0cfe9c13a15d67d38ff9e92de259aa624b9854deef071536c204e219cea`).
+- **Confirmed** evidence is limited to the project-owned synthetic fixture,
+  pinned CommonLib layout, bounded decoder, raw replay, and same-UID
+  freeze/recovery lifecycle. Order-A/B content-only canonical SHA-256 is
+  `7cfd34296e0857cb62875abc88267c5692c7ea9e71d09668872d0e5eea8de82a`, while
+  raw iterator hashes differ. Live Skyrim/Wine traversal, merge/filter/
+  attachment semantics, map stability, collision, CGID, and production
+  acceptance remain **Unknown**. No production C++ map gate changed.
+
 ## 2026-08-24 - Confirmed harmless RNAM freeze/read/thaw transport
 
 - Repaired the harmless transport after review: all freezer mutations now use

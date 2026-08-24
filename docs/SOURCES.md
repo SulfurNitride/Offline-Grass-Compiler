@@ -31,13 +31,67 @@
   `tests/test_rnam_freeze_snapshot.py:1-415`.
 - **Confirmed recovery implementation:**
   `tools/rnam_freeze_snapshot.py:662-874` and
-  `scripts/rnam-freeze-thaw-recovery.py:1-17` revalidate the allowlisted
+  `scripts/rnam-freeze-thaw-recovery.py:1-24` revalidate the allowlisted
   target/reader unit paths, descriptor/device/inode identities, lease,
   target PID/starttime/UID/executable/fixture, and thaw state. The four fresh
   `final4-*` captures are listed in `docs/RESEARCH_LOG.md`; all earlier
   `final3-*`, `final2-*`, `final-*`, and `rnam-freeze-repaired-*` captures are
   superseded/non-evidence. Applicability to
   Skyrim/Wine and `BGSLargeRefData` remains **Unknown**.
+
+## Synthetic BGSLargeRefData graph snapshot
+
+- **Confirmed dynamic implementation:** `tools/rnam_graph_snapshot.py:386-499`
+  treats rendezvous as root-of-trust metadata only. The frozen helper reads
+  root `0x90`, derives the common sentinel, entry ranges, and count-prefix /
+  payload ranges; it does not consume a child-range manifest. The immutable
+  raw image and replay attestation are implemented at `:849-938`, with the
+  single-freeze helper at `:1007-1110`; acceptance reopens/re-stats/re-hashes
+  raw bytes before replaying `decode_graph_image` and the existing semantic
+  validator.
+- **Confirmed harness/recovery implementation:** graph recovery is
+  `tools/rnam_graph_snapshot.py:1194-1274`; mandatory report construction,
+  validation, exclusive publication, and re-open attestation are at
+  `:1306-1543`. `graph-harness.json` is forbidden before launch and cannot be
+  replaced. Direct production-entry coverage is in
+  `tests/test_rnam_graph_snapshot.py:26-148,479-627`.
+- **Confirmed recovery split:** `scripts/rnam-freeze-thaw-recovery.py` is
+  restored to the exact schema-1 source from commit `457ce46` (SHA-256
+  `fd2bb0cfe9c13a15d67d38ff9e92de259aa624b9854deef071536c204e219cea`).
+  Graph services use `scripts/rnam-graph-thaw-recovery.py`; the graph-only
+  dispatch has no effect on schema-1 defaults.
+
+- **Pinned upstream declaration:** CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` provides `CellID`'s two int16
+  members, its four-byte size, the three `BGSLargeRefData` map members and
+  `0x90` size at
+  [`include/RE/T/TESWorldSpace.h:55-112`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/T/TESWorldSpace.h#L55-L112).
+- **Pinned upstream container declaration:** The same commit supplies the
+  `DE AD BE EF` sentinel and standard-parent header fields at
+  [`include/RE/B/BSTHashMap.h:11-24`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/B/BSTHashMap.h#L11-L24),
+  `BSTScatterTable::entry_type` occupancy and `next` fields at
+  [`include/RE/B/BSTHashMap.h:40-143`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/B/BSTHashMap.h#L40-L143),
+  CRC home-bucket/entry lookup and physical iterator bounds at
+  [`include/RE/B/BSTHashMap.h:536-603`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/B/BSTHashMap.h#L536-L603),
+  the heap allocator entry pointer at
+  [`include/RE/B/BSTHashMap.h:627-670`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/B/BSTHashMap.h#L627-L670),
+  and the `BSTHashMap` alias at
+  [`include/RE/B/BSTHashMap.h:755-765`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/B/BSTHashMap.h#L755-L765).
+  Those lines pin header fields at `0x0c/0x10/0x14/0x18/0x28`.
+- **Confirmed project implementation:**
+  `tools/rnam_graph_snapshot.py` creates the schema-2 synthetic graph,
+  performs bounded single-freeze dynamic multi-range reads, validates chains
+  and arrays, and emits raw/section/semantic/accepted artifacts.
+  `tests/test_rnam_graph_snapshot.py` covers layout, order, dynamic read
+  order, pointers, chains/cycles, caps, raw replay attacks, and mocked remote
+  reads. The semantic record is
+  passed to `tools/summarize_large_ref_runtime_capture.py:1-363` and the
+  existing schema-1 C++ runtime capture contract is not changed.
+- **Evidence boundary:** Layout and same-UID synthetic transport are
+  **Confirmed**. Padding-zero and exact array-section framing are synthetic
+  assumptions. Live allocator ownership, Skyrim/Wine identity and permission,
+  runtime merge/filter/order, attachment, collision, CGID, and generation are
+  **Unknown**.
 
 ## Project-authored descriptor-bound runtime-root retention
 

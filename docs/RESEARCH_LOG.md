@@ -1,5 +1,109 @@
 # Research log
 
+## 2026-08-24 - Confirmed dynamic graph, raw replay, and final17 harness attestation
+
+The schema-2 diagnostic fixture is project-owned and synthetic-only. Rendezvous
+publishes only authenticated operation/fixture identity, case, worldspace,
+layout, and root address/size; it does not publish child ranges. During one
+held freeze the helper reads the root first, derives all three headers and one
+common sentinel, then discovers entry arrays and count-prefixed FormID arrays
+by pointer chasing. Aggregate accounting includes both count prefixes and
+exact payload reads, with target identity, cgroup device/inode/membership, and
+frozen-state revalidation around every stage. The harness rejects a pre-existing
+`graph-harness.json` before any unit launch and exclusively publishes,
+reopens, and re-hashes one mandatory report after cleanup; that report binds
+nested result/recovery/accepted evidence and exact final unit states.
+
+The pinned evidence is CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`,
+`include/RE/T/TESWorldSpace.h:55-112` and
+`include/RE/B/BSTHashMap.h:11-24,40-143,536-603,627-670,755-765`.
+Padding-zero and exact count-prefixed array framing remain synthetic
+fail-closed assumptions. The capture retains exact bytes in exclusive private
+no-follow `graph-snapshot.bin`; artifact acceptance reopens/re-stats/
+re-hashes it, validates contiguous non-overlapping descriptors, reconstructs
+sections, re-decodes, and reruns the existing semantic validator. Focused
+coverage is 41/41 (19 graph plus 22 schema-1); full discovery is 260
+collected, 259 passed, one opt-in skip. Direct mocked tests invoke
+`graph_recovery_main_from_env()` for missing/forged/mutated lease, work/cgroup/
+target identity, malformed pre-thaw, write/post-thaw failure, existing receipt,
+and thaw/already-thawed success paths. Fresh final17 order-A/B success,
+declared failure, forced termination, and pre-frozen live roots were run under
+ignored `captures/private/`: success roots are
+`captures/private/rnam-graph-final17-a-H5XVsf` and
+`captures/private/rnam-graph-final17-b-tsaFNz`, with 716-byte raw hashes
+`c5ebb2ed8f4c4fa408eded77da05c0b2bc57cf1266fde7c334da87afa8b2801a` and
+`dfc6e9f1ceec7a3d43b8ba6545a974983264c3e3c8988c1a47db82725935710`.
+The declared-failure, forced-termination, and pre-frozen roots are
+`rnam-graph-final17-failure-sgSPsF`, `rnam-graph-final17-forced-bUsqBh`, and
+`rnam-graph-final17-prefrozen-RBsOrp`; all five mandatory harness reports
+attest exact cleanup. Both success roots replayed successfully and semantic
+validation passed; full artifact/report hashes are in `docs/build-report.md`.
+
+This is **Confirmed** synthetic layout/transport/decoder/replay/harness evidence only.
+Live Skyrim/Wine traversal, allocator ownership, merge/filter/winner policy,
+attachment timing, collision, CGID, generation, and production acceptance
+remain **Unknown**. No proprietary data or game process was accessed.
+
+## 2026-08-24 - Confirmed synthetic multi-range RNAM graph snapshot
+
+> Superseded by the dynamic no-child-manifest/raw-replay entry above; retained
+> as historical checkpoint context.
+
+The new schema-2 diagnostic fixture is project-owned and synthetic-only. It
+allocates 11 independent x86-64 buffers (root, sentinel, three entry arrays,
+and six count-prefixed FormID arrays) and publishes an authenticated metadata
+manifest under the existing private rendezvous policy. The graph root is
+`BGSLargeRefData` `0x90`; each map header is `0x30`; and map entries use the
+CommonLib `BSTScatterTable` field positions and iterator occupancy rules.
+
+The pinned header evidence is CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`,
+`include/RE/T/TESWorldSpace.h:55-112` and
+`include/RE/B/BSTHashMap.h:11-24,40-143,536-603,627-670,755-765`. Those
+lines establish `CellID`'s four-byte `(y,x)` representation, the three
+`BGSLargeRefData` members and root size, entry `next`/`has_value` semantics,
+physical iterator walk, header field offsets, allocator entry pointer, CRC
+home bucket, the `BSTHashMap` alias, and the `DE AD BE EF` sentinel
+declaration. The fixture's exact padding-zero and count-prefixed-array checks
+are synthetic fail-closed assumptions, not claims about live engine contents.
+
+Focused graph tests are 10/10. Fresh harmless live schema-2 roots under ignored
+`captures/private/` for the final source identity (including the content-only
+canonical digest) were:
+
+```text
+success A: captures/private/rnam-graph-final3-success-a-UzIrMV
+  graph-accepted.json 33dcc46eb73d2cd856d9cfdac7f48438bd7b60d09717b05eb90bec720163ade2
+  graph-artifact.json 41abdd2282bcf1e8a872b23e1374e80475800f4ac9ec66f4a4ff629f5e7d3398
+  graph-semantic.jsonl 04113befe821a9356c13862cf3b0181bf83822976e9d38a56603814a1cab1c29
+  canonical_content_sha256 7cfd34296e0857cb62875abc88267c5692c7ea9e71d09668872d0e5eea8de82a
+success B: captures/private/rnam-graph-final3-success-b-kUkqox
+  graph-accepted.json 1a9f92f2bdb8fc7102d488bac514457993c50663ca9265a2a7471fb75bee9cf2
+  graph-artifact.json 5dbb61ae707e264d22677a26079edf54dc4318b1aff284c8f8ce13972965f990
+  graph-semantic.jsonl e6af67cfb543e0c3c898bfc3c18097d9ac510fbcbaf6617b2b47d01485632120
+  canonical_content_sha256 7cfd34296e0857cb62875abc88267c5692c7ea9e71d09668872d0e5eea8de82a
+declared failure: captures/private/rnam-graph-final3-failure-yKpV1Z
+  graph-result.json 72342c132839ab96576abc360c56ea618d95ef68002af074cdd098e139f09cd2
+  graph-recovery.json 90b39aafca79a52b2caf58f7d78a12747e9a95b5d0a6fb7f0c06cc82ace9ffd6
+forced reader termination: captures/private/rnam-graph-final3-forced-LMbDpU
+  graph-recovery.json a200ab217ae56f964260f6b04233bf5cbd6dffeeb50ad2f251a57fa043cb220f
+pre-frozen refusal: captures/private/rnam-graph-final3-prefrozen-fp53uY
+  graph-recovery.json d388c5d0096ac3a23ab5180d5d83ef3cb258096c83bfd02e8bd5496bc84de391
+```
+
+All five scenarios exited 0 at the harness boundary; each armed run
+thawed/recovered, and pre-frozen preserved the pre-existing freeze until
+harness cleanup. The existing summarizer accepted both semantic records;
+content-only canonical hashes matched while raw iteration hashes differed.
+These roots are
+ignored private evidence and contain no proprietary bytes.
+
+No Skyrim/Proton/Wine/Gamescope process, modlist, proprietary binary, or live
+map was accessed. Applicability of this transport and layout to Skyrim runtime
+memory remains **Inference/Unknown**; this milestone does not clear
+`map-stability-unproven`.
+
 ## 2026-08-24 - Confirmed repaired cgroup-freeze immutable fixture transport
 
 **Confirmed fresh repaired evidence:** The required harness scenarios were each
@@ -52,7 +156,7 @@ decisive for the current source identity.
 
 Implementation/test evidence is pinned to
 `tools/rnam_freeze_snapshot.py:1-1190`,
-`scripts/rnam-freeze-thaw-recovery.py:1-17`,
+`scripts/rnam-freeze-thaw-recovery.py:1-24`,
 `scripts/run-rnam-freeze-snapshot.sh:1-10`, and
 `tests/test_rnam_freeze_snapshot.py:1-415`. Focused validation was 22/22;
 full discovery was 241 collected (240 passed, one opt-in skip). The focused
