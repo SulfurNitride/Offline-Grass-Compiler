@@ -60,11 +60,13 @@ fail-closed. The pinned helper's runtime capture remains
 **Hypothesis/Unknown** even though the site selector now calls
 `AnalyzeDisplacement` for each candidate; an exact-three capture is still
 required for any ABI conclusion. The relocation analyzer is synthetic safety
-groundwork only. In 0.3.62 the shared runtime admission gate rejects the
-generated context cave with `unwind-metadata-unproven` before allocation,
-quiescence, patching, callback publication, or sampling. Exact-three capture
-is prohibited until the replacement observer in ADR-0052 is implemented and
-independently reviewed.
+groundwork only. In 0.3.62/0.3.63 the shared runtime admission gate rejects
+the generated context cave with `unwind-metadata-unproven` before allocation,
+quiescence, patching, callback publication, or sampling. The replacement
+observer is implemented as a fixture-first core/Windows target, but its fresh
+Proton diagnostic's instrumented fixture exited status 1 because the delivered
+debug-register fields were zeroed; exact-three capture remains prohibited and the observer is not
+integrated.
 
 ## Evidence classification
 
@@ -93,13 +95,14 @@ independently reviewed.
 
 ## Smallest decisive next experiment
 
-The next experiment is fixture-first validation of the replacement
-owner-thread hardware-breakpoint/VEH design: two execute slots, a controller
-thread, a lock-free owner handshake, saved/restored DR0-DR7, unrelated-exception
-pass-through, and process-lifetime disable on failed handler removal. Only
-after that implementation is independently reviewed may three fresh isolated
-pine04 processes plus the pine05 absence control be considered. All accepted
-records would need normalized agreement, zero rejection counters, and exact
+The next experiment is live native execution of the implemented fixture-first
+owner-thread hardware-breakpoint/VEH target: two execute slots, a controller
+thread, a lock-free owner handshake, saved/restored DR0-DR3/DR6/DR7,
+unrelated-exception pass-through, early-entry drain, and retained disable on
+failed handler removal. Only after that implementation is independently
+reviewed and passes live fixture diagnostics may three fresh isolated pine04
+processes plus the pine05 absence control be considered. All accepted records
+would need normalized agreement, zero rejection counters, and exact
 motion/code restoration; even then they would establish only helper
 input/output ownership hypotheses, not arithmetic or a production provider.
 

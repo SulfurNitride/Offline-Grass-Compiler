@@ -1,5 +1,38 @@
 # Prioritized unknowns
 
+## 0.3.63 fixture-first observer boundary
+
+The platform-neutral observer core and pinned Windows fixture compilation are
+**Confirmed**. The core models only the values exposed through the Windows
+`CONTEXT` debug-register contract: DR0-DR3, DR6, and DR7; DR4/DR5 are not
+claimed. Controller-thread ownership, singleton VEH registration, bounded
+request cancellation, early-entry drain, retained-disabled normalization, and
+operation-specific rollback are covered by source and strict synthetic tests.
+A fresh exact-prefix Proton 10.0 fixture diagnostic reached all 13 calls and
+disarmed cleanly, but the instrumented fixture exited status 1 (expected
+fail-closed assertions): a fixture-only lower-priority fallback
+observed 26 exact entry/post traps with all delivered DR0-DR3/DR6/DR7 fields
+zero, so the strict observer correctly rejected them and published no samples.
+The exact-prefix cleanup still proved zero processes and removed only that
+root. This is **Confirmed Proton compatibility-boundary evidence**, not native
+Windows proof. Native Windows debug-register virtualization, VEH ordering,
+debugger interaction, and general/production-context trap behavior remain
+**Unknown**; the tested Proton fixture did confirm its exact RIP/RSP
+relationships. The observer is not integrated into CollisionProbe; exact-three
+ABI capture and arithmetic promotion remain prohibited. Skyrim task-thread
+ownership remains **Unknown**.
+
+The Proton/Wine delivery cause is not fully identified. Valve Wine revision
+`b8fdff8e1f855b5276ec4ddca0f31b2792554322` separates cached debug-register
+state from signal RIP/RSP and distinguishes remote context requests from host
+ptrace operations, which is consistent with a remote-arm/owner-cache split;
+the exact installed Proton embedded Wine revision remains **Unknown**. TF,
+debugger, and other-DR causes cannot be excluded from owner TID/RIP/armed-state
+alone, and `WINEDEBUG=+seh` is not a semantic contract. The next bounded test
+is a native-Windows versus exact-installed-Proton one-site fixture comparing
+remote-arm/self-arm with TF controls and WINEDEBUG unset/+seh. Strict DR6
+authentication remains mandatory until that comparison.
+
 ## 0.3.62 runtime observer admission
 
 The synthetic RIP-relative relocation contract is **Confirmed**, but the
@@ -41,8 +74,9 @@ policy; this changes no runtime evidence.
 The pinned Windows Release build and one window-only three-site diagnostic are
 historical design evidence only; no accepted runtime capture exists. Before
 promotion, implement and fixture-test ADR-0052's two free execute slots,
-controller-thread install/restore, complete DR0-DR7 save/restore, lock-free
-owner handshake, generation/reentrancy rules, unrelated-exception pass-through,
+controller-thread install/restore, complete Windows-exposed DR0-DR3/DR6/DR7
+save/restore, lock-free owner handshake, generation/reentrancy rules,
+unrelated-exception pass-through,
 and process-lifetime disabled state after failed handler removal. Actual
 Skyrim task-thread exclusivity remains Unknown. The official Microsoft
 SetThreadContext/GetThreadContext restrictions on self-targeting are

@@ -1,5 +1,63 @@
 # Current findings
 
+## F-143 - Fixture-first owner-thread VEH is build-proven with a Proton boundary
+
+**Status:** The bounded observer core and Windows fixture compilation are
+**Confirmed**. A controlled Proton compatibility boundary is also
+**Confirmed** (the fixture traps are delivered with zeroed debug fields and
+the strict observer fails closed); native Windows behavior and Skyrim
+integration remain **Unknown**.
+
+`ObserverCore` in `src/OwnerThreadVehObserver.cpp:47-676` plans two free local
+execute slots, restores the Windows-exposed DR0-DR3/DR6/DR7 values while
+preserving unowned DR6 status during arm, bounds samples to 13 pairs, and
+consumes owned traps even when recording rejects a
+duplicate, out-of-order, capacity, invalid-context, or reentrant event. Its
+retained-disabled/fault path clears only the owned DR6 bit and injects RF,
+without recording. The Windows boundary in
+`src/OwnerThreadVehObserverWindows.cpp:11-649` confines thread-context
+mutation to a separate controller, reserves the singleton before VEH
+registration, and drains early VEH entries after OS removal before releasing
+dispatch state. A failed restoration/removal remains fail-stop protected for
+the object lifetime.
+
+The project-owned MASM fixture and tests in
+`tests/OwnerThreadVehFixture.asm:1-31` and
+`tests/OwnerThreadVehFixtureTests.cpp:1-336` are compiled and linked by the
+pinned Windows target. Strict host tests pass in normal and NDEBUG modes. A
+fresh exact-prefix Proton 10.0 diagnostic reached all 13 calls and disarmed
+cleanly, but the instrumented fixture exited status 1 (expected fail-closed
+assertions): its fixture-only fallback observed 26 exact
+entry/post traps while every delivered DR0-DR3/DR6/DR7 field was zero, so the
+strict observer correctly published no samples. The approved single cleanup
+invocation proved zero exact-prefix processes before removing only its root.
+This is a Proton compatibility-boundary result, not native-Windows proof;
+VEH ordering under native Windows and any helper ABI ownership remain Unknown.
+CollisionProbe remains untouched and the existing `unwind-metadata-unproven`
+cave gate remains authoritative.
+
+The primary-source diagnosis is consistent with, but does not uniquely prove,
+a remote-arm/owner-cache split in Proton/Wine: Wine's pinned signal path
+separates cached DR0-DR3/DR6/DR7 values from signal RIP/RSP, while server ptrace
+context operations address host registers. Wine's own exception test expects
+DR6 B0 for a hardware breakpoint and BS for TF. The installed Proton's exact
+embedded Wine revision is **Unknown**, and `WINEDEBUG=+seh` is only logging
+configuration. No safe production predicate can infer authentic DR6 ownership
+from owner TID, exact RIP, and armed state alone; strict rejection remains
+ required until native-versus-exact-Proton one-site remote/self-arm and TF
+ controls are compared.
+
+The disarming transition is also covered by a pre-admission counter and a
+second check under owner suspension: exact owned single-step events are
+normalized (owned DR6 clear plus RF) without a sample while disarm drains, and
+mismatched events continue search. If an active entry is found under
+suspension, the owner is resumed and the bounded drain/suspend cycle retries.
+Arm pre-write context drift is preserved rather than overwritten, and
+rollback/disarm failures retain the concrete write/read/readback/resume reason.
+Zero-timeout owner requests are rejected before publication. A published
+request has no cancel/retry path: timeout or wait failure is fail-stop, so an
+old controller operation cannot overlap a later request.
+
 ## F-142 - Runtime context-cave observer is fail-closed pending unwind proof
 
 **Status:** The pre-mutation admission boundary is **Confirmed** by source and
@@ -15,11 +73,11 @@ both use this gate. The RIP-relative relocator and transaction checks remain
 synthetic safety groundwork and do not admit runtime capture; exact-three
 promotion is prohibited.
 
-The replacement observer is a **Hypothesis** recorded in ADR-0052 and its
-experiment: two owner-thread execute hardware breakpoints handled by a minimal
-allocation-free VEH, with a controller thread installing/restoring saved
-DR0-DR7 state around a lock-free owner handshake. No replacement implementation
-or runtime evidence exists.
+The replacement observer was a **Hypothesis** in the 0.3.62 checkpoint and is
+now implemented only as the 0.3.63 fixture-first component in ADR-0052 and its
+experiment. The Proton diagnostic is not accepted live ABI evidence because
+normal Proton zeroed the debug fields needed for strict DR6 authentication;
+native Windows execution and runtime integration remain unproven.
 
 ## F-141 - Dedicated collision-runner Wine cleanup is exact and bounded
 

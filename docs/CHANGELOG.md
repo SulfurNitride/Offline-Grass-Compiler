@@ -3,6 +3,60 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-23 - 0.3.63 fixture-first owner-thread VEH observer
+
+- Bumped the development package to 0.3.63 while retaining schema 20. Added a
+  platform-neutral fixed-capacity two-site observer core that plans two free
+  x64 execute slots, restores the full exposed DR0-DR3/DR6/DR7 state and
+  preserves unowned DR6 status while armed, filters
+  owner/generation/site/debug-status identity, captures at most 13 pairs, and
+  handles owned duplicate/capacity/out-of-order traps without leaving an
+  owned breakpoint exception unhandled.
+- Added the Windows controller boundary and an unwind-described MASM fixture.
+  Only the controller thread calls OpenThread/SuspendThread/GetThreadContext/
+  SetThreadContext/ResumeThread; the owner uses finite event handshakes. VEH
+  registration is singleton-CAS protected, allocation-free, and guarded by a
+  process-static early-entry drain. Failed restore/removal remains
+  retained-disabled and fail-stop protected; no CollisionProbe or Skyrim
+  integration was added.
+- Strict host core tests pass in normal and NDEBUG modes. The pinned Windows
+  BUILD_TESTING fixture target compiles and links with llvm-ml-18/clang-cl and
+  registers as CTest. A fresh exact-prefix Proton 10.0 diagnostic reached all
+  13 calls and disarmed cleanly, but the instrumented fixture exited status 1
+  (expected fail-closed assertions) because normal Proton
+  delivered zeroed DR0-DR3/DR6/DR7 fields to the VEH; the fixture-only fallback
+  observed 26 exact entry/post traps and the strict observer correctly published
+  no samples. The single pidfd cleanup invocation proved zero exact processes
+  and removed only that root. This is a bounded Proton compatibility blocker,
+  not native-Windows proof. Runtime ABI and exact-three promotion remain
+  prohibited.
+- Corrected armed DR6 setup to clear only the two newly owned sticky status
+  bits while preserving unowned status and restoring the complete original
+  DR6 on disarm. Added regression assertions and compile-time Windows
+  `CONTEXT` size bounds for the fixed sample storage.
+- Added an exact armed-context readback gate before disarm writes: external
+  debug-register changes now retain the handler and report
+  `context_changed_before_disarm` instead of being silently overwritten.
+- Added pinned Proton/Wine source diagnosis for the zeroed Proton VEH fields.
+  The remote-arm/owner-cache explanation is labeled Inference, the installed
+  embedded Wine revision remains Unknown, and the next one-site native-versus-
+  exact-Proton remote/self-arm plus TF-control experiment is recorded without
+  weakening DR6 authentication.
+- Closed the disarm admission window: every core exception entry is counted
+  before state/identity admission, disarming owned traps clear only their DR6
+  bit and set RF without sampling, and mismatched events still continue search.
+  Arm pre-write context changes now resume without writing stale state, while
+  rollback failures retain their exact write/readback/resume reason. The
+  Windows owner handshake uses `SignalObjectAndWait` on the request event so
+  the controller cannot suspend or mutate context until the owner is parked;
+  timeout zero is rejected before publication, and a post-publication timeout
+  or wait failure is fail-stop rather than cancel/retry. Disarm rechecks the
+  admission counter under owner suspension and boundedly resumes and retries
+  if an entry was already active.
+- Added a static request-handshake contract test covering the no-pending-state
+  invariant, zero-timeout pre-publication rejection, one kernel request wait
+  per operation, and fail-stop handling after publication.
+
 ## 2026-08-23 - 0.3.62 safety checkpoint
 
 - Bumped the development package to 0.3.62 while retaining schema 20. The
@@ -14,7 +68,8 @@ yet a release-version changelog.
   transaction tests remain synthetic safety groundwork only.
 - Recorded the replacement architecture as a hypothesis: two owner-thread
   execute hardware breakpoints observed by a minimal allocation-free VEH,
-  installed/restored by a controller thread with saved DR0-DR7 state and a
+  installed/restored by a controller thread with saved Windows-exposed
+  DR0-DR3/DR6/DR7 state and a
   lock-free owner handshake. No replacement observer or runtime ABI capture
   was implemented, and exact-three promotion remains prohibited.
 - Strict native and capped Windows/package validation passed; cross-built

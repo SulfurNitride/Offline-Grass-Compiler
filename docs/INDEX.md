@@ -1,5 +1,11 @@
 # Documentation index
 
+Current development checkpoint: 0.3.63/schema 20. The fixture-first
+owner-thread observer is build-proven with a documented normal-Proton
+debug-register compatibility boundary; native/general execution and
+CollisionProbe integration remain unproven. Runtime ABI capture and
+exact-three promotion remain prohibited.
+
 ## Living documents
 
 - [Findings](FINDINGS.md): current evidence-backed conclusions.

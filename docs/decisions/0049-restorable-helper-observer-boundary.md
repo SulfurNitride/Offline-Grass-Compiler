@@ -13,8 +13,8 @@ context-cave observer is not runtime-admitted: its shared install gate returns
 callback publication, or sampling because the RSP-changing/nested-call frame
 has no proven unwind metadata. The bounded disp32-only relocation rule remains
 synthetic groundwork in ADR-0050. A replacement owner-thread
-hardware-breakpoint/VEH observer is specified, but not implemented, in
-ADR-0052.
+hardware-breakpoint/VEH observer is implemented as a fixture-first component
+in ADR-0052, but is not integrated into CollisionProbe or Skyrim.
 
 ## Rationale
 
@@ -28,12 +28,14 @@ separation.
 
 ## Current status
 
-**Confirmed:** schema/contract parity, focused malformed-field gates, and the
-pre-mutation admission rejection. The pinned helper entry has a RIP-relative
-displaced instruction and the post-call site has a safe 7-byte boundary, but
-the relocation proof is synthetic only. **Unknown:** accepted runtime captures,
-ABI ownership, arithmetic attribution, and the replacement VEH/controller
-protocol. Do not launch exact-three capture or weaken the admission gate.
+**Confirmed:** schema/contract parity, focused malformed-field gates, the
+pre-mutation admission rejection, and strict host/pinned Windows fixture
+builds for the replacement VEH/controller core. The pinned helper entry has a
+RIP-relative displaced instruction and the post-call site has a safe 7-byte
+boundary, but relocation and hardware-breakpoint proofs are fixture/synthetic
+only. **Unknown:** live fixture execution, accepted runtime captures, ABI
+ownership, arithmetic attribution, and Skyrim task-thread ownership. Do not
+launch exact-three capture or weaken the admission gate.
 
 Implementation references: `src/CollisionProbe.cpp:77-88,3038-3050,3791-3867`,
 `src/RestorableContextHook.h:239-259,422-474`,

@@ -1,5 +1,88 @@
 # Research log
 
+## 2026-08-23 - 0.3.63 fixture-first owner-thread VEH implementation
+
+**Confirmed synthetic/native build result:** The new fixed-capacity observer
+core is implemented in `src/OwnerThreadVehObserver.h:1-315` and
+`src/OwnerThreadVehObserver.cpp:1-676`. It plans exactly two free local
+execute slots, restores the full DR0-DR3/DR6/DR7 state (DR4/DR5 are
+intentionally not represented as Windows `CONTEXT` values), preserves
+unrelated DR7 controls and unowned DR6 status while armed, and captures a
+bounded 13-pair corpus. Owned duplicate,
+out-of-order, capacity, invalid-context, and reentrant traps are normalized by
+clearing only the assigned DR6 bit and setting RF; no sample is published for
+those rejections. Retained-disabled/fault state uses the same no-sample
+normalization so an unproven stale breakpoint cannot escape as an unhandled
+exception.
+
+**Confirmed Windows-target build:** `src/OwnerThreadVehObserverWindows.h:13-116`
+and `src/OwnerThreadVehObserverWindows.cpp:11-649` provide the controller
+thread, finite request completion/acknowledgement, exact owner TID checks,
+preliminary snapshot/resume for `Prepare`, controller-owned suspend/context
+transactions, singleton CAS-before-VEH registration, and bounded early-entry
+drain after removal. `tests/OwnerThreadVehFixture.asm:1-31` is an ordinary
+unwind-described MASM fixture; `tests/OwnerThreadVehFixtureTests.cpp:1-336`
+and the static request protocol contract at
+`tests/test_owner_thread_veh_request_contract.py:1-87` check controller/owner
+separation, singleton rejection, exact two-site RIP
+and RSP relationship, repeated samples, unarmed worker isolation, unrelated
+single-step pass-through, and disarm restoration. The pinned clang-cl
+BUILD_TESTING target compiles and links with no more than four jobs. A fresh
+exact-prefix Proton 10.0 diagnostic reached all 13 calls and disarmed cleanly,
+but the instrumented fixture exited status 1 (expected fail-closed
+assertions): its fixture-only lower-priority fallback saw 26 exact
+entry/post traps whose delivered DR0-DR3/DR6/DR7 values were all zero, so the
+strict observer correctly rejected them and published no samples. This is a
+Proton compatibility blocker, not native-Windows proof. The single approved
+pidfd cleanup invocation returned `cleanup=0`, proved zero exact-prefix
+processes, and removed only that root; unrelated process identities were not
+signaled.
+
+**Confirmed host tests:** `tests/OwnerThreadVehObserverTests.cpp:1-659`
+passes strict normal and NDEBUG builds, including slot planning, DR7/DR6
+preservation, operation-specific rollback injection, retained handler
+normalization, capacity, duplicate, and out-of-order cases.
+
+The armed image clears only the two selected sticky DR6 status bits, preserves
+unowned DR6 status, and disarm readback proves the complete original DR6 is
+restored. Windows builds also statically reject a `CONTEXT` larger than the
+fixed raw capture storage or `uint16_t` size field. Disarm first verifies the
+exact armed image; an external debug-register change retains the handler and
+fails closed as `context_changed_before_disarm`. The disarming transition
+counts handler entry before admission, then rechecks that count while the
+owner is suspended before restoring debug state; an active entry causes a
+bounded resume/drain/suspend retry. Exact owned traps arriving during the
+transition are consumed without samples, while wrong-thread/status events
+continue search. A pre-write arm mismatch never writes the stale prepared
+context, and rollback/disarm diagnostics preserve the first concrete
+write/readback/resume failure. Zero-timeout requests are rejected before
+publication; after `SignalObjectAndWait` publishes a request, timeout or wait
+failure terminates rather than canceling a Boolean request that could be
+reused by a retry.
+
+**Confirmed primary-source diagnosis:** The Proton release page identifies tag
+`proton-10.0-4b` with abbreviated release commit `e91ca2b`; the exact installed
+binary patchlevel and embedded Wine revision remain **Unknown**. At Valve Wine
+revision `b8fdff8e1f855b5276ec4ddca0f31b2792554322`,
+`dlls/ntdll/unix/signal_x86_64.c:400-430,810-850,940-970,1030-1060,1140-1165,1365-1395,2255-2285`
+separates cached debug-register state from signal RIP/RSP and exception
+address construction. `server/ptrace.c:450-530` reads/writes host debug
+registers, while `server/thread.c:1900-2020` handles remote context requests;
+Wine's exception test expects DR6 B0 for a hardware breakpoint and BS for TF
+(`dlls/ntdll/tests/exception.c:2875-2920`). `WINEDEBUG` is logging config,
+not a register-delivery contract (`dlls/ntdll/unix/debug.c:165-195`). This is
+consistent with, but does not uniquely prove, a remote-arm/owner-cache split
+behind the zeroed Proton VEH fields. No owner-TID/RIP/armed-state predicate can
+safely disambiguate TF/debugger/other-DR causes. The next decisive experiment
+is native Windows versus the exact installed Proton binary, with one-site
+remote-arm/self-arm and TF controls under WINEDEBUG unset/+seh.
+
+**Unknown/prohibited:** This fixture-first observer is not wired into
+CollisionProbe or Skyrim and no helper ABI, arithmetic, or exact-three runtime
+capture is accepted. Debug-register virtualization, debugger/anti-cheat
+interaction, general/other Proton versions, production-context behavior, and
+Skyrim task-thread ownership remain Unknown.
+
 ## 2026-08-23 - 0.3.62 runtime observer admission checkpoint
 
 **Confirmed:** The generated Windows context cave is not runtime-admitted.
@@ -17,7 +100,8 @@ Schema 20 exact-three capture and arithmetic promotion remain prohibited. The
 replacement architecture is a **Hypothesis**: two owner-thread execute
 hardware breakpoints handled by a minimal allocation-free VEH, installed and
 restored by a controller thread while the owner waits at a lock-free event
-handshake. It must save/restore DR0-DR7, require two free slots, pass unrelated
+handshake. It must save/restore Windows-exposed DR0-DR3/DR6/DR7, require two
+free slots, pass unrelated
 exceptions through, and retain an atomically disabled process-lifetime state
 after failed handler removal. No implementation or runtime launch was done.
 

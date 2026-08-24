@@ -148,7 +148,7 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.62.zip`.
+`dist/GrassOracle-0.3.63.zip`.
 
 Build and test the standalone core with:
 
@@ -175,7 +175,7 @@ assets, decoded 8,135 assets, and retained 5,722 serialized-ready owner
 results. This is a serialized catalog prerequisite only: native loader
 conversion, triangles, Havok semantics, scene membership, attachment, MOPP
 execution, filters, queries, and query order remain unverified.
-The separate development-only `GrassOracle 0.3.62` collision mode calls the
+The separate development-only `GrassOracle 0.3.63` collision mode calls the
 pinned production `BSModelDB::Demand` entry point for two private selected
 inputs in six valid fresh processes. One additional group-0 repetition was
 retained privately but excluded because its diagnostic `collision_flags`
@@ -213,8 +213,16 @@ context cave is not runtime-admitted: installation fails closed with the
 distinct `unwind-metadata-unproven` reason before cave allocation, quiescence,
 patching, callback publication, or sampling. No exact-three ABI capture is
 claimed, and no ABI or arithmetic behavior is promoted. The replacement
-owner-thread hardware-breakpoint/VEH design is recorded in ADR-0052 and has
-not been integrated.
+owner-thread hardware-breakpoint/VEH observer is now a fixture-first,
+build-proven component recorded in ADR-0052, but it has not been integrated
+into CollisionProbe or executed under native Windows. A fresh Proton
+diagnostic reached the fixture calls but delivered zeroed DR0-DR3, DR6, and
+DR7 fields to the VEH, so the strict observer published no samples; this
+compatibility boundary does not establish helper ABI or arithmetic behavior.
+Pinned Wine source review is consistent with a remote-arm/owner-cache
+explanation but does not uniquely prove it; the exact installed Proton Wine
+revision remains unknown. The next one-site native-versus-Proton experiment
+must retain strict DR6 authentication.
 
 Schema 6 additionally retains declared runtime Ni owner local/world and native
 rigid-motion transform components. Three non-identity-rotation pine captures

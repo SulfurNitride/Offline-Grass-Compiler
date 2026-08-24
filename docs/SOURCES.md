@@ -1,5 +1,87 @@
 # Sources
 
+## Project-authored 0.3.63 fixture-first observer implementation
+
+- The platform-neutral fixed-capacity observer contract is declared in
+  `src/OwnerThreadVehObserver.h:1-315` and implemented in
+  `src/OwnerThreadVehObserver.cpp:47-676`. The Windows-exposed debug state is
+  DR0-DR3, DR6, and DR7; DR4/DR5 are intentionally not represented. Slot
+  planning, DR7 preservation, bounded samples, owned-trap normalization, and
+  transactional rollback are covered by
+  `tests/OwnerThreadVehObserverTests.cpp:1-659`.
+- The controller/VEH boundary is declared in
+  `src/OwnerThreadVehObserverWindows.h:13-116` and implemented in
+  `src/OwnerThreadVehObserverWindows.cpp:11-649`. It uses a separate
+  controller thread, finite event request completion, controller-only
+  context APIs, singleton CAS-before-VEH registration, and a process-static
+  early-entry counter drained after `RemoveVectoredExceptionHandler` before
+  dispatch state is released. The request event itself is signaled and waited
+  through `SignalObjectAndWait`; core admission is counted before identity/state
+  checks, and disarm rechecks it under owner suspension before context writes.
+  Exact owned disarming traps are consumed without samples. A failed
+  drain/removal remains fail-stop retained-disabled. Zero-timeout requests are
+  rejected before publication; published request timeout/failure has no
+  cancel/retry Boolean path.
+- The fixture is ordinary unwind-described MASM in
+  `tests/OwnerThreadVehFixture.asm:1-31`; Windows assertions are in
+  `tests/OwnerThreadVehFixtureTests.cpp:1-336`; the static request protocol
+  contract is checked by
+  `tests/test_owner_thread_veh_request_contract.py:1-87`. CMake registers the
+  host core test at `CMakeLists.txt:205-232` and the Windows fixture/custom llvm-ml
+  object target at `CMakeLists.txt:234-285`. The pinned clang-cl target
+  compiled and linked. A fresh Proton 10.0 diagnostic reached all 13 calls but
+  the instrumented fixture exited status 1 after its fixture-only fallback
+  observed 26 traps with zeroed
+  delivered debug fields; native Windows execution remains untested.
+- This implementation is fixture-first only. CollisionProbe and the existing
+  `unwind-metadata-unproven` cave admission gate remain unchanged; no helper
+  ABI, arithmetic, or exact-three runtime evidence is claimed.
+
+## Project-authored 0.3.63 Proton/Wine compatibility diagnosis
+
+- **Confirmed source pin:** Proton release tag `proton-10.0-4b` is published
+  by Valve with release commit shown as the abbreviated `e91ca2b` at
+  [the Proton release page](https://github.com/ValveSoftware/Proton/releases/tag/proton-10.0-4b).
+  The locally installed Proton directory was identified as `Proton 10.0`, but
+  its exact installed patchlevel/embedded Wine revision was not independently
+  resolved; do not treat the release tag as proof of the binary used.
+- **Confirmed Wine source:** the pinned Valve Wine revision
+  `b8fdff8e1f855b5276ec4ddca0f31b2792554322` documents the relevant split in
+  `dlls/ntdll/unix/signal_x86_64.c`: `amd64_thread_data` debug-register cache
+  and cached-register `save_context` are at
+  [lines 400-430](https://github.com/ValveSoftware/wine/blob/b8fdff8e1f855b5276ec4ddca0f31b2792554322/dlls/ntdll/unix/signal_x86_64.c#L400-L430),
+  signal RIP/RSP capture is at
+  [lines 810-850](https://github.com/ValveSoftware/wine/blob/b8fdff8e1f855b5276ec4ddca0f31b2792554322/dlls/ntdll/unix/signal_x86_64.c#L810-L850),
+  remote context handling is at
+  [lines 940-970](https://github.com/ValveSoftware/wine/blob/b8fdff8e1f855b5276ec4ddca0f31b2792554322/dlls/ntdll/unix/signal_x86_64.c#L940-L970),
+  current/remote context reads are at
+  [lines 1030-1060](https://github.com/ValveSoftware/wine/blob/b8fdff8e1f855b5276ec4ddca0f31b2792554322/dlls/ntdll/unix/signal_x86_64.c#L1030-L1060)
+  and [1140-1165](https://github.com/ValveSoftware/wine/blob/b8fdff8e1f855b5276ec4ddca0f31b2792554322/dlls/ntdll/unix/signal_x86_64.c#L1140-L1165),
+  the conditional single-step debug-register fetch is at
+  [1365-1395](https://github.com/ValveSoftware/wine/blob/b8fdff8e1f855b5276ec4ddca0f31b2792554322/dlls/ntdll/unix/signal_x86_64.c#L1365-L1395),
+  and SIGTRAP/exception-address construction is at
+  [2255-2285](https://github.com/ValveSoftware/wine/blob/b8fdff8e1f855b5276ec4ddca0f31b2792554322/dlls/ntdll/unix/signal_x86_64.c#L2255-L2285).
+- **Confirmed source distinction:** server ptrace reads/writes host debug
+  registers in
+  [`server/ptrace.c:450-530`](https://github.com/ValveSoftware/wine/blob/b8fdff8e1f855b5276ec4ddca0f31b2792554322/server/ptrace.c#L450-L530),
+  while remote thread-context request/update paths are separate in
+  [`server/thread.c:1900-2020`](https://github.com/ValveSoftware/wine/blob/b8fdff8e1f855b5276ec4ddca0f31b2792554322/server/thread.c#L1900-L2020).
+  Wine's own exception fixture expects a hardware breakpoint DR6 B0 and a
+  distinct trap-flag BS condition in
+  [`dlls/ntdll/tests/exception.c:2875-2920`](https://github.com/ValveSoftware/wine/blob/b8fdff8e1f855b5276ec4ddca0f31b2792554322/dlls/ntdll/tests/exception.c#L2875-L2920).
+  `WINEDEBUG` is a logging configuration in
+  [`dlls/ntdll/unix/debug.c:165-195`](https://github.com/ValveSoftware/wine/blob/b8fdff8e1f855b5276ec4ddca0f31b2792554322/dlls/ntdll/unix/debug.c#L165-L195),
+  not a debug-register semantic contract.
+- **Inference/Unknown:** The source split is consistent with the observed
+  high-confidence explanation that remote controller arm updates host DRs
+  while the owner-side Wine client cache remains zero when the VEH context is
+  built. It does not establish that explanation as the only cause: trap flag,
+  debugger, or other DR state cannot be distinguished from owner TID/RIP and
+  armed-state predicates alone. The smallest decisive follow-up is a native
+  Windows fixture versus the exact installed Proton binary, each comparing
+  remote-arm and self-arm one-site cases with TF controls and `WINEDEBUG` unset
+  versus `+seh`. No production predicate is widened from this diagnosis.
+
 ## Project-authored 0.3.62 runtime observer admission checkpoint
 
 - The explicit `unwind-metadata-unproven` reason, platform-neutral admission
@@ -36,15 +118,17 @@
   Focused coverage is in `tests/test_observer_prefix_cleanup.sh:1-297` and
   `tests/test_observer_prefix_process_scan.py:1-280`.
 
-## Proposed replacement observer evidence (Hypothesis)
+## Historical 0.3.62 replacement observer design (superseded by 0.3.63 build)
 
 - ADR-0052 and `docs/experiments/replacement-hardware-breakpoint-veh-observer.md`
   specify two owner-thread execute hardware breakpoints handled by a minimal
-  allocation-free VEH. A controller thread must install/restore saved DR0-DR7
-  state while the owner waits at a lock-free handshake; two free slots are
+  allocation-free VEH. A controller thread must install/restore the saved
+  Windows-exposed DR0-DR3/DR6/DR7 state while the owner waits at a lock-free
+  handshake; two free slots are
   required, unrelated exceptions pass through, and failed handler removal
-  leaves an atomically disabled process-lifetime state. No implementation is
-  present.
+  leaves an atomically disabled process-lifetime state. The 0.3.63 fixture
+  implementation now provides this architecture, but no runtime integration
+  or live ABI evidence exists.
 - Pinned upstream lifecycle references: SKSE commit
   `6498c52871859c92ab584ab97112f798b409698d`,
   `Hooks_Threads.cpp:313-360`,
@@ -56,6 +140,7 @@
   [GetThreadContext](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadcontext),
   [SuspendThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-suspendthread),
   [ResumeThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-resumethread),
+  [SignalObjectAndWait](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-signalobjectandwait),
   [AddVectoredExceptionHandler](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-addvectoredexceptionhandler),
   and [RemoveVectoredExceptionHandler](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-removevectoredexceptionhandler).
   The Microsoft thread-context documentation makes self-targeted context

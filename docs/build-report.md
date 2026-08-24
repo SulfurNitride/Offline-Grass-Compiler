@@ -1,5 +1,52 @@
 # Reproducible build report
 
+## 2026-08-23 - 0.3.63 fixture-first observer checkpoint
+
+The development version is 0.3.63 with schema 20 unchanged. The generated
+Windows context cave remains rejected with `unwind-metadata-unproven`; the new
+observer is fixture-first only and is not wired into CollisionProbe. The
+platform-neutral core strict test passed in normal and NDEBUG modes. The
+pinned Windows `BUILD_TESTING=ON` Release tree compiled both new observer test
+executables and the MASM fixture object, and `ctest -N` registered seven tests.
+Python discovery passed 94/94, including the static request-handshake contract;
+compileall, tracked shell syntax, and `git diff --check` passed.
+A core exception entry is counted before state/identity admission; an exact
+owned trap during disarming is consumed without sampling while the drain
+barrier completes, and mismatched events continue search. Disarm rechecks the
+admission count while the owner is suspended and boundedly retries after a
+resume if an entry was active. A pre-write arm context mismatch performs no
+debug-context write, and rollback failures retain the concrete
+write/readback/resume reason. The owner/controller handshake uses
+`SignalObjectAndWait` on the request event, so consuming that request proves
+the owner is parked. Timeout zero is rejected before publication; a
+post-publication timeout or wait failure is fail-stop, with no cancel/retry
+Boolean state that could overlap a later request.
+A fresh exact-prefix Proton 10.0 diagnostic reached all 13 fixture calls and
+disarmed cleanly, but the instrumented fixture exited status 1 (expected
+fail-closed assertions): normal Proton delivered zeroed
+DR0-DR3/DR6/DR7 fields to the VEH, so the strict observer published no samples;
+a fixture-only fallback observed 26 exact entry/post traps. The single
+approved cleanup invocation returned `cleanup=0`, proved zero matching
+processes, and removed only that root. This is a bounded Proton compatibility
+blocker, not native-Windows proof. Read-only before/after process snapshots
+contained no unrelated identities.
+
+The capped Windows Release plugin/package build used
+`CMAKE_BUILD_PARALLEL_LEVEL=4`, `VCPKG_MAX_CONCURRENCY=4`, and
+`cmake --build ... --target package_mod --parallel 4`. It produced:
+
+- `GrassOracle-0.3.63.zip`: 459,769 bytes,
+  SHA-256 `35b9b4756595b7c55b2ec05cf0bbc932652fb7a6c94e646ffeada52929280764`.
+- `GrassOracle.dll`: 1,345,536 bytes,
+  SHA-256 `0b509dbed485164e6505ac1761d651eb3a58e8f24535dc098f93463824a053e8`.
+
+The host lacks CommonLibSSE for a full native CMake configure, so host core
+validation used direct strict g++ normal/NDEBUG commands. Python/shell/full
+offline matrices are unchanged from the preceding checkpoint and were not
+re-run for this native-only observer addition. No Skyrim, modlist, or runtime
+ABI process was launched; the bounded Proton fixture diagnostic is the only
+runtime execution and exact-three promotion remains prohibited.
+
 ## 2026-08-23 - 0.3.62 runtime observer safety checkpoint
 
 The development version is 0.3.62 with schema 20 unchanged. The generated
