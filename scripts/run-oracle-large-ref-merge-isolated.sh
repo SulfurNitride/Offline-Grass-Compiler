@@ -43,6 +43,7 @@ fixture_validator="${OGC_FIXTURE_VALIDATOR:-${project_root}/build/offline/offlin
 admission_validator="${OGC_LARGE_REF_ADMISSION_VALIDATOR:-${project_root}/tools/validate_large_ref_admission.py}"
 refusal_validator="${OGC_LARGE_REF_REFUSAL_VALIDATOR:-${project_root}/tools/validate_large_ref_refusal.py}"
 cmdline_shape_validator="${OGC_LARGE_REF_CMDLINE_SHAPE_VALIDATOR:-${project_root}/tools/validate_large_ref_cmdline_shape_refusal.py}"
+root_trigger_validator="${OGC_LARGE_REF_ROOT_TRIGGER_VALIDATOR:-${project_root}/tools/validate_large_ref_root_trigger_identity.py}"
 census_tool="${OGC_LARGE_REF_ROOT_CENSUS:-${project_root}/tools/large_ref_root_census.py}"
 cleanup_evidence_writer="${OGC_CLEANUP_EVIDENCE_WRITER:-${project_root}/tools/write_observer_cleanup_failure.py}"
 address_source="${GRASS_ORACLE_ADDRESS_LIBRARY_SOURCE:-${runtime_private}/game-overlay/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin}"
@@ -122,7 +123,8 @@ verify_steam_client_root && verify_proton_inputs || {
 for required in "${source_game}/SkyrimSE.exe" "${source_game}/skse64_loader.exe" \
     "${plugin_source}" "${address_source}" "${proton_bin}" "${wineserver_bin}" \
     "${gamescope_bin}" "${launcher}" "${fixture_validator}" "${admission_validator}" "${refusal_validator}" \
-    "${cmdline_shape_validator}" "${cleanup_evidence_writer}" "${config_ini}" "${config_prefs}"; do
+    "${cmdline_shape_validator}" "${root_trigger_validator}" "${cleanup_evidence_writer}" \
+    "${config_ini}" "${config_prefs}"; do
     if [[ -z "${required}" || ! -f "${required}" || -L "${required}" ]]; then
         echo "required immutable input is missing or symlinked: ${required}" >&2
         exit 1
@@ -1089,9 +1091,9 @@ if [[ "${refusal_found}" != 1 &&
         fi
         if [[ "${rendezvous_status}" == 3 ]]; then
             # Status 3 remains the ordinary census refusal contract.  A
-            # validated structural artifact identifies only the bounded
-            # empty-argument shape; without it this remains an unclassified
-            # census failure and is never promoted to a release path.
+            # Both diagnostic artifacts must validate: the historical shape
+            # record and the root-mapping trigger identity. Neither promotes
+            # ownership or creates a release path.
             set +e
             python3 "${cmdline_shape_validator}" \
                 --capture-dir-fd "${capture_directory_fd}" \
@@ -1106,6 +1108,26 @@ if [[ "${refusal_found}" != 1 &&
             cmdline_shape_status=$?
             set -e
             if [[ "${cmdline_shape_status}" == 0 ]]; then
+                set +e
+                python3 "${root_trigger_validator}" \
+                    --capture-dir-fd "${capture_directory_fd}" \
+                    --capture-device "${capture_directory_device}" \
+                    --capture-inode "${capture_directory_inode}" \
+                    --prefix-fd "${prefix_directory_fd}" \
+                    --prefix-device "${prefix_directory_device}" \
+                    --prefix-inode "${prefix_directory_inode}" \
+                    --expected-nonce "${operation_nonce}" \
+                    --expected-case "${case_id}" \
+                    --expected-worldspace "${worldspace}" \
+                    --expected-exe "${exe_hash}" \
+                    --expected-address-library "${address_hash}" \
+                    --expected-target-input "${target_input_hash}"
+                root_trigger_status=$?
+                set -e
+                if [[ "${root_trigger_status}" != 0 ]]; then
+                    echo "large-ref root census refused without a validated root-trigger identity artifact" >&2
+                    exit 1
+                fi
                 cmdline_shape_refusal_found=1
                 break
             fi

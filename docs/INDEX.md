@@ -1,5 +1,17 @@
 # Documentation index
 
+The 2026-08-24 synthetic root-trigger identity prerequisite is recorded in
+[F-172](FINDINGS.md#f-172---confirmed-synthetic-root-trigger-identity-binding),
+[the research log](RESEARCH_LOG.md#2026-08-24---synthetic-root-trigger-identity-binding),
+[its experiment](experiments/large-reference-root-trigger-identity.md), and
+[ADR-0062](decisions/0062-root-trigger-identity-diagnostic.md). It identifies
+the exact stable root-mapping trigger member in a held synthetic cgroup while
+keeping empty argv fields refused and native/module provenance explicitly
+unestablished. The root-trigger validator independently holds and validates
+both primary artifacts and both sidecars, cross-binds their canonical member
+and cmdline fields, and final-rechecks their namespaces before the existing
+status-3 refusal; no release/ACK or live A/B run is authorized.
+
 The one authorized live Fixture A run for the cmdline-shape diagnostic is
 recorded in [F-171](FINDINGS.md#f-171---confirmed-one-live-structural-fixture-a-refusal-artifact)
 and [the research log](RESEARCH_LOG.md#2026-08-24---one-controlled-fixture-a-structural-refusal-artifact).

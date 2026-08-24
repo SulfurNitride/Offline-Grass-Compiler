@@ -33,6 +33,10 @@ CMDLINE_SHAPE_SCHEMA = 1
 CMDLINE_SHAPE_EVENT = "large-ref-root-cmdline-shape-refusal"
 CMDLINE_SHAPE_STATUS = "refused-empty-argument"
 CMDLINE_SHAPE_FILENAME = "RootCmdlineShapeRefusal.json"
+ROOT_TRIGGER_SCHEMA = 1
+ROOT_TRIGGER_EVENT = "large-ref-root-trigger-identity"
+ROOT_TRIGGER_STATUS = "refused-empty-argument"
+ROOT_TRIGGER_FILENAME = "RootTriggerIdentity.json"
 STATUS = "held"
 RUNTIME = "1.6.1170.0"
 PHASE = "kDataLoaded-read-only-before-cell-attachment"
@@ -93,6 +97,14 @@ class NoEvent(CensusError):
 
 class EmptyArgumentRefusal(CensusError):
     """The existing strict cmdline parser refused an empty argv element."""
+
+
+class RootTriggerIdentityRefusal(EmptyArgumentRefusal):
+    """The strict parser refused the member whose maps contain the root."""
+
+    def __init__(self, identity: "ProcIdentity") -> None:
+        super().__init__("proc cmdline contains an empty argument")
+        self.identity = identity
 
 
 def is_readable_windows_protection(value: object) -> bool:
@@ -386,6 +398,190 @@ def parse_cmdline_shape_refusal_bytes(payload: bytes, **kwargs: object) -> dict[
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise CensusError("cmdline-shape refusal is not strict UTF-8 JSON") from error
     return validate_cmdline_shape_refusal(value, **kwargs)
+
+
+ROOT_TRIGGER_RELATIONS = frozenset({"exact-staged-path", "other", "unavailable"})
+ROOT_TRIGGER_EMPTY_CLASSES = frozenset({
+    "all-empty", "prefix-empty", "interior-empty", "suffix-empty", "mixed-empty",
+})
+ROOT_TRIGGER_COMM_RELATIONS = frozenset({"expected-skyrim", "other"})
+ROOT_TRIGGER_CWD_RELATIONS = frozenset({"staged-parent", "other"})
+ROOT_TRIGGER_ENV_RELATIONS = frozenset({"expected-fields", "mismatch"})
+
+
+def _validate_member_inventory(value: object, *, label: str) -> list[dict[str, int]]:
+    if not isinstance(value, list) or not value or len(value) > MAX_MEMBERS:
+        raise CensusError(f"{label} inventory is incomplete")
+    result: list[dict[str, int]] = []
+    previous_pid: int | None = None
+    for ordinal, member in enumerate(value):
+        if not isinstance(member, dict) or set(member) != {"pid", "starttime", "uid"}:
+            raise CensusError(f"{label} member keys changed")
+        pid = _integer(member["pid"], f"{label} member pid", minimum=1, maximum=9_999_999_999)
+        if previous_pid is not None and pid <= previous_pid:
+            raise CensusError(f"{label} member PIDs are not strictly increasing")
+        previous_pid = pid
+        result.append({
+            "pid": pid,
+            "starttime": _integer(member["starttime"], f"{label} member starttime", maximum=(1 << 63) - 1),
+            "uid": _integer(member["uid"], f"{label} member uid", maximum=(1 << 31) - 1),
+        })
+    return result
+
+
+def validate_root_trigger_identity(
+    value: object,
+    *,
+    expected_nonce: str | None = None,
+    expected_case: str | None = None,
+    expected_exe: str | None = None,
+    expected_address_library: str | None = None,
+    expected_target_input: str | None = None,
+    expected_worldspace: str | None = None,
+    expected_root: int | None = None,
+) -> dict[str, object]:
+    """Validate the diagnostic-only identity of the root-mapping trigger.
+
+    The contract deliberately contains no argv/environment/path text and no
+    native provenance claim.  It identifies one held-cgroup member whose full
+    root range was observed in two identical maps reads, while preserving the
+    strict empty-argument refusal and labeling launch/module facts as bounded
+    correlation only.
+    """
+    if not isinstance(value, dict):
+        raise CensusError("root-trigger identity is not an object")
+    required = {
+        "schema", "event", "status", "diagnostic_only", "runtime", "phase",
+        "operation_nonce", "case_id", "worldspace_form_id", "executable_sha256",
+        "address_library_sha256", "target_input_sha256", "cgroup_device", "cgroup_inode",
+        "member_count", "members", "trigger",
+    }
+    if set(value) != required:
+        raise CensusError("root-trigger identity keys changed")
+    if (type(value["schema"]) is not int or value["schema"] != ROOT_TRIGGER_SCHEMA or
+            value["event"] != ROOT_TRIGGER_EVENT or value["status"] != ROOT_TRIGGER_STATUS or
+            value["diagnostic_only"] is not True or value["runtime"] != RUNTIME or
+            value["phase"] != PHASE):
+        raise CensusError("root-trigger identity schema/status mismatch")
+    nonce = _string(value["operation_nonce"], "operation_nonce", NONCE_RE)
+    if expected_nonce is not None and nonce != expected_nonce:
+        raise CensusError("root-trigger identity nonce mismatch")
+    case_id = _string(value["case_id"], "case_id")
+    if case_id not in CASE_RE or (expected_case is not None and case_id != expected_case):
+        raise CensusError("root-trigger identity case mismatch")
+    worldspace = _string(value["worldspace_form_id"], "worldspace_form_id", re.compile(r"^[0-9A-F]{8}$"))
+    if worldspace != "05000800" or (expected_worldspace is not None and worldspace != expected_worldspace):
+        raise CensusError("root-trigger identity worldspace mismatch")
+    for key, expected in (
+        ("executable_sha256", expected_exe),
+        ("address_library_sha256", expected_address_library),
+        ("target_input_sha256", expected_target_input),
+    ):
+        actual = _string(value[key], key, HASH_RE)
+        if expected is not None and actual != expected:
+            raise CensusError(f"root-trigger identity {key} mismatch")
+    _integer(value["cgroup_device"], "cgroup_device", maximum=(1 << 63) - 1)
+    _integer(value["cgroup_inode"], "cgroup_inode", minimum=1, maximum=(1 << 63) - 1)
+    member_count = _integer(value["member_count"], "member_count", minimum=1, maximum=MAX_MEMBERS)
+    members = _validate_member_inventory(value["members"], label="root-trigger")
+    if len(members) != member_count:
+        raise CensusError("root-trigger identity member count is incomplete")
+    trigger = value["trigger"]
+    trigger_keys = {
+        "ordinal", "pid", "starttime", "uid", "root_address", "root_size",
+        "mapping_begin", "mapping_end", "mapping_permissions", "mapping_device_major",
+        "mapping_device_minor", "mapping_inode", "root_mapping_attestation",
+        "cmdline_shape", "comm_relation", "cwd_relation", "environment_relation",
+        "ancestry_relation", "native_module_relation", "launch_correlation",
+        "executable_provenance",
+    }
+    if not isinstance(trigger, dict) or set(trigger) != trigger_keys:
+        raise CensusError("root-trigger identity trigger keys changed")
+    ordinal = _integer(trigger["ordinal"], "trigger ordinal", maximum=MAX_MEMBERS - 1)
+    if ordinal >= member_count:
+        raise CensusError("root-trigger identity ordinal is outside the member snapshot")
+    trigger_pid = _integer(trigger["pid"], "trigger pid", minimum=1, maximum=9_999_999_999)
+    trigger_start = _integer(trigger["starttime"], "trigger starttime", maximum=(1 << 63) - 1)
+    trigger_uid = _integer(trigger["uid"], "trigger uid", maximum=(1 << 31) - 1)
+    if {"pid": trigger_pid, "starttime": trigger_start, "uid": trigger_uid} != members[ordinal]:
+        raise CensusError("root-trigger identity does not bind to its member ordinal")
+    root_text = _string(trigger["root_address"], "trigger root address", ADDRESS_RE)
+    root = int(root_text[2:], 16)
+    if root == 0 or root + 0x90 > (1 << 64) or (expected_root is not None and root != expected_root):
+        raise CensusError("root-trigger identity root address mismatch")
+    if _integer(trigger["root_size"], "trigger root size", minimum=0x90, maximum=0x90) != 0x90:
+        raise CensusError("root-trigger identity root size mismatch")
+    begin_text = _string(trigger["mapping_begin"], "mapping begin", ADDRESS_RE)
+    end_text = _string(trigger["mapping_end"], "mapping end", ADDRESS_RE)
+    begin, end = int(begin_text[2:], 16), int(end_text[2:], 16)
+    if begin >= end or end > (1 << 64) or not begin <= root or root + 0x90 > end:
+        raise CensusError("root-trigger identity mapping does not contain root")
+    permissions = trigger["mapping_permissions"]
+    if (not isinstance(permissions, str) or permissions[0:1] != "r" or
+            re.fullmatch(r"[r-][w-][x-][ps]", permissions) is None):
+        raise CensusError("root-trigger identity mapping permissions are malformed")
+    _integer(trigger["mapping_device_major"], "mapping device major", maximum=(1 << 32) - 1)
+    _integer(trigger["mapping_device_minor"], "mapping device minor", maximum=(1 << 32) - 1)
+    _integer(trigger["mapping_inode"], "mapping inode", maximum=(1 << 63) - 1)
+    if trigger["root_mapping_attestation"] != "two-stable-maps-reads":
+        raise CensusError("root-trigger identity mapping attestation is not exact")
+    shape = trigger["cmdline_shape"]
+    shape_keys = {"cmdline_byte_length", "argument_count", "empty_argument_indices", "empty_argument_classification", "argv0_relation"}
+    if not isinstance(shape, dict) or set(shape) != shape_keys:
+        raise CensusError("root-trigger identity cmdline shape keys changed")
+    byte_length = _integer(shape["cmdline_byte_length"], "trigger cmdline byte length", minimum=1, maximum=MAX_CMDLINE_BYTES)
+    argument_count = _integer(shape["argument_count"], "trigger argument count", minimum=1, maximum=MAX_CMDLINE_ARGUMENTS)
+    indices = shape["empty_argument_indices"]
+    if (not isinstance(indices, list) or not indices or len(indices) > MAX_CMDLINE_EMPTY_INDICES or
+            any(type(index) is not int or index < 0 or index >= argument_count for index in indices) or
+            indices != sorted(set(indices))):
+        raise CensusError("root-trigger identity empty indices are not canonical")
+    if (not isinstance(shape["empty_argument_classification"], str) or
+            shape["empty_argument_classification"] not in ROOT_TRIGGER_EMPTY_CLASSES):
+        raise CensusError("root-trigger identity empty classification is not an enum")
+    if shape["empty_argument_classification"] != _empty_argument_classification(
+            indices, argument_count):
+        raise CensusError("root-trigger identity empty classification is inconsistent")
+    if (not isinstance(shape["argv0_relation"], str) or
+            shape["argv0_relation"] not in ROOT_TRIGGER_RELATIONS):
+        raise CensusError("root-trigger identity argv0 relation is not an enum")
+    if (shape["argv0_relation"] == "unavailable") != (0 in indices):
+        raise CensusError("root-trigger identity argv0 relation is inconsistent")
+    minimum_byte_length = argument_count + (argument_count - len(indices))
+    if byte_length < minimum_byte_length:
+        raise CensusError("root-trigger identity cmdline framing is impossible")
+    if (not isinstance(trigger["comm_relation"], str) or
+            trigger["comm_relation"] not in ROOT_TRIGGER_COMM_RELATIONS):
+        raise CensusError("root-trigger identity comm relation is not an enum")
+    if (not isinstance(trigger["cwd_relation"], str) or
+            trigger["cwd_relation"] not in ROOT_TRIGGER_CWD_RELATIONS):
+        raise CensusError("root-trigger identity cwd relation is not an enum")
+    if (not isinstance(trigger["environment_relation"], str) or
+            trigger["environment_relation"] not in ROOT_TRIGGER_ENV_RELATIONS):
+        raise CensusError("root-trigger identity environment relation is not an enum")
+    if trigger["ancestry_relation"] != "not-observed":
+        raise CensusError("root-trigger identity ancestry relation is not established")
+    if trigger["native_module_relation"] != "not-established":
+        raise CensusError("root-trigger identity native module relation is overclaimed")
+    if (not isinstance(trigger["launch_correlation"], str) or
+            trigger["launch_correlation"] not in {"nonce-bound-metadata", "metadata-mismatch"}):
+        raise CensusError("root-trigger identity launch correlation is not an enum")
+    if ((trigger["environment_relation"] == "expected-fields") !=
+            (trigger["launch_correlation"] == "nonce-bound-metadata")):
+        raise CensusError("root-trigger identity environment/launch relation is inconsistent")
+    if trigger["executable_provenance"] != "not-established":
+        raise CensusError("root-trigger identity executable provenance is overclaimed")
+    return value
+
+
+def parse_root_trigger_identity_bytes(payload: bytes, **kwargs: object) -> dict[str, object]:
+    if not isinstance(payload, bytes) or len(payload) > MAX_EVENT_BYTES * 4:
+        raise CensusLimitError("root-trigger identity exceeds its byte cap")
+    try:
+        value = json.loads(payload.decode("utf-8"), object_pairs_hook=_pairs_without_duplicates)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise CensusError("root-trigger identity is not strict UTF-8 JSON") from error
+    return validate_root_trigger_identity(value, **kwargs)
 
 
 def validate_release_ack(value: object, *, event: dict[str, object],
@@ -1160,11 +1356,14 @@ def _observe_candidate(
                     if len(image_observed) >= 32:
                         break
         first_root = _mapping_for_root(first_entries, address)
-        first_launch = _launch_correlation(
-            proc_root=proc_root, identity=identity, image=image, event=event,
-            expected_release_path=expected_release_path, proc_reader=proc_reader,
-            deadline=deadline,
-        )
+        try:
+            first_launch = _launch_correlation(
+                proc_root=proc_root, identity=identity, image=image, event=event,
+                expected_release_path=expected_release_path, proc_reader=proc_reader,
+                deadline=deadline,
+            )
+        except EmptyArgumentRefusal as error:
+            raise RootTriggerIdentityRefusal(identity) from error
     except RootMappingAbsent:
         absence = True
         if absence_counts is not None:
@@ -1192,11 +1391,14 @@ def _observe_candidate(
         raise CensusError("target maps changed during observation")
     try:
         second_root = _mapping_for_root(second_entries, address)
-        second_launch = _launch_correlation(
-            proc_root=proc_root, identity=identity, image=image, event=event,
-            expected_release_path=expected_release_path, proc_reader=proc_reader,
-            deadline=deadline,
-        )
+        try:
+            second_launch = _launch_correlation(
+                proc_root=proc_root, identity=identity, image=image, event=event,
+                expected_release_path=expected_release_path, proc_reader=proc_reader,
+                deadline=deadline,
+            )
+        except EmptyArgumentRefusal as error:
+            raise RootTriggerIdentityRefusal(identity) from error
     except RootMappingAbsent as error:
         raise CensusError("target root mapping disappeared during observation") from error
     except LaunchCorrelationAbsent as error:
@@ -1402,6 +1604,214 @@ def _write_cmdline_shape_artifact(
     return result
 
 
+def _empty_argument_classification(indices: list[int], argument_count: int) -> str:
+    """Classify positions without removing or normalizing any argv field."""
+    if not indices:
+        raise CensusError("root-trigger cmdline has no empty argument")
+    first = indices[0]
+    last = indices[-1]
+    if len(indices) == argument_count:
+        return "all-empty"
+    contiguous = indices == list(range(first, last + 1))
+    if contiguous and first == 0:
+        return "prefix-empty"
+    if contiguous and last == argument_count - 1:
+        return "suffix-empty"
+    if first == 0 or last == argument_count - 1:
+        return "mixed-empty"
+    return "interior-empty"
+
+
+def _trigger_launch_metadata(
+    *,
+    proc_root: Path,
+    identity: ProcIdentity,
+    image: ImageIdentity,
+    event: dict[str, object],
+    expected_release_path: str | None,
+    proc_reader: ProcReader,
+    deadline: Deadline | None,
+) -> dict[str, object]:
+    """Read only allowlisted trigger facts; never return raw launch text."""
+    shape = _parse_cmdline_shape(
+        _read_proc(proc_root, identity.pid, "cmdline", MAX_CMDLINE_BYTES, proc_reader, deadline),
+        image,
+    )
+    if not shape["empty_argument_indices"]:
+        raise CensusError("root-trigger cmdline no longer contains an empty argument")
+    comm_payload = _read_proc(
+        proc_root, identity.pid, "comm", MAX_PROC_READ, proc_reader, deadline,
+    )
+    try:
+        comm = comm_payload.decode("ascii")
+    except UnicodeDecodeError as error:
+        raise CensusError("root-trigger comm is not ASCII") from error
+    if (not comm.endswith("\n") or comm[:-1] == "" or "\n" in comm[:-1] or
+            "\r" in comm or "\x00" in comm):
+        raise CensusError("root-trigger comm is malformed")
+    cwd = _normalized_path(_proc_link(proc_root, identity.pid, "cwd", deadline=deadline))
+    expected_cwd = _normalized_path(str(Path(image.path).parent))
+    expected_environment = {
+        "GRASS_ORACLE_MODE": "large-ref-merge",
+        "GRASS_ORACLE_LARGE_REF_CASE": str(event["case_id"]),
+        "GRASS_ORACLE_LARGE_REF_WORLDSPACE": str(event["worldspace_form_id"]),
+        "GRASS_ORACLE_LARGE_REF_NONCE": str(event["operation_nonce"]),
+        "GRASS_ORACLE_EXE_SHA256": str(event["executable_sha256"]),
+        "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256": str(event["address_library_sha256"]),
+        "GRASS_ORACLE_TARGET_INPUT_SHA256": str(event["target_input_sha256"]),
+    }
+    if expected_release_path is not None:
+        expected_environment["GRASS_ORACLE_LARGE_REF_RELEASE_PATH"] = expected_release_path
+    environment = _parse_environ(
+        _read_proc(proc_root, identity.pid, "environ", MAX_ENV_BYTES, proc_reader, deadline)
+    )
+    environment_relation = (
+        "expected-fields" if all(environment.get(key) == expected for key, expected in expected_environment.items())
+        else "mismatch"
+    )
+    return {
+        "cmdline_shape": {
+            "cmdline_byte_length": shape["cmdline_byte_length"],
+            "argument_count": shape["argument_count"],
+            "empty_argument_indices": shape["empty_argument_indices"],
+            "empty_argument_classification": _empty_argument_classification(
+                shape["empty_argument_indices"], shape["argument_count"]
+            ),
+            "argv0_relation": shape["argv0_relation"],
+        },
+        "comm_relation": "expected-skyrim" if comm[:-1] == "SkyrimSE.exe" else "other",
+        "cwd_relation": "staged-parent" if cwd == expected_cwd else "other",
+        "environment_relation": environment_relation,
+        "ancestry_relation": "not-observed",
+        "native_module_relation": "not-established",
+        "launch_correlation": (
+            "nonce-bound-metadata" if environment_relation == "expected-fields" else "metadata-mismatch"
+        ),
+        "executable_provenance": "not-established",
+    }
+
+
+def _write_root_trigger_identity_artifact(
+    *,
+    event: dict[str, object],
+    members: list[ProcIdentity],
+    trigger_identity: ProcIdentity,
+    cgroup_fd: int,
+    cgroup_device: int,
+    cgroup_inode: int,
+    proc_root: Path,
+    address: int,
+    image: ImageIdentity,
+    expected_uid: int,
+    output_dir_fd: int,
+    output_name: str = ROOT_TRIGGER_FILENAME,
+    expected_release_path: str | None = None,
+    proc_reader: ProcReader = _proc_read,
+    deadline: Deadline | None = None,
+) -> dict[str, object]:
+    """Publish exact root-trigger identity after stable maps/cgroup checks."""
+    if deadline is not None:
+        deadline.check()
+    member_pids = [identity.pid for identity in members]
+    if (member_pids != sorted(member_pids) or len(set(member_pids)) != len(member_pids) or
+            trigger_identity not in members):
+        raise CensusError("root-trigger member inventory is not canonical")
+
+    def verify_members(label: str) -> None:
+        current = _member_snapshot(
+            cgroup_fd, cgroup_device, cgroup_inode, proc_root, expected_uid,
+            proc_reader, deadline=deadline,
+        )
+        if current != members:
+            raise CensusError(f"root-trigger member identity or membership changed {label}")
+
+    verify_members("before collection")
+    before = _proc_identity(proc_root, trigger_identity.pid, proc_reader, deadline=deadline)
+    if before != trigger_identity or before.uid != expected_uid:
+        raise CensusError("root-trigger member PID/starttime/UID changed before map reads")
+    first_payload, first_entries = _proc_maps(
+        proc_root, trigger_identity.pid, proc_reader, deadline=deadline,
+    )
+    first_mapping = _mapping_for_root(first_entries, address)
+    second_payload, second_entries = _proc_maps(
+        proc_root, trigger_identity.pid, proc_reader, deadline=deadline,
+    )
+    if first_payload != second_payload:
+        raise CensusError("root-trigger maps changed during stable observation")
+    second_mapping = _mapping_for_root(second_entries, address)
+    if second_mapping != first_mapping:
+        raise CensusError("root-trigger mapping changed during stable observation")
+    after_maps = _proc_identity(proc_root, trigger_identity.pid, proc_reader, deadline=deadline)
+    if after_maps != trigger_identity:
+        raise CensusError("root-trigger member PID/starttime/UID changed after map reads")
+    verify_members("after map reads")
+    first_metadata = _trigger_launch_metadata(
+        proc_root=proc_root, identity=trigger_identity, image=image, event=event,
+        expected_release_path=expected_release_path, proc_reader=proc_reader, deadline=deadline,
+    )
+    second_metadata = _trigger_launch_metadata(
+        proc_root=proc_root, identity=trigger_identity, image=image, event=event,
+        expected_release_path=expected_release_path, proc_reader=proc_reader, deadline=deadline,
+    )
+    if first_metadata != second_metadata:
+        raise CensusError("root-trigger launch metadata changed during observation")
+    final_identity = _proc_identity(proc_root, trigger_identity.pid, proc_reader, deadline=deadline)
+    if final_identity != trigger_identity:
+        raise CensusError("root-trigger member PID/starttime/UID changed after metadata")
+    verify_members("after metadata")
+    ordinal = member_pids.index(trigger_identity.pid)
+    result: dict[str, object] = {
+        "schema": ROOT_TRIGGER_SCHEMA,
+        "event": ROOT_TRIGGER_EVENT,
+        "status": ROOT_TRIGGER_STATUS,
+        "diagnostic_only": True,
+        "runtime": RUNTIME,
+        "phase": PHASE,
+        "operation_nonce": event["operation_nonce"],
+        "case_id": event["case_id"],
+        "worldspace_form_id": event["worldspace_form_id"],
+        "executable_sha256": event["executable_sha256"],
+        "address_library_sha256": event["address_library_sha256"],
+        "target_input_sha256": event["target_input_sha256"],
+        "cgroup_device": cgroup_device,
+        "cgroup_inode": cgroup_inode,
+        "member_count": len(members),
+        "members": [
+            {"pid": item.pid, "starttime": item.starttime, "uid": item.uid}
+            for item in members
+        ],
+        "trigger": {
+            "ordinal": ordinal,
+            "pid": trigger_identity.pid,
+            "starttime": trigger_identity.starttime,
+            "uid": trigger_identity.uid,
+            "root_address": f"0x{address:016X}",
+            "root_size": 0x90,
+            "mapping_begin": f"0x{first_mapping.begin:016X}",
+            "mapping_end": f"0x{first_mapping.end:016X}",
+            "mapping_permissions": first_mapping.permissions,
+            "mapping_device_major": first_mapping.device_major,
+            "mapping_device_minor": first_mapping.device_minor,
+            "mapping_inode": first_mapping.inode,
+            "root_mapping_attestation": "two-stable-maps-reads",
+            **first_metadata,
+        },
+    }
+    validate_root_trigger_identity(result, expected_root=address)
+    payload = _write_json(output_dir_fd, output_name, result, deadline=deadline)
+    sidecar_name = output_name + ".sha256"
+    if "/" in sidecar_name or not sidecar_name or len(sidecar_name) > MAX_PATH:
+        raise CensusError("unsafe root-trigger identity hash name")
+    _write_bytes(
+        output_dir_fd, sidecar_name,
+        (hashlib.sha256(payload).hexdigest() + "  " + output_name + "\n").encode("ascii"),
+        deadline=deadline,
+    )
+    if deadline is not None:
+        deadline.check()
+    return result
+
+
 def census(*, event: dict[str, object], cgroup_fd: int, cgroup_device: int,
            cgroup_inode: int, proc_root: Path, staged_image: Path,
            staged_image_sha256: str, expected_uid: int, output_dir_fd: int,
@@ -1460,7 +1870,25 @@ def census(*, event: dict[str, object], cgroup_fd: int, cgroup_device: int,
                     image_observed=image_observed,
                     deadline=deadline,
                 )
-            except EmptyArgumentRefusal:
+            except EmptyArgumentRefusal as refusal:
+                if not isinstance(refusal, RootTriggerIdentityRefusal):
+                    raise CensusError("empty-argument refusal did not identify a root trigger") from refusal
+                _write_root_trigger_identity_artifact(
+                    event=event,
+                    members=members,
+                    trigger_identity=refusal.identity,
+                    cgroup_fd=cgroup_fd,
+                    cgroup_device=cgroup_device,
+                    cgroup_inode=cgroup_inode,
+                    proc_root=proc_root,
+                    address=address,
+                    image=image,
+                    expected_uid=expected_uid,
+                    output_dir_fd=output_dir_fd,
+                    expected_release_path=expected_release_path,
+                    proc_reader=proc_reader,
+                    deadline=deadline,
+                )
                 _write_cmdline_shape_artifact(
                     event=event,
                     members=members,

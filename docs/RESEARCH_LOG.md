@@ -1,5 +1,33 @@
 # Research log
 
+## 2026-08-24 - Synthetic root-trigger identity binding
+
+**Confirmed:** the strict empty-argument refusal now carries the identity of
+the member whose first maps read contains the complete native root range. A
+separate schema-1 `RootTriggerIdentity.json` is published only after a fresh
+two-read byte-identical maps comparison, full held-cgroup member
+UID/starttime revalidation, and final exact cgroup revalidation. Synthetic
+Fixture A-shaped fixtures identify PID 200 at canonical ordinal 1 while
+preserving the existing refusal and producing no release or ACK.
+
+**Confirmed:** the root-trigger validator holds and validates both primary
+artifacts and both SHA-256 sidecars as one descriptor-relative pair, cross-binds
+all event/cgroup/member/cmdline structural fields, and final-rechecks every
+primary and sidecar by private mode and exact device/inode/size. Structural
+cmdline positions and allowlisted relation enums are accepted;
+malformed/raced metadata, wrong or duplicate trigger bindings,
+missing/mismatched native attestation, namespace changes, partial output, and
+sensitive raw fields fail closed. Native module relation and executable
+provenance remain explicitly **not-established**.
+
+**Inference:** this is the smallest safe static identity slice that can name
+the root-trigger member without normalizing empty argv fields. It still does
+not prove that the native loaded module is the independently staged image,
+Windows/Linux PID equivalence, or executable provenance. No live run is
+authorized by these tests; the smallest future controlled A would be the
+existing runner path with both diagnostic validators passing, followed by
+independent review before any release/ACK interpretation.
+
 ## 2026-08-24 - One controlled Fixture A structural refusal artifact
 
 **Confirmed:** after the static/build/CTest gates, exactly one new direct-child

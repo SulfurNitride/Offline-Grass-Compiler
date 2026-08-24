@@ -1,5 +1,22 @@
 # Sources
 
+## Synthetic root-trigger identity prerequisite
+
+- **Confirmed project implementation:** strict root-trigger identity capture,
+  stable two-read mapping check, complete member/cgroup revalidation, bounded
+  relation enums, and explicit non-provenance labels are in
+  `tools/large_ref_root_census.py`; descriptor-relative pair holding,
+  cross-binding, sidecar hashing, and final namespace validation are in
+  `tools/validate_large_ref_root_trigger_identity.py`.
+- **Confirmed project tests and runner wiring:** synthetic/adversarial coverage
+  is in `tests/test_large_ref_cmdline_shape_refusal.py` and
+  `tests/test_large_ref_runtime_capture.py`; the refusal gate is in
+  `scripts/run-oracle-large-ref-merge-isolated.sh`.
+- This is repository-authored static evidence. No upstream source or live
+  process evidence establishes native module provenance, Windows/Linux PID
+  equivalence, or acceptance. The implementation intentionally labels those
+  relations **not-established**.
+
 ## Diagnostic-only cmdline-shape refusal
 
 - **Confirmed project implementation:** the strict parser, held-cgroup member

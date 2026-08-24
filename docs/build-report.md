@@ -1,5 +1,34 @@
 # Reproducible build report
 
+## 2026-08-24 - Static root-trigger identity prerequisite
+
+**Confirmed static validation:** no Skyrim, Proton, Wine, Gamescope, Fixture A,
+or Fixture B process was launched. `cmake --build build/offline --parallel 4`
+and `cmake --build build/offline-lz4 --parallel 4` both passed. CTest passed
+30/30 in each tree with `--parallel 4`. Focused Python validation passed 50/50
+for the root census/cmdline/trigger/runtime suite. Full discovery passed 309
+tests with one opt-in skip:
+`python3 -m unittest discover -s tests -p 'test_*.py' -q`. Compile/syntax
+checks passed: `python3 -m compileall -q tools tests`,
+`bash -n scripts/run-oracle-large-ref-merge-isolated.sh`, and `git diff --check`.
+No project-owned OGC synthetic survivor was left by tests.
+
+Security-sensitive source/test hashes for this checkpoint:
+
+```text
+tools/large_ref_root_census.py fcf85ce54b47bdf4bef97e83bd2394552636ef5422a238a07c9818d559c5881f
+tools/validate_large_ref_root_trigger_identity.py 110d4966d4ea4e184076c480efdab125b57c880af31abe08a9ae4acd3cb458d4
+scripts/run-oracle-large-ref-merge-isolated.sh a48cab06a3d2c797088cdca5344cfdca5cafd8c82c0ee6749ce8eede48ef72f3
+tests/test_large_ref_cmdline_shape_refusal.py e1a15e0ab5a09eb05ca0d8c34fb5a25d18aa620c3b618489691eccc15f206555
+tests/test_large_ref_runtime_capture.py 998bdaa3de7d1e6672140f31de28e621281e90c303ca81fe01307679eb975f9e
+```
+
+The milestone remains diagnostic-only. The pair validator independently
+cross-binds both artifacts and both sidecars before final namespace
+rechecks. The artifact labels native module relation and executable provenance
+**not-established**; static tests do not authorize a live run, release, ACK,
+graph read, or Fixture B.
+
 ## 2026-08-24 - Final harmless prefix probe and bounded Fixture A failure (historical pre-cmdline-shape artifact)
 
 **Confirmed live preflight:** Source was clean at `d1d841d` (parent

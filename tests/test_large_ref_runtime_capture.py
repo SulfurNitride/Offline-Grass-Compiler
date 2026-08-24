@@ -446,6 +446,7 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         self.assertIn('GRASS_ORACLE_MODE=large-ref-merge', source)
         self.assertIn('large-ref-merge-admission', source)
         self.assertIn('validate_large_ref_admission.py', source)
+        self.assertIn('validate_large_ref_root_trigger_identity.py', source)
         self.assertIn('observer_child_reaped_or_gone', source)
         self.assertIn('fixture_validator', source)
         self.assertIn('gamescope_bin', source)
@@ -458,6 +459,20 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         self.assertNotIn("/home/luke/Games/Skyrim Modded", source)
         self.assertNotIn("pgrep", source)
         self.assertNotRegex(source, r"\bkill(?:\s|[-])")
+
+    def test_root_trigger_refusal_is_descriptor_validated_and_non_promoting(self) -> None:
+        source = RUNNER.read_text(encoding="utf-8")
+        validator_source = (ROOT / "tools" / "validate_large_ref_root_trigger_identity.py").read_text(encoding="utf-8")
+        self.assertIn("root_trigger_validator", source)
+        self.assertIn("RootTriggerIdentity.json", (ROOT / "tools" / "large_ref_root_census.py").read_text(encoding="utf-8"))
+        self.assertIn("SHAPE_FILENAME = census.CMDLINE_SHAPE_FILENAME", validator_source)
+        self.assertIn("_cross_validate_pair", validator_source)
+        self.assertIn("_final_restat", validator_source)
+        self.assertIn("--prefix-fd", source)
+        trigger = source.index('python3 "${root_trigger_validator}"')
+        refusal = source.index('cmdline_shape_refusal_found=1')
+        self.assertLess(trigger, refusal)
+        self.assertIn("release/ack prohibited", source)
 
     def test_runner_deadline_and_native_ack_are_required_for_fixture_success(self) -> None:
         source = RUNNER.read_text(encoding="utf-8")

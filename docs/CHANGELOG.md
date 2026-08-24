@@ -3,6 +3,28 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Diagnostic root-trigger identity binding
+
+- Added versioned, private `RootTriggerIdentity.json` plus a descriptor-attested
+  SHA-256 sidecar. It is emitted only when the strict cmdline parser refuses
+  the particular held-cgroup member whose full native root range is present in
+  two identical maps reads, with complete member UID/starttime and cgroup
+  revalidation before and after metadata reads.
+- The artifact records only the trigger ordinal/PID/starttime/UID, bounded root
+  mapping identity, structural cmdline enums, comm/cwd/environment relation
+  enums, and explicit `native_module_relation=not-established` /
+  `executable_provenance=not-established` labels. Its environment relation is
+  only `expected-fields` for the allowlisted nonce/case/worldspace/hash/release
+  values; unrelated keys are not serialized. It contains no argv, environment,
+  raw paths, memory, or module provenance and cannot create a
+  root rendezvous, release, or ACK.
+- Added strict synthetic/adversarial coverage and runner validation through
+  the held prefix descriptor. The root-trigger validator independently holds,
+  validates, cross-binds, and final-rechecks both the trigger and historical
+  cmdline-shape artifacts plus both sidecars as one descriptor-relative pair.
+  This is a static milestone; no Skyrim, Proton, Wine, Gamescope, Fixture A,
+  or Fixture B process was launched.
+
 ## 2026-08-24 - Documentation consistency correction
 
 - Marked pre-artifact Fixture A passages as historical/superseded after the

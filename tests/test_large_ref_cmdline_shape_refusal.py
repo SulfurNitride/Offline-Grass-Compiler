@@ -19,6 +19,7 @@ import large_ref_root_census as census  # noqa: E402
 
 
 VALIDATOR_PATH = Path(__file__).resolve().parents[1] / "tools" / "validate_large_ref_cmdline_shape_refusal.py"
+TRIGGER_VALIDATOR_PATH = Path(__file__).resolve().parents[1] / "tools" / "validate_large_ref_root_trigger_identity.py"
 
 
 def event() -> dict[str, object]:
@@ -131,6 +132,40 @@ class CmdlineShapeRefusalTests(unittest.TestCase):
         ]
         return subprocess.run(args, pass_fds=(output_fd,), check=False).returncode
 
+    def run_trigger_validator(self, output: Path, output_fd: int) -> int:
+        args = [
+            sys.executable, str(TRIGGER_VALIDATOR_PATH),
+            "--capture-dir-fd", str(output_fd),
+            "--capture-device", str(output.stat().st_dev),
+            "--capture-inode", str(output.stat().st_ino),
+            "--expected-root", "0x0000000000200100",
+            "--expected-nonce", "a" * 64,
+            "--expected-case", "fixture-order-a",
+            "--expected-worldspace", "05000800",
+            "--expected-exe", "b" * 64,
+            "--expected-address-library", "c" * 64,
+            "--expected-target-input", "d" * 64,
+        ]
+        return subprocess.run(args, pass_fds=(output_fd,), check=False).returncode
+
+    def run_trigger_validator_with_prefix(self, output: Path, output_fd: int, prefix: Path, prefix_fd: int) -> int:
+        args = [
+            sys.executable, str(TRIGGER_VALIDATOR_PATH),
+            "--capture-dir-fd", str(output_fd),
+            "--capture-device", str(output.stat().st_dev),
+            "--capture-inode", str(output.stat().st_ino),
+            "--prefix-fd", str(prefix_fd),
+            "--prefix-device", str(prefix.stat().st_dev),
+            "--prefix-inode", str(prefix.stat().st_ino),
+            "--expected-nonce", "a" * 64,
+            "--expected-case", "fixture-order-a",
+            "--expected-worldspace", "05000800",
+            "--expected-exe", "b" * 64,
+            "--expected-address-library", "c" * 64,
+            "--expected-target-input", "d" * 64,
+        ]
+        return subprocess.run(args, pass_fds=(output_fd, prefix_fd), check=False).returncode
+
     def test_empty_argument_refusal_writes_structural_artifact_without_release(self):
         fixture = self.fixture()
         temporary, _root, cgroup, proc, output, image, cgroup_fd, output_fd = fixture
@@ -181,6 +216,228 @@ class CmdlineShapeRefusalTests(unittest.TestCase):
             self.assertFalse((output / "RootReleaseAck.json").exists())
             digest = output / (census.CMDLINE_SHAPE_FILENAME + ".sha256")
             self.assertIn(hashlib.sha256(payload).hexdigest(), digest.read_text(encoding="ascii"))
+            trigger = output / census.ROOT_TRIGGER_FILENAME
+            trigger_value = census.parse_root_trigger_identity_bytes(
+                trigger.read_bytes(), expected_nonce="a" * 64,
+                expected_case="fixture-order-a", expected_worldspace="05000800",
+                expected_root=0x200100, expected_exe="b" * 64,
+                expected_address_library="c" * 64, expected_target_input="d" * 64,
+            )
+            self.assertEqual(trigger_value["trigger"]["ordinal"], 1)
+            self.assertEqual(trigger_value["trigger"]["pid"], 200)
+            self.assertEqual(trigger_value["trigger"]["root_mapping_attestation"], "two-stable-maps-reads")
+            self.assertEqual(trigger_value["trigger"]["environment_relation"], "expected-fields")
+            self.assertEqual(trigger_value["trigger"]["native_module_relation"], "not-established")
+            self.assertEqual(trigger_value["trigger"]["executable_provenance"], "not-established")
+            self.assertEqual(trigger_value["trigger"]["cmdline_shape"]["empty_argument_indices"], [2])
+            forbidden_trigger = {
+                "argv", "argv_bytes", "argument_hash", "argument_sha256", "environment",
+                "comm", "cwd", "path", "staged_image_path", "memory", "module_hash",
+            }
+            self.assertTrue(forbidden_trigger.isdisjoint(trigger_value))
+            self.assertNotIn(str(image), trigger.read_text(encoding="utf-8"))
+            self.assertEqual(self.run_trigger_validator(output, output_fd), 0)
+            trigger_path = output / census.ROOT_TRIGGER_FILENAME
+            sidecar_path = output / (census.ROOT_TRIGGER_FILENAME + ".sha256")
+            os.chmod(trigger_path, 0o644)
+            self.assertEqual(self.run_trigger_validator(output, output_fd), 2)
+            os.chmod(trigger_path, 0o600)
+            os.chmod(sidecar_path, 0o644)
+            self.assertEqual(self.run_trigger_validator(output, output_fd), 2)
+            os.chmod(sidecar_path, 0o600)
+            prefix = output.parent / "prefix"
+            log = prefix / "drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE/GrassOracle.log"
+            log.parent.mkdir(parents=True)
+            log.write_text(
+                "[2026-08-24 00:00:00.000] [GrassOracle] " + json.dumps(event()) + "\n",
+                encoding="utf-8",
+            )
+            prefix_fd = os.open(prefix, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                self.assertEqual(self.run_trigger_validator_with_prefix(output, output_fd, prefix, prefix_fd), 0)
+            finally:
+                os.close(prefix_fd)
+            trigger_digest = output / (census.ROOT_TRIGGER_FILENAME + ".sha256")
+            self.assertIn(hashlib.sha256(trigger.read_bytes()).hexdigest(), trigger_digest.read_text(encoding="ascii"))
+        finally:
+            os.close(cgroup_fd)
+            os.close(output_fd)
+            temporary.cleanup()
+
+    def test_root_trigger_schema_rejects_wrong_or_duplicate_trigger_and_overclaim(self):
+        fixture = self.fixture()
+        temporary, _root, cgroup, proc, output, image, cgroup_fd, output_fd = fixture
+        try:
+            with self.assertRaises(census.RootTriggerIdentityRefusal):
+                census.census(
+                    event=event(), cgroup_fd=cgroup_fd,
+                    cgroup_device=cgroup.stat().st_dev, cgroup_inode=cgroup.stat().st_ino,
+                    proc_root=proc, staged_image=image,
+                    staged_image_sha256=hashlib.sha256(image.read_bytes()).hexdigest(),
+                    expected_uid=os.getuid(), output_dir_fd=output_fd,
+                    runner_pid=100, runner_starttime=110,
+                    timeout_seconds=0.05, interval_seconds=0.001,
+                )
+            value = json.loads((output / census.ROOT_TRIGGER_FILENAME).read_text(encoding="utf-8"))
+            forged = json.loads(json.dumps(value))
+            forged["trigger"]["ordinal"] = 0
+            with self.assertRaises(census.CensusError):
+                census.validate_root_trigger_identity(forged, expected_root=0x200100)
+            forged = json.loads(json.dumps(value))
+            forged["trigger"]["native_module_relation"] = "exact-staged-image"
+            with self.assertRaises(census.CensusError):
+                census.validate_root_trigger_identity(forged, expected_root=0x200100)
+            forged = json.loads(json.dumps(value))
+            forged["trigger"]["cmdline_shape"]["empty_argument_classification"] = "suffix-empty"
+            with self.assertRaises(census.CensusError):
+                census.validate_root_trigger_identity(forged, expected_root=0x200100)
+            forged = json.loads(json.dumps(value))
+            forged["trigger"]["cmdline_shape"]["argv0_relation"] = "unavailable"
+            with self.assertRaises(census.CensusError):
+                census.validate_root_trigger_identity(forged, expected_root=0x200100)
+            forged = json.loads(json.dumps(value))
+            forged["trigger"]["cmdline_shape"]["cmdline_byte_length"] = 4
+            with self.assertRaises(census.CensusError):
+                census.validate_root_trigger_identity(forged, expected_root=0x200100)
+            forged = json.loads(json.dumps(value))
+            forged["trigger"]["environment_relation"] = "mismatch"
+            with self.assertRaises(census.CensusError):
+                census.validate_root_trigger_identity(forged, expected_root=0x200100)
+            duplicate = json.dumps(value, separators=(",", ":"))[:-1] + ',"schema":1}'
+            with self.assertRaises(census.CensusError):
+                census.parse_root_trigger_identity_bytes(duplicate.encode("utf-8"))
+        finally:
+            os.close(cgroup_fd)
+            os.close(output_fd)
+            temporary.cleanup()
+
+    def test_root_trigger_metadata_mismatch_is_labeled_and_malformed_metadata_refuses(self):
+        fixture = self.fixture()
+        temporary, _root, cgroup, proc, output, image, cgroup_fd, output_fd = fixture
+        try:
+            (proc / "200" / "environ").write_bytes(b"GRASS_ORACLE_MODE=wrong\0")
+            members = census._member_snapshot(
+                cgroup_fd, cgroup.stat().st_dev, cgroup.stat().st_ino,
+                proc, os.getuid(), deadline=census.Deadline(census.time.monotonic() + 1),
+            )
+            image_identity = census._image_identity(image, hashlib.sha256(image.read_bytes()).hexdigest())
+            result = census._write_root_trigger_identity_artifact(
+                event=event(), members=members, trigger_identity=members[1],
+                cgroup_fd=cgroup_fd, cgroup_device=cgroup.stat().st_dev,
+                cgroup_inode=cgroup.stat().st_ino, proc_root=proc, address=0x200100,
+                image=image_identity, expected_uid=os.getuid(), output_dir_fd=output_fd,
+            )
+            self.assertEqual(result["trigger"]["environment_relation"], "mismatch")
+            self.assertEqual(result["trigger"]["launch_correlation"], "metadata-mismatch")
+            (proc / "200" / "comm").write_bytes(b"malformed")
+            with self.assertRaises(census.CensusError):
+                census._write_root_trigger_identity_artifact(
+                    event=event(), members=members, trigger_identity=members[1],
+                    cgroup_fd=cgroup_fd, cgroup_device=cgroup.stat().st_dev,
+                    cgroup_inode=cgroup.stat().st_ino, proc_root=proc, address=0x200100,
+                    image=image_identity, expected_uid=os.getuid(), output_dir_fd=output_fd,
+                    output_name="malformed.json",
+                )
+        finally:
+            os.close(cgroup_fd)
+            os.close(output_fd)
+            temporary.cleanup()
+
+    def test_root_trigger_validator_rejects_pair_cross_binding_forgery(self):
+        fixture = self.fixture()
+        temporary, _root, cgroup, proc, output, image, cgroup_fd, output_fd = fixture
+        try:
+            with self.assertRaises(census.RootTriggerIdentityRefusal):
+                census.census(
+                    event=event(), cgroup_fd=cgroup_fd,
+                    cgroup_device=cgroup.stat().st_dev, cgroup_inode=cgroup.stat().st_ino,
+                    proc_root=proc, staged_image=image,
+                    staged_image_sha256=hashlib.sha256(image.read_bytes()).hexdigest(),
+                    expected_uid=os.getuid(), output_dir_fd=output_fd,
+                    runner_pid=100, runner_starttime=110,
+                    timeout_seconds=0.05, interval_seconds=0.001,
+                )
+            shape_path = output / census.CMDLINE_SHAPE_FILENAME
+            shape_value = json.loads(shape_path.read_text(encoding="utf-8"))
+            shape_value["members"][2]["pid"] = 202
+            shape_payload = (json.dumps(shape_value, separators=(",", ":"), sort_keys=True) + "\n").encode()
+            shape_path.write_bytes(shape_payload)
+            (output / (census.CMDLINE_SHAPE_FILENAME + ".sha256")).write_text(
+                hashlib.sha256(shape_payload).hexdigest() + "  " + census.CMDLINE_SHAPE_FILENAME + "\n",
+                encoding="ascii",
+            )
+            os.chmod(shape_path, 0o600)
+            os.chmod(output / (census.CMDLINE_SHAPE_FILENAME + ".sha256"), 0o600)
+            self.assertEqual(self.run_trigger_validator(output, output_fd), 2)
+        finally:
+            os.close(cgroup_fd)
+            os.close(output_fd)
+            temporary.cleanup()
+
+    def test_root_trigger_empty_classification_preserves_all_prefix_and_suffix(self):
+        self.assertEqual(census._empty_argument_classification([0], 1), "all-empty")
+        self.assertEqual(census._empty_argument_classification([0, 1], 4), "prefix-empty")
+        self.assertEqual(census._empty_argument_classification([2, 3], 4), "suffix-empty")
+        self.assertEqual(census._empty_argument_classification([1], 4), "interior-empty")
+        self.assertEqual(census._empty_argument_classification([0, 2], 4), "mixed-empty")
+
+    def test_root_trigger_validator_rejects_nonreadable_mapping_permissions(self):
+        fixture = self.fixture()
+        temporary, _root, cgroup, proc, output, image, cgroup_fd, output_fd = fixture
+        try:
+            with self.assertRaises(census.RootTriggerIdentityRefusal):
+                census.census(
+                    event=event(), cgroup_fd=cgroup_fd,
+                    cgroup_device=cgroup.stat().st_dev, cgroup_inode=cgroup.stat().st_ino,
+                    proc_root=proc, staged_image=image,
+                    staged_image_sha256=hashlib.sha256(image.read_bytes()).hexdigest(),
+                    expected_uid=os.getuid(), output_dir_fd=output_fd,
+                    runner_pid=100, runner_starttime=110,
+                    timeout_seconds=0.05, interval_seconds=0.001,
+                )
+            value = json.loads((output / census.ROOT_TRIGGER_FILENAME).read_text(encoding="utf-8"))
+            value["trigger"]["mapping_permissions"] = "-r-p"
+            with self.assertRaises(census.CensusError):
+                census.validate_root_trigger_identity(value, expected_root=0x200100)
+        finally:
+            os.close(cgroup_fd)
+            os.close(output_fd)
+            temporary.cleanup()
+
+    def test_root_trigger_partial_artifact_is_retained_but_validator_rejects(self):
+        fixture = self.fixture()
+        temporary, _root, cgroup, proc, output, image, cgroup_fd, output_fd = fixture
+        try:
+            members = census._member_snapshot(
+                cgroup_fd, cgroup.stat().st_dev, cgroup.stat().st_ino,
+                proc, os.getuid(), deadline=census.Deadline(census.time.monotonic() + 1),
+            )
+            image_identity = census._image_identity(image, hashlib.sha256(image.read_bytes()).hexdigest())
+            real_write = os.write
+            partial_prefix = b""
+            first_write = True
+
+            def partial_then_fail(fd, payload):
+                nonlocal first_write, partial_prefix
+                if first_write:
+                    first_write = False
+                    partial_prefix = payload[:4]
+                    real_write(fd, partial_prefix)
+                    raise OSError("synthetic partial write")
+                return real_write(fd, payload)
+
+            with mock.patch.object(census.os, "write", side_effect=partial_then_fail):
+                with self.assertRaises(OSError):
+                    census._write_root_trigger_identity_artifact(
+                        event=event(), members=members, trigger_identity=members[1],
+                        cgroup_fd=cgroup_fd, cgroup_device=cgroup.stat().st_dev,
+                        cgroup_inode=cgroup.stat().st_ino, proc_root=proc, address=0x200100,
+                        image=image_identity, expected_uid=os.getuid(), output_dir_fd=output_fd,
+                    )
+            artifact = output / census.ROOT_TRIGGER_FILENAME
+            self.assertEqual(artifact.read_bytes(), partial_prefix)
+            self.assertFalse((output / (census.ROOT_TRIGGER_FILENAME + ".sha256")).exists())
+            self.assertEqual(self.run_trigger_validator(output, output_fd), 2)
         finally:
             os.close(cgroup_fd)
             os.close(output_fd)
@@ -297,6 +554,66 @@ class CmdlineShapeRefusalTests(unittest.TestCase):
             os.close(cgroup_fd)
             os.close(output_fd)
             temporary.cleanup()
+
+    def test_root_trigger_validator_holds_pair_and_rejects_each_final_replacement_race(self):
+        validator_spec = importlib.util.spec_from_file_location(
+            "root_trigger_validator_for_test", TRIGGER_VALIDATOR_PATH
+        )
+        self.assertIsNotNone(validator_spec)
+        assert validator_spec is not None and validator_spec.loader is not None
+        validator = importlib.util.module_from_spec(validator_spec)
+        validator_spec.loader.exec_module(validator)
+        for replaced_name in (
+            census.ROOT_TRIGGER_FILENAME,
+            census.CMDLINE_SHAPE_FILENAME,
+            census.ROOT_TRIGGER_FILENAME + ".sha256",
+            census.CMDLINE_SHAPE_FILENAME + ".sha256",
+        ):
+            fixture = self.fixture()
+            temporary, _root, cgroup, proc, output, image, cgroup_fd, output_fd = fixture
+            held = ()
+            try:
+                with self.assertRaises(census.RootTriggerIdentityRefusal):
+                    census.census(
+                        event=event(), cgroup_fd=cgroup_fd,
+                        cgroup_device=cgroup.stat().st_dev, cgroup_inode=cgroup.stat().st_ino,
+                        proc_root=proc, staged_image=image,
+                        staged_image_sha256=hashlib.sha256(image.read_bytes()).hexdigest(),
+                        expected_uid=os.getuid(), output_dir_fd=output_fd,
+                        runner_pid=100, runner_starttime=110,
+                        timeout_seconds=0.05, interval_seconds=0.001,
+                    )
+                opened = validator._read_artifact(
+                    output_fd, output.stat().st_dev, output.stat().st_ino,
+                )
+                self.assertIsNotNone(opened)
+                assert opened is not None
+                held = opened
+                by_name = {item.name: item for item in held}
+                validator._validate_sidecars(held)
+                trigger_value = census.parse_root_trigger_identity_bytes(
+                    by_name[census.ROOT_TRIGGER_FILENAME].payload,
+                    expected_root=0x200100,
+                )
+                shape_value = census.parse_cmdline_shape_refusal_bytes(
+                    by_name[census.CMDLINE_SHAPE_FILENAME].payload,
+                )
+                validator._cross_validate_pair(trigger_value, shape_value)
+                path = output / replaced_name
+                original = path.read_bytes()
+                path.unlink()
+                path.write_bytes(original)
+                os.chmod(path, 0o600)
+                with self.assertRaises(census.CensusError):
+                    validator._final_restat(
+                        output_fd, output.stat().st_dev, output.stat().st_ino, held,
+                    )
+            finally:
+                for item in held:
+                    os.close(item.fd)
+                os.close(cgroup_fd)
+                os.close(output_fd)
+                temporary.cleanup()
 
     def test_writer_existing_symlink_and_identity_races_refuse_without_artifacts(self):
         fixture = self.fixture()

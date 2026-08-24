@@ -1,5 +1,18 @@
 # Prioritized unknowns
 
+## 2026-08-24 - Root-trigger identity is not executable provenance
+
+The synthetic root-trigger artifact is **Confirmed** to identify one held
+cgroup member whose complete native root range is stable across two maps reads,
+with full UID/starttime and cgroup revalidation. Its launch facts are bounded
+correlation enums only; `native_module_relation` and
+`executable_provenance` are deliberately **not-established**. It remains
+**Unknown** whether that Linux process is backed by the independently held
+staged Skyrim image, whether it is the native root owner in a live run, and
+whether a truthful exact module-file hash can be added without new runtime
+evidence. Static tests do not authorize a live run, release, ACK, graph read,
+or Fixture B.
+
 ## 2026-08-24 - Live member-shape interpretation remains Unknown
 
 The one authorized Fixture A diagnostic is **Confirmed** to produce a valid

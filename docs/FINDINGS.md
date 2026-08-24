@@ -1,5 +1,32 @@
 # Current findings
 
+## F-172 - Confirmed synthetic root-trigger identity binding
+
+The strict empty-argument parser remains unchanged and fail-closed. Synthetic
+held-cgroup fixtures now produce a separate schema-1
+`RootTriggerIdentity.json` only for the member whose stable readable maps
+contain the complete `0x90` root range. The record binds the canonical member
+ordinal/PID/starttime/UID to the exact cgroup snapshot and event hashes after
+two byte-identical maps reads and full member/cgroup revalidation.
+
+**Confirmed:** the artifact and sidecar are descriptor-attested, private,
+exclusive, and validator-rejected on wrong/duplicate trigger identity, map or
+identity races, malformed metadata, namespace replacement, partial writes,
+missing native relation, or overclaimed module provenance. It records only
+bounded structural/enumerated facts; no raw argv, environment, paths, memory,
+or module hash is present. The runner requires both shape and trigger
+validators before returning its existing status 3 and still prohibits release
+and ACK. The root-trigger validator itself independently validates and
+cross-binds both primary artifacts and both sidecars, including final
+namespace identity. The `expected-fields` environment enum covers only allowlisted
+nonce/case/worldspace/hash/release values and is not a full-environment claim.
+
+**Inference:** this identifies the root-trigger member under synthetic proc
+fixtures but remains correlation, not executable provenance or native module
+authentication. No live Fixture A/B run is justified by this static slice;
+native ownership, Windows/Linux PID equivalence, and staged-image provenance
+remain **Unknown**.
+
 ## F-171 - Confirmed one live structural Fixture A refusal artifact
 
 Exactly one post-static direct-child Fixture A run reached the new diagnostic
