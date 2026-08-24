@@ -20,6 +20,22 @@ eight-full/zero-light contract, WRLD `05000800`, and order-specific CELL IDs.
 The blocked admissions remain separate from synchronized RNAM/map traversal;
 no grass generation or downstream accuracy claim follows.
 
+The next identity-only boundary is recorded in [F-168](FINDINGS.md#f-168---confirmed-bounded-large-reference-root-identity-boundary),
+[the root-rendezvous experiment](experiments/large-reference-root-rendezvous.md),
+and [ADR-0059](decisions/0059-large-reference-root-rendezvous.md). It adds a
+nonce-bound root event and private held-cgroup census for Fixture A/B only;
+acceptance requires a unique readable root owner plus nonce-correlated
+self-reported launch metadata under the trusted cgroup. It labels
+`staged_image_mapping=not-observed` and `executable_provenance=not-established`
+when Wine maps do not expose the file. A native nonce/root/case/hash-bound
+release acknowledgement is required before success. Address-to-process
+ownership remains unproven until a decisive A then B run;
+the post-repair `evidence-a-root-rendezvous-20260824` run exited before
+registry/Skyrim logs and required bounded `winedevice.exe` collection, so B
+remains gated. No live graph read, map traversal, freeze, or
+`process_vm_readv` is authorized, and offline core/CLI paths remain
+independent of Wine/Proton/Skyrim.
+
 The 2026-08-24 harmless cgroup-freeze/process_vm_readv transport milestone is
 recorded in [F-165](FINDINGS.md#f-165---confirmed-kernel-freeze-immutable-snapshot-transport-fixture)
 and [its experiment](experiments/rnam-freeze-snapshot-transport.md), with the
@@ -81,6 +97,7 @@ graph-recovery entry-point coverage; final12/final13/final14/final15/final16 roo
 - [Native REFR transform capture boundary](research/refr-transform-native.md)
 - [Enable-parent scene boundary](research/enable-parent-scene-boundary.md)
 - [WRLD RNAM large-reference definitions](research/wrld-rnam-large-references.md)
+- [Bounded large-reference root rendezvous](experiments/large-reference-root-rendezvous.md)
 - [Skyrim 1.6.1170 runtime targets](research/runtime-1.6.1170-targets.md)
 - [Local stock-content test installation](research/test-installation.md)
 - [GrassOracle implementation](research/grass-oracle-implementation.md)

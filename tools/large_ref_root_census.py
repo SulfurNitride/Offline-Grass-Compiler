@@ -1,0 +1,1472 @@
+#!/usr/bin/env python3
+"""Bounded Linux identity census for the large-reference root rendezvous.
+
+This module intentionally proves only ownership of a published virtual
+address.  It never opens process memory and never interprets Skyrim objects.
+All production inputs are descriptor-attested and all proc/cgroup reads are
+bounded, no-follow, and re-attested around observations.  The functions are
+kept injectable so synthetic proc/cgroup fixtures can exercise the refusal
+boundary without a live game.
+"""
+
+from __future__ import annotations
+
+import argparse
+import errno
+import hashlib
+import json
+import math
+import os
+import re
+import stat
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Iterable
+
+
+SCHEMA = 1
+EVENT = "large-ref-root-rendezvous"
+ACK_EVENT = "large-ref-root-release-ack"
+STATUS = "held"
+RUNTIME = "1.6.1170.0"
+PHASE = "kDataLoaded-read-only-before-cell-attachment"
+NONCE_RE = re.compile(r"^[0-9a-f]{64}$")
+HASH_RE = re.compile(r"^[0-9a-f]{64}$")
+CASE_RE = {"fixture-order-a", "fixture-order-b"}
+ADDRESS_RE = re.compile(r"^0x[0-9A-F]{16}$")
+MAP_RE = re.compile(
+    r"^([0-9A-Fa-f]+)-([0-9A-Fa-f]+) ([r-][w-][x-][ps]) "
+    r"([0-9A-Fa-f]+) ([0-9A-Fa-f]{2,8}):([0-9A-Fa-f]{2,8}) "
+    r"([0-9]+)(?: +(.*))?$"
+)
+PID_RE = re.compile(r"^[1-9][0-9]{0,9}$")
+START_RE = re.compile(r"^[0-9]+$")
+MAX_EVENT_BYTES = 16 * 1024
+MAX_MAP_BYTES = 16 * 1024 * 1024
+MAX_MAP_LINES = 65_536
+MAX_CGROUP_BYTES = 64 * 1024
+MAX_CGROUP_PIDS = 4096
+MAX_PROC_READ = 4096
+MAX_CMDLINE_BYTES = 64 * 1024
+MAX_ENV_BYTES = 64 * 1024
+MAX_MEMBERS = 4096
+MAX_PATH = 4096
+READ_CHUNK = 64 * 1024
+
+# Win32 MEMORY_BASIC_INFORMATION.Protect base values. Keep this pure helper
+# aligned with the native VirtualQuery gate: readable means one of these six
+# bases and no PAGE_GUARD/NOCACHE/WRITECOMBINE or unknown modifier bits.
+PAGE_NOACCESS = 0x01
+PAGE_READONLY = 0x02
+PAGE_READWRITE = 0x04
+PAGE_WRITECOPY = 0x08
+PAGE_EXECUTE = 0x10
+PAGE_EXECUTE_READ = 0x20
+PAGE_EXECUTE_READWRITE = 0x40
+PAGE_EXECUTE_WRITECOPY = 0x80
+PAGE_GUARD = 0x100
+READABLE_PROTECTIONS = frozenset({
+    PAGE_READONLY, PAGE_READWRITE, PAGE_WRITECOPY,
+    PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_EXECUTE_WRITECOPY,
+})
+
+
+class CensusError(ValueError):
+    """The identity proof cannot be established safely."""
+
+
+class CensusLimitError(CensusError):
+    """A bounded input exceeded its cap."""
+
+
+class NoEvent(CensusError):
+    """The bounded log does not contain the rendezvous yet."""
+
+
+def is_readable_windows_protection(value: object) -> bool:
+    """Return whether a bounded VirtualQuery protection is readable."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return False
+    if value & ~0xFF:
+        return False
+    return value in READABLE_PROTECTIONS
+
+
+class RootMappingAbsent(CensusError):
+    """This member has no single readable map containing the complete root."""
+
+
+class ProcMapsAbsent(CensusError):
+    """A still-identical member has no maps file and cannot contain the root."""
+
+
+class LaunchCorrelationAbsent(CensusError):
+    """This member lacks the expected nonce-correlated launch metadata."""
+
+
+@dataclass(frozen=True)
+class Deadline:
+    """One monotonic operation deadline shared by every census phase."""
+
+    expires_at: float
+    clock: Callable[[], float] = time.monotonic
+
+    def check(self) -> None:
+        if not math.isfinite(self.expires_at) or self.clock() >= self.expires_at:
+            raise CensusError("root census operation deadline expired")
+
+    def remaining(self) -> float:
+        self.check()
+        remaining = self.expires_at - self.clock()
+        if remaining <= 0:
+            raise CensusError("root census operation deadline expired")
+        return remaining
+
+
+@dataclass(frozen=True)
+class ProcIdentity:
+    pid: int
+    uid: int
+    starttime: int
+
+
+@dataclass(frozen=True)
+class MapEntry:
+    begin: int
+    end: int
+    permissions: str
+    device_major: int
+    device_minor: int
+    inode: int
+    path: str | None
+
+
+@dataclass(frozen=True)
+class ImageIdentity:
+    path: str
+    device: int
+    inode: int
+    size: int
+    sha256: str
+
+
+@dataclass(frozen=True)
+class LaunchCorrelation:
+    command_path: str
+    comm: str
+    cwd: str
+    environment: tuple[tuple[str, str], ...]
+
+
+def _pairs_without_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise CensusError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _integer(value: object, label: str, *, minimum: int = 0, maximum: int | None = None) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise CensusError(f"{label} is not a bounded integer")
+    if maximum is not None and value > maximum:
+        raise CensusError(f"{label} exceeds its bound")
+    return value
+
+
+def _string(value: object, label: str, pattern: re.Pattern[str] | None = None) -> str:
+    if not isinstance(value, str) or not value or len(value) > MAX_PATH:
+        raise CensusError(f"{label} is not bounded text")
+    if "\x00" in value or "\n" in value or "\r" in value:
+        raise CensusError(f"{label} contains a forbidden character")
+    if pattern is not None and pattern.fullmatch(value) is None:
+        raise CensusError(f"{label} is malformed")
+    return value
+
+
+def validate_event(value: object, *, expected_nonce: str | None = None,
+                   expected_case: str | None = None,
+                   expected_root: int | None = None,
+                   expected_exe: str | None = None,
+                   expected_address_library: str | None = None,
+                   expected_target_input: str | None = None) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise CensusError("rendezvous event is not an object")
+    required = {
+        "schema", "event", "status", "operation_nonce", "runtime", "phase",
+        "case_id", "worldspace_form_id", "executable_sha256",
+        "address_library_sha256", "target_input_sha256", "windows_process_id",
+        "root_address", "root_size", "region_base", "region_size", "region_protect",
+        "linux_pid_binding",
+    }
+    if set(value) != required:
+        raise CensusError("rendezvous event keys changed")
+    if (type(value["schema"]) is not int or value["schema"] != SCHEMA or
+            value["event"] != EVENT or value["status"] != STATUS):
+        raise CensusError("rendezvous schema/event/status mismatch")
+    if value["runtime"] != RUNTIME or value["phase"] != PHASE:
+        raise CensusError("rendezvous runtime/phase mismatch")
+    nonce = _string(value["operation_nonce"], "operation_nonce", NONCE_RE)
+    if expected_nonce is not None and nonce != expected_nonce:
+        raise CensusError("rendezvous nonce mismatch")
+    case_id = _string(value["case_id"], "case_id")
+    if case_id not in CASE_RE or (expected_case is not None and case_id != expected_case):
+        raise CensusError("rendezvous case is not an allowed fixture")
+    worldspace = _string(value["worldspace_form_id"], "worldspace_form_id", re.compile(r"^[0-9A-F]{8}$"))
+    if worldspace != "05000800":
+        raise CensusError("rendezvous worldspace is not the fixture WRLD")
+    for key, expected in (
+        ("executable_sha256", expected_exe),
+        ("address_library_sha256", expected_address_library),
+        ("target_input_sha256", expected_target_input),
+    ):
+        actual = _string(value[key], key, HASH_RE)
+        if expected is not None and actual != expected:
+            raise CensusError(f"{key} mismatch")
+    root_text = _string(value["root_address"], "root_address", ADDRESS_RE)
+    root = int(root_text[2:], 16)
+    if root == 0 or root + 0x90 > (1 << 64):
+        raise CensusError("root address is outside the bounded address space")
+    if expected_root is not None and root != expected_root:
+        raise CensusError("root address mismatch")
+    _integer(value["windows_process_id"], "windows_process_id", minimum=1, maximum=0xFFFFFFFF)
+    if value["linux_pid_binding"] != "not-established":
+        raise CensusError("Windows/Linux PID equivalence was overclaimed")
+    _integer(value["root_size"], "root_size", minimum=0x90, maximum=0x90)
+    _string(value["region_base"], "region_base", ADDRESS_RE)
+    _string(value["region_size"], "region_size", ADDRESS_RE)
+    region_base = int(str(value["region_base"])[2:], 16)
+    region_size = int(str(value["region_size"])[2:], 16)
+    if (region_size == 0 or region_base + region_size > (1 << 64) or
+            not region_base <= root or root + 0x90 > region_base + region_size):
+        raise CensusError("root is outside its attested VirtualQuery region")
+    protection = _integer(value["region_protect"], "region_protect", minimum=1, maximum=0xFFFFFFFF)
+    if not is_readable_windows_protection(protection):
+        raise CensusError("VirtualQuery region is not readable")
+    return value
+
+
+def parse_event_bytes(payload: bytes, **kwargs: object) -> dict[str, object]:
+    if not isinstance(payload, bytes) or len(payload) > MAX_EVENT_BYTES:
+        raise CensusError("rendezvous event exceeds its byte cap")
+    try:
+        value = json.loads(payload.decode("utf-8"), object_pairs_hook=_pairs_without_duplicates)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise CensusError("rendezvous event is not strict UTF-8 JSON") from error
+    return validate_event(value, **kwargs)
+
+
+def validate_release_ack(value: object, *, event: dict[str, object],
+                         expected_nonce: str | None = None,
+                         expected_case: str | None = None,
+                         expected_root: int | None = None,
+                         expected_exe: str | None = None,
+                         expected_address_library: str | None = None,
+                         expected_target_input: str | None = None) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise CensusError("release acknowledgement is not an object")
+    required = {
+        "schema", "event", "status", "operation_nonce", "runtime", "phase",
+        "case_id", "worldspace_form_id", "executable_sha256",
+        "address_library_sha256", "target_input_sha256", "windows_process_id",
+        "root_address", "root_size", "bounded_hold_release_accepted",
+    }
+    if set(value) != required:
+        raise CensusError("release acknowledgement keys changed")
+    if (type(value["schema"]) is not int or value["schema"] != SCHEMA or
+            value["event"] != ACK_EVENT or value["status"] != "accepted" or
+            value["runtime"] != RUNTIME or value["phase"] != PHASE or
+            value["bounded_hold_release_accepted"] is not True):
+        raise CensusError("release acknowledgement schema/status mismatch")
+    nonce = _string(value["operation_nonce"], "operation_nonce", NONCE_RE)
+    if expected_nonce is not None and nonce != expected_nonce:
+        raise CensusError("release acknowledgement nonce mismatch")
+    if nonce != event.get("operation_nonce"):
+        raise CensusError("release acknowledgement is not bound to the event nonce")
+    case_id = _string(value["case_id"], "case_id")
+    if case_id not in CASE_RE or case_id != event.get("case_id"):
+        raise CensusError("release acknowledgement case mismatch")
+    if expected_case is not None and case_id != expected_case:
+        raise CensusError("release acknowledgement expected case mismatch")
+    worldspace = _string(value["worldspace_form_id"], "worldspace_form_id",
+                         re.compile(r"^[0-9A-F]{8}$"))
+    if worldspace != event.get("worldspace_form_id"):
+        raise CensusError("release acknowledgement worldspace mismatch")
+    root_text = _string(value["root_address"], "root_address", ADDRESS_RE)
+    root = int(root_text[2:], 16)
+    if root != root_address(event) or (expected_root is not None and root != expected_root):
+        raise CensusError("release acknowledgement root mismatch")
+    _integer(value["root_size"], "root_size", minimum=0x90, maximum=0x90)
+    if value["root_size"] != event.get("root_size"):
+        raise CensusError("release acknowledgement root size mismatch")
+    for key, expected in (
+        ("executable_sha256", expected_exe),
+        ("address_library_sha256", expected_address_library),
+        ("target_input_sha256", expected_target_input),
+    ):
+        actual = _string(value[key], key, HASH_RE)
+        if actual != event.get(key) or (expected is not None and actual != expected):
+            raise CensusError(f"release acknowledgement {key} mismatch")
+    windows_pid = _integer(value["windows_process_id"], "windows_process_id",
+                           minimum=1, maximum=0xFFFFFFFF)
+    if windows_pid != event.get("windows_process_id"):
+        raise CensusError("release acknowledgement Windows PID mismatch")
+    return value
+
+
+def root_address(event: dict[str, object]) -> int:
+    return int(str(event["root_address"])[2:], 16)
+
+
+def parse_proc_stat(payload: bytes, pid: int) -> int:
+    if not PID_RE.fullmatch(str(pid)) or len(payload) > MAX_PROC_READ:
+        raise CensusError("PID/stat bound is invalid")
+    try:
+        text = payload.decode("ascii")
+    except UnicodeDecodeError as error:
+        raise CensusError("proc stat is not ASCII") from error
+    close = text.rfind(")")
+    if close < 0 or close + 2 >= len(text) or not text.endswith("\n"):
+        raise CensusError("proc stat is malformed")
+    fields = text[close + 2 :].strip().split()
+    if len(fields) <= 19 or fields[0] not in {"R", "S", "D", "T", "t", "W", "X", "Z", "P", "I"}:
+        raise CensusError("proc stat is truncated")
+    try:
+        value = int(fields[19], 10)
+    except ValueError as error:
+        raise CensusError("proc stat starttime is malformed") from error
+    if value < 0:
+        raise CensusError("proc stat starttime is negative")
+    return value
+
+
+def parse_cgroup_procs(payload: bytes) -> list[int]:
+    if not isinstance(payload, bytes) or len(payload) > MAX_CGROUP_BYTES:
+        raise CensusError("cgroup.procs exceeds its byte cap")
+    result: list[int] = []
+    seen: set[int] = set()
+    try:
+        lines = payload.decode("ascii").splitlines()
+    except UnicodeDecodeError as error:
+        raise CensusError("cgroup.procs is not ASCII") from error
+    if not lines:
+        raise CensusError("cgroup.procs is empty")
+    for line in lines:
+        if PID_RE.fullmatch(line) is None:
+            raise CensusError("cgroup.procs contains a malformed PID")
+        pid = int(line, 10)
+        if pid in seen:
+            raise CensusError("cgroup.procs contains a duplicate PID")
+        seen.add(pid)
+        result.append(pid)
+        if len(result) > MAX_CGROUP_PIDS:
+            raise CensusLimitError("cgroup member count exceeds its cap")
+    # cgroup.procs enumeration order is not an identity property.  Preserve
+    # duplicate rejection above, then make every snapshot/artifact canonical.
+    return sorted(result)
+
+
+def parse_maps(payload: bytes) -> list[MapEntry]:
+    if not isinstance(payload, bytes) or len(payload) > MAX_MAP_BYTES:
+        raise CensusLimitError("proc maps exceeds its byte cap")
+    try:
+        lines = payload.decode("ascii").splitlines()
+    except UnicodeDecodeError as error:
+        raise CensusError("proc maps is not ASCII") from error
+    if not lines or len(lines) > MAX_MAP_LINES:
+        raise CensusLimitError("proc maps line count is outside its cap")
+    entries: list[MapEntry] = []
+    for line in lines:
+        match = MAP_RE.fullmatch(line)
+        if match is None:
+            raise CensusError("proc maps contains a malformed line")
+        begin, end, perms, _offset, major, minor, inode, path = match.groups()
+        begin_i, end_i = int(begin, 16), int(end, 16)
+        if begin_i >= end_i or end_i > (1 << 64):
+            raise CensusError("proc map range is invalid")
+        if path is not None and "\x00" in path:
+            raise CensusError("proc map path is malformed")
+        entries.append(MapEntry(
+            begin_i, end_i, perms, int(major, 16), int(minor, 16), int(inode, 10), path
+        ))
+    return entries
+
+
+def _safe_read_fd(fd: int, limit: int, *, deadline: Deadline | None = None) -> bytes:
+    if not isinstance(fd, int) or fd < 0:
+        raise CensusError("invalid input descriptor")
+    chunks: list[bytes] = []
+    total = 0
+    while total <= limit:
+        if deadline is not None:
+            deadline.check()
+        chunk = os.read(fd, min(READ_CHUNK, limit + 1 - total))
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise CensusLimitError("descriptor input exceeds its cap")
+        chunks.append(chunk)
+        if deadline is not None:
+            deadline.check()
+    return b"".join(chunks)
+
+
+def _read_path_secure(path: Path, limit: int, *, deadline: Deadline | None = None) -> bytes:
+    if deadline is not None:
+        deadline.check()
+    try:
+        before = os.lstat(path)
+    except OSError as error:
+        raise CensusError("event path is unavailable") from error
+    if not stat.S_ISREG(before.st_mode) or stat.S_ISLNK(before.st_mode):
+        raise CensusError("event path is not a regular non-symlink file")
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError as error:
+        raise CensusError("event path cannot be held without following a link") from error
+    try:
+        held = os.fstat(fd)
+        if (held.st_dev, held.st_ino, held.st_size) != (before.st_dev, before.st_ino, before.st_size):
+            raise CensusError("event path identity changed while opening")
+        data = _safe_read_fd(fd, limit, deadline=deadline)
+        after = os.fstat(fd)
+        current = os.lstat(path)
+        if ((after.st_dev, after.st_ino, after.st_size) != (held.st_dev, held.st_ino, len(data)) or
+                (current.st_dev, current.st_ino, current.st_size) !=
+                (held.st_dev, held.st_ino, held.st_size)):
+            raise CensusError("event path changed during read")
+        if deadline is not None:
+            deadline.check()
+        return data
+    finally:
+        os.close(fd)
+
+
+def _read_at(directory_fd: int, name: str, limit: int,
+             *, deadline: Deadline | None = None) -> bytes:
+    if not isinstance(name, str) or not name or "/" in name or name in {".", ".."}:
+        raise CensusError("unsafe descriptor-relative name")
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory_fd)
+    except OSError as error:
+        raise CensusError(f"cannot open {name} safely") from error
+    try:
+        if deadline is not None:
+            deadline.check()
+        before = os.fstat(fd)
+        if stat.S_ISLNK(before.st_mode):
+            raise CensusError(f"{name} is a symlink")
+        os.lseek(fd, 0, os.SEEK_SET)
+        data = _safe_read_fd(fd, limit, deadline=deadline)
+        after = os.fstat(fd)
+        # cgroup.procs is a kernel control file whose reported st_size may be
+        # zero even when a bounded read returns member PIDs. Identity, not a
+        # pseudo-file size, is the race invariant here.
+        if before.st_dev != after.st_dev or before.st_ino != after.st_ino:
+            raise CensusError(f"{name} changed during read")
+        if deadline is not None:
+            deadline.check()
+        return data
+    finally:
+        os.close(fd)
+
+
+def _read_relative(directory_fd: int, relative: tuple[str, ...], limit: int,
+                   expected_device: int, expected_inode: int,
+                   *, deadline: Deadline | None = None) -> bytes | None:
+    info = os.fstat(directory_fd)
+    if not stat.S_ISDIR(info.st_mode) or info.st_dev != expected_device or info.st_ino != expected_inode:
+        raise CensusError("held directory identity changed")
+    opened: list[int] = []
+    parent = directory_fd
+    try:
+        for component in relative[:-1]:
+            if deadline is not None:
+                deadline.check()
+            if not component or component in {".", ".."} or "/" in component:
+                raise CensusError("unsafe relative diagnostic path")
+            parent = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+            opened.append(parent)
+        try:
+            if deadline is not None:
+                deadline.check()
+            fd = os.open(relative[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+        except OSError as error:
+            if error.errno == errno.ENOENT:
+                return None
+            raise CensusError("diagnostic log cannot be opened safely") from error
+    except OSError as error:
+        if error.errno == errno.ENOENT:
+            return None
+        raise CensusError("diagnostic log path cannot be opened safely") from error
+    finally:
+        for child in reversed(opened):
+            os.close(child)
+    try:
+        if deadline is not None:
+            deadline.check()
+        held = os.fstat(fd)
+        if not stat.S_ISREG(held.st_mode) or held.st_size > MAX_EVENT_BYTES * 1024:
+            raise CensusLimitError("diagnostic log exceeds its bound")
+        data = _safe_read_fd(fd, MAX_EVENT_BYTES * 1024, deadline=deadline)
+        after = os.fstat(fd)
+        if (held.st_dev, held.st_ino, held.st_size) != (after.st_dev, after.st_ino, after.st_size) or after.st_size != len(data):
+            raise CensusError("diagnostic log changed during read")
+        if deadline is not None:
+            deadline.check()
+        return data
+    finally:
+        os.close(fd)
+
+
+def _extract_events(prefix_fd: int, prefix_device: int, prefix_inode: int,
+                    *, deadline: Deadline | None = None) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    candidates = (
+        ("drive_c", "users", "steamuser", "Documents", "My Games", "Skyrim Special Edition", "SKSE", "GrassOracle.log"),
+        ("drive_c", "users", "steamuser", "Documents", "My Games", "Skyrim.INI", "SKSE", "GrassOracle.log"),
+    )
+    payloads = [
+        data for relative in candidates
+        if (data := _read_relative(prefix_fd, relative, MAX_EVENT_BYTES * 1024,
+                                    prefix_device, prefix_inode,
+                                    deadline=deadline)) is not None
+    ]
+    if len(payloads) != 1:
+        raise NoEvent("exactly one bounded Skyrim log is not present")
+    try:
+        lines = payloads[0].decode("utf-8", errors="strict").splitlines()
+    except UnicodeDecodeError as error:
+        raise CensusError("Skyrim log is not strict UTF-8") from error
+    prefix = re.compile(r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\] \[[A-Za-z]+\] (.*)$")
+    events: list[dict[str, object]] = []
+    acknowledgements: list[dict[str, object]] = []
+    for line in lines:
+        match = prefix.fullmatch(line)
+        if match is None or not match.group(1).startswith("{"):
+            continue
+        try:
+            value = json.loads(match.group(1), object_pairs_hook=_pairs_without_duplicates)
+        except (json.JSONDecodeError, CensusError) as error:
+            raise CensusError("structured Skyrim log event is malformed") from error
+        if not isinstance(value, dict):
+            raise CensusError("structured Skyrim log event is not an object")
+        event = value.get("event")
+        if event == EVENT:
+            events.append(value)
+        if event == ACK_EVENT:
+            acknowledgements.append(value)
+        if event in {"large-ref-merge-capture", "large-ref-merge-ready", "large-ref-merge-ready-map"} or (event == "large-ref-merge" and value.get("status") == "ready"):
+            raise CensusError("forbidden live map/ready event was emitted")
+    return events, acknowledgements
+
+
+def _extract_rendezvous(prefix_fd: int, prefix_device: int, prefix_inode: int,
+                        *, deadline: Deadline | None = None) -> dict[str, object]:
+    events, _ = _extract_events(prefix_fd, prefix_device, prefix_inode,
+                                 deadline=deadline)
+    if not events:
+        raise NoEvent("root rendezvous event is not present yet")
+    if len(events) != 1:
+        raise CensusError("duplicate root rendezvous events were emitted")
+    return events[0]
+
+
+def _extract_release_ack(prefix_fd: int, prefix_device: int, prefix_inode: int,
+                         *, deadline: Deadline | None = None) -> tuple[dict[str, object], dict[str, object]]:
+    events, acknowledgements = _extract_events(
+        prefix_fd, prefix_device, prefix_inode, deadline=deadline)
+    if not events:
+        raise NoEvent("root rendezvous event is not present yet")
+    if len(events) != 1:
+        raise CensusError("duplicate root rendezvous events were emitted")
+    if not acknowledgements:
+        raise NoEvent("root release acknowledgement is not present yet")
+    if len(acknowledgements) != 1:
+        raise CensusError("duplicate root release acknowledgements were emitted")
+    return events[0], acknowledgements[0]
+
+
+def _write_event(directory_fd: int, name: str, value: dict[str, object],
+                 *, deadline: Deadline | None = None) -> int:
+    payload = (json.dumps(value, separators=(",", ":")) + "\n").encode("utf-8")
+    if len(payload) > MAX_EVENT_BYTES:
+        raise CensusLimitError("rendezvous event artifact exceeds its bound")
+    if deadline is not None:
+        deadline.check()
+    info = os.fstat(directory_fd)
+    if not stat.S_ISDIR(info.st_mode):
+        raise CensusError("event output descriptor is not a directory")
+    try:
+        fd = os.open(name, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=directory_fd)
+    except OSError as error:
+        raise CensusError("rendezvous event artifact already exists or is unsafe") from error
+    try:
+        offset = 0
+        while offset < len(payload):
+            if deadline is not None:
+                deadline.check()
+            count = os.write(fd, payload[offset:])
+            if count <= 0:
+                raise CensusError("rendezvous event artifact write failed")
+            offset += count
+        os.fsync(fd)
+        if deadline is not None:
+            deadline.check()
+        if os.fstat(fd).st_size != len(payload):
+            raise CensusError("rendezvous event artifact changed")
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
+
+
+def _write_event_artifact(directory_fd: int, name: str, value: dict[str, object],
+                          *, deadline: Deadline | None = None) -> None:
+    payload = (json.dumps(value, separators=(",", ":")) + "\n").encode("utf-8")
+    fd = _write_event(directory_fd, name, value, deadline=deadline)
+    try:
+        os.close(fd)
+    except OSError as error:
+        raise CensusError("event artifact descriptor could not be closed") from error
+    digest_name = name + ".sha256"
+    if "/" in digest_name or not digest_name or len(digest_name) > MAX_PATH:
+        raise CensusError("event artifact hash name is unsafe")
+    _write_bytes(
+        directory_fd, digest_name,
+        (hashlib.sha256(payload).hexdigest() + "  " + name + "\n").encode("ascii"),
+        deadline=deadline,
+    )
+FDStat = Callable[[int], os.stat_result]
+
+
+def _proc_read(
+    proc_root: Path,
+    pid: int,
+    name: str,
+    limit: int,
+    *,
+    fstat: FDStat = os.fstat,
+    deadline: Deadline | None = None,
+) -> bytes:
+    if not PID_RE.fullmatch(str(pid)) or "/" in name or name in {"", ".", ".."}:
+        raise CensusError("unsafe proc path")
+    process = proc_root / str(pid)
+    process_fd = -1
+    try:
+        info = os.lstat(process)
+        if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+            raise CensusError("proc process entry is not a real directory")
+        process_fd = os.open(process, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        held_directory = fstat(process_fd)
+        if (held_directory.st_dev, held_directory.st_ino) != (info.st_dev, info.st_ino):
+            raise CensusError("proc process directory changed while opening")
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=process_fd)
+    except OSError as error:
+        if error.errno == errno.ENOENT and name in {"cmdline", "comm", "environ"}:
+            raise LaunchCorrelationAbsent(f"member has no proc {name}") from error
+        if error.errno in {errno.ENOENT, errno.EACCES, errno.EPERM} and name == "maps":
+            # A stable zombie/helper can remain in the held cgroup after its
+            # address space is gone.  The caller re-attests its PID/starttime,
+            # UID, and membership before treating this as noncandidate; a
+            # disappearing/replaced process still fails that re-attestation.
+            raise ProcMapsAbsent(f"proc member {pid} has no maps") from error
+        raise CensusError(
+            f"proc entry {pid}/{name} disappeared or is unsafe (errno={error.errno})"
+        ) from error
+    try:
+        if deadline is not None:
+            deadline.check()
+        before = fstat(fd)
+        if not stat.S_ISREG(before.st_mode):
+            raise CensusError("proc pseudo-file is not a regular readable entry")
+        data = _safe_read_fd(fd, limit, deadline=deadline)
+        after = fstat(fd)
+        current_directory = fstat(process_fd)
+        if (before.st_ino != after.st_ino or before.st_dev != after.st_dev or
+                not stat.S_ISREG(after.st_mode) or
+                (current_directory.st_dev, current_directory.st_ino) !=
+                (held_directory.st_dev, held_directory.st_ino)):
+            raise CensusError("proc file changed during read")
+        if deadline is not None:
+            deadline.check()
+        return data
+    finally:
+        os.close(fd)
+        if process_fd >= 0:
+            os.close(process_fd)
+
+
+ProcReader = Callable[[Path, int, str, int], bytes]
+
+
+def _read_proc(proc_root: Path, pid: int, name: str, limit: int,
+               proc_reader: ProcReader, deadline: Deadline | None) -> bytes:
+    if deadline is not None:
+        deadline.check()
+    if proc_reader is _proc_read:
+        payload = _proc_read(proc_root, pid, name, limit, deadline=deadline)
+    else:
+        payload = proc_reader(proc_root, pid, name, limit)
+    if deadline is not None:
+        deadline.check()
+    return payload
+
+
+def _proc_identity(proc_root: Path, pid: int, proc_reader: ProcReader = _proc_read,
+                   *, deadline: Deadline | None = None) -> ProcIdentity:
+    process = proc_root / str(pid)
+    try:
+        directory = os.lstat(process)
+        if not stat.S_ISDIR(directory.st_mode) or stat.S_ISLNK(directory.st_mode):
+            raise CensusError("proc process directory is not real")
+        uid = directory.st_uid
+    except OSError as error:
+        raise CensusError("proc process directory disappeared") from error
+    return ProcIdentity(pid, uid, parse_proc_stat(
+        _read_proc(proc_root, pid, "stat", MAX_PROC_READ, proc_reader, deadline), pid))
+
+
+def _proc_maps(proc_root: Path, pid: int, proc_reader: ProcReader = _proc_read,
+               *, deadline: Deadline | None = None) -> tuple[bytes, list[MapEntry]]:
+    payload = _read_proc(proc_root, pid, "maps", MAX_MAP_BYTES, proc_reader, deadline)
+    return payload, parse_maps(payload)
+
+
+def _proc_link(proc_root: Path, pid: int, name: str,
+               *, deadline: Deadline | None = None) -> str:
+    if name != "cwd" or not PID_RE.fullmatch(str(pid)):
+        raise CensusError("unsafe proc link")
+    process = proc_root / str(pid)
+    try:
+        info = os.lstat(process)
+        if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+            raise CensusError("proc process directory is not real")
+        process_fd = os.open(
+            process, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+        )
+    except OSError as error:
+        raise CensusError(f"proc link {pid}/{name} disappeared or is unsafe") from error
+    try:
+        if deadline is not None:
+            deadline.check()
+        held = os.fstat(process_fd)
+        if (held.st_dev, held.st_ino) != (info.st_dev, info.st_ino):
+            raise CensusError("proc link directory changed while opening")
+        try:
+            value = os.readlink(name, dir_fd=process_fd)
+        except OSError as error:
+            if error.errno == errno.ENOENT:
+                raise LaunchCorrelationAbsent("member has no proc cwd") from error
+            raise CensusError("proc cwd link is unavailable") from error
+        after = os.fstat(process_fd)
+        if (after.st_dev, after.st_ino) != (held.st_dev, held.st_ino):
+            raise CensusError("proc link directory changed during read")
+        if not value or "\x00" in value or "\n" in value or "\r" in value:
+            raise CensusError("proc cwd link is malformed")
+        if deadline is not None:
+            deadline.check()
+        return value
+    finally:
+        os.close(process_fd)
+
+
+def _parse_cmdline(payload: bytes) -> list[str]:
+    if not isinstance(payload, bytes) or len(payload) == 0 or len(payload) > MAX_CMDLINE_BYTES:
+        raise CensusLimitError("proc cmdline is outside its byte cap")
+    if not payload.endswith(b"\0"):
+        raise CensusError("proc cmdline is not NUL terminated")
+    fields = payload[:-1].split(b"\0")
+    if not fields or any(not field for field in fields):
+        raise CensusError("proc cmdline contains an empty argument")
+    try:
+        return [field.decode("utf-8") for field in fields]
+    except UnicodeDecodeError as error:
+        raise CensusError("proc cmdline is not strict UTF-8") from error
+
+
+def _parse_environ(payload: bytes) -> dict[str, str]:
+    if not isinstance(payload, bytes) or len(payload) == 0 or len(payload) > MAX_ENV_BYTES:
+        raise CensusLimitError("proc environ is outside its byte cap")
+    if not payload.endswith(b"\0"):
+        raise CensusError("proc environ is not NUL terminated")
+    result: dict[str, str] = {}
+    for field in payload[:-1].split(b"\0"):
+        if b"=" not in field:
+            raise CensusError("proc environ contains a malformed field")
+        key_bytes, value_bytes = field.split(b"=", 1)
+        try:
+            key, value = key_bytes.decode("ascii"), value_bytes.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise CensusError("proc environ is not strict text") from error
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) or key in result:
+            raise CensusError("proc environ contains an invalid or duplicate key")
+        if "\n" in value or "\r" in value:
+            raise CensusError("proc environ contains a forbidden value")
+        result[key] = value
+    return result
+
+
+def _normalized_path(value: str) -> str:
+    if not value.startswith("/") or "\x00" in value:
+        raise CensusError("launch path is not absolute")
+    return os.path.normpath(value)
+
+
+def _launch_correlation(
+    *,
+    proc_root: Path,
+    identity: ProcIdentity,
+    image: ImageIdentity,
+    event: dict[str, object],
+    expected_release_path: str | None,
+    proc_reader: ProcReader,
+    deadline: Deadline | None = None,
+) -> LaunchCorrelation:
+    cmdline = _parse_cmdline(_read_proc(
+        proc_root, identity.pid, "cmdline", MAX_CMDLINE_BYTES, proc_reader, deadline))
+    comm_payload = _read_proc(
+        proc_root, identity.pid, "comm", MAX_PROC_READ, proc_reader, deadline)
+    try:
+        comm = comm_payload.decode("ascii")
+    except UnicodeDecodeError as error:
+        raise CensusError("proc comm is not ASCII") from error
+    if not comm.endswith("\n") or comm[:-1] == "":
+        raise CensusError("proc comm is malformed")
+    cwd = _normalized_path(_proc_link(proc_root, identity.pid, "cwd", deadline=deadline))
+    expected_cwd = _normalized_path(str(Path(image.path).parent))
+    expected_host = _normalized_path(image.path)
+    expected_windows = "Z:" + expected_host.replace("/", "\\")
+    expected_paths = {expected_host, expected_windows}
+    # The launcher contract establishes argv[0] as the staged Skyrim path.
+    # A later argument containing that path is not provenance and refuses the
+    # candidate rather than being treated as equivalent.
+    if not cmdline or cmdline[0] not in expected_paths or any(
+            arg in expected_paths for arg in cmdline[1:]) or \
+            comm[:-1] != "SkyrimSE.exe" or cwd != expected_cwd:
+        raise LaunchCorrelationAbsent("member launch correlation does not match staged Skyrim")
+    expected_environment = {
+        "GRASS_ORACLE_MODE": "large-ref-merge",
+        "GRASS_ORACLE_LARGE_REF_CASE": str(event["case_id"]),
+        "GRASS_ORACLE_LARGE_REF_WORLDSPACE": str(event["worldspace_form_id"]),
+        "GRASS_ORACLE_LARGE_REF_NONCE": str(event["operation_nonce"]),
+        "GRASS_ORACLE_EXE_SHA256": str(event["executable_sha256"]),
+        "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256": str(event["address_library_sha256"]),
+        "GRASS_ORACLE_TARGET_INPUT_SHA256": str(event["target_input_sha256"]),
+    }
+    if expected_release_path is not None:
+        expected_environment["GRASS_ORACLE_LARGE_REF_RELEASE_PATH"] = expected_release_path
+    environment = _parse_environ(_read_proc(
+        proc_root, identity.pid, "environ", MAX_ENV_BYTES, proc_reader, deadline))
+    if any(environment.get(key) != value for key, value in expected_environment.items()):
+        raise LaunchCorrelationAbsent("member launch environment does not match rendezvous")
+    return LaunchCorrelation(
+        cmdline[0], comm[:-1], cwd,
+        tuple(sorted((key, environment[key]) for key in expected_environment)),
+    )
+
+
+def _read_cgroup(cgroup_fd: int, expected_device: int, expected_inode: int,
+                 *, deadline: Deadline | None = None) -> list[int]:
+    if deadline is not None:
+        deadline.check()
+    info = os.fstat(cgroup_fd)
+    if not stat.S_ISDIR(info.st_mode) or info.st_dev != expected_device or info.st_ino != expected_inode:
+        raise CensusError("held cgroup descriptor identity changed")
+    members = parse_cgroup_procs(_read_at(
+        cgroup_fd, "cgroup.procs", MAX_CGROUP_BYTES, deadline=deadline))
+    info_after = os.fstat(cgroup_fd)
+    if info_after.st_dev != expected_device or info_after.st_ino != expected_inode:
+        raise CensusError("held cgroup descriptor changed after enumeration")
+    if deadline is not None:
+        deadline.check()
+    return members
+
+
+def _image_identity(image_path: Path, expected_hash: str,
+                    *, deadline: Deadline | None = None) -> ImageIdentity:
+    if deadline is not None:
+        deadline.check()
+    if not HASH_RE.fullmatch(expected_hash):
+        raise CensusError("image hash is malformed")
+    try:
+        info = os.lstat(image_path)
+    except OSError as error:
+        raise CensusError("staged image is unavailable") from error
+    if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
+        raise CensusError("staged image is not a regular non-symlink file")
+    try:
+        if image_path.resolve(strict=True) != image_path:
+            raise CensusError("staged image path is not canonical")
+    except OSError as error:
+        raise CensusError("staged image path cannot be canonicalized") from error
+    if deadline is not None:
+        deadline.check()
+    digest = hashlib.sha256()
+    try:
+        image_fd = os.open(image_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError as error:
+        raise CensusError("staged image cannot be held without following a link") from error
+    try:
+        held = os.fstat(image_fd)
+        if (held.st_dev, held.st_ino, held.st_size) != (info.st_dev, info.st_ino, info.st_size):
+            raise CensusError("staged image identity changed while opening")
+        while True:
+            if deadline is not None:
+                deadline.check()
+            chunk = os.read(image_fd, READ_CHUNK)
+            if not chunk:
+                break
+            digest.update(chunk)
+            if deadline is not None:
+                deadline.check()
+        final_fd = os.fstat(image_fd)
+        final_path = os.lstat(image_path)
+        if ((final_fd.st_dev, final_fd.st_ino, final_fd.st_size) !=
+                (info.st_dev, info.st_ino, info.st_size) or
+                (final_path.st_dev, final_path.st_ino, final_path.st_size) !=
+                (info.st_dev, info.st_ino, info.st_size)):
+            raise CensusError("staged image identity changed")
+    except OSError as error:
+        raise CensusError("staged image disappeared during hash") from error
+    finally:
+        os.close(image_fd)
+    if digest.hexdigest() != expected_hash:
+        raise CensusError("staged image hash mismatch")
+    if deadline is not None:
+        deadline.check()
+    return ImageIdentity(str(image_path), info.st_dev, info.st_ino, info.st_size, expected_hash)
+
+
+def _mapping_for_root(entries: Iterable[MapEntry], address: int) -> MapEntry:
+    end_address = address + 0x90
+    if address <= 0 or end_address > (1 << 64):
+        raise CensusError("root address range is outside the bounded address space")
+    candidates: list[MapEntry] = []
+    for entry in entries:
+        if entry.permissions[0] != "r" or not entry.begin <= address or end_address > entry.end:
+            continue
+        candidates.append(entry)
+    if not candidates:
+        raise RootMappingAbsent("root address has no complete readable mapping")
+    if len(candidates) > 1:
+        raise CensusError("root address has multiple exact readable mappings")
+    return candidates[0]
+
+
+@dataclass(frozen=True)
+class CandidateObservation:
+    identity: ProcIdentity
+    first_maps_payload: bytes
+    root_mapping: MapEntry
+    launch: LaunchCorrelation
+
+
+def _observe_candidate(
+    *,
+    identity: ProcIdentity,
+    member_pids: list[int],
+    cgroup_fd: int,
+    cgroup_device: int,
+    cgroup_inode: int,
+    proc_root: Path,
+    address: int,
+    image: ImageIdentity,
+    event: dict[str, object],
+    expected_release_path: str | None,
+    proc_reader: ProcReader = _proc_read,
+    absence_counts: dict[str, int] | None = None,
+    image_observed: list[str] | None = None,
+    deadline: Deadline | None = None,
+) -> CandidateObservation | None:
+    """Observe one member, with typed absence distinct from refusal."""
+    if _read_cgroup(cgroup_fd, cgroup_device, cgroup_inode, deadline=deadline) != member_pids:
+        raise CensusError("cgroup membership changed before map observation")
+    try:
+        first_payload, first_entries = _proc_maps(
+            proc_root, identity.pid, proc_reader, deadline=deadline)
+        if image_observed is not None:
+            for entry in first_entries:
+                if (entry.path is not None and
+                        (Path(entry.path).name.casefold() == Path(image.path).name.casefold() or
+                         Path(entry.path).name.casefold().startswith(
+                             Path(image.path).name.casefold() + " "))):
+                    image_observed.append(
+                        f"{entry.path}|{entry.device_major:02x}:{entry.device_minor:02x}|{entry.inode}"
+                    )
+                    if len(image_observed) >= 32:
+                        break
+        first_root = _mapping_for_root(first_entries, address)
+        first_launch = _launch_correlation(
+            proc_root=proc_root, identity=identity, image=image, event=event,
+            expected_release_path=expected_release_path, proc_reader=proc_reader,
+            deadline=deadline,
+        )
+    except RootMappingAbsent:
+        absence = True
+        if absence_counts is not None:
+            absence_counts["root"] = absence_counts.get("root", 0) + 1
+    except ProcMapsAbsent:
+        absence = True
+        if absence_counts is not None:
+            absence_counts["maps"] = absence_counts.get("maps", 0) + 1
+    except LaunchCorrelationAbsent:
+        absence = True
+        if absence_counts is not None:
+            absence_counts["launch"] = absence_counts.get("launch", 0) + 1
+    else:
+        absence = False
+    if absence:
+        current = _proc_identity(proc_root, identity.pid, proc_reader, deadline=deadline)
+        if current != identity:
+            raise CensusError("noncandidate PID/starttime/UID changed during observation")
+        if _read_cgroup(cgroup_fd, cgroup_device, cgroup_inode, deadline=deadline) != member_pids:
+            raise CensusError("cgroup membership changed during noncandidate observation")
+        return None
+    second_payload, second_entries = _proc_maps(
+        proc_root, identity.pid, proc_reader, deadline=deadline)
+    if first_payload != second_payload:
+        raise CensusError("target maps changed during observation")
+    try:
+        second_root = _mapping_for_root(second_entries, address)
+        second_launch = _launch_correlation(
+            proc_root=proc_root, identity=identity, image=image, event=event,
+            expected_release_path=expected_release_path, proc_reader=proc_reader,
+            deadline=deadline,
+        )
+    except RootMappingAbsent as error:
+        raise CensusError("target root mapping disappeared during observation") from error
+    except LaunchCorrelationAbsent as error:
+        raise CensusError("target launch correlation disappeared during observation") from error
+    current = _proc_identity(proc_root, identity.pid, proc_reader, deadline=deadline)
+    if current != identity:
+        raise CensusError("target PID/starttime/UID changed during observation")
+    if _read_cgroup(cgroup_fd, cgroup_device, cgroup_inode, deadline=deadline) != member_pids:
+        raise CensusError("cgroup membership changed after map observation")
+    if second_root != first_root:
+        raise CensusError("target root mapping changed during observation")
+    if second_launch != first_launch:
+        raise CensusError("target launch correlation changed during observation")
+    return CandidateObservation(current, first_payload, second_root, second_launch)
+
+
+def _member_snapshot(cgroup_fd: int, expected_device: int, expected_inode: int,
+                     proc_root: Path, uid: int,
+                     proc_reader: ProcReader = _proc_read,
+                     *, deadline: Deadline | None = None) -> list[ProcIdentity]:
+    members = _read_cgroup(cgroup_fd, expected_device, expected_inode, deadline=deadline)
+    snapshot: list[ProcIdentity] = []
+    for pid in members:
+        identity = _proc_identity(proc_root, pid, proc_reader, deadline=deadline)
+        if identity.uid != uid:
+            raise CensusError("cgroup member belongs to a foreign UID")
+        snapshot.append(identity)
+    if [item.pid for item in snapshot] != members:
+        raise CensusError("cgroup member inventory changed during identity read")
+    final_snapshot = [_proc_identity(proc_root, pid, proc_reader, deadline=deadline) for pid in members]
+    if final_snapshot != snapshot:
+        raise CensusError("cgroup member PID/starttime/UID changed during identity read")
+    if _read_cgroup(cgroup_fd, expected_device, expected_inode, deadline=deadline) != members:
+        raise CensusError("cgroup membership changed during identity read")
+    return final_snapshot
+
+
+def census(*, event: dict[str, object], cgroup_fd: int, cgroup_device: int,
+           cgroup_inode: int, proc_root: Path, staged_image: Path,
+           staged_image_sha256: str, expected_uid: int, output_dir_fd: int,
+           output_name: str = "RootRendezvous.json", runner_pid: int | None = None,
+           runner_starttime: int | None = None, clock: Callable[[], float] = time.monotonic,
+           timeout_seconds: float = 20.0, interval_seconds: float = 0.05,
+           proc_reader: ProcReader = _proc_read,
+           expected_release_path: str | None = None,
+           deadline: Deadline | None = None) -> dict[str, object]:
+    if timeout_seconds <= 0 or timeout_seconds > 20 or interval_seconds <= 0 or interval_seconds > 5:
+        raise CensusError("census lifetime is outside its bound")
+    if deadline is None:
+        deadline = Deadline(clock() + timeout_seconds, clock)
+    deadline.check()
+    validate_event(event)
+    _integer(expected_uid, "expected UID", maximum=2**31 - 1)
+    image = _image_identity(staged_image, staged_image_sha256, deadline=deadline)
+    address = root_address(event)
+    samples = 0
+    last_members: list[ProcIdentity] = []
+    target: tuple[ProcIdentity, MapEntry] | None = None
+    accepted_launch: LaunchCorrelation | None = None
+    absence_counts: dict[str, int] = {}
+    image_observed: list[str] = []
+    while True:
+        deadline.check()
+        samples += 1
+        if samples > 1800:
+            raise CensusLimitError("census sample count exceeds its cap")
+        members = _member_snapshot(
+            cgroup_fd, cgroup_device, cgroup_inode, proc_root, expected_uid, proc_reader,
+            deadline=deadline,
+        )
+        member_pids = [item.pid for item in members]
+        last_members = members
+        candidates: list[CandidateObservation] = []
+        for identity in members:
+            if runner_pid is not None and identity.pid == runner_pid:
+                if runner_starttime is None or identity.starttime != runner_starttime:
+                    raise CensusError("runner PID was reused")
+                continue
+            observation = _observe_candidate(
+                identity=identity,
+                member_pids=member_pids,
+                cgroup_fd=cgroup_fd,
+                cgroup_device=cgroup_device,
+                cgroup_inode=cgroup_inode,
+                proc_root=proc_root,
+                address=address,
+                image=image,
+                event=event,
+                expected_release_path=expected_release_path,
+                proc_reader=proc_reader,
+                absence_counts=absence_counts,
+                image_observed=image_observed,
+                deadline=deadline,
+            )
+            if observation is not None:
+                candidates.append(observation)
+        if len(candidates) > 1:
+            raise CensusError("multiple target candidates share the root mapping")
+        if len(candidates) == 1:
+            candidate = candidates[0]
+            accepted_launch = candidate.launch
+            final_members = _member_snapshot(
+                cgroup_fd, cgroup_device, cgroup_inode, proc_root, expected_uid, proc_reader,
+                deadline=deadline,
+            )
+            if [(item.pid, item.starttime, item.uid) for item in final_members] != [(item.pid, item.starttime, item.uid) for item in members]:
+                raise CensusError("complete member inventory changed before acceptance")
+            final_identity = _proc_identity(
+                proc_root, candidate.identity.pid, proc_reader, deadline=deadline)
+            if final_identity != candidate.identity:
+                raise CensusError("target identity changed before acceptance")
+            final_payload, final_entries = _proc_maps(
+                proc_root, candidate.identity.pid, proc_reader, deadline=deadline)
+            final_mapping = _mapping_for_root(final_entries, address)
+            final_launch = _launch_correlation(
+                proc_root=proc_root, identity=final_identity, image=image, event=event,
+                expected_release_path=expected_release_path, proc_reader=proc_reader,
+                deadline=deadline,
+            )
+            if (final_payload != candidate.first_maps_payload or
+                    final_mapping != candidate.root_mapping or
+                    final_launch != candidate.launch):
+                raise CensusError("target mapping changed before acceptance")
+            target = (final_identity, final_mapping)
+            break
+        remaining = deadline.remaining()
+        time.sleep(min(interval_seconds, remaining))
+    if target is None:
+        raise CensusError(
+            "no unique target mapping observed before timeout "
+            f"(absent-root={absence_counts.get('root', 0)}, "
+            f"absent-launch={absence_counts.get('launch', 0)}, "
+            f"absent-maps={absence_counts.get('maps', 0)}, "
+            f"expected-image={image.path}|{os.major(image.device):02x}:"
+            f"{os.minor(image.device):02x}|{image.inode}, "
+            f"image-observed={image_observed[:32]})"
+        )
+    assert target is not None
+    assert accepted_launch is not None
+    members = last_members
+    identity, mapping = target
+    result: dict[str, object] = {
+        "schema": 1,
+        "event": "large-ref-root-census",
+        "status": "correlated-match",
+        "operation_nonce": event["operation_nonce"],
+        "root_address": event["root_address"],
+        "root_size": event["root_size"],
+        "case_id": event["case_id"],
+        "worldspace_form_id": event["worldspace_form_id"],
+        "staged_image_path": image.path,
+        "staged_image_sha256": image.sha256,
+        "staged_image_device": image.device,
+        "staged_image_inode": image.inode,
+        "staged_image_size": image.size,
+        "staged_image_mapping": "not-observed",
+        "launch_correlation": "nonce-bound-metadata",
+        "executable_provenance": "not-established",
+        "member_count": len(members),
+        "members": [
+            {"pid": item.pid, "starttime": item.starttime, "uid": item.uid}
+            for item in members
+        ],
+        "target": {
+            "pid": identity.pid,
+            "starttime": identity.starttime,
+            "uid": identity.uid,
+            "mapping_begin": f"0x{mapping.begin:016X}",
+            "mapping_end": f"0x{mapping.end:016X}",
+            "permissions": mapping.permissions,
+            "device_major": mapping.device_major,
+            "device_minor": mapping.device_minor,
+            "inode": mapping.inode,
+            "path": None,
+            "comm": accepted_launch.comm,
+            "cwd": accepted_launch.cwd,
+            "command_path": accepted_launch.command_path,
+        },
+        "windows_linux_pid_equivalence": "not-established",
+        "sample_count": samples,
+    }
+    artifact_payload = _write_json(output_dir_fd, output_name, result, deadline=deadline)
+    digest_name = output_name + ".sha256"
+    if "/" in digest_name or len(digest_name) > MAX_PATH:
+        raise CensusError("census artifact hash name is unsafe")
+    _write_bytes(
+        output_dir_fd,
+        digest_name,
+        (hashlib.sha256(artifact_payload).hexdigest() + "  " + output_name + "\n").encode("ascii"),
+        deadline=deadline,
+    )
+    deadline.check()
+    return result
+
+
+def _write_json(directory_fd: int, name: str, value: dict[str, object],
+                *, deadline: Deadline | None = None) -> bytes:
+    if "/" in name or not name or name in {".", ".."}:
+        raise CensusError("unsafe output name")
+    payload = (json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode("utf-8")
+    if len(payload) > MAX_EVENT_BYTES * 4:
+        raise CensusLimitError("census artifact exceeds its byte cap")
+    if deadline is not None:
+        deadline.check()
+    info = os.fstat(directory_fd)
+    if not stat.S_ISDIR(info.st_mode):
+        raise CensusError("output descriptor is not a directory")
+    try:
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=directory_fd)
+    except OSError as error:
+        raise CensusError("census artifact could not be created exclusively") from error
+    try:
+        offset = 0
+        while offset < len(payload):
+            if deadline is not None:
+                deadline.check()
+            count = os.write(fd, payload[offset:])
+            if count <= 0:
+                raise CensusError("census artifact write failed")
+            offset += count
+        os.fsync(fd)
+        if deadline is not None:
+            deadline.check()
+        after = os.fstat(fd)
+        if not stat.S_ISREG(after.st_mode) or after.st_size != len(payload):
+            raise CensusError("census artifact identity changed")
+        entry = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        if (entry.st_dev, entry.st_ino, entry.st_size) != (after.st_dev, after.st_ino, after.st_size):
+            raise CensusError("census artifact namespace identity changed")
+        return payload
+    finally:
+        os.close(fd)
+
+
+def write_release(*, output_dir_fd: int, name: str, nonce: str,
+                  deadline: Deadline | None = None) -> None:
+    _string(nonce, "operation_nonce", NONCE_RE)
+    if name != f"root-release-{nonce}":
+        raise CensusError("release name is not bound to the operation nonce")
+    _write_bytes(output_dir_fd, name, (nonce + "\n").encode("ascii"), deadline=deadline)
+
+
+def _write_bytes(directory_fd: int, name: str, payload: bytes,
+                 *, deadline: Deadline | None = None) -> None:
+    if "/" in name or not name or name in {".", ".."}:
+        raise CensusError("unsafe release name")
+    info = os.fstat(directory_fd)
+    if not stat.S_ISDIR(info.st_mode):
+        raise CensusError("release descriptor is not a directory")
+    if deadline is not None:
+        deadline.check()
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=directory_fd)
+    try:
+        offset = 0
+        while offset < len(payload):
+            if deadline is not None:
+                deadline.check()
+            count = os.write(fd, payload[offset:])
+            if count <= 0:
+                raise CensusError("release write failed")
+            offset += count
+        os.fsync(fd)
+        if deadline is not None:
+            deadline.check()
+        written = os.fstat(fd)
+        if not stat.S_ISREG(written.st_mode) or written.st_size != len(payload):
+            raise CensusError("release identity changed")
+        entry = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        if (entry.st_dev, entry.st_ino, entry.st_size) != (written.st_dev, written.st_ino, written.st_size):
+            raise CensusError("release namespace identity changed")
+    finally:
+        os.close(fd)
+
+
+def _open_dir(path: str) -> tuple[int, os.stat_result]:
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    info = os.fstat(fd)
+    if not stat.S_ISDIR(info.st_mode):
+        os.close(fd)
+        raise CensusError("input path is not a directory")
+    return fd, info
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--event", help="strict JSON event file")
+    parser.add_argument("--event-fd", type=int, help="held strict JSON event descriptor")
+    parser.add_argument("--expected-nonce")
+    parser.add_argument("--expected-case")
+    parser.add_argument("--expected-exe")
+    parser.add_argument("--expected-address-library")
+    parser.add_argument("--expected-target-input")
+    parser.add_argument("--expected-release-path")
+    parser.add_argument("--cgroup-fd", required=True, type=int)
+    parser.add_argument("--cgroup-device", required=True, type=int)
+    parser.add_argument("--cgroup-inode", required=True, type=int)
+    parser.add_argument("--proc-root", default="/proc")
+    parser.add_argument("--staged-image", required=True)
+    parser.add_argument("--staged-image-sha256", required=True)
+    parser.add_argument("--uid", required=True, type=int)
+    parser.add_argument("--output-dir-fd", required=True, type=int)
+    parser.add_argument("--output-name", default="RootRendezvous.json")
+    parser.add_argument("--runner-pid", type=int)
+    parser.add_argument("--runner-starttime", type=int)
+    parser.add_argument("--release-dir-fd", type=int)
+    parser.add_argument("--release-name")
+    parser.add_argument("--deadline-monotonic", type=float)
+    parser.add_argument("--ack-only", action="store_true")
+    parser.add_argument("--ack-name", default="RootReleaseAck.json")
+    parser.add_argument("--prefix-fd", type=int)
+    parser.add_argument("--prefix-device", type=int)
+    parser.add_argument("--prefix-inode", type=int)
+    parser.add_argument("--capture-dir-fd", type=int)
+    parser.add_argument("--capture-device", type=int)
+    parser.add_argument("--capture-inode", type=int)
+    parser.add_argument("--event-name", default="RootRendezvousEvent.json")
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        now = time.monotonic()
+        if args.deadline_monotonic is None:
+            deadline = Deadline(now + 20.0)
+        elif (not math.isfinite(args.deadline_monotonic) or
+              args.deadline_monotonic <= now or
+              args.deadline_monotonic > now + 20.0):
+            raise CensusError("operation deadline is outside its bound")
+        else:
+            deadline = Deadline(args.deadline_monotonic)
+        if args.prefix_fd is not None:
+            required = (
+                args.prefix_device, args.prefix_inode, args.capture_dir_fd,
+                args.capture_device, args.capture_inode,
+            )
+            if any(value is None for value in required):
+                raise CensusError("prefix/capture descriptor attestation is incomplete")
+            capture_info = os.fstat(args.capture_dir_fd)
+            if (not stat.S_ISDIR(capture_info.st_mode) or
+                    capture_info.st_dev != args.capture_device or
+                    capture_info.st_ino != args.capture_inode):
+                raise CensusError("capture descriptor identity changed")
+            event = _extract_rendezvous(
+                args.prefix_fd, args.prefix_device, args.prefix_inode,
+                deadline=deadline)
+            validate_event(
+                event, expected_nonce=args.expected_nonce,
+                expected_case=args.expected_case, expected_exe=args.expected_exe,
+                expected_address_library=args.expected_address_library,
+                expected_target_input=args.expected_target_input,
+            )
+            if args.ack_only:
+                event, acknowledgement = _extract_release_ack(
+                    args.prefix_fd, args.prefix_device, args.prefix_inode,
+                    deadline=deadline)
+                validate_event(
+                    event, expected_nonce=args.expected_nonce,
+                    expected_case=args.expected_case, expected_exe=args.expected_exe,
+                    expected_address_library=args.expected_address_library,
+                    expected_target_input=args.expected_target_input)
+                validate_release_ack(
+                    acknowledgement, event=event,
+                    expected_nonce=args.expected_nonce,
+                    expected_case=args.expected_case,
+                    expected_exe=args.expected_exe,
+                    expected_address_library=args.expected_address_library,
+                    expected_target_input=args.expected_target_input)
+                deadline.check()
+                _write_event_artifact(
+                    args.capture_dir_fd, args.ack_name, acknowledgement,
+                    deadline=deadline)
+                return 0
+            _write_event_artifact(
+                args.capture_dir_fd, args.event_name, event, deadline=deadline)
+            result = census(
+                event=event, cgroup_fd=args.cgroup_fd,
+                cgroup_device=args.cgroup_device, cgroup_inode=args.cgroup_inode,
+                proc_root=Path(args.proc_root), staged_image=Path(args.staged_image),
+                staged_image_sha256=args.staged_image_sha256, expected_uid=args.uid,
+                output_dir_fd=args.capture_dir_fd, output_name=args.output_name,
+                runner_pid=args.runner_pid, runner_starttime=args.runner_starttime,
+                expected_release_path=args.expected_release_path,
+                deadline=deadline,
+            )
+            if args.release_dir_fd is None or args.release_name is None:
+                raise CensusError("release descriptor/name are required")
+            deadline.check()
+            write_release(output_dir_fd=args.release_dir_fd, name=args.release_name,
+                          nonce=str(result["operation_nonce"]), deadline=deadline)
+            return 0
+        if (args.event is None) == (args.event_fd is None):
+            raise CensusError("exactly one event path or held event descriptor is required")
+        if args.event_fd is not None:
+            os.lseek(args.event_fd, 0, os.SEEK_SET)
+            payload = _safe_read_fd(args.event_fd, MAX_EVENT_BYTES, deadline=deadline)
+        else:
+            payload = _read_path_secure(Path(args.event), MAX_EVENT_BYTES, deadline=deadline)
+        event = parse_event_bytes(
+            payload,
+            expected_nonce=args.expected_nonce,
+            expected_case=args.expected_case,
+            expected_exe=args.expected_exe,
+            expected_address_library=args.expected_address_library,
+            expected_target_input=args.expected_target_input,
+        )
+        deadline.check()
+        result = census(
+            event=event, cgroup_fd=args.cgroup_fd,
+            cgroup_device=args.cgroup_device, cgroup_inode=args.cgroup_inode,
+            proc_root=Path(args.proc_root), staged_image=Path(args.staged_image),
+            staged_image_sha256=args.staged_image_sha256, expected_uid=args.uid,
+            output_dir_fd=args.output_dir_fd, output_name=args.output_name,
+            runner_pid=args.runner_pid, runner_starttime=args.runner_starttime,
+            expected_release_path=args.expected_release_path,
+            deadline=deadline,
+        )
+        if args.release_dir_fd is not None or args.release_name is not None:
+            if args.release_dir_fd is None or args.release_name is None:
+                raise CensusError("release descriptor/name must be supplied together")
+            deadline.check()
+            write_release(output_dir_fd=args.release_dir_fd, name=args.release_name,
+                          nonce=str(result["operation_nonce"]), deadline=deadline)
+    except NoEvent:
+        return 1
+    except (CensusError, OSError, ValueError) as error:
+        print(f"large-reference root census refused: {error}", file=sys.stderr)
+        return 3
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

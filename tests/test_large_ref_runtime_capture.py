@@ -459,11 +459,47 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         self.assertNotIn("pgrep", source)
         self.assertNotRegex(source, r"\bkill(?:\s|[-])")
 
+    def test_runner_deadline_and_native_ack_are_required_for_fixture_success(self) -> None:
+        source = RUNNER.read_text(encoding="utf-8")
+        self.assertIn("operation_deadline=", source)
+        self.assertIn("--deadline-monotonic", source)
+        self.assertIn("--ack-only", source)
+        self.assertIn("--ack-name RootReleaseAck.json", source)
+        self.assertIn("native root release acknowledgement was not accepted", source)
+        self.assertLess(source.index("operation_deadline="), source.index("--deadline-monotonic"))
+        self.assertLess(source.index("rendezvous_found=1"), source.index("ack_found=0"))
+
+    def test_native_ack_and_protection_contract_is_separate_and_fail_closed(self) -> None:
+        source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
+        self.assertIn('kRootReleaseAckEvent =', source)
+        self.assertIn('"large-ref-root-release-ack"', source)
+        self.assertIn("BuildRootReleaseAckEvent", source)
+        self.assertIn("[[nodiscard]] bool WaitForRootRelease", source)
+        self.assertIn("bounded_hold_release_accepted", source)
+        self.assertIn("if (WaitForRootRelease(*rendezvous))", source)
+        begin = source.index("bool IsReadableProtection(")
+        end = source.index("bool IsReadableRange(", begin)
+        helper = source[begin:end]
+        for token in (
+            "PAGE_READONLY", "PAGE_READWRITE", "PAGE_WRITECOPY",
+            "PAGE_EXECUTE_READ", "PAGE_EXECUTE_READWRITE",
+            "PAGE_EXECUTE_WRITECOPY",
+        ):
+            self.assertIn(token, helper)
+        self.assertIn("protection & ~static_cast<DWORD>(0xFFu)", helper)
+        self.assertIn("IsReadableProtection(info.Protect)", source)
+        self.assertIn("IsReadableProtection(region.Protect)", source)
+        # Execute-only, PAGE_NOACCESS, guard, and unknown modifiers are not in
+        # the allow-list; the helper must not regress into bit-test semantics.
+        self.assertNotIn("PAGE_EXECUTE:\n", helper)
+        self.assertIn("PAGE_GUARD", source)
+
     def test_runtime_mode_is_pretraversal_fail_closed_and_noexcept(self) -> None:
         source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
         self.assertIn('map-stability-unproven', source)
         self.assertIn('large-ref-merge-admission', source)
         self.assertIn('large-ref-merge-refusal', source)
+        self.assertIn('large-ref-root-release-ack', source)
         self.assertIn('EmitRefusalEvent', source)
         for reason in (
             'kFullPluginCountMismatch', 'kLightPluginCountMismatch',
@@ -512,6 +548,43 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         refusal = source.index("BuildRefusalEvent")
         self.assertIn('expected_count', source[refusal:])
         self.assertIn('expected_index', source[refusal:])
+
+    def test_root_release_path_is_exact_nonce_bound_before_win32_api(self) -> None:
+        source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
+        begin = source.index("bool IsReleasePath(")
+        end = source.index("bool IsExpectedSkyrimModule", begin)
+        validator = source[begin:end]
+        self.assertIn("std::string_view nonce", validator)
+        self.assertIn("IsNonce(nonce)", validator)
+        self.assertIn('constexpr std::string_view prefix = "root-release-"', validator)
+        self.assertIn("component.starts_with(prefix)", validator)
+        self.assertIn("component.empty()", validator)
+        self.assertIn("component.back() == '.'", validator)
+        self.assertIn("component.back() == ' '", validator)
+        self.assertIn("componentBegin = separator + 1u", validator)
+        self.assertNotIn('value.starts_with("Z:/")', validator)
+        self.assertNotIn('find_first_of("\\\\/")', validator)
+        self.assertIn("IsReleasePath(*releasePath, *nonce)", validator)
+        self.assertIn('output.append("\\\",\\\"windows_process_id\\\":");', source)
+
+        runner = (ROOT / "scripts" / "run-oracle-large-ref-merge-isolated.sh").read_text(encoding="utf-8")
+        self.assertIn('release_name="root-release-${operation_nonce}"', runner)
+        self.assertIn('GRASS_ORACLE_LARGE_REF_RELEASE_PATH="${release_path_windows}"', runner)
+        self.assertIn("for _ in range(4):", runner)
+        self.assertIn("os.lseek(fd, 0, os.SEEK_SET)", runner)
+        self.assertIn('sleep "${OBSERVER_ROOT_RENDEZVOUS_SETTLE_SECONDS:-2}"', runner)
+        launcher = (ROOT / "scripts" / "launch-headless-fixture.sh").read_text(encoding="utf-8")
+        self.assertIn('exec "${proton_bin}" run ./skse64_loader.exe', launcher)
+        self.assertNotIn("large-ref-merge-admission", launcher)
+
+    def test_linux_census_is_test_only_oracle_infrastructure(self) -> None:
+        cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        testing_gate = cmake.index("if(BUILD_TESTING)")
+        self.assertNotIn("large_ref_root_census", cmake[:testing_gate])
+        native = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
+        self.assertNotIn("large_ref_root_census", native)
+        self.assertIn("add_test(", cmake[testing_gate:])
+        self.assertIn("test_large_ref_root_census.py", cmake[testing_gate:])
 
 
 if __name__ == "__main__":

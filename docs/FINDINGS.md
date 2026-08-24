@@ -1,5 +1,71 @@
 # Current findings
 
+## F-168 - Confirmed bounded large-reference root identity boundary
+
+**Status:** The nonce/event contract and synthetic Linux identity census are
+**Confirmed**; live Fixture A/B process ownership remains **Unknown**.
+
+The unchanged schema-1 `large-ref-merge-admission` event still blocks with
+`map-stability-unproven`. Only after its complete `0x90` readability check may
+the fixture path emit schema-1 `large-ref-root-rendezvous`, carrying a
+cryptographically random operation nonce, fixed-width root address,
+`VirtualQuery` region facts, Windows PID, and exact fixture/hash identity.
+The event explicitly labels Linux PID binding as `not-established` and has no
+map content, ready state, generation, freeze, or memory-read result.
+
+The Linux census is descriptor-attested and bounded. It inventories every
+unique PID in the held cgroup, rechecks cgroup identity/membership, UID,
+starttime, and proc maps, and accepts exactly one process with a readable map
+containing the root plus nonce-correlated launch metadata from `cmdline`,
+`comm`, `cwd`, and nonce/mode/case/worldspace/hash/release environment. These
+fields are self-reported correlation under the trusted cgroup, not immutable
+executable authentication. The staged image hash/device/inode is retained
+separately. Controlled Wine runs showed no staged image mapping in
+`/proc/<pid>/maps`, so artifacts say `staged_image_mapping=not-observed` and
+`executable_provenance=not-established`; this is not silently approximated.
+It refuses zero/multiple candidates, malformed/oversized/racing inputs,
+foreign UID, PID reuse, replacement/symlink/path ambiguity, duplicate or
+forbidden events, and nonce/root/hash mismatches. Private artifacts are
+exclusive mode `0600` below mode `0700` roots and contain normalized identity,
+not game bytes.
+
+The native hold has a separate strict `large-ref-root-release-ack` event. The
+runner establishes one monotonic deadline before hashing/census, checks it
+around bounded reads and artifact/release writes, and accepts success only
+after one nonce/root/case/hash-bound acknowledgement with
+`bounded_hold_release_accepted=true`. A late or missing ACK is refusal.
+
+Evidence: `tools/large_ref_root_census.py`,
+`tests/test_large_ref_root_census.py`, and
+`src/LargeReferenceRuntimeCapture.cpp`; the runner integration is in
+`scripts/run-oracle-large-ref-merge-isolated.sh`. The dedicated census is
+oracle-validation infrastructure only; offline core and production CLI paths
+remain cross-platform and free of Wine/Proton/Skyrim requirements.
+
+**Confirmed:** early controlled A attempts exposed a malformed native event
+serialization defect, which was fixed and rebuilt; subsequent attempts
+reached the held event but encountered Wine helper proc churn, valid deleted
+map paths, no exact staged-image map, and final prefix registry/cleanup
+failures. The one post-repair `evidence-a-root-rendezvous-20260824` run
+exited before registry/Skyrim logs; its systemd unit then waited only on
+`winedevice.exe` until bounded SIGABRT/SIGKILL collection. No census artifact
+was accepted, no Fixture B run was started, and no live ownership evidence is
+claimed. The later lead-controlled A attempt
+`captures/private/evidence-a-root-rendezvous-20260824-lead1` exited before
+registry/Skyrim/capture artifacts; runtime root
+`runtime/private/large-ref-merge-20260824T204623Z-1623326` and unit
+`ogc-large-ref-merge-20260824T204623Z-1623318-31414.service` ended after one
+bounded SIGABRT/SIGKILL `winedevice.exe` collection, with an absent/empty final
+unit and no survivor. With final12 and the earlier post-repair A attempt, this
+is the third consecutive post-repair setup/lifecycle failure. Retries are
+stopped and B remains gated.
+
+**Unknown:** whether the nonce-correlated launch metadata remains stable long
+ enough for a future accepted run, whether the root remains allocator-live/coherent, whether
+any Linux PID can be equated to the Windows PID, and whether a future
+synchronized graph operation could safely use this identity. No process memory
+was read and no live map was traversed.
+
 ## F-167 - Confirmed dynamic graph discovery and raw replay boundary
 
 **Status:** Dynamic discovery, bounded replay, semantic-validator feed, and

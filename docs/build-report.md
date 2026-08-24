@@ -1,5 +1,82 @@
 # Reproducible build report
 
+## 2026-08-24 - Bounded root-owner correlation, deadline, and ACK validation
+
+The reviewed implementation is in
+`src/LargeReferenceRuntimeCapture.cpp`,
+`tools/large_ref_root_census.py`,
+`scripts/run-oracle-large-ref-merge-isolated.sh`,
+`tests/test_large_ref_root_census.py`, and
+`tests/test_large_ref_runtime_capture.py`. The existing admission/refusal
+source contracts remain unchanged. The Linux module is private
+oracle-validation infrastructure; offline core and production CLI paths do
+not require Wine, Proton, or Skyrim.
+
+Current source hashes (refresh after this validation pass) are:
+
+```text
+src/LargeReferenceRuntimeCapture.cpp 6a453cd7254973ee43f14ce2adb5e1c0ebf5b9b028687144bc8f3290991d3b15
+tools/large_ref_root_census.py 3f1c0e73d376ab690af8c343774c1f134fdc50c49e2c344297730e5fec94b4a7
+scripts/run-oracle-large-ref-merge-isolated.sh e19bc3c04489185195be559ca3c6137f3882c782e4620b846be2fcfe3d360f80
+tests/test_large_ref_root_census.py 9e3f0f869026c4c89d074fd37105c4978f4732e21829422f4cf44f4bcb5e387b
+tests/test_large_ref_runtime_capture.py 3a760922a9a15156b9a8a08adb39eab8a422b9981792f4cc0028b75d5f74aa16
+CMakeLists.txt 7c4013fae61f37d9e8afa8b37b243af2bf48fff8d6339f8181330a856707fe26
+```
+
+Static/synthetic validation completed:
+
+The repaired result contract is `status=correlated-match` with
+`launch_correlation=nonce-bound-metadata`,
+`executable_provenance=not-established`, and
+`staged_image_mapping=not-observed`. The Python protection helper mirrors the
+native six-base readable `VirtualQuery` allow-list and rejects execute-only,
+no-access, guard, and unknown modifiers. A single injected monotonic deadline
+covers image hashing, member/proc reads, artifact writes, and release; the
+native `large-ref-root-release-ack` is required after release before success.
+
+```text
+python3 -W error -m unittest tests.test_large_ref_root_census tests.test_large_ref_runtime_capture tests.test_large_ref_admission tests.test_large_ref_refusal -q  # 76/76 passed, warning-clean
+python3 -W error -m unittest discover -s tests -p 'test_*.py' -q       # 284 passed, 1 opt-in skip
+python3 -m compileall -q tools tests                         # passed
+bash -n scripts/run-oracle-large-ref-merge-isolated.sh        # passed
+ctest --test-dir build/offline --output-on-failure --parallel 4 # 30/30 passed
+git diff --check                                              # passed
+```
+
+The capped package build used the installed
+`localhost/grass-oracle-builder:latest` image and the repository mounted at
+`/work:Z`:
+
+```text
+podman run --rm --tmpfs /vcpkg-cache -v "$PWD:/work:Z" -w /work --entrypoint bash localhost/grass-oracle-builder:latest -lc 'set -euo pipefail; scripts/build.sh'  # passed; CMake/vcpkg concurrency 4
+build/GrassOracle.dll sha256 678443484b4b8ac981d0103abd0f4adcec6284f1a66c987483cc0929e8e31a19 size 1386496 mode 0755
+dist/GrassOracle-0.3.67.zip sha256 ad8af95c3cb2ec3477cd7a76e7add40a49bbd126e547a5a05077429874fe6338 size 475440 mode 0644
+```
+
+Controlled A diagnostics remain non-decisive. Initial/rerun/rerun2 had
+malformed native JSON (fixed quote); fixed/final2 had disappearing maps;
+final3/final4 had helper map deletion races; final5 had valid `(deleted)` map
+paths; final6 timed out; final7-final10 showed no staged image map and led to
+the nonce-correlated launch-metadata contract; final11 failed prefix registry setup;
+final12 and the first post-repair
+`captures/private/evidence-a-root-rendezvous-20260824` run exited before
+registry/Skyrim logs and left only `winedevice.exe` for bounded systemd
+stop-timeout collection. The evidence-A runtime root is
+`runtime/private/large-ref-merge-20260824T203645Z-1611567`; no census artifact
+exists. Post-run checks found no project process or transient unit. Fixture B
+was not run because A never produced decisive evidence. No live PID/starttime/
+UID/cgroup/mapping identity is claimed. The later lead-controlled A run
+`captures/private/evidence-a-root-rendezvous-20260824-lead1` exited before
+registry/Skyrim/capture artifacts; runtime root
+`runtime/private/large-ref-merge-20260824T204623Z-1623326` and unit
+`ogc-large-ref-merge-20260824T204623Z-1623318-31414.service` ended after one
+bounded SIGABRT/SIGKILL `winedevice.exe` collection, with an absent/empty final
+unit and no survivor. Together with final12 and the first post-repair A
+attempt, this is the third consecutive post-repair setup/lifecycle failure.
+Retries are stopped; Fixture B was not run because A never produced decisive
+evidence. Map coherence, allocator lifetime, Windows/Linux PID equivalence,
+freezer applicability, and all graph behavior remain **Unknown**.
+
 ## Historical superseded synthetic multi-range RNAM graph snapshot
 
 > Superseded by the dynamic root-first/raw-replay report below; retained as

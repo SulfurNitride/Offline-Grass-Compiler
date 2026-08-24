@@ -3,6 +3,63 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Bounded Fixture A/B root-owner census and release acknowledgement
+
+- Added a distinct nonce-bound `large-ref-root-rendezvous` event after the
+  unchanged schema-1 admission event and complete `BGSLargeRefData` `0x90`
+  readability check. The event publishes only fixed-width root/VirtualQuery
+  identity and explicitly does not claim Windows/Linux PID equivalence.
+- Added the descriptor-attested, bounded Linux census in
+  `tools/large_ref_root_census.py`. It inventories the held cgroup, re-attests
+  UID/starttime/membership/mappings, and requires one readable root mapping plus
+  nonce-correlated `cmdline`/`comm`/`cwd`/environment metadata under the
+  trusted cgroup. This metadata is self-reported correlation, not executable
+  authentication. The staged image hash/device/inode is retained as a
+  separate input fact; live Wine maps did not expose that image mapping, so
+  artifacts say `staged_image_mapping=not-observed` and
+  `executable_provenance=not-established`. It writes only private `0600`
+  artifacts.
+- Added a strict native `large-ref-root-release-ack` event. Census success
+  creates the nonce-bound release only before its monotonic deadline; the
+  runner accepts the operation only after the native ACK repeats the root,
+  case, hashes, and bounded-hold marker. Deadline checks cover hashing,
+  member/proc reads, artifacts, and release with a conservative 18-second
+  runner window under the native 45-second hold.
+- Renamed the accepted census status to `correlated-match`; executable
+  provenance remains explicitly `not-established`. Mirrored the native
+  six-base readable `VirtualQuery` protection allow-list in Python and added
+  execute-only/no-access/guard/unknown-modifier refusal tests.
+- Integrated nonce generation, event polling, census acceptance, nonce-bound
+  release, and existing cleanup into the isolated large-reference runner.
+  Added a bounded log-append retry and fixture-only launch-settle interval;
+  membership changes during census remain refusal. Synthetic adversarial
+  coverage includes procfs pseudo-size, launch-correlation races/forgeries,
+  malformed data, duplicates, permissions, and release handling. Offline
+  core/CLI paths remain independent of Wine/Proton/Skyrim.
+- Controlled A attempts were recorded as diagnostics only: initial/rerun/
+  rerun2 rejected malformed rendezvous JSON (fixed native quote); fixed/final2
+  rejected disappearing helper maps; final3/final4 rejected helper map
+  deletion races; final5 rejected valid `(deleted)` helper paths; final6
+  timed out with no candidate; final7-final10 showed the root-bearing member
+  had no staged-image map; final11 hit prefix registry setup failure; final12
+  hit bounded cleanup timeout. The lead1 prefix-setup failure is the third
+  consecutive post-repair lifecycle failure and had no artifacts or Skyrim
+  launch; systemd bounded the stop, collected the unit, and left no survivor.
+  The first post-repair run,
+  `captures/private/evidence-a-root-rendezvous-20260824`, exited before
+  registry/Skyrim logs and reproduced the same bounded `winedevice.exe`
+  stop-timeout; its transient unit was then SIGABRT/SIGKILL collected with no
+  survivor. A subsequent lead-controlled run at
+  `captures/private/evidence-a-root-rendezvous-20260824-lead1` exited before
+  registry/Skyrim/capture artifacts; runtime root
+  `runtime/private/large-ref-merge-20260824T204623Z-1623326` and unit
+  `ogc-large-ref-merge-20260824T204623Z-1623318-31414.service` ended with one
+  bounded SIGABRT/SIGKILL `winedevice.exe`, an absent/empty unit, and no
+  survivor. Alongside final12 and the earlier post-repair A attempt, this is
+  the third consecutive post-repair setup/lifecycle failure. No A/B ownership
+  evidence was claimed and B was not started. Further live retries are
+  stopped; prefix initialization/cleanup diagnosis precedes one A only.
+
 ## 2026-08-24 - Dynamic synthetic BGSLargeRefData graph snapshot transport
 
 - Closed the final graph-harness review boundary: the actual

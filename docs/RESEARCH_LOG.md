@@ -1,5 +1,94 @@
 # Research log
 
+## 2026-08-24 - Confirmed bounded root-owner correlation and native release ACK; live identity pending
+
+The existing schema-1 `large-ref-merge-admission` event remains byte/schema
+unchanged and remains blocked with `reason=map-stability-unproven`. After its
+current validations and a complete readable `0x90` `BGSLargeRefData` range, the
+native fixture path can emit one separate schema-1
+`large-ref-root-rendezvous` event. The event binds a runner-generated 64-hex
+nonce, fixed-width root address, `VirtualQuery` region, Windows PID, and exact
+Fixture A/B/hash identity. It explicitly emits
+`linux_pid_binding=not-established` and no map/ready/generation data.
+
+`tools/large_ref_root_census.py` is a dedicated, testable Linux module. It
+reads only the exact held cgroup descriptor and private descriptor-attested
+inputs, bounds all cgroup/proc reads, rejects malformed/oversized/racing data
+and PID/UID/membership changes, and requires exactly one readable map
+containing the root plus nonce-correlated staged launch metadata: staged path
+in documented `argv[0]`, `SkyrimSE.exe` `comm`, overlay `cwd`, and
+nonce/mode/case/worldspace/hash/release environment fields. These fields are
+self-reported correlation under the trusted cgroup, not immutable executable
+authentication. The staged image hash/device/inode is attested separately. A
+live Wine maps census showed `staged_image_mapping=not-observed`, so the result
+records `executable_provenance=not-established` and never claims a file
+mapping that was not seen. The accepted private result contains complete
+member inventory and target PID/starttime/UID and mapping facts. The runner
+creates the native release only before one monotonic deadline, then requires
+one strict `large-ref-root-release-ack` repeating nonce/root/case/hashes and
+the bounded-hold marker.
+
+This implementation evidence is **Confirmed** by the synthetic root-census
+tests and the existing admission/refusal suite. Controlled A attempts reached
+the native event but did not complete root-owner correlation: early attempts
+exposed and fixed malformed JSON; later attempts found transient Wine helper
+`/proc` churn and no staged-image map, while the final setup attempt hit prefix
+registry/cleanup failure. B was not run because A never
+produced decisive evidence. No live ownership claim is made; map coherence,
+allocator lifetime, Windows/Linux PID equivalence, and later freezer
+applicability remain **Unknown**. The census is validation infrastructure only;
+the offline core and production CLI retain no Wine, Proton, or Skyrim
+dependency.
+
+**Confirmed follow-up diagnostic:** The first post-repair controlled A command
+was:
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh \
+  captures/private/evidence-a-root-rendezvous-20260824 a
+```
+
+It exited 1 before registry/Skyrim logs or any rendezvous/admission artifact.
+The retained ignored runtime root is
+`runtime/private/large-ref-merge-20260824T203645Z-1611567`; it contains only
+the bounded prefix/overlay setup. Unit
+`ogc-large-ref-merge-20260824T203645Z-1611559-17822.service` exited at
+15:36:56 CDT. Systemd then reported only `winedevice.exe` remaining during
+the control-group stop: `stop-sigterm` timed out at 15:37:26, the process was
+SIGABRTed, and the stop-watchdog timed out at 15:37:56 before SIGKILL and
+unit collection. A post-run process/unit check found no project survivor and
+an empty unit inventory. This is **Confirmed** lifecycle/setup failure, not
+identity evidence; the reason that setup exited before its registry step is
+**Unknown**. No B command was started.
+
+**Confirmed lead-controlled follow-up:** The next controlled A command was:
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh \
+  captures/private/evidence-a-root-rendezvous-20260824-lead1 a
+```
+
+It exited 1 before registry/Skyrim startup or any capture artifact. The
+retained ignored runtime root was
+`runtime/private/large-ref-merge-20260824T204623Z-1623326`; unit
+`ogc-large-ref-merge-20260824T204623Z-1623318-31414.service` stopped with one
+`winedevice.exe` boundedly collected by SIGABRT/SIGKILL. The final unit was
+absent with an empty inventory and no project survivor. Together with final12
+and the earlier `evidence-a-root-rendezvous-20260824` attempt, this is the
+third consecutive post-repair setup/lifecycle failure. Retries are stopped;
+B was not run. The setup cause remains **Unknown** and requires prefix
+initialization/cleanup diagnosis before any future A authorization.
+
+**Confirmed repair boundary:** strict maps permissions, zero-size proc
+pseudo-file handling, typed candidate outcomes, canonical cgroup ordering,
+injected monotonic deadlines, and native ACK extraction/artifacts are covered
+by the warning-clean synthetic/source tests. The lead1 prefix-setup failure is
+the third consecutive post-repair lifecycle failure: no artifacts or Skyrim
+launch were produced, systemd bounded the stop and collected the unit, and no
+project survivor remained. Further live retries are stopped. The smallest next
+experiment is prefix initialization/cleanup diagnosis, followed by one A only;
+B remains gated.
+
 ## 2026-08-24 - Confirmed dynamic graph, raw replay, and final17 harness attestation
 
 The schema-2 diagnostic fixture is project-owned and synthetic-only. Rendezvous

@@ -1,5 +1,44 @@
 # Prioritized unknowns
 
+## 2026-08-24 - Root rendezvous does not establish graph applicability
+
+The schema-1 root rendezvous and bounded cgroup census are **Confirmed** only
+for the native contract and synthetic proc/cgroup fixtures. Controlled A
+attempts reached the event but did not establish a candidate: Wine helper
+maps raced/disappeared and no staged image mapping was observed. The
+acceptance contract therefore requires a unique readable root owner plus
+nonce-correlated launch metadata (`cmdline`, `comm`, `cwd`, and
+nonce/mode/case/worldspace/hash/release env) under the trusted cgroup; these
+self-reported fields do not establish executable provenance. Artifacts record
+`staged_image_mapping=not-observed` and `executable_provenance=not-established`;
+the staged image hash/device/inode remains separately attested. Until a
+controlled A and then B run complete, live ownership is **Unknown**. The one
+post-repair A run
+`evidence-a-root-rendezvous-20260824` exited before registry/Skyrim logs and
+reproduced a bounded `winedevice.exe` stop-timeout. The later lead-controlled
+`captures/private/evidence-a-root-rendezvous-20260824-lead1` run also exited
+before registry/Skyrim/capture artifacts, using runtime root
+`runtime/private/large-ref-merge-20260824T204623Z-1623326` and unit
+`ogc-large-ref-merge-20260824T204623Z-1623318-31414.service`; one
+`winedevice.exe` was boundedly SIGABRT/SIGKILL collected, and the final unit
+was absent/empty with no survivor. This is the third consecutive post-repair
+setup/lifecycle failure with final12 and the earlier A attempt; its cause is
+**Unknown** and does not justify a B run.
+
+The native `large-ref-root-release-ack` is now a required success boundary:
+one monotonic deadline covers the bounded census and release, and a late or
+missing nonce/root/case/hash-bound acknowledgement refuses. The smallest next
+decisive experiment is prefix initialization/cleanup diagnosis followed by one
+Fixture A run; B remains gated and further live retries are stopped.
+
+Even after identity, map coherence, allocator lifetime, Windows/Linux PID
+equivalence, synchronization/lock state, freezer applicability, map iteration,
+winner/merge/filter semantics, collision, CGID, grass generation, and output
+accuracy remain **Unknown**. The rendezvous cannot authorize
+`process_vm_readv`, `cgroup.freeze`, map traversal, or production use. The
+Linux module is private oracle infrastructure; no offline CLI or core path may
+depend on Wine, Proton, or Skyrim.
+
 ## 2026-08-24 - Dynamic synthetic graph does not establish live applicability
 
 The schema-2 fixture's root-first pointer chasing, raw replay, mandatory

@@ -1,5 +1,34 @@
 # Sources
 
+## Bounded root rendezvous and Linux root-owner correlation
+
+- **Confirmed project implementation:** The unchanged admission gate and
+  separate native event/ACK are in
+  `src/LargeReferenceRuntimeCapture.cpp:31,253-304,773-880,928-941,1018-1096`;
+  `IsReadableProtection` is shared by range and rendezvous validation, and
+  the release path validator is at `:160-221` and requires the exact nonce
+  basename before `CreateFileA`. The held-cgroup runner establishes one
+  monotonic deadline, polls the census, and requires the separate ACK before
+  success at `scripts/run-oracle-large-ref-merge-isolated.sh:1020-1110`.
+- **Confirmed project implementation/test:** The descriptor-relative census,
+  procfs zero-size seam, canonical cgroup identity ordering, strict maps
+  grammar/root-range check, nonce-correlated argv[0]/comm/cwd/environment
+  metadata, deadline seams, strict ACK extraction, private artifact writes,
+  and CLI exit contract are in `tools/large_ref_root_census.py:1-1470`;
+  synthetic/adversarial coverage is in `tests/test_large_ref_root_census.py:1-734`
+  and native/runner source assertions are in
+  `tests/test_large_ref_runtime_capture.py:450-500`.
+- **Evidence boundary:** Controlled Wine diagnostics found valid helper
+  `(deleted)` map paths and no staged image mapping. The result contract
+  therefore records `staged_image_mapping=not-observed`,
+  `launch_correlation=nonce-bound-metadata`, and
+  `executable_provenance=not-established`; staged image hash/device/inode is
+  independently attested and no image mapping is inferred from self-reported
+  launch metadata. The one post-repair A attempt exited before registry/Skyrim
+  logs and reproduced bounded `winedevice.exe` stop-timeout collection; no
+  accepted live identity artifact exists. This private oracle infrastructure
+  is not imported by the offline core or production CLI.
+
 ## cgroup v2 freezer and user-systemd transport
 
 - **Confirmed local platform:** `systemctl --version` reported systemd
@@ -367,6 +396,33 @@
 - **Unknown:** the generated minimal WRLD's acceptance by Skyrim, map merge or
   attachment behavior, and any collision/generation consequence. No runtime
   event may promote those unknowns.
+
+## Project-authored 0.3.67 root rendezvous identity proof
+
+- **Confirmed contract:** the unchanged admission/readability gate and the
+  separate native rendezvous event are implemented at
+  `src/LargeReferenceRuntimeCapture.cpp:943-1001`; the fixed-width address,
+  `VirtualQuery` facts, nonce, bounded release, and explicit
+  `linux_pid_binding=not-established` are constructed at `:749-864`.
+- **Confirmed census:** bounded event validation, no-follow proc/cgroup reads,
+  exact image/path mapping, complete member inventory, and exclusive private
+  artifact/release writes are in
+  `tools/large_ref_root_census.py:120-175,214-260,420-735`; synthetic
+  adversarial tests are in `tests/test_large_ref_root_census.py:18-158`.
+  Runner integration is at
+  `scripts/run-oracle-large-ref-merge-isolated.sh:244-263,464-475,1004-1052`;
+  CTest registration is in `CMakeLists.txt:108-115`.
+- **Pinned declaration:** CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` provides the existing
+  `TESWorldSpace::largeRefData` declaration at
+  [`include/RE/T/TESWorldSpace.h:100-228`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/T/TESWorldSpace.h#L100-L228).
+  This milestone uses that declaration only for address publication and a
+  readability check; it does not read or iterate any map.
+- **Boundary:** the census is private Wine/Proton/Skyrim oracle-validation
+  infrastructure. Offline core and production CLI sources contain no import
+  or runtime dependency on this tool. Live address ownership, map coherence,
+  allocator lifetime, PID equivalence, and graph applicability remain
+  **Unknown** until controlled Fixture A/B evidence exists.
 
 - **Confirmed runtime attempt:** The single approved effective stock command
   returned status 1 without an admission event. Its preserved root

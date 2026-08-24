@@ -27,6 +27,13 @@ namespace grass_oracle
             "kDataLoaded-read-only-before-cell-attachment";
         constexpr std::string_view kRefusalEvent =
             "large-ref-merge-refusal";
+        constexpr std::string_view kRootRendezvousEvent =
+            "large-ref-root-rendezvous";
+        constexpr std::string_view kRootReleaseAckEvent =
+            "large-ref-root-release-ack";
+        constexpr std::string_view kRootRendezvousPhase =
+            "kDataLoaded-read-only-before-cell-attachment";
+        constexpr DWORD kRootRendezvousTimeoutMilliseconds = 45'000u;
 
         struct ExpectedPlugin
         {
@@ -46,6 +53,12 @@ namespace grass_oracle
             std::size_t pluginCount{};
             std::array<ExpectedCell, 3u> cells{};
             std::size_t cellCount{};
+        };
+
+        struct RootRendezvousInputs
+        {
+            std::string nonce;
+            std::string releasePath;
         };
 
         enum class FailureReason : std::uint8_t
@@ -132,6 +145,82 @@ namespace grass_oracle
                 });
         }
 
+        [[nodiscard]] bool IsNonce(std::string_view value) noexcept
+        {
+            if (value.size() != 64u) {
+                return false;
+            }
+            return std::all_of(
+                value.begin(),
+                value.end(),
+                [](char character) {
+                    return (character >= '0' && character <= '9') ||
+                        (character >= 'a' && character <= 'f');
+                });
+        }
+
+        [[nodiscard]] bool IsReleasePath(
+            std::string_view value,
+            std::string_view nonce) noexcept
+        {
+            // The runner publishes a canonical host path through Wine's Z:
+            // drive.  Reject traversal and command/control characters before
+            // any Win32 API receives the value.
+            if (!IsNonce(nonce) || value.size() < 4u || value.size() > 1024u ||
+                !value.starts_with("Z:\\")) {
+                return false;
+            }
+            for (std::size_t index = 3u; index < value.size(); ++index) {
+                const auto character = value[index];
+                if (character == '\0' || character == '\r' || character == '\n' ||
+                    character == '/' || character == '<' || character == '>' ||
+                    character == ':' || character == '"' || character == '|' ||
+                    character == '?' || character == '*') {
+                    return false;
+                }
+            }
+            std::size_t componentBegin = 3u;
+            while (componentBegin <= value.size()) {
+                const auto separator = value.find('\\', componentBegin);
+                const auto component = value.substr(
+                    componentBegin,
+                    separator == std::string_view::npos ?
+                        value.size() - componentBegin : separator - componentBegin);
+                if (component == "." || component == ".." || component.empty() ||
+                    component.back() == '.' || component.back() == ' ') {
+                    return false;
+                }
+                if (separator == std::string_view::npos) {
+                    constexpr std::string_view prefix = "root-release-";
+                    if (component.size() != prefix.size() + nonce.size() ||
+                        !component.starts_with(prefix) ||
+                        !std::equal(
+                            nonce.begin(), nonce.end(),
+                            component.begin() + static_cast<std::ptrdiff_t>(prefix.size()))) {
+                        return false;
+                    }
+                    break;
+                }
+                componentBegin = separator + 1u;
+            }
+            return true;
+        }
+
+        [[nodiscard]] std::optional<RootRendezvousInputs>
+        ReadRootRendezvousInputs()
+        {
+            const auto nonce = Environment("GRASS_ORACLE_LARGE_REF_NONCE");
+            const auto releasePath = Environment("GRASS_ORACLE_LARGE_REF_RELEASE_PATH");
+            if (!nonce && !releasePath) {
+                return std::nullopt;
+            }
+            if (!nonce || !releasePath || !IsNonce(*nonce) ||
+                !IsReleasePath(*releasePath, *nonce)) {
+                return std::nullopt;
+            }
+            return RootRendezvousInputs{ *nonce, *releasePath };
+        }
+
         [[nodiscard]] bool IsExpectedSkyrimModule(HMODULE module) noexcept
         {
             if (!module) {
@@ -161,6 +250,29 @@ namespace grass_oracle
             return true;
         }
 
+        [[nodiscard]] bool IsReadableProtection(DWORD protection) noexcept
+        {
+            // VirtualQuery may return PAGE_GUARD, PAGE_NOCACHE,
+            // PAGE_WRITECOMBINE, or future modifiers in the high bits. This
+            // diagnostic accepts only the six documented readable base
+            // protections and no modifiers; execute-only/no-access and
+            // unknown values therefore fail closed.
+            if ((protection & ~static_cast<DWORD>(0xFFu)) != 0u) {
+                return false;
+            }
+            switch (protection & 0xFFu) {
+            case PAGE_READONLY:
+            case PAGE_READWRITE:
+            case PAGE_WRITECOPY:
+            case PAGE_EXECUTE_READ:
+            case PAGE_EXECUTE_READWRITE:
+            case PAGE_EXECUTE_WRITECOPY:
+                return true;
+            default:
+                return false;
+            }
+        }
+
         [[nodiscard]] bool IsReadableRange(
             std::uintptr_t address,
             std::size_t size) noexcept
@@ -177,8 +289,7 @@ namespace grass_oracle
                         &info,
                         sizeof(info)) != sizeof(info) ||
                     info.State != MEM_COMMIT ||
-                    (info.Protect & PAGE_GUARD) != 0u ||
-                    (info.Protect & PAGE_NOACCESS) != 0u) {
+                    !IsReadableProtection(info.Protect)) {
                     return false;
                 }
                 const auto regionBegin = reinterpret_cast<std::uintptr_t>(
@@ -672,6 +783,102 @@ namespace grass_oracle
             SKSE::log::info("{}", event);
         }
 
+        void AppendHexAddress(std::string& output, std::uintptr_t value)
+        {
+            char buffer[19]{};
+            std::snprintf(
+                buffer,
+                sizeof(buffer),
+                "0x%016llX",
+                static_cast<unsigned long long>(value));
+            output.append(buffer);
+        }
+
+        [[nodiscard]] std::string BuildRootRendezvousEvent(
+            const RootRendezvousInputs& inputs,
+            std::string_view executableHash,
+            std::string_view addressLibraryHash,
+            std::string_view targetInputHash,
+            std::string_view caseId,
+            RE::FormID worldspace,
+            std::uintptr_t rootAddress,
+            const MEMORY_BASIC_INFORMATION& region)
+        {
+            std::string output;
+            output.reserve(1024u);
+            output.append("{\"schema\":1,\"event\":\"");
+            output.append(kRootRendezvousEvent);
+            output.append(
+                "\",\"status\":\"held\",\"operation_nonce\":\"");
+            output.append(inputs.nonce);
+            output.append("\",\"runtime\":\"");
+            output.append(kAdmissionRuntime);
+            output.append("\",\"phase\":\"");
+            output.append(kRootRendezvousPhase);
+            output.append("\",\"case_id\":\"");
+            output.append(caseId);
+            output.append("\",\"worldspace_form_id\":");
+            AppendFormId(output, worldspace);
+            output.append(",\"executable_sha256\":\"");
+            output.append(executableHash);
+            output.append("\",\"address_library_sha256\":\"");
+            output.append(addressLibraryHash);
+            output.append("\",\"target_input_sha256\":\"");
+            output.append(targetInputHash);
+            output.append("\",\"windows_process_id\":");
+            output.append(std::to_string(GetCurrentProcessId()));
+            output.append(",\"root_address\":\"");
+            AppendHexAddress(output, rootAddress);
+            output.append("\",\"root_size\":144,\"region_base\":\"");
+            AppendHexAddress(
+                output,
+                reinterpret_cast<std::uintptr_t>(region.BaseAddress));
+            output.append("\",\"region_size\":\"");
+            AppendHexAddress(output, region.RegionSize);
+            output.append("\",\"region_protect\":");
+            output.append(std::to_string(region.Protect));
+            output.append(",\"linux_pid_binding\":\"not-established\"}");
+            return output;
+        }
+
+        [[nodiscard]] std::string BuildRootReleaseAckEvent(
+            const RootRendezvousInputs& inputs,
+            std::string_view executableHash,
+            std::string_view addressLibraryHash,
+            std::string_view targetInputHash,
+            std::string_view caseId,
+            RE::FormID worldspace,
+            std::uintptr_t rootAddress)
+        {
+            std::string output;
+            output.reserve(768u);
+            output.append("{\"schema\":1,\"event\":\"");
+            output.append(kRootReleaseAckEvent);
+            output.append(
+                "\",\"status\":\"accepted\",\"operation_nonce\":\"");
+            output.append(inputs.nonce);
+            output.append("\",\"runtime\":\"");
+            output.append(kAdmissionRuntime);
+            output.append("\",\"phase\":\"");
+            output.append(kRootRendezvousPhase);
+            output.append("\",\"case_id\":\"");
+            output.append(caseId);
+            output.append("\",\"worldspace_form_id\":");
+            AppendFormId(output, worldspace);
+            output.append(",\"executable_sha256\":\"");
+            output.append(executableHash);
+            output.append("\",\"address_library_sha256\":\"");
+            output.append(addressLibraryHash);
+            output.append("\",\"target_input_sha256\":\"");
+            output.append(targetInputHash);
+            output.append("\",\"windows_process_id\":");
+            output.append(std::to_string(GetCurrentProcessId()));
+            output.append(",\"root_address\":\"");
+            AppendHexAddress(output, rootAddress);
+            output.append("\",\"root_size\":144,\"bounded_hold_release_accepted\":true}");
+            return output;
+        }
+
         // This path is also used from bad_alloc/unknown-exception handlers.
         // Keep it limited to preselected literals and the C debug API: no
         // SKSE/fmt/spdlog sink is proven allocation-free or noexcept here.
@@ -681,6 +888,56 @@ namespace grass_oracle
                 "GrassOracle large-reference runtime capture refused: ");
             ::OutputDebugStringA(FailureText(reason));
             ::OutputDebugStringA("\n");
+        }
+
+        [[nodiscard]] bool ReleaseNonceMatches(
+            const RootRendezvousInputs& inputs) noexcept
+        {
+            const auto handle = CreateFileA(
+                inputs.releasePath.c_str(),
+                GENERIC_READ,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                nullptr,
+                OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL,
+                nullptr);
+            if (handle == INVALID_HANDLE_VALUE) {
+                return false;
+            }
+            LARGE_INTEGER size{};
+            bool matches = false;
+            if (GetFileSizeEx(handle, &size) && size.QuadPart >= 0 &&
+                size.QuadPart <= 128) {
+                std::array<char, 128u> buffer{};
+                DWORD read = 0u;
+                const auto requested = static_cast<DWORD>(size.QuadPart);
+                if (ReadFile(handle, buffer.data(), requested, &read, nullptr) &&
+                    read == requested) {
+                    matches = read == inputs.nonce.size() + 1u &&
+                        buffer[read - 1u] == '\n' &&
+                        std::equal(
+                            inputs.nonce.begin(),
+                            inputs.nonce.end(),
+                            buffer.begin());
+                }
+            }
+            CloseHandle(handle);
+            return matches;
+        }
+
+        [[nodiscard]] bool WaitForRootRelease(
+            const RootRendezvousInputs& inputs) noexcept
+        {
+            const auto started = GetTickCount64();
+            while (GetTickCount64() - started <
+                   kRootRendezvousTimeoutMilliseconds) {
+                if (ReleaseNonceMatches(inputs)) {
+                    return true;
+                }
+                Sleep(25u);
+            }
+            LogFailure(FailureReason::kUnexpectedCaptureFailure);
+            return false;
         }
 
         void RunCapture() noexcept
@@ -780,6 +1037,64 @@ namespace grass_oracle
                     *caseId,
                     expectedWorldspace,
                     plan);
+
+                // The admission event above is intentionally unchanged.  A
+                // fixture-only nonce enables a separate, bounded rendezvous
+                // after the complete 0x90 root readability check.  This event
+                // publishes no map content and makes no Linux PID claim.
+                if (*caseId == "fixture-order-a" ||
+                    *caseId == "fixture-order-b") {
+                    const auto rendezvous = ReadRootRendezvousInputs();
+                    if (rendezvous) {
+                        const auto rootAddress = reinterpret_cast<std::uintptr_t>(
+                            &worldspace->largeRefData);
+                        MEMORY_BASIC_INFORMATION region{};
+                        if (::VirtualQuery(
+                                reinterpret_cast<const void*>(rootAddress),
+                                &region,
+                                sizeof(region)) == sizeof(region) &&
+                            region.State == MEM_COMMIT &&
+                            IsReadableProtection(region.Protect) &&
+                            reinterpret_cast<std::uintptr_t>(region.BaseAddress) <=
+                                rootAddress &&
+                            reinterpret_cast<std::uintptr_t>(region.BaseAddress) <=
+                                UINTPTR_MAX - region.RegionSize &&
+                            rootAddress < reinterpret_cast<std::uintptr_t>(
+                                region.BaseAddress) + region.RegionSize &&
+                            rootAddress <= UINTPTR_MAX -
+                                sizeof(RE::BGSLargeRefData) &&
+                            rootAddress + sizeof(RE::BGSLargeRefData) <=
+                                reinterpret_cast<std::uintptr_t>(
+                                    region.BaseAddress) + region.RegionSize) {
+                            const auto event = BuildRootRendezvousEvent(
+                                *rendezvous,
+                                *executableHash,
+                                *addressLibraryHash,
+                                *targetInputHash,
+                                *caseId,
+                                expectedWorldspace,
+                                rootAddress,
+                                region);
+                            SKSE::log::info("{}", event);
+                            if (WaitForRootRelease(*rendezvous)) {
+                                // Keep this acknowledgement inside the
+                                // bounded native hold. The Linux runner may
+                                // accept the census/release only after this
+                                // exact nonce/root/hash-bound event appears.
+                                SKSE::log::info(
+                                    "{}",
+                                    BuildRootReleaseAckEvent(
+                                        *rendezvous,
+                                        *executableHash,
+                                        *addressLibraryHash,
+                                        *targetInputHash,
+                                        *caseId,
+                                        expectedWorldspace,
+                                        rootAddress));
+                            }
+                        }
+                    }
+                }
             } catch (const std::bad_alloc&) {
                 LogFailure(FailureReason::kAllocationFailure);
             } catch (...) {
