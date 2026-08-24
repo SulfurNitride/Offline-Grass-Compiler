@@ -3,6 +3,30 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Bounded Proton-prefix initialization diagnostics
+
+- Added a descriptor-attested, exclusive `PrefixInitialization.json` artifact
+  for the isolated prefix bootstrap. It records the exact bounded helper exit
+  status, timeout, identity outcome, and capped stdout/stderr (or an explicit
+  oversized-output refusal) without recording an environment dump.
+- Reworked tagged-helper capture to use bounded output pipes. The cap is no
+  longer imposed with `ulimit`, so Proton's registry/prefix files are not
+  subject to the diagnostic stream limit. The tracked wrapper is `exec`'d so
+  its inherited scoped prefix identity can be checked by the existing scanner.
+- Added the harmless authenticated `run-prefix-initialization-probe-isolated.sh`
+  harness. It runs only `Proton run cmd.exe /c exit`, preserves private
+  diagnostics, and uses the existing exact-prefix cleanup/no-survivor proof.
+- The first probe exposed a diagnostic implementation defect (`ulimit -f`
+  caused Proton `OSError: [Errno 27] File too large`); that unsafe approach was
+  removed. The next two probes created complete prefixes but still refused on
+  tracked-helper identity before the final `exec` repair could be live-proven;
+  all three transient units were collected and no Wine survivor remained.
+  Stable post-repair live bootstrap therefore remains **Unknown**.
+- Here, “no registry setup” means the runner-installed Skyrim installed-path /
+  `reg.exe` stage did not run. Proton prefix initialization did create its
+  normal Wine registry hives (`system.reg`, `user.reg`, and `userdef.reg`) in
+  the corrected attempts.
+
 ## 2026-08-24 - Bounded Fixture A/B root-owner census and release acknowledgement
 
 - Added a distinct nonce-bound `large-ref-root-rendezvous` event after the

@@ -1,5 +1,51 @@
 # Reproducible build report
 
+## 2026-08-24 - Bounded prefix-initialization diagnostic milestone
+
+**Confirmed static checks:** `bash -n scripts/*.sh`,
+`python3 -m unittest -v tests/test_prefix_initialization_diagnostic.py`
+(10/10), `python3 -m unittest -v tests/test_observer_cgroup_scope.py`
+(57 passed, 1 opt-in skip), `bash tests/test_observer_process_lifecycle.sh`,
+`bash tests/test_observer_prefix_cleanup.sh`, and `git diff --check` passed.
+Full Python discovery (`python3 -m unittest discover -s tests -p 'test*.py'`)
+collected 295 tests with one opt-in skip and passed.
+The bounded helper/diagnostic path records exact status, timeout, identity,
+and capped output through held runtime/capture descriptors with exclusive
+artifact creation. “No registry setup” means no runner-installed Skyrim
+installed-path / `reg.exe` stage; Proton prefix initialization did create
+normal Wine registry hives. No game or modlist path is part of this harness.
+
+Current source/test hashes for this milestone (the older hash block below is
+historical, from the prior root-owner checkpoint):
+
+```text
+scripts/observer-process-lifecycle.sh 63523f2be9218ab86efd0e6ce87ae2fafd1aa279f38704c5f01f8848f7b9c164
+scripts/run-oracle-large-ref-merge-isolated.sh f1630100e09ccab9e2b57f7caec9f6fa8e604da7ae4b4a1a11c20667cee2e172
+scripts/run-prefix-initialization-probe-isolated.sh 27ffd7ffb6ed6234f36712f9592e86d51dfa81129d661967084982ce22087700
+tools/run_bounded_helper.py b4512e5ac017b3fc63cc0b3b93975aeb74b87fdc9fb7f6c43c99c70ea6a9e4dd
+tools/write_large_ref_prefix_initialization.py a247af4d920f3ead37330ad8ebd45a135654571758838c273673060f313b7075
+tests/test_prefix_initialization_diagnostic.py 482156ca2d4b86575f38eed5fa5e74d8b37e961783c3634a4f1aed1b70ee9729
+```
+
+**Controlled live diagnostics:** Three total fresh-prefix probes were run,
+each under the existing authenticated transient service/cgroup boundary and
+only `Proton run cmd.exe /c exit`. The first exposed an instrumentation defect:
+`ulimit -f 16` caused Proton's prefix copy to fail with
+`OSError: [Errno 27] File too large`; it is not valid Proton evidence. “No
+registry setup” in this report means no runner-installed Skyrim installed-path
+/ `reg.exe` stage; corrected Proton initialization did create normal Wine
+registry hives. The two corrected probes created complete prefixes and recorded
+helper status 0, but the pre-final-`exec` tracked-helper identity check refused.
+Their private
+artifacts are under ignored `captures/private/prefix-initialization-probe-*`
+and roots under `runtime/private/prefix-initialization-probe-*`. All transient
+units were collected and read-only checks found no Wine survivor. The final
+`exec` repair was covered statically but not live-proven because the three-run
+limit was reached. Stable live bootstrap remains **Unknown**; no Skyrim,
+Gamescope, SKSE, runner-installed Skyrim installed-path / `reg.exe` registry
+stage, modlist, A, or B operation occurred. Proton prefix initialization did
+create normal Wine registry hives in the corrected attempts.
+
 ## 2026-08-24 - Bounded root-owner correlation, deadline, and ACK validation
 
 The reviewed implementation is in
@@ -12,7 +58,7 @@ source contracts remain unchanged. The Linux module is private
 oracle-validation infrastructure; offline core and production CLI paths do
 not require Wine, Proton, or Skyrim.
 
-Current source hashes (refresh after this validation pass) are:
+Historical source hashes for the prior root-owner checkpoint are:
 
 ```text
 src/LargeReferenceRuntimeCapture.cpp 6a453cd7254973ee43f14ce2adb5e1c0ebf5b9b028687144bc8f3290991d3b15

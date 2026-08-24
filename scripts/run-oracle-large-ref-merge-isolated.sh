@@ -211,6 +211,12 @@ cleanup()
     [[ "${original_status}" == 0 && "${runner_final_success}" == 1 ]] && abnormal=0
     set +e
     observer_runner_cleanup "${abnormal}"; cleanup_status=$?
+    if [[ "${OBSERVER_TAGGED_HELPER_DIAGNOSTIC_PENDING:-0}" == 1 ]]; then
+        if ! observer_finalize_tagged_helper_diagnostic; then
+            cleanup_status=1
+            echo "large-ref-merge prefix-initialization diagnostic preservation failed: ${OBSERVER_TAGGED_HELPER_DIAGNOSTIC_ERROR:-unknown}" >&2
+        fi
+    fi
     if [[ "${original_status}" == 0 && "${runner_final_success}" == 1 && "${cleanup_status}" == 0 ]]; then
         observer_finalize_runtime_root_retained; retain_status=$?
     fi
@@ -353,10 +359,31 @@ verify_steam_client_root && verify_proton_inputs || {
     echo "Steam client or Proton identity changed before prefix initialization" >&2
     exit 1
 }
+OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_FD="${runtime_directory_fd}"
+OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_DEVICE="${runtime_directory_device}"
+OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_INODE="${runtime_directory_inode}"
+OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_FD="${capture_directory_fd}"
+OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_DEVICE="${capture_directory_device}"
+OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_INODE="${capture_directory_inode}"
+OBSERVER_TAGGED_HELPER_DIAGNOSTIC_WRITER="${project_root}/tools/write_large_ref_prefix_initialization.py"
+prefix_initialization_status=0
+export STEAM_COMPAT_DATA_PATH="${prefix_root}" WINEPREFIX="${prefix_pfx}"
+export STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_client}" STEAM_COMPAT_APP_ID=489830
+export SteamAppId=489830 SteamGameId=489830
 observer_run_tagged_helper prefix-initialization \
-    env STEAM_COMPAT_DATA_PATH="${prefix_root}" WINEPREFIX="${prefix_pfx}" \
-    STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_client}" STEAM_COMPAT_APP_ID=489830 \
-    SteamAppId=489830 SteamGameId=489830 "${proton_bin}" run cmd.exe /c exit
+    "${proton_bin}" run cmd.exe /c exit ||
+    prefix_initialization_status=$?
+if [[ "${OBSERVER_TAGGED_HELPER_TIMED_OUT:-0}" != 1 ]]; then
+    if ! observer_finalize_tagged_helper_diagnostic; then
+        echo "prefix-initialization diagnostic preservation failed: ${OBSERVER_TAGGED_HELPER_DIAGNOSTIC_ERROR:-unknown}" >&2
+        exit 1
+    fi
+fi
+if [[ "${prefix_initialization_status}" != 0 ||
+    "${OBSERVER_TAGGED_HELPER_IDENTITY_ERROR:-0}" == 1 ]]; then
+    echo "prefix-initialization refused: helper_status=${OBSERVER_TAGGED_HELPER_EXIT_STATUS:-null} timed_out=${OBSERVER_TAGGED_HELPER_TIMED_OUT:-0} identity=${OBSERVER_TAGGED_HELPER_IDENTITY_STATUS:-not-observed} diagnostic=${capture_directory}/PrefixInitialization.json" >&2
+    exit 1
+fi
 if [[ ! -d "${prefix_pfx}" || -L "${prefix_pfx}" ]]; then
     echo "Proton did not create the dedicated prefix" >&2; exit 1
 fi

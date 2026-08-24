@@ -1,5 +1,28 @@
 # Prioritized unknowns
 
+## 2026-08-24 - Final tracked-helper identity repair is not live-proven
+
+The bounded prefix-initialization artifact and explicit production refusal
+boundary are **Confirmed** by synthetic tests. A first live probe was invalid
+as bootstrap evidence because the diagnostic implementation applied a file
+size limit to Proton itself; its private artifact records the resulting
+`OSError: [Errno 27] File too large`. That limit was removed. Two corrected
+live probes created complete fresh prefixes and recorded Proton status `0`,
+but the existing verifier rejected the shell/wrapper identity before the
+final `exec`-replacement repair. All three exact units were collected and no
+Wine survivor remained.
+
+Whether the final tracked-helper identity repair yields one stable harmless
+bootstrap remains **Unknown**. The next decisive experiment is one fresh
+dedicated-prefix `cmd.exe /c exit` probe under the authenticated cgroup,
+followed by the exact scanner zero-process proof and unit absence/empty
+inventory check. Here “no registry setup” means no runner-installed Skyrim
+installed-path / `reg.exe` stage; Proton prefix initialization did create
+normal Wine hives (`system.reg`, `user.reg`, and `userdef.reg`) in the corrected
+attempts. This does not authorize Skyrim, that runner registry stage, Gamescope,
+SKSE, modlist access, Fixture A, or Fixture B. The offline compiler remains
+cross-platform and runtime-independent.
+
 ## 2026-08-24 - Root rendezvous does not establish graph applicability
 
 The schema-1 root rendezvous and bounded cgroup census are **Confirmed** only

@@ -1,5 +1,21 @@
 # Sources
 
+## Project-authored bounded prefix initialization
+
+- **Confirmed implementation:** The tagged-helper capture, held runtime and
+  capture descriptor checks, `exec`-tracked wrapper, and explicit refusal
+  wiring are in `scripts/observer-process-lifecycle.sh:766-958` and
+  `scripts/run-oracle-large-ref-merge-isolated.sh:208-219,362-388`.
+- **Confirmed implementation/test:** Stream bounding is isolated to
+  `tools/run_bounded_helper.py:1-144`; private exclusive artifact validation
+  is in `tools/write_large_ref_prefix_initialization.py:1-348`; synthetic
+  coverage is in `tests/test_prefix_initialization_diagnostic.py:1-463`.
+- **Evidence boundary:** This is repository-authored diagnostic
+  infrastructure, not an upstream engine claim. Three harmless live attempts
+  were capped at the lifecycle boundary; stable post-final-repair bootstrap
+  remains **Unknown**. No external source is needed for the local failure
+  record.
+
 ## Bounded root rendezvous and Linux root-owner correlation
 
 - **Confirmed project implementation:** The unchanged admission gate and

@@ -1,5 +1,14 @@
 # Documentation index
 
+The 2026-08-24 bounded prefix-bootstrap diagnostic is recorded in
+[F-169](FINDINGS.md#f-169---bounded-dedicated-prefix-bootstrap-evidence-remains-live-unknown),
+[the prefix-initialization experiment](experiments/prefix-initialization-diagnostic.md),
+and [ADR-0060](decisions/0060-bounded-prefix-initialization-diagnostic.md).
+It is developer-only infrastructure; stable live bootstrap remains Unknown
+and the offline compiler has no Wine/Proton/Skyrim dependency. “No registry
+setup” means no runner-installed Skyrim installed-path / `reg.exe` stage;
+Proton prefix initialization itself creates normal Wine registry hives.
+
 Current development checkpoint: 0.3.67/schema 20. The bounded WRLD RNAM
 runtime-map capture mode is synthetic/build-proven and remains separate from
 offline collision generation. The fixture-first
@@ -98,6 +107,7 @@ graph-recovery entry-point coverage; final12/final13/final14/final15/final16 roo
 - [Enable-parent scene boundary](research/enable-parent-scene-boundary.md)
 - [WRLD RNAM large-reference definitions](research/wrld-rnam-large-references.md)
 - [Bounded large-reference root rendezvous](experiments/large-reference-root-rendezvous.md)
+- [Bounded Proton-prefix initialization diagnostic](experiments/prefix-initialization-diagnostic.md)
 - [Skyrim 1.6.1170 runtime targets](research/runtime-1.6.1170-targets.md)
 - [Local stock-content test installation](research/test-installation.md)
 - [GrassOracle implementation](research/grass-oracle-implementation.md)

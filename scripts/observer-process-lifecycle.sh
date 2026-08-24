@@ -15,6 +15,24 @@ OBSERVER_SENSITIVE_FDS=""
 OBSERVER_PREFIX_SCAN_STATUS=""
 OBSERVER_PREFIX_SCAN_DETAIL=""
 OBSERVER_PREFIX_SCAN_OUTPUT_MAX_BYTES=65536
+OBSERVER_TAGGED_HELPER_CAPTURE_MAX_BYTES=8192
+OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_FD=""
+OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_DEVICE=""
+OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_INODE=""
+OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_FD=""
+OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_DEVICE=""
+OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_INODE=""
+OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_FD=""
+OBSERVER_TAGGED_HELPER_CAPTURE_STDERR_FD=""
+OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_NAME="prefix-initialization.stdout"
+OBSERVER_TAGGED_HELPER_CAPTURE_STDERR_NAME="prefix-initialization.stderr"
+OBSERVER_TAGGED_HELPER_DIAGNOSTIC_PENDING=0
+OBSERVER_TAGGED_HELPER_DIAGNOSTIC_FINALIZED=0
+OBSERVER_TAGGED_HELPER_DIAGNOSTIC_STATUS=0
+OBSERVER_TAGGED_HELPER_DIAGNOSTIC_ERROR=""
+OBSERVER_TAGGED_HELPER_EXIT_STATUS="null"
+OBSERVER_TAGGED_HELPER_IDENTITY_STATUS="not-observed"
+OBSERVER_TAGGED_HELPER_CAPTURE_HELPER=""
 
 observer_register_sensitive_fd()
 {
@@ -753,41 +771,188 @@ observer_wait_tagged_helper()
     local status=0 verify_status=0
     OBSERVER_TAGGED_HELPER_LABEL="${label}"
     OBSERVER_TAGGED_HELPER_TIMED_OUT=0
+    OBSERVER_TAGGED_HELPER_EXIT_STATUS="null"
+    OBSERVER_TAGGED_HELPER_IDENTITY_STATUS="not-observed"
     OBSERVER_TAGGED_HELPER_PID="${process_pid}"
     OBSERVER_TAGGED_HELPER_STARTTIME="$(observer_process_starttime "${process_pid}" || true)"
     if [[ ! "${OBSERVER_TAGGED_HELPER_STARTTIME}" =~ ^[0-9]+$ ]]; then
         OBSERVER_TAGGED_HELPER_IDENTITY_ERROR=1
+        OBSERVER_TAGGED_HELPER_IDENTITY_STATUS="identity-error"
     else
         OBSERVER_TAGGED_HELPER_IDENTITY_ERROR=0
         observer_prefix_verify_identity \
             "${process_pid}" "${OBSERVER_TAGGED_HELPER_STARTTIME}" || verify_status=$?
         if [[ "${verify_status}" == 2 ]]; then
             OBSERVER_TAGGED_HELPER_IDENTITY_ERROR=1
+            OBSERVER_TAGGED_HELPER_IDENTITY_STATUS="identity-error"
+        elif [[ "${verify_status}" == 1 ]]; then
+            OBSERVER_TAGGED_HELPER_IDENTITY_ERROR=1
+            OBSERVER_TAGGED_HELPER_IDENTITY_STATUS="exited-before-identity"
+        else
+            OBSERVER_TAGGED_HELPER_IDENTITY_STATUS="verified"
         fi
     fi
     observer_wait_process_exit_bounded "${process_pid}" "${grace_ticks}" || status=$?
     if [[ "${OBSERVER_WAIT_REAPED:-0}" != 1 ]]; then
         OBSERVER_TAGGED_HELPER_TIMED_OUT=1
+        OBSERVER_TAGGED_HELPER_IDENTITY_STATUS="${OBSERVER_TAGGED_HELPER_IDENTITY_STATUS:-not-observed}"
         OBSERVER_PREFIX_SCAN_ERROR="${label} exceeded its bounded lifetime"
         return 1
     fi
+    OBSERVER_TAGGED_HELPER_EXIT_STATUS="${OBSERVER_WAIT_STATUS:-125}"
     OBSERVER_TAGGED_HELPER_PID=""
     OBSERVER_TAGGED_HELPER_STARTTIME=""
     [[ "${status}" == 0 && "${OBSERVER_WAIT_STATUS:-125}" == 0 ]]
+}
+
+observer_prepare_tagged_helper_capture()
+{
+    local runtime_fd="${OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_FD:-}"
+    local runtime_device="${OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_DEVICE:-}"
+    local runtime_inode="${OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_INODE:-}"
+    local capture_fd="${OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_FD:-}"
+    local capture_device="${OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_DEVICE:-}"
+    local capture_inode="${OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_INODE:-}"
+    local stdout_path stderr_path stdout_device stdout_inode stderr_device stderr_inode
+    if [[ ! "${runtime_fd}" =~ ^[1-9][0-9]*$ || "${runtime_fd}" -lt 3 ||
+        ! "${runtime_device}" =~ ^[0-9]+$ ||
+        ! "${runtime_inode}" =~ ^[1-9][0-9]*$ ||
+        ! "${capture_fd}" =~ ^[1-9][0-9]*$ || "${capture_fd}" -lt 3 ||
+        ! "${capture_device}" =~ ^[0-9]+$ ||
+        ! "${capture_inode}" =~ ^[1-9][0-9]*$ ]]; then
+        return 2
+    fi
+    if ! stat -Lc '%F %d %i' "/proc/self/fd/${runtime_fd}" 2>/dev/null |
+        grep -q "^directory ${runtime_device} ${runtime_inode}$" ||
+        ! stat -Lc '%F %d %i' "/proc/self/fd/${capture_fd}" 2>/dev/null |
+        grep -q "^directory ${capture_device} ${capture_inode}$"; then
+        return 2
+    fi
+    stdout_path="/proc/self/fd/${runtime_fd}/${OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_NAME}"
+    stderr_path="/proc/self/fd/${runtime_fd}/${OBSERVER_TAGGED_HELPER_CAPTURE_STDERR_NAME}"
+    # `noclobber` makes these fresh-run output files exclusive.  The held
+    # runtime descriptor, followed by an FD stat, prevents a pathname swap
+    # from changing the output object after creation.
+    set -C
+    exec {OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_FD}>"${stdout_path}" || {
+        set +C
+        return 1
+    }
+    exec {OBSERVER_TAGGED_HELPER_CAPTURE_STDERR_FD}>"${stderr_path}" || {
+        set +C
+        exec {OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_FD}>&-
+        return 1
+    }
+    set +C
+    stdout_device="$(stat -Lc '%d' "/proc/self/fd/${OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_FD}" 2>/dev/null || true)"
+    stdout_inode="$(stat -Lc '%i' "/proc/self/fd/${OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_FD}" 2>/dev/null || true)"
+    stderr_device="$(stat -Lc '%d' "/proc/self/fd/${OBSERVER_TAGGED_HELPER_CAPTURE_STDERR_FD}" 2>/dev/null || true)"
+    stderr_inode="$(stat -Lc '%i' "/proc/self/fd/${OBSERVER_TAGGED_HELPER_CAPTURE_STDERR_FD}" 2>/dev/null || true)"
+    if [[ ! "${stdout_device}" =~ ^[0-9]+$ || ! "${stdout_inode}" =~ ^[1-9][0-9]*$ ||
+        ! "${stderr_device}" =~ ^[0-9]+$ || ! "${stderr_inode}" =~ ^[1-9][0-9]*$ ||
+        "${stdout_device}" != "${runtime_device}" ||
+        "${stderr_device}" != "${runtime_device}" ]]; then
+        exec {OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_FD}>&-
+        exec {OBSERVER_TAGGED_HELPER_CAPTURE_STDERR_FD}>&-
+        return 2
+    fi
+    OBSERVER_TAGGED_HELPER_DIAGNOSTIC_PENDING=1
+    OBSERVER_TAGGED_HELPER_DIAGNOSTIC_FINALIZED=0
+    OBSERVER_TAGGED_HELPER_DIAGNOSTIC_STATUS=0
+    OBSERVER_TAGGED_HELPER_DIAGNOSTIC_ERROR=""
+    return 0
+}
+
+observer_close_tagged_helper_capture_fds()
+{
+    local status=0
+    if [[ -n "${OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_FD:-}" ]]; then
+        exec {OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_FD}>&- || status=1
+        OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_FD=""
+    fi
+    if [[ -n "${OBSERVER_TAGGED_HELPER_CAPTURE_STDERR_FD:-}" ]]; then
+        exec {OBSERVER_TAGGED_HELPER_CAPTURE_STDERR_FD}>&- || status=1
+        OBSERVER_TAGGED_HELPER_CAPTURE_STDERR_FD=""
+    fi
+    return "${status}"
+}
+
+observer_finalize_tagged_helper_diagnostic()
+{
+    local writer helper_status timed_out identity_status
+    if [[ "${OBSERVER_TAGGED_HELPER_DIAGNOSTIC_PENDING:-0}" != 1 ]]; then
+        return 0
+    fi
+    if [[ "${OBSERVER_TAGGED_HELPER_DIAGNOSTIC_FINALIZED:-0}" == 1 ]]; then
+        return "${OBSERVER_TAGGED_HELPER_DIAGNOSTIC_STATUS:-1}"
+    fi
+    observer_close_tagged_helper_capture_fds || {
+        OBSERVER_TAGGED_HELPER_DIAGNOSTIC_ERROR="tagged-helper output descriptors could not be closed"
+        OBSERVER_TAGGED_HELPER_DIAGNOSTIC_STATUS=1
+        OBSERVER_TAGGED_HELPER_DIAGNOSTIC_FINALIZED=1
+        return 1
+    }
+    writer="${OBSERVER_TAGGED_HELPER_DIAGNOSTIC_WRITER:-}"
+    if [[ -z "${writer}" ]]; then
+        writer="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/tools/write_large_ref_prefix_initialization.py"
+    fi
+    if [[ ! -f "${writer}" || -L "${writer}" ]]; then
+        OBSERVER_TAGGED_HELPER_DIAGNOSTIC_ERROR="tagged-helper diagnostic writer is missing or symlinked"
+        OBSERVER_TAGGED_HELPER_DIAGNOSTIC_STATUS=1
+        OBSERVER_TAGGED_HELPER_DIAGNOSTIC_FINALIZED=1
+        return 1
+    fi
+    helper_status="${OBSERVER_TAGGED_HELPER_EXIT_STATUS:-null}"
+    timed_out="${OBSERVER_TAGGED_HELPER_TIMED_OUT:-0}"
+    identity_status="${OBSERVER_TAGGED_HELPER_IDENTITY_STATUS:-not-observed}"
+    if ! python3 "${writer}" \
+        "${OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_FD}" \
+        "${OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_DEVICE}" \
+        "${OBSERVER_TAGGED_HELPER_CAPTURE_DIRECTORY_INODE}" \
+        "${OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_FD}" \
+        "${OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_DEVICE}" \
+        "${OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_INODE}" \
+        "${helper_status}" "${timed_out}" "${identity_status}"; then
+        OBSERVER_TAGGED_HELPER_DIAGNOSTIC_ERROR="tagged-helper diagnostic artifact could not be preserved"
+        OBSERVER_TAGGED_HELPER_DIAGNOSTIC_STATUS=1
+        OBSERVER_TAGGED_HELPER_DIAGNOSTIC_FINALIZED=1
+        return 1
+    fi
+    OBSERVER_TAGGED_HELPER_DIAGNOSTIC_STATUS=0
+    OBSERVER_TAGGED_HELPER_DIAGNOSTIC_FINALIZED=1
+    return 0
 }
 
 observer_run_tagged_helper()
 {
     local label="$1"
     shift
-    local process_pid
+    local process_pid capture=0
     if [[ -z "${label}" || "$#" == 0 ]]; then
         return 2
     fi
+    if [[ -n "${OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_FD:-}" ]]; then
+        observer_prepare_tagged_helper_capture || return $?
+        capture=1
+    fi
     (
         observer_close_sensitive_fds_in_child || exit 125
-        "$@"
-    ) >/dev/null 2>&1 &
+        if (( capture )); then
+            local capture_helper="${OBSERVER_TAGGED_HELPER_CAPTURE_HELPER:-}"
+            if [[ -z "${capture_helper}" ]]; then
+                capture_helper="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/tools/run_bounded_helper.py"
+            fi
+            if [[ ! -f "${capture_helper}" || -L "${capture_helper}" ]]; then
+                exit 125
+            fi
+            exec python3 "${capture_helper}" \
+                --stdout-fd "${OBSERVER_TAGGED_HELPER_CAPTURE_STDOUT_FD}" \
+                --stderr-fd "${OBSERVER_TAGGED_HELPER_CAPTURE_STDERR_FD}" \
+                --limit "${OBSERVER_TAGGED_HELPER_CAPTURE_MAX_BYTES}" -- "$@"
+        else
+            exec "$@" >/dev/null 2>&1
+        fi
+    ) &
     process_pid="$!"
     observer_wait_tagged_helper \
         "${process_pid}" "${label}" "${OBSERVER_HELPER_GRACE_TICKS:-100}"

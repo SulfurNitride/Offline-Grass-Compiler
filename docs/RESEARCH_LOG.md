@@ -1,5 +1,48 @@
 # Research log
 
+## 2026-08-24 - Prefix bootstrap diagnostic boundary
+
+**Confirmed:** The latest retained live root
+`runtime/private/large-ref-merge-20260824T204623Z-1623326` contained a
+complete dedicated Proton prefix (`system.reg`, `user.reg`, `userdef.reg`,
+`tracked_files`, `pfx.lock`, and the Wine directory tree), while the caller
+had no registry, Skyrim, or capture artifacts. Its unit
+`ogc-large-ref-merge-20260824T204623Z-1623326-31414.service` was absent after
+bounded cleanup and no project Wine process survived. The earlier runner had
+discarded tagged-helper stdout/stderr and did not publish the helper status,
+so the pre-launch cause was **Unknown**.
+
+**Confirmed:** The new ignored probe artifacts
+`captures/private/prefix-initialization-probe-20260824T213529Z-1666472`,
+`...T213738Z-1668771`, and `...T213827Z-1670227` are private diagnostics only.
+The first recorded Proton `OSError: [Errno 27] File too large` because the
+initial diagnostic implementation incorrectly applied `ulimit -f 16` to the
+Proton process; no future implementation may use that limit. The corrected
+bounded-pipe capture then recorded full 3.9 MB prefixes and successful Proton
+status `0`, but the lifecycle verifier rejected the tracked shell/wrapper
+identity before the final `exec` repair. Each attempt exited before registry
+setup or game launch; B was not run. The transient units were collected and
+read-only process checks found no `wineserver`, `winedevice`, or Wine survivor.
+
+Here, “no registry setup” means that the runner-installed Skyrim installed-path
+and `reg.exe` stage did not run; it does not mean Proton created no registry.
+The corrected prefix initializations created normal Wine hives
+(`system.reg`, `user.reg`, and `userdef.reg`).
+
+**Confirmed implementation boundary:** `tools/run_bounded_helper.py` caps
+only captured streams, `tools/write_large_ref_prefix_initialization.py`
+reopens runtime output through held descriptors and creates one exclusive
+0600 artifact, and `scripts/observer-process-lifecycle.sh` retains the exact
+helper status/timeout/identity outcome. The production runner now explicitly
+refuses a nonzero, timeout, identity, or diagnostic-preservation failure.
+
+**Unknown:** Whether the final `exec`-based tracked-helper identity repair
+produces one stable successful live bootstrap remains unproven because the
+three-live-attempt limit was reached. The smallest next experiment is one
+fresh dedicated prefix run of the harmless probe only, followed by one exact
+zero-process/unit-collection check; no Skyrim/A/B retry is authorized by this
+milestone.
+
 ## 2026-08-24 - Confirmed bounded root-owner correlation and native release ACK; live identity pending
 
 The existing schema-1 `large-ref-merge-admission` event remains byte/schema

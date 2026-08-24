@@ -1,5 +1,41 @@
 # Current findings
 
+## F-169 - Bounded dedicated-prefix bootstrap evidence remains live-Unknown
+
+**Status:** The diagnostic boundary and fail-closed refusal wiring are
+**Confirmed** by source and synthetic tests; a stable live bootstrap after the
+final repair remains **Unknown**.
+
+The prior large-reference runner suppressed tagged-helper output and exposed
+neither its exact exit status nor its identity/timeout result. The latest
+retained root nevertheless proves that Proton had created a complete fresh
+prefix before the pre-registry failure. The new lifecycle path holds runtime
+and capture directory descriptors, creates exclusive output files under the
+fresh runtime, caps both streams in a separate pipe wrapper, and writes one
+exclusive 0600 `PrefixInitialization.json` containing only bounded output and
+allowlisted status fields. The runner refuses nonzero exit, timeout, identity
+failure, oversized output, malformed/missing artifact, and artifact-preserve
+failure; exact-prefix cleanup and no-survivor proof remain authoritative.
+
+The first controlled harmless probe caught an implementation defect in the
+instrumentation itself: `ulimit -f 16` was inherited by Proton and caused
+`OSError: [Errno 27] File too large` while copying the prefix. It was removed
+and replaced with bounded output pipes. Two corrected probes created full
+prefixes and recorded Proton status `0`, but rejected the tracked helper's
+identity before the final `exec`-replacement repair could be exercised live.
+All three transient units were collected and no Wine process survived. No
+runner-installed Skyrim installed-path / `reg.exe` registry stage, Skyrim,
+Gamescope, SKSE, modlist, or Fixture B operation was performed. “No registry
+setup” here is limited to that runner stage; Proton prefix initialization did
+create normal Wine hives (`system.reg`, `user.reg`, and `userdef.reg`).
+
+Evidence: `scripts/observer-process-lifecycle.sh:766-958`,
+`scripts/run-oracle-large-ref-merge-isolated.sh:208-219,362-388`,
+`tools/run_bounded_helper.py:1-144`,
+`tools/write_large_ref_prefix_initialization.py:1-348`, and
+`tests/test_prefix_initialization_diagnostic.py:1-463`. The offline compiler
+and CLI retain no Wine/Proton/Skyrim dependency.
+
 ## F-168 - Confirmed bounded large-reference root identity boundary
 
 **Status:** The nonce/event contract and synthetic Linux identity census are
