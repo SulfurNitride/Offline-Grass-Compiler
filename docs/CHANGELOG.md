@@ -3,7 +3,54 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
-## 2026-08-24 - Final bounded Proton probe and controlled Fixture A result
+## 2026-08-24 - Documentation consistency correction
+
+- Marked pre-artifact Fixture A passages as historical/superseded after the
+  completed structural refusal diagnostic. Current unknowns now point to the
+  static trusted structural launch-identity/provenance prerequisite; no live
+  retry or Fixture B authorization changed.
+
+## 2026-08-24 - One controlled Fixture A cmdline-shape refusal diagnostic
+
+- After the static/build/CTest gates, ran exactly one new direct-child Fixture A
+  through the current runner: capture
+  `captures/private/evidence-cmdline-shape-a-20260824T230000Z`, runtime
+  `runtime/private/large-ref-merge-20260824T224613Z-1735668`, unit
+  `ogc-large-ref-merge-20260824T224613Z-1735660-21274.service`.
+- The runner returned status 3 after validating
+  `RootCmdlineShapeRefusal.json` (9,848 bytes, mode `0600`, SHA-256
+  `9e8bc76a0fee6e296c1c56c1f9aba1b4d5335bc4123ef0e8faba03ff61a4ee9b`). The
+  artifact is schema 1, `refused-empty-argument`, diagnostic-only, bound to
+  Fixture A/worldspace `05000800`, cgroup device/inode `30/168790`, and 18
+  canonical members. Eleven members carried bounded empty-index sets, each a
+  contiguous suffix; seven had none. All argv0 relations were `other` (none
+  `exact-staged-path`); no argv text, paths, argument
+  hashes, environment, comm/cwd, release, or ACK data was serialized.
+- No `RootRendezvous.json`, `RootReleaseAck.json`, or `root-release-*` file was
+  created. The native event remained held, the runtime root was retained for
+  diagnostics, the transient unit/cgroup disappeared, and no matching
+  Wine/Proton/Skyrim/Gamescope process survived. Fixture B was not run.
+
+## 2026-08-24 - Diagnostic-only cmdline-shape refusal artifact
+
+- Added the descriptor-attested, private `RootCmdlineShapeRefusal.json`
+  artifact for the existing strict empty-argument census refusal. It records
+  only canonical member ordinal/private PID-starttime-UID identity, bounded
+  total cmdline bytes, argument count, sorted empty indices, and an enum for
+  the staged `argv[0]` relation. It contains no argv bytes/text, per-argument
+  lengths, argument hashes, environment, comm/cwd, or paths.
+- Revalidated held cgroup identity/membership and every member identity around
+  bounded proc reads; malformed, oversized, unterminated, invalid-UTF-8, race,
+  UID, starttime, and membership inputs fail closed. The artifact is exclusive,
+  regular mode `0600`, fsynced, read back, reopened, re-stat'ed, and sidecar
+  hashed. Write/deadline/readback failures may retain incomplete private output,
+  but the validator rejects it; no pathname rollback is attempted. It is
+  diagnostic-only and never promotes root rendezvous, release, or ACK.
+- Added synthetic structural/refusal/serialization and runner-validator tests.
+  The completed post-gate Fixture A diagnostic is recorded above; no further
+  live retry or Fixture B run is authorized.
+
+## 2026-08-24 - Final bounded Proton probe and controlled Fixture A result (historical pre-cmdline-shape artifact)
 
 - Executed exactly one fresh post-repair harmless probe through the existing
   authenticated transient service: `Proton run cmd.exe /c exit` only. Capture
@@ -18,7 +65,7 @@ yet a release-version changelog.
   `ogc-large-ref-merge-20260824T221053Z-1708499-20247.service` ended
   `LoadState=not-found,ActiveState=inactive,SubState=dead`; its cgroup was
   absent and the matching process inventory was empty.
-- After that successful gate, executed exactly one synthetic Fixture A run
+- After that successful gate, executed exactly one controlled Fixture A run
   with capture `captures/private/evidence-controlled-a-20260824T221053Z`.
   The admission artifact was accepted by the current validator as the
   expected blocked `map-stability-unproven` event, and the strict native root

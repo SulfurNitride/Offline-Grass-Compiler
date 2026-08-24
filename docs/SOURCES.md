@@ -1,5 +1,29 @@
 # Sources
 
+## Diagnostic-only cmdline-shape refusal
+
+- **Confirmed project implementation:** the strict parser, held-cgroup member
+  collection, identity/membership revalidation, structural schema, and
+  exclusive private artifact are in
+  `tools/large_ref_root_census.py:277-377,902-950,1237-1402`; the
+  descriptor-relative validator (including final sidecar device/inode/size
+  binding) is in
+  `tools/validate_large_ref_cmdline_shape_refusal.py:1-131`.
+- **Confirmed project tests and runner wiring:** synthetic structural/refusal
+  coverage is in `tests/test_large_ref_cmdline_shape_refusal.py`; CTest wiring
+  is in `CMakeLists.txt:117-121`; bounded live-stage/refusal handling is in
+  `scripts/run-oracle-large-ref-merge-isolated.sh:45,1096-1135,1285-1287`.
+- This is repository-authored diagnostic infrastructure. No upstream source
+  establishes this schema, and it does not promote any fact to Skyrim engine
+  behavior or offline compiler input. Failed writes may retain incomplete
+  private residue; the validator rejects it and the writer performs no
+  non-atomic rollback unlink.
+- **Confirmed live boundary:** the single authorized Fixture A capture is
+  `captures/private/evidence-cmdline-shape-a-20260824T230000Z`; the private
+  artifact hash, member counts, no-release/no-ACK result, and cleanup proof are
+  recorded in `docs/RESEARCH_LOG.md`. The runtime capture is ignored and no
+  proprietary bytes are tracked.
+
 ## Project-authored bounded prefix initialization
 
 - **Confirmed implementation:** The tagged-helper capture, held runtime and
@@ -33,7 +57,8 @@
   synthetic/adversarial coverage is in `tests/test_large_ref_root_census.py:1-750`
   and native/runner source assertions are in
   `tests/test_large_ref_runtime_capture.py:450-500`.
-- **Latest live evidence boundary:** One final-repair harmless prefix probe
+- **Historical root-rendezvous evidence boundary (superseded for
+  cmdline-shape diagnosis):** One final-repair harmless prefix probe
   succeeded with a strict descriptor-attested artifact (see
   `docs/RESEARCH_LOG.md`). The one gated Fixture A run then failed closed in
   the current census with `proc cmdline contains an empty argument`; no root
@@ -47,7 +72,9 @@
   launch metadata. The one post-repair A attempt exited before registry/Skyrim
   logs and reproduced bounded `winedevice.exe` stop-timeout collection; no
   accepted live identity artifact exists. This private oracle infrastructure
-  is not imported by the offline core or production CLI.
+  is not imported by the offline core or production CLI. The later completed
+  cmdline-shape Fixture A diagnostic is the current live evidence boundary for
+  this refusal and is recorded at the top of this file and in F-171.
 
 ## cgroup v2 freezer and user-systemd transport
 

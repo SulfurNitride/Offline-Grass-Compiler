@@ -1,5 +1,32 @@
 # Prioritized unknowns
 
+## 2026-08-24 - Live member-shape interpretation remains Unknown
+
+The one authorized Fixture A diagnostic is **Confirmed** to produce a valid
+structural refusal artifact, with 11 of 18 members carrying empty positions
+and all argv0 relations classified `other`. It remains **Unknown** which
+launcher/runtime component creates those shapes, whether any member is the
+intended Skyrim owner, and whether a trusted structural launch-identity /
+provenance design can establish unique ownership without parser relaxation. No
+live result authorizes release, ACK, graph reads, native merge claims, retry,
+or Fixture B.
+
+## 2026-08-24 - Cmdline-shape live interpretation remains Unknown
+
+The strict parser refusal and structural diagnostic schema are **Confirmed** by
+synthetic evidence and one completed direct-child Fixture A diagnostic. That
+run collected and validated the complete 18-member private artifact: 11
+suffix-empty offenders and seven without empty positions; every argv0 relation
+was `other`. It remains **Unknown** whether the runtime-generated empty
+argument is an expected Proton/launcher shape or an unexpected process input,
+and whether the observed structural shape is repeatable under future races or
+deadline expiry. The artifact cannot establish executable provenance,
+Windows/Linux PID equivalence, root ownership, native merge behavior, or graph
+applicability. Static failure tests confirm that incomplete output residue is
+rejected. No further live diagnostic or Fixture B run is authorized; the next
+safe prerequisite is a static trusted structural launch-identity/provenance
+design, not a blind retry.
+
 ## 2026-08-24 - Harmless final tracked-helper probe is live-confirmed
 
 The bounded prefix-initialization artifact and explicit production refusal
@@ -24,15 +51,18 @@ process inventory. Here “no registry setup” means no runner-installed Skyrim
 installed-path / `reg.exe` stage; Proton prefix initialization did create
 normal Wine hives (`system.reg`, `user.reg`, and `userdef.reg`).
 
-The one post-probe synthetic Fixture A run is separately **Confirmed** as a
-bounded failure: admission and the held root event validated, but census
-refused `proc cmdline contains an empty argument`; no root census artifact,
-release ACK, or Fixture B result exists. No further live retry is authorized.
+**Historical/superseded checkpoint:** The one post-probe controlled Fixture A
+run is separately **Confirmed** as a bounded failure: admission and the held
+root event validated, but census refused `proc cmdline contains an empty
+argument`; no root census artifact, release ACK, or Fixture B result exists.
+No further live retry was authorized from that result.
 A deterministic `<staged-path>\0\0` synthetic payload reproduces this strict
 refusal. Whether the runtime-generated empty argument is expected or
-unexpected remains **Unknown**; the smallest decisive next experiment is a
-bounded diagnosis of that runtime shape, not another prefix or A/B run. The
-offline compiler remains cross-platform and runtime-independent.
+unexpected remains **Unknown**. The later completed cmdline-shape diagnostic
+supersedes its “next experiment” wording; the current safe prerequisite is a
+static trusted structural launch-identity/provenance design, not another prefix
+or blind A/B run. The offline compiler remains cross-platform and
+runtime-independent.
 
 ## 2026-08-24 - Root rendezvous does not establish graph applicability
 
@@ -57,13 +87,17 @@ before registry/Skyrim/capture artifacts, using runtime root
 `winedevice.exe` was boundedly SIGABRT/SIGKILL collected, and the final unit
 was absent/empty with no survivor. This is the third consecutive post-repair
 setup/lifecycle failure with final12 and the earlier A attempt; its cause is
-**Unknown** and does not justify a B run.
+**Unknown** and does not justify a B run. The completed cmdline-shape A is
+diagnostic-only and does not satisfy this full ownership boundary; no full
+identity A/B run is authorized.
 
-The native `large-ref-root-release-ack` is now a required success boundary:
+The native `large-ref-root-release-ack` remains a required success boundary:
 one monotonic deadline covers the bounded census and release, and a late or
 missing nonce/root/case/hash-bound acknowledgement refuses. The smallest next
-decisive experiment is prefix initialization/cleanup diagnosis followed by one
-Fixture A run; B remains gated and further live retries are stopped.
+decisive experiment wording below is historical: prefix initialization and the
+one cmdline-shape Fixture A diagnostic have completed. B remains gated and
+further live retries are stopped; the next safe prerequisite is a static trusted
+structural launch-identity/provenance design.
 
 Even after identity, map coherence, allocator lifetime, Windows/Linux PID
 equivalence, synchronization/lock state, freezer applicability, map iteration,
@@ -73,15 +107,17 @@ accuracy remain **Unknown**. The rendezvous cannot authorize
 Linux module is private oracle infrastructure; no offline CLI or core path may
 depend on Wine, Proton, or Skyrim.
 
-The one post-probe Fixture A attempt is the latest bounded live result:
+**Historical/superseded post-probe Fixture A attempt:** This earlier bounded
+live result was the latest result at the time:
 `captures/private/evidence-controlled-a-20260824T221053Z` and runtime
 `runtime/private/large-ref-merge-20260824T221457Z-1710500` under unit
 `ogc-large-ref-merge-20260824T221457Z-1710492-5010.service`. Admission and the
 held root event validated, but the census refused `proc cmdline contains an
 empty argument`; no accepted root/ACK artifact exists. Its unit ended
-`not-found/inactive/dead` with no matching survivor. The next decisive work is
-static/synthetic diagnosis of the bounded cmdline parser/runtime shape, not a
-live retry.
+`not-found/inactive/dead` with no matching survivor. It is superseded by the
+completed cmdline-shape Fixture A artifact recorded in F-171. The current next
+safe prerequisite is a static trusted structural launch-identity/provenance
+design, not a live retry.
 
 ## 2026-08-24 - Dynamic synthetic graph does not establish live applicability
 

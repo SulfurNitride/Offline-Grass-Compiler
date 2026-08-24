@@ -1,6 +1,6 @@
 # Reproducible build report
 
-## 2026-08-24 - Final harmless prefix probe and bounded Fixture A failure
+## 2026-08-24 - Final harmless prefix probe and bounded Fixture A failure (historical pre-cmdline-shape artifact)
 
 **Confirmed live preflight:** Source was clean at `d1d841d` (parent
 `692e2e9`); `runtime/private` and `captures/private` were git-ignored; no
@@ -21,7 +21,8 @@ root and contained `system.reg`, `user.reg`, and `userdef.reg`. The final unit
 was `not-found/inactive/dead`, its cgroup directory was absent, and the
 matching process inventory was empty.
 
-**Confirmed bounded A result:** After the probe gate, exactly one command ran:
+**Confirmed bounded A result (historical, superseded by the structural refusal
+artifact recorded below):** After the probe gate, exactly one command ran:
 
 ```text
 bash scripts/run-oracle-large-ref-merge-isolated.sh \
@@ -4881,3 +4882,24 @@ catalog-unavailable 11 / zero-owner 152,305 / multiple-owner 23,273 /
 owner-not-ready 331,581 / missing-binding 49,909. This is evidence of bounded
 demand filtering only; it does not promote native collision, transforms,
 queries, or generation.
+
+## 2026-08-24 — Cmdline-shape refusal diagnostic
+
+- `cmake --build build/offline --parallel 4` — passed.
+- `ctest --test-dir build/offline --output-on-failure --parallel 4` — 30/30 passed.
+- `cmake --build build/offline-lz4 --parallel 4` — passed.
+- `ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4` — 30/30 passed.
+- `python3 -m unittest -v tests/test_large_ref_cmdline_shape_refusal.py
+  tests/test_large_ref_root_census.py` — 27/27 passed.
+- `python3 -m unittest discover -s tests -p 'test_*.py' -q` — 301 passed,
+  one skipped.
+- `python3 -m py_compile tools/*.py`, `python3 -m compileall -q tools tests`,
+  `bash -n scripts/run-oracle-large-ref-merge-isolated.sh`, and `git diff
+  --check` — passed.
+
+The one post-gate direct-child Fixture A run returned status 3 with a strictly
+validated private structural refusal artifact. Fixture B and all
+acceptance/release/ACK paths were absent. Static fault injection also confirmed
+that incomplete artifact/sidecar residue is retained fail-closed, replacement
+bytes are preserved, and the external validator cannot promote partial output;
+no live action was performed for this review repair.

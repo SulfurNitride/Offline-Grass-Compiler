@@ -1,5 +1,23 @@
 # Documentation index
 
+The one authorized live Fixture A run for the cmdline-shape diagnostic is
+recorded in [F-171](FINDINGS.md#f-171---confirmed-one-live-structural-fixture-a-refusal-artifact)
+and [the research log](RESEARCH_LOG.md#2026-08-24---one-controlled-fixture-a-structural-refusal-artifact).
+It produced a strictly validated private artifact, no release/ACK, and no
+Fixture B run; native ownership and merge behavior remain **Unknown**.
+
+The 2026-08-24 bounded cmdline-shape refusal diagnostic is recorded in
+[F-170](FINDINGS.md#f-170---confirmed-diagnostic-only-cmdline-shape-refusal-boundary),
+[the cmdline-shape experiment](experiments/large-reference-cmdline-shape-refusal.md),
+and [ADR-0061](decisions/0061-cmdline-shape-refusal-diagnostic.md). It keeps
+the existing empty-argument refusal, emits only bounded structural metadata in
+a private ignored artifact, and never promotes root ownership or creates
+release/ACK files. Incomplete failure residue is retained only as private,
+validator-rejected diagnostics. The one direct-child Fixture A diagnostic is
+complete and recorded above; no further blind live retry or Fixture B run is
+authorized. The next safe prerequisite is a static trusted structural
+launch-identity/provenance design.
+
 The 2026-08-24 bounded prefix-bootstrap diagnostic is recorded in
 [F-169](FINDINGS.md#f-169---confirmed-bounded-dedicated-prefix-bootstrap-fixture-a-remains-gated),
 [the prefix-initialization experiment](experiments/prefix-initialization-diagnostic.md),
@@ -39,10 +57,10 @@ self-reported launch metadata under the trusted cgroup. It labels
 `staged_image_mapping=not-observed` and `executable_provenance=not-established`
 when Wine maps do not expose the file. A native nonce/root/case/hash-bound
 release acknowledgement is required before success. Address-to-process
-ownership remains unproven until a decisive A then B run;
-the latest one-shot Fixture A reached the held event but census refused on an
-empty `cmdline` argument, so no root/ACK was accepted and B remains gated. No
-live graph read, map traversal, freeze, or
+ownership remains unproven: the earlier one-shot root-rendezvous Fixture A
+reached the held event but census refused on an empty `cmdline` argument, so no
+root/ACK was accepted, and the later cmdline-shape diagnostic did not promote
+ownership. No full identity A/B run is authorized. No live graph read, map traversal, freeze, or
 `process_vm_readv` is authorized, and offline core/CLI paths remain
 independent of Wine/Proton/Skyrim.
 

@@ -1,6 +1,69 @@
 # Research log
 
-## 2026-08-24 - Final tracked-helper probe succeeds; Fixture A census refuses
+## 2026-08-24 - One controlled Fixture A structural refusal artifact
+
+**Confirmed:** after the static/build/CTest gates, exactly one new direct-child
+Fixture A invocation used the current runner:
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/evidence-cmdline-shape-a-20260824T230000Z a`. It used unit
+`ogc-large-ref-merge-20260824T224613Z-1735660-21274.service`, runtime root
+`runtime/private/large-ref-merge-20260824T224613Z-1735668`, and returned status
+3. The admission record and held schema-1 root event validated; the unchanged
+census refusal remained `proc cmdline contains an empty argument`.
+
+**Confirmed:** the current validator accepted private
+`RootCmdlineShapeRefusal.json`, mode `0600`, 9,848 bytes, SHA-256
+`9e8bc76a0fee6e296c1c56c1f9aba1b4d5335bc4123ef0e8faba03ff61a4ee9b`. Its
+normalized schema-1 fields are diagnostic-only status
+`refused-empty-argument`, Fixture A/worldspace `05000800`, cgroup device/inode
+`30/168790`, and 18 canonical members. Eleven members reported empty indices
+(ordinals 5, 7-16; each set is sorted/unique, bounded, and a contiguous
+suffix), while seven reported none. All 18 argv0 relations were `other`; none
+was `exact-staged-path` or `unavailable`. The artifact contains no raw argv bytes/text, per-argument
+lengths, argument hashes, environment, comm/cwd, or path fields.
+
+**Confirmed:** no `RootRendezvous.json`, `RootReleaseAck.json`, or nonce-bound
+`root-release-*` file exists in the new capture. The unit ended with
+`status=3/NOTIMPLEMENTED`, its cgroup was absent, and no matching process
+survived. The runtime root remains mode `0700` and retained for the bounded
+failure diagnostics. Fixture B was not run and no retry was performed.
+
+**Inference:** the observed held-cgroup member command-line framing exposed
+bounded empty positions; this is a structural observation only. It does not
+establish which launcher component
+created them, executable provenance, Windows/Linux PID equivalence, native root
+ownership, or merge behavior. The live result remains diagnostic-only.
+
+## 2026-08-24 - Structural cmdline-shape refusal boundary
+
+**Confirmed by reproducible synthetic tests:** the existing strict census
+parser still refuses `<staged-path>\0\0` as `proc cmdline contains an empty
+argument`. The refusal path now collects a separate diagnostic-only artifact
+through the held capture descriptor. Its exact schema binds the current
+nonce/case/worldspace/input hashes and held cgroup device/inode, and contains
+canonical member ordinal plus private PID/starttime/UID, total cmdline byte
+length, argument count, sorted unique empty-argument indices, and only the
+`exact-staged-path`/`other`/`unavailable` argv0 relation enum.
+
+**Confirmed by synthetic adversarial tests:** every canonical held-cgroup
+member is read under the injected deadline and revalidated for UID/starttime
+and membership before and after collection. Oversize, malformed framing,
+invalid UTF-8, disappearance, identity/membership races, pre-existing output,
+symlink output, and invalid schema fields fail closed. The artifact is
+exclusive regular mode `0600`, fsynced, read back, reopened, re-stat'ed, and
+has a separate artifact SHA-256 sidecar. External validator tests bind the
+sidecar's final device/inode/size to its opened descriptor; writer fault tests
+retain incomplete/deadline/replacement residue and prove it cannot promote.
+No pathname rollback is attempted because stat-then-unlink is not atomic. Raw argv bytes/text, paths,
+per-argument lengths, argument hashes, environment, comm/cwd, release names,
+RootRendezvous acceptance, and ACK are absent from this path.
+
+**Inference:** a validated artifact can identify the structural offender(s)
+without establishing launch provenance or native root ownership. It is not a
+promotion or acceptance record. The one authorized direct-child controlled
+Fixture A run is recorded above; B remains prohibited.
+
+## 2026-08-24 - Final tracked-helper probe succeeds; Fixture A census refuses (historical pre-cmdline-shape artifact)
 
 **Confirmed:** Preflight was clean at source `d1d841d` (parent
 `692e2e9`), with both private roots git-ignored, no active `ogc-*` unit, and
@@ -26,8 +89,8 @@ canonical path stayed below the fresh runtime root and contained normal
 directory was absent and the matching process inventory was empty. No Skyrim,
 Gamescope, SKSE, modlist, stock, or Fixture A/B path ran during this probe.
 
-**Confirmed:** Only after the probe gate passed, one synthetic Fixture A run
-was executed:
+**Confirmed (historical pre-artifact run):** Only after the probe gate passed,
+one controlled Fixture A run was executed:
 
 ```text
 bash scripts/run-oracle-large-ref-merge-isolated.sh \
@@ -51,7 +114,7 @@ SubState=dead`, its cgroup directory was absent, and the matching process
 inventory was empty. Fixture B was not run and no live retry is authorized by
 this result.
 
-**Inference:** The final repair establishes harmless prefix bootstrap for the
+**Historical inference at that checkpoint:** The final repair establishes harmless prefix bootstrap for the
 developer probe, but not live Fixture A root ownership. The empty argument in
 the bounded `cmdline` record is a fail-closed census input defect or runtime
 shape requiring a static/synthetic diagnosis; it must not be weakened into an

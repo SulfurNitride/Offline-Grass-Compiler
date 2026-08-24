@@ -1,5 +1,56 @@
 # Current findings
 
+## F-171 - Confirmed one live structural Fixture A refusal artifact
+
+Exactly one post-static direct-child Fixture A run reached the new diagnostic
+path. The unchanged admission and held root event validated, then the census
+refused the existing empty-argument shape. The private
+`RootCmdlineShapeRefusal.json` is schema 1, mode `0600`, 9,848 bytes, and
+SHA-256 `9e8bc76a0fee6e296c1c56c1f9aba1b4d5335bc4123ef0e8faba03ff61a4ee9b`.
+It binds Fixture A/worldspace `05000800`, cgroup device/inode `30/168790`, and
+18 canonical members. Eleven member ordinals (5, 7-16) have sorted bounded
+empty-index sets, each a contiguous suffix; seven do not. All argv0 relations
+are `other`, with none `exact-staged-path`.
+
+**Confirmed:** no root census acceptance, nonce release, ACK, graph read, or
+Fixture B run occurred. The transient unit and held cgroup disappeared and no
+matching process survived. The runtime root was retained under the existing
+failure-diagnostic policy. The artifact remains private and non-promoting.
+
+**Inference:** this one run shows the structural refusal can be safely
+identified under the live cgroup, but does not explain launcher provenance or
+authorize parser relaxation. Native root ownership, merge behavior, and graph
+applicability remain **Unknown**.
+
+## F-170 - Confirmed diagnostic-only cmdline-shape refusal boundary
+
+The strict Linux census parser continues to refuse an empty `/proc/<pid>/cmdline`
+element. A separate descriptor-attested `RootCmdlineShapeRefusal.json` is now
+written only when that exact parser refusal is reached. The schema is bound to
+the current rendezvous nonce, case/worldspace, executable/address-library/
+target-input hashes, held cgroup device/inode, and complete canonical member
+inventory. Per-member data is restricted to ordinal, private PID/starttime/UID,
+bounded total cmdline byte length, argument count, sorted empty indices, and
+`exact-staged-path`/`other`/`unavailable` argv0 relation.
+
+**Confirmed:** synthetic tests cover empty index 0/interior/trailing, no-empty
+members, host/Windows staged argv0 relation, unavailable/other relation,
+malformed/oversized/not-NUL/invalid-UTF-8 input, deadline and identity races,
+membership/UID/starttime changes, exclusive/symlink/mode output failures,
+duplicate/forbidden schema fields, no raw argv/path/hash/environment
+serialization, external validator namespace binding, retained partial-write and
+replacement residue, and release/ACK absence. Artifact creation failure remains
+a hard refusal. Incomplete artifact/sidecar residue is never promoted, and the
+writer performs no non-atomic rollback unlink. Runner validation reports only
+bounded `stage=cmdline-shape` and `reason=empty-argument`; it never creates
+nonce release or ACK files.
+
+**Inference:** the artifact can explain which held-cgroup member positions
+caused the current refusal, but it cannot establish executable provenance,
+native root ownership, merge behavior, or acceptance. The artifact is private,
+ignored, diagnostic-only, and non-promoting. The one controlled Fixture A live
+diagnostic is recorded in F-171; Fixture B remains **Unknown** and prohibited.
+
 ## F-169 - Confirmed bounded dedicated-prefix bootstrap; Fixture A remains gated
 
 **Status:** The diagnostic boundary, fail-closed refusal wiring, and one live
@@ -44,12 +95,13 @@ root and contained normal Wine hives. The unit ended
 survived. This proves the harmless developer probe only; it does not promote
 the runner-installed registry stage, Skyrim, or a production dependency.
 
-The one gated synthetic Fixture A run then reached a strictly validated
-admission and root event but exited 1 because the bounded census refused
-`proc cmdline contains an empty argument`. No root census acceptance, native
-release ACK, or Fixture B run exists. The smallest next step is a bounded
-static/synthetic diagnosis of that parser/runtime shape; no live retry is
-authorized by this checkpoint.
+**Historical/superseded pre-artifact checkpoint:** The one gated Fixture A run
+then reached a strictly validated admission and root event but exited 1 because
+the bounded census refused `proc cmdline contains an empty argument`. No root
+census acceptance, native release ACK, or Fixture B run exists. Its earlier
+“smallest next step” was a bounded static/synthetic diagnosis of that parser /
+runtime shape; that diagnosis and one completed structural Fixture A run are
+now recorded in F-170/F-171. No blind live retry is authorized.
 
 **Confirmed static diagnosis:** A synthetic `<staged-path>\0\0` proc command
 line reproduces the same fail-closed parser refusal. Whether that empty
@@ -105,8 +157,8 @@ Evidence: `tools/large_ref_root_census.py`,
 oracle-validation infrastructure only; offline core and production CLI paths
 remain cross-platform and free of Wine/Proton/Skyrim requirements.
 
-**Confirmed bounded live failure:** After the one successful harmless prefix
-gate, exactly one synthetic Fixture A run used capture
+**Historical/superseded bounded live failure:** After the one successful harmless prefix
+gate, exactly one controlled Fixture A run used capture
 `captures/private/evidence-controlled-a-20260824T221053Z` and runtime root
 `runtime/private/large-ref-merge-20260824T221457Z-1710500` under unit
 `ogc-large-ref-merge-20260824T221457Z-1710492-5010.service`. The current
@@ -116,7 +168,8 @@ bounded census refused `proc cmdline contains an empty argument`. Therefore no
 `RootRendezvous.json`, `RootReleaseAck.json`, or nonce-bound release exists;
 the unit ended `not-found/inactive/dead`, its cgroup was absent, and the
 matching process inventory was empty. Fixture A is not accepted and Fixture B
-was not started. No live retry is authorized without a new bounded diagnosis.
+was not started. No live retry was authorized without a new bounded diagnosis;
+the later completed structural refusal diagnostic is recorded in F-170/F-171.
 
 **Confirmed:** early controlled A attempts exposed a malformed native event
 serialization defect, which was fixed and rebuilt; subsequent attempts

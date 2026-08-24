@@ -114,6 +114,12 @@ if(BUILD_TESTING)
                 ${CMAKE_SOURCE_DIR}/tests/test_large_ref_root_census.py
     )
 
+    add_test(
+        NAME grass_oracle_large_reference_cmdline_shape_refusal_tests
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/test_large_ref_cmdline_shape_refusal.py
+    )
+
     add_executable(
         grass_oracle_refr_transform_control_flow_tests
         src/RefrTransformControlFlow.cpp

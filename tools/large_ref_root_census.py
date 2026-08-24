@@ -29,6 +29,10 @@ from typing import Callable, Iterable
 SCHEMA = 1
 EVENT = "large-ref-root-rendezvous"
 ACK_EVENT = "large-ref-root-release-ack"
+CMDLINE_SHAPE_SCHEMA = 1
+CMDLINE_SHAPE_EVENT = "large-ref-root-cmdline-shape-refusal"
+CMDLINE_SHAPE_STATUS = "refused-empty-argument"
+CMDLINE_SHAPE_FILENAME = "RootCmdlineShapeRefusal.json"
 STATUS = "held"
 RUNTIME = "1.6.1170.0"
 PHASE = "kDataLoaded-read-only-before-cell-attachment"
@@ -54,6 +58,8 @@ MAX_ENV_BYTES = 64 * 1024
 MAX_MEMBERS = 4096
 MAX_PATH = 4096
 READ_CHUNK = 64 * 1024
+MAX_CMDLINE_ARGUMENTS = MAX_CMDLINE_BYTES + 1
+MAX_CMDLINE_EMPTY_INDICES = MAX_CMDLINE_ARGUMENTS
 
 # Win32 MEMORY_BASIC_INFORMATION.Protect base values. Keep this pure helper
 # aligned with the native VirtualQuery gate: readable means one of these six
@@ -83,6 +89,10 @@ class CensusLimitError(CensusError):
 
 class NoEvent(CensusError):
     """The bounded log does not contain the rendezvous yet."""
+
+
+class EmptyArgumentRefusal(CensusError):
+    """The existing strict cmdline parser refused an empty argv element."""
 
 
 def is_readable_windows_protection(value: object) -> bool:
@@ -257,6 +267,125 @@ def parse_event_bytes(payload: bytes, **kwargs: object) -> dict[str, object]:
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise CensusError("rendezvous event is not strict UTF-8 JSON") from error
     return validate_event(value, **kwargs)
+
+
+CMDLINE_SHAPE_RELATIONS = frozenset({
+    "exact-staged-path", "other", "unavailable",
+})
+
+
+def validate_cmdline_shape_refusal(
+    value: object,
+    *,
+    expected_nonce: str | None = None,
+    expected_case: str | None = None,
+    expected_exe: str | None = None,
+    expected_address_library: str | None = None,
+    expected_target_input: str | None = None,
+    expected_worldspace: str | None = None,
+) -> dict[str, object]:
+    """Validate the diagnostic-only structural empty-argument artifact.
+
+    This schema intentionally has no argv text, per-argument lengths, hashes,
+    environment, paths, or comm/cwd fields.  PID/starttime/UID values are
+    private transient identity facts and are accepted only in this ignored
+    diagnostic artifact.
+    """
+    if not isinstance(value, dict):
+        raise CensusError("cmdline-shape refusal is not an object")
+    required = {
+        "schema", "event", "status", "diagnostic_only", "runtime", "phase",
+        "operation_nonce", "case_id", "worldspace_form_id",
+        "executable_sha256", "address_library_sha256", "target_input_sha256",
+        "cgroup_device", "cgroup_inode", "member_count", "members",
+    }
+    if set(value) != required:
+        raise CensusError("cmdline-shape refusal keys changed")
+    if (type(value["schema"]) is not int or value["schema"] != CMDLINE_SHAPE_SCHEMA or
+            value["event"] != CMDLINE_SHAPE_EVENT or
+            value["status"] != CMDLINE_SHAPE_STATUS or
+            value["diagnostic_only"] is not True or value["runtime"] != RUNTIME or
+            value["phase"] != PHASE):
+        raise CensusError("cmdline-shape refusal schema/status mismatch")
+    nonce = _string(value["operation_nonce"], "operation_nonce", NONCE_RE)
+    if expected_nonce is not None and nonce != expected_nonce:
+        raise CensusError("cmdline-shape refusal nonce mismatch")
+    case_id = _string(value["case_id"], "case_id")
+    if case_id not in CASE_RE or (expected_case is not None and case_id != expected_case):
+        raise CensusError("cmdline-shape refusal case mismatch")
+    worldspace = _string(
+        value["worldspace_form_id"], "worldspace_form_id",
+        re.compile(r"^[0-9A-F]{8}$"),
+    )
+    if worldspace != "05000800" or (expected_worldspace is not None and
+                                     worldspace != expected_worldspace):
+        raise CensusError("cmdline-shape refusal worldspace mismatch")
+    for key, expected in (
+        ("executable_sha256", expected_exe),
+        ("address_library_sha256", expected_address_library),
+        ("target_input_sha256", expected_target_input),
+    ):
+        actual = _string(value[key], key, HASH_RE)
+        if expected is not None and actual != expected:
+            raise CensusError(f"cmdline-shape refusal {key} mismatch")
+    _integer(value["cgroup_device"], "cgroup_device", maximum=(1 << 63) - 1)
+    _integer(value["cgroup_inode"], "cgroup_inode", minimum=1, maximum=(1 << 63) - 1)
+    member_count = _integer(value["member_count"], "member_count", minimum=1, maximum=MAX_MEMBERS)
+    members = value["members"]
+    if not isinstance(members, list) or len(members) != member_count:
+        raise CensusError("cmdline-shape refusal member inventory is incomplete")
+    member_keys = {
+        "ordinal", "pid", "starttime", "uid", "cmdline_byte_length",
+        "argument_count", "empty_argument_indices", "argv0_relation",
+    }
+    previous_pid: int | None = None
+    for ordinal, member in enumerate(members):
+        if not isinstance(member, dict) or set(member) != member_keys:
+            raise CensusError("cmdline-shape refusal member keys changed")
+        if _integer(member["ordinal"], "member ordinal", maximum=MAX_MEMBERS - 1) != ordinal:
+            raise CensusError("cmdline-shape refusal member ordinal is not canonical")
+        pid = _integer(member["pid"], "member pid", minimum=1, maximum=9_999_999_999)
+        if previous_pid is not None and pid <= previous_pid:
+            raise CensusError("cmdline-shape refusal member PIDs are not strictly increasing")
+        previous_pid = pid
+        _integer(member["starttime"], "member starttime", maximum=(1 << 63) - 1)
+        _integer(member["uid"], "member uid", maximum=(1 << 31) - 1)
+        byte_length = _integer(
+            member["cmdline_byte_length"], "cmdline byte length",
+            minimum=1, maximum=MAX_CMDLINE_BYTES,
+        )
+        argument_count = _integer(
+            member["argument_count"], "argument count",
+            minimum=1, maximum=MAX_CMDLINE_ARGUMENTS,
+        )
+        indices = member["empty_argument_indices"]
+        if not isinstance(indices, list) or len(indices) > MAX_CMDLINE_EMPTY_INDICES:
+            raise CensusError("cmdline-shape refusal empty-index list is not bounded")
+        if any(
+            type(index) is not int or index < 0 or index >= argument_count
+            for index in indices
+        ) or indices != sorted(set(indices)):
+            raise CensusError("cmdline-shape refusal empty indices are not canonical")
+        relation = member["argv0_relation"]
+        if not isinstance(relation, str) or relation not in CMDLINE_SHAPE_RELATIONS:
+            raise CensusError("cmdline-shape refusal argv0 relation is not an enum")
+        if byte_length < argument_count:
+            raise CensusError("cmdline-shape refusal framing length is impossible")
+        if not indices and relation == "unavailable":
+            raise CensusError("cmdline-shape refusal unavailable argv0 is unsubstantiated")
+    if not any(member["empty_argument_indices"] for member in members):
+        raise CensusError("cmdline-shape refusal has no empty argument offender")
+    return value
+
+
+def parse_cmdline_shape_refusal_bytes(payload: bytes, **kwargs: object) -> dict[str, object]:
+    if not isinstance(payload, bytes) or len(payload) > MAX_EVENT_BYTES * 4:
+        raise CensusLimitError("cmdline-shape refusal exceeds its byte cap")
+    try:
+        value = json.loads(payload.decode("utf-8"), object_pairs_hook=_pairs_without_duplicates)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise CensusError("cmdline-shape refusal is not strict UTF-8 JSON") from error
+    return validate_cmdline_shape_refusal(value, **kwargs)
 
 
 def validate_release_ack(value: object, *, event: dict[str, object],
@@ -781,11 +910,42 @@ def _parse_cmdline(payload: bytes) -> list[str]:
         raise CensusError("proc cmdline is not NUL terminated")
     fields = payload[:-1].split(b"\0")
     if not fields or any(not field for field in fields):
-        raise CensusError("proc cmdline contains an empty argument")
+        raise EmptyArgumentRefusal("proc cmdline contains an empty argument")
     try:
         return [field.decode("utf-8") for field in fields]
     except UnicodeDecodeError as error:
         raise CensusError("proc cmdline is not strict UTF-8") from error
+
+
+def _parse_cmdline_shape(payload: bytes, image: ImageIdentity) -> dict[str, object]:
+    """Parse only bounded cmdline structure for the diagnostic artifact."""
+    if not isinstance(payload, bytes) or len(payload) == 0 or len(payload) > MAX_CMDLINE_BYTES:
+        raise CensusLimitError("proc cmdline is outside its byte cap")
+    if not payload.endswith(b"\0"):
+        raise CensusError("proc cmdline is not NUL terminated")
+    fields = payload[:-1].split(b"\0")
+    if not fields or len(fields) > MAX_CMDLINE_ARGUMENTS:
+        raise CensusError("proc cmdline argument framing is outside its bound")
+    try:
+        text_fields = [field.decode("utf-8") for field in fields]
+    except UnicodeDecodeError as error:
+        raise CensusError("proc cmdline is not strict UTF-8") from error
+    empty_indices = [index for index, field in enumerate(fields) if not field]
+    if not text_fields[0]:
+        argv0_relation = "unavailable"
+    else:
+        expected_host = os.path.normpath(image.path)
+        expected_windows = "Z:" + expected_host.replace("/", "\\")
+        argv0_relation = (
+            "exact-staged-path" if text_fields[0] in {expected_host, expected_windows}
+            else "other"
+        )
+    return {
+        "cmdline_byte_length": len(payload),
+        "argument_count": len(fields),
+        "empty_argument_indices": empty_indices,
+        "argv0_relation": argv0_relation,
+    }
 
 
 def _parse_environ(payload: bytes) -> dict[str, str]:
@@ -1074,6 +1234,174 @@ def _member_snapshot(cgroup_fd: int, expected_device: int, expected_inode: int,
     return final_snapshot
 
 
+def _write_cmdline_shape_artifact(
+    *,
+    event: dict[str, object],
+    members: list[ProcIdentity],
+    cgroup_fd: int,
+    cgroup_device: int,
+    cgroup_inode: int,
+    proc_root: Path,
+    image: ImageIdentity,
+    expected_uid: int,
+    output_dir_fd: int,
+    output_name: str = CMDLINE_SHAPE_FILENAME,
+    proc_reader: ProcReader = _proc_read,
+    deadline: Deadline | None = None,
+) -> dict[str, object]:
+    """Collect and exclusively publish structural cmdline refusal evidence."""
+    if deadline is not None:
+        deadline.check()
+    member_pids = [identity.pid for identity in members]
+    if member_pids != sorted(member_pids) or len(set(member_pids)) != len(member_pids):
+        raise CensusError("cmdline-shape member inventory is not canonical")
+    if _read_cgroup(cgroup_fd, cgroup_device, cgroup_inode, deadline=deadline) != member_pids:
+        raise CensusError("cgroup membership changed before cmdline-shape collection")
+    records: list[dict[str, object]] = []
+    for ordinal, identity in enumerate(members):
+        if deadline is not None:
+            deadline.check()
+        before = _proc_identity(proc_root, identity.pid, proc_reader, deadline=deadline)
+        if before != identity or before.uid != expected_uid:
+            raise CensusError("cmdline-shape member PID/starttime/UID changed before read")
+        payload = _read_proc(
+            proc_root, identity.pid, "cmdline", MAX_CMDLINE_BYTES,
+            proc_reader, deadline,
+        )
+        shape = _parse_cmdline_shape(payload, image)
+        after = _proc_identity(proc_root, identity.pid, proc_reader, deadline=deadline)
+        if after != identity:
+            raise CensusError("cmdline-shape member PID/starttime/UID changed after read")
+        records.append({
+            "ordinal": ordinal,
+            "pid": identity.pid,
+            "starttime": identity.starttime,
+            "uid": identity.uid,
+            **shape,
+        })
+    final_members = _member_snapshot(
+        cgroup_fd, cgroup_device, cgroup_inode, proc_root, expected_uid,
+        proc_reader, deadline=deadline,
+    )
+    if final_members != members:
+        raise CensusError("cmdline-shape member inventory changed during collection")
+    result: dict[str, object] = {
+        "schema": CMDLINE_SHAPE_SCHEMA,
+        "event": CMDLINE_SHAPE_EVENT,
+        "status": CMDLINE_SHAPE_STATUS,
+        "diagnostic_only": True,
+        "runtime": RUNTIME,
+        "phase": PHASE,
+        "operation_nonce": event["operation_nonce"],
+        "case_id": event["case_id"],
+        "worldspace_form_id": event["worldspace_form_id"],
+        "executable_sha256": event["executable_sha256"],
+        "address_library_sha256": event["address_library_sha256"],
+        "target_input_sha256": event["target_input_sha256"],
+        "cgroup_device": cgroup_device,
+        "cgroup_inode": cgroup_inode,
+        "member_count": len(records),
+        "members": records,
+    }
+    validate_cmdline_shape_refusal(result)
+    payload = (json.dumps(result, separators=(",", ":"), sort_keys=True) + "\n").encode("utf-8")
+    if len(payload) > MAX_EVENT_BYTES * 4:
+        raise CensusLimitError("cmdline-shape refusal artifact exceeds its byte cap")
+    if "/" in output_name or not output_name or output_name in {".", ".."}:
+        raise CensusError("unsafe cmdline-shape refusal output name")
+    output_info = os.fstat(output_dir_fd)
+    if not stat.S_ISDIR(output_info.st_mode):
+        raise CensusError("cmdline-shape refusal output descriptor is not a directory")
+    sidecar_name = output_name + ".sha256"
+    if "/" in sidecar_name or not sidecar_name or len(sidecar_name) > MAX_PATH:
+        raise CensusError("unsafe cmdline-shape refusal hash name")
+    artifact_hash = hashlib.sha256(payload).hexdigest()
+    try:
+        fd = os.open(
+            output_name,
+            os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+            0o600,
+            dir_fd=output_dir_fd,
+        )
+    except OSError as error:
+        raise CensusError("cmdline-shape refusal artifact could not be created exclusively") from error
+    try:
+        os.fstat(fd)
+        offset = 0
+        while offset < len(payload):
+            if deadline is not None:
+                deadline.check()
+            count = os.write(fd, payload[offset:])
+            if count <= 0:
+                raise CensusError("cmdline-shape refusal artifact write failed")
+            offset += count
+        os.fsync(fd)
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600 or
+                info.st_size != len(payload)):
+            raise CensusError("cmdline-shape refusal artifact identity changed")
+        os.lseek(fd, 0, os.SEEK_SET)
+        readback = _safe_read_fd(fd, len(payload), deadline=deadline)
+        if readback != payload or hashlib.sha256(readback).hexdigest() != artifact_hash:
+            raise CensusError("cmdline-shape refusal artifact readback changed")
+        entry = os.stat(output_name, dir_fd=output_dir_fd, follow_symlinks=False)
+        if (not stat.S_ISREG(entry.st_mode) or stat.S_IMODE(entry.st_mode) != 0o600 or
+                (entry.st_dev, entry.st_ino, entry.st_size) !=
+                (info.st_dev, info.st_ino, info.st_size)):
+            raise CensusError("cmdline-shape refusal artifact namespace changed")
+    finally:
+        os.close(fd)
+    def reopen_and_write_sidecar() -> None:
+        reopen_fd = os.open(
+            output_name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=output_dir_fd
+        )
+        try:
+            reopened = os.fstat(reopen_fd)
+            if (not stat.S_ISREG(reopened.st_mode) or stat.S_IMODE(reopened.st_mode) != 0o600 or
+                    reopened.st_size != len(payload)):
+                raise CensusError("cmdline-shape refusal artifact reopen changed")
+            readback = _safe_read_fd(reopen_fd, len(payload), deadline=deadline)
+            if readback != payload or hashlib.sha256(readback).hexdigest() != artifact_hash:
+                raise CensusError("cmdline-shape refusal artifact reopen readback changed")
+        finally:
+            os.close(reopen_fd)
+        sidecar_fd = os.open(
+            sidecar_name,
+            os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+            0o600,
+            dir_fd=output_dir_fd,
+        )
+        try:
+            os.fstat(sidecar_fd)
+            sidecar_payload = (artifact_hash + "  " + output_name + "\n").encode("ascii")
+            offset = 0
+            while offset < len(sidecar_payload):
+                if deadline is not None:
+                    deadline.check()
+                count = os.write(sidecar_fd, sidecar_payload[offset:])
+                if count <= 0:
+                    raise CensusError("cmdline-shape refusal hash sidecar write failed")
+                offset += count
+            os.fsync(sidecar_fd)
+            sidecar_info = os.fstat(sidecar_fd)
+            if (not stat.S_ISREG(sidecar_info.st_mode) or stat.S_IMODE(sidecar_info.st_mode) != 0o600 or
+                    sidecar_info.st_size != len(sidecar_payload)):
+                raise CensusError("cmdline-shape refusal hash sidecar identity changed")
+            os.lseek(sidecar_fd, 0, os.SEEK_SET)
+            if _safe_read_fd(sidecar_fd, len(sidecar_payload), deadline=deadline) != sidecar_payload:
+                raise CensusError("cmdline-shape refusal hash sidecar readback changed")
+            sidecar_entry = os.stat(sidecar_name, dir_fd=output_dir_fd, follow_symlinks=False)
+            if (sidecar_entry.st_dev, sidecar_entry.st_ino, sidecar_entry.st_size) != (
+                    sidecar_info.st_dev, sidecar_info.st_ino, sidecar_info.st_size):
+                raise CensusError("cmdline-shape refusal hash sidecar namespace changed")
+        finally:
+            os.close(sidecar_fd)
+    reopen_and_write_sidecar()
+    if deadline is not None:
+        deadline.check()
+    return result
+
+
 def census(*, event: dict[str, object], cgroup_fd: int, cgroup_device: int,
            cgroup_inode: int, proc_root: Path, staged_image: Path,
            staged_image_sha256: str, expected_uid: int, output_dir_fd: int,
@@ -1115,22 +1443,41 @@ def census(*, event: dict[str, object], cgroup_fd: int, cgroup_device: int,
                 if runner_starttime is None or identity.starttime != runner_starttime:
                     raise CensusError("runner PID was reused")
                 continue
-            observation = _observe_candidate(
-                identity=identity,
-                member_pids=member_pids,
-                cgroup_fd=cgroup_fd,
-                cgroup_device=cgroup_device,
-                cgroup_inode=cgroup_inode,
-                proc_root=proc_root,
-                address=address,
-                image=image,
-                event=event,
-                expected_release_path=expected_release_path,
-                proc_reader=proc_reader,
-                absence_counts=absence_counts,
-                image_observed=image_observed,
-                deadline=deadline,
-            )
+            try:
+                observation = _observe_candidate(
+                    identity=identity,
+                    member_pids=member_pids,
+                    cgroup_fd=cgroup_fd,
+                    cgroup_device=cgroup_device,
+                    cgroup_inode=cgroup_inode,
+                    proc_root=proc_root,
+                    address=address,
+                    image=image,
+                    event=event,
+                    expected_release_path=expected_release_path,
+                    proc_reader=proc_reader,
+                    absence_counts=absence_counts,
+                    image_observed=image_observed,
+                    deadline=deadline,
+                )
+            except EmptyArgumentRefusal:
+                _write_cmdline_shape_artifact(
+                    event=event,
+                    members=members,
+                    cgroup_fd=cgroup_fd,
+                    cgroup_device=cgroup_device,
+                    cgroup_inode=cgroup_inode,
+                    proc_root=proc_root,
+                    image=image,
+                    expected_uid=expected_uid,
+                    output_dir_fd=output_dir_fd,
+                    proc_reader=proc_reader,
+                    deadline=deadline,
+                )
+                # Keep the ordinary census refusal and its exit contract. The
+                # artifact is supplementary, diagnostic-only evidence and
+                # never authorizes release or acknowledgement.
+                raise
             if observation is not None:
                 candidates.append(observation)
         if len(candidates) > 1:
