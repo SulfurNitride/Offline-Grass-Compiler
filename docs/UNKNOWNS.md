@@ -1,5 +1,30 @@
 # Prioritized unknowns
 
+## 0.3.64 WRLD RNAM runtime merge
+
+The bounded `large-ref-merge` mode and seven-case fixture are **Confirmed
+synthetic groundwork**. The mode validates the WRLD target at `kDataLoaded` but
+stops at the explicit `map-stability-unproven` gate: it does not traverse live
+`BGSLargeRefData` maps or emit runtime map content. CommonLib's declaration does
+not prove node lifetime or thread ownership for a synchronized snapshot. The
+engine's exact master/override traversal, duplicate winner, reverse-map order,
+moved/deleted/disabled evaluation, or instant before native CELL attachment
+therefore remain **Unknown**, as do fixture acceptance under Skyrim,
+attachment membership/order, neighboring-cell scope, and collision-body
+creation. Two earlier direct-loader Proton attempts are inconclusive launcher
+diagnostics; the repaired Gamescope/INI/archive runner has not been launched.
+The mode is not connected to offline physical-reference indexing or generation;
+`largeReferenceMergeUnknown` remains a blocker. The smallest decisive next step
+is a source-pinned synchronized snapshot/timing seam, followed by exactly one
+stock smoke and then fixture A/B only after all gates pass.
+
+The independent project hierarchy validator and production parser/resolver
+confirm the generated fixture's type-0/1/4/5/6/8/9 nesting, signed XCLC-derived
+labels, TES4 HEDR/master fields, and one-byte WRLD DATA. No external TES parser
+or Skyrim load has accepted the intentionally minimal WRLD; optional EDID/FULL
+and other defaults, and engine acceptance, remain **Unknown**. The generator's
+pre-write bounds walk is not semantic legality evidence.
+
 ## 0.3.63 fixture-first observer boundary
 
 The platform-neutral observer core and pinned Windows fixture compilation are

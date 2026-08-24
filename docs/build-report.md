@@ -1,5 +1,60 @@
 # Reproducible build report
 
+## 2026-08-23 - 0.3.64 WRLD RNAM runtime-map capture checkpoint
+
+The development version is 0.3.64 with schema 20 unchanged. The new
+`large-ref-merge` mode, bounded C++ map contract, deterministic fixture
+generator, production parser/resolver validator, summarizer/comparator, and
+headless exact-prefix runner are separate from CollisionProbe and offline
+generation. The runtime mode currently refuses live map traversal with
+`map-stability-unproven`; native merge/order/attachment remains Unknown.
+Two earlier direct-loader stock Solitude attempts produced no ready event and
+are retained only as inconclusive launch-environment diagnostics; the repaired
+runner has not been launched.
+
+Validation completed:
+
+- `./scripts/build-offline.sh` with the project four-job cap: all 30/30
+  registered offline CTests passed.
+- The existing pinned-LZ4 and Debug offline trees were rebuilt with
+  `--parallel 4`; each also passed 30/30 CTests.
+- Strict direct C++ contract compile/run for
+  `offline/src/LargeReferenceRuntimeCapture.cpp` and its focused test passed;
+  the production parser/resolver validator passed both generated A/B fixture
+  orders. The independent Python hierarchy validator also passed the legal
+  type-0/1/4/5/6/8/9 nesting, FourCC labels, signed XCLC-derived labels,
+  TES4 HEDR/master fields, and one-byte WRLD DATA checks. The generator's
+  pre-write walker is bounds-only; engine acceptance of the intentionally
+  minimal WRLD remains Unknown.
+- `python3 -m unittest tests.test_large_ref_runtime_capture -v`: 9/9 passed;
+  full `python3 -m unittest discover -s tests -p 'test_*.py'`: 103/103 passed;
+  `compileall`, tracked shell syntax, and `git diff --check` passed. The
+  production parser now proves that every sibling WRLD override uses raw
+  master-slot `00000800` and resolves to `MergeMaster.esm`; only new sibling
+  CELLs use current-plugin-local IDs.
+- Pinned container package command used
+  `CMAKE_BUILD_PARALLEL_LEVEL=4`, `VCPKG_MAX_CONCURRENCY=4`, and
+  `cmake --build /work/build --target package_mod --parallel 4` through
+  `scripts/build-container.sh`. The Windows Release plugin/package rebuilt
+  successfully; cross-built Windows executables were not run under Wine.
+  Final artifacts were `GrassOracle-0.3.64.zip` (464,908 bytes, SHA-256
+  `6e68588f44d39fd29a30b00a006d1da08430d2dde14c4e063ed2978799010fec`) and
+  `GrassOracle.dll` (1,357,824 bytes, SHA-256
+  `2713074609858b5dff80794c43e636a4b308e44a3c4c08aa1956aeafd45331ec`).
+  Runtime failure reporting was rebuilt as an enum-selected literal
+  `OutputDebugStringA` fallback; it does not invoke SKSE/fmt logging from
+  catch paths.
+
+The first capped package attempt was blocked by the container's absent
+`/vcpkg-cache` directory; the corrected invocation created that directory
+inside the disposable container and remained capped at four jobs. The second
+failed run retained only bounded startup text under the ignored
+`captures/private/large-ref-stock-failure-20260824T020004Z` directory. Both
+exact runtime roots were removed only after scanner zero-process proofs; no
+Skyrim process remained. These are launcher-environment diagnostics, not
+empty-map evidence. The repaired runner has not been launched. The final
+modlist, GUI, and generation were not accessed.
+
 ## 2026-08-23 - 0.3.63 fixture-first observer checkpoint
 
 The development version is 0.3.63 with schema 20 unchanged. The generated

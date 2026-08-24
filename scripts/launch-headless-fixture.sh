@@ -11,17 +11,7 @@ game_directory="$2"
 oracle_log="$3"
 
 cd "${game_directory}"
-"${proton_bin}" run ./skse64_loader.exe &
-proton_pid="$!"
-
-cleanup()
-{
-    kill "${proton_pid}" >/dev/null 2>&1 || true
-    wait "${proton_pid}" >/dev/null 2>&1 || true
-}
-trap cleanup EXIT INT TERM
-
-wait "${proton_pid}"
-status="$?"
-trap - EXIT INT TERM
-exit "${status}"
+# Lifecycle ownership belongs to the isolated runner's pidfd scanner.  This
+# helper is intentionally a pure launch boundary: no numeric-PID signal or
+# implicit trap may race the exact-prefix cleanup state machine.
+exec "${proton_bin}" run ./skse64_loader.exe

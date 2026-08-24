@@ -1,6 +1,8 @@
 # Documentation index
 
-Current development checkpoint: 0.3.63/schema 20. The fixture-first
+Current development checkpoint: 0.3.64/schema 20. The bounded WRLD RNAM
+runtime-map capture mode is synthetic/build-proven and remains separate from
+offline collision generation. The fixture-first
 owner-thread observer is build-proven with a documented normal-Proton
 debug-register compatibility boundary; native/general execution and
 CollisionProbe integration remain unproven. Runtime ABI capture and
@@ -70,6 +72,7 @@ exact-three promotion remain prohibited.
 - [Soul Cairn missing-VHGT initialization](experiments/soul-cairn-missing-vhgt-initialization.md)
 - [NGIO collision and cliff oracle](experiments/ngio-collision-cliff-oracle.md)
 - [WRLD RNAM runtime merge](experiments/wrld-rnam-runtime-merge.md)
+- [WRLD RNAM runtime-map capture](experiments/wrld-rnam-runtime-map-capture.md)
 - [Enable-parent collision state](experiments/enable-parent-collision-state.md)
 - [Persistent/ordinary CELL runtime selection](experiments/exterior-cell-role-lookup.md)
 - [SSE NIF collision loader conversion](experiments/sse-nif-collision-loader-conversion.md)
@@ -140,6 +143,7 @@ exact-three promotion remain prohibited.
 - [ADR-0050: Bound RIP-relative helper-entry relocation](decisions/0050-bounded-rip-relative-helper-entry-relocation.md)
 - [ADR-0051: Exact-prefix bounded observer process cleanup](decisions/0051-exact-prefix-observer-process-cleanup.md)
 - [ADR-0052: Replacement owner-thread hardware-breakpoint observer](decisions/0052-replacement-hardware-breakpoint-veh-observer.md)
+- [ADR-0053: Bounded WRLD RNAM runtime-map capture](decisions/0053-bounded-wrld-rnam-runtime-map-capture.md)
 
 ## Evidence policy
 

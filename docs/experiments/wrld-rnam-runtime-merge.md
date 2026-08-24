@@ -1,6 +1,24 @@
 # WRLD RNAM runtime merge and filter experiment
 
-- Status: Designed, not run
+## 0.3.64 implementation boundary
+
+The separately gated `large-ref-merge` runtime mode now implements the
+identity/target admission portion of this experiment. It validates the three
+`TESWorldSpace::BGSLargeRefData` member range at `kDataLoaded` under the
+explicit phase label `kDataLoaded-read-only-before-cell-attachment`, then
+stops at `map-stability-unproven` rather than traversing a live map. The
+offline contract preserves raw iteration and canonical sorted content. It does
+not attach a cell or inspect collision membership. The deterministic
+master/sibling fixture, production parser/resolver validator, summarizer, and
+exact-prefix runner are documented in
+`docs/experiments/wrld-rnam-runtime-map-capture.md` and ADR-0053.
+
+This does **not** close the experiment's acceptance criteria. Native runtime
+traversal, duplicate winner, moved/deleted/disabled handling, attachment
+timing, neighborhood scope, and Havok order remain **Unknown** until controlled
+runtime captures pass the immutable identity and pidfd cleanup gates.
+
+- Status: Synthetic contract implemented; live capture blocked before map traversal
 - Target runtime: Skyrim SE `1.6.1170.0`
 - Raw decoder and compact occurrence-index prerequisites: Complete
 

@@ -1,5 +1,17 @@
 # Raw WRLD RNAM large-reference data
 
+## 0.3.64 runtime-map capture boundary
+
+The new diagnostic mode and its synthetic contract are separate from this
+offline occurrence inventory. `large-ref-merge` validates one allowlisted WRLD
+at `kDataLoaded`, then stops at `map-stability-unproven` rather than reading
+live full, reverse, and filtered maps. The offline contract retains raw iterator
+order and canonical sorted content. It does not resolve a native winner,
+attach a CELL, or clear `largeReferenceMergeUnknown`; exact engine
+merge/order/attachment behavior remains **Unknown** until synchronized map
+ownership is proven and a controlled run passes.
+See `docs/experiments/wrld-rnam-runtime-map-capture.md` and ADR-0053.
+
 - Status: Raw decoding and compact resolved occurrence inventory implemented;
   exact merge order and attachment timing unresolved
 - Version: `OfflineGrassCore 0.2.1`

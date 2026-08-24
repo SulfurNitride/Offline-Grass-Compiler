@@ -2,6 +2,7 @@
 
 #include "CollisionProbe.h"
 #include "Instrumentation.h"
+#include "LargeReferenceRuntimeCapture.h"
 #include "RefrTransform.h"
 
 namespace
@@ -29,6 +30,9 @@ namespace
             return std::nullopt;
         }
         if (*mode != "collision-loader") {
+            if (*mode == "large-ref-merge") {
+                return grass_oracle::InstallLargeReferenceRuntimeCapture();
+            }
             if (*mode == "refr-transform") {
                 if (!grass_oracle::InstallRefrTransform(
                         REL::Module::get().base())) {

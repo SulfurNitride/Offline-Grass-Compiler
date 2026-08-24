@@ -1,5 +1,70 @@
 # Research log
 
+## 2026-08-23 - 0.3.64 WRLD RNAM runtime-map capture implementation
+
+**Confirmed synthetic contract:** `offline/src/LargeReferenceRuntimeCapture.cpp:1-413`
+serializes three bounded map views with both raw iteration order and canonical
+sorted content. It rejects identity mismatch, unreadable entries, impossible
+duplicate keys, non-contiguous iteration, cap overflow, malformed hashes, and
+oversized output before publishing JSON. The phase label is explicitly
+`kDataLoaded-read-only-before-cell-attachment`; it records the intended mode
+boundary, not proof of engine-wide attachment timing.
+
+**Confirmed runtime admission boundary:** `src/LargeReferenceRuntimeCapture.cpp:1-305`
+validates module/runtime/worldspace identity and the complete WRLD object before
+any member access, then returns the allocation-safe
+`map-stability-unproven` refusal. No live `BSTHashMap` iterator is used: current
+source evidence does not prove node lifetime or kDataLoaded thread ownership.
+The runtime environment hash fields are shape-validated only; source and
+overlay hashes are attested by the isolated runner, not computed by the plugin.
+Failure paths use only preselected literals and `OutputDebugStringA`.
+
+**Confirmed fixture/parser contract:** `tools/generate_large_ref_fixture.py:1-459`
+generates byte-deterministic TES4/WRLD/CELL/REFR records for seven cases and
+two legal sibling load orders, with top-level STAT/WRLD type-0 groups, type-1
+world children, type-4/5 exterior blocks, CELL followed by sibling type-6
+children, XCLC coordinates, and persistent/temporary type-8/9 reference
+groups. Sibling WRLD overrides use raw master-slot ID `00000800` and resolve to
+`MergeMaster.esm`; newly-created sibling CELLs use their current-plugin slots.
+`offline/tests/LargeReferenceFixtureParserTests.cpp:1-314` re-parses every
+generated plugin through the production PluginScanner, TES4 decoder,
+FormIdResolver, and winning-record resolver for both A/B orders. The
+independent hierarchy validator at
+`tests/test_large_ref_runtime_capture.py:24-225` checks labels, nesting,
+XCLC-derived group coordinates, TES4 HEDR/master fields, and WRLD DATA. The
+generator's pre-write bounds walker is not the semantic legality oracle, and
+engine acceptance remains Unknown.
+
+**Confirmed pinned schema evidence:** Mutagen commit
+`0188012c607ce8bb283d2704400d37737f089134` defines the Skyrim master flag in
+`SkyrimModHeader.cs:1-19`, TES4 HEDR version/count/next-ID fields in
+`SkyrimModHeader.xml:23-29`, the one-byte non-nullable WRLD DATA Flags field in
+`Worldspace.xml:3-29`, and signed floor-derived exterior block/sub-block
+coordinates in `Extensions/WorldspaceExt.cs:26-74` (URLs are pinned in
+`docs/SOURCES.md`). These support the synthetic bytes; optional WRLD defaults
+and engine load acceptance remain Unknown.
+
+**Confirmed offline validation:** the focused C++ contract passed under strict
+g++, the production parser/resolver validator passed both A/B fixture orders,
+the offline Release build passed all 30 registered CTests, and the focused
+Python suite passed 9/9; full Python discovery passed 103/103. The pinned
+Windows package was rebuilt with
+`CMAKE_BUILD_PARALLEL_LEVEL=4`, `VCPKG_MAX_CONCURRENCY=4`, and
+`cmake --build ... --parallel 4`.
+
+**Inconclusive historical diagnostics:** two fresh stock Solitude runs used a
+pre-repair direct-loader harness under Proton 10.0. Both prefixes initialized
+and the launcher exited without a ready `large-ref-merge` event; no fixture A/B
+order run was attempted. The second private
+diagnostic directory is
+`captures/private/large-ref-stock-failure-20260824T020004Z` and retains only
+the bounded Proton startup text. The exact runtime roots were each scanned by
+the pidfd cleanup path, proved zero matching processes, and removed. Native
+runtime map contents, merge precedence, and attachment effects remain
+**Unknown**; this is launcher-environment non-evidence, not proof of an empty
+map or native loader failure. The repaired headless runner has not been
+launched.
+
 ## 2026-08-23 - 0.3.63 fixture-first owner-thread VEH implementation
 
 **Confirmed synthetic/native build result:** The new fixed-capacity observer

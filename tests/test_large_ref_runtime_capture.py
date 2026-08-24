@@ -1,0 +1,471 @@
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+GENERATOR = ROOT / "tools" / "generate_large_ref_fixture.py"
+SUMMARIZER = ROOT / "tools" / "summarize_large_ref_runtime_capture.py"
+RUNNER = ROOT / "scripts" / "run-oracle-large-ref-merge-isolated.sh"
+PARSER_VALIDATORS = (
+    ROOT / "build" / "large-ref-tests" / "offline_large_reference_fixture_parser_tests",
+    ROOT / "build" / "offline" / "offline_large_reference_fixture_parser_tests",
+)
+
+
+def parse_tes_tree(data: bytes) -> list[dict[str, object]]:
+    """Independent raw GRUP walker for exterior hierarchy assertions.
+
+    This intentionally does not call the production scanner or generator
+    helpers. It checks group bounds and retains labels/types for the focused
+    hierarchy validator below.
+    """
+    def walk(begin: int, end: int) -> list[dict[str, object]]:
+        nodes: list[dict[str, object]] = []
+        cursor = begin
+        while cursor < end:
+            if cursor + 24 > end:
+                raise AssertionError("truncated TES header")
+            kind, size, field2, field3, _, _ = struct.unpack_from(
+                "<4sIIIII", data, cursor
+            )
+            if kind == b"GRUP":
+                if size < 24:
+                    raise AssertionError("short GRUP")
+                item_end = cursor + size
+                if item_end > end:
+                    raise AssertionError("GRUP exceeds parent")
+                children = walk(cursor + 24, item_end)
+                label = field2
+                node_group_type = field3
+            else:
+                item_end = cursor + 24 + size
+                if item_end > end:
+                    raise AssertionError("record exceeds parent")
+                children = []
+                label = field3
+                node_group_type = None
+            nodes.append({
+                "kind": kind,
+                "label": label,
+                "flags": field2 if kind != b"GRUP" else 0,
+                "group_type": node_group_type,
+                "children": children,
+                "offset": cursor,
+            })
+            cursor = item_end
+        if cursor != end:
+            raise AssertionError("TES range did not end exactly")
+        return nodes
+
+    return walk(0, len(data))
+
+
+def node_payload(data: bytes, node: dict[str, object]) -> bytes:
+    offset = int(node["offset"])
+    size = struct.unpack_from("<I", data, offset + 4)[0]
+    return data[offset + 24 : offset + 24 + size]
+
+
+def xclc_coordinates(data: bytes, cell: dict[str, object]) -> tuple[int, int]:
+    payload = node_payload(data, cell)
+    cursor = 0
+    while cursor < len(payload):
+        if cursor + 6 > len(payload):
+            raise AssertionError("truncated CELL subrecord")
+        kind, size = struct.unpack_from("<4sH", payload, cursor)
+        end = cursor + 6 + size
+        if end > len(payload):
+            raise AssertionError("CELL subrecord exceeds payload")
+        if kind == b"XCLC":
+            if size != 12:
+                raise AssertionError("exterior XCLC must be 12 bytes")
+            return struct.unpack_from("<ii", payload, cursor + 6)
+        cursor = end
+    raise AssertionError("exterior CELL has no XCLC")
+
+
+def group_label(x: int, y: int) -> int:
+    return ((y & 0xFFFF) << 16) | (x & 0xFFFF)
+
+
+def iter_records(nodes: list[dict[str, object]]) -> list[dict[str, object]]:
+    records: list[dict[str, object]] = []
+    for node in nodes:
+        if node["kind"] == b"GRUP":
+            children = node["children"]
+            assert isinstance(children, list)
+            records.extend(iter_records(children))
+        else:
+            records.append(node)
+    return records
+
+
+def validate_exterior_hierarchy(
+    data: bytes,
+    *,
+    is_master: bool,
+    expected_records: int,
+    expected_next_form_id: int,
+) -> None:
+    roots = parse_tes_tree(data)
+    assert roots and roots[0]["kind"] == b"TES4"
+    tes4 = roots[0]
+    assert int(tes4["flags"]) == (1 if is_master else 0)
+    tes4_payload = node_payload(data, tes4)
+    cursor = 0
+    hedr: tuple[float, int, int] | None = None
+    while cursor < len(tes4_payload):
+        assert cursor + 6 <= len(tes4_payload)
+        kind, size = struct.unpack_from("<4sH", tes4_payload, cursor)
+        end = cursor + 6 + size
+        assert end <= len(tes4_payload)
+        if kind == b"HEDR":
+            assert hedr is None and size == 12
+            hedr = struct.unpack_from("<fII", tes4_payload, cursor + 6)
+        cursor = end
+    assert cursor == len(tes4_payload)
+    assert hedr is not None
+    version, record_count, next_form_id = hedr
+    assert abs(version - 1.71) < 0.00001
+    assert record_count == expected_records
+    assert next_form_id == expected_next_form_id
+    all_records = iter_records(roots)
+    assert sum(record["kind"] != b"TES4" for record in all_records) == expected_records
+    stat_label = int.from_bytes(b"STAT", "little")
+    assert all(
+        node["kind"] == b"GRUP"
+        and node["group_type"] == 0
+        and int(node["label"]) == stat_label
+        for node in roots[1:-1]
+    )
+    assert len(roots) in {2, 3}
+    world_group = roots[-1]
+    assert world_group["kind"] == b"GRUP"
+    assert world_group["group_type"] == 0
+    assert int(world_group["label"]) == int.from_bytes(b"WRLD", "little")
+    world_children = world_group["children"]
+    assert isinstance(world_children, list)
+    assert len(world_children) == 2
+    assert world_children[0]["kind"] == b"WRLD"
+    world_payload = node_payload(data, world_children[0])
+    cursor = 0
+    rnam_offsets: list[int] = []
+    data_offsets: list[int] = []
+    data_sizes: list[int] = []
+    while cursor < len(world_payload):
+        assert cursor + 6 <= len(world_payload)
+        kind, size = struct.unpack_from("<4sH", world_payload, cursor)
+        end = cursor + 6 + size
+        assert end <= len(world_payload)
+        if kind == b"RNAM":
+            rnam_offsets.append(cursor)
+        if kind == b"DATA":
+            data_offsets.append(cursor)
+            data_sizes.append(size)
+        cursor = end
+    assert cursor == len(world_payload)
+    assert rnam_offsets and data_sizes == [1]
+    assert data_offsets and rnam_offsets[-1] < data_offsets[0]
+    children_group = world_children[1]
+    assert children_group["kind"] == b"GRUP"
+    assert children_group["group_type"] == 1
+    assert int(children_group["label"]) == int(world_children[0]["label"])
+
+    blocks = children_group["children"]
+    assert isinstance(blocks, list) and blocks
+    seen_blocks: set[int] = set()
+    seen_cells: set[int] = set()
+    for block in blocks:
+        assert block["kind"] == b"GRUP" and block["group_type"] == 4
+        block_label = int(block["label"])
+        assert block_label not in seen_blocks
+        seen_blocks.add(block_label)
+        sub_blocks = block["children"]
+        assert isinstance(sub_blocks, list) and sub_blocks
+        seen_sub_blocks: set[int] = set()
+        for sub_block in sub_blocks:
+            assert sub_block["kind"] == b"GRUP" and sub_block["group_type"] == 5
+            sub_label = int(sub_block["label"])
+            assert sub_label not in seen_sub_blocks
+            seen_sub_blocks.add(sub_label)
+            cell_and_children = sub_block["children"]
+            assert isinstance(cell_and_children, list) and cell_and_children
+            assert len(cell_and_children) % 2 == 0
+            cells = iter(cell_and_children)
+            for cell_group in cells:
+                assert cell_group["kind"] == b"CELL"
+                cell_id = int(cell_group["label"])
+                assert cell_id not in seen_cells
+                seen_cells.add(cell_id)
+                cell_children = next(cells)
+                assert cell_children["kind"] == b"GRUP"
+                assert cell_children["group_type"] == 6
+                assert int(cell_children["label"]) == cell_id
+                x, y = xclc_coordinates(data, cell_group)
+                assert block_label == group_label(x // 32, y // 32)
+                assert sub_label == group_label(x // 8, y // 8)
+                reference_groups = cell_children["children"]
+                assert reference_groups
+                for reference_group in reference_groups:
+                    assert reference_group["kind"] == b"GRUP"
+                    assert reference_group["group_type"] in {8, 9}
+                    assert int(reference_group["label"]) == cell_id
+                    references = reference_group["children"]
+                    assert isinstance(references, list) and references
+                    assert all(reference["kind"] == b"REFR" for reference in references)
+    assert seen_cells
+
+
+def load_summarizer():
+    spec = importlib.util.spec_from_file_location("large_ref_summarizer", SUMMARIZER)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("could not load summarizer")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+SUMMARIZER_MODULE = load_summarizer()
+
+
+def valid_record(case_id: str = "stock-solitude") -> dict[str, object]:
+    return {
+        "schema": 1,
+        "event": "large-ref-merge-capture",
+        "status": "ready",
+        "runtime": "1.6.1170.0",
+        "phase": "kDataLoaded-read-only-before-cell-attachment",
+        "executable_sha256": "a" * 64,
+        "address_library_sha256": "b" * 64,
+        "plugin_sha256": "c" * 64,
+        "case_id": case_id,
+        "worldspace_form_id": "00037EDF",
+        "maps": {
+            "full": {
+                "iteration": [
+                    {"cell": [4, -12], "form_ids": [60, 61], "iteration": 0},
+                    {"cell": [-14, 25], "form_ids": [229105], "iteration": 1},
+                ],
+                "canonical": [
+                    {"cell": [-14, 25], "form_ids": [229105], "iteration": 1},
+                    {"cell": [4, -12], "form_ids": [60, 61], "iteration": 0},
+                ],
+            },
+            "reverse": {
+                "iteration": [
+                    {"form_id": 60, "containing_cell": [-14, 25], "iteration": 0},
+                    {"form_id": 61, "containing_cell": [4, -12], "iteration": 1},
+                ],
+                "canonical": [
+                    {"form_id": 60, "containing_cell": [-14, 25], "iteration": 0},
+                    {"form_id": 61, "containing_cell": [4, -12], "iteration": 1},
+                ],
+            },
+            "filtered": {
+                "iteration": [
+                    {"cell": [-14, 25], "form_ids": [229105], "iteration": 0},
+                ],
+                "canonical": [
+                    {"cell": [-14, 25], "form_ids": [229105], "iteration": 0},
+                ],
+            },
+        },
+    }
+
+
+class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
+    def run_generator(self, directory: Path, order: str) -> None:
+        result = subprocess.run(
+            [sys.executable, str(GENERATOR), "--output-dir", str(directory), "--order", order, "--test-output"],
+            cwd=ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_fixture_is_deterministic_and_covers_all_cases(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = root / "first"
+            second = root / "second"
+            self.run_generator(first, "a")
+            self.run_generator(second, "a")
+            for name in ("MergeMaster.esm", "MergeSiblingA.esp", "MergeSiblingB.esp", "FixtureManifest.json"):
+                self.assertEqual((first / name).read_bytes(), (second / name).read_bytes())
+            manifest = json.loads((first / "FixtureManifest.json").read_text(encoding="ascii"))
+            self.assertEqual(manifest["case_id"], "fixture-order-a")
+            self.assertEqual(len(manifest["cases"]), 7)
+            self.assertEqual(manifest["load_order"], ["MergeMaster.esm", "MergeSiblingA.esp", "MergeSiblingB.esp"])
+            self.assertEqual(manifest["masters"], {
+                "MergeMaster.esm": [],
+                "MergeSiblingA.esp": ["MergeMaster.esm"],
+                "MergeSiblingB.esp": ["MergeMaster.esm"],
+            })
+            self.assertEqual(
+                manifest["runtime_load_order"],
+                ["Skyrim.esm", "Update.esm", "MergeMaster.esm", "MergeSiblingA.esp", "MergeSiblingB.esp"],
+            )
+            self.assertEqual(manifest["worldspace_local_form_id"], "00000800")
+            self.assertEqual(manifest["runtime_worldspace_form_id"], "02000800")
+            self.assertEqual(manifest["plugins"][0]["sha256"], hashlib.sha256((first / "MergeMaster.esm").read_bytes()).hexdigest())
+            validator = next((path for path in PARSER_VALIDATORS if path.exists()), None)
+            self.assertIsNotNone(validator, "build production fixture parser validator before running focused tests")
+            checked = subprocess.run(
+                [str(validator), str(first)],
+                cwd=ROOT,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(checked.returncode, 0, checked.stderr + checked.stdout)
+
+    def test_fixture_exterior_hierarchy_has_legal_groups_and_labels(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixture = root / "fixture"
+            self.run_generator(fixture, "a")
+            expected = {
+                "MergeMaster.esm": (True, 16, 0xA08),
+                "MergeSiblingA.esp": (False, 3, 0xA09),
+                "MergeSiblingB.esp": (False, 5, 0xA0B),
+            }
+            for name in ("MergeMaster.esm", "MergeSiblingA.esp", "MergeSiblingB.esp"):
+                validate_exterior_hierarchy(
+                    (fixture / name).read_bytes(),
+                    is_master=expected[name][0],
+                    expected_records=expected[name][1],
+                    expected_next_form_id=expected[name][2],
+                )
+
+    def test_reversed_sibling_order_is_legal_and_distinct(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.run_generator(root / "a", "a")
+            self.run_generator(root / "b", "b")
+            a = json.loads((root / "a" / "FixtureManifest.json").read_text(encoding="ascii"))
+            b = json.loads((root / "b" / "FixtureManifest.json").read_text(encoding="ascii"))
+            self.assertNotEqual(a["load_order"], b["load_order"])
+            self.assertEqual(a["worldspace_local_form_id"], "00000800")
+            self.assertEqual(b["worldspace_local_form_id"], "00000800")
+            self.assertEqual(a["worldspace_local_form_id"], b["worldspace_local_form_id"])
+            self.assertEqual(a["runtime_worldspace_form_id"], b["runtime_worldspace_form_id"])
+            self.assertEqual(a["runtime_plugin_indices"]["MergeSiblingA.esp"], 3)
+            self.assertEqual(b["runtime_plugin_indices"]["MergeSiblingA.esp"], 4)
+            self.assertEqual(a["cases"], b["cases"])
+            validator = next((path for path in PARSER_VALIDATORS if path.exists()), None)
+            self.assertIsNotNone(validator, "build production fixture parser validator before running focused tests")
+            checked = subprocess.run(
+                [str(validator), str(root / "b"), "b"],
+                cwd=ROOT,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(checked.returncode, 0, checked.stderr + checked.stdout)
+
+    def test_generator_rejects_unscoped_output(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            result = subprocess.run(
+                [sys.executable, str(GENERATOR), "--output-dir", str(Path(temporary) / "fixture"), "--order", "a"],
+                cwd=ROOT,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("runtime/private or captures/private", result.stderr)
+
+    def test_summarizer_accepts_and_compares_repeats(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            record = valid_record()
+            first = root / "first.log"
+            second = root / "second.log"
+            line = json.dumps(record, separators=(",", ":")) + "\n"
+            first.write_text("noise\n" + line, encoding="utf-8")
+            second.write_text(line, encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SUMMARIZER), "compare", str(first), str(second), "--expected-worldspace", "00037EDF", "--allow-form-id", "60", "--allow-form-id", "61", "--allow-form-id", "229105"],
+                cwd=ROOT,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('"canonical_same":true', result.stdout)
+            self.assertIn('"iteration_same":true', result.stdout)
+
+    def test_summarizer_rejects_bad_order_and_identity(self) -> None:
+        record = valid_record()
+        with self.assertRaisesRegex(ValueError, "canonical"):
+            bad = json.loads(json.dumps(record))
+            bad["maps"]["full"]["canonical"].reverse()
+            SUMMARIZER_MODULE.validate_record(bad)
+        with self.assertRaisesRegex(ValueError, "identity"):
+            bad = json.loads(json.dumps(record))
+            bad["executable_sha256"] = "A" * 64
+            SUMMARIZER_MODULE.validate_record(bad)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            bad = json.loads(json.dumps(record))
+            bad["maps"]["full"]["iteration"].append(
+                {**bad["maps"]["full"]["iteration"][0], "iteration": 2}
+            )
+            bad["maps"]["full"]["canonical"].append(
+                {**bad["maps"]["full"]["canonical"][0], "iteration": 2}
+            )
+            SUMMARIZER_MODULE.validate_record(bad)
+        with self.assertRaisesRegex(ValueError, "canonical"):
+            bad = json.loads(json.dumps(record))
+            bad["maps"]["full"]["canonical"][0]["iteration"] = 99
+            SUMMARIZER_MODULE.validate_record(bad)
+
+    def test_runner_is_private_and_pidfd_cleanup_owned(self) -> None:
+        source = RUNNER.read_text(encoding="utf-8")
+        self.assertIn('source "${project_root}/scripts/observer-process-lifecycle.sh"', source)
+        self.assertIn('OBSERVER_PREFIX_INITIALIZED=0', source)
+        self.assertIn('observer_remove_runtime_root_after_cleanup', source)
+        self.assertIn('GRASS_ORACLE_MODE=large-ref-merge', source)
+        self.assertIn('fixture_validator', source)
+        self.assertIn('gamescope_bin', source)
+        self.assertIn('launch-headless-fixture.sh', source)
+        self.assertIn('Skyrim.ini', source)
+        self.assertIn('Plugins.txt', source)
+        self.assertNotIn('run ./skse64_loader.exe', source)
+        self.assertNotIn("/home/luke/Games/Skyrim Modded", source)
+        self.assertNotIn("pgrep", source)
+        self.assertNotRegex(source, r"\bkill(?:\s|[-])")
+
+    def test_runtime_mode_is_pretraversal_fail_closed_and_noexcept(self) -> None:
+        source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
+        self.assertIn('map-stability-unproven', source)
+        self.assertIn('void RunCapture() noexcept', source)
+        self.assertIn('bool InstallLargeReferenceRuntimeCapture() noexcept', source)
+        self.assertIn('IsReadableRange(', source)
+        self.assertNotIn('ReadFullMap(', source)
+        self.assertNotIn('for (const auto& entry : map)', source)
+
+    def test_runtime_failure_fallback_is_literal_and_allocation_free(self) -> None:
+        source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
+        begin = source.index("void LogFailure(FailureReason reason) noexcept")
+        end = source.index("void RunCapture() noexcept", begin)
+        body = source[begin:end]
+        self.assertIn("OutputDebugStringA", body)
+        self.assertNotIn("SKSE::log", body)
+        self.assertNotIn("fmt::", body)
+        self.assertNotIn("std::string", body)
+        self.assertNotIn("std::format", body)
+        self.assertIn("FailureText(reason)", body)
+
+
+if __name__ == "__main__":
+    unittest.main()

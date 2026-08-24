@@ -3,6 +3,47 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-23 - 0.3.64 WRLD RNAM runtime-map admission boundary
+
+- Added the explicit `large-ref-merge` mode for Skyrim 1.6.1170.0. At
+  `kDataLoaded`, before any deliberate cell attachment by this mode, it
+  validates one allowlisted WRLD and then stops at an explicit
+  `map-stability-unproven` gate. It does not iterate live
+  `TESWorldSpace::BGSLargeRefData` maps or emit runtime map content until a
+  synchronized snapshot seam is proven. No map is wired into collision or
+  generation code.
+- Added deterministic project-owned master/sibling fixture generation for
+  duplicate, mismatch, moved, deleted, and initially-disabled RNAM/REFR cases,
+  plus a strict capture summarizer/comparator and focused C++/Python tests.
+  Fixture bytes are created only under ignored private runtime/capture paths.
+- Added an isolated headless runner that reuses the validated Gamescope,
+  INI/archive overlay, plugin-list, and pure `launch-headless-fixture.sh`
+  boundary. It keeps exact project-private prefix ownership, lifecycle cleanup
+  through the existing pidfd scanner, immutable overlay checks, and guarded
+  root removal. Earlier direct-loader stock attempts are retained only as
+  inconclusive private diagnostics; no new runtime launch is permitted until
+  parser/resolver and all build gates pass. The final modlist, GUI, collision
+  integration, and generation remain untouched.
+- Reviewer repair: fixture validation now runs through the production parser /
+  resolver (`offline/tests/LargeReferenceFixtureParserTests.cpp`), runtime
+  WRLD overrides retain raw master-slot ID `00000800` (while newly-created
+  sibling CELLs retain their current-plugin slot), and runtime IDs are derived
+  from the complete load order. The runtime listener is noexcept-safe with a
+  literal `OutputDebugStringA` fallback (no SKSE/fmt sink in catch paths) and
+  a pre-traversal `map-stability-unproven` admission gate.
+  Canonical JSON validation rejects forged iteration, duplicate keys, and
+  non-contiguous raw order. No post-repair runtime launch was performed.
+- Final fixture-validity repair: generated TES files now use FourCC-labelled
+  top-level STAT/WRLD groups, legal type-1 -> type-4 -> type-5 nesting, CELL
+  records followed by sibling type-6 Cell Children groups, and type-8/9 REFR
+  children. TES4 HEDR version/count/next IDs, master flags, WRLD DATA, XCLC
+  coordinates, and signed block/sub-block labels are checked by the
+  independent project hierarchy validator; production PluginScanner behavior
+  remains generic and unchanged. The generator's pre-write walk is only a
+  bounds check, and external parser/Skyrim engine acceptance remains Unknown.
+  Focused Python validation is 9/9 and full discovery is 103/103. No runtime
+  launch was performed.
+
 ## 2026-08-23 - 0.3.63 fixture-first owner-thread VEH observer
 
 - Bumped the development package to 0.3.63 while retaining schema 20. Added a

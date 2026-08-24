@@ -41,6 +41,7 @@ add_library(
     src/LandscapeSurface.cpp
     src/LargeReferenceAudit.cpp
     src/LargeReferenceAuditJson.cpp
+    src/LargeReferenceRuntimeCapture.cpp
     src/LargeReferenceOccurrences.cpp
     src/LoadOrderScanCli.cpp
     src/GrassPlacement.cpp
@@ -150,6 +151,39 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_large_reference_audit_tests
         COMMAND offline_large_reference_audit_tests
+    )
+
+    add_executable(
+        offline_large_reference_runtime_capture_tests
+        tests/LargeReferenceRuntimeCaptureTests.cpp
+    )
+    target_link_libraries(
+        offline_large_reference_runtime_capture_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_large_reference_runtime_capture_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_large_reference_runtime_capture_tests
+        COMMAND offline_large_reference_runtime_capture_tests
+    )
+
+    # Invoked by the fixture-generation tests with a generated directory.  It
+    # deliberately uses the production scanner, TES4 decoder, and FormIdResolver
+    # rather than the generator's structural walker as a legality oracle.
+    add_executable(
+        offline_large_reference_fixture_parser_tests
+        tests/LargeReferenceFixtureParserTests.cpp
+    )
+    target_link_libraries(
+        offline_large_reference_fixture_parser_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_large_reference_fixture_parser_tests
+        PRIVATE cxx_std_20
     )
 
     add_executable(

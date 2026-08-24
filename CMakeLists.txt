@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(
     GrassOracle
-    VERSION 0.3.63
+    VERSION 0.3.64
     LANGUAGES CXX
 )
 
@@ -21,6 +21,7 @@ add_commonlibsse_plugin(
         src/CollisionProbe.cpp
         src/CollisionProbeContract.cpp
         src/Instrumentation.cpp
+        src/LargeReferenceRuntimeCapture.cpp
         src/Plugin.cpp
         src/RefrTransform.cpp
         src/RefrTransformControlFlow.cpp
@@ -33,6 +34,8 @@ add_commonlibsse_plugin(
 
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
 target_link_libraries(${PROJECT_NAME} PRIVATE Zydis::Zydis)
+target_include_directories(${PROJECT_NAME} PRIVATE offline/include)
+target_sources(${PROJECT_NAME} PRIVATE offline/src/LargeReferenceRuntimeCapture.cpp)
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
 target_compile_definitions(
     ${PROJECT_NAME}
@@ -97,6 +100,12 @@ if(BUILD_TESTING)
         NAME grass_oracle_refr_transform_runner_containment_tests
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_SOURCE_DIR}/tests/test_refr_transform_runner_containment.py
+    )
+
+    add_test(
+        NAME grass_oracle_large_reference_runtime_capture_tests
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/test_large_ref_runtime_capture.py
     )
 
     add_executable(

@@ -1,5 +1,65 @@
 # Sources
 
+## Project-authored 0.3.64 WRLD RNAM runtime-map capture
+
+- The platform-neutral bounded JSON contract is declared in
+  `offline/include/ogc/LargeReferenceRuntimeCapture.h:1-125` and implemented
+  in `offline/src/LargeReferenceRuntimeCapture.cpp:1-413`. It preserves raw
+  map iteration alongside canonical content and rejects identity, readability,
+  impossible-key, iteration, cap, allocation, and JSON-size failures before
+  publishing.
+- The runtime mode is implemented in
+  `src/LargeReferenceRuntimeCapture.cpp:1-305`; `InstallLargeReferenceRuntimeCapture`
+  registers only after exact identity environment gates, and `MessageHandler`
+  validates the target on `kDataLoaded` before the explicit
+  `map-stability-unproven` refusal. It does not traverse the live
+  `BSTHashMap` members until synchronized ownership is proven. Its failure
+  fallback is a literal `OutputDebugStringA` path without an SKSE/fmt sink.
+  Hash fields are shape-validated in the plugin; source/overlay identities are
+  runner-attested.
+- The deterministic fixture generator is
+  `tools/generate_large_ref_fixture.py:1-459`; its pre-write walk is only a
+  bounds check. Production parser/resolver validation is
+  `offline/tests/LargeReferenceFixtureParserTests.cpp:1-314`, and the
+  independent semantic hierarchy validator is
+  `tests/test_large_ref_runtime_capture.py:24-225`;
+  the summarizer/comparator is `tools/summarize_large_ref_runtime_capture.py:1-363`;
+  the isolated private runner is
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-225`. The runner reuses the
+  headless Gamescope/INI/archive/plugin-list setup and delegates exact prefix
+  cleanup to `observer-process-lifecycle.sh` and its pidfd scanner.
+- **Confirmed upstream declaration:** CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a`,
+  [`include/RE/T/TESWorldSpace.h:100-112`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/T/TESWorldSpace.h#L100-L112)
+  identifies full, reverse, and filtered large-reference maps and documents
+  duplicate/outer-cell filtering at attachment. This is declaration evidence,
+  not runtime winner/order or node-value-layout evidence. CommonLib's current
+  declaration does not prove live BSTHashMap node lifetime or a synchronized
+  kDataLoaded owner-thread snapshot; the runtime mode therefore stops at
+  `map-stability-unproven`. The serialized RNAM layout remains pinned
+  to Mutagen commit `8c353751dfe442d5bfa943f142543a2416b624e8`,
+  [`Worldspace.xml:74-84`](https://github.com/Mutagen-Modding/Mutagen/blob/8c353751dfe442d5bfa943f142543a2416b624e8/Mutagen.Bethesda.Skyrim/Records/Major%20Records/Worldspace.xml#L74-L84).
+
+## Pinned synthetic TES fixture schema evidence
+
+- **Confirmed local schema source:** Mutagen commit
+  `0188012c607ce8bb283d2704400d37737f089134` marks the Skyrim master flag in
+  [`SkyrimModHeader.cs:1-19`](https://github.com/Mutagen-Modding/Mutagen/blob/0188012c607ce8bb283d2704400d37737f089134/Mutagen.Bethesda.Skyrim/Records/SkyrimModHeader.cs#L1-L19)
+  and defines TES4 HEDR version 1.71, record count, and next FormID fields in
+  [`SkyrimModHeader.xml:23-29`](https://github.com/Mutagen-Modding/Mutagen/blob/0188012c607ce8bb283d2704400d37737f089134/Mutagen.Bethesda.Skyrim/Records/SkyrimModHeader.xml#L23-L29).
+- **Confirmed local schema source:** The same pinned commit requires the
+  non-nullable one-byte WRLD DATA Flags field in
+  [`Worldspace.xml:3-29`](https://github.com/Mutagen-Modding/Mutagen/blob/0188012c607ce8bb283d2704400d37737f089134/Mutagen.Bethesda.Skyrim/Records/Major%20Records/Worldspace.xml#L3-L29).
+  Its worldspace extension derives exterior block and sub-block coordinates
+  using signed floor division in
+  [`WorldspaceExt.cs:26-74`](https://github.com/Mutagen-Modding/Mutagen/blob/0188012c607ce8bb283d2704400d37737f089134/Mutagen.Bethesda.Skyrim/Extensions/WorldspaceExt.cs#L26-L74).
+- **Inference/Unknown:** These schema declarations support the project-owned
+  fixture's TES4/HEDR, WRLD DATA, and coordinate-derived group labels. They do
+  not prove that its intentionally minimal WRLD (without optional EDID/FULL or
+  other defaults) is accepted by the Skyrim engine. No external TES parser was
+  available, so semantic hierarchy is reported as project-validator evidence
+  and engine acceptance remains Unknown.
+
 ## Project-authored 0.3.63 fixture-first observer implementation
 
 - The platform-neutral fixed-capacity observer contract is declared in
