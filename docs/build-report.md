@@ -1,5 +1,201 @@
 # Reproducible build report
 
+## 2026-08-24 - Descriptor-bound runtime-root retention repair
+
+The one authorized dummy attempt used unit
+`ogc-large-ref-merge-20260824T123420Z-1234002-2470.service` and returned status
+1 after approximately 2.45 seconds at
+`root-removal/root-removal-command/remove-command-failed`. Read-only checks
+proved the transient unit collected (`not-found/inactive/dead`, empty cgroup)
+and no matching process remained; the preserved root is
+`/tmp/ogc-scope-probe-tjuc6zoq`. The exact suppressed removal-command cause is
+**Unknown**; no retry was made at that earlier failed checkpoint. A later
+separately approved harmless retained-root probe is recorded below.
+
+`observer-process-lifecycle.sh:1154-1237` now invokes
+`observer_finalize_runtime_root_retained` after the existing exact zero-process
+proof. The boundary validates scope, real root and held FD/device/inode
+identity, reports the canonical retained root, and performs no filesystem
+mutation. Automatic garbage collection is a separate unsupported
+parent-owned boundary. No C++/package source changed, so no package rebuild
+was performed.
+
+Final non-runtime results: cleanup-evidence 13/13; combined focused 106 tests
+(105 passed, one opt-in skip); full Python discovery 216 tests (215 passed, one
+opt-in skip). `python3 tests/test_observer_prefix_process_scan.py`, lifecycle
+and prefix-cleanup shell suites, compileall, affected `bash -n`, and
+`git diff --check` passed.
+
+The parent generates the exact transient unit before launch and uses that
+value for systemd invocation, exclusive publication, timeout cleanup, and the
+retained validation marker. A valid-but-wrong unit name cannot redirect proof.
+
+The one approved harmless retained-root probe then passed first try under
+`ogc-large-ref-merge-20260824T135100Z-1301159-457166282.service` (status 0;
+unittest 2.468 seconds; tool 2.396 seconds). It produced the exact complete
+diagnostic and retained marker, and read-only checks confirmed
+`not-found/inactive/dead`, `Result=success`, empty cgroup, and no surviving
+scoped process. Root `/tmp/ogc-scope-probe-iuzfg5yc` remains intentionally
+retained. This is cleanup/collection/retention transport evidence only, not
+Proton, Skyrim, stock, or map evidence.
+
+## 2026-08-24 - Bounded capture-helper refusal protocol
+
+One controlled dummy scope run used unit
+`ogc-large-ref-merge-20260824T115250Z-1192414-4718.service` and returned
+status 1 after approximately 2.189 seconds. The closed stage was
+`cleanup-prefix-scan/scan-failed`; authenticated detail was `status=2`,
+`descriptor-bound scanner capture failed`. The unit was collected, no matching
+process remained, and `/tmp/ogc-scope-probe-ft927p9y` remains preserved. A
+safe anonymous-open check confirmed regular `O_TMPFILE`/`nlink=0` support on
+the earlier preserved filesystem; the exact helper failure remains Unknown.
+
+The helper refusal protocol is bounded canonical ASCII/backslash-escaped hex
+with exact framing, byte-count/cap, and allowed-byte validation in lifecycle;
+malformed, extra-record, or oversize records remain generic fail-closed
+errors. No package rebuild was needed because this was Python, shell, test,
+and documentation-only work. No additional helper-diagnostic probe was run
+for that historical repair checkpoint; the later retained-root probe is
+recorded in the latest section above.
+Post-repair non-runtime validation collected 68 cgroup/scanner tests (67
+passed, one opt-in skip), 110 combined focused tests (109 passed, one opt-in
+skip), and 208 full Python tests (207 passed, one opt-in skip).
+
+## 2026-08-24 - Authenticated scoped capture-helper membership
+
+One controlled dummy scope run used unit
+`ogc-large-ref-merge-20260824T112433Z-1169017-28712.service` and returned
+status 1 after approximately 2.210 seconds. The closed stage was
+`runner-cleanup/cleanup-prefix-scan/scan-failed`; authenticated detail was
+`status=3`, `observer prefix scan refused: /proc/1169127/environ has no scoped
+prefix identity`. The unit was collected, no matching process remained, and
+`/tmp/ogc-scope-probe-4bk4b8h7` remains preserved. The capture-helper
+attribution is an Inference; the prior 2.176-second scanner cause remains
+Unknown. No additional membership-diagnostic probe was run for that historical
+repair checkpoint.
+
+The repaired scoped scanner authenticates the capture helper's UID,
+starttime, held-cgroup membership, and direct runner parent before excluding
+it; the scanner also proves it is the helper's direct child, preventing a
+cgroup sibling from forging the chain. Verify/signal/unscoped paths cannot
+  accept helper trust, and unrelated environment-less cgroup members still veto
+  cleanup. The counts in this historical membership entry predate the
+  coprocess framing repair; current counts are recorded in the latest section
+  above. No package rebuild was needed.
+
+## 2026-08-24 - Dummy scope harness runtime-directory capability repair
+
+One controlled dummy scope run used unit
+`ogc-large-ref-merge-20260824T111513Z-1161844-31357.service` and returned
+status 1 after 2.156 seconds. The closed stage was
+`runner-cleanup/cleanup-prefix-scan/scan-failed`; authenticated detail was
+`status=2`, `descriptor-bound runtime directory identity is missing`. The
+unit was collected, no matching process remained, and
+`/tmp/ogc-scope-probe-vexk6tce` remains preserved. This confirmed an omitted
+runtime-directory capability in the pre-repair opt-in harness; no additional
+probe was run for that historical repair checkpoint. No package rebuild was needed because only the
+test harness, shell/Python tests, and documentation changed.
+
+The repaired harness opens/identity-attests and registers the dummy runtime
+directory after setup, retains cgroup/runtime descriptors in the parent and
+trusted capture path, and closes both in the external child; scanner children
+still receive only cgroup. Counts below are refreshed by the final static
+validation.
+
+## 2026-08-24 - Descriptor-bound scanner capture repair
+
+Shell/Python-only repair: `tools/capture_observer_prefix_scan.py:1-476`
+creates anonymous `O_TMPFILE` scanner captures relative to the held runtime
+directory FD, while `scripts/observer-process-lifecycle.sh:190-360` refuses
+to scan without that identity. Scoped scanner children receive only the
+authenticated cgroup FD; unscoped children receive none. The admission and
+collision runners export the held runtime FD/device/inode. Final static
+validation collected 107 focused tests (106 passed, one opt-in skip) and 205
+tests in full discovery (204 passed, one opt-in skip); compileall, shell syntax,
+shell suites, and diff-check passed. No package rebuild is required because no
+compiled/package source changed and no additional runtime/probe was launched
+during this pre-probe repair.
+
+## 2026-08-24 - Scope-probe diagnostic-loss evidence and harness repair
+
+Exactly one harmless opt-in probe ran at 2026-08-24 04:00:46 CDT under unit
+`ogc-large-ref-merge-20260824T090046Z-1086123-10274.service`; it returned
+status 1 in 2.177 seconds with empty unittest stderr. Journal output recorded
+start/started/main-exited-status-1/failed. The unit was collected and no
+matching process or temporary artifact remained. The failure stage is
+**Unknown** because the pre-repair test asserted status before reading its
+diagnostic and `TemporaryDirectory` cleanup erased that file. No runtime
+cleanup success claim follows.
+
+The opt-in test now emits a bounded early inner-service diagnostic and parses
+it before asserting subprocess status. Only the inner service owns the EXIT
+trap; outer bootstrap cannot overwrite it. Missing output retains the original
+status/stderr and remains an Unknown outer-bootstrap-versus-inner-writer
+boundary. Parent reads are bounded no-follow regular-file reads with identity
+reattestation. The test-only timeout path publishes an allowlisted unit,
+applies RuntimeMaxSec below the parent deadline, and stops/polls that exact
+unit before any successful cleanup. This is shell/Python-only; no package
+rebuild is required. At that earlier repair checkpoint the real probe had not
+yet been rerun; the later approved retained-root result is recorded above.
+
+The test-only timeout proof accepts `is-active` rc=4 only after a successful
+exact state query proves `LoadState=not-found` (plus a separate exact
+load-state query); delayed collection is boundedly polled, and generic query
+or manager errors fail closed. The direct `systemd-run` client is reaped with
+bounded communicate/terminate/kill steps after the exact-unit proof attempt.
+
+A later approved opt-in invocation failed before any launch in 0.001 seconds:
+the harness passed unsupported `capture_output` to `subprocess.Popen`. No
+Popen child, transient unit, or process existed in read-only postchecks. Its
+preserved `/tmp/ogc-scope-probe-zcsv2frg` root contains only prelaunch harness
+artifacts and remains intentionally retained. This is not runtime or cleanup
+evidence. The call now uses explicit `stdout=PIPE`/`stderr=PIPE` kwargs and a
+mocked regression; the corrected opt-in harness was subsequently run under
+separate approval, with the retained-root result recorded above.
+
+A separate approved dummy experiment subsequently reached the cleanup stage
+once: unit `ogc-large-ref-merge-20260824T095316Z-1121275-8032.service` returned
+status 1 after 2.176 seconds with the exact closed event
+`runner-cleanup/cleanup-prefix-scan/scan-failed`. Read-only checks proved the
+unit collected and no matching process remained; `/tmp/ogc-scope-probe-e70zeezu`
+remains preserved with its diagnostics. The scanner's precise cause remains
+Unknown. This is harness cleanup evidence only, not map/runtime evidence.
+
+## 2026-08-24 - Cleanup ordering and FD capability repair
+
+Shell/Python-only repairs added tracked-child zombie reaping before scans,
+validated external close lists, exact stage/reason pairs, and diagnostic-only
+probe instrumentation. No C++ or packaged source changed, so no DLL/package
+rebuild was performed. The existing 0.3.67 artifact hashes remain applicable
+to the prior packaged source. That pre-coprocess focused cleanup/scoped/
+admission/refusal/runtime run collected 109 tests (108 passed, one opt-in
+skip); current post-repair counts are recorded in the latest section, and
+compileall, tracked shell syntax, and diff-check passed.
+Lifecycle, ownership, collision, and prefix-cleanup shell suites passed. The
+prefix-cleanup suite uses a bounded synthetic `/proc` view for its owned test
+processes, so unrelated host `/proc` metadata cannot affect that deterministic
+test. The redesigned real probe was intentionally not executed at that
+historical checkpoint; the later approved retained-root probe is recorded in
+the latest section.
+
+## 2026-08-24 - 0.3.67 cleanup-stage evidence checkpoint
+
+The shell/Python lifecycle checkpoint added closed cleanup/runtime-retain stage
+telemetry and descriptor-bound `CleanupFailure.json` evidence. No C++ or
+packaged input changed, so no DLL/package rebuild was performed and the
+existing 0.3.67 artifact hashes below remain applicable to the prior packaged
+source. Focused cleanup-evidence tests passed 5/5; full Python discovery passed
+172 tests (171 passed, one opt-in skip); compileall, affected shell syntax, and
+`git diff --check` passed. The legacy global prefix-cleanup shell test remains
+host-blocked by an unrelated unreadable `/proc` environment entry and fails
+closed without signaling.
+
+One authorized harmless transient-cgroup dummy-child probe was run once. It
+returned status 1 without a captured stderr diagnostic, so it is inconclusive
+and does not establish exact cleanup/runtime-retain success. No Proton/Skyrim
+runtime, fixture, modlist, preserved-root removal, or unrelated process action
+occurred.
+
 ## 2026-08-24 - 0.3.67 canonical stock-master contract
 
 Version 0.3.67 retains schema 20. The stock runtime/validator/Plugins.txt
@@ -142,15 +338,17 @@ under the current user's `app.slice` and holds its device/inode plus bounded
 `cgroup.procs` descriptor. Scoped cleanup enumerates only that held PID set,
 rechecks membership around exact identity/pidfd operations, and has no global
 `/proc` fallback or numeric signaling. Prefix initialization and registry
-helpers are finite tagged children. Synthetic tests and one harmless `/bin/true`
-probe passed; no Skyrim/runtime launch or preserved-root removal occurred.
+helpers are finite tagged children. Synthetic tests passed. The one approved
+harmless probe returned status 1; its failure stage remains Unknown because
+the pre-repair test erased its diagnostic before assertion. No Skyrim/runtime
+launch or preserved-root removal occurred.
 
 Implementation references for this checkpoint are
 `scripts/observer-cgroup-scope.sh:1-103`,
 `scripts/observer-cgroup-scope.py:1-171`,
-`scripts/observer-process-lifecycle.sh:1-744`,
-`scripts/observer-prefix-process-scan.py:1-650`, and
-`tests/test_observer_cgroup_scope.py:1-509`.
+`scripts/observer-process-lifecycle.sh:1-1277`,
+`scripts/observer-prefix-process-scan.py:1-843`, and
+`tests/test_observer_cgroup_scope.py:1-2651`.
 
 The post-review runner repair now holds the fresh capture, runtime-root, and
 created-prefix directory descriptors, traverses each candidate log with
@@ -168,8 +366,9 @@ decoded-row check.
 
 Validation completed:
 
-- Full Python discovery: 150 passed, 1 opt-in skipped; the real transient
-  cgroup probe passed separately. This includes the admission validator and
+- Historical full Python discovery for this pre-probe repair: 204 passed, 1
+  opt-in skipped (205 collected); the real transient cgroup probe had not yet
+  been rerun after diagnostic repair. This includes the admission validator and
   adversarial duplicate/identity/order/map-content, descriptor, and
   symlink-boundary tests.
 - Focused admission harness tests: 22/22, including Steam client-root
@@ -177,8 +376,9 @@ Validation completed:
 - exact UTF-8/UTF-16 row parsing, fixed Windows-side redirection, and
   failure short-circuit behavior. Prefix scanner tests: 15/15, including
   external non-Wine partial identities and likely-Wine/runtime-cwd rejection.
-  Scoped cgroup tests: 21 passed, 1 opt-in skipped; the real transient
-  bootstrap/validate/enable probe passed separately. It includes fake systemd
+  Scoped cgroup tests: 24 passed, 1 opt-in skipped (25 collected); at this
+  pre-probe checkpoint the real transient bootstrap/validate/enable probe had
+  not yet been rerun. It includes fake systemd
   re-exec/mismatch, real bootstrap/validate-and-hold
   collection, short-read accumulation, inherited-scope rejection,
   outside-cgroup unreadable exclusion, inside-cgroup

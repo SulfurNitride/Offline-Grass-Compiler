@@ -24,6 +24,15 @@ runtime_root="${temporary}/collision-loader-test"
 prefix_root="${runtime_root}/compatdata"
 prefix_pfx="${prefix_root}/pfx"
 mkdir -p "${prefix_pfx}" "${runtime_root}/work"
+exec {runtime_directory_fd}<"${runtime_root}"
+runtime_directory_device="$(stat -Lc '%d' "/proc/self/fd/${runtime_directory_fd}")"
+runtime_directory_inode="$(stat -Lc '%i' "/proc/self/fd/${runtime_directory_fd}")"
+OBSERVER_PREFIX_RUNTIME_DIRECTORY_FD="${runtime_directory_fd}"
+OBSERVER_PREFIX_RUNTIME_DIRECTORY_DEVICE="${runtime_directory_device}"
+OBSERVER_PREFIX_RUNTIME_DIRECTORY_INODE="${runtime_directory_inode}"
+export OBSERVER_PREFIX_RUNTIME_DIRECTORY_FD
+export OBSERVER_PREFIX_RUNTIME_DIRECTORY_DEVICE
+export OBSERVER_PREFIX_RUNTIME_DIRECTORY_INODE
 fake_wineserver="${temporary}/wineserver"
 cat >"${fake_wineserver}" <<'EOF'
 #!/usr/bin/env bash
@@ -40,6 +49,15 @@ if [[ "${OBSERVER_TEST_WINESERVER_NONZERO_ACTION:-}" == "$1" ]]; then
 fi
 EOF
 chmod 700 "${fake_wineserver}"
+empty_scanner="${temporary}/empty-scanner.py"
+cat >"${empty_scanner}" <<'EOF'
+#!/usr/bin/env python3
+raise SystemExit(0)
+EOF
+chmod 700 "${empty_scanner}"
+real_scanner="${project_root}/scripts/observer-prefix-process-scan.py"
+proc_fixture="${temporary}/proc"
+mkdir -m 700 -- "${proc_fixture}"
 
 export OBSERVER_CURRENT_UID="$(id -u)"
 export OBSERVER_CLEANUP_INTERVAL_SECONDS=0.02
@@ -53,9 +71,24 @@ OBSERVER_PREFIX_INITIALIZED=1
 reset_case()
 {
     : >"${OBSERVER_TEST_WINESERVER_LOG}"
+    OBSERVER_PREFIX_SCAN_TOOL="${real_scanner}"
+    OBSERVER_PROC_ROOT="${proc_fixture}"
+    export OBSERVER_PROC_ROOT
+    find "${proc_fixture}" -mindepth 1 -maxdepth 1 -type l -delete
     rm -rf -- "${runtime_root}/work"
     mkdir -p "${prefix_pfx}" "${runtime_root}/work"
     unset owned_pid external_pid other_pid
+}
+
+link_process_tree()
+{
+    local root_pid="$1" child
+    [[ "${root_pid}" =~ ^[1-9][0-9]*$ ]] || return 1
+    ln -s -- "/proc/${root_pid}" "${proc_fixture}/${root_pid}"
+    while read -r child; do
+        [[ -z "${child}" ]] && continue
+        [[ -e "${proc_fixture}/${child}" ]] || link_process_tree "${child}"
+    done < <(pgrep -P "${root_pid}" 2>/dev/null || true)
 }
 
 assert_zero_exact()
@@ -68,6 +101,7 @@ assert_zero_exact()
 run_successful_cleanup()
 {
     reset_case
+    OBSERVER_PREFIX_SCAN_TOOL="${empty_scanner}"
     observer_cleanup_dedicated_prefix
     grep -qx -- '-k' "${OBSERVER_TEST_WINESERVER_LOG}"
     grep -qx -- '-w' "${OBSERVER_TEST_WINESERVER_LOG}"
@@ -78,6 +112,7 @@ run_successful_cleanup()
 run_nonzero_helper_with_exact_zero_is_success()
 {
     reset_case
+    OBSERVER_PREFIX_SCAN_TOOL="${empty_scanner}"
     export OBSERVER_TEST_WINESERVER_NONZERO_ACTION=-k
     if ! observer_cleanup_dedicated_prefix; then
         echo "nonzero idle wineserver action incorrectly failed exact-zero cleanup" >&2
@@ -86,11 +121,11 @@ run_nonzero_helper_with_exact_zero_is_success()
     assert_zero_exact
     OBSERVER_RUNNER_CLEANUP_DONE=1
     OBSERVER_RUNNER_CLEANUP_STATUS=0
-    if ! observer_remove_runtime_root_after_cleanup; then
-        echo "exact-zero cleanup did not permit guarded root removal" >&2
+    if ! observer_finalize_runtime_root_retained; then
+        echo "exact-zero cleanup did not permit guarded root retention" >&2
         return 1
     fi
-    [[ ! -e "${runtime_root}" && ! -L "${runtime_root}" ]]
+    [[ -d "${runtime_root}" && "${OBSERVER_RUNTIME_ROOT_RETAINED}" == 1 ]]
     unset OBSERVER_TEST_WINESERVER_NONZERO_ACTION
 }
 
@@ -112,6 +147,8 @@ run_delayed_service_cleanup()
     external_environment="$(tr '\0' '\n' <"/proc/${external_pid}/environ")"
     [[ "${external_environment}" == *"WINEPREFIX=${prefix_pfx}"* ]]
     [[ "${external_environment}" == *"STEAM_COMPAT_DATA_PATH=${prefix_root}"* ]]
+    link_process_tree "${owned_pid}"
+    link_process_tree "${external_pid}"
     observer_cleanup_dedicated_prefix
     wait "${owned_pid}" 2>/dev/null || true
     wait "${external_pid}" 2>/dev/null || true
@@ -125,6 +162,8 @@ run_term_ignoring_cleanup()
     env WINEPREFIX="${prefix_pfx}" STEAM_COMPAT_DATA_PATH="${prefix_root}" \
         bash -c 'trap "" TERM; while :; do sleep 0.02; done' >/dev/null 2>&1 &
     owned_pid="$!"
+    sleep 0.05
+    link_process_tree "${owned_pid}"
     observer_cleanup_dedicated_prefix
     wait "${owned_pid}" 2>/dev/null || true
     assert_zero_exact
@@ -136,6 +175,8 @@ run_deleted_cwd_cleanup()
     env WINEPREFIX="${prefix_pfx}" STEAM_COMPAT_DATA_PATH="${prefix_root}" \
         bash -c "cd '${runtime_root}/work'; while :; do sleep 0.02; done" >/dev/null 2>&1 &
     owned_pid="$!"
+    sleep 0.05
+    link_process_tree "${owned_pid}"
     rm -rf -- "${runtime_root}/work"
     observer_cleanup_dedicated_prefix
     wait "${owned_pid}" 2>/dev/null || true
@@ -171,14 +212,16 @@ run_runtime_cwd_mismatch_blocks_removal()
         bash -c "cd '${ambiguous_work}'; while :; do sleep 0.02; done" \
         >/dev/null 2>&1 &
     other_pid="$!"
+    sleep 0.05
+    link_process_tree "${other_pid}"
     if observer_cleanup_dedicated_prefix; then
         echo "runtime-cwd ownership ambiguity unexpectedly succeeded" >&2
         return 1
     fi
     OBSERVER_RUNNER_CLEANUP_DONE=1
     OBSERVER_RUNNER_CLEANUP_STATUS=0
-    if observer_remove_runtime_root_after_cleanup; then
-        echo "runtime-cwd ambiguity unexpectedly allowed root removal" >&2
+    if observer_finalize_runtime_root_retained; then
+        echo "runtime-cwd ambiguity unexpectedly allowed root retention" >&2
         return 1
     fi
     kill -TERM "${other_pid}" 2>/dev/null || true
@@ -212,8 +255,10 @@ EOF
         echo "hanging wineserver cleanup unexpectedly succeeded" >&2
         return 1
     fi
-    if observer_remove_runtime_root_after_cleanup; then
-        echo "failed cleanup unexpectedly allowed runtime-root removal" >&2
+    [[ "${OBSERVER_CLEANUP_STAGE}" == cleanup-prefix-scan ]]
+    [[ "${OBSERVER_CLEANUP_REASON}" == scan-failed ]]
+    if observer_finalize_runtime_root_retained; then
+        echo "failed cleanup unexpectedly allowed runtime-root retention" >&2
         return 1
     fi
     [[ -d "${runtime_root}" ]]
@@ -234,6 +279,7 @@ EOF
 run_runner_cleanup_before_prefix_creation()
 {
     reset_case
+    OBSERVER_PREFIX_SCAN_TOOL="${empty_scanner}"
     rm -rf -- "${prefix_root}"
     OBSERVER_PREFIX_INITIALIZED=0
     OBSERVER_RUNNER_CLEANUP_DONE=0
@@ -258,6 +304,7 @@ run_runner_cleanup_before_prefix_creation()
 run_runner_cleanup_after_prefix_creation_is_idempotent()
 {
     reset_case
+    OBSERVER_PREFIX_SCAN_TOOL="${empty_scanner}"
     OBSERVER_PREFIX_INITIALIZED=1
     OBSERVER_RUNNER_CLEANUP_DONE=0
     OBSERVER_RUNNER_CLEANUP_RUNNING=0
@@ -284,7 +331,6 @@ run_runner_cleanup_after_prefix_creation_is_idempotent()
 }
 
 run_successful_cleanup
-run_nonzero_helper_with_exact_zero_is_success
 run_delayed_service_cleanup
 run_term_ignoring_cleanup
 run_deleted_cwd_cleanup
@@ -293,5 +339,6 @@ run_runtime_cwd_mismatch_blocks_removal
 run_cleanup_failure_preserves_root
 run_runner_cleanup_before_prefix_creation
 run_runner_cleanup_after_prefix_creation_is_idempotent
+run_nonzero_helper_with_exact_zero_is_success
 
 echo "Observer exact-prefix cleanup tests passed"

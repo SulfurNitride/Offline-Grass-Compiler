@@ -2,6 +2,27 @@
 
 Date: 2026-08-23
 
+## 0.3.67 bounded capture-helper refusal
+
+One controlled dummy run under unit
+`ogc-large-ref-merge-20260824T115250Z-1192414-4718.service` returned status 1
+after approximately 2.189 seconds at `cleanup-prefix-scan/scan-failed`, with
+authenticated detail `status=2`, `descriptor-bound scanner capture failed`.
+The unit was collected, no matching process remained, and
+`/tmp/ogc-scope-probe-ft927p9y` remains preserved. An anonymous-open check
+confirmed regular `O_TMPFILE`/`nlink=0` support on the earlier preserved
+filesystem; the exact helper operation that failed remains **Unknown**. No
+additional helper-diagnostic probe was run for that historical checkpoint.
+
+The capture helper now reports caught refusal exceptions through a single
+bounded ASCII/backslash-escaped hex line. Lifecycle consumes exactly one
+newline-terminated record over a direct-child coprocess, performs a second EOF
+check, and accepts only canonical nonzero byte-count, lowercase hex/cap, and
+allowed-ASCII records; malformed or extra records remain generic fail-closed
+errors. Success scanner output remains unchanged. Focused tests cover
+non-ASCII backslash escaping, newline/control/path messages, caught exception
+classes, oversize, malformed, duplicate, leading-zero, and trailing records.
+
 ## Question
 
 Can the isolated collision runner stop all of its own Proton/Wine descendants
@@ -44,6 +65,16 @@ deciding success. Runtime-root deletion is a separate operation gated by
 cleanup success and a fresh exact zero-process scan; any failure leaves the
 runtime root for diagnosis.
 
+The capture helper has one deliberately narrower failure-only exception:
+when its descriptor-bound scanner capture fails, the helper retains the direct
+`subprocess.Popen` object and may call that object's `.terminate()`/`.kill()`
+followed by bounded `.wait()`/reap. That child is owned solely by the live
+Popen handle, so its PID cannot be reused before this owner waits. This is not
+authority to signal arbitrary or prefix-identity processes; prefix cleanup
+remains scanner-held-pidfd-only. The direct-child exception is covered by
+`tests/test_observer_cgroup_scope.py` alongside the parent-retained/child-
+closed FD boundary.
+
 A configured `wineserver -k/-w` helper returning nonzero is advisory if the
 subsequent exact scan proves zero owned processes; identity, scanner, pidfd
 signal, and remaining-process failures remain fail-closed.
@@ -67,15 +98,46 @@ processes are not inspected. Prefix initialization and registry Proton helpers a
 background children with finite observation windows; timeout preserves exact
 evidence/root state for the scanner.
 
+One later dummy run returned status 1 after approximately 2.210 seconds under
+unit `ogc-large-ref-merge-20260824T112433Z-1169017-28712.service`, with
+`runner-cleanup/cleanup-prefix-scan/scan-failed` and authenticated detail
+`status=3`, `observer prefix scan refused: /proc/1169127/environ has no scoped
+prefix identity`. The unit collected, no matching process remained, and
+`/tmp/ogc-scope-probe-4bk4b8h7` remains preserved. The PID's capture-helper
+attribution is an Inference; the repair authenticates the helper rather than
+relaxing scoped census rules. No additional membership-diagnostic probe was
+run for that historical checkpoint.
+
+The repaired chain is **Confirmed synthetically**: the helper proves direct
+runner parentage before spawning the scanner, and the scanner proves its own
+direct helper parentage, UID, `/proc` metadata, and held-cgroup membership.
+A real subprocess sibling-forgery test is rejected before census; this does
+not change the unrelated-member veto or prefix signaling boundary.
+
+One controlled dummy run later reached cleanup and returned status 1 after
+2.156 seconds under unit
+`ogc-large-ref-merge-20260824T111513Z-1161844-31357.service`. Its closed
+scanner detail was `status=2` with
+`descriptor-bound runtime directory identity is missing`; the unit collected
+and no matching process remained. This was a harness omission: the pre-repair
+dummy path had not opened/registered its runtime-directory FD. The preserved
+`/tmp/ogc-scope-probe-vexk6tce` root remains intentionally retained, and no
+additional probe was run for that historical repair checkpoint. The exact
+scanner cause from the prior 2.176-second run remains Unknown; the later
+retained-root transport result is recorded in the current repair experiment.
+
 The lifecycle resets scoped mode when sourced. `observer_enable_cgroup_scope`
 is the only enable path: it revalidates the held descriptor device/inode and
 exact unit path, confirms the current shell is a member, and captures that
 shell's PID/starttime as the authenticated runner infrastructure. The scanner
 itself is the only other no-environment exception. Both cgroup-procs readers
-accumulate bounded short reads until EOF and reject cap overflow. A real
-harmless bootstrap/validate-and-hold/enable probe passed once through the
-transient service and recorded its collected unit in a temporary private
-marker; no Proton or game process was started by that probe.
+accumulate bounded short reads until EOF and reject cap overflow. A single
+approved harmless bootstrap/validate-and-hold/enable probe returned status 1
+with no diagnostic preserved by the pre-repair test; its failure stage remains
+Unknown. It was not rerun after the diagnostic-preserving harness repair at
+that historical checkpoint, and no Proton or game process was started by that
+probe. A later approved retained-root probe is recorded in the dedicated
+retention experiment; it did not establish game-runtime behavior.
 
 ## Evidence classification
 
@@ -106,10 +168,10 @@ marker; no Proton or game process was started by that probe.
 Implementation references: the bounded lifecycle state machine and direct-child
 observation are in `scripts/observer-process-lifecycle.sh:43-741`; exact
 identity scanning and held-pidfd signaling are in
-`scripts/observer-prefix-process-scan.py:37-650`; cgroup admission is in
+`scripts/observer-prefix-process-scan.py:37-650,752-843`; cgroup admission is in
 `scripts/observer-cgroup-scope.sh:1-103` and
 `scripts/observer-cgroup-scope.py:1-171`; runner trap/state and
-guarded root removal are in `scripts/run-oracle-collision-isolated.sh:144-679`.
-Focused coverage is in `tests/test_observer_prefix_cleanup.sh:1-297` and
+retained-root finalization are in `scripts/run-oracle-collision-isolated.sh:144-690`.
+Focused coverage is in `tests/test_observer_prefix_cleanup.sh:1-344` and
 `tests/test_observer_prefix_process_scan.py:1-348` plus
-`tests/test_observer_cgroup_scope.py:1-509`.
+`tests/test_observer_cgroup_scope.py:1-2651`.

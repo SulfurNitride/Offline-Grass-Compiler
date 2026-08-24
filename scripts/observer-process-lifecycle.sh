@@ -9,6 +9,53 @@
 OBSERVER_CGROUP_SCOPE_ENABLED=0
 OBSERVER_CGROUP_TRUSTED_PID=""
 OBSERVER_CGROUP_TRUSTED_STARTTIME=""
+OBSERVER_CLEANUP_STAGE=""
+OBSERVER_CLEANUP_REASON=""
+OBSERVER_SENSITIVE_FDS=""
+OBSERVER_PREFIX_SCAN_STATUS=""
+OBSERVER_PREFIX_SCAN_DETAIL=""
+OBSERVER_PREFIX_SCAN_OUTPUT_MAX_BYTES=65536
+
+observer_register_sensitive_fd()
+{
+    local fd="$1"
+    local existing count=0
+    if [[ ! "${fd}" =~ ^[1-9][0-9]*$ || "${fd}" -lt 3 || "${fd}" -gt 1048575 ]]; then
+        return 2
+    fi
+    for existing in ${OBSERVER_SENSITIVE_FDS:-}; do
+        [[ "${existing}" == "${fd}" ]] && return 0
+        (( count += 1 ))
+    done
+    if (( count >= 32 )); then
+        return 2
+    fi
+    OBSERVER_SENSITIVE_FDS="${OBSERVER_SENSITIVE_FDS:+${OBSERVER_SENSITIVE_FDS} }${fd}"
+    export OBSERVER_SENSITIVE_FDS
+}
+
+observer_close_sensitive_fds_in_child()
+{
+    local fd
+    for fd in ${OBSERVER_SENSITIVE_FDS:-}; do
+        if [[ ! "${fd}" =~ ^[1-9][0-9]*$ || "${fd}" -lt 3 || "${fd}" -gt 1048575 ]]; then
+            return 2
+        fi
+        exec {fd}<&- 2>/dev/null || return 1
+        exec {fd}>&- 2>/dev/null || return 1
+    done
+    return 0
+}
+
+observer_record_cleanup_failure()
+{
+    local stage="$1"
+    local reason="$2"
+    if [[ -z "${OBSERVER_CLEANUP_STAGE:-}" ]]; then
+        OBSERVER_CLEANUP_STAGE="${stage}"
+        OBSERVER_CLEANUP_REASON="${reason}"
+    fi
+}
 
 observer_remove_ownership_metadata()
 {
@@ -58,6 +105,72 @@ observer_cleanup_prefix_scan_tool()
     printf '%s\n' "${helper_directory}/observer-prefix-process-scan.py"
 }
 
+observer_cleanup_prefix_scan_capture_tool()
+{
+    if [[ -n "${OBSERVER_PREFIX_SCAN_CAPTURE_TOOL:-}" ]]; then
+        printf '%s\n' "${OBSERVER_PREFIX_SCAN_CAPTURE_TOOL}"
+        return 0
+    fi
+    local helper_directory
+    helper_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    printf '%s\n' "${helper_directory}/../tools/capture_observer_prefix_scan.py"
+}
+
+observer_reap_tracked_child_before_scan()
+{
+    local pid_name="$1"
+    local starttime_name="$2"
+    local pid starttime current
+    pid="${!pid_name:-}"
+    starttime="${!starttime_name:-}"
+    [[ -z "${pid}" ]] && return 0
+    if [[ ! "${pid}" =~ ^[1-9][0-9]*$ ||
+        ! "${starttime}" =~ ^[0-9]+$ ]]; then
+        return 2
+    fi
+    # A gone/zombie direct child is the only case in which this helper waits.
+    # Live children are left for the exact-prefix scanner; an identity change
+    # is a hard failure and never receives a numeric signal here.
+    if observer_child_reaped_or_gone "${pid}"; then
+        # Keep the captured identity attached to the safe-reap boundary. A
+        # zombie still has /proc metadata, so reject a changed starttime (and
+        # a non-child parent) before wait; a genuinely gone direct child is
+        # proved by the wait boundary itself.
+        if [[ -r "/proc/${pid}/stat" ]]; then
+            current="$(observer_process_starttime "${pid}" || true)"
+            if [[ ! "${current}" =~ ^[0-9]+$ || "${current}" != "${starttime}" ]]; then
+                return 2
+            fi
+            if [[ -r "/proc/${pid}/status" &&
+                "$(awk '/^PPid:/ { print $2; exit }' "/proc/${pid}/status" 2>/dev/null || true)" != "$$" ]]; then
+                return 2
+            fi
+        fi
+        observer_reap_child_if_safe "${pid}" "${starttime}" || return 2
+        printf -v "${pid_name}" '%s' ''
+        printf -v "${starttime_name}" '%s' ''
+        return 0
+    fi
+    current="$(observer_process_starttime "${pid}" || true)"
+    if [[ ! "${current}" =~ ^[0-9]+$ || "${current}" != "${starttime}" ]]; then
+        return 2
+    fi
+    return 0
+}
+
+observer_reap_tracked_children_before_scan()
+{
+    local status=0
+    observer_reap_tracked_child_before_scan launcher_pid launcher_starttime || status=1
+    observer_reap_tracked_child_before_scan external_capture_pid \
+        external_capture_starttime || status=1
+    observer_reap_tracked_child_before_scan OBSERVER_WINESERVER_HELPER_PID \
+        OBSERVER_WINESERVER_HELPER_STARTTIME || status=1
+    observer_reap_tracked_child_before_scan OBSERVER_TAGGED_HELPER_PID \
+        OBSERVER_TAGGED_HELPER_STARTTIME || status=1
+    return "${status}"
+}
+
 observer_prefix_scope_is_safe()
 {
     local runtime_root_value="$1"
@@ -87,14 +200,58 @@ observer_prefix_scope_is_safe()
 
 observer_prefix_scan()
 {
-    local output status=0
-    local scanner proc_root uid_value
+    local output status=0 output_limit helper_protocol helper_status
+    local helper_fd helper_source_fd helper_pid helper_protocol_byte helper_protocol_extra
+    local helper_protocol_bytes helper_protocol_limit helper_protocol_newline
+    local helper_protocol_framing helper_error_size helper_error_size_value
+    local helper_error_hex helper_error_hex_length helper_error_escaped helper_error
+    local helper_error_pair helper_error_valid helper_index
+    local scanner capture_tool proc_root uid_value escaped_output
+    local scan_status scan_status_value overflow output_size output_size_value
+    local output_limit_value
+    local escaped_output_length
+    local error_pattern success_pattern identity_pattern
+    local runtime_directory_fd runtime_directory_device runtime_directory_inode
+    local capture_args=()
     local -a cgroup_args=()
+    OBSERVER_PREFIX_SCAN_STATUS=""
+    OBSERVER_PREFIX_SCAN_DETAIL=""
+    output_limit="${OBSERVER_PREFIX_SCAN_OUTPUT_MAX_BYTES:-65536}"
+    # Validate the decimal width before arithmetic.  In particular, an
+    # attacker-controlled environment value must not overflow Bash's integer
+    # arithmetic when limit+1 is computed below.
+    if [[ ! "${output_limit}" =~ ^[1-9][0-9]*$ ]] ||
+        (( ${#output_limit} > 5 )) ||
+        ( (( ${#output_limit} == 5 )) && [[ "${output_limit}" > 65536 ]] ); then
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="scanner output limit is invalid"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 2
+    fi
+    output_limit_value=$((10#${output_limit}))
+    # The helper protocol expands each captured byte to four ASCII bytes and
+    # adds a bounded fixed header.  This is only a framing bound; the helper
+    # still enforces the scanner output cap independently.
+    helper_protocol_limit=$((4 * (output_limit_value + 1) + 128))
+    if ! observer_reap_tracked_children_before_scan; then
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="tracked child identity could not be safely reaped"
+        OBSERVER_PREFIX_SCAN_ERROR="tracked child identity could not be safely reaped"
+        observer_record_cleanup_failure cleanup-tracked-finalization tracked-process-finalization
+        return 1
+    fi
     scanner="$(observer_cleanup_prefix_scan_tool)"
+    capture_tool="$(observer_cleanup_prefix_scan_capture_tool)"
     proc_root="${OBSERVER_PROC_ROOT:-/proc}"
     uid_value="${OBSERVER_CURRENT_UID:-$(id -u)}"
     if [[ ! "${uid_value}" =~ ^[0-9]+$ || ! "${proc_root}" = /* ||
-        ! -f "${scanner}" || -L "${scanner}" ]]; then
+        ! -f "${scanner}" || -L "${scanner}" ||
+        ! -f "${capture_tool}" || -L "${capture_tool}" ]]; then
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="scanner inputs are invalid"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
         return 2
     fi
     if [[ "${OBSERVER_CGROUP_SCOPE_ENABLED:-0}" == 1 ]]; then
@@ -103,6 +260,8 @@ observer_prefix_scan()
             ! "${OBSERVER_CGROUP_INODE:-}" =~ ^[0-9]+$ ||
             ! "${OBSERVER_CGROUP_TRUSTED_PID:-}" =~ ^[1-9][0-9]*$ ||
             ! "${OBSERVER_CGROUP_TRUSTED_STARTTIME:-}" =~ ^[0-9]+$ ]]; then
+            OBSERVER_PREFIX_SCAN_STATUS=2
+            OBSERVER_PREFIX_SCAN_DETAIL="incomplete held cgroup identity"
             OBSERVER_PREFIX_SCAN_ERROR="incomplete held cgroup identity"
             return 2
         fi
@@ -112,18 +271,240 @@ observer_prefix_scan()
             --trusted-pid "${OBSERVER_CGROUP_TRUSTED_PID}"
             --trusted-starttime "${OBSERVER_CGROUP_TRUSTED_STARTTIME}")
     fi
-    output="$(python3 "${scanner}" scan "${proc_root}" "${uid_value}" \
-        "${OBSERVER_PREFIX_RUNTIME_ROOT}" "${OBSERVER_PREFIX_DATA_PATH}" \
-        "${OBSERVER_PREFIX_PATH}" "${cgroup_args[@]}" 2>&1)" || status=$?
+    runtime_directory_fd="${OBSERVER_PREFIX_RUNTIME_DIRECTORY_FD:-}"
+    runtime_directory_device="${OBSERVER_PREFIX_RUNTIME_DIRECTORY_DEVICE:-}"
+    runtime_directory_inode="${OBSERVER_PREFIX_RUNTIME_DIRECTORY_INODE:-}"
+    if [[ ! "${runtime_directory_fd}" =~ ^[0-9]+$ ||
+        ! "${runtime_directory_device}" =~ ^[0-9]+$ ||
+        ! "${runtime_directory_inode}" =~ ^[0-9]+$ ]]; then
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound runtime directory identity is missing"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 2
+    fi
+    if (( runtime_directory_fd < 3 )); then
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound runtime directory identity is missing"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 2
+    fi
+    capture_args=(
+        --runtime-fd "${runtime_directory_fd}"
+        --runtime-device "${runtime_directory_device}"
+        --runtime-inode "${runtime_directory_inode}"
+        --limit "${output_limit}"
+        --scanner "${scanner}"
+        --proc-root "${proc_root}"
+        --uid "${uid_value}"
+        --runtime-root "${OBSERVER_PREFIX_RUNTIME_ROOT}"
+        --data-path "${OBSERVER_PREFIX_DATA_PATH}"
+        --prefix-path "${OBSERVER_PREFIX_PATH}"
+    )
+    if ((${#cgroup_args[@]})); then
+        capture_args+=("${cgroup_args[@]}")
+    fi
+    # Keep the helper's framing bytes intact.  Command substitution removes
+    # trailing newlines and cannot distinguish a valid record from an extra
+    # blank record.  `exec` makes Python the direct child of this shell's
+    # coprocess; the helper itself remains the direct parent of the scanner.
+    unset OBSERVER_PREFIX_SCAN_HELPER OBSERVER_PREFIX_SCAN_HELPER_PID || true
+    coproc OBSERVER_PREFIX_SCAN_HELPER {
+        exec python3 "${capture_tool}" "${capture_args[@]}" 2>/dev/null
+    }
+    helper_source_fd="${OBSERVER_PREFIX_SCAN_HELPER[0]}"
+    helper_pid="${OBSERVER_PREFIX_SCAN_HELPER_PID}"
+    # Bash may close the array-owned coprocess descriptor as soon as it
+    # observes child exit. Duplicate it immediately so unread final bytes
+    # (especially the required newline) remain available to this function.
+    if ! exec {helper_fd}<&"${helper_source_fd}"; then
+        wait "${helper_pid}" || true
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner capture failed"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 2
+    fi
+    helper_protocol=""
+    helper_protocol_bytes=0
+    helper_protocol_newline=0
+    while (( helper_protocol_bytes < helper_protocol_limit )); do
+        helper_protocol_byte=""
+        if LC_ALL=C IFS= read -r -N 1 -u "${helper_fd}" helper_protocol_byte; then
+            (( helper_protocol_bytes += 1 ))
+            if [[ "${helper_protocol_byte}" == $'\n' ]]; then
+                helper_protocol_newline=1
+                break
+            fi
+            helper_protocol+="${helper_protocol_byte}"
+        else
+            break
+        fi
+    done
+    if (( helper_protocol_newline == 1 )); then
+        # A second bounded read is required: it rejects an extra newline,
+        # trailing record, or any other bytes after the first record.
+        helper_protocol_extra=""
+        if LC_ALL=C IFS= read -r -N 1 -u "${helper_fd}" helper_protocol_extra; then
+            helper_protocol_framing=0
+        else
+            helper_protocol_framing=1
+        fi
+    else
+        helper_protocol_framing=0
+    fi
+    exec {helper_fd}<&- 2>/dev/null || true
+    if wait "${helper_pid}"; then
+        helper_status=0
+    else
+        helper_status=$?
+    fi
+    if (( helper_protocol_framing != 1 )); then
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner capture failed"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 2
+    fi
+    if [[ "${helper_status}" != 0 ]]; then
+        error_pattern='^error_size=([0-9]+) error_payload=([0-9a-f]+)$'
+        if [[ "${helper_status}" == 2 &&
+            "${helper_protocol}" =~ ${error_pattern} ]]; then
+            helper_error_size="${BASH_REMATCH[1]}"
+            helper_error_hex="${BASH_REMATCH[2]}"
+            helper_error_hex_length=${#helper_error_hex}
+            if [[ ! "${helper_error_size}" =~ ^(0|[1-9][0-9]*)$ ||
+                "${helper_error_size}" == 0 ||
+                ${#helper_error_size} -gt 3 ||
+                ! "${helper_error_hex}" =~ ^[0-9a-f]+$ ||
+                ${helper_error_hex_length} -eq 0 ||
+                $((helper_error_hex_length % 2)) -ne 0 ]]; then
+                OBSERVER_PREFIX_SCAN_STATUS=2
+                OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner capture failed"
+                OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+                observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+                return 2
+            fi
+            helper_error_size_value=$((10#${helper_error_size}))
+            if (( helper_error_size_value > 512 )) ||
+                (( helper_error_size_value != helper_error_hex_length / 2 )); then
+                OBSERVER_PREFIX_SCAN_STATUS=2
+                OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner capture failed"
+                OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+                observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+                return 2
+            fi
+            # The payload is canonical ASCII, with only tab/LF/CR controls
+            # allowed. NUL, other controls, and non-ASCII bytes are rejected
+            # before any shell decoding.
+            helper_error_valid=1
+            for ((helper_index=0; helper_index<helper_error_hex_length; helper_index+=2)); do
+                helper_error_pair="${helper_error_hex:helper_index:2}"
+                case "${helper_error_pair}" in
+                    09|0a|0d|2[0-9a-f]|3[0-9a-f]|4[0-9a-f]|5[0-9a-f]|6[0-9a-f]|7[0-9a-e]) ;;
+                    *) helper_error_valid=0; break ;;
+                esac
+            done
+            if (( helper_error_valid != 1 )); then
+                OBSERVER_PREFIX_SCAN_STATUS=2
+                OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner capture failed"
+                OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+                observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+                return 2
+            fi
+            helper_error_escaped=""
+            for ((helper_index=0; helper_index<helper_error_hex_length; helper_index+=2)); do
+                helper_error_escaped+="\\x${helper_error_hex:helper_index:2}"
+            done
+            if ! printf -v helper_error '%b' "${helper_error_escaped}"; then
+                OBSERVER_PREFIX_SCAN_STATUS=2
+                OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner capture failed"
+                OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+                observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+                return 2
+            fi
+            OBSERVER_PREFIX_SCAN_STATUS=2
+            OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner capture refused: ${helper_error}"
+            OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+            observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+            return 2
+        fi
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner capture failed"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 2
+    fi
+    success_pattern='^status=([0-9]+) overflow=([01]) size=([0-9]+) payload=(.*)$'
+    if [[ ! "${helper_protocol}" =~ ${success_pattern} ]]; then
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner capture failed"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 2
+    fi
+    scan_status="${BASH_REMATCH[1]}"
+    overflow="${BASH_REMATCH[2]}"
+    output_size="${BASH_REMATCH[3]}"
+    escaped_output="${BASH_REMATCH[4]}"
+    escaped_output_length=${#escaped_output}
+    if [[ ! "${scan_status}" =~ ^(0|[1-9][0-9]*)$ ||
+        ! "${output_size}" =~ ^(0|[1-9][0-9]*)$ ||
+        ${#scan_status} -gt 3 || ${#output_size} -gt 5 ||
+        ! "${escaped_output}" =~ ^(\\x[0-9a-f]{2})*$ ||
+        $((escaped_output_length % 4)) -ne 0 ]]; then
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner protocol was invalid"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 2
+    fi
+    scan_status_value=$((10#${scan_status}))
+    output_size_value=$((10#${output_size}))
+    if (( scan_status_value > 255 ||
+        output_size_value != escaped_output_length / 4 ||
+        output_size_value > output_limit_value + 1 )); then
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner protocol was invalid"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 2
+    fi
+    if [[ "${overflow}" == 1 ]]; then
+        OBSERVER_PREFIX_SCAN_STATUS=125
+        OBSERVER_PREFIX_SCAN_DETAIL="scanner output exceeded bounded output limit"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 1
+    fi
+    # Decode only the helper's fixed hex protocol in Bash.  This avoids a
+    # second pathname/FD-sensitive decoder process and preserves all trailing
+    # newlines in the scanner payload.
+    if ! printf -v output '%b' "${escaped_output}"; then
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="descriptor-bound scanner payload could not be decoded"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 2
+    fi
+    status="${scan_status_value}"
+    OBSERVER_PREFIX_SCAN_STATUS="${status}"
+    OBSERVER_PREFIX_SCAN_DETAIL="${output}"
     if [[ "${status}" != 0 ]]; then
         OBSERVER_PREFIX_SCAN_ERROR="${output}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
         return 1
     fi
     OBSERVER_PREFIX_IDENTITIES=()
+    identity_pattern='^[1-9][0-9]* [0-9]+$'
     while IFS= read -r identity; do
         [[ -z "${identity}" ]] && continue
-        if [[ ! "${identity}" =~ ^[1-9][0-9]*[[:space:]][0-9]+$ ]]; then
+        if [[ ! "${identity}" =~ ${identity_pattern} ]]; then
+            OBSERVER_PREFIX_SCAN_STATUS=2
+            OBSERVER_PREFIX_SCAN_DETAIL="scanner emitted malformed identity"
             OBSERVER_PREFIX_SCAN_ERROR="scanner emitted malformed identity"
+            observer_record_cleanup_failure cleanup-prefix-scan scan-failed
             return 1
         fi
         OBSERVER_PREFIX_IDENTITIES+=("${identity}")
@@ -319,9 +700,18 @@ observer_child_reaped_or_gone()
 observer_reap_child_if_safe()
 {
     local child_pid="$1"
+    local expected_starttime="${2:-}"
+    local current_starttime
     local status=0
     if ! observer_child_reaped_or_gone "${child_pid}"; then
         return 1
+    fi
+    if [[ -n "${expected_starttime}" && -r "/proc/${child_pid}/stat" ]]; then
+        current_starttime="$(observer_process_starttime "${child_pid}" || true)"
+        if [[ ! "${current_starttime}" =~ ^[0-9]+$ ||
+            "${current_starttime}" != "${expected_starttime}" ]]; then
+            return 1
+        fi
     fi
     wait "${child_pid}" >/dev/null 2>&1 || status=$?
     OBSERVER_WAIT_STATUS="${status}"
@@ -394,7 +784,10 @@ observer_run_tagged_helper()
     if [[ -z "${label}" || "$#" == 0 ]]; then
         return 2
     fi
-    ( "$@" ) >/dev/null 2>&1 &
+    (
+        observer_close_sensitive_fds_in_child || exit 125
+        "$@"
+    ) >/dev/null 2>&1 &
     process_pid="$!"
     observer_wait_tagged_helper \
         "${process_pid}" "${label}" "${OBSERVER_HELPER_GRACE_TICKS:-100}"
@@ -415,6 +808,7 @@ observer_run_wineserver_action()
         return 2
     fi
     (
+        observer_close_sensitive_fds_in_child || exit 125
         export STEAM_COMPAT_DATA_PATH="${OBSERVER_PREFIX_DATA_PATH}"
         export WINEPREFIX="${OBSERVER_PREFIX_PATH}"
         "${wineserver_bin}" "${action}"
@@ -462,6 +856,7 @@ observer_signal_exact_prefix_identities()
             continue
         fi
         if [[ "${signal_status}" != 0 ]]; then
+            observer_record_cleanup_failure cleanup-signal signal-failed
             return 1
         fi
     done
@@ -489,30 +884,47 @@ observer_wait_prefix_quiescence()
 
 observer_cleanup_dedicated_prefix()
 {
-    local status=0
+    local status=0 helper_status=0
     OBSERVER_PREFIX_SCAN_ERROR=""
     if ! observer_prefix_scope_is_safe \
         "${runtime_root:-}" "${prefix_root:-}" "${prefix_pfx:-}"; then
         OBSERVER_PREFIX_SCAN_ERROR="dedicated prefix scope is not a validated directory"
+        observer_record_cleanup_failure cleanup-prefix-scan scope-invalid
         return 1
     fi
     if [[ "${OBSERVER_PREFIX_INITIALIZED:-1}" == 0 ]]; then
         if ! observer_prefix_scan; then
+            observer_record_cleanup_failure cleanup-prefix-scan scan-failed
             return 1
         fi
         if [[ "${#OBSERVER_PREFIX_IDENTITIES[@]}" == 0 ]]; then
             return 0
         fi
-        observer_signal_exact_prefix_identities TERM || return 1
+        if ! observer_signal_exact_prefix_identities TERM; then
+            observer_record_cleanup_failure cleanup-signal signal-failed
+            return 1
+        fi
         observer_wait_prefix_quiescence \
             "${OBSERVER_CLEANUP_TERM_GRACE_TICKS:-20}" || true
-        observer_prefix_scan || return 1
+        if ! observer_prefix_scan; then
+            observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+            return 1
+        fi
         if [[ "${#OBSERVER_PREFIX_IDENTITIES[@]}" != 0 ]]; then
-            observer_signal_exact_prefix_identities KILL || return 1
+            if ! observer_signal_exact_prefix_identities KILL; then
+                observer_record_cleanup_failure cleanup-signal signal-failed
+                return 1
+            fi
             observer_wait_prefix_quiescence \
                 "${OBSERVER_CLEANUP_KILL_GRACE_TICKS:-20}" || true
         fi
-        observer_prefix_scan || return 1
+        if ! observer_prefix_scan; then
+            observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+            return 1
+        fi
+        if [[ "${#OBSERVER_PREFIX_IDENTITIES[@]}" != 0 ]]; then
+            observer_record_cleanup_failure cleanup-final-zero-proof processes-remain
+        fi
         [[ "${#OBSERVER_PREFIX_IDENTITIES[@]}" == 0 ]]
         return
     fi
@@ -527,42 +939,79 @@ observer_cleanup_dedicated_prefix()
         # failure. Do not start another wineserver helper; the exact scoped
         # scanner below is the only termination path for tracked children.
         status=1
+        if [[ "${OBSERVER_TAGGED_HELPER_IDENTITY_ERROR:-0}" == 1 ]]; then
+            observer_record_cleanup_failure cleanup-wineserver-helper helper-identity
+        else
+            observer_record_cleanup_failure cleanup-wineserver-helper helper-timeout
+        fi
     else
-        observer_run_wineserver_action -k || true
+        helper_status=0
+        observer_run_wineserver_action -k || helper_status=$?
+        if [[ "${helper_status}" != 0 ]]; then
+            if [[ "${OBSERVER_WINESERVER_HELPER_TIMED_OUT:-0}" == 1 ]]; then
+                status=1
+                observer_record_cleanup_failure cleanup-wineserver-helper helper-timeout
+            elif [[ "${OBSERVER_WINESERVER_HELPER_IDENTITY_ERROR:-0}" == 1 ||
+                "${helper_status}" == 2 ]]; then
+                status=1
+                observer_record_cleanup_failure cleanup-wineserver-helper helper-identity
+            fi
+        fi
         # Do not create a second helper after a timeout.  The exact-prefix
         # scanner below is the only permitted termination path for the tracked
         # helper and all other exact-prefix processes.
+        helper_status=0
         if [[ "${OBSERVER_WINESERVER_HELPER_TIMED_OUT:-0}" != 1 &&
-            "${OBSERVER_WINESERVER_HELPER_IDENTITY_ERROR:-0}" != 1 ]] &&
-            ! observer_run_wineserver_action -w; then
-            :
+            "${OBSERVER_WINESERVER_HELPER_IDENTITY_ERROR:-0}" != 1 ]]; then
+            observer_run_wineserver_action -w || helper_status=$?
+        fi
+        if [[ "${helper_status}" != 0 ]]; then
+            if [[ "${OBSERVER_WINESERVER_HELPER_TIMED_OUT:-0}" == 1 ]]; then
+                status=1
+                observer_record_cleanup_failure cleanup-wineserver-helper helper-timeout
+            elif [[ "${OBSERVER_WINESERVER_HELPER_IDENTITY_ERROR:-0}" == 1 ||
+                "${helper_status}" == 2 ]]; then
+                status=1
+                observer_record_cleanup_failure cleanup-wineserver-helper helper-identity
+            fi
         fi
         if [[ "${OBSERVER_WINESERVER_HELPER_IDENTITY_ERROR:-0}" == 1 ]]; then
             status=1
+            observer_record_cleanup_failure cleanup-wineserver-helper helper-identity
         fi
     fi
     if ! observer_wait_prefix_quiescence \
         "${OBSERVER_WINESERVER_GRACE_TICKS:-20}"; then
         if [[ -n "${OBSERVER_PREFIX_SCAN_ERROR:-}" ]]; then
+            observer_record_cleanup_failure cleanup-prefix-scan scan-failed
             return 1
         fi
-        observer_signal_exact_prefix_identities TERM || return 1
+        if ! observer_signal_exact_prefix_identities TERM; then
+            observer_record_cleanup_failure cleanup-signal signal-failed
+            return 1
+        fi
         observer_wait_prefix_quiescence \
             "${OBSERVER_CLEANUP_TERM_GRACE_TICKS:-20}" || true
         if ! observer_prefix_scan; then
+            observer_record_cleanup_failure cleanup-prefix-scan scan-failed
             return 1
         fi
         if [[ "${#OBSERVER_PREFIX_IDENTITIES[@]}" != 0 ]]; then
-            observer_signal_exact_prefix_identities KILL || return 1
+            if ! observer_signal_exact_prefix_identities KILL; then
+                observer_record_cleanup_failure cleanup-signal signal-failed
+                return 1
+            fi
             observer_wait_prefix_quiescence \
                 "${OBSERVER_CLEANUP_KILL_GRACE_TICKS:-20}" || true
         fi
     fi
     if ! observer_prefix_scan; then
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
         return 1
     fi
     if [[ "${#OBSERVER_PREFIX_IDENTITIES[@]}" != 0 ]]; then
         OBSERVER_PREFIX_SCAN_ERROR="exact dedicated-prefix processes remain"
+        observer_record_cleanup_failure cleanup-final-zero-proof processes-remain
         return 1
     fi
     return "${status}"
@@ -613,13 +1062,19 @@ observer_runner_cleanup()
         return "${OBSERVER_RUNNER_CLEANUP_STATUS:-1}"
     fi
     if [[ "${OBSERVER_RUNNER_CLEANUP_RUNNING:-0}" == 1 ]]; then
+        observer_record_cleanup_failure cleanup-reentrant cleanup-reentrant
         return 1
     fi
     OBSERVER_RUNNER_CLEANUP_RUNNING=1
     if [[ -n "${external_capture_pid:-}" ]]; then
         observer_wait_and_escalate "${external_capture_pid}" 20 || true
         if [[ "${OBSERVER_WAIT_REAPED:-0}" != 1 ]]; then
-            record_external_failure "observer remained active after bounded wait; exact-prefix pidfd cleanup was deferred"
+            status=1
+            OBSERVER_PREFIX_SCAN_ERROR="observer remained active after bounded wait; exact-prefix pidfd cleanup was deferred"
+            observer_record_cleanup_failure cleanup-tracked-finalization tracked-process-finalization
+            if declare -F record_external_failure >/dev/null 2>&1; then
+                record_external_failure "${OBSERVER_PREFIX_SCAN_ERROR}"
+            fi
         else
             external_capture_pid=""
         fi
@@ -643,7 +1098,10 @@ observer_runner_cleanup()
     if [[ -n "${external_capture_pid:-}" ]]; then
         observer_finalize_tracked_process \
             "${external_capture_pid}" "${external_capture_starttime:-}" \
-            "external observer" || status=1
+            "external observer" || {
+                status=1
+                observer_record_cleanup_failure cleanup-tracked-finalization tracked-process-finalization
+            }
         if [[ "${OBSERVER_TRACKED_PROCESS_FINALIZED:-0}" == 1 ]]; then
             external_capture_pid=""
         fi
@@ -651,6 +1109,9 @@ observer_runner_cleanup()
     if [[ -n "${launcher_pid:-}" ]]; then
         observer_finalize_tracked_process \
             "${launcher_pid}" "${launcher_starttime:-}" launcher || status=1
+        if [[ "${OBSERVER_TRACKED_PROCESS_FINALIZED:-0}" != 1 ]]; then
+            observer_record_cleanup_failure cleanup-tracked-finalization tracked-process-finalization
+        fi
         if [[ "${OBSERVER_TRACKED_PROCESS_FINALIZED:-0}" == 1 ]]; then
             launcher_pid=""
         fi
@@ -659,7 +1120,10 @@ observer_runner_cleanup()
         observer_finalize_tracked_process \
             "${OBSERVER_WINESERVER_HELPER_PID}" \
             "${OBSERVER_WINESERVER_HELPER_STARTTIME:-}" \
-            wineserver-helper || status=1
+            wineserver-helper || {
+                status=1
+                observer_record_cleanup_failure cleanup-tracked-finalization tracked-process-finalization
+            }
         if [[ "${OBSERVER_TRACKED_PROCESS_FINALIZED:-0}" == 1 ]]; then
             OBSERVER_WINESERVER_HELPER_PID=""
             OBSERVER_WINESERVER_HELPER_STARTTIME=""
@@ -669,37 +1133,106 @@ observer_runner_cleanup()
         observer_finalize_tracked_process \
             "${OBSERVER_TAGGED_HELPER_PID}" \
             "${OBSERVER_TAGGED_HELPER_STARTTIME:-}" \
-            "${OBSERVER_TAGGED_HELPER_LABEL:-tagged-helper}" || status=1
+            "${OBSERVER_TAGGED_HELPER_LABEL:-tagged-helper}" || {
+                status=1
+                observer_record_cleanup_failure cleanup-tracked-finalization tracked-process-finalization
+            }
         if [[ "${OBSERVER_TRACKED_PROCESS_FINALIZED:-0}" == 1 ]]; then
             OBSERVER_TAGGED_HELPER_PID=""
             OBSERVER_TAGGED_HELPER_STARTTIME=""
         fi
     fi
     OBSERVER_RUNNER_CLEANUP_STATUS="${status}"
+    if [[ "${status}" != 0 && -z "${OBSERVER_CLEANUP_STAGE:-}" ]]; then
+        observer_record_cleanup_failure cleanup-unknown unknown
+    fi
     OBSERVER_RUNNER_CLEANUP_DONE=1
     OBSERVER_RUNNER_CLEANUP_RUNNING=0
     return "${status}"
 }
 
-observer_remove_runtime_root_after_cleanup()
+observer_runtime_root_text_is_safe()
 {
-    local root="${runtime_root:-}"
+    local value="${1:-}" byte_count
+    if [[ -z "${value}" ]]; then
+        return 1
+    fi
+    byte_count="$(LC_ALL=C printf '%s' "${value}" | LC_ALL=C wc -c)" || return 1
+    if [[ ! "${byte_count}" =~ ^[0-9]+$ ]] || (( 10#${byte_count} > 4096 )); then
+        return 1
+    fi
+    # Keep the retained-root report one bounded printable record.  Spaces are
+    # valid in project paths; control and non-ASCII bytes are not.
+    if ! (LC_ALL=C; [[ "${value}" != *[![:print:]]* ]]); then
+        return 1
+    fi
+    return 0
+}
+
+observer_finalize_runtime_root_retained()
+{
+    local root="${runtime_root:-}" runtime_fd runtime_device runtime_inode
+    local canonical_root actual_device actual_inode
+    # A failed retry must not inherit a prior success claim.
+    unset OBSERVER_RUNTIME_ROOT_RETAINED OBSERVER_RUNTIME_ROOT_RETAINED_PATH \
+        OBSERVER_RUNTIME_ROOT_RETAINED_DEVICE OBSERVER_RUNTIME_ROOT_RETAINED_INODE \
+        2>/dev/null || true
     if [[ "${OBSERVER_RUNNER_CLEANUP_DONE:-0}" != 1 ||
-        "${OBSERVER_RUNNER_CLEANUP_STATUS:-1}" != 0 ||
-        -z "${root}" || -L "${root}" || ! -d "${root}" ]]; then
+        "${OBSERVER_RUNNER_CLEANUP_STATUS:-1}" != 0 ]] ||
+        ! observer_runtime_root_text_is_safe "${root}" ||
+        [[ -L "${root}" || ! -d "${root}" ]]; then
+        observer_record_cleanup_failure runtime-retain-precondition retain-precondition
         return 1
     fi
     if ! observer_prefix_scope_is_safe \
         "${root}" "${prefix_root:-}" "${prefix_pfx:-}" ||
         ! observer_prefix_scan ||
         [[ "${#OBSERVER_PREFIX_IDENTITIES[@]}" != 0 ]]; then
-        OBSERVER_PREFIX_SCAN_ERROR="runtime root removal lacked exact zero-process proof"
+        OBSERVER_PREFIX_SCAN_ERROR="runtime root retention lacked exact zero-process proof"
+        observer_record_cleanup_failure runtime-retain-precondition zero-proof-failed
         return 1
     fi
-    cmake -E remove_directory "${root}" >/dev/null 2>&1 || return 1
-    if [[ -e "${root}" || -L "${root}" ]]; then
+    canonical_root="${OBSERVER_PREFIX_RUNTIME_ROOT:-}"
+    if [[ -z "${canonical_root}" || "${root}" != "${canonical_root}" ]]; then
+        observer_record_cleanup_failure runtime-retain-precondition identity-failed
         return 1
     fi
+    runtime_fd="${OBSERVER_PREFIX_RUNTIME_DIRECTORY_FD:-}"
+    runtime_device="${OBSERVER_PREFIX_RUNTIME_DIRECTORY_DEVICE:-}"
+    runtime_inode="${OBSERVER_PREFIX_RUNTIME_DIRECTORY_INODE:-}"
+    if [[ ! "${runtime_fd}" =~ ^[1-9][0-9]*$ || "${runtime_fd}" -lt 3 ||
+        ! "${runtime_device}" =~ ^[0-9]+$ ||
+        ! "${runtime_inode}" =~ ^[1-9][0-9]*$ ||
+        ! -d "/proc/self/fd/${runtime_fd}" ]]; then
+        observer_record_cleanup_failure runtime-retain-precondition retain-precondition
+        return 1
+    fi
+    actual_device="$(stat -Lc '%d' -- "/proc/self/fd/${runtime_fd}" 2>/dev/null || true)"
+    actual_inode="$(stat -Lc '%i' -- "/proc/self/fd/${runtime_fd}" 2>/dev/null || true)"
+    if [[ "${actual_device}" != "${runtime_device}" ||
+        "${actual_inode}" != "${runtime_inode}" ]]; then
+        observer_record_cleanup_failure runtime-retain-precondition identity-failed
+        return 1
+    fi
+    actual_device="$(stat -Lc '%d' -- "${root}" 2>/dev/null || true)"
+    actual_inode="$(stat -Lc '%i' -- "${root}" 2>/dev/null || true)"
+    if [[ "${actual_device}" != "${runtime_device}" ||
+        "${actual_inode}" != "${runtime_inode}" ]]; then
+        observer_record_cleanup_failure runtime-retain-precondition identity-failed
+        return 1
+    fi
+    if [[ "${root}" == *$'\n'* || "${root}" == *$'\r'* ]]; then
+        observer_record_cleanup_failure runtime-retain-precondition identity-failed
+        return 1
+    fi
+    OBSERVER_RUNTIME_ROOT_RETAINED=1
+    OBSERVER_RUNTIME_ROOT_RETAINED_PATH="${root}"
+    OBSERVER_RUNTIME_ROOT_RETAINED_DEVICE="${runtime_device}"
+    OBSERVER_RUNTIME_ROOT_RETAINED_INODE="${runtime_inode}"
+    export OBSERVER_RUNTIME_ROOT_RETAINED OBSERVER_RUNTIME_ROOT_RETAINED_PATH \
+        OBSERVER_RUNTIME_ROOT_RETAINED_DEVICE OBSERVER_RUNTIME_ROOT_RETAINED_INODE
+    printf 'runtime-root-retained path=%s device=%s inode=%s\n' \
+        "${root}" "${runtime_device}" "${runtime_inode}"
     return 0
 }
 

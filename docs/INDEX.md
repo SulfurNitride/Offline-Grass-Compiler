@@ -10,7 +10,9 @@ exact-three promotion remain prohibited. The prior controlled 0.3.66 stock
 run confirmed the structured plugin-count refusal path; the 0.3.67 contract
 now has one controlled admission confirming the canonical five-master order,
 but does not establish map stability or merge behavior. That run's cleanup
-returned nonzero and preserved its exact runtime root.
+returned nonzero and preserved its exact runtime root. The current lifecycle
+uses a non-destructive retained-root finalization boundary; no runtime root is
+deleted until a parent-owned GC primitive is separately designed and proven.
 
 ## Living documents
 
@@ -94,6 +96,7 @@ returned nonzero and preserved its exact runtime root.
 - [Schema-20 helper entry/exit observer](experiments/set-rotation-helper-abi-observer.md)
 - [Exact-prefix observer process cleanup](experiments/observer-process-cleanup.md)
 - [Replacement owner-thread hardware-breakpoint/VEH observer](experiments/replacement-hardware-breakpoint-veh-observer.md)
+- [Exact-prefix cleanup/runtime-retain proof](experiments/observer-cleanup-root-removal.md)
 
 ## Decisions
 
@@ -121,6 +124,7 @@ returned nonzero and preserved its exact runtime root.
 - [ADR-0022: Large-reference authoring audit without native merge selection](decisions/0022-large-reference-audit-no-merge.md)
 - [ADR-0054: Admission-only WRLD runtime proof](decisions/0054-large-reference-admission-only-runtime-proof.md)
 - [ADR-0055: Structured large-reference validation refusal](decisions/0055-large-reference-refusal-diagnostic.md)
+- [ADR-0056: Closed cleanup failure stages and evidence](decisions/0056-cleanup-failure-stage-evidence.md)
 - [ADR-0023: Project-normalized NIF owner-space diagnostic](decisions/0023-normalized-nif-owner-space-diagnostic.md)
 - [ADR-0024: Project-normalized REFR collision placement diagnostic](decisions/0024-normalized-reference-placement-diagnostic.md)
 - [ADR-0025: Bounded native REFR transform probe](decisions/0025-native-refr-transform-probe.md)

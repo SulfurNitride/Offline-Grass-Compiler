@@ -359,6 +359,40 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
         self.assertIn('os.open(\n    runtime_output_name,', runner)
         self.assertIn("prefix_directory_fd", runner)
 
+    def test_sensitive_fd_registration_follows_each_authenticated_open(self) -> None:
+        runner = RUNNER_SOURCE.read_text(encoding="utf-8")
+        self.assertNotIn(
+            'for sensitive_fd in "${steam_client_fd}" "${capture_directory_fd}"',
+            runner,
+        )
+        cgroup_enable = runner.index("observer_enable_cgroup_scope ||")
+        cgroup_register = runner.index(
+            'observer_register_sensitive_fd "${OBSERVER_CGROUP_DIR_FD}"'
+        )
+        steam_open = runner.index('exec {steam_client_fd}<"${steam_client}"')
+        steam_register = runner.index(
+            'observer_register_sensitive_fd "${steam_client_fd}"'
+        )
+        capture_open = runner.index(
+            'exec {capture_directory_fd}<"${capture_directory}"'
+        )
+        capture_register = runner.index(
+            'observer_register_sensitive_fd "${capture_directory_fd}"'
+        )
+        runtime_open = runner.index('exec {runtime_directory_fd}<"${runtime_root}"')
+        runtime_register = runner.index(
+            'observer_register_sensitive_fd "${runtime_directory_fd}"'
+        )
+        prefix_open = runner.index('exec {prefix_directory_fd}<"${prefix_pfx}"')
+        prefix_register = runner.index(
+            'observer_register_sensitive_fd "${prefix_directory_fd}"'
+        )
+        self.assertGreater(cgroup_register, cgroup_enable)
+        self.assertGreater(steam_register, steam_open)
+        self.assertGreater(capture_register, capture_open)
+        self.assertGreater(runtime_register, runtime_open)
+        self.assertGreater(prefix_register, prefix_open)
+
     def test_registry_helper_uses_same_isolated_client_and_confines_output(self) -> None:
         runner = RUNNER_SOURCE.read_text(encoding="utf-8")
         helper = runner.split("write_registry_and_verify()\n{", 1)[1].split(

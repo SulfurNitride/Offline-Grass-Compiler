@@ -15,15 +15,27 @@ normalized `WINEPREFIX` and `STEAM_COMPAT_DATA_PATH` exactly match the
 validated runtime paths. For each TERM/KILL, the scanner opens a pidfd before
 final starttime/environment revalidation and sends only through that retained
 descriptor; there is no numeric-PID fallback. Direct helper/observer/launcher
-waits are read-only and bounded; any remaining exact matches are signaled only
-by the scanner, with escalation within fixed deadlines. A nonzero idle
+waits are read-only and bounded during normal cleanup; any remaining exact
+matches are signaled only by the scanner, with escalation within fixed
+deadlines. A narrow exception is allowed after the descriptor-bound capture
+helper itself fails: its still-live direct `subprocess.Popen` child may be
+targeted through that sole Popen handle with bounded `.terminate()`/`.kill()`
+followed by bounded `.wait()`/reap. The handle is the ownership boundary, so
+that child PID cannot be reused before its sole owner waits; this exception is
+not prefix-identity signaling and does not authorize arbitrary numeric PID,
+process-group, or process-name signaling. A nonzero idle
 `wineserver -k/-w` status is advisory when the subsequent exact scan proves
 zero owned processes; scan, identity, pidfd, signal, and remaining-process
 failures return failure.
 
-Runtime-root removal is separate and allowed only after cleanup success and a
-fresh exact zero-process scan. Normal and signal/trap cleanup is idempotent.
-Failure preserves the runtime root and capture evidence. Process names,
+Runtime-root deletion is not part of this boundary. After cleanup success and
+a fresh exact zero-process scan, the lifecycle verifies the real root and its
+held directory FD/device/inode identity, reports the canonical retained root,
+and performs no directory mutation. Linux has no identity-bound `rmdir` and a
+name race could delete a same-UID replacement; a parent-owned GC primitive
+must be designed and proven separately.
+Normal and signal/trap cleanup is idempotent. Failure preserves the runtime
+root and capture evidence. Process names,
 normal Steam/Proton state, broad `pgrep`, and PID-only ownership are not valid
 cleanup authorities. A same-UID runtime-cwd candidate with mismatched or
 partial ownership metadata blocks cleanup; complete unrelated-prefix metadata
@@ -41,6 +53,15 @@ lifecycle/scanner. Scoped scan/verify/signal enumerates only held-cgroup PIDs
 and rechecks membership around pidfd opening and exact ownership validation.
 It never falls back to a global process census or numeric signal; malformed or
 partial metadata or a foreign UID for an inside-cgroup candidate fails closed.
+
+Scanner output capture is likewise descriptor-bound. The admission and
+collision runners hold the fresh runtime-directory descriptor and export its
+device/inode identity to the lifecycle. The trusted capture helper creates a
+bounded anonymous `O_TMPFILE` against that descriptor and reads only from its
+held descriptor; no namespace entry can be replaced or requires unlinking.
+Scoped scanner children inherit only the authenticated cgroup descriptor;
+unscoped children inherit none. Lifecycle callers without runtime identity
+fail closed; pathname temporary capture is not an accepted fallback.
 
 ## Rationale
 
@@ -64,9 +85,23 @@ used.
 host `/proc` policy, or unreadable stale descendant. Such ambiguity remains a
 fail-closed condition and must not be silently converted into success.
 
-Implementation references: `scripts/observer-process-lifecycle.sh:1-744`,
-`scripts/observer-prefix-process-scan.py:1-650`,
+**Confirmed synthetic:** Scoped helper trust is a complete process chain:
+the capture helper is directly parented by the authenticated runner, and the
+scanner is directly parented by that helper. The scanner revalidates its own
+UID, starttime-bearing `/proc` metadata, and held-cgroup membership before the
+census; a real subprocess sibling-forgery regression fails closed.
+
+**Confirmed synthetic:** The descriptor-bound capture helper has a separate
+bounded refusal protocol (`error_size` plus ASCII/backslash-escaped hex
+payload). Lifecycle reads exactly one newline-terminated record through a
+direct-child coprocess, performs a second EOF check, and retains the generic
+fail-closed result for malformed or trailing helper output; success scanner
+protocol is unchanged. The exact operation behind the preserved dummy refusal
+remains Unknown.
+
+Implementation references: `scripts/observer-process-lifecycle.sh:1-1277`,
+`scripts/observer-prefix-process-scan.py:1-843`,
 `scripts/observer-cgroup-scope.sh:1-103`,
 `scripts/observer-cgroup-scope.py:1-171`,
 `scripts/run-oracle-collision-isolated.sh:100-297,350-679`, and tests under
-`tests/test_observer_prefix_*` plus `tests/test_observer_cgroup_scope.py:1-509`.
+`tests/test_observer_prefix_*` plus `tests/test_observer_cgroup_scope.py:1-2651`.

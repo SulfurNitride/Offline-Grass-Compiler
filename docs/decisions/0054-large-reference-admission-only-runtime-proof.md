@@ -101,9 +101,9 @@ admission check. The implementation is in
 `src/LargeReferenceRuntimeCapture.cpp:1-820`; schema validation is in
 `tools/validate_large_ref_admission.py:1-347`; runner polling and bounded raw
 diagnostic preservation are in
-`scripts/run-oracle-large-ref-merge-isolated.sh:1-964`,
-`scripts/observer-process-lifecycle.sh:1-744`,
-`scripts/observer-prefix-process-scan.py:1-650`,
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-1007`,
+`scripts/observer-process-lifecycle.sh:1-1277`,
+`scripts/observer-prefix-process-scan.py:1-843`,
 `scripts/observer-cgroup-scope.sh:1-103`, and
 `scripts/observer-cgroup-scope.py:1-171`.
 

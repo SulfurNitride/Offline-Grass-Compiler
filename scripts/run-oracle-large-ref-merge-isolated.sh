@@ -20,6 +20,10 @@ observer_enable_cgroup_scope || {
     echo "authenticated scoped cleanup boundary could not be enabled" >&2
     exit 1
 }
+observer_register_sensitive_fd "${OBSERVER_CGROUP_DIR_FD}" || {
+    echo "held cgroup FD could not be registered" >&2
+    exit 1
+}
 case "$2" in
     stock) case_id=stock-solitude; default_worldspace=00037EDF ;;
     a|b) case_id="fixture-order-${2}"; default_worldspace=02000800 ;;
@@ -38,6 +42,7 @@ launcher="${project_root}/scripts/launch-headless-fixture.sh"
 fixture_validator="${OGC_FIXTURE_VALIDATOR:-${project_root}/build/offline/offline_large_reference_fixture_parser_tests}"
 admission_validator="${OGC_LARGE_REF_ADMISSION_VALIDATOR:-${project_root}/tools/validate_large_ref_admission.py}"
 refusal_validator="${OGC_LARGE_REF_REFUSAL_VALIDATOR:-${project_root}/tools/validate_large_ref_refusal.py}"
+cleanup_evidence_writer="${OGC_CLEANUP_EVIDENCE_WRITER:-${project_root}/tools/write_observer_cleanup_failure.py}"
 address_source="${GRASS_ORACLE_ADDRESS_LIBRARY_SOURCE:-${runtime_private}/game-overlay/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin}"
 config_ini="${project_root}/config/test/Skyrim.ini"
 config_prefs="${project_root}/config/test/SkyrimPrefs.ini"
@@ -81,6 +86,10 @@ if [[ -z "${proton_root}" || ! -d "${proton_root}" || -L "${proton_root}" ||
     exit 1
 fi
 exec {steam_client_fd}<"${steam_client}"
+observer_register_sensitive_fd "${steam_client_fd}" || {
+    echo "held Steam-client FD could not be registered" >&2
+    exit 1
+}
 steam_client_device="$(stat -Lc '%d' "/proc/self/fd/${steam_client_fd}")"
 steam_client_inode="$(stat -Lc '%i' "/proc/self/fd/${steam_client_fd}")"
 [[ "${steam_client_device}" =~ ^[0-9]+$ &&
@@ -111,7 +120,7 @@ verify_steam_client_root && verify_proton_inputs || {
 for required in "${source_game}/SkyrimSE.exe" "${source_game}/skse64_loader.exe" \
     "${plugin_source}" "${address_source}" "${proton_bin}" "${wineserver_bin}" \
     "${gamescope_bin}" "${launcher}" "${fixture_validator}" "${admission_validator}" "${refusal_validator}" \
-    "${config_ini}" "${config_prefs}"; do
+    "${cleanup_evidence_writer}" "${config_ini}" "${config_prefs}"; do
     if [[ -z "${required}" || ! -f "${required}" || -L "${required}" ]]; then
         echo "required immutable input is missing or symlinked: ${required}" >&2
         exit 1
@@ -125,6 +134,10 @@ fi
 mkdir -m 700 -- "${capture_candidate}"
 capture_directory="$(realpath -e -- "${capture_candidate}")"
 exec {capture_directory_fd}<"${capture_directory}"
+observer_register_sensitive_fd "${capture_directory_fd}" || {
+    echo "held capture-directory FD could not be registered" >&2
+    exit 1
+}
 capture_directory_device="$(stat -Lc '%d' "/proc/self/fd/${capture_directory_fd}")"
 capture_directory_inode="$(stat -Lc '%i' "/proc/self/fd/${capture_directory_fd}")"
 [[ "${capture_directory_device}" =~ ^[0-9]+$ && "${capture_directory_inode}" =~ ^[0-9]+$ ]] || {
@@ -152,12 +165,22 @@ runner_final_success=0
 mkdir -m 700 -- "${runtime_root}" "${prefix_root}" "${overlay_game}" \
     "${capture_directory}/proton-logs"
 exec {runtime_directory_fd}<"${runtime_root}"
+observer_register_sensitive_fd "${runtime_directory_fd}" || {
+    echo "runtime directory FD could not be registered" >&2
+    exit 1
+}
 runtime_directory_device="$(stat -Lc '%d' "/proc/self/fd/${runtime_directory_fd}")"
 runtime_directory_inode="$(stat -Lc '%i' "/proc/self/fd/${runtime_directory_fd}")"
 [[ "${runtime_directory_device}" =~ ^[0-9]+$ && "${runtime_directory_inode}" =~ ^[0-9]+$ ]] || {
     echo "runtime directory identity could not be held" >&2
     exit 1
 }
+OBSERVER_PREFIX_RUNTIME_DIRECTORY_FD="${runtime_directory_fd}"
+OBSERVER_PREFIX_RUNTIME_DIRECTORY_DEVICE="${runtime_directory_device}"
+OBSERVER_PREFIX_RUNTIME_DIRECTORY_INODE="${runtime_directory_inode}"
+export OBSERVER_PREFIX_RUNTIME_DIRECTORY_FD
+export OBSERVER_PREFIX_RUNTIME_DIRECTORY_DEVICE
+export OBSERVER_PREFIX_RUNTIME_DIRECTORY_INODE
 runtime_root_canonical="$(realpath -e -- "${runtime_root}" 2>/dev/null || true)"
 steam_skyrim_prefix_canonical="$(realpath -m -- "${steam_skyrim_prefix}" 2>/dev/null || true)"
 if [[ -z "${runtime_root_canonical}" || -z "${steam_skyrim_prefix_canonical}" ||
@@ -174,19 +197,32 @@ if ! observer_prefix_scope_is_safe \
 fi
 cleanup()
 {
-    local original_status="$?" abnormal=1 cleanup_status=1 remove_status=1
+    local original_status="$?" abnormal=1 cleanup_status=1 retain_status=1
     [[ "${original_status}" == 0 && "${runner_final_success}" == 1 ]] && abnormal=0
     set +e
     observer_runner_cleanup "${abnormal}"; cleanup_status=$?
     if [[ "${original_status}" == 0 && "${runner_final_success}" == 1 && "${cleanup_status}" == 0 ]]; then
-        observer_remove_runtime_root_after_cleanup; remove_status=$?
+        observer_finalize_runtime_root_retained; retain_status=$?
+    fi
+    if [[ "${original_status}" == 0 && "${runner_final_success}" == 1 &&
+        ( "${cleanup_status}" != 0 || "${retain_status}" != 0 ) ]]; then
+        echo "large-ref-merge cleanup failure stage=${OBSERVER_CLEANUP_STAGE:-cleanup-unknown} reason=${OBSERVER_CLEANUP_REASON:-unknown} cleanup_status=${cleanup_status} retain_status=${retain_status}" >&2
+        if ! python3 "${cleanup_evidence_writer}" \
+            "${capture_directory_fd}" "${capture_directory_device}" \
+            "${capture_directory_inode}" \
+            "${OBSERVER_CLEANUP_STAGE:-cleanup-unknown}" \
+            "${OBSERVER_CLEANUP_REASON:-unknown}" \
+            "${cleanup_status}" "${retain_status}" \
+            "${OBSERVER_CGROUP_SCOPE_ENABLED:-0}"; then
+            echo "could not securely preserve CleanupFailure.json" >&2
+        fi
     fi
     trap - EXIT
     if [[ "${original_status}" != 0 ]]; then
         echo "large-ref-merge failed; preserving ${capture_directory}" >&2
         exit "${original_status}"
     fi
-    if [[ "${cleanup_status}" != 0 || "${remove_status}" != 0 ]]; then
+    if [[ "${cleanup_status}" != 0 || "${retain_status}" != 0 ]]; then
         echo "large-ref-merge cleanup failed; preserving ${runtime_root}" >&2
         exit 1
     fi
@@ -273,6 +309,10 @@ if [[ ! -d "${prefix_pfx}" || -L "${prefix_pfx}" ]]; then
 fi
 OBSERVER_PREFIX_INITIALIZED=1
 exec {prefix_directory_fd}<"${prefix_pfx}"
+observer_register_sensitive_fd "${prefix_directory_fd}" || {
+    echo "prefix directory FD could not be registered" >&2
+    exit 1
+}
 prefix_directory_device="$(stat -Lc '%d' "/proc/self/fd/${prefix_directory_fd}")"
 prefix_directory_inode="$(stat -Lc '%i' "/proc/self/fd/${prefix_directory_fd}")"
 [[ "${prefix_directory_device}" =~ ^[0-9]+$ && "${prefix_directory_inode}" =~ ^[0-9]+$ ]] || {
@@ -426,7 +466,8 @@ try:
     add = subprocess.run(
         [proton, "run", "reg.exe", "add", registry_key, "/v", "installed path",
          "/t", "REG_SZ", "/d", expected_path, "/f"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+        close_fds=True, pass_fds=())
     if add.returncode != 0:
         raise SystemExit(1)
     # Invoke only the fixed descriptor-created script. The expected overlay is
@@ -435,7 +476,8 @@ try:
     query = subprocess.run(
         [proton, "run", "cmd.exe", "/d", "/s", "/c",
          r"call C:\ogc-registry\query-installed-path.cmd"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+        close_fds=True, pass_fds=())
     if query.returncode != 0:
         raise SystemExit(1)
     os.fsync(seed_fd)
@@ -597,6 +639,7 @@ if [[ "${prefix_after}" != "${prefix_directory_device}:${prefix_directory_inode}
 fi
 gamescope_output="${runtime_root}/gamescope.log"
 (
+    observer_close_sensitive_fds_in_child || exit 125
     cd "${overlay_game}"
     "${proton_env[@]}" "${gamescope_bin}" --backend headless --output-width 854 --output-height 480 \
         --nested-width 854 --nested-height 480 --nested-refresh 30 -- \

@@ -3,9 +3,12 @@
 
 The scanner intentionally uses only /proc metadata.  It emits PID/starttime
 pairs for same-UID processes whose WINEPREFIX and STEAM_COMPAT_DATA_PATH both
-normalize to the already validated dedicated prefix.  The signal mode opens a
-Linux pidfd before revalidating one PID/starttime and exact environment, then
-signals only through that held pidfd; numeric PID signaling is never used.
+normalize to the already validated dedicated prefix.  In scoped scan mode,
+the capture helper is excluded only after proving its exact PID/starttime,
+same UID, held-cgroup membership, and direct parentage to the authenticated
+runner.  The signal mode opens a Linux pidfd before revalidating one
+PID/starttime and exact environment, then signals only through that held
+pidfd; numeric PID signaling is never used.
 """
 
 from __future__ import annotations
@@ -219,6 +222,24 @@ def process_starttime(stat: bytes, pid: int) -> int:
     return starttime
 
 
+def process_parent_pid(stat: bytes, pid: int) -> int:
+    if len(stat) > MAX_STAT_BYTES:
+        raise ScanError(f"/proc/{pid}/stat exceeds its bounded size")
+    close = stat.rfind(b")")
+    if close < 0:
+        raise ScanError(f"/proc/{pid}/stat has no complete comm field")
+    fields = stat[close + 2 :].split()
+    if len(fields) <= 1:
+        raise ScanError(f"/proc/{pid}/stat is truncated")
+    try:
+        parent_pid = int(fields[1], 10)
+    except ValueError as error:
+        raise ScanError(f"/proc/{pid}/stat has malformed parent PID") from error
+    if parent_pid <= 0:
+        raise ScanError(f"/proc/{pid}/stat has an invalid parent PID")
+    return parent_pid
+
+
 def process_environment(environ: bytes, pid: int) -> dict[str, str]:
     if len(environ) > MAX_ENVIRON_BYTES:
         raise ScanError(f"/proc/{pid}/environ exceeds its bounded size")
@@ -297,6 +318,8 @@ def exact_identity(
     scoped: bool = False,
     trusted_pid: int | None = None,
     trusted_starttime: int | None = None,
+    trusted_helper_pid: int | None = None,
+    trusted_helper_starttime: int | None = None,
 ) -> tuple[str, int] | None:
     proc = proc_root / str(pid)
     try:
@@ -312,6 +335,24 @@ def exact_identity(
             read_bounded(proc / "stat", MAX_STAT_BYTES, "stat"), pid
         )
     except FileNotFoundError:
+        return None
+    if scoped and (
+        pid == os.getpid()
+        or (
+            trusted_pid is not None
+            and trusted_starttime is not None
+            and pid == trusted_pid
+            and starttime == trusted_starttime
+        )
+        or (
+            trusted_helper_pid is not None
+            and trusted_helper_starttime is not None
+            and pid == trusted_helper_pid
+            and starttime == trusted_helper_starttime
+        )
+    ):
+        # Authenticated infrastructure is excluded before environment
+        # inspection; it may legitimately inherit the exact prefix variables.
         return None
     cwd_candidate = cwd_is_owned_candidate(proc, runtime_path, pid)
     process_candidate = likely_wine_process(proc, pid) or cwd_candidate is True
@@ -330,6 +371,11 @@ def exact_identity(
                 and trusted_starttime is not None
                 and pid == trusted_pid
                 and starttime == trusted_starttime
+            ) or (
+                trusted_helper_pid is not None
+                and trusted_helper_starttime is not None
+                and pid == trusted_helper_pid
+                and starttime == trusted_helper_starttime
             ):
                 return None
             raise ScanError(f"/proc/{pid}/environ is missing scoped prefix identity")
@@ -352,6 +398,11 @@ def exact_identity(
                 and trusted_starttime is not None
                 and pid == trusted_pid
                 and starttime == trusted_starttime
+            ) or (
+                trusted_helper_pid is not None
+                and trusted_helper_starttime is not None
+                and pid == trusted_helper_pid
+                and starttime == trusted_helper_starttime
             ):
                 return None
             raise ScanError(f"/proc/{pid}/environ has no scoped prefix identity")
@@ -398,6 +449,100 @@ def exact_identity(
     return str(pid), starttime
 
 
+def validate_trusted_capture_helper(
+    proc_root: pathlib.Path,
+    helper_pid: int,
+    helper_starttime: int,
+    expected_uid: int,
+    cgroup: HeldCgroup,
+    trusted_pid: int,
+    trusted_starttime: int,
+) -> None:
+    """Prove the capture helper is the runner's direct scoped child."""
+    if helper_pid <= 0 or helper_starttime < 0:
+        raise ScanError("trusted capture-helper identity is outside its bounds")
+    if helper_pid in (os.getpid(), trusted_pid):
+        raise ScanError("trusted capture-helper identity aliases runner/scanner")
+    if not cgroup.contains(helper_pid) or not cgroup.contains(trusted_pid):
+        raise ScanError("trusted capture-helper/runner is outside the held cgroup")
+    helper_proc = proc_root / str(helper_pid)
+    runner_proc = proc_root / str(trusted_pid)
+    try:
+        helper_uid = process_uid(
+            read_bounded(helper_proc / "status", MAX_STATUS_BYTES, "helper status"),
+            helper_pid,
+        )
+        helper_stat = read_bounded(
+            helper_proc / "stat", MAX_STAT_BYTES, "helper stat"
+        )
+        runner_uid = process_uid(
+            read_bounded(runner_proc / "status", MAX_STATUS_BYTES, "runner status"),
+            trusted_pid,
+        )
+        runner_stat = read_bounded(
+            runner_proc / "stat", MAX_STAT_BYTES, "runner stat"
+        )
+    except FileNotFoundError as error:
+        raise ScanError("trusted capture-helper/runner disappeared") from error
+    if helper_uid != expected_uid or runner_uid != expected_uid:
+        raise ScanError("trusted capture-helper/runner has a foreign UID")
+    if process_starttime(runner_stat, trusted_pid) != trusted_starttime:
+        raise ScanError("trusted runner starttime changed")
+    if process_starttime(helper_stat, helper_pid) != helper_starttime:
+        raise ScanError("trusted capture-helper starttime changed")
+    if process_parent_pid(helper_stat, helper_pid) != trusted_pid:
+        raise ScanError("trusted capture-helper is not directly parented by runner")
+
+
+def validate_scanner_capture_child(
+    expected_uid: int,
+    cgroup: HeldCgroup,
+    helper_pid: int,
+    helper_starttime: int,
+    trusted_pid: int,
+    trusted_starttime: int,
+) -> None:
+    """Prove this scanner is the authenticated helper's direct child.
+
+    The helper identity alone is insufficient: a cgroup sibling could invoke
+    the scanner and name a real helper/runner pair. The scanner therefore
+    authenticates its own live process through the host /proc view, checks
+    direct parentage and cgroup membership, and then revalidates the helper
+    -> runner chain before beginning the census.
+    """
+    scanner_pid = os.getpid()
+    if scanner_pid in (helper_pid, trusted_pid) or os.getppid() != helper_pid:
+        raise ScanError("scanner is not directly parented by the trusted capture helper")
+    if not cgroup.contains(scanner_pid):
+        raise ScanError("scanner is outside the held cgroup")
+    scanner_proc = pathlib.Path("/proc") / str(scanner_pid)
+    try:
+        scanner_status = read_bounded(
+            scanner_proc / "status", MAX_STATUS_BYTES, "scanner status"
+        )
+        scanner_stat = read_bounded(
+            scanner_proc / "stat", MAX_STAT_BYTES, "scanner stat"
+        )
+    except FileNotFoundError as error:
+        raise ScanError("scanner process metadata disappeared") from error
+    if process_uid(scanner_status, scanner_pid) != expected_uid:
+        raise ScanError("scanner has a foreign UID")
+    if process_parent_pid(scanner_stat, scanner_pid) != helper_pid:
+        raise ScanError("scanner parent identity changed")
+    # Parsing the scanner starttime proves the complete bounded stat record;
+    # the helper has no prior scanner identity to compare against.
+    process_starttime(scanner_stat, scanner_pid)
+    validate_trusted_capture_helper(
+        pathlib.Path("/proc"),
+        helper_pid,
+        helper_starttime,
+        expected_uid,
+        cgroup,
+        trusted_pid,
+        trusted_starttime,
+    )
+
+
 def scan(
     proc_root: pathlib.Path,
     expected_uid: int,
@@ -408,7 +553,23 @@ def scan(
     cgroup: HeldCgroup | None = None,
     trusted_pid: int | None = None,
     trusted_starttime: int | None = None,
+    trusted_helper_pid: int | None = None,
+    trusted_helper_starttime: int | None = None,
 ) -> list[tuple[str, int]]:
+    if trusted_helper_pid is not None or trusted_helper_starttime is not None:
+        if trusted_helper_pid is None or trusted_helper_starttime is None:
+            raise ScanError("trusted capture-helper PID and starttime are both required")
+        if cgroup is None or trusted_pid is None or trusted_starttime is None:
+            raise ScanError("trusted capture-helper requires a scoped runner identity")
+        validate_trusted_capture_helper(
+            proc_root,
+            trusted_helper_pid,
+            trusted_helper_starttime,
+            expected_uid,
+            cgroup,
+            trusted_pid,
+            trusted_starttime,
+        )
     if cgroup is None:
         try:
             entries = sorted(proc_root.iterdir(), key=lambda item: item.name)
@@ -437,6 +598,8 @@ def scan(
                 scoped=cgroup is not None,
                 trusted_pid=trusted_pid,
                 trusted_starttime=trusted_starttime,
+                trusted_helper_pid=trusted_helper_pid,
+                trusted_helper_starttime=trusted_helper_starttime,
             )
         except FileNotFoundError:
             continue
@@ -539,6 +702,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cgroup-inode", type=int)
     parser.add_argument("--trusted-pid", type=int)
     parser.add_argument("--trusted-starttime", type=int)
+    parser.add_argument("--trusted-helper-pid", type=int)
+    parser.add_argument("--trusted-helper-starttime", type=int)
     return parser
 
 
@@ -565,6 +730,18 @@ def main(argv: list[str]) -> int:
         raise ScanError("trusted runner PID is outside its bounded range")
     if args.trusted_starttime is not None and args.trusted_starttime < 0:
         raise ScanError("trusted runner starttime is outside its bounded range")
+    helper_values = (args.trusted_helper_pid, args.trusted_helper_starttime)
+    if any(value is not None for value in helper_values) and not all(
+        value is not None for value in helper_values
+    ):
+        raise ScanError("trusted capture-helper PID and starttime are both required")
+    if any(value is not None for value in helper_values):
+        if args.cgroup_fd is None or args.trusted_pid is None:
+            raise ScanError("trusted capture-helper requires scoped runner identity")
+        if args.trusted_helper_pid <= 0 or args.trusted_helper_starttime < 0:
+            raise ScanError("trusted capture-helper identity is outside its bounds")
+        if args.trusted_helper_pid in (os.getpid(), args.trusted_pid):
+            raise ScanError("trusted capture-helper identity aliases runner/scanner")
     cgroup = (
         HeldCgroup(args.cgroup_fd, args.cgroup_device, args.cgroup_inode)
         if all(value is not None for value in cgroup_values)
@@ -579,6 +756,18 @@ def main(argv: list[str]) -> int:
             or args.signal_name is not None
         ):
             raise ScanError("scan does not accept a PID identity")
+        if all(value is not None for value in helper_values):
+            assert cgroup is not None
+            assert args.trusted_pid is not None
+            assert args.trusted_starttime is not None
+            validate_scanner_capture_child(
+                args.uid,
+                cgroup,
+                args.trusted_helper_pid,
+                args.trusted_helper_starttime,
+                args.trusted_pid,
+                args.trusted_starttime,
+            )
         for pid, starttime in scan(
             args.proc_root,
             args.uid,
@@ -588,11 +777,15 @@ def main(argv: list[str]) -> int:
             cgroup=cgroup,
             trusted_pid=args.trusted_pid,
             trusted_starttime=args.trusted_starttime,
+            trusted_helper_pid=args.trusted_helper_pid,
+            trusted_helper_starttime=args.trusted_helper_starttime,
         ):
             print(f"{pid} {starttime}")
         return 0
     if args.pid is None or args.starttime is None:
         raise ScanError(f"{args.mode} requires PID and starttime")
+    if any(value is not None for value in helper_values):
+        raise ScanError("trusted capture-helper identity is accepted only by scan")
     if args.mode == "verify":
         if args.signal_name is not None:
             raise ScanError("verify does not accept a signal")

@@ -106,6 +106,24 @@ if [[ "${runtime_root}" != "${runtime_private_root}/"* ]]; then
     echo "Refusing to run: runtime directory escaped runtime/private." >&2
     exit 1
 fi
+exec {runtime_directory_fd}<"${runtime_root}"
+observer_register_sensitive_fd "${runtime_directory_fd}" || {
+    echo "Refusing to run: runtime directory FD could not be registered." >&2
+    exit 1
+}
+runtime_directory_device="$(stat -Lc '%d' "/proc/self/fd/${runtime_directory_fd}")"
+runtime_directory_inode="$(stat -Lc '%i' "/proc/self/fd/${runtime_directory_fd}")"
+if [[ ! "${runtime_directory_device}" =~ ^[0-9]+$ ||
+    ! "${runtime_directory_inode}" =~ ^[0-9]+$ ]]; then
+    echo "Refusing to run: runtime directory identity could not be held." >&2
+    exit 1
+fi
+OBSERVER_PREFIX_RUNTIME_DIRECTORY_FD="${runtime_directory_fd}"
+OBSERVER_PREFIX_RUNTIME_DIRECTORY_DEVICE="${runtime_directory_device}"
+OBSERVER_PREFIX_RUNTIME_DIRECTORY_INODE="${runtime_directory_inode}"
+export OBSERVER_PREFIX_RUNTIME_DIRECTORY_FD
+export OBSERVER_PREFIX_RUNTIME_DIRECTORY_DEVICE
+export OBSERVER_PREFIX_RUNTIME_DIRECTORY_INODE
 prefix_root="${runtime_root}/compatdata"
 prefix_pfx="${prefix_root}/pfx"
 overlay_game="${runtime_root}/game-overlay"
@@ -572,7 +590,7 @@ capture_status="$(printf '%s\n' "${capture_status_matches}" |
     sed -n '1s/.*"status":"\([^"]*\)".*/\1/p')"
 if [[ "${capture_status_count}" != 1 ]]; then
     echo "Refusing to store capture: expected exactly one collision capture record." >&2
-    observer_remove_runtime_root_after_cleanup || true
+    observer_finalize_runtime_root_retained || true
     exit 1
 fi
 case "${capture_status}" in
@@ -584,28 +602,28 @@ case "${capture_status}" in
             "${capture_directory}/GrassOracle.log" || true)"
         if [[ "${capsule_ready_count}" != 1 ]]; then
             echo "Refusing to store capture: ready status lacks the schema-20 exact fixture contract." >&2
-            observer_remove_runtime_root_after_cleanup || true
+            observer_finalize_runtime_root_retained || true
             exit 1
         fi
         if [[ "${model_path}" == "meshes/landscape/trees/treepineforest04.nif" ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_target_present":true.*"native_rigid_motion_set_rotation_slot_rva":[1-9][0-9]*.*"native_rigid_motion_set_rotation_resolved_rva":[1-9][0-9]*' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: pine04 lacks the schema-20 SetRotation target contract." >&2
-            observer_remove_runtime_root_after_cleanup || true
+            observer_finalize_runtime_root_retained || true
             exit 1
         fi
         if [[ "${model_path}" == "meshes/landscape/trees/treepineforest04.nif" ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_quaternion_helper_present":true.*"native_rigid_motion_set_rotation_quaternion_helper_rva":11049840.*"native_rigid_motion_set_rotation_quaternion_helper_call_rva":12477950.*"native_rigid_motion_set_rotation_quaternion_helper_closure_count":[1-8]' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: pine04 lacks the schema-20 quaternion-helper identity contract." >&2
-            observer_remove_runtime_root_after_cleanup || true
+            observer_finalize_runtime_root_retained || true
             exit 1
         fi
         if [[ "${capture_motion_experiment}" == 1 ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_experiment_present":true.*"native_rigid_motion_set_rotation_experiment_observation_kind":"verified-set-rotation-output".*"native_rigid_motion_set_rotation_experiment_sample_count":13' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: pine04 lacks the complete schema-20 SetRotation experiment contract." >&2
-            observer_remove_runtime_root_after_cleanup || true
+            observer_finalize_runtime_root_retained || true
             exit 1
         fi
         if [[ "${capture_motion_experiment}" == 1 ]] &&
@@ -613,14 +631,14 @@ case "${capture_status}" in
                 'import sys; from pathlib import Path; import tools.summarize_collision_capture as s; s.normalized_fields(s.read_record(Path(sys.argv[1])))' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: SetRotation experiment failed normalized validation." >&2
-            observer_remove_runtime_root_after_cleanup || true
+            observer_finalize_runtime_root_retained || true
             exit 1
         fi
         if [[ "${capture_motion_abi_observer}" == 1 ]] &&
             ! grep -Eq '"native_rigid_motion_set_rotation_abi_observer_present":true.*"native_rigid_motion_set_rotation_abi_observer_observation_kind":"verified-set-rotation-helper-entry-exit".*"native_rigid_motion_set_rotation_abi_observer_sample_count":13.*"native_rigid_motion_set_rotation_abi_observer_entry_accepted_count":13.*"native_rigid_motion_set_rotation_abi_observer_post_accepted_count":13.*"native_rigid_motion_set_rotation_abi_observer_entry_site_rva":11049840.*"native_rigid_motion_set_rotation_abi_observer_post_site_rva":12477955.*"native_rigid_motion_set_rotation_abi_observer_expected_return_rva":12477955' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: ABI observer did not produce the complete accepted-entry/exit contract." >&2
-            observer_remove_runtime_root_after_cleanup || true
+            observer_finalize_runtime_root_retained || true
             exit 1
         fi
         if [[ "${capture_motion_abi_observer}" == 1 ]] &&
@@ -628,13 +646,13 @@ case "${capture_status}" in
                 'import sys; from pathlib import Path; import tools.summarize_collision_capture as s; r=s.read_record(Path(sys.argv[1])); s.normalized_fields(r)' \
                 "${capture_directory}/GrassOracle.log"; then
             echo "Refusing to store capture: ABI observer failed normalized validation." >&2
-            observer_remove_runtime_root_after_cleanup || true
+            observer_finalize_runtime_root_retained || true
             exit 1
         fi
         ;;
     *)
         echo "Refusing to store capture: unsupported evidence status '${capture_status}'." >&2
-        observer_remove_runtime_root_after_cleanup || true
+        observer_finalize_runtime_root_retained || true
         exit 1
         ;;
 esac
@@ -646,7 +664,7 @@ if [[ "${plugin_source_hash_after}" != "${plugin_source_hash_before}" ||
     "${overlay_plugin_hash_after}" != "${plugin_source_hash_before}" ||
     "${overlay_address_library_hash_after}" != "${actual_address_library_hash}" ]]; then
     echo "Refusing to store capture: plugin or Address Library hash changed during run." >&2
-    observer_remove_runtime_root_after_cleanup || true
+    observer_finalize_runtime_root_retained || true
     exit 1
 fi
 
@@ -669,8 +687,8 @@ elif [[ "${diagnose_process_ownership}" == 1 ]]; then
     sha256sum "${capture_directory}/ProcessOwnership.json" \
         >>"${capture_directory}/SHA256SUMS"
 fi
-if ! observer_remove_runtime_root_after_cleanup; then
-    echo "Refusing to claim success: exact zero-process proof or runtime-root removal failed." >&2
+if ! observer_finalize_runtime_root_retained; then
+    echo "Refusing to claim success: exact zero-process proof or runtime-root retention failed." >&2
     exit 1
 fi
 runner_final_success=1

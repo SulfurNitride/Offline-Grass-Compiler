@@ -433,7 +433,7 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         source = RUNNER.read_text(encoding="utf-8")
         self.assertIn('source "${project_root}/scripts/observer-process-lifecycle.sh"', source)
         self.assertIn('OBSERVER_PREFIX_INITIALIZED=0', source)
-        self.assertIn('observer_remove_runtime_root_after_cleanup', source)
+        self.assertIn('observer_finalize_runtime_root_retained', source)
         self.assertIn('GRASS_ORACLE_MODE=large-ref-merge', source)
         self.assertIn('large-ref-merge-admission', source)
         self.assertIn('validate_large_ref_admission.py', source)

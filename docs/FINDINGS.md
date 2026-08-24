@@ -1,5 +1,270 @@
 # Current findings
 
+## F-159 - Descriptor-bound runtime-root retention repair
+
+**Status:** The one historical removal failure and the safe repair boundary are
+**Confirmed** at the stated evidence level. The authorized dummy attempt under
+`ogc-large-ref-merge-20260824T123420Z-1234002-2470.service` returned status 1
+after approximately 2.45 seconds with
+`root-removal-command/remove-command-failed`; the unit was collected and no
+matching process remained. The exact suppressed command failure is **Unknown**;
+the root remains `/tmp/ogc-scope-probe-tjuc6zoq` and no retry occurred at that
+historical checkpoint.
+
+Automatic runtime-root deletion is removed. The lifecycle's
+`observer_finalize_runtime_root_retained` boundary requires cleanup success,
+scope safety, a fresh exact zero-process scan, and agreement between the real
+root and held runtime FD/device/inode identity. It reports the canonical
+retained path and performs no filesystem mutation. This eliminates both the
+same-filesystem bind-mount traversal concern and the unprovable same-UID
+replacement race at final name deletion by design. Parent-owned garbage
+collection is a separate unsupported boundary. Missing Homebrew `cmake`
+remains only a bounded **Inference** about the historical failure, not a
+retroactive **Confirmed** cause.
+
+Focused synthetic coverage is at
+`tests/test_observer_cleanup_evidence.py:1-287`; current results are 13/13,
+with combined focused 106 tests (105 passed, one opt-in skip) and full Python
+216 tests (215 passed, one opt-in skip). No additional runtime or probe was
+performed during this implementation phase; the later approved host result
+is recorded below. No package build was needed. During diagnosis I
+accidentally removed and recreated only the empty `dummy-runtime` subtree
+inside the preserved evidence root while testing removal semantics; the
+parent/evidence files and all other preserved roots were left untouched, but
+that root is no longer pristine filesystem-state evidence.
+
+One later approved harmless retained-root probe is **Confirmed** at the
+transport boundary: it passed first try with the exact parent-authenticated
+unit, complete diagnostic/marker, collected service state, empty cgroup, and
+no surviving scoped process. The retained root
+`/tmp/ogc-scope-probe-iuzfg5yc` was intentionally not removed. This does not
+establish Proton, Skyrim, stock-plugin, or map semantics.
+
+The test-only normal-success boundary is now **Confirmed** synthetically:
+the parent holds a no-follow dummy-runtime descriptor, proves exact transient
+unit collection and empty cgroup state, then re-attests retained-root type,
+device/inode, and sentinel content before accepting status 0. Replacement,
+symlink, alias, malformed-unit, active-unit, and query-error cases fail
+closed. No additional probe was run for this synthetic boundary; the later
+approved host result is recorded above.
+
+The transient unit identity boundary is also **Confirmed** synthetically: the
+parent generates the allowlisted name before launch, embeds it in both outer
+and inner commands, requires exclusive publication to match, and queries only
+that expected name. Wrong-but-valid publication and marker identities fail
+closed; timeout cleanup cannot be redirected by the publication file.
+
+## F-158 - Bounded capture-helper refusal protocol
+
+**Status:** The protocol boundary is **Confirmed** by focused synthetic tests.
+One controlled dummy run returned status 1 after approximately 2.189 seconds
+under unit `ogc-large-ref-merge-20260824T115250Z-1192414-4718.service`, with
+closed stage `cleanup-prefix-scan/scan-failed` and authenticated detail
+`status=2`, `descriptor-bound scanner capture failed`. The unit was collected,
+no matching process remained, and `/tmp/ogc-scope-probe-ft927p9y` remains
+preserved. An anonymous-open capability check confirmed `O_TMPFILE` regular
+`nlink=0` support on the earlier preserved filesystem; the exact helper
+failure remains **Unknown**. No additional helper-diagnostic probe was run
+for this historical boundary.
+
+The helper now emits one bounded ASCII/backslash-escaped hex refusal record
+for caught `CaptureError`/`OSError`/`ValueError` failures. Lifecycle parsing
+reads exactly one newline-terminated record from a direct-child coprocess,
+performs a second EOF check, and requires canonical nonzero decimal size,
+matching byte count, fixed cap, even lowercase hex, and allowed ASCII bytes
+before decoding; malformed, extra-record, NUL, or non-ASCII records remain
+generic refusal. Focused coverage is at
+`tests/test_observer_cgroup_scope.py:1034-1305`, with producer implementation
+at `tools/capture_observer_prefix_scan.py:1-476` and lifecycle parsing at
+`scripts/observer-process-lifecycle.sh:201-512`. This does not change scanner
+success output or promote runtime map behavior.
+Post-repair non-runtime validation collected 68 cgroup/scanner tests (67
+passed, one opt-in skip), 110 combined focused tests (109 passed, one opt-in
+skip), and 208 full Python tests (207 passed, one opt-in skip).
+
+## F-157 - Scoped capture-helper identity boundary
+
+**Status:** The helper-trust admission and its fail-closed behavior are
+**Confirmed** by synthetic tests. One controlled dummy run returned status 1
+after approximately 2.210 seconds under unit
+`ogc-large-ref-merge-20260824T112433Z-1169017-28712.service`, with closed
+stage `runner-cleanup/cleanup-prefix-scan/scan-failed` and authenticated
+detail `status=3`, `observer prefix scan refused: /proc/1169127/environ has no
+scoped prefix identity`. The unit was collected, no matching process
+remained, and `/tmp/ogc-scope-probe-4bk4b8h7` remains preserved. Attribution
+of that PID as the capture helper is an **Inference**, not direct retained
+runtime proof; the older 2.176-second scanner cause remains **Unknown**. No
+additional membership-diagnostic probe was run for this historical boundary.
+
+The scanner now excludes only the capture helper identity that revalidates
+same UID, exact starttime, held-cgroup membership, and direct parentage to the
+authenticated runner. The capture helper performs the same proof before
+spawning the scanner and passes its PID/starttime. Helper trust is rejected
+for verify/signal/unscoped paths; unrelated environment-less cgroup members
+remain cleanup blockers. Synthetic identity coverage is at
+`tests/test_observer_cgroup_scope.py:578-795`; the capture-helper proof is
+implemented at `tools/capture_observer_prefix_scan.py:163-190,289-326`, and
+scanner/helper-chain enforcement is at
+`scripts/observer-prefix-process-scan.py:452-543,752-784`. A real subprocess
+regression proves a cgroup sibling cannot forge the helper chain. This does
+not alter prefix signaling or admit map traversal.
+
+## F-156 - Dummy scope harness runtime-directory capability omission
+
+**Status:** The failure and repair boundary are **Confirmed** by one
+controlled dummy run and synthetic tests. The run under unit
+`ogc-large-ref-merge-20260824T111513Z-1161844-31357.service` returned status 1
+after 2.156 seconds at
+`runner-cleanup/cleanup-prefix-scan/scan-failed`; authenticated detail was
+`status=2` with `descriptor-bound runtime directory identity is missing`.
+The unit was collected, no matching process remained, and the preserved root
+is `/tmp/ogc-scope-probe-vexk6tce`. The prior 2.176-second scanner-cause
+boundary remains **Unknown** and is not conflated with this confirmed harness
+omission. No additional probe was run for that historical repair checkpoint.
+
+The opt-in harness now opens/identity-attests its dummy runtime directory
+after setup, registers both cgroup and runtime FDs after opening them, exports
+the runtime identity, and captures launcher PID/starttime. Its external child
+closes both sensitive descriptors before exec; the parent/trusted capture path
+retains its authenticated descriptors and the scanner child receives only
+cgroup. The source-order assertion is at
+`tests/test_observer_cgroup_scope.py:709-725`; the behavioral parent/external-
+child/scanner capability checks are at `tests/test_observer_cgroup_scope.py:1001-1040`,
+and the opt-in generated child path is at `tests/test_observer_cgroup_scope.py:1720-1737`.
+This repair does not admit live map traversal or alter production cleanup
+policy.
+
+## F-155 - Bounded scanner/detail evidence boundary
+
+**Status:** Scanner byte-boundary and cleanup-detail authentication are
+**Confirmed** by synthetic tests. `tools/capture_observer_prefix_scan.py:1-476`
+creates an anonymous `O_TMPFILE` scanner capture relative to the held
+runtime-directory descriptor, checks the exact unlinked regular-file
+device/inode, and reads only from that held descriptor. The lifecycle
+`scripts/observer-process-lifecycle.sh:190-513` has no pathname-based fallback;
+missing runtime-directory identity fails closed. Trailing-newline output at
+limit+1 cannot be mistaken for an exact-limit record; configured limits above
+65,536 bytes fail closed before arithmetic.
+The opt-in probe detail writer counts bytes under the C locale and must create
+an exclusive current-run token marker before the parent accepts its detail.
+This does not alter the prior real probe's Unknown scanner cause and no
+additional runtime/probe was launched during this repair before the later
+approved retained-root probe.
+
+## F-154 - Closed dummy cleanup scanner-refusal boundary
+
+**Status:** One later approved dummy experiment reached cleanup and returned a
+**Confirmed** closed refusal: status 1 after 2.176 seconds under unit
+`ogc-large-ref-merge-20260824T095316Z-1121275-8032.service`, with
+`runner-cleanup/cleanup-prefix-scan/scan-failed`. Read-only postchecks proved
+the unit collected, its state was inactive/dead with an empty cgroup, and no
+matching process remained. The preserved `/tmp/ogc-scope-probe-e70zeezu` root
+contains the test diagnostics and dummy runtime.
+
+The precise scanner cause is **Unknown**. The new bounded UTF-8 raw-detail
+artifact records scanner status/detail without changing the closed JSON event;
+oversize, malformed, missing, symlinked, or replacement detail fails closed.
+This is lifecycle evidence only and does not establish runtime map behavior.
+
+## F-153 - Opt-in harness prelaunch Popen compatibility failure
+
+**Status:** One later approved opt-in invocation failed before launch in 0.001
+seconds because the harness passed unsupported `capture_output` to
+`subprocess.Popen`. Read-only postchecks found no child, transient unit, or
+process. The preserved `/tmp/ogc-scope-probe-zcsv2frg` root contains only
+prelaunch harness artifacts and remains intentionally retained; this is not
+runtime or cleanup evidence.
+
+The harness now starts the client with explicit `stdout=PIPE` and
+`stderr=PIPE` kwargs, with a mocked regression proving `capture_output` is not
+used. The corrected opt-in probe was subsequently run under separate
+approval; its successful retained-root transport result is recorded in
+F-159.
+
+## F-152 - Opt-in scope-probe diagnostic-loss boundary
+
+**Status:** The single harmless probe failure is **Confirmed**; its failure
+stage and cleanup cause remain **Unknown**.
+
+At 2026-08-24 04:00:46 CDT, exactly one opt-in dummy probe returned status 1
+after 2.177 seconds under transient unit
+`ogc-large-ref-merge-20260824T090046Z-1086123-10274.service`. Unittest stderr
+was empty; journal evidence only records start/started/main-exited-status-1/
+failed. The unit was collected and read-only postchecks found no matching
+process or surviving temporary artifact. The old test asserted return status
+before reading the test-owned diagnostic, so `TemporaryDirectory` cleanup
+erased the diagnostic before the failure was surfaced. No cleanup-success or
+failure-stage claim follows.
+
+The static harness repair installs an early inner-service EXIT diagnostic,
+uses closed phase/status/stage/reason values, and parses it before reporting
+subprocess failure. The outer bootstrap path cannot overwrite an inner record;
+missing output is reported as an Unknown outer-bootstrap-versus-inner-writer
+boundary, not a fabricated phase. Parent reads are bounded no-follow regular
+file reads with identity reattestation, and phase/stage pairs are correlated.
+Synthetic records cover scope validation, runner cleanup, root removal,
+malformed/missing, replacement/oversize/nonregular output, success, and exact
+unit timeout cleanup. A later separately approved harmless probe is recorded
+in F-159; it did not establish Proton, Skyrim, modlist, or map behavior.
+
+The test-only timeout proof now accepts `is-active` rc=4 only with a
+successful exact state query showing `LoadState=not-found`, inactive/dead,
+and an empty cgroup, followed by a separate exact load-state query. Delayed
+collection is boundedly retried; manager/query errors fail closed, and the
+direct client is reaped independently without treating client termination as
+service-collection proof.
+
+## F-151 - Cleanup ordering and external descriptor capability
+
+**Status:** The child-quiescence ordering and FD close boundary are
+**Confirmed** by source and synthetic tests. The real cleanup success path
+remains **Unknown**.
+
+Tracked direct children are reaped only after gone/zombie and starttime checks,
+immediately before exact-prefix scans. Live direct children are not waited on
+or signaled by normal lifecycle cleanup; scanner pidfd ownership remains
+authoritative for prefix processes. The descriptor-bound capture helper has a
+narrow failure-only exception: if its own direct `subprocess.Popen` scanner
+child is still live after a capture error, it may use that sole Popen handle's
+bounded `.terminate()`/`.kill()` and then `.wait()`/reap. The handle prevents
+PID reuse before its owner waits; this does not authorize arbitrary numeric,
+process-group, process-name, or prefix-identity signaling.
+Every runner-held sensitive directory FD is registered in a capped unique list
+and closed in external Proton/Gamescope/wineserver child shells before exec;
+the parent and trusted registry validator retain their explicitly required FDs.
+Crossed cleanup stage/reason pairs are rejected.
+
+The prior harmless probe's status-1 result had no diagnostic. A zombie-order
+cause is therefore an **Inference**, not a runtime fact. At that historical
+repair pass the redesigned probe had not yet run; the later approved
+retained-root probe is recorded in F-159 and confirms only harmless
+cleanup/collection/retention transport. No existing runtime root/capture was
+removed and no unrelated process was signaled or modified.
+
+## F-150 - 0.3.67 closed cleanup/runtime-retain evidence
+
+**Status:** The closed lifecycle telemetry and failure-marker contract are
+**Confirmed** by source and synthetic tests. A later approved harmless
+retained-root probe **Confirmed** exact cleanup, unit collection, and root
+retention transport; production Proton/Skyrim behavior remains **Unknown**.
+
+`observer-process-lifecycle.sh:650-783` records the first allowlisted stage and
+reason, while `run-oracle-large-ref-merge-isolated.sh:176-230` preserves a
+descriptor-bound deterministic `CleanupFailure.json` only when a validated
+admission has otherwise succeeded but cleanup/runtime retention fails. The marker
+writer at `tools/write_observer_cleanup_failure.py:1-225` uses exclusive
+no-follow creation, fsync, complete readback, and entry/held-directory
+reattestation. It cannot authorize removal after failure.
+
+The prior stock run's status 1 and preserved runtime root are **Confirmed**,
+but that run predates the marker and has no retroactive closed stage/reason.
+Exactly one opt-in harmless transient-cgroup dummy-child probe returned status
+1 with no captured stderr diagnostic; it did not reproduce the prior failure
+actionably and was not retried at that historical checkpoint. A later approved
+retained-root probe confirmed only harmless cleanup/collection/retention
+transport. No game/runtime/modlist/fixture or unrelated process was touched.
+Cleanup ambiguity remains a hard gate before fixture or map work.
+
 ## F-149 - 0.3.67 canonical stock-master admission
 
 **Status:** The count-five observation and canonical name/index mapping are
@@ -73,11 +338,13 @@ merge, attachment, collision, generation, modlist, or GUI behavior.
 
 ## F-146 - 0.3.65 transient cgroup ownership boundary
 
-**Status:** The launcher ownership boundary is **Confirmed** by source,
-synthetic tests, and one harmless `/bin/true` systemd probe. It is not runtime
-Skyrim evidence and does not alter the **Unknown** admission/map state.
+**Status:** The launcher ownership boundary is **Confirmed** by source and
+synthetic tests. The one approved opt-in dummy probe returned status 1, and
+its failure stage is **Unknown** because the pre-repair harness erased its
+diagnostic before reporting the assertion. It is not runtime Skyrim evidence
+and does not alter the **Unknown** admission/map state.
 
-`scripts/run-oracle-large-ref-merge-isolated.sh:1-964` now fails closed before
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-1007` now fails closed before
 capture/runtime mutation unless a unique transient user-systemd exec service
 has been established. The host's systemd rejects `--scope --wait` together;
 the runner therefore uses the tested `--service-type=exec --wait --collect`
@@ -85,8 +352,8 @@ equivalent with `KillMode=control-group`, then validates the exact unified
 cgroup path under the current user's `app.slice`. It holds the cgroup
 directory identity and bounded `cgroup.procs` interface through cleanup.
 
-`scripts/observer-prefix-process-scan.py:1-650` and
-`scripts/observer-process-lifecycle.sh:1-744` use that identity in scoped
+`scripts/observer-prefix-process-scan.py:1-843` and
+`scripts/observer-process-lifecycle.sh:1-1277` use that identity in scoped
 mode: only held-cgroup PIDs are enumerated, membership is rechecked around
 pidfd open and exact UID/starttime/two-variable prefix identity, and the
 scanner remains the sole pidfd signal boundary. Outside-cgroup unreadable
@@ -97,7 +364,7 @@ finite tagged
 background children; timeout preserves evidence/root state for exact scanner
 cleanup.
 
-`tests/test_observer_cgroup_scope.py:1-509` covers cgroup unit/path policy,
+`tests/test_observer_cgroup_scope.py:1-2651` covers cgroup unit/path policy,
 outside unreadable exclusion, inside missing/partial/foreign-UID metadata
 failure, membership migration without signaling, bounded short reads,
 inherited-scope rejection, timeout-helper suppression, bootstrap ordering, and one opt-in
@@ -105,8 +372,13 @@ transient-service collection probe. This proves the ownership mechanism only;
 no Skyrim/fixture runtime was launched and no preserved or unrelated
 process/root was touched.
 
-The default full Python suite passed 150 tests with one opt-in real-probe
-skip; the real transient cgroup probe passed separately. A legacy global
+The pre-repair counts in this historical finding are superseded by the latest
+post-repair validation: 68 cgroup/scanner tests (67 passed, one opt-in skip),
+110 focused admission/cleanup tests (109 passed, one opt-in skip), and 208 full
+Python tests (207 passed, one opt-in skip). At that historical checkpoint the
+redesigned real transient cgroup probe had not yet been rerun; the later
+approved retained-root result is recorded in F-159.
+A legacy global
 real-`/proc` cleanup test
 can remain blocked by an unrelated unreadable process entry; that is retained
 as fail-closed evidence rather than bypassed. Scoped mode excludes the entry
@@ -131,7 +403,7 @@ Skyrim.esm/fixture-manifest input attestation, while the DLL hash is kept
 separate; no map arrays or content are emitted.
 
 `tools/validate_large_ref_admission.py:1-347` and
-`tests/test_large_ref_admission.py:1-994` strictly reject duplicate or
+`tests/test_large_ref_admission.py:1-1028` strictly reject duplicate or
 multiple events, ready/map events, wrong identities/order/worldspace, missing
 fixture cells, and unexpected fields. The isolated runner polls one validated
 event while the launcher is active and finalizes via the exact-prefix pidfd
@@ -375,8 +647,8 @@ identities under the validated runtime root. The scanner's signal mode opens a
 pidfd before final starttime/environment revalidation and sends TERM/KILL only
 through the held pidfd, so PID reuse cannot retarget a signal. No production
 lifecycle path sends TERM/KILL by numeric PID, process name, or normal Steam
-prefix. A second scan is required before guarded
-runtime-root removal. A same-UID process with a runtime-root cwd but mismatched
+prefix. A second scan is required before the runtime-root retention decision;
+the current lifecycle does not delete that root. A same-UID process with a runtime-root cwd but mismatched
 or missing ownership variables is an ambiguity that blocks quiescence; a
 complete different-prefix process with cwd outside the runtime remains
 unrelated. Post-KILL child observation is bounded and waits only after gone or

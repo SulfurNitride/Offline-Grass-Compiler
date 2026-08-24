@@ -1,5 +1,77 @@
 # Sources
 
+## Project-authored descriptor-bound runtime-root retention
+
+- **Confirmed local source/test:**
+  `scripts/observer-process-lifecycle.sh:1154-1237` performs the
+  `observer_finalize_runtime_root_retained` boundary after exact cleanup and
+  zero-process proof. It validates the real runtime directory and held
+  descriptor device/inode and reports the canonical retained path without any
+  deletion operation. `tests/test_observer_cleanup_evidence.py:1-287` covers
+  retained nested content, identity/path substitution, missing/ambiguous
+  roots, idempotence, and closed evidence markers. The historical
+  `root-removal-command/remove-command-failed` cause remains **Unknown**;
+  missing local Homebrew `cmake` is only an **Inference** from earlier
+  environment evidence. The old experimental deletion helper is removed.
+
+## Project-authored descriptor-bound scanner capture
+
+- **Confirmed implementation:**
+  `tools/capture_observer_prefix_scan.py:1-476` performs bounded scanner
+  capture as an anonymous `O_TMPFILE` relative to the held runtime-directory
+  FD, with held-FD readback and regular-file/device/inode checks.
+  Caught helper refusals use the bounded ASCII/backslash-escaped
+  `error_size`/hex protocol in `error_protocol`; lifecycle consumes one exact
+  newline-terminated record over a direct-child coprocess, while success
+  retains the existing status/overflow/size payload protocol; lifecycle parsing is at
+  `scripts/observer-process-lifecycle.sh:201-512`.
+  `scripts/observer-process-lifecycle.sh:190-360`
+  requires that identity and has no pathname fallback. The admission runner
+  and collision runner export the held runtime-directory FD identity.
+- **Confirmed tests:**
+  `tests/test_observer_cgroup_scope.py:720-1100,1410-1450` covers missing-FD
+  refusal, unsupported/nonregular anonymous capture, runtime-path replacement,
+  bounded output, scanner status/newline preservation, and scoped cgroup-FD
+  routing. The scanner child inherits only the authenticated cgroup FD in
+  scoped mode and none in unscoped mode; no proprietary or runtime input was
+  added.
+
+## Project-authored cleanup ordering and FD capability repair
+
+- **Confirmed implementation:**
+  `scripts/observer-process-lifecycle.sh:1-1277` reaps only tracked
+  gone/zombie direct children before scans and keeps live/unverified PIDs away
+  from `wait`/signals. `scripts/run-oracle-large-ref-merge-isolated.sh:1-1007`
+  registers held directory FDs and closes them in external child boundaries;
+  trusted registry subprocesses explicitly use `close_fds=True, pass_fds=()`.
+- **Confirmed tests:** `tests/test_observer_cleanup_evidence.py:1-287`
+  covers zombie-before-scan ordering, parent-retained/child-closed FDs,
+  source boundary assertions, and crossed cleanup-code rejection.
+- **Evidence label:** No additional probe was run during the static repair
+  turn before the later approved retained-root host probe. The prior
+  status-1 probe remains evidence with an **Inference** about zombie ordering,
+  not a Confirmed cause; the later probe confirms only harmless
+  cleanup/collection/retention transport. No external source or proprietary
+  runtime material was added.
+
+## Project-authored 0.3.67 cleanup-stage evidence
+
+- **Confirmed project implementation:**
+  `scripts/observer-process-lifecycle.sh:650-783` records closed cleanup and
+  runtime-retain stage/reason codes; `scripts/run-oracle-large-ref-merge-isolated.sh:176-230`
+  invokes the marker only after semantic admission success and cleanup failure.
+  `tools/write_observer_cleanup_failure.py:1-225` performs exclusive
+  descriptor-relative no-follow creation, fsync/readback, and inode/device
+  re-attestation.
+- **Confirmed tests:** `tests/test_observer_cleanup_evidence.py:1-287`
+  covers deterministic JSON, zombie-before-scan ordering, parent-retained
+  child-closed FDs, and replacement/unlink/symlink attacks. The
+  real dummy-child systemd probe is explicitly inconclusive (status 1 without
+  captured diagnostic); it is not engine or Proton evidence.
+- **Scope:** No C++/package source changed in this checkpoint, so prior
+  0.3.67 artifact hashes remain the applicable package attestations. No
+  private runtime capture or proprietary input is tracked.
+
 ## Project-authored 0.3.67 canonical stock-master contract
 
 - **Confirmed implementation:** `src/LargeReferenceRuntimeCapture.cpp` now
@@ -14,8 +86,8 @@
   five-master content attestation.
 - **Current source/test extents:** `src/LargeReferenceRuntimeCapture.cpp:1-820`,
   `tools/validate_large_ref_admission.py:1-347`,
-  `tests/test_large_ref_admission.py:1-994`, and
-  `scripts/run-oracle-large-ref-merge-isolated.sh:1-964`. The capped 0.3.67
+  `tests/test_large_ref_admission.py:1-1028`, and
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-1007`. The capped 0.3.67
   package build produced the DLL SHA-256
   `c4be02371b1d1770153a2df3cf8dc2be1b2cef225f12dbd182f5fb9ea9a1a804`
   (1,374,208 bytes) and ZIP SHA-256
@@ -60,7 +132,7 @@
   `tools/validate_large_ref_refusal.py:1-286` and
   `tests/test_large_ref_refusal.py:1-389` define and test schema 1, exact fields,
   closed reasons, bounded count/index details, expected identity checks, and
-  held descriptor reads. `scripts/run-oracle-large-ref-merge-isolated.sh:1-964`
+  held descriptor reads. `scripts/run-oracle-large-ref-merge-isolated.sh:1-1007`
   keeps refusal output separate from `Summary.json` and returns status 3 only
   after descriptor validation and raw-diagnostic preservation.
 - **Scope:** This is project-owned contract/test evidence, not engine evidence.
@@ -79,9 +151,9 @@
   `BGSLargeRefData`; it never reads or iterates any `BSTHashMap` node/value.
 - The separate event validator is
   `tools/validate_large_ref_admission.py:1-347`; focused adversarial coverage
-  is `tests/test_large_ref_admission.py:1-994`. The isolated runner polls one
+  is `tests/test_large_ref_admission.py:1-1028`. The isolated runner polls one
   admission event while the launcher remains active in
-  `scripts/run-oracle-large-ref-merge-isolated.sh:1-964`, then delegates
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-1007`, then delegates
   bounded exact-prefix cleanup to the existing pidfd lifecycle. The runner
   holds prefix/runtime/capture directory descriptors, uses descriptor-relative
   no-follow reads for mutable logs, and performs exclusive capture writes.
@@ -110,25 +182,25 @@
   launch or runtime map evidence exists.
 
 - **Confirmed harness-parity source/test boundary:** The current launcher
-  additions are in `scripts/run-oracle-large-ref-merge-isolated.sh:1-964` and
-  `tests/test_large_ref_admission.py:1-994`. The runner holds the explicit
+  additions are in `scripts/run-oracle-large-ref-merge-isolated.sh:1-1007` and
+  `tests/test_large_ref_admission.py:1-1028`. The runner holds the explicit
   Steam client-root identity, supplies it to every Proton invocation, and
   performs a bounded dedicated-prefix registry write/readback after
   containment proof. The normal Steam compatdata path is overlap-guard scope
   only. These checks are not runtime evidence and make no causal claim about
   the earlier absent event.
 - **Confirmed attestation/cleanup prerequisite:** The launcher source at
-  `scripts/run-oracle-large-ref-merge-isolated.sh:1-964` creates exact constant
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-1007` creates exact constant
   bytes for `query-installed-path.cmd` under the held dedicated prefix and
   invokes it through `cmd.exe /d /s /c call`; that script redirects both
   streams to the fixed `C:\ogc-registry\installed-path-query.txt` path. It
   performs bounded descriptor-relative no-follow script/output readback and
   copies only validated bytes to the runtime diagnostic. It does not parse
   Unix Proton stdout. The exact-prefix classifier at
-  `scripts/observer-prefix-process-scan.py:1-650` still requires both exact
+  `scripts/observer-prefix-process-scan.py:1-843` still requires both exact
   ownership variables for any signal; its only exemption is a clearly external
   non-Wine one-variable partial environment with external cwd/value. Focused
-  synthetic coverage is in `tests/test_large_ref_admission.py:1-994` and
+  synthetic coverage is in `tests/test_large_ref_admission.py:1-1028` and
   `tests/test_observer_prefix_process_scan.py:1-348`.
 
 - **Confirmed current approved run:** Exactly one fresh stock command,
@@ -185,7 +257,7 @@
   `tests/test_large_ref_runtime_capture.py:24-225`;
   the summarizer/comparator is `tools/summarize_large_ref_runtime_capture.py:1-363`;
   the isolated private runner is
-  `scripts/run-oracle-large-ref-merge-isolated.sh:1-964`. The runner reuses the
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-1007`. The runner reuses the
   headless Gamescope/INI/archive/plugin-list setup and delegates exact prefix
   cleanup to `observer-process-lifecycle.sh` and its pidfd scanner.
 - **Confirmed upstream declaration:** CommonLibSSE-NG commit
@@ -214,9 +286,9 @@
   `scripts/observer-cgroup-scope.py:1-171` generate/validate the unique unit,
   traverse `/sys/fs/cgroup` component-by-component with no-follow opens, and
   hold device/inode identity. Scoped lifecycle/scanning is in
-  `scripts/observer-process-lifecycle.sh:1-744` and
-  `scripts/observer-prefix-process-scan.py:1-650`; synthetic tests are in
-  `tests/test_observer_cgroup_scope.py:1-509`. Scoped mode never enumerates
+  `scripts/observer-process-lifecycle.sh:1-1277` and
+  `scripts/observer-prefix-process-scan.py:1-843`; synthetic tests are in
+  `tests/test_observer_cgroup_scope.py:1-2651`. Scoped mode never enumerates
   global `/proc` and never signals without held-pidfd plus membership and
   exact-prefix revalidation.
 - **Unknown:** Other user managers, cgroup delegation policies, and scope/
@@ -359,7 +431,7 @@
   `scripts/observer-process-lifecycle.sh:43-581` and
   `scripts/run-oracle-collision-isolated.sh:144-679`; exact identity and
   held-pidfd signaling are at `scripts/observer-prefix-process-scan.py:37-472`.
-  Focused coverage is in `tests/test_observer_prefix_cleanup.sh:1-297` and
+  Focused coverage is in `tests/test_observer_prefix_cleanup.sh:1-344` and
   `tests/test_observer_prefix_process_scan.py:1-348`.
 
 ## Historical 0.3.62 replacement observer design (superseded by 0.3.63 build)
@@ -400,15 +472,16 @@
 - The `/proc` scanner parses same-UID status, environment, cwd, and stat
   starttime with fixed caps, then opens a pidfd before final identity
   revalidation and signals only through that descriptor in
-  `scripts/observer-prefix-process-scan.py:1-472`; it emits only exact
+  `scripts/observer-prefix-process-scan.py:1-843`; it emits only exact
   normalized `WINEPREFIX`/`STEAM_COMPAT_DATA_PATH` matches and never signals
   by numeric process ID. Runtime-cwd candidates with mismatched/partial
   ownership metadata fail closed; complete unrelated-prefix identities outside
   the runtime remain unblocked.
 - Runner trap installation, prefix initialization, exact ownership-variable
-  tagging, cleanup gating, and guarded runtime-root removal are in
+  tagging and cleanup gating are in
   `scripts/run-oracle-collision-isolated.sh:100-297,350-679`. The runtime root
-  is removed only after cleanup success and a fresh zero-process scan.
+  is retained after cleanup success and a fresh zero-process scan; current
+  code performs no runtime-root deletion.
 - Project-owned lifecycle coverage is in
   `tests/test_observer_prefix_cleanup.sh` and scanner identity/ambiguity
   coverage is in `tests/test_observer_prefix_process_scan.py`; existing

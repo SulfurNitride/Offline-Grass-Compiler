@@ -1,5 +1,132 @@
 # Prioritized unknowns
 
+## 0.3.67 historical root-retention command cause
+
+The one authorized dummy attempt returned
+`root-removal-command/remove-command-failed` after exact cleanup and zero
+processes, but its service output suppressed the command diagnostic. The exact
+historical cause is **Unknown**. Automatic root deletion is now removed: the
+lifecycle validates exact cleanup and retained-root identity, then reports the
+root without mutation. A same-UID replacement race at final name-based
+deletion remains an unresolved parent-owned-GC design boundary; no unsafe
+fallback is admitted.
+At that earlier failed checkpoint no real retry was authorized. A later
+separately approved probe is recorded below; no further probe is implied by
+the historical failure evidence.
+
+The opt-in harness now has both synthetic proof and one Confirmed harmless
+host probe for exact unit collection and retained-root identity. The probe
+does not establish Proton, Skyrim, stock-plugin, or map semantics; parent-owned
+garbage collection remains unsupported. The retained root is intentionally
+preserved for audit.
+
+The expected transient-unit identity is now parent-authenticated in the
+harness. A later separately approved probe exercised this boundary and
+confirmed exact harmless unit collection and retained-root identity; it did
+not establish Proton, Skyrim, stock-plugin, or map behavior. Any future
+probe must still preserve all evidence on publication or collection mismatch.
+
+## 0.3.67 capture-helper refusal cause
+
+One controlled dummy run reached the descriptor-bound capture helper and
+returned the closed `descriptor-bound scanner capture failed` refusal after
+2.189 seconds. The unit was collected and its preserved root remains. A safe
+anonymous-open capability check ruled out unsupported `O_TMPFILE` on the
+earlier preserved filesystem, but the precise failing operation remains
+**Unknown**. The new bounded ASCII/backslash-escaped refusal protocol travels
+over a direct-child coprocess and improves diagnosis without
+weakening cleanup or admitting live-map traversal. No additional
+capture-helper diagnostic run was made in that earlier repair checkpoint.
+
+## 0.3.67 capture-helper membership boundary
+
+One later dummy run failed closed because an environment-less process in the
+held cgroup was not yet authenticated as the capture helper. The exact PID
+attribution is an **Inference**; the unit was collected and the preserved
+`/tmp/ogc-scope-probe-4bk4b8h7` root remains. The repair authenticates helper
+PID/starttime, UID, direct runner parentage, and cgroup membership before
+scanner spawn. The old 2.176-second scanner cause and any general Proton
+behavior remain **Unknown**; no additional membership-diagnostic run was made
+in that earlier repair checkpoint.
+
+## 0.3.67 dummy scope runtime-directory capability boundary
+
+The one dummy scope run at unit
+`ogc-large-ref-merge-20260824T111513Z-1161844-31357.service` failed at the
+descriptor-bound cleanup scan because the pre-repair opt-in harness omitted
+the runtime-directory FD (`status=2`, identity missing). That harness defect
+is now repaired and synthetically covered. A later approved retained-root
+probe is recorded in the first section above; it did not exercise this
+production capture-helper failure path. The
+previous 2.176-second scanner-cause result remains **Unknown**, and no game,
+map, or Proton behavior is promoted from either result.
+
+## 0.3.67 scanner-refusal detail boundary
+
+One later approved dummy experiment **Confirmed** the closed cleanup refusal
+`runner-cleanup/cleanup-prefix-scan/scan-failed` after 2.176 seconds. The
+exact scanner cause remains **Unknown**; the unit was collected and no matching
+process remained. Its preserved test root contains only diagnostics and the
+dummy runtime. The bounded scanner-detail artifact and no-follow parent reader
+are synthetic repairs. The later approved retained-root probe is recorded in
+the first section above; it did not establish production scanner/map
+semantics. No further runtime launch is implied by this evidence.
+
+## 0.3.67 opt-in harness prelaunch boundary
+
+One approved invocation failed before launch in 0.001 seconds with a confirmed
+Python `Popen` keyword incompatibility (`capture_output` unsupported). No child,
+transient unit, or process was created; the preserved prelaunch test root is
+not runtime or cleanup evidence. The explicit-pipe fix is covered by a mocked
+test. The corrected opt-in probe was subsequently run under separate
+approval; its status-0 retained-root transport result is recorded in the
+first section above. This does not establish game-runtime behavior.
+
+## 0.3.67 scope-probe failure stage
+
+One harmless transient-service probe failure is **Confirmed** at status 1,
+but the failing phase and cleanup cause are **Unknown** because the pre-repair
+test reported the subprocess assertion before reading its diagnostic and
+temporary-directory cleanup erased that file. Journal and postchecks prove
+only unit collection and absence of a surviving process/artifact. The
+diagnostic-preserving harness repair was synthetic before the later probe.
+The later separately approved probe is recorded in the first section above
+and confirmed only harmless cleanup/collection/retention transport. Its
+production scanner/map semantics remain **Unknown**; no further retry is
+implied by this checkpoint.
+
+The repaired harness does not attribute missing inner output to either outer
+bootstrap or inner writer failure. It preserves original status/stderr and
+refuses exact-unit cleanup without an authenticated allowlisted unit identity.
+The later retained-root probe confirmed the harmless collection/retention
+transport boundary; missing-diagnostic attribution remains **Unknown**.
+
+## 0.3.67 cleanup ordering and FD boundary
+
+The bounded tracked-child zombie reaper, external close-list boundary, and
+exact stage/reason-pair schema are **Confirmed** by source and synthetic tests.
+Whether the prior status-1 stock cleanup was caused by a just-signaled zombie
+is only an **Inference**. The later retained-root probe confirmed the
+harmless exact-prefix cleanup/collection/retention transport path, while
+production Proton behavior and the historical scanner cause remain
+**Unknown**. Preserved-root removal and parent-owned garbage collection are
+not supported.
+
+## 0.3.67 cleanup/runtime-retain stage
+
+Closed cleanup-stage telemetry and descriptor-bound failure evidence are
+**Confirmed** by source/tests. The prior validated stock admission returned
+status 1 and preserved its runtime root, but it predates the telemetry and
+cannot be assigned a closed failure code. One authorized harmless transient
+cgroup dummy-child probe returned status 1 without a captured diagnostic, so
+the exact historical failure stage remains **Unknown**. A later approved
+retained-root probe **Confirmed** harmless cleanup, collection, and retention
+transport, but did not classify that old failure or establish production
+Proton behavior. Destructive root operation remains unsupported pending a
+separately designed parent-owned GC boundary.
+Admission/map/fixture semantics are unchanged; successful cleanup now reports
+the exact retained root instead.
+
 ## 0.3.67 canonical stock-master order and cleanup
 
 One controlled stock run **Confirmed** indices 0–4 as exactly
@@ -211,12 +338,14 @@ exception filtering, and failed-removal behavior require fixture-first proof.
 
 The confirmed 44-process cleanup incident is addressed by an exact-prefix,
 bounded `/proc` state machine and pidfd-only signaling after final identity
-revalidation, plus one non-Skyrim Proton smoke. Its process ownership and
-root-removal proof are **Confirmed** for the tested host and fresh prefix.
-Behavior for other Proton releases, proc visibility policies, unreadable Wine
-descendants, and stale prefixes from unrelated launches remains **Unknown**.
-No process-name or numeric-PID kill, or normal Steam prefix cleanup, is
-permitted.
+revalidation, plus earlier non-Skyrim lifecycle evidence. Process ownership
+and zero-process proof are **Confirmed** for the tested host; identity-bound
+runtime-root deletion is not. The current verifier refuses final `rmdir` and
+retains the root because same-UID replacement cannot be ruled out by
+descriptor/st_dev checks alone. Behavior for other Proton releases, proc
+visibility policies, unreadable Wine descendants, and stale prefixes from
+unrelated launches remains **Unknown**. No process-name or numeric-PID kill,
+or normal Steam prefix cleanup, is permitted.
 
 ## Schema-20 helper ABI observer
 
