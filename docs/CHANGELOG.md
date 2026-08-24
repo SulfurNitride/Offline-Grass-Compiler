@@ -3,6 +3,40 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - 0.3.66 controlled stock refusal run
+
+- Executed exactly one approved stock-solitude run with the current 0.3.66
+  package. It returned status 3 in 15 seconds and produced exactly one
+  validator-accepted `large-ref-merge-refusal` event:
+  `full-plugin-count-mismatch`, expected full-plugin count 2, observed count 5.
+  The record attests runtime `1.6.1170.0`, case `stock-solitude`, and WRLD
+  `00037EDF`; no admission, map, ready, or forbidden event was present.
+- The runner preserved the exact private capture and runtime root after the
+  prompt refusal path. `refusal.jsonl` and deterministic `RefusalSummary.json`
+  were parsed and hashed; no fixture run or map interpretation was authorized.
+  The plugin reached SKSE/DataLoaded refusal, so the smallest next experiment
+  is a separately approved load-order/plugin-admission diagnosis, not map
+  traversal.
+
+## 2026-08-24 - 0.3.66 structured large-reference refusal boundary
+
+- Added schema-1 `large-ref-merge-refusal` records for bounded kDataLoaded
+  validation failures. Reasons are closed and granular (plugin counts/entry
+  identity, WRLD/CELL readability/identity, and large-reference storage); only
+  identities already validated at the failing gate are included. Allocation or
+  unknown-exception paths remain literal fallback diagnostics and cannot emit
+  a structured refusal record. No live map is traversed.
+- Added `tools/validate_large_ref_refusal.py` and adversarial coverage for
+  strict keys/types, identity, detail fields, prefixed logger decoding,
+  duplicate/cross-event/map rejection, and held descriptors.
+- The isolated runner now classifies exactly one refusal separately from an
+  admission, writes held-and-re-attested `refusal.jsonl` and a deterministic,
+  valid non-success `RefusalSummary.json`, preserves raw diagnostics, and exits
+  promptly with status 3. The refusal summary is not `Summary.json` and no
+  successful summary is written for refusal. Admission remains the only
+  successful path; mixed, duplicate, malformed, or forbidden events fail
+  closed. No runtime was launched for this implementation.
+
 ## 2026-08-24 - 0.3.65 WRLD RNAM admission-only runtime proof
 
 ### Scoped launcher ownership safety checkpoint

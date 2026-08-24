@@ -1,12 +1,14 @@
 # Documentation index
 
-Current development checkpoint: 0.3.65/schema 20. The bounded WRLD RNAM
+Current development checkpoint: 0.3.66/schema 20. The bounded WRLD RNAM
 runtime-map capture mode is synthetic/build-proven and remains separate from
 offline collision generation. The fixture-first
 owner-thread observer is build-proven with a documented normal-Proton
 debug-register compatibility boundary; native/general execution and
 CollisionProbe integration remain unproven. Runtime ABI capture and
-exact-three promotion remain prohibited.
+exact-three promotion remain prohibited. One controlled 0.3.66 stock run now
+confirms the structured plugin-count refusal path; it does not establish map
+stability or merge behavior.
 
 ## Living documents
 
@@ -74,6 +76,7 @@ exact-three promotion remain prohibited.
 - [WRLD RNAM runtime merge](experiments/wrld-rnam-runtime-merge.md)
 - [WRLD RNAM runtime-map capture](experiments/wrld-rnam-runtime-map-capture.md)
 - [WRLD RNAM runtime admission](experiments/wrld-rnam-runtime-admission.md)
+- [Structured WRLD RNAM refusal diagnostic](experiments/wrld-rnam-runtime-admission.md#0366-refusal-fast-fail-procedure)
 - [Enable-parent collision state](experiments/enable-parent-collision-state.md)
 - [Persistent/ordinary CELL runtime selection](experiments/exterior-cell-role-lookup.md)
 - [SSE NIF collision loader conversion](experiments/sse-nif-collision-loader-conversion.md)
@@ -115,6 +118,7 @@ exact-three promotion remain prohibited.
 - [ADR-0021: Conservative collision authoring inventory boundary](decisions/0021-collision-authoring-inventory-boundary.md)
 - [ADR-0022: Large-reference authoring audit without native merge selection](decisions/0022-large-reference-audit-no-merge.md)
 - [ADR-0054: Admission-only WRLD runtime proof](decisions/0054-large-reference-admission-only-runtime-proof.md)
+- [ADR-0055: Structured large-reference validation refusal](decisions/0055-large-reference-refusal-diagnostic.md)
 - [ADR-0023: Project-normalized NIF owner-space diagnostic](decisions/0023-normalized-nif-owner-space-diagnostic.md)
 - [ADR-0024: Project-normalized REFR collision placement diagnostic](decisions/0024-normalized-reference-placement-diagnostic.md)
 - [ADR-0025: Bounded native REFR transform probe](decisions/0025-native-refr-transform-probe.md)

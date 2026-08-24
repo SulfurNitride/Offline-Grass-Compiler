@@ -1,5 +1,40 @@
 # Sources
 
+## Project-authored 0.3.66 controlled stock refusal evidence
+
+- **Confirmed runtime event:** The single approved command used
+  `captures/private/large-ref-admission-stock-20260824T-refusal01` and returned
+  status 3 in 15 seconds. Exactly one refusal record was accepted with
+  `full-plugin-count-mismatch`, expected count 2, observed count 5, runtime
+  `1.6.1170.0`, case `stock-solitude`, and WRLD `00037EDF`.
+- **Confirmed outputs:** `refusal.jsonl` SHA-256
+  `f9540814bb5f8506a116e2b8d3b89c637bed36e64c31db098f45c964ebe284c3` and
+  deterministic `RefusalSummary.json` SHA-256
+  `4169bd05e5e3fc89cecf438c5b0d22b2aedea1c8fc6623c1b1b4ff6364bacb91`.
+  The preserved raw GrassOracle and Gamescope diagnostics are private ignored
+  evidence; no proprietary content is tracked.
+- **Boundary:** The matching runtime root remains preserved for audit. No
+  admission, map, fixture, attachment, collision, or generation claim follows
+  from this refusal.
+
+## Project-authored 0.3.66 refusal diagnostic
+
+- **Confirmed project source:** `src/LargeReferenceRuntimeCapture.cpp:1-812` defines
+  the bounded `ValidationFailure`/`FailureText` reason table, separate
+  `large-ref-merge-refusal` builder, and normal-vs-exception logging boundary.
+  The map gate remains admission-only; no `BSTHashMap` node is read.
+- **Confirmed project validator:**
+  `tools/validate_large_ref_refusal.py:1-286` and
+  `tests/test_large_ref_refusal.py:1-389` define and test schema 1, exact fields,
+  closed reasons, bounded count/index details, expected identity checks, and
+  held descriptor reads. `scripts/run-oracle-large-ref-merge-isolated.sh:1-957`
+  keeps refusal output separate from `Summary.json` and returns status 3 only
+  after descriptor validation and raw-diagnostic preservation.
+- **Scope:** This is project-owned contract/test evidence, not engine evidence.
+  No proprietary runtime bytes, captures, map values, or source pin are added;
+  the existing CommonLib/SKSE source pins for the admission boundary remain
+  applicable.
+
 ## Project-authored 0.3.65 admission-only runtime proof
 
 - The admission implementation is

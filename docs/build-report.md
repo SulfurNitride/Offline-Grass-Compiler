@@ -1,5 +1,77 @@
 # Reproducible build report
 
+## 2026-08-24 - 0.3.66 controlled stock refusal run
+
+Exactly one approved command was run:
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-refusal01 stock`.
+It returned status 3 in 15 seconds. The runner and
+`tools/validate_large_ref_refusal.py` accepted exactly one refusal event with
+reason `full-plugin-count-mismatch`, expected full-plugin count 2 and observed
+count 5. Runtime/case/worldspace identity was
+`1.6.1170.0`/`stock-solitude`/`00037EDF`; no admission, map, ready, or
+forbidden event appeared. `refusal.jsonl` and valid deterministic
+`RefusalSummary.json` were preserved; successful `Summary.json` was absent.
+
+The preserved runtime root is
+`runtime/private/large-ref-merge-20260824T073553Z-1049714`; the capture and
+raw diagnostics remain under ignored private paths. The bounded transient
+service was collected and no project-owned runtime process remained in the
+post-run audit. No fixture run, map traversal, or unrelated process action
+occurred. This is refusal/plugin-count evidence only; the next safe step is a
+separately approved load-order diagnosis.
+
+## 2026-08-24 - 0.3.66 structured refusal diagnostic checkpoint
+
+Version 0.3.66 retains schema 20. `src/LargeReferenceRuntimeCapture.cpp`
+now emits the separate schema-1 `large-ref-merge-refusal` event for normal
+validated kDataLoaded gate failures, with a closed reason and only
+already-attested identities/details. The map-stability path remains the
+existing blocked admission event; no live map traversal or cell attachment was
+added. `tools/validate_large_ref_refusal.py` is a separate strict validator.
+
+The runner classifies exactly one refusal apart from admission, writes
+`refusal.jsonl` and deterministic valid non-success `RefusalSummary.json`
+through held descriptors, re-attests both directory entries after summary
+creation, preserves raw diagnostics, and exits status 3 without creating the
+successful admission `Summary.json`. Mixed, duplicate, malformed, forbidden,
+or invalid records fail closed. No Proton/Skyrim runtime was launched in this
+implementation checkpoint; the earlier no-event stock attempt remains
+launcher/plugin-start evidence and supplies no refusal reason.
+
+Validation after source changes:
+
+- Focused refusal/admission/runtime-capture Python tests: 45/45 passed,
+  including summary JSON parsing, summary unlink/replacement attacks, and
+  the exact one-nibble-per-digit worldspace-token parser contract.
+- Pinned Windows container package build used
+  `CMAKE_BUILD_PARALLEL_LEVEL=4`, `VCPKG_MAX_CONCURRENCY=4`, and
+  `cmake --build /work/build --target package_mod --parallel 4`.
+- Fresh artifacts: `GrassOracle-0.3.66.zip` (470,762 bytes, SHA-256
+  `17006c97b6a9e90e74d14448fbe45e0ed5641719f7944bae43255606835e63a1`) and
+  `GrassOracle.dll` (1,373,696 bytes, SHA-256
+  `a8544241d5f4833cd80ad31ac2433622cb18bce331078343b9b1054187cbe0d5`).
+- The existing Windows `BUILD_TESTING=ON` cache was also invoked with the same
+  four-job cap, but its imported test configuration failed before compiling
+  tests because the container target lacked the C++ standard include path
+  (`cstddef`); the Release plugin/package target above compiled and linked the
+  changed C++ source successfully. No runtime was launched.
+- A fresh pinned-toolchain `BUILD_TESTING=ON` configure in
+  `/work/build-win-tests` then compiled all 34 Windows targets, including the
+  strict hook/observer and owner-thread fixture test executables. Those PE
+  test binaries were not executed on Linux; this is compile evidence only.
+
+Full Python discovery completed with 165 tests (164 passed, one opt-in skip);
+the focused refusal/admission/runtime-capture tests were 45/45. Offline
+Release, pinned-LZ4 Release, and Debug CTest matrices each passed 30/30.
+Tracked shell syntax, compileall, and `git diff --check` passed. Three focused
+shell suites passed; the legacy global prefix-cleanup suite remained blocked
+by an unrelated unreadable `/proc` environment entry and failed closed without
+signaling. The separate
+offline-vcpkg cache could not configure because its CMake cache points to an
+expired temporary vcpkg path; no source claim is based on that failed cache.
+No old 0.3.65 artifact hash is reused for this source change.
+
 ## 2026-08-24 - 0.3.65 WRLD RNAM admission-only checkpoint
 
 Version 0.3.65 retains schema 20. The runtime mode now emits only the

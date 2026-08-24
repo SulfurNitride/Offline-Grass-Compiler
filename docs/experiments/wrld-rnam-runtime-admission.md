@@ -1,5 +1,48 @@
 # WRLD RNAM runtime admission experiment
 
+## 0.3.66 controlled stock refusal run
+
+Exactly one fresh stock-solitude run was executed after the refusal validator
+and bounded summary gates passed. The command returned status 3 in 15 seconds.
+The preserved capture was
+`captures/private/large-ref-admission-stock-20260824T-refusal01`; the runner
+found exactly one valid `large-ref-merge-refusal` record with
+`full-plugin-count-mismatch`, expected full-plugin count 2 and observed count
+5. Runtime/case/worldspace identity was `1.6.1170.0` / `stock-solitude` /
+`00037EDF`; the separate validator accepted the record. The log contained no
+admission, map, ready, or forbidden event. The deterministic refusal summary
+was valid JSON and the successful `Summary.json` was absent.
+
+The exact runtime root and private capture remain preserved by policy after
+status 3. Raw GrassOracle/Gamescope diagnostics and registry/SKSE evidence
+were retained. This is **Confirmed** plugin-count refusal evidence only; it does
+not establish map stability, merge/filter/order, attachment, collision, or
+generation. No fixture A/B run was started. The smallest next experiment is a
+separately approved diagnosis of the five-plugin load-order identity.
+
+## 0.3.66 refusal fast-fail procedure
+
+The normal `kDataLoaded` validation path now has a separate structured
+`large-ref-merge-refusal` record. It is schema 1, `status=blocked`, and uses
+only the closed reasons listed by `tools/validate_large_ref_refusal.py`.
+Identity fields are emitted only after their corresponding environment/runtime
+checks pass. The refusal identity rule is exact: an
+`environment-runtime-identity` record contains none of the five identity keys;
+every other structured reason contains the complete identity set. Count/index
+details are bounded integers. Allocation and unexpected-capture failures are
+literal fallback-only diagnostics and are not valid refusal reasons. The event
+contains no map arrays and is never accepted by the admission validator.
+
+The isolated runner must observe exactly one valid admission or exactly one
+valid refusal. A refusal is written through the held capture descriptor as
+`refusal.jsonl`, validated by the separate refusal tool, accompanied by
+deterministic valid non-success `RefusalSummary.json`, with both objects
+re-attested by held descriptor plus directory-entry identity checks after
+summary creation, and followed by bounded raw-diagnostic preservation and
+status-3 exit. Mixed/duplicate/malformed/legacy map events
+remain hard failures. This source/test checkpoint has no new runtime launch;
+the prior no-event stock result does not identify a refusal reason.
+
 ## 0.3.65 procedure
 
 After all offline/native/package gates pass, run exactly one fresh stock

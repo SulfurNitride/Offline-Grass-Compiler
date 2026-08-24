@@ -203,7 +203,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
         self.assertIn('sys.executable', runner)
         self.assertIn('"--admission-fd", str(fd)', runner)
         self.assertIn('pass_fds=(fd, capture_fd)', runner)
-        self.assertIn('os.stat("admission.jsonl", dir_fd=capture_fd', runner)
+        self.assertIn('os.stat(name, dir_fd=capture_fd', runner)
         self.assertIn('os.fsync(fd)', runner)
         self.assertNotIn('\n    "${admission_validator}" "${admission_capture}"', runner)
         self.assertIn("large-ref-merge-capture", runner)
@@ -652,6 +652,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                         f"prefix_pfx={shlex.quote(str(prefix))}",
                         f"admission_capture={shlex.quote(str(root / 'admission.jsonl'))}",
                         f"admission_validator={shlex.quote(str(validator))}",
+                        f"refusal_validator={shlex.quote(str(validator))}",
                         f"capture_directory={shlex.quote(str(root))}",
                         'exec {prefix_directory_fd}<"${prefix_pfx}"',
                         'prefix_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${prefix_directory_fd}")"',
@@ -738,6 +739,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                     "set -eu",
                     f"prefix_pfx={shlex.quote(str(prefix))}",
                     f"admission_validator={shlex.quote(str(validator))}",
+                    f"refusal_validator={shlex.quote(str(validator))}",
                     f"capture_directory={shlex.quote(str(root))}",
                     'exec {prefix_directory_fd}<"${prefix_pfx}"',
                     'prefix_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${prefix_directory_fd}")"',
@@ -781,6 +783,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                     "set -eu",
                     f"prefix_pfx={shlex.quote(str(prefix))}",
                     f"admission_validator={shlex.quote(str(validator))}",
+                    f"refusal_validator={shlex.quote(str(validator))}",
                     f"capture_directory={shlex.quote(str(root))}",
                     'exec {prefix_directory_fd}<"${prefix_pfx}"',
                     'prefix_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${prefix_directory_fd}")"',
@@ -815,6 +818,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                     "set -eu",
                     f"prefix_pfx={shlex.quote(str(prefix))}",
                     f"admission_validator={shlex.quote(str(VALIDATOR_PATH))}",
+                    f"refusal_validator={shlex.quote(str(VALIDATOR_PATH))}",
                     f"capture_directory={shlex.quote(str(root))}",
                     'exec {prefix_directory_fd}<"${prefix_pfx}"',
                     'prefix_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${prefix_directory_fd}")"',
@@ -861,6 +865,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                     f"prefix_pfx={shlex.quote(str(prefix))}",
                     f"admission_capture={shlex.quote(str(root / 'admission.jsonl'))}",
                     f"admission_validator={shlex.quote(str(validator))}",
+                    f"refusal_validator={shlex.quote(str(validator))}",
                     f"capture_directory={shlex.quote(str(root))}",
                     'exec {prefix_directory_fd}<"${prefix_pfx}"',
                     'prefix_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${prefix_directory_fd}")"',

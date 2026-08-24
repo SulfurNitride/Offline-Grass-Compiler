@@ -1,5 +1,77 @@
 # Research log
 
+## 2026-08-24 - 0.3.66 controlled stock refusal run
+
+**Confirmed runtime evidence:** Exactly one approved command was executed:
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-refusal01 stock`. It
+returned status 3 in 15 seconds. The runner found and the separate refusal
+validator accepted exactly one `large-ref-merge-refusal` record with reason
+`full-plugin-count-mismatch`, expected full-plugin count 2 and observed count
+5. The record attests runtime `1.6.1170.0`, case `stock-solitude`, and WRLD
+`00037EDF`; no admission, map, ready, or forbidden event was present.
+
+The private capture preserved one normalized refusal and a deterministic valid
+`RefusalSummary.json`; the successful `Summary.json` was absent. The exact
+runtime root `runtime/private/large-ref-merge-20260824T073553Z-1049714` remains
+preserved with raw GrassOracle/Gamescope, registry, and SKSE diagnostics. The
+transient service was collected and the post-run audit found no project-owned
+runtime process. This confirms the plugin-count refusal gate and observability
+only. Five-plugin load-order identity, later gates, live map stability,
+merge/filter/order, attachment, collision, and generation remain Unknown; no
+fixture run was attempted. The smallest next experiment is a separately
+approved load-order identity diagnosis.
+
+## 2026-08-24 - 0.3.66 structured kDataLoaded refusal diagnostic
+
+**Confirmed implementation:** `src/LargeReferenceRuntimeCapture.cpp:1-812` now
+returns a bounded `ValidationFailure` from each normal pre-map gate and emits
+one separate schema-1 `large-ref-merge-refusal` record at info level. The
+closed reasons distinguish runtime/environment identity, data-handler and
+plugin count/entry/name/index gates, WRLD/CELL availability/readability/form
+identity, and large-reference storage readability. A refusal includes the full
+runtime/hash/case/worldspace attestation only after those values have passed
+their own checks; an `environment-runtime-identity` refusal must omit every
+identity field, while every other structured reason requires the complete
+identity set. Allocation and unknown-exception paths are literal fallback-only
+diagnostics, not structured refusal reasons. The map-stability gate still emits only
+the existing blocked admission event and does not call the refusal emitter.
+
+**Confirmed validator/runner boundary:**
+`tools/validate_large_ref_refusal.py:1-286` accepts exactly one prefixed or held-FD
+refusal record, schema 1, exact keys/types, closed reason/detail combinations,
+bounded count/index values, and expected identities. It rejects admission,
+ready/map/capture content, duplicate/mixed events, booleans as integers, and
+unknown fields. `tests/test_large_ref_refusal.py:1-389` covers these cases,
+including valid deterministic summary JSON and unlink/replacement rejection.
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-957` validates a
+refusal with the separate tool, writes only `refusal.jsonl` plus deterministic
+valid non-success `RefusalSummary.json`, re-attests both held objects after
+summary creation, preserves raw diagnostics, and returns
+status 3 instead of waiting for the outer polling cap. This path does not
+create the admission `Summary.json` and does not promote a refusal to map
+evidence.
+
+**Confirmed safety boundary:** `RunCapture`/listener installation remain
+`noexcept`; allocation/unknown exception paths use only the existing literal
+`OutputDebugStringA` fallback. Structured logger construction is confined to
+the normal caught path. No Skyrim/Proton runtime was launched for this source
+and test milestone; the prior no-event stock result remains launcher/plugin-
+start evidence and is not retroactively classified as a refusal.
+
+**Confirmed verification:** Focused refusal/admission/runtime-capture coverage
+passed 45/45; full Python discovery passed 165 tests (164 passed and one
+opt-in skip); offline Release, pinned-LZ4 Release, and Debug CTest matrices
+each passed 30/30; compileall, tracked shell syntax, and diff-check passed.
+The capped Windows Release package build produced the fresh 0.3.66 artifacts
+recorded in `docs/build-report.md`. An existing BUILD_TESTING Windows cache
+could not compile its tests because its imported configuration lacked the C++
+standard include path; a fresh pinned-toolchain BUILD_TESTING configure then
+compiled all 34 Windows targets, including hook/observer and fixture test
+executables. Cross-built PE tests were not executed on Linux. The changed
+plugin/package target compiled and linked successfully. No runtime was
+launched.
+
 ## 2026-08-24 - Scoped transient launcher ownership boundary
 
 **Confirmed implementation:** Before any capture/runtime directory creation or

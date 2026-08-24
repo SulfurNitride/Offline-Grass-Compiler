@@ -1,5 +1,38 @@
 # Prioritized unknowns
 
+## 0.3.66 controlled stock refusal result
+
+One approved stock run is now **Confirmed** to reach the structured refusal
+path. It returned status 3 after exactly one validated
+`full-plugin-count-mismatch` record (expected 2 full plugins, observed 5),
+with no admission or map event. This proves the refusal instrumentation and
+the narrow plugin-count gate only. It does not establish why five full plugins
+are loaded, whether the test overlay/load-order is the intended one, or any
+RNAM map behavior. The next experiment is a separately approved load-order
+identity diagnosis; fixture A/B remains gated.
+
+## 0.3.66 refusal-event boundary
+
+The structured refusal schema, granular source gates, and separate runner
+fast-fail path are **Confirmed** by synthetic tests and one controlled stock
+run. Which other gate a real Skyrim 1.6.1170 process would report remains
+**Unknown**. A validated refusal is not a successful admission and contains
+no map content. Live map lifetime/synchronization, merge/filter/order,
+attachment, collision membership, and generation remain **Unknown**.
+
+The refusal identity shape is exact: `environment-runtime-identity` omits all
+identity keys, every other structured reason requires the complete attestation,
+and allocation/unknown-exception paths are literal fallback-only diagnostics.
+They cannot produce a status-3 structured refusal record.
+
+The existing allocation-free literal fallback is **Confirmed** for exception
+paths by source-contract tests; allocation behavior of external SKSE logging
+sinks is not independently proven, so structured emission remains inside the
+normal `noexcept` containment boundary and failure to build it does not claim a
+refusal. Following the observed count refusal, the smallest next runtime
+experiment is a separately approved load-order/plugin-identity diagnosis,
+stopping before any map access.
+
 ## 0.3.65 admission-only runtime boundary
 
 The new mandatory launcher ownership boundary is **Confirmed** by synthetic

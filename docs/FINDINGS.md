@@ -1,5 +1,58 @@
 # Current findings
 
+## F-148 - 0.3.66 controlled stock refusal event
+
+**Status:** One live refusal event is **Confirmed** by the isolated runner and
+the separate validator. This is not map or merge evidence.
+
+The single approved command used capture
+`captures/private/large-ref-admission-stock-20260824T-refusal01` and returned
+status 3 in 15 seconds. It produced exactly one
+`large-ref-merge-refusal` event with reason
+`full-plugin-count-mismatch`, expected count 2 and observed count 5, for
+runtime `1.6.1170.0`, case `stock-solitude`, and WRLD `00037EDF`. The event
+attested the expected executable, Address Library, and target-input hashes;
+the validator accepted the complete record and found no admission, map, ready,
+or forbidden event. `RefusalSummary.json` was valid deterministic JSON and
+`Summary.json` was absent.
+
+The preserved runtime root is
+`runtime/private/large-ref-merge-20260824T073553Z-1049714`; the runner's
+bounded lifecycle left it and the capture intact for audit. Preserved raw
+GrassOracle and Gamescope diagnostics, registry query evidence, and SKSE logs
+show the refusal path; no fixture A/B run occurred. This identifies the next
+safe diagnosis as exact loaded-plugin/load-order admission, not live map
+traversal. Map stability, merge/filter/order, attachment, collision, and
+generation remain **Unknown**.
+
+## F-147 - 0.3.66 structured validation refusal
+
+**Status:** The refusal contract and fast-fail handling are **Confirmed** by
+source, synthetic tests, and the controlled stock event recorded in F-148.
+Other runtime gates remain **Unknown** until separately observed.
+
+`src/LargeReferenceRuntimeCapture.cpp` reports granular failures after the
+validated environment/runtime boundary and before any live
+`BGSLargeRefData`/`BSTHashMap` traversal. The separate
+`large-ref-merge-refusal` event carries schema 1, `status=blocked`, the
+fixed kDataLoaded phase, one closed reason, and only already-validated
+identities/details. The existing `large-ref-merge-admission` event remains
+the sole map-stability admission path.
+
+`tools/validate_large_ref_refusal.py` and
+`tests/test_large_ref_refusal.py` prove strict refusal schema, bounded
+details, exact identity shape (environment failures omit all identity keys;
+all other structured reasons require all of them), identity/type/key
+rejection, held-descriptor validation, and duplicate/cross-event/forbidden-map
+rejection. Allocation and unexpected exception names are rejected as forged
+structured reasons because they are fallback-only. The isolated runner
+classifies one validated refusal separately, writes `refusal.jsonl` and
+deterministic valid `RefusalSummary.json`, re-attests both objects after
+summary creation, preserves diagnostics, and exits nonzero promptly;
+mixed, malformed, duplicate, or forbidden records fail closed without an
+admission summary. No refusal may clear `largeReferenceMergeUnknown` or imply
+merge, attachment, collision, generation, modlist, or GUI behavior.
+
 ## F-146 - 0.3.65 transient cgroup ownership boundary
 
 **Status:** The launcher ownership boundary is **Confirmed** by source,

@@ -37,6 +37,7 @@ gamescope_bin="$(command -v gamescope || true)"
 launcher="${project_root}/scripts/launch-headless-fixture.sh"
 fixture_validator="${OGC_FIXTURE_VALIDATOR:-${project_root}/build/offline/offline_large_reference_fixture_parser_tests}"
 admission_validator="${OGC_LARGE_REF_ADMISSION_VALIDATOR:-${project_root}/tools/validate_large_ref_admission.py}"
+refusal_validator="${OGC_LARGE_REF_REFUSAL_VALIDATOR:-${project_root}/tools/validate_large_ref_refusal.py}"
 address_source="${GRASS_ORACLE_ADDRESS_LIBRARY_SOURCE:-${runtime_private}/game-overlay/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin}"
 config_ini="${project_root}/config/test/Skyrim.ini"
 config_prefs="${project_root}/config/test/SkyrimPrefs.ini"
@@ -109,7 +110,7 @@ verify_steam_client_root && verify_proton_inputs || {
 }
 for required in "${source_game}/SkyrimSE.exe" "${source_game}/skse64_loader.exe" \
     "${plugin_source}" "${address_source}" "${proton_bin}" "${wineserver_bin}" \
-    "${gamescope_bin}" "${launcher}" "${fixture_validator}" "${admission_validator}" \
+    "${gamescope_bin}" "${launcher}" "${fixture_validator}" "${admission_validator}" "${refusal_validator}" \
     "${config_ini}" "${config_prefs}"; do
     if [[ -z "${required}" || ! -f "${required}" || -L "${required}" ]]; then
         echo "required immutable input is missing or symlinked: ${required}" >&2
@@ -599,7 +600,9 @@ launcher_starttime="$(observer_process_starttime "${launcher_pid}" || true)"
 [[ "${launcher_starttime}" =~ ^[0-9]+$ ]] || { echo "launcher identity unavailable" >&2; exit 1; }
 poll_admission()
 {
-    python3 - "${prefix_directory_fd}" "${prefix_directory_device}" "${prefix_directory_inode}" "${capture_directory_fd}" "${capture_directory_device}" "${capture_directory_inode}" "${admission_validator}" "${exe_hash}" "${address_hash}" "${target_input_hash}" "${case_id}" "${worldspace}" <<'PY' || return 1
+    # Admission and refusal validators are separate required immutable inputs;
+    # a schema fallback would make a refusal path ambiguous.
+    python3 - "${prefix_directory_fd}" "${prefix_directory_device}" "${prefix_directory_inode}" "${capture_directory_fd}" "${capture_directory_device}" "${capture_directory_inode}" "${admission_validator}" "${refusal_validator}" "${exe_hash}" "${address_hash}" "${target_input_hash}" "${case_id}" "${worldspace}" <<'PY' || { status=$?; return "${status}"; }
 import errno, json, os, re, stat, subprocess, sys
 prefix_fd = int(sys.argv[1])
 prefix_device = int(sys.argv[2])
@@ -608,11 +611,12 @@ capture_fd = int(sys.argv[4])
 expected_device = int(sys.argv[5])
 expected_inode = int(sys.argv[6])
 admission_validator = sys.argv[7]
-expected_exe = sys.argv[8]
-expected_address = sys.argv[9]
-expected_target = sys.argv[10]
-expected_case = sys.argv[11]
-expected_worldspace = sys.argv[12]
+refusal_validator = sys.argv[8]
+expected_exe = sys.argv[9]
+expected_address = sys.argv[10]
+expected_target = sys.argv[11]
+expected_case = sys.argv[12]
+expected_worldspace = sys.argv[13]
 limit = 16 * 1024 * 1024
 if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
     raise SystemExit(2)
@@ -662,6 +666,34 @@ def read_regular(root_fd, relative, root_device, root_inode):
     finally:
         os.close(fd)
 
+def verify_output_object(file_fd, name, expected):
+    info = os.fstat(file_fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_size != len(expected):
+        raise SystemExit(2)
+    os.lseek(file_fd, 0, os.SEEK_SET)
+    chunks = []
+    remaining = len(expected)
+    while remaining:
+        chunk = os.read(file_fd, remaining)
+        if not chunk:
+            raise SystemExit(2)
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    if b"".join(chunks) != expected or os.fstat(file_fd).st_size != len(expected):
+        raise SystemExit(2)
+    try:
+        entry = os.stat(name, dir_fd=capture_fd, follow_symlinks=False)
+    except OSError:
+        raise SystemExit(2)
+    if (not stat.S_ISREG(entry.st_mode) or entry.st_dev != info.st_dev or
+            entry.st_ino != info.st_ino or entry.st_size != info.st_size):
+        raise SystemExit(2)
+    directory_info = os.fstat(capture_fd)
+    if (not stat.S_ISDIR(directory_info.st_mode) or
+            directory_info.st_dev != expected_device or
+            directory_info.st_ino != expected_inode):
+        raise SystemExit(2)
+
 logs = []
 for relative in log_candidates:
     content = read_regular(prefix_fd, relative, prefix_device, prefix_inode)
@@ -670,31 +702,50 @@ for relative in log_candidates:
 if len(logs) != 1:
     raise SystemExit(1)
 records = []
+refusal_records = []
 prefix_re = re.compile(r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\] \[[A-Za-z]+\] (.*)$")
 for path, content in logs:
-    for line in content.decode("utf-8", errors="strict").splitlines():
+    try:
+        lines = content.decode("utf-8", errors="strict").splitlines()
+    except UnicodeDecodeError:
+        raise SystemExit(2)
+    for line in lines:
         match = prefix_re.fullmatch(line)
-        if match is None or not match.group(1).startswith("{"):
+        if match is None:
+            continue
+        payload = match.group(1)
+        if not payload.startswith("{"):
             continue
         try:
-            value = json.loads(match.group(1))
+            value = json.loads(payload)
         except json.JSONDecodeError:
-            continue
+            raise SystemExit(2)
         if not isinstance(value, dict):
-            continue
+            raise SystemExit(2)
         event = value.get("event")
         if event in {"large-ref-merge-capture", "large-ref-merge-ready", "large-ref-merge-ready-map"} or (event == "large-ref-merge" and value.get("status") == "ready"):
             raise SystemExit(2)
         if event == "large-ref-merge-admission":
             records.append(value)
-if len(records) != 1:
+        if event == "large-ref-merge-refusal":
+            refusal_records.append(value)
+
+if records and refusal_records:
+    raise SystemExit(2)
+if len(records) > 1 or len(refusal_records) > 1:
+    raise SystemExit(2)
+if not records and not refusal_records:
     raise SystemExit(1)
+
 capture_info = os.fstat(capture_fd)
 if (not stat.S_ISDIR(capture_info.st_mode) or capture_info.st_dev != expected_device or
         capture_info.st_ino != expected_inode):
     raise SystemExit(2)
-payload = (json.dumps(records[0], separators=(",", ":")) + chr(10)).encode("utf-8")
-fd = os.open("admission.jsonl", os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=capture_fd)
+is_refusal = bool(refusal_records)
+name = "refusal.jsonl" if is_refusal else "admission.jsonl"
+record = refusal_records[0] if is_refusal else records[0]
+payload = (json.dumps(record, separators=(",", ":")) + chr(10)).encode("utf-8")
+fd = os.open(name, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=capture_fd)
 try:
     offset = 0
     while offset < len(payload):
@@ -704,50 +755,50 @@ try:
         offset += count
     os.fsync(fd)
     os.set_inheritable(fd, True)
+    validator_argv = [
+        sys.executable,
+        refusal_validator if is_refusal else admission_validator,
+        "--refusal-fd" if is_refusal else "--admission-fd", str(fd),
+        "--capture-device", str(expected_device),
+        "--capture-inode", str(expected_inode),
+        "--expected-exe-sha256", expected_exe,
+        "--expected-address-library-sha256", expected_address,
+        "--expected-target-input-sha256", expected_target,
+        "--expected-case", expected_case,
+        "--expected-worldspace", expected_worldspace,
+    ]
     validator = subprocess.run(
-        [
-            sys.executable,
-            admission_validator,
-            "--admission-fd", str(fd),
-            "--capture-device", str(expected_device),
-            "--capture-inode", str(expected_inode),
-            "--expected-exe-sha256", expected_exe,
-            "--expected-address-library-sha256", expected_address,
-            "--expected-target-input-sha256", expected_target,
-            "--expected-case", expected_case,
-            "--expected-worldspace", expected_worldspace,
-        ],
+        validator_argv,
         pass_fds=(fd, capture_fd),
         stdout=subprocess.DEVNULL,
         check=False,
     )
     if validator.returncode != 0:
-        raise SystemExit(1)
-    def verify_admission_object():
-        final_info = os.fstat(fd)
-        if not stat.S_ISREG(final_info.st_mode) or final_info.st_size != len(payload):
-            raise SystemExit(2)
-        os.lseek(fd, 0, os.SEEK_SET)
-        chunks = []
-        remaining = len(payload)
-        while remaining:
-            chunk = os.read(fd, remaining)
-            if not chunk:
-                raise SystemExit(2)
-            chunks.append(chunk)
-            remaining -= len(chunk)
-        content = b"".join(chunks)
-        if content != payload or os.fstat(fd).st_size != len(payload):
-            raise SystemExit(2)
-        entry = os.stat("admission.jsonl", dir_fd=capture_fd, follow_symlinks=False)
-        if (not stat.S_ISREG(entry.st_mode) or entry.st_dev != final_info.st_dev or
-                entry.st_ino != final_info.st_ino or entry.st_size != final_info.st_size):
-            raise SystemExit(2)
-    verify_admission_object()
-    capture_info = os.fstat(capture_fd)
-    if (not stat.S_ISDIR(capture_info.st_mode) or capture_info.st_dev != expected_device or
-            capture_info.st_ino != expected_inode):
         raise SystemExit(2)
+    verify_output_object(fd, name, payload)
+    if is_refusal:
+        marker_fd = os.open(
+            "RefusalSummary.json",
+            os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+            0o600,
+            dir_fd=capture_fd)
+        try:
+            marker = (b"{\"schema\":1,\"event\":\"large-ref-merge-refusal-summary\","
+                      b"\"status\":\"blocked\",\"result\":\"refusal-validated\"}\n")
+            offset = 0
+            while offset < len(marker):
+                count = os.write(marker_fd, marker[offset:])
+                if count <= 0:
+                    raise SystemExit(2)
+                offset += count
+            os.fsync(marker_fd)
+            verify_output_object(marker_fd, "RefusalSummary.json", marker)
+        finally:
+            os.close(marker_fd)
+        # Re-attest the refusal after the summary write. Neither object may be
+        # replaced between validation and the status-3 return.
+        verify_output_object(fd, name, payload)
+        raise SystemExit(3)
     summary_fd = os.open(
         "Summary.json",
         os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
@@ -768,24 +819,35 @@ try:
             raise SystemExit(2)
     finally:
         os.close(summary_fd)
-    verify_admission_object()
+    verify_output_object(fd, name, payload)
 finally:
     os.close(fd)
 PY
 }
 admission_found=0
+refusal_found=0
 for _ in $(seq 1 "${OBSERVER_ADMISSION_POLL_TICKS:-1200}"); do
     if poll_admission; then
         admission_found=1
         break
+    else
+        poll_status=$?
+        if [[ "${poll_status}" == 3 ]]; then
+            refusal_found=1
+            break
+        fi
+        if [[ "${poll_status}" == 2 ]]; then
+            echo "large-ref runtime emitted malformed, duplicate, or forbidden event" >&2
+            exit 1
+        fi
     fi
     if observer_child_reaped_or_gone "${launcher_pid}"; then
         break
     fi
     sleep "${OBSERVER_ADMISSION_POLL_INTERVAL_SECONDS:-1}"
 done
-if [[ "${admission_found}" != 1 ]]; then
-    echo "expected exactly one validated blocked admission event; preserving diagnostics" >&2
+if [[ "${admission_found}" != 1 && "${refusal_found}" != 1 ]]; then
+    echo "expected exactly one validated blocked admission or refusal event; preserving diagnostics" >&2
     exit 1
 fi
 preserve_runtime_diagnostics()
@@ -888,4 +950,8 @@ preserve_runtime_diagnostics || {
     exit 1
 }
 verify_immutable_inputs || { echo "immutable source identity changed during run" >&2; exit 1; }
+if [[ "${refusal_found}" == 1 ]]; then
+    echo "large-ref runtime refusal validated; preserving diagnostics and runtime root" >&2
+    exit 3
+fi
 runner_final_success=1

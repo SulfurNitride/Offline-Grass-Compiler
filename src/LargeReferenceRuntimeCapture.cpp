@@ -23,6 +23,8 @@ namespace grass_oracle
         constexpr std::string_view kAdmissionRuntime = "1.6.1170.0";
         constexpr std::string_view kAdmissionPhase =
             "kDataLoaded-read-only-before-cell-attachment";
+        constexpr std::string_view kRefusalEvent =
+            "large-ref-merge-refusal";
 
         struct ExpectedPlugin
         {
@@ -43,6 +45,61 @@ namespace grass_oracle
             std::array<ExpectedCell, 3u> cells{};
             std::size_t cellCount{};
         };
+
+        enum class FailureReason : std::uint8_t
+        {
+            kEnvironmentRuntimeIdentity,
+            kDataHandlerUnavailable,
+            kDataHandlerUnreadable,
+            kFullPluginCountMismatch,
+            kLightPluginCountMismatch,
+            kPluginEntryUnavailable,
+            kPluginEntryUnreadable,
+            kPluginNameMismatch,
+            kPluginIndexMismatch,
+            kWorldspaceUnavailable,
+            kWorldspaceUnreadable,
+            kWorldspaceFormIdMismatch,
+            kFixtureCellUnavailable,
+            kFixtureCellUnreadable,
+            kFixtureCellFormIdMismatch,
+            kFixtureCellRuntimeDataUnreadable,
+            kFixtureCellIdentityMismatch,
+            kLargeRefDataUnreadable,
+            kMapStabilityUnproven,
+            kAllocationFailure,
+            kUnexpectedCaptureFailure,
+            kListenerRegistrationFailed,
+            kInstallationFailure,
+        };
+
+        enum class FailureDetailKind : std::uint8_t
+        {
+            kNone,
+            kCount,
+            kIndex,
+        };
+
+        struct ValidationFailure
+        {
+            FailureReason reason{ FailureReason::kUnexpectedCaptureFailure };
+            FailureDetailKind detailKind{ FailureDetailKind::kNone };
+            std::uint32_t expected{};
+            std::uint32_t observed{};
+        };
+
+        void SetFailure(
+            ValidationFailure& failure,
+            FailureReason reason,
+            FailureDetailKind detailKind = FailureDetailKind::kNone,
+            std::uint32_t expected = 0u,
+            std::uint32_t observed = 0u) noexcept
+        {
+            failure.reason = reason;
+            failure.detailKind = detailKind;
+            failure.expected = expected;
+            failure.observed = observed;
+        }
 
         std::atomic<bool> g_scheduled{ false };
 
@@ -229,24 +286,39 @@ namespace grass_oracle
         [[nodiscard]] bool ValidateLoadedPlugins(
             std::string_view caseId,
             AdmissionPlan& plan,
-            RE::TESDataHandler*& dataHandler)
+            RE::TESDataHandler*& dataHandler,
+            ValidationFailure& failure)
         {
             dataHandler = RE::TESDataHandler::GetSingleton();
-            if (!dataHandler ||
-                !IsReadableRange(
+            if (!dataHandler) {
+                SetFailure(failure, FailureReason::kDataHandlerUnavailable);
+                return false;
+            }
+            if (!IsReadableRange(
                     reinterpret_cast<std::uintptr_t>(dataHandler),
                     sizeof(RE::TESDataHandler))) {
+                SetFailure(failure, FailureReason::kDataHandlerUnreadable);
                 return false;
             }
             const auto loadedCount = dataHandler->GetLoadedModCount();
-            if (caseId == "stock-solitude") {
-                if (loadedCount != 2u) {
-                    return false;
-                }
-            } else if (loadedCount != 5u) {
+            const auto expectedLoadedCount = caseId == "stock-solitude" ? 2u : 5u;
+            if (loadedCount != expectedLoadedCount) {
+                SetFailure(
+                    failure,
+                    FailureReason::kFullPluginCountMismatch,
+                    FailureDetailKind::kCount,
+                    expectedLoadedCount,
+                    loadedCount);
                 return false;
             }
-            if (dataHandler->GetLoadedLightModCount() != 0u) {
+            const auto loadedLightCount = dataHandler->GetLoadedLightModCount();
+            if (loadedLightCount != 0u) {
+                SetFailure(
+                    failure,
+                    FailureReason::kLightPluginCountMismatch,
+                    FailureDetailKind::kCount,
+                    0u,
+                    loadedLightCount);
                 return false;
             }
             std::uint8_t siblingAIndex = 0u;
@@ -254,16 +326,53 @@ namespace grass_oracle
             for (std::size_t index = 0u; index < plan.pluginCount; ++index) {
                 const auto loadedIndex = static_cast<std::uint8_t>(index);
                 const auto* file = dataHandler->LookupLoadedModByIndex(loadedIndex);
-                if (!file ||
-                    !IsReadableRange(
+                if (!file) {
+                    SetFailure(
+                        failure,
+                        FailureReason::kPluginEntryUnavailable,
+                        FailureDetailKind::kIndex,
+                        loadedIndex,
+                        0u);
+                    return false;
+                }
+                if (!IsReadableRange(
                         reinterpret_cast<std::uintptr_t>(file),
-                        sizeof(RE::TESFile)) ||
-                    !FilenameEquals(file, plan.plugins[index].name)) {
+                        sizeof(RE::TESFile))) {
+                    SetFailure(
+                        failure,
+                        FailureReason::kPluginEntryUnreadable,
+                        FailureDetailKind::kIndex,
+                        loadedIndex,
+                        loadedIndex);
+                    return false;
+                }
+                if (!FilenameEquals(file, plan.plugins[index].name)) {
+                    SetFailure(
+                        failure,
+                        FailureReason::kPluginNameMismatch,
+                        FailureDetailKind::kIndex,
+                        loadedIndex,
+                        loadedIndex);
                     return false;
                 }
                 const auto resolvedIndex = dataHandler->GetLoadedModIndex(
                     plan.plugins[index].name);
-                if (!resolvedIndex || *resolvedIndex != loadedIndex) {
+                if (!resolvedIndex) {
+                    SetFailure(
+                        failure,
+                        FailureReason::kPluginIndexMismatch,
+                        FailureDetailKind::kIndex,
+                        loadedIndex,
+                        0u);
+                    return false;
+                }
+                if (*resolvedIndex != loadedIndex) {
+                    SetFailure(
+                        failure,
+                        FailureReason::kPluginIndexMismatch,
+                        FailureDetailKind::kIndex,
+                        loadedIndex,
+                        *resolvedIndex);
                     return false;
                 }
                 if (plan.plugins[index].name == "MergeSiblingA.esp") {
@@ -274,6 +383,12 @@ namespace grass_oracle
             }
             if (plan.pluginCount == 5u) {
                 if (siblingAIndex == 0u || siblingBIndex == 0u) {
+                    SetFailure(
+                        failure,
+                        FailureReason::kPluginIndexMismatch,
+                        FailureDetailKind::kIndex,
+                        1u,
+                        (std::min)(siblingAIndex, siblingBIndex));
                     return false;
                 }
                 plan = BuildAdmissionPlan(caseId, siblingAIndex, siblingBIndex);
@@ -283,64 +398,103 @@ namespace grass_oracle
 
         [[nodiscard]] bool ValidateFixtureCell(
             const ExpectedCell& expected,
-            RE::FormID expectedWorldspace)
+            RE::FormID expectedWorldspace,
+            ValidationFailure& failure)
         {
             auto* cell = RE::TESForm::LookupByID<RE::TESObjectCELL>(
                 expected.formId);
-            if (!cell ||
-                !IsReadableRange(
+            if (!cell) {
+                SetFailure(failure, FailureReason::kFixtureCellUnavailable);
+                return false;
+            }
+            if (!IsReadableRange(
                     reinterpret_cast<std::uintptr_t>(cell),
-                    sizeof(RE::TESObjectCELL)) ||
-                cell->GetFormID() != expected.formId) {
+                    sizeof(RE::TESObjectCELL))) {
+                SetFailure(failure, FailureReason::kFixtureCellUnreadable);
+                return false;
+            }
+            if (cell->GetFormID() != expected.formId) {
+                SetFailure(failure, FailureReason::kFixtureCellFormIdMismatch);
                 return false;
             }
             const auto& runtimeData = cell->GetRuntimeData();
             if (!IsReadableRange(
                     reinterpret_cast<std::uintptr_t>(&runtimeData),
                     sizeof(RE::TESObjectCELL::RUNTIME_DATA)) ||
-                !runtimeData.cellData.exterior ||
-                !IsReadableRange(
+                !runtimeData.cellData.exterior) {
+                SetFailure(
+                    failure,
+                    FailureReason::kFixtureCellRuntimeDataUnreadable);
+                return false;
+            }
+            if (!IsReadableRange(
                     reinterpret_cast<std::uintptr_t>(runtimeData.cellData.exterior),
-                    sizeof(RE::EXTERIOR_DATA)) ||
-                runtimeData.cellData.exterior->cellX != expected.x ||
+                    sizeof(RE::EXTERIOR_DATA))) {
+                SetFailure(
+                    failure,
+                    FailureReason::kFixtureCellRuntimeDataUnreadable);
+                return false;
+            }
+            if (runtimeData.cellData.exterior->cellX != expected.x ||
                 runtimeData.cellData.exterior->cellY != expected.y ||
                 !runtimeData.worldSpace ||
                 !IsReadableRange(
                     reinterpret_cast<std::uintptr_t>(runtimeData.worldSpace),
                     sizeof(RE::TESWorldSpace)) ||
                 runtimeData.worldSpace->GetFormID() != expectedWorldspace) {
+                SetFailure(
+                    failure,
+                    FailureReason::kFixtureCellIdentityMismatch);
                 return false;
             }
             return true;
         }
 
-        enum class FailureReason : std::uint8_t
-        {
-            kIdentityMismatch,
-            kTargetMismatch,
-            kUnreadable,
-            kMapStabilityUnproven,
-            kAllocationFailure,
-            kCaptureFailure,
-            kListenerRegistrationFailed,
-            kInstallationFailure,
-        };
-
         [[nodiscard]] const char* FailureText(FailureReason reason) noexcept
         {
             switch (reason) {
-            case FailureReason::kIdentityMismatch:
-                return "identity-mismatch";
-            case FailureReason::kTargetMismatch:
-                return "target-mismatch";
-            case FailureReason::kUnreadable:
-                return "unreadable";
+            case FailureReason::kEnvironmentRuntimeIdentity:
+                return "environment-runtime-identity";
+            case FailureReason::kDataHandlerUnavailable:
+                return "data-handler-unavailable";
+            case FailureReason::kDataHandlerUnreadable:
+                return "data-handler-unreadable";
+            case FailureReason::kFullPluginCountMismatch:
+                return "full-plugin-count-mismatch";
+            case FailureReason::kLightPluginCountMismatch:
+                return "light-plugin-count-mismatch";
+            case FailureReason::kPluginEntryUnavailable:
+                return "plugin-entry-unavailable";
+            case FailureReason::kPluginEntryUnreadable:
+                return "plugin-entry-unreadable";
+            case FailureReason::kPluginNameMismatch:
+                return "plugin-name-mismatch";
+            case FailureReason::kPluginIndexMismatch:
+                return "plugin-index-mismatch";
+            case FailureReason::kWorldspaceUnavailable:
+                return "worldspace-unavailable";
+            case FailureReason::kWorldspaceUnreadable:
+                return "worldspace-unreadable";
+            case FailureReason::kWorldspaceFormIdMismatch:
+                return "worldspace-form-id-mismatch";
+            case FailureReason::kFixtureCellUnavailable:
+                return "fixture-cell-unavailable";
+            case FailureReason::kFixtureCellUnreadable:
+                return "fixture-cell-unreadable";
+            case FailureReason::kFixtureCellFormIdMismatch:
+                return "fixture-cell-form-id-mismatch";
+            case FailureReason::kFixtureCellRuntimeDataUnreadable:
+                return "fixture-cell-runtime-data-unreadable";
+            case FailureReason::kFixtureCellIdentityMismatch:
+                return "fixture-cell-identity-mismatch";
+            case FailureReason::kLargeRefDataUnreadable:
+                return "large-ref-data-unreadable";
             case FailureReason::kMapStabilityUnproven:
                 return "map-stability-unproven";
             case FailureReason::kAllocationFailure:
                 return "allocation-failure";
-            case FailureReason::kCaptureFailure:
-                return "capture-failure";
+            case FailureReason::kUnexpectedCaptureFailure:
+                return "unexpected-capture-failure";
             case FailureReason::kListenerRegistrationFailed:
                 return "listener-registration-failed";
             case FailureReason::kInstallationFailure:
@@ -434,6 +588,66 @@ namespace grass_oracle
             SKSE::log::info("{}", event);
         }
 
+        struct RefusalAttestation
+        {
+            bool hasIdentity{};
+            std::string_view executableHash;
+            std::string_view addressLibraryHash;
+            std::string_view targetInputHash;
+            std::string_view caseId;
+            RE::FormID worldspace{};
+        };
+
+        [[nodiscard]] std::string BuildRefusalEvent(
+            const RefusalAttestation& attestation,
+            const ValidationFailure& failure)
+        {
+            std::string output;
+            output.reserve(768u);
+            output.append("{\"schema\":1,\"event\":\"");
+            output.append(kRefusalEvent);
+            output.append("\",\"status\":\"blocked\",\"reason\":\"");
+            output.append(FailureText(failure.reason));
+            output.append("\",\"runtime\":\"");
+            output.append(kAdmissionRuntime);
+            output.append("\",\"phase\":\"");
+            output.append(kAdmissionPhase);
+            output.push_back('"');
+            if (attestation.hasIdentity) {
+                output.append(",\"executable_sha256\":\"");
+                output.append(attestation.executableHash);
+                output.append("\",\"address_library_sha256\":\"");
+                output.append(attestation.addressLibraryHash);
+                output.append("\",\"target_input_sha256\":\"");
+                output.append(attestation.targetInputHash);
+                output.append("\",\"case_id\":\"");
+                output.append(attestation.caseId);
+                output.append("\",\"worldspace_form_id\":");
+                AppendFormId(output, attestation.worldspace);
+            }
+            if (failure.detailKind == FailureDetailKind::kCount) {
+                output.append(",\"expected_count\":");
+                output.append(std::to_string(failure.expected));
+                output.append(",\"observed_count\":");
+                output.append(std::to_string(failure.observed));
+            } else if (failure.detailKind == FailureDetailKind::kIndex) {
+                output.append(",\"expected_index\":");
+                output.append(std::to_string(failure.expected));
+                output.append(",\"observed_index\":");
+                output.append(std::to_string(failure.observed));
+            }
+            output.push_back('}');
+            return output;
+        }
+
+        void EmitRefusalEvent(
+            const RefusalAttestation& attestation,
+            const ValidationFailure& failure)
+        {
+            const auto event = BuildRefusalEvent(attestation, failure);
+            SKSE::log::info("{}", event);
+        }
+
         // This path is also used from bad_alloc/unknown-exception handlers.
         // Keep it limited to preselected literals and the C debug API: no
         // SKSE/fmt/spdlog sink is proven allocation-free or noexcept here.
@@ -463,6 +677,7 @@ namespace grass_oracle
                 RE::FormID expectedWorldspace = 0u;
                 const auto module = GetModuleHandleW(nullptr);
                 const auto runtime = REL::Module::get().version();
+                ValidationFailure failure{};
                 if (!IsExpectedSkyrimModule(module) ||
                     runtime.major() != 1u || runtime.minor() != 6u ||
                     runtime.patch() != 1170u || runtime.build() != 0u ||
@@ -472,13 +687,21 @@ namespace grass_oracle
                     !caseId || !IsAllowedCase(*caseId) ||
                     !IsHash(*executableHash) || !IsHash(*addressLibraryHash) ||
                     !IsHash(*targetInputHash)) {
-                    LogFailure(FailureReason::kIdentityMismatch);
+                    SetFailure(failure, FailureReason::kEnvironmentRuntimeIdentity);
+                    EmitRefusalEvent({}, failure);
                     return;
                 }
+                const RefusalAttestation attestation{
+                    true,
+                    *executableHash,
+                    *addressLibraryHash,
+                    *targetInputHash,
+                    *caseId,
+                    expectedWorldspace };
                 AdmissionPlan plan = BuildAdmissionPlan(*caseId, 0u, 0u);
                 RE::TESDataHandler* dataHandler = nullptr;
-                if (!ValidateLoadedPlugins(*caseId, plan, dataHandler)) {
-                    LogFailure(FailureReason::kTargetMismatch);
+                if (!ValidateLoadedPlugins(*caseId, plan, dataHandler, failure)) {
+                    EmitRefusalEvent(attestation, failure);
                     return;
                 }
                 (void)dataHandler;
@@ -492,24 +715,31 @@ namespace grass_oracle
                 if (!worldspace ||
                     !IsReadableRange(
                         reinterpret_cast<std::uintptr_t>(worldspace),
-                        sizeof(RE::TESWorldSpace))) {
-                    LogFailure(FailureReason::kTargetMismatch);
+                    sizeof(RE::TESWorldSpace))) {
+                    SetFailure(
+                        failure,
+                        worldspace ? FailureReason::kWorldspaceUnreadable :
+                                     FailureReason::kWorldspaceUnavailable);
+                    EmitRefusalEvent(attestation, failure);
                     return;
                 }
                 if (worldspace->GetFormID() != expectedWorldspace) {
-                    LogFailure(FailureReason::kTargetMismatch);
+                    SetFailure(failure, FailureReason::kWorldspaceFormIdMismatch);
+                    EmitRefusalEvent(attestation, failure);
                     return;
                 }
                 for (std::size_t index = 0u; index < plan.cellCount; ++index) {
-                    if (!ValidateFixtureCell(plan.cells[index], expectedWorldspace)) {
-                        LogFailure(FailureReason::kTargetMismatch);
+                    if (!ValidateFixtureCell(
+                            plan.cells[index], expectedWorldspace, failure)) {
+                        EmitRefusalEvent(attestation, failure);
                         return;
                     }
                 }
                 if (!IsReadableRange(
                         reinterpret_cast<std::uintptr_t>(&worldspace->largeRefData),
                         sizeof(RE::BGSLargeRefData))) {
-                    LogFailure(FailureReason::kUnreadable);
+                    SetFailure(failure, FailureReason::kLargeRefDataUnreadable);
+                    EmitRefusalEvent(attestation, failure);
                     return;
                 }
 
@@ -518,7 +748,6 @@ namespace grass_oracle
                 // Never iterate these live maps speculatively. This explicit
                 // gate emits no map content and is the only safe runtime
                 // result until a synchronized snapshot seam is established.
-                LogFailure(FailureReason::kMapStabilityUnproven);
                 EmitAdmissionEvent(
                     *executableHash,
                     *addressLibraryHash,
@@ -529,7 +758,7 @@ namespace grass_oracle
             } catch (const std::bad_alloc&) {
                 LogFailure(FailureReason::kAllocationFailure);
             } catch (...) {
-                LogFailure(FailureReason::kCaptureFailure);
+                LogFailure(FailureReason::kUnexpectedCaptureFailure);
             }
         }
 
@@ -563,7 +792,7 @@ namespace grass_oracle
                 !executableHash || !addressLibraryHash || !targetInputHash || !caseId ||
                 !IsAllowedCase(*caseId) || !IsHash(*executableHash) ||
                 !IsHash(*addressLibraryHash) || !IsHash(*targetInputHash)) {
-                LogFailure(FailureReason::kIdentityMismatch);
+                LogFailure(FailureReason::kEnvironmentRuntimeIdentity);
                 return false;
             }
             auto* messaging = SKSE::GetMessagingInterface();

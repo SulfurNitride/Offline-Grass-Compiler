@@ -454,6 +454,14 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
         self.assertIn('map-stability-unproven', source)
         self.assertIn('large-ref-merge-admission', source)
+        self.assertIn('large-ref-merge-refusal', source)
+        self.assertIn('EmitRefusalEvent', source)
+        for reason in (
+            'kFullPluginCountMismatch', 'kLightPluginCountMismatch',
+            'kPluginNameMismatch', 'kWorldspaceUnavailable',
+            'kFixtureCellIdentityMismatch', 'kLargeRefDataUnreadable',
+        ):
+            self.assertIn(reason, source)
         self.assertIn('EmitAdmissionEvent', source)
         self.assertIn('void RunCapture() noexcept', source)
         self.assertIn('bool InstallLargeReferenceRuntimeCapture() noexcept', source)
@@ -464,6 +472,15 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         self.assertLess(source.index('ValidateLoadedPlugins'), source.index('LookupByID<RE::TESWorldSpace>'))
         self.assertNotIn('ReadFullMap(', source)
         self.assertNotIn('for (const auto& entry : map)', source)
+
+    def test_worldspace_token_parser_advances_once_per_hex_digit(self) -> None:
+        source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
+        begin = source.index("bool IsExactWorldspaceToken(")
+        end = source.index("AdmissionPlan BuildAdmissionPlan", begin)
+        parser = source[begin:end]
+        self.assertIn("value.size() != 8u", parser)
+        self.assertEqual(parser.count("parsed <<= 4u"), 1)
+        self.assertIn("character >= '0' && character <= '9'", parser)
 
     def test_runtime_failure_fallback_is_literal_and_allocation_free(self) -> None:
         source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
@@ -476,6 +493,16 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         self.assertNotIn("std::string", body)
         self.assertNotIn("std::format", body)
         self.assertIn("FailureText(reason)", body)
+
+    def test_map_gate_emits_admission_only_and_refusal_is_separate(self) -> None:
+        source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
+        map_gate = source.index("CommonLib's BSTHashMap")
+        map_tail = source.index("} catch (const std::bad_alloc&)", map_gate)
+        self.assertIn("EmitAdmissionEvent", source[map_gate:map_tail])
+        self.assertNotIn("LogFailure(FailureReason::kMapStabilityUnproven)", source)
+        refusal = source.index("BuildRefusalEvent")
+        self.assertIn('expected_count', source[refusal:])
+        self.assertIn('expected_index', source[refusal:])
 
 
 if __name__ == "__main__":
