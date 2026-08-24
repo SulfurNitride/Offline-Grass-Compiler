@@ -1,5 +1,36 @@
 # Prioritized unknowns
 
+## 0.3.67 repaired Fixture A/B runtime identity
+
+The eight-plugin, zero-light contract is **Inference/Hypothesis** from the
+confirmed failed-A count mismatch and the architectural decision to preserve
+all five base masters. Synthetic generator/parser/validator tests prove the
+expected order and derived IDs only. A fresh live admission event must still
+prove runtime order, WRLD `05000800`, and A/B CELL IDs before any of these are
+promoted. The runtime event, not pre-launch Plugins.txt readback, is
+authoritative. No live run was performed in this checkpoint.
+
+The exact runtime case/order and any engine-side load-order cause remain
+Unknown. The runner and native case/WRLD gates are only pre-launch/input
+attestation; they cannot establish what Skyrim loaded. A live admission event
+is still required before promoting `05000800` or the A/B CELL IDs.
+
+## 0.3.67 Fixture A load-order boundary
+
+One separately approved Fixture A attempt is **Confirmed** to reach the
+structured refusal path but not admission. It reported
+`full-plugin-count-mismatch` for `fixture-order-a`, expected 5 full plugins,
+observed 8, and no map/ready/forbidden event. The exact unit was collected
+with an empty cgroup, the retained root and ignored capture remain preserved,
+and no project-owned process survived. Fixture B was not run. The exact
+runtime order and its launcher/overlay cause remain unproven and are therefore
+**Unknown**. The confirmed count-eight observation and overlay audit support
+the bounded **Inference** that the eight full plugins are the five canonical
+masters plus the three synthetic fixture plugins; whether any other launcher
+or overlay detail diverges remains Unknown. No fixture CELL/RNAM/map semantics
+follow; the repaired contract still requires a separately reviewed live
+admission event.
+
 ## 0.3.67 confirmed stock admission and retention
 
 One separately approved stock-solitude run is **Confirmed** to emit exactly

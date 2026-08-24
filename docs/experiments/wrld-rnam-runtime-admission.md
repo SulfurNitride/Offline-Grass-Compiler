@@ -1,5 +1,20 @@
 # WRLD RNAM runtime admission experiment
 
+## 0.3.67 case-bound Fixture A/B preflight
+
+The isolated runner now rejects a fixture manifest unless the requested case
+matches its exact case ID, five-master-plus-three-fixture runtime order and
+indices, local/runtime WRLD values, sibling-order flag, and synthetic plugin
+entries. Synthetic regressions invoke this extracted preflight for both A and
+B, accept each matching manifest, and reject each swapped/corrupted manifest.
+
+The native installation and `RunCapture` gates independently bind
+`stock-solitude` to `00037EDF` and both fixture cases to `05000800` before
+listener registration or admission-plan construction. Crossed case/WRLD pairs
+are rejected at environment/runtime identity. These checks are **Confirmed**
+source/contract behavior only; they do not establish what Skyrim loads. No
+Skyrim launch was performed.
+
 ## 0.3.67 canonical stock-master experiment
 
 The stock experiment required exactly five full plugins in this order:
@@ -56,6 +71,34 @@ the blocked event and empty `cells[]` do not establish RNAM/map stability,
 merge/filter/order, attachment, grass generation, or compiler throughput.
 Fixture A/B remains the next separately gated base-master-aware map-integration
 and validation milestone and was not run.
+
+## 0.3.67 Fixture A refusal checkpoint
+
+Exactly one separately approved Fixture A command was run:
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh \
+  captures/private/large-ref-admission-fixture-a-20260824T-retain01 a
+```
+
+It exited 3 after 16.353 seconds wall time (13.144 seconds CPU, 1.4 GiB
+peak). The runner and refusal validator accepted exactly one schema-1
+`large-ref-merge-refusal` record with `case_id=fixture-order-a`, WRLD
+`02000800`, reason `full-plugin-count-mismatch`, expected full-plugin count 5,
+and observed count 8. No admission, map, ready, or forbidden event was
+accepted. The private capture remains preserved.
+
+The transient unit
+`ogc-large-ref-merge-20260824T141648Z-1319643-4624.service` is collected
+(`not-found/inactive/dead`, `Result=success`, empty `ControlGroup`). The
+retained root
+`runtime/private/large-ref-merge-20260824T141648Z-1319652` remains intact;
+read-only identity matched device 54/inode 49929013, and no project-owned
+runtime process survived. This is a fixture load-order/plugin-count refusal
+only. It does not establish fixture CELL identity, RNAM/map stability,
+merge/attachment, collision, generation, or throughput. Fixture B was not run;
+the next decisive experiment is a separately reviewed diagnosis of the
+eight-plugin fixture load order.
 
 ## 0.3.66 controlled stock refusal run
 
@@ -118,10 +161,27 @@ requires zero loaded light mods in the runtime admission.
 
 Only if that stock event and cleanup both succeed may the runner execute one
 fresh fixture-order-a root and then one fresh reversed fixture-order-b root.
-Each fixture event must prove five-plugin order and indices, WRLD `02000800`,
-and the three sibling CELL runtime IDs/coordinates/worldspace pointers. The
+Each fixture event must prove the eight-plugin order (five canonical masters
+plus three synthetic full plugins), zero lights, WRLD `05000800`, and the three
+order-specific sibling CELL runtime IDs/coordinates/worldspace pointers. The
 events remain blocked admission evidence; they do not establish RNAM map
 contents, merge order, attachment, collision membership, or generation.
+
+## 0.3.67 base-master-aware fixture contract repair
+
+The earlier Fixture A refusal is **Confirmed** to have failed closed before
+admission with expected full-plugin count 5 and observed count 8. The repaired
+contract is **Inference/Hypothesis** pending a fresh live admission: it keeps
+the five canonical full masters visible, adds `MergeMaster.esm`, then orders
+the two siblings A/B, with zero light plugins. MergeMaster is therefore
+expected at runtime index 5 and the WRLD is expected to be `05000800`.
+
+Synthetic expected identity is A: `06000A08`, `07000A09`, `07000A0A`; B:
+`07000A08`, `06000A09`, `06000A0A`, with A coordinates (5,0), (7,0), (8,0)
+and the same B coordinates. Generator/parser/validator tests pass for both
+orders, and the runner performs a deterministic pre-launch Plugins.txt
+readback. That readback is input attestation only; a future runtime event is
+authoritative. No live run was performed in this checkpoint.
 
 Before this procedure can mutate a capture/runtime root or invoke Proton, the
 runner now enters a unique transient user-systemd unit. Because the pinned

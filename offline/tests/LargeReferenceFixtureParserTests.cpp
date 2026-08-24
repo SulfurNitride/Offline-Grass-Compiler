@@ -269,6 +269,9 @@ int main(int argc, char** argv)
     std::vector<ogc::PluginHeader> loadOrder{
         { "Skyrim.esm", ogc::PluginStyle::full, {} },
         { "Update.esm", ogc::PluginStyle::full, {} },
+        { "Dawnguard.esm", ogc::PluginStyle::full, {} },
+        { "HearthFires.esm", ogc::PluginStyle::full, {} },
+        { "Dragonborn.esm", ogc::PluginStyle::full, {} },
     };
     for (const auto& plugin : fixture) {
         loadOrder.push_back(plugin.header);
@@ -277,21 +280,22 @@ int main(int argc, char** argv)
     Require(static_cast<bool>(resolverResult), "production FormIdResolver rejected fixture load order");
     const auto& resolver = resolverResult.value;
     for (std::size_t index = 0; index < fixture.size(); ++index) {
-        const auto source = index + 2u;
+        const auto source = index + 5u;
         ValidateWorldPayload(fixture[index], source, resolver);
         ValidateCellsAndReferences(fixture[index], source, resolver);
     }
 
     std::vector<ogc::PluginIndex> indexes;
-    indexes.reserve(fixture.size());
+    indexes.resize(5u);
+    indexes.reserve(loadOrder.size());
     for (const auto& plugin : fixture) {
         indexes.push_back(plugin.scan.index);
     }
     const auto winners = ogc::ResolveWinningRecords(
-        std::span<const ogc::PluginHeader>(loadOrder).subspan(2u), indexes);
+        loadOrder, indexes);
     Require(static_cast<bool>(winners), "production winning-record resolver rejected fixture");
-    const auto movedPluginIndex = order == "a" ? 1u : 2u;
-    const auto deletedPluginIndex = order == "a" ? 2u : 1u;
+    const auto movedPluginIndex = order == "a" ? 6u : 7u;
+    const auto deletedPluginIndex = order == "a" ? 7u : 6u;
     const auto findWinner = [&](std::string_view plugin, std::uint32_t localId) {
         return std::find_if(
             winners.value.begin(),

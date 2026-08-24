@@ -13,11 +13,12 @@ namespace grass_oracle
     namespace
     {
         // Fixture WRLD/CELL FormIDs are derived from the fixture manifest.
-        // MergeMaster is runtime index 2 after Skyrim.esm/Update.esm. Stock
-        // admission separately proves the complete five-master base order.
+        // MergeMaster is runtime index 5 after the five canonical Skyrim AE
+        // full masters. Stock admission separately proves that base order.
+        constexpr RE::FormID kFixtureWorldspaceFormId = 0x05000800u;
         constexpr std::array<RE::FormID, 2u> kAllowedWorldspaces{
             ogc::kSolitudeWorldspaceFormId,
-            0x02000800u,
+            kFixtureWorldspaceFormId,
         };
         constexpr std::string_view kAdmissionEvent =
             "large-ref-merge-admission";
@@ -41,7 +42,7 @@ namespace grass_oracle
 
         struct AdmissionPlan
         {
-            std::array<ExpectedPlugin, 5u> plugins{};
+            std::array<ExpectedPlugin, 8u> plugins{};
             std::size_t pluginCount{};
             std::array<ExpectedCell, 3u> cells{};
             std::size_t cellCount{};
@@ -207,6 +208,18 @@ namespace grass_oracle
                 value == "fixture-order-b";
         }
 
+        [[nodiscard]] bool IsCaseWorldspace(
+            std::string_view caseId,
+            RE::FormID worldspace) noexcept
+        {
+            if (caseId == "stock-solitude") {
+                return worldspace == ogc::kSolitudeWorldspaceFormId;
+            }
+            return (caseId == "fixture-order-a" ||
+                    caseId == "fixture-order-b") &&
+                worldspace == kFixtureWorldspaceFormId;
+        }
+
         [[nodiscard]] bool IsExactWorldspaceToken(
             std::string_view value,
             RE::FormID& result) noexcept
@@ -246,15 +259,18 @@ namespace grass_oracle
             }
             plan.plugins[0] = { "Skyrim.esm" };
             plan.plugins[1] = { "Update.esm" };
-            plan.plugins[2] = { "MergeMaster.esm" };
+            plan.plugins[2] = { "Dawnguard.esm" };
+            plan.plugins[3] = { "HearthFires.esm" };
+            plan.plugins[4] = { "Dragonborn.esm" };
+            plan.plugins[5] = { "MergeMaster.esm" };
             if (caseId == "fixture-order-a") {
-                plan.plugins[3] = { "MergeSiblingA.esp" };
-                plan.plugins[4] = { "MergeSiblingB.esp" };
+                plan.plugins[6] = { "MergeSiblingA.esp" };
+                plan.plugins[7] = { "MergeSiblingB.esp" };
             } else {
-                plan.plugins[3] = { "MergeSiblingB.esp" };
-                plan.plugins[4] = { "MergeSiblingA.esp" };
+                plan.plugins[6] = { "MergeSiblingB.esp" };
+                plan.plugins[7] = { "MergeSiblingA.esp" };
             }
-            plan.pluginCount = 5u;
+            plan.pluginCount = 8u;
             plan.cells[0] = {
                 (static_cast<RE::FormID>(siblingAIndex) << 24u) | 0xA08u,
                 5,
@@ -693,6 +709,7 @@ namespace grass_oracle
                     !IsExactWorldspaceToken(*expectedWorldspaceText, expectedWorldspace) ||
                     !executableHash || !addressLibraryHash || !targetInputHash ||
                     !caseId || !IsAllowedCase(*caseId) ||
+                    !IsCaseWorldspace(*caseId, expectedWorldspace) ||
                     !IsHash(*executableHash) || !IsHash(*addressLibraryHash) ||
                     !IsHash(*targetInputHash)) {
                     SetFailure(failure, FailureReason::kEnvironmentRuntimeIdentity);
@@ -798,7 +815,8 @@ namespace grass_oracle
                 runtime.patch() != 1170u || runtime.build() != 0u ||
                 !worldspaceText || !IsExactWorldspaceToken(*worldspaceText, worldspace) ||
                 !executableHash || !addressLibraryHash || !targetInputHash || !caseId ||
-                !IsAllowedCase(*caseId) || !IsHash(*executableHash) ||
+                !IsAllowedCase(*caseId) || !IsCaseWorldspace(*caseId, worldspace) ||
+                !IsHash(*executableHash) ||
                 !IsHash(*addressLibraryHash) || !IsHash(*targetInputHash)) {
                 LogFailure(FailureReason::kEnvironmentRuntimeIdentity);
                 return false;

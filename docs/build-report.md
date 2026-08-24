@@ -1,5 +1,92 @@
 # Reproducible build report
 
+## 2026-08-24 - Fixture A/B case-binding hardening
+
+This follow-up changed native runtime source, so the package was rebuilt with
+the repository build wrapper (four parallel jobs). No Skyrim process or live
+Fixture A/B run was started. The runner and native case/WRLD behavior were
+covered synthetically; the exact runtime order remains unproven.
+
+```text
+python3 -m unittest tests.test_large_ref_admission tests.test_large_ref_refusal tests.test_large_ref_runtime_capture -q  # 51/51 passed
+python3 -m unittest discover -s tests -p 'test_*.py' -q                  # 219 collected, 218 passed, 1 opt-in skip
+bash -n scripts/run-oracle-large-ref-merge-isolated.sh                  # passed
+python3 -m compileall -q tools tests                                    # passed
+git diff --check                                                         # passed
+cmake --build build/offline --parallel 4 && ctest --test-dir build/offline --output-on-failure --parallel 4              # 30/30
+cmake --build build/offline-lz4 --parallel 4 && ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4    # 30/30
+cmake --build build/offline-debug --parallel 4 && ctest --test-dir build/offline-debug --output-on-failure --parallel 4 # 30/30
+./scripts/build-container.sh  # passed
+```
+
+`build/GrassOracle.dll` is 1,374,720 bytes with SHA-256
+`888151abeed8bf8c8ed54059ce5810b7fffdbb52fc0c3745ff0eb3d1dab06ac4`;
+`dist/GrassOracle-0.3.67.zip` is 471,141 bytes with SHA-256
+`abfded36e21405ef33b66281c4d754f39a05f162e9ce50b43534cdc6e02bb717`.
+
+## 2026-08-24 - Fixture A load-order refusal
+
+Exactly one separately approved Fixture A command was run:
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh \
+  captures/private/large-ref-admission-fixture-a-20260824T-retain01 a
+```
+
+It exited 3 after 16.353 seconds wall time (13.144 seconds CPU, 1.4 GiB
+peak). The runner accepted exactly one structured refusal for
+`fixture-order-a`, WRLD `02000800`, reason `full-plugin-count-mismatch`,
+expected 5 full plugins, observed 8. No admission, map, ready, or forbidden
+event was accepted. The private capture remains preserved.
+
+The exact unit
+`ogc-large-ref-merge-20260824T141648Z-1319643-4624.service` is collected
+(`not-found/inactive/dead`, `Result=success`, empty `ControlGroup`). The
+retained root `runtime/private/large-ref-merge-20260824T141648Z-1319652`
+matched device 54/inode 49929013 and remains intact; no project-owned runtime
+process survived. This is a fixture load-order refusal only. Fixture B was not
+run, and no CELL/RNAM/map/merge/attachment/generation or throughput conclusion
+follows. The next step is a separately reviewed diagnosis of the eight-plugin
+fixture load order.
+
+## 2026-08-24 - Base-master-aware Fixture A/B contract repair
+
+This was a static/synthetic milestone; no Skyrim process, normal Steam/Proton
+profile, modlist, or live Fixture A/B run was started. The retained failed-A
+refusal remains **Confirmed** evidence of the old five-versus-eight mismatch.
+The repaired contract is **Inference/Hypothesis** pending runtime admission:
+five canonical full masters, `MergeMaster.esm`, then A/B sibling order; eight
+full plugins, zero lights, WRLD `05000800`; A cells `06000A08`, `07000A09`,
+`07000A0A`; B cells `07000A08`, `06000A09`, `06000A0A`.
+
+Validation commands and results:
+
+```text
+python3 -m unittest tests.test_large_ref_admission tests.test_large_ref_refusal tests.test_large_ref_runtime_capture -v  # 49/49 passed
+python3 -m unittest discover -s tests -p 'test_*.py' -q                    # 217 collected, 216 passed, 1 opt-in skip
+build/offline/offline_large_reference_fixture_parser_tests FIXTURE a      # passed
+build/offline/offline_large_reference_fixture_parser_tests FIXTURE b      # passed
+cmake --build build/offline --parallel 4 && ctest --test-dir build/offline --output-on-failure --parallel 4          # 30/30
+cmake --build build/offline-lz4 --parallel 4 && ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4 # 30/30
+cmake --build build/offline-debug --parallel 4 && ctest --test-dir build/offline-debug --output-on-failure --parallel 4 # 30/30
+bash -n scripts/run-oracle-large-ref-merge-isolated.sh                         # passed
+python3 -m compileall -q tools tests                                             # passed
+git diff --check                                                                  # passed
+python3 tests/test_observer_prefix_process_scan.py                                # 15/15 passed
+bash tests/test_observer_process_lifecycle.sh                                     # passed
+bash tests/test_observer_prefix_cleanup.sh                                        # passed
+bash tests/test_oracle_ownership_cleanup.sh                                       # passed
+bash tests/test_oracle_collision_modes.sh                                         # passed
+./scripts/build-container.sh                                                      # passed, four-job package build
+```
+
+Rebuilt artifacts: `build/GrassOracle.dll` is 1,374,720 bytes with SHA-256
+`63544acf0dba43b4c6dfc058b2067f93e9aac1bedaa5dddd555a432529525927`;
+`dist/GrassOracle-0.3.67.zip` is 470,974 bytes with SHA-256
+`cd9c5d19eebeb409b104f1d3e64e9cd93c06551682545802b029664ff58bb6c8`.
+The package contains only `SKSE/Plugins/GrassOracle.dll`; no proprietary
+asset or Address Library database was added to tracking.
+
 ## 2026-08-24 - Confirmed stock admission and retained cleanup
 
 Exactly one separately approved command was run:

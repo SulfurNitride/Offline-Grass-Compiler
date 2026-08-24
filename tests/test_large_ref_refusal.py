@@ -31,7 +31,10 @@ def logger_line(value: dict[str, object]) -> str:
     return "[2026-08-24 00:00:00.000] [info] " + json.dumps(value)
 
 
-def refusal(reason: str = "full-plugin-count-mismatch") -> dict[str, object]:
+def refusal(
+    reason: str = "full-plugin-count-mismatch",
+    case_id: str = "stock-solitude",
+) -> dict[str, object]:
     value: dict[str, object] = {
         "schema": 1,
         "event": "large-ref-merge-refusal",
@@ -42,8 +45,8 @@ def refusal(reason: str = "full-plugin-count-mismatch") -> dict[str, object]:
         "executable_sha256": "a" * 64,
         "address_library_sha256": "b" * 64,
         "target_input_sha256": "c" * 64,
-        "case_id": "stock-solitude",
-        "worldspace_form_id": "00037EDF",
+        "case_id": case_id,
+        "worldspace_form_id": "00037EDF" if case_id == "stock-solitude" else "05000800",
     }
     if reason == "environment-runtime-identity":
         for key in (
@@ -52,8 +55,8 @@ def refusal(reason: str = "full-plugin-count-mismatch") -> dict[str, object]:
         ):
             value.pop(key)
     if reason in VALIDATOR.COUNT_REASONS:
-        value["expected_count"] = 2
-        value["observed_count"] = 3
+        value["expected_count"] = VALIDATOR.expected_full_plugin_count(case_id) if reason == "full-plugin-count-mismatch" else 0
+        value["observed_count"] = value["expected_count"] + 1
     if reason in VALIDATOR.INDEX_REASONS:
         value["expected_index"] = 1
         value["observed_index"] = 2
@@ -97,6 +100,20 @@ class LargeReferenceRefusalTests(unittest.TestCase):
                     expected_case="stock-solitude",
                     expected_worldspace="00037EDF",
                 )
+
+    def test_fixture_full_plugin_refusal_contract_is_eight_and_base_aware(self) -> None:
+        for case_id in ("fixture-order-a", "fixture-order-b"):
+            value = refusal(case_id=case_id)
+            VALIDATOR.validate_record(
+                value,
+                expected_case=case_id,
+                expected_worldspace="05000800",
+            )
+            self.assertEqual(value["expected_count"], 8)
+        invalid = refusal(case_id="fixture-order-a")
+        invalid["expected_count"] = 5
+        with self.assertRaisesRegex(ValueError, "case contract"):
+            VALIDATOR.validate_record(invalid)
 
     def test_environment_failure_requires_all_identity_fields_absent(self) -> None:
         value = refusal("environment-runtime-identity")

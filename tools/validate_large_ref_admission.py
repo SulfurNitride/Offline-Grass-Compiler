@@ -25,6 +25,13 @@ PHASE = "kDataLoaded-read-only-before-cell-attachment"
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 WORLDSPACE_RE = re.compile(r"^[0-9A-F]{8}$")
 CASES = {"stock-solitude", "fixture-order-a", "fixture-order-b"}
+BASE_MASTERS = [
+    "Skyrim.esm",
+    "Update.esm",
+    "Dawnguard.esm",
+    "HearthFires.esm",
+    "Dragonborn.esm",
+]
 LOGGER_PREFIX_RE = re.compile(
     r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\] \[[A-Za-z]+\] (.*)$"
 )
@@ -101,16 +108,10 @@ def _read_regular_at(directory_fd: int, name: str, expected_device: int | None, 
 
 def expected_plugins(case_id: str) -> list[str]:
     if case_id == "stock-solitude":
-        return [
-            "Skyrim.esm",
-            "Update.esm",
-            "Dawnguard.esm",
-            "HearthFires.esm",
-            "Dragonborn.esm",
-        ]
+        return list(BASE_MASTERS)
     if case_id == "fixture-order-a":
-        return ["Skyrim.esm", "Update.esm", "MergeMaster.esm", "MergeSiblingA.esp", "MergeSiblingB.esp"]
-    return ["Skyrim.esm", "Update.esm", "MergeMaster.esm", "MergeSiblingB.esp", "MergeSiblingA.esp"]
+        return [*BASE_MASTERS, "MergeMaster.esm", "MergeSiblingA.esp", "MergeSiblingB.esp"]
+    return [*BASE_MASTERS, "MergeMaster.esm", "MergeSiblingB.esp", "MergeSiblingA.esp"]
 
 
 def _require_keys(value: dict[str, Any], expected: set[str], label: str) -> None:
@@ -168,7 +169,7 @@ def validate_record(
         raise AdmissionError("case_id is not the expected allowlisted case")
     worldspace = record["worldspace_form_id"]
     _form_id(worldspace, "worldspace_form_id")
-    default_worldspace = "00037EDF" if case_id == "stock-solitude" else "02000800"
+    default_worldspace = "00037EDF" if case_id == "stock-solitude" else "05000800"
     if worldspace != default_worldspace:
         raise AdmissionError("worldspace_form_id is not the case target")
     if expected_worldspace is not None and worldspace != expected_worldspace:
@@ -195,8 +196,8 @@ def validate_record(
     else:
         if len(cells) != 3:
             raise AdmissionError("fixture admission does not contain three cells")
-        sibling_a = 3 if case_id == "fixture-order-a" else 4
-        sibling_b = 4 if case_id == "fixture-order-a" else 3
+        sibling_a = 6 if case_id == "fixture-order-a" else 7
+        sibling_b = 7 if case_id == "fixture-order-a" else 6
         expected_cells = [
             ((sibling_a << 24) | 0xA08, 5, 0),
             ((sibling_b << 24) | 0xA09, 7, 0),

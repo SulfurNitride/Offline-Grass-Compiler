@@ -26,7 +26,7 @@ observer_register_sensitive_fd "${OBSERVER_CGROUP_DIR_FD}" || {
 }
 case "$2" in
     stock) case_id=stock-solitude; default_worldspace=00037EDF ;;
-    a|b) case_id="fixture-order-${2}"; default_worldspace=02000800 ;;
+    a|b) case_id="fixture-order-${2}"; default_worldspace=05000800 ;;
     *) echo "unsupported order: $2" >&2; exit 2 ;;
 esac
 source_game="${project_root}/Skyrim Special Edition"
@@ -271,25 +271,58 @@ cp --reflink=auto -- "${address_source}" "${overlay_game}/Data/SKSE/Plugins/vers
 
 plugin_identity_path="${source_game}/Data/Skyrim.esm"
 worldspace="${default_worldspace}"
+validate_fixture_manifest() {
+    local manifest_path="$1"
+    local requested_order="$2"
+    python3 - "${manifest_path}" "${requested_order}" <<'PY'
+import json
+import sys
+
+manifest_path = sys.argv[1]
+requested_order = sys.argv[2]
+base = [
+    "Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm",
+    "Dragonborn.esm",
+]
+siblings = {
+    "a": ["MergeSiblingA.esp", "MergeSiblingB.esp"],
+    "b": ["MergeSiblingB.esp", "MergeSiblingA.esp"],
+}
+if requested_order not in siblings:
+    raise SystemExit("unsupported fixture order for manifest attestation")
+sibling_order = siblings[requested_order]
+runtime_order = [*base, "MergeMaster.esm", *sibling_order]
+with open(manifest_path, encoding="ascii") as stream:
+    value = json.load(stream)
+expected_case = f"fixture-order-{requested_order}"
+if value.get("schema") != 1 or value.get("case_id") != expected_case:
+    raise SystemExit("fixture manifest case identity does not match requested order")
+if value.get("load_order") != ["MergeMaster.esm", *sibling_order]:
+    raise SystemExit("fixture manifest synthetic load order does not match requested order")
+if value.get("runtime_load_order") != runtime_order:
+    raise SystemExit("fixture manifest runtime load order does not match requested order")
+expected_indices = {name: index for index, name in enumerate(runtime_order)}
+if value.get("runtime_plugin_indices") != expected_indices:
+    raise SystemExit("fixture manifest runtime plugin indices do not match requested order")
+if value.get("worldspace_local_form_id") != "00000800":
+    raise SystemExit("fixture manifest local WRLD FormID is not allowlisted")
+if value.get("runtime_worldspace_form_id") != "05000800":
+    raise SystemExit("fixture manifest runtime WRLD FormID is not derived from requested order")
+if value.get("reversed_sibling_order") != (requested_order == "b"):
+    raise SystemExit("fixture manifest sibling-order flag does not match requested order")
+plugins = value.get("plugins")
+if not isinstance(plugins, list) or [entry.get("name") for entry in plugins] != ["MergeMaster.esm", *sibling_order]:
+    raise SystemExit("fixture manifest plugin entries do not match requested order")
+print("05000800")
+PY
+}
 if [[ "${2}" != stock ]]; then
     python3 "${project_root}/tools/generate_large_ref_fixture.py" --output-dir "${fixture_directory}" --order "$2"
     "${fixture_validator}" "${fixture_directory}" "$2"
     for plugin in MergeMaster.esm MergeSiblingA.esp MergeSiblingB.esp; do
         cp --reflink=auto -- "${fixture_directory}/${plugin}" "${overlay_game}/Data/${plugin}"
     done
-    worldspace="$(python3 - "${fixture_directory}/FixtureManifest.json" <<'PY'
-import json, sys
-value = json.load(open(sys.argv[1], encoding="ascii"))
-allowed = ["Skyrim.esm", "Update.esm", "MergeMaster.esm", "MergeSiblingA.esp", "MergeSiblingB.esp"]
-reverse = ["Skyrim.esm", "Update.esm", "MergeMaster.esm", "MergeSiblingB.esp", "MergeSiblingA.esp"]
-if value.get("runtime_load_order") not in (allowed, reverse):
-    raise SystemExit("fixture runtime load order is not allowlisted")
-worldspace = value.get("runtime_worldspace_form_id")
-if worldspace != "02000800":
-    raise SystemExit("fixture runtime WRLD FormID was not derived from load order")
-print(worldspace)
-PY
-)"
+    worldspace="$(validate_fixture_manifest "${fixture_directory}/FixtureManifest.json" "$2")"
     plugin_identity_path="${fixture_directory}/FixtureManifest.json"
 fi
 # Runtime field target_input_sha256 is the runner-attested Skyrim.esm/fixture
@@ -349,15 +382,59 @@ write_plugins_file() {
     if [[ "${case_id}" == stock ]]; then
         printf '*Skyrim.esm\n*Update.esm\n*Dawnguard.esm\n*HearthFires.esm\n*Dragonborn.esm\n' >"${output_path}"
     elif [[ "${case_id}" == a ]]; then
-        printf '*Skyrim.esm\n*Update.esm\n*MergeMaster.esm\n*MergeSiblingA.esp\n*MergeSiblingB.esp\n' >"${output_path}"
+        printf '*Skyrim.esm\n*Update.esm\n*Dawnguard.esm\n*HearthFires.esm\n*Dragonborn.esm\n*MergeMaster.esm\n*MergeSiblingA.esp\n*MergeSiblingB.esp\n' >"${output_path}"
     elif [[ "${case_id}" == b ]]; then
-        printf '*Skyrim.esm\n*Update.esm\n*MergeMaster.esm\n*MergeSiblingB.esp\n*MergeSiblingA.esp\n' >"${output_path}"
+        printf '*Skyrim.esm\n*Update.esm\n*Dawnguard.esm\n*HearthFires.esm\n*Dragonborn.esm\n*MergeMaster.esm\n*MergeSiblingB.esp\n*MergeSiblingA.esp\n' >"${output_path}"
     else
         echo "unsupported large-reference case for Plugins.txt: ${case_id}" >&2
         return 1
     fi
 }
 write_plugins_file "${2}" "${plugins_file}"
+if [[ -L "${plugins_file}" || ! -f "${plugins_file}" ]]; then
+    echo "pre-launch Plugins.txt attestation target is not a regular file" >&2
+    exit 1
+fi
+case "${2}" in
+    stock)
+        expected_plugins='*Skyrim.esm
+*Update.esm
+*Dawnguard.esm
+*HearthFires.esm
+*Dragonborn.esm
+'
+        ;;
+    a)
+        expected_plugins='*Skyrim.esm
+*Update.esm
+*Dawnguard.esm
+*HearthFires.esm
+*Dragonborn.esm
+*MergeMaster.esm
+*MergeSiblingA.esp
+*MergeSiblingB.esp
+'
+        ;;
+    b)
+        expected_plugins='*Skyrim.esm
+*Update.esm
+*Dawnguard.esm
+*HearthFires.esm
+*Dragonborn.esm
+*MergeMaster.esm
+*MergeSiblingB.esp
+*MergeSiblingA.esp
+'
+        ;;
+    *)
+        echo "unsupported large-reference case for Plugins.txt attestation: ${2}" >&2
+        exit 1
+        ;;
+esac
+if ! printf '%s' "${expected_plugins}" | cmp -s - "${plugins_file}"; then
+    echo "pre-launch Plugins.txt attestation failed" >&2
+    exit 1
+fi
 
 if [[ "$(sha256sum "${overlay_game}/SkyrimSE.exe" | cut -d' ' -f1)" != "${exe_hash}" ||
     "$(sha256sum "${overlay_game}/Data/SKSE/Plugins/GrassOracle.dll" | cut -d' ' -f1)" != "${oracle_dll_hash}" ||

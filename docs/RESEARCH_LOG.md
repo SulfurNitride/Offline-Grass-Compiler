@@ -1,5 +1,105 @@
 # Research log
 
+## 2026-08-24 - Fixture A/B case-binding hardening
+
+**Confirmed static/synthetic evidence:** The isolated runner now attests the
+requested fixture case as a closed tuple: A requires `fixture-order-a` and the
+canonical five masters followed by `MergeMaster.esm`, `MergeSiblingA.esp`,
+`MergeSiblingB.esp`; B requires the same base followed by the reversed sibling
+order. It checks the matching runtime indices, local WRLD `00000800`, runtime
+WRLD `05000800`, reversal flag, and synthetic plugin entries before the
+manifest hash is used as `target_input_sha256`. A/B-swapped and corrupted
+manifest regressions reject for both requested cases.
+
+Native `InstallLargeReferenceRuntimeCapture` and `RunCapture` now bind case to
+worldspace before listener registration or `BuildAdmissionPlan`: stock accepts
+only `00037EDF`, while both fixtures accept only `05000800`. Crossed pairs
+therefore fail at the environment/runtime identity gate. These are static and
+synthetic protections, not live runtime evidence.
+
+**Confirmed validation:** The combined focused admission/refusal/runtime suite
+passes 51/51 after the added manifest and native gate regressions (the
+admission module itself is 27/27). Full Python discovery passes 219 collected
+(218 passed, one opt-in skip); Bash syntax, Python compileall, and
+`git diff --check` also pass. Synthetic production parser A/B runs and the
+offline Release, pinned-LZ4 Release, and Debug CTest matrices each pass 30/30.
+The package rebuild passed with four
+parallel jobs and produced DLL SHA-256
+`888151abeed8bf8c8ed54059ce5810b7fffdbb52fc0c3745ff0eb3d1dab06ac4`
+(1,374,720 bytes) and ZIP SHA-256
+`abfded36e21405ef33b66281c4d754f39a05f162e9ce50b43534cdc6e02bb717`
+(471,141 bytes). No Skyrim process, profile, modlist, or private capture was
+accessed or created.
+
+## 2026-08-24 - Fixture A load-order refusal
+
+**Confirmed runtime evidence:** Exactly one separately approved Fixture A
+command was run:
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh \
+  captures/private/large-ref-admission-fixture-a-20260824T-retain01 a
+```
+
+It exited 3 after 16.353 seconds wall time (13.144 seconds CPU, 1.4 GiB peak).
+The runner and refusal validator accepted exactly one schema-1
+`large-ref-merge-refusal` record with `case_id=fixture-order-a`, WRLD
+`02000800`, reason `full-plugin-count-mismatch`, expected full-plugin count 5,
+and observed count 8. No admission, map, ready, or forbidden event was
+accepted. The private capture remains ignored/preserved.
+
+The transient unit
+`ogc-large-ref-merge-20260824T141648Z-1319643-4624.service` is
+`not-found/inactive/dead`, `Result=success`, and has an empty `ControlGroup`.
+The retained runtime root
+`runtime/private/large-ref-merge-20260824T141648Z-1319652` remains intact;
+read-only identity matched device 54/inode 49929013. No project-owned
+Skyrim/SKSE/Wine/wineserver process survived. This establishes only a fixture
+load-order/plugin-count refusal; it does not establish CELL identity, RNAM/map
+stability, merge/attachment, collision, or generation semantics. Fixture B was
+not run. The next decisive experiment is a separately reviewed diagnosis of
+why the fixture load order presents eight full plugins instead of five.
+
+## 2026-08-24 - Base-master-aware Fixture A/B contract repair
+
+**Confirmed static/synthetic evidence:** The retained failed-A refusal proves
+only that the old five-plugin fixture plan rejected an observed count of eight;
+it does not prove the exact order. The repaired plan therefore follows the
+architectural decision to keep the five canonical masters visible and expects
+`Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`,
+`Dragonborn.esm`, `MergeMaster.esm`, then A/B sibling order, with zero light
+plugins. The current working tree is based on checkpoint
+`0d9da086052aa9d944b88e9acbb4afefc9b3e6f0`; the changed implementation is at
+`src/LargeReferenceRuntimeCapture.cpp:15-22,42-48,210-220,250-287,709-725,815-824`,
+`tools/generate_large_ref_fixture.py:20-28,375-394`,
+`tools/validate_large_ref_admission.py:109-120,173-220`,
+`tools/validate_large_ref_refusal.py:27-35,65-67,158-196`, and
+`scripts/run-oracle-large-ref-merge-isolated.sh:27-30,274-331,346-428`.
+The checkpoint is baseline context only and does not claim to contain these
+uncommitted implementation edits.
+The runtime API surface remains pinned to CommonLibSSE-NG commit
+`b93280e832f263dbef44e44cbe2936622a02f91a`,
+`include/RE/T/TESDataHandler.h:53-62,115-145`, which exposes loaded full/light
+count and indexed-name APIs; these declarations do not prove engine loading.
+
+**Inference/Hypothesis:** MergeMaster runtime index 5 yields WRLD `05000800`.
+The expected A cells are `06000A08`, `07000A09`, `07000A0A`; B is
+`07000A08`, `06000A09`, `06000A0A`, all at the listed coordinates in that
+WRLD. Generator/parser/validator tests and both synthetic parser runs pass,
+but no live Skyrim event was produced, so these identities remain unproven.
+The pre-launch Plugins.txt readback attests the intended input only; the future
+runtime admission event remains authoritative.
+
+**Confirmed validation:** Focused Python 49/49; full discovery 217 collected
+(216 passed, one opt-in skip); standard Release, pinned-LZ4 Release, and Debug
+offline CTest 30/30 each; fixture parser A/B; Bash syntax, Python compileall,
+and `git diff --check` passed. The package build used four jobs and produced
+DLL SHA-256 `63544acf0dba43b4c6dfc058b2067f93e9aac1bedaa5dddd555a432529525927`
+(1,374,720 bytes) and ZIP SHA-256
+`cd9c5d19eebeb409b104f1d3e64e9cd93c06551682545802b029664ff58bb6c8`
+(470,974 bytes). No Skyrim process, profile, modlist, or private capture was
+accessed or created.
+
 ## 2026-08-24 - Confirmed stock admission and retained cleanup
 
 **Confirmed runtime evidence:** Exactly one separately approved command was
@@ -339,9 +439,11 @@ remains preserved and no runtime/modlist/fixture action followed.
 exact full-plugin entries at indices 0 through 4:
 `Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`, and
 `Dragonborn.esm`, plus zero loaded light mods. The admission validator and
-stock `Plugins.txt` use the same sequence. Fixture A/B retains its existing
-five-plugin order and sibling-created CELL checks; runtime sibling-index
-recomputation is explicitly gated to fixture cases.
+stock `Plugins.txt` use the same sequence. Fixture A/B now uses the repaired
+eight-plugin order (the same five masters plus `MergeMaster.esm` and the
+ordered siblings), zero lights, and expected WRLD `05000800`; runtime
+sibling-index recomputation remains explicitly gated to fixture cases and is
+unproven until a live event.
 
 **Evidence status before runtime:** The prior controlled refusal established a
 loaded full plugin count of five, but not the names/order. The canonical
@@ -526,7 +628,10 @@ runtime/hash/WRLD validation it now verifies loaded plugin identities and
 indices through the pinned CommonLib data-handler APIs and requires zero loaded
 light mods. The historical 0.3.65 stock assumption was exactly Skyrim.esm and
 Update.esm; 0.3.67 supersedes it with the canonical five-master hypothesis.
-Fixture A/B requires the exact five-plugin order.
+Fixture A/B requires the repaired exact eight-plugin order: five canonical
+masters plus `MergeMaster.esm` and the ordered sibling pair, with zero lights
+and expected WRLD `05000800`; these fixture identities remain unproven until a
+live admission event.
 Fixture admission derives order-specific runtime IDs for all three
 sibling-created exterior cells and validates XCLC coordinates and worldspace
 provenance only after full object/runtime-data/exterior-pointer readability

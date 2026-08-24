@@ -313,10 +313,14 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
             })
             self.assertEqual(
                 manifest["runtime_load_order"],
-                ["Skyrim.esm", "Update.esm", "MergeMaster.esm", "MergeSiblingA.esp", "MergeSiblingB.esp"],
+                [
+                    "Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm",
+                    "Dragonborn.esm", "MergeMaster.esm", "MergeSiblingA.esp",
+                    "MergeSiblingB.esp",
+                ],
             )
             self.assertEqual(manifest["worldspace_local_form_id"], "00000800")
-            self.assertEqual(manifest["runtime_worldspace_form_id"], "02000800")
+            self.assertEqual(manifest["runtime_worldspace_form_id"], "05000800")
             self.assertEqual(manifest["plugins"][0]["sha256"], hashlib.sha256((first / "MergeMaster.esm").read_bytes()).hexdigest())
             validator = next((path for path in PARSER_VALIDATORS if path.exists()), None)
             self.assertIsNotNone(validator, "build production fixture parser validator before running focused tests")
@@ -359,8 +363,13 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
             self.assertEqual(b["worldspace_local_form_id"], "00000800")
             self.assertEqual(a["worldspace_local_form_id"], b["worldspace_local_form_id"])
             self.assertEqual(a["runtime_worldspace_form_id"], b["runtime_worldspace_form_id"])
-            self.assertEqual(a["runtime_plugin_indices"]["MergeSiblingA.esp"], 3)
-            self.assertEqual(b["runtime_plugin_indices"]["MergeSiblingA.esp"], 4)
+            self.assertEqual(a["runtime_worldspace_form_id"], "05000800")
+            self.assertEqual(a["runtime_plugin_indices"]["MergeMaster.esm"], 5)
+            self.assertEqual(a["runtime_plugin_indices"]["MergeSiblingA.esp"], 6)
+            self.assertEqual(a["runtime_plugin_indices"]["MergeSiblingB.esp"], 7)
+            self.assertEqual(b["runtime_plugin_indices"]["MergeMaster.esm"], 5)
+            self.assertEqual(b["runtime_plugin_indices"]["MergeSiblingA.esp"], 7)
+            self.assertEqual(b["runtime_plugin_indices"]["MergeSiblingB.esp"], 6)
             self.assertEqual(a["cases"], b["cases"])
             validator = next((path for path in PARSER_VALIDATORS if path.exists()), None)
             self.assertIsNotNone(validator, "build production fixture parser validator before running focused tests")

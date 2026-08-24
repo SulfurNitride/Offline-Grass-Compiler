@@ -3,6 +3,62 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Fixture A/B case-binding hardening
+
+- Made the isolated runner's fixture manifest attestation exact and case-bound:
+  requested A requires `fixture-order-a` and its canonical eight-plugin runtime
+  order, while requested B requires the reversed `fixture-order-b` order. The
+  attestation also checks runtime indices, local/runtime WRLD IDs, sibling
+  flag, and synthetic plugin entries before launch; `target_input_sha256`
+  remains the hash of the attested manifest.
+- Added native case-to-WRLD binding at both installation and `RunCapture`
+  environment gates. `stock-solitude` accepts only `00037EDF`; both fixture
+  cases accept only `05000800`, and crossed pairs refuse before admission-plan
+  construction or listener registration.
+- Added behavioral A/B-swapped manifest regressions and crossed stock/fixture
+  WRLD source/validator coverage. No Skyrim launch or live Fixture A/B run was
+  performed.
+
+## 2026-08-24 - Fixture A load-order refusal
+
+- Executed exactly one separately approved Fixture A command. It exited 3
+  after 16.353 seconds wall time (13.144 seconds CPU, 1.4 GiB peak) with one
+  validator-accepted `large-ref-merge-refusal` record for
+  `fixture-order-a`, WRLD `02000800`, reason
+  `full-plugin-count-mismatch`, expected 5 full plugins, observed 8.
+- No admission, map, ready, or forbidden event was accepted. The ignored
+  capture remains preserved. Its transient unit
+  `ogc-large-ref-merge-20260824T141648Z-1319643-4624.service` is collected
+  with an empty cgroup, and retained root
+  `runtime/private/large-ref-merge-20260824T141648Z-1319652` remains intact
+  (device 54/inode 49929013). No project-owned runtime process survived.
+- Fixture B was not run. This identifies only a fixture load-order/plugin-count
+  boundary; CELL/RNAM/map, merge, attachment, generation, and throughput
+  remain unproven. The next step is a separately reviewed load-order diagnosis.
+
+## 2026-08-24 - Base-master-aware Fixture A/B contract repair
+
+- Repaired the synthetic Fixture A/B contract to retain all five canonical
+  full masters followed by `MergeMaster.esm` and the ordered sibling pair,
+  for eight full plugins and zero light plugins. Stock behavior remains the
+  unchanged five-master contract.
+- Updated the generator manifest, runtime admission plan, admission/refusal
+  validators, production parser fixture, isolated runner allowlists, and
+  pre-launch `Plugins.txt` readback. Fixture WRLD runtime ID is now
+  `05000800`; expected CELL IDs are A: `06000A08`, `07000A09`, `07000A0A`
+  and B: `07000A08`, `06000A09`, `06000A0A`.
+- The prior Fixture A refusal is **Confirmed** evidence only. The repaired
+  eight-plugin order, zero-light runtime load, WRLD, and CELL IDs are
+  **Inference/Hypothesis** pending a separately authorized live admission;
+  no Skyrim launch was performed in this checkpoint.
+- Synthetic validation passed: focused Python 49/49; full discovery 217
+  collected (216 passed, one opt-in skip); offline Release, pinned-LZ4
+  Release, and Debug CTest 30/30 each; production parser A/B; shell syntax,
+  compileall, and diff-check. The rebuilt DLL is 1,374,720 bytes,
+  SHA-256 `63544acf0dba43b4c6dfc058b2067f93e9aac1bedaa5dddd555a432529525927`;
+  ZIP is 470,974 bytes, SHA-256
+  `cd9c5d19eebeb409b104f1d3e64e9cd93c06551682545802b029664ff58bb6c8`.
+
 ## 2026-08-24 - Confirmed stock admission and retained cleanup
 
 - Executed exactly one separately approved stock-solitude command with the
@@ -253,8 +309,8 @@ yet a release-version changelog.
   `Dawnguard.esm`, `HearthFires.esm`, and `Dragonborn.esm`, with zero light
   plugins still required.
 - Updated stock `Plugins.txt`, admission validation, and permutation tests.
-  Fixture A/B remains the existing five-plugin sibling contract; sibling index
-  recomputation is now explicitly fixture-case-only.
+  Fixture A/B is repaired to the five-master base followed by three synthetic
+  full plugins; sibling index recomputation remains explicitly fixture-case-only.
 - The earlier observed count of five is **Confirmed**; mapping those entries
   to this canonical base-master order was an **Inference/Hypothesis** during
   implementation. Target-input attestation still covers Skyrim.esm only and

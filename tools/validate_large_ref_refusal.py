@@ -25,6 +25,14 @@ PHASE = "kDataLoaded-read-only-before-cell-attachment"
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 WORLDSPACE_RE = re.compile(r"^[0-9A-F]{8}$")
 CASES = {"stock-solitude", "fixture-order-a", "fixture-order-b"}
+BASE_MASTERS = (
+    "Skyrim.esm",
+    "Update.esm",
+    "Dawnguard.esm",
+    "HearthFires.esm",
+    "Dragonborn.esm",
+)
+FIXTURE_WORLDSPACE = "05000800"
 LOGGER_PREFIX_RE = re.compile(
     r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\] \[[A-Za-z]+\] (.*)$"
 )
@@ -52,6 +60,11 @@ COUNT_REASONS = {"full-plugin-count-mismatch", "light-plugin-count-mismatch"}
 INDEX_REASONS = {"plugin-entry-unavailable", "plugin-entry-unreadable", "plugin-name-mismatch", "plugin-index-mismatch"}
 IDENTITY_ABSENT_REASON = "environment-runtime-identity"
 MAX_DETAIL = 65535
+
+
+def expected_full_plugin_count(case_id: str) -> int:
+    """Return the fail-closed full-plugin capacity for an attested case."""
+    return len(BASE_MASTERS) if case_id == "stock-solitude" else len(BASE_MASTERS) + 3
 
 
 class RefusalError(ValueError):
@@ -150,6 +163,11 @@ def validate_record(
         worldspace = record["worldspace_form_id"]
         if not isinstance(worldspace, str) or not WORLDSPACE_RE.fullmatch(worldspace):
             raise RefusalError("worldspace_form_id is not uppercase eight-digit FormID")
+        expected_case_worldspace = (
+            "00037EDF" if case_id == "stock-solitude" else FIXTURE_WORLDSPACE
+        )
+        if worldspace != expected_case_worldspace:
+            raise RefusalError("worldspace_form_id is not the case target")
         if expected_worldspace is not None and worldspace != expected_worldspace:
             raise RefusalError("worldspace_form_id does not match expected target")
     present_detail = set(record) & detail
@@ -169,6 +187,13 @@ def validate_record(
     for key in detail | index_detail:
         if key in record:
             _bounded_int(record[key], key)
+    if present_identity and reason == "full-plugin-count-mismatch":
+        case_id = record["case_id"]
+        if record["expected_count"] != expected_full_plugin_count(case_id):
+            raise RefusalError("full-plugin count expectation does not match case contract")
+    if present_identity and reason == "light-plugin-count-mismatch":
+        if record["expected_count"] != 0:
+            raise RefusalError("light-plugin count expectation is not zero")
     return record
 
 

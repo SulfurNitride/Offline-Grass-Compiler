@@ -22,10 +22,13 @@ mods and compares bounded, NUL-terminated
 TESFile names before any WRLD lookup. The runner's `target_input_sha256`
 identifies the attested Skyrim.esm or fixture manifest input; it is not a DLL
 identity.
-Fixture A/B admission requires the exact five-plugin order, derives the
-master-slot WRLD runtime ID `02000800`, and validates the three sibling-created
+Fixture A/B admission requires the exact eight-plugin order: the canonical five
+full masters, `MergeMaster.esm`, and the ordered sibling pair. It derives the
+master-slot WRLD runtime ID `05000800` and validates the three sibling-created
 exterior CELL IDs, XCLC coordinates, and worldspace provenance through
-readability-checked CommonLib objects.
+readability-checked CommonLib objects. Zero loaded light plugins remains
+required. The expected A/B IDs are an unproven static contract until a fresh
+live admission event.
 
 The runner polls for exactly one validated admission event while the launcher
 is still active. Once found, it finalizes through the existing exact-prefix
@@ -71,6 +74,58 @@ retained root `runtime/private/large-ref-merge-20260824T140507Z-1309461`
 matched device 54/inode 49924587. This confirms admission and exact
 cleanup/retention transport only; it does not alter the prohibition on live
 map traversal or authorize fixture A/B.
+
+## Fixture A evidence boundary
+
+One separately approved Fixture A attempt then returned status 3 with exactly
+one validated `large-ref-merge-refusal` record for `fixture-order-a`, WRLD
+`02000800`, reason `full-plugin-count-mismatch`, expected 5 full plugins and
+observed 8. Its unit was collected with an empty cgroup and its retained root
+remains intact. This is a load-order/plugin-count refusal, not CELL/RNAM/map
+evidence. Fixture B remains gated until a separately reviewed diagnosis
+explains the eight-plugin fixture load order.
+
+## Base-master-aware Fixture A/B repair
+
+The failed A event is **Confirmed** evidence that the prior fixture plan was
+too narrow: it expected five full plugins while runtime reported eight and
+failed closed before any WRLD/CELL lookup. The repair preserves the five
+canonical masters and models the three synthetic full plugins explicitly. The
+static/synthetic contract is **Inference/Hypothesis**, not live confirmation:
+
+- A order: `Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`,
+  `Dragonborn.esm`, `MergeMaster.esm`, `MergeSiblingA.esp`,
+  `MergeSiblingB.esp`.
+- B order: the same five, then `MergeMaster.esm`, `MergeSiblingB.esp`,
+  `MergeSiblingA.esp`.
+- Both require eight full plugins, zero light plugins, and WRLD `05000800`.
+  A expects `06000A08`, `07000A09`, `07000A0A`; B expects `07000A08`,
+  `06000A09`, `06000A0A`, at the generated coordinates.
+
+The generator manifest, C++ admission plan, validators, runner allowlist and
+pre-launch Plugins.txt readback, and production parser test are in the current
+working tree at the source locations listed in `docs/SOURCES.md`. The tree is
+based on checkpoint `0d9da086052aa9d944b88e9acbb4afefc9b3e6f0` for historical
+context; that prior commit does not contain these uncommitted edits. No Skyrim
+launch or Fixture B run was performed. The future runtime event remains
+authoritative over Plugins.txt.
+
+## Fixture A/B case-binding hardening
+
+The runner must attest the requested fixture case, not merely accept either
+allowlisted order. Its pre-launch manifest check requires the exact case ID,
+eight-plugin runtime order and indices, local/runtime WRLD IDs, sibling-order
+flag, and synthetic plugin entries for the requested A or B case. The manifest
+hash remains the runner's `target_input_sha256` input attestation; the future
+runtime event remains authoritative.
+
+Native installation and `RunCapture` apply the same closed case-to-worldspace
+binding before listener registration or admission-plan construction:
+`stock-solitude`→`00037EDF`, and `fixture-order-a`/`fixture-order-b`→
+`05000800`. Crossed pairs fail with the environment/runtime identity refusal.
+Source/contract regressions cover both native gates and both A/B-swapped
+manifest requests. This hardening is Confirmed statically/synthetically only;
+it does not prove Skyrim's runtime load order.
 
 ## Launcher and cleanup prerequisite boundary
 

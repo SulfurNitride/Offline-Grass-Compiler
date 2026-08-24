@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import os
 import re
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VALIDATOR_PATH = ROOT / "tools" / "validate_large_ref_admission.py"
+GENERATOR_PATH = ROOT / "tools" / "generate_large_ref_fixture.py"
 RUNTIME_SOURCE = ROOT / "src" / "LargeReferenceRuntimeCapture.cpp"
 RUNNER_SOURCE = ROOT / "scripts" / "run-oracle-large-ref-merge-isolated.sh"
 
@@ -46,21 +49,21 @@ def event(case_id: str = "stock-solitude") -> dict[str, object]:
         "address_library_sha256": "b" * 64,
         "target_input_sha256": "c" * 64,
         "case_id": case_id,
-        "worldspace_form_id": "00037EDF" if case_id == "stock-solitude" else "02000800",
+        "worldspace_form_id": "00037EDF" if case_id == "stock-solitude" else "05000800",
         "plugins": [{"index": index, "name": name} for index, name in enumerate(names)],
         "cells": [],
     }
     if case_id == "fixture-order-a":
         value["cells"] = [
-            {"form_id": "03000A08", "x": 5, "y": 0, "worldspace_form_id": "02000800"},
-            {"form_id": "04000A09", "x": 7, "y": 0, "worldspace_form_id": "02000800"},
-            {"form_id": "04000A0A", "x": 8, "y": 0, "worldspace_form_id": "02000800"},
+            {"form_id": "06000A08", "x": 5, "y": 0, "worldspace_form_id": "05000800"},
+            {"form_id": "07000A09", "x": 7, "y": 0, "worldspace_form_id": "05000800"},
+            {"form_id": "07000A0A", "x": 8, "y": 0, "worldspace_form_id": "05000800"},
         ]
     elif case_id == "fixture-order-b":
         value["cells"] = [
-            {"form_id": "04000A08", "x": 5, "y": 0, "worldspace_form_id": "02000800"},
-            {"form_id": "03000A09", "x": 7, "y": 0, "worldspace_form_id": "02000800"},
-            {"form_id": "03000A0A", "x": 8, "y": 0, "worldspace_form_id": "02000800"},
+            {"form_id": "07000A08", "x": 5, "y": 0, "worldspace_form_id": "05000800"},
+            {"form_id": "06000A09", "x": 7, "y": 0, "worldspace_form_id": "05000800"},
+            {"form_id": "06000A0A", "x": 8, "y": 0, "worldspace_form_id": "05000800"},
         ]
     return value
 
@@ -74,8 +77,186 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                 expected_address_library="b" * 64,
                 expected_target_input="c" * 64,
                 expected_case=case_id,
-                expected_worldspace="00037EDF" if case_id == "stock-solitude" else "02000800",
+                expected_worldspace="00037EDF" if case_id == "stock-solitude" else "05000800",
             )
+
+    def test_native_case_worldspace_binding_rejects_crossed_pairs(self) -> None:
+        source = RUNTIME_SOURCE.read_text(encoding="utf-8")
+        self.assertIn("bool IsCaseWorldspace(", source)
+        self.assertIn("worldspace == ogc::kSolitudeWorldspaceFormId", source)
+        self.assertIn("kFixtureWorldspaceFormId = 0x05000800u", source)
+        self.assertIn("worldspace == kFixtureWorldspaceFormId", source)
+        run_capture = source[source.index("void RunCapture() noexcept") : source.index("void MessageHandler")]
+        install = source[source.index("bool InstallLargeReferenceRuntimeCapture() noexcept") :]
+        self.assertIn("!IsCaseWorldspace(*caseId, expectedWorldspace)", run_capture)
+        self.assertIn("!IsCaseWorldspace(*caseId, worldspace)", install)
+        self.assertIn(
+            "SetFailure(failure, FailureReason::kEnvironmentRuntimeIdentity);",
+            run_capture,
+        )
+        self.assertIn(
+            "LogFailure(FailureReason::kEnvironmentRuntimeIdentity);",
+            install,
+        )
+        self.assertLess(
+            run_capture.index("!IsCaseWorldspace(*caseId, expectedWorldspace)"),
+            run_capture.index("AdmissionPlan plan"),
+        )
+        self.assertLess(
+            run_capture.index("!IsCaseWorldspace(*caseId, expectedWorldspace)"),
+            run_capture.index(
+                "SetFailure(failure, FailureReason::kEnvironmentRuntimeIdentity);"
+            ),
+        )
+        self.assertLess(
+            install.index("!IsCaseWorldspace(*caseId, worldspace)"),
+            install.index("RegisterListener"),
+        )
+        self.assertLess(
+            install.index("!IsCaseWorldspace(*caseId, worldspace)"),
+            install.index("LogFailure(FailureReason::kEnvironmentRuntimeIdentity);"),
+        )
+        for case_id, correct, crossed in (
+            ("stock-solitude", "00037EDF", "05000800"),
+            ("fixture-order-a", "05000800", "00037EDF"),
+            ("fixture-order-b", "05000800", "00037EDF"),
+        ):
+            VALIDATOR.validate_record(event(case_id), expected_worldspace=correct)
+            invalid = event(case_id)
+            invalid["worldspace_form_id"] = crossed
+            with self.subTest(case_id=case_id), self.assertRaises(ValueError):
+                VALIDATOR.validate_record(invalid)
+
+    def test_runner_manifest_attestation_is_exactly_case_bound(self) -> None:
+        runner = RUNNER_SOURCE.read_text(encoding="utf-8")
+        match = re.search(
+            r"(?ms)^validate_fixture_manifest\(\) \{.*?(?=^if \[\[)",
+            runner,
+        )
+        self.assertIsNotNone(match)
+        assert match is not None
+        function = match.group(0)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for order, opposite in (("a", "b"), ("b", "a")):
+                manifest_dir = root / f"fixture-{order}"
+                generated = subprocess.run(
+                    [
+                        sys.executable,
+                        str(GENERATOR_PATH),
+                        "--output-dir", str(manifest_dir),
+                        "--order", order,
+                        "--test-output",
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(generated.returncode, 0, generated.stderr)
+                manifest_path = manifest_dir / "FixtureManifest.json"
+                payload = json.loads(
+                    manifest_path.read_text(encoding="ascii")
+                )
+                def attest() -> subprocess.CompletedProcess[str]:
+                    return subprocess.run(
+                        [
+                            "bash", "-c",
+                            function + "\nvalidate_fixture_manifest \"$1\" \"$2\"",
+                            "manifest-test",
+                            str(manifest_path),
+                            order,
+                        ],
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                    )
+
+                valid = attest()
+                self.assertEqual(valid.returncode, 0, valid.stderr)
+                sibling_order = (
+                    ["MergeSiblingA.esp", "MergeSiblingB.esp"]
+                    if order == "a" else
+                    ["MergeSiblingB.esp", "MergeSiblingA.esp"]
+                )
+                opposite_order = [*reversed(sibling_order)]
+                corruptions: list[tuple[str, str, object, str]] = [
+                    (
+                        "schema",
+                        "schema",
+                        2,
+                        "fixture manifest case identity",
+                    ),
+                    (
+                        "case_id",
+                        "case_id",
+                        f"fixture-order-{opposite}",
+                        "fixture manifest case identity",
+                    ),
+                    (
+                        "runtime_load_order",
+                        "runtime_load_order",
+                        [
+                            "Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm",
+                            "Dragonborn.esm", "MergeMaster.esm", *opposite_order,
+                        ],
+                        "fixture manifest runtime load order",
+                    ),
+                    (
+                        "runtime_plugin_indices",
+                        "runtime_plugin_indices",
+                        {
+                            **payload["runtime_plugin_indices"],
+                            sibling_order[0]: 99,
+                        },
+                        "fixture manifest runtime plugin indices",
+                    ),
+                    (
+                        "worldspace_local_form_id",
+                        "worldspace_local_form_id",
+                        "00000801",
+                        "fixture manifest local WRLD FormID",
+                    ),
+                    (
+                        "runtime_worldspace_form_id",
+                        "runtime_worldspace_form_id",
+                        "06000800",
+                        "fixture manifest runtime WRLD FormID",
+                    ),
+                    (
+                        "reversed_sibling_order",
+                        "reversed_sibling_order",
+                        order == "a",
+                        "fixture manifest sibling-order flag",
+                    ),
+                    (
+                        "load_order",
+                        "load_order",
+                        ["MergeMaster.esm", *opposite_order],
+                        "fixture manifest synthetic load order",
+                    ),
+                    (
+                        "plugins",
+                        "plugins",
+                        [
+                            {"name": "CorruptFixturePlugin.esp", "sha256": "0" * 64},
+                            *payload["plugins"][1:],
+                        ],
+                        "fixture manifest plugin entries",
+                    ),
+                ]
+                for label, field, value, diagnostic in corruptions:
+                    with self.subTest(order=order, corruption=label):
+                        corrupted = copy.deepcopy(payload)
+                        corrupted[field] = value
+                        manifest_path.write_text(
+                            json.dumps(corrupted) + "\n", encoding="ascii"
+                        )
+                        invalid = attest()
+                        self.assertNotEqual(invalid.returncode, 0)
+                        self.assertIn(diagnostic, invalid.stderr)
+                manifest_path.write_text(
+                    json.dumps(payload) + "\n", encoding="ascii"
+                )
 
     def test_stock_requires_canonical_five_master_order(self) -> None:
         expected = [
@@ -129,6 +310,9 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
             "a": [
                 "*Skyrim.esm",
                 "*Update.esm",
+                "*Dawnguard.esm",
+                "*HearthFires.esm",
+                "*Dragonborn.esm",
                 "*MergeMaster.esm",
                 "*MergeSiblingA.esp",
                 "*MergeSiblingB.esp",
@@ -136,6 +320,9 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
             "b": [
                 "*Skyrim.esm",
                 "*Update.esm",
+                "*Dawnguard.esm",
+                "*HearthFires.esm",
+                "*Dragonborn.esm",
                 "*MergeMaster.esm",
                 "*MergeSiblingB.esp",
                 "*MergeSiblingA.esp",
@@ -167,7 +354,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                         "*MergeMaster.esm", "*MergeSiblingA.esp", "*MergeSiblingB.esp"
                     )))
                 else:
-                    self.assertFalse(any(name in expected_lines for name in (
+                    self.assertTrue(all(name in expected_lines for name in (
                         "*Dawnguard.esm", "*HearthFires.esm", "*Dragonborn.esm"
                     )))
 
@@ -242,7 +429,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
     def test_wrong_identity_order_worldspace_and_unexpected_maps_rejected(self) -> None:
         for key, value in (
             ("case_id", "fixture-order-b"),
-            ("worldspace_form_id", "02000800"),
+            ("worldspace_form_id", "05000800"),
             ("executable_sha256", "d" * 64),
         ):
             invalid = event()
@@ -280,7 +467,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
         invalid = event("fixture-order-a")
         cells = invalid["cells"]
         assert isinstance(cells, list)
-        cells[0]["form_id"] = "03000A09"
+        cells[0]["form_id"] = "06000A09"
         with self.assertRaisesRegex(ValueError, "identity"):
             VALIDATOR.validate_record(invalid)
 
@@ -295,6 +482,12 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
         self.assertIn('plan.plugins[2] = { "Dawnguard.esm" }', source)
         self.assertIn('plan.plugins[3] = { "HearthFires.esm" }', source)
         self.assertIn('plan.plugins[4] = { "Dragonborn.esm" }', source)
+        self.assertIn('plan.plugins[5] = { "MergeMaster.esm" }', source)
+        self.assertIn('plan.plugins[6] = { "MergeSiblingA.esp" }', source)
+        self.assertIn('plan.plugins[7] = { "MergeSiblingB.esp" }', source)
+        self.assertIn('plan.pluginCount = 8u', source)
+        self.assertIn('0x05000800u', source)
+        self.assertIn('GetLoadedLightModCount()', source)
         self.assertIn('if (caseId != "stock-solitude")', source)
         self.assertNotIn('if (plan.pluginCount == 5u)', source)
         runner = RUNNER_SOURCE.read_text(encoding="utf-8")

@@ -19,6 +19,13 @@ from typing import Iterable
 
 SCHEMA = 1
 WORLDSPACE = 0x800
+BASE_MASTERS = [
+    "Skyrim.esm",
+    "Update.esm",
+    "Dawnguard.esm",
+    "HearthFires.esm",
+    "Dragonborn.esm",
+]
 MASTER = "MergeMaster.esm"
 SIBLING_A = "MergeSiblingA.esp"
 SIBLING_B = "MergeSiblingB.esp"
@@ -367,7 +374,10 @@ def parse_masters(data: bytes) -> list[str]:
 
 def manifest(order: str) -> dict[str, object]:
     sibling_order = [SIBLING_A, SIBLING_B] if order == "a" else [SIBLING_B, SIBLING_A]
-    runtime_order = ["Skyrim.esm", "Update.esm", MASTER, *sibling_order]
+    # Skyrim AE 1.6.1170 keeps all five canonical full masters loaded before
+    # the synthetic merge fixture.  Runtime FormIDs must therefore use
+    # MergeMaster slot 5, not the old two-master diagnostic slot 2.
+    runtime_order = [*BASE_MASTERS, MASTER, *sibling_order]
     runtime_indices = {
         name: index for index, name in enumerate(runtime_order)
     }
