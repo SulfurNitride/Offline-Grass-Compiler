@@ -93,7 +93,7 @@
   (1,374,208 bytes) and ZIP SHA-256
   `a71ab08c8256eb75c0d4a0b456fbb935118c6a0493fd37fef051fd57c6a1f6f3`
   (470,868 bytes).
-- **Confirmed runtime evidence:** One approved stock run used
+- **Earlier Confirmed runtime evidence:** One approved stock run used
   `captures/private/large-ref-admission-stock-20260824T-fivebase01` and
   emitted one validator-accepted blocked admission with the canonical five
   plugins. It returned status 1 after 16 seconds because exact-prefix cleanup
@@ -104,6 +104,20 @@
   `Summary.json` SHA-256 is
   `7d65048b213f0b18fbae54b5d1b4fada0909b0206d1579d9fded10287972b3cf`.
   This confirms order/admission only; it is not map evidence.
+- **Later Confirmed admission/retention evidence:** Exactly one separately
+  approved stock run used
+  `captures/private/large-ref-admission-stock-20260824T-retain01` and returned
+  exit 0 in 16.133 seconds. Its ignored private capture contains exactly one
+  validator-accepted blocked admission with reason
+  `map-stability-unproven`, runtime `1.6.1170.0`, phase
+  `kDataLoaded-read-only-before-cell-attachment`, case `stock-solitude`, WRLD
+  `00037EDF`, and the canonical five-plugin order. The transient unit
+  `ogc-large-ref-merge-20260824T140507Z-1309452-24374.service` was collected
+  (`not-found/inactive/dead`, empty cgroup, `Result=success`). The retained
+  root `runtime/private/large-ref-merge-20260824T140507Z-1309461` matched
+  device 54/inode 49924587. This confirms admission and cleanup/retention
+  transport only; the blocked event/empty `cells[]` is not RNAM/map or grass
+  evidence, and no fixture A/B run followed.
 
 ## Project-authored 0.3.66 controlled stock refusal evidence
 

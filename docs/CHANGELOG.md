@@ -3,6 +3,26 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Confirmed stock admission and retained cleanup
+
+- Executed exactly one separately approved stock-solitude command with the
+  current runner and received exit 0 in 16.133 seconds. The transient unit
+  `ogc-large-ref-merge-20260824T140507Z-1309452-24374.service` reported
+  16.264 seconds wall time, 13.119 seconds CPU, and 1.4 GiB peak memory.
+- The ignored private capture contains exactly one validator-accepted schema-1
+  `large-ref-merge-admission` record with `status=blocked`,
+  `reason=map-stability-unproven`, runtime `1.6.1170.0`, phase
+  `kDataLoaded-read-only-before-cell-attachment`, case `stock-solitude`, WRLD
+  `00037EDF`, and the canonical five-plugin order at indices 0–4. No forbidden
+  map/ready event was accepted.
+- Exact cleanup and retained-root finalization passed. The retained root is
+  `runtime/private/large-ref-merge-20260824T140507Z-1309461`, whose read-only
+  identity matched device 54/inode 49924587. The unit was collected with an
+  empty cgroup and no project-owned Skyrim/SKSE/Wine process survived. This
+  proves admission and cleanup/retention transport only; no RNAM/map, merge,
+  attachment, grass-generation, or throughput claim follows. Fixture A/B was
+  not run.
+
 ## 2026-08-24 - Descriptor-bound runtime-root retention repair
 
 - Preserved failed evidence from the one authorized dummy attempt at
@@ -247,10 +267,10 @@ yet a release-version changelog.
   `c4be02371b1d1770153a2df3cf8dc2be1b2cef225f12dbd182f5fb9ea9a1a804`) and a
   470,868-byte ZIP (SHA-256
   `a71ab08c8256eb75c0d4a0b456fbb935118c6a0493fd37fef051fd57c6a1f6f3`).
-- One approved stock run then emitted exactly one validator-accepted blocked
-  admission with the canonical five-plugin order and returned status 1 after
-  16 seconds because exact-prefix cleanup did not prove zero ownership. Its
-  runtime root remains preserved at
+- An earlier approved stock run then emitted exactly one validator-accepted
+  blocked admission with the canonical five-plugin order and returned status 1
+  after 16 seconds because exact-prefix cleanup did not prove zero ownership.
+  Its runtime root remains preserved at
   `runtime/private/large-ref-merge-20260824T075628Z-1061771`; no fixture,
   map, modlist, or unrelated-process action followed.
 

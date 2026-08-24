@@ -20,15 +20,42 @@ tests, 167-test Python discovery (one opt-in skip), and 30/30 in each offline
 Release, pinned-LZ4 Release, and Debug matrix. The capped 0.3.67 package is
 recorded in the build report; no runtime was launched for this source change.
 
-Exactly one approved stock run used
+An earlier approved stock run used
 `captures/private/large-ref-admission-stock-20260824T-fivebase01` and returned
 status 1 after 16 seconds. It emitted one validator-accepted blocked admission
-with the canonical five-plugin order and no forbidden map/ready event. The
-runtime root
-`runtime/private/large-ref-merge-20260824T075628Z-1061771` remains preserved
-because cleanup did not prove zero exact-prefix ownership. This is Confirmed
-plugin-order/admission evidence only; no map content or semantics follow, and
-fixtures were not run.
+with the canonical five-plugin order and no forbidden map/ready event, but its
+cleanup did not prove zero exact-prefix ownership. Its preserved root
+`runtime/private/large-ref-merge-20260824T075628Z-1061771` remains historical
+evidence only; fixtures were not run.
+
+## 0.3.67 confirmed stock admission and retained cleanup
+
+Exactly one separately approved command was run:
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh \
+  captures/private/large-ref-admission-stock-20260824T-retain01 stock
+```
+
+It returned exit 0 in 16.133 seconds. The transient unit
+`ogc-large-ref-merge-20260824T140507Z-1309452-24374.service` reported 16.264
+seconds wall time, 13.119 seconds CPU, and 1.4 GiB peak memory. The ignored
+private capture contains exactly one validator-accepted schema-1 admission:
+`status=blocked`, `reason=map-stability-unproven`, runtime `1.6.1170.0`,
+phase `kDataLoaded-read-only-before-cell-attachment`, case `stock-solitude`,
+WRLD `00037EDF`, and the canonical five-plugin order at indices 0–4. No
+forbidden map/ready event was accepted.
+
+The runtime root
+`runtime/private/large-ref-merge-20260824T140507Z-1309461` remains intentionally
+retained after exact cleanup/retention finalization; read-only identity matched
+device 54/inode 49924587. The unit was `not-found/inactive/dead`,
+`Result=success`, with an empty `ControlGroup`, and no project-owned runtime
+process survived. This confirms admission and cleanup/retention transport only;
+the blocked event and empty `cells[]` do not establish RNAM/map stability,
+merge/filter/order, attachment, grass generation, or compiler throughput.
+Fixture A/B remains the next separately gated base-master-aware map-integration
+and validation milestone and was not run.
 
 ## 0.3.66 controlled stock refusal run
 

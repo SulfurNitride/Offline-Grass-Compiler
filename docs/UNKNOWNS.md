@@ -1,5 +1,24 @@
 # Prioritized unknowns
 
+## 0.3.67 confirmed stock admission and retention
+
+One separately approved stock-solitude run is **Confirmed** to emit exactly
+one validator-accepted schema-1 admission record and complete exact cleanup
+with exit 0. The record was `status=blocked` with
+`reason=map-stability-unproven`, runtime `1.6.1170.0`, phase
+`kDataLoaded-read-only-before-cell-attachment`, case `stock-solitude`, WRLD
+`00037EDF`, and the canonical five full-plugin order; no forbidden map/ready
+event was accepted. The runtime root
+`runtime/private/large-ref-merge-20260824T140507Z-1309461` remains intentionally
+retained after device/inode-attested finalization. The transient unit was
+collected with an empty cgroup and no project-owned process survived.
+
+This confirms stock admission and harmless cleanup/retention transport only.
+The blocked event and empty `cells[]` do not establish live RNAM map stability,
+merge/filter/order, attachment, collision membership, grass generation, or
+compiler throughput. Fixture A/B is the next separately gated base-master-aware
+map-integration/validation milestone; no fixture or modlist was accessed.
+
 ## 0.3.67 historical root-retention command cause
 
 The one authorized dummy attempt returned
@@ -129,15 +148,15 @@ the exact retained root instead.
 
 ## 0.3.67 canonical stock-master order and cleanup
 
-One controlled stock run **Confirmed** indices 0–4 as exactly
+An earlier controlled stock run **Confirmed** indices 0–4 as exactly
 `Skyrim.esm`, `Update.esm`, `Dawnguard.esm`, `HearthFires.esm`, and
 `Dragonborn.esm`, with zero light plugins, through one validated blocked
 admission event. The target-input hash still covers Skyrim.esm only, not all
-five master files. The runner returned status 1 because exact-prefix cleanup
-did not prove zero ownership and preserved its runtime root; the precise
-cleanup ambiguity remains **Unknown** and requires a separate safety repair.
-Fixture A/B remains gated. Live map stability, merge/filter/order, attachment,
-collision membership, and generation remain **Unknown**.
+five master files. That earlier runner returned status 1 because exact-prefix
+cleanup did not prove zero ownership and preserved its runtime root. The later
+confirmed stock run at the top completed exact cleanup/retention with exit 0.
+Live map stability, merge/filter/order, attachment, collision membership, and
+generation remain **Unknown**; Fixture A/B remains gated.
 
 ## 0.3.66 controlled stock refusal result
 

@@ -1,5 +1,37 @@
 # Current findings
 
+## F-160 - Confirmed stock admission and retained cleanup
+
+**Status:** One separately approved stock-solitude run is **Confirmed** to
+reach and validate the admission-only event, then complete exact cleanup and
+retained-root finalization with exit status 0. The command was:
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh \
+  captures/private/large-ref-admission-stock-20260824T-retain01 stock
+```
+
+It returned exit 0 in 16.133 seconds; the transient unit
+`ogc-large-ref-merge-20260824T140507Z-1309452-24374.service` reported 16.264
+seconds wall time, 13.119 seconds CPU, and 1.4 GiB peak memory. The capture
+contains exactly one validator-accepted schema-1
+`large-ref-merge-admission` record with `status=blocked`,
+`reason=map-stability-unproven`, runtime `1.6.1170.0`, phase
+`kDataLoaded-read-only-before-cell-attachment`, case `stock-solitude`, WRLD
+`00037EDF`, and the confirmed five-plugin order at indices 0–4. No forbidden
+map/ready event was accepted.
+
+The runtime root
+`runtime/private/large-ref-merge-20260824T140507Z-1309461` was intentionally
+retained; read-only device/inode identity matched device 54/inode 49924587.
+The unit was `not-found/inactive/dead` with `Result=success` and an empty
+`ControlGroup`; no scoped, Skyrim, SKSE, Wine, or wineserver process survived.
+This confirms admission, exact cleanup, and retained-root transport only. The
+blocked event and its empty `cells[]` do not prove RNAM/map contents, merge or
+attachment semantics, grass generation, or compiler throughput. Fixture A/B
+remains the next separately gated base-master-aware map-integration/validation
+milestone and was not run.
+
 ## F-159 - Descriptor-bound runtime-root retention repair
 
 **Status:** The one historical removal failure and the safe repair boundary are
@@ -276,11 +308,13 @@ contract requires, in exact order,
 used for stock.
 
 `target_input_sha256` remains a runner attestation of Skyrim.esm only. It must
-not be interpreted as a combined five-master content hash. The run emitted
-exactly one `large-ref-merge-admission` record with status `blocked` and
-reason `map-stability-unproven`, but returned status 1 because cleanup did not
-prove zero exact-prefix ownership; its runtime root remains preserved. This
-does not promote map stability, merge/order, attachment, collision, or
+not be interpreted as a combined five-master content hash. The earlier
+fivebase01 run emitted exactly one `large-ref-merge-admission` record with
+status `blocked` and reason `map-stability-unproven`, but returned status 1
+because cleanup did not prove zero exact-prefix ownership; its runtime root
+remains preserved as historical evidence. The later F-160 run confirms the
+same admission contract with exit 0 and retained-root finalization. Neither
+run promotes map stability, merge/order, attachment, collision, or
 generation. Fixture A/B remains gated.
 
 ## F-148 - 0.3.66 controlled stock refusal event

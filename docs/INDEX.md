@@ -8,11 +8,12 @@ debug-register compatibility boundary; native/general execution and
 CollisionProbe integration remain unproven. Runtime ABI capture and
 exact-three promotion remain prohibited. The prior controlled 0.3.66 stock
 run confirmed the structured plugin-count refusal path; the 0.3.67 contract
-now has one controlled admission confirming the canonical five-master order,
-but does not establish map stability or merge behavior. That run's cleanup
-returned nonzero and preserved its exact runtime root. The current lifecycle
-uses a non-destructive retained-root finalization boundary; no runtime root is
-deleted until a parent-owned GC primitive is separately designed and proven.
+now has a controlled admission confirming the canonical five-master order and
+one later stock run that exited 0 after exact cleanup/retention finalization.
+The blocked admission does not establish map stability or merge behavior. Its
+runtime root remains intentionally retained under the non-destructive
+finalization boundary; no runtime root is deleted until a parent-owned GC
+primitive is separately designed and proven.
 
 ## Living documents
 

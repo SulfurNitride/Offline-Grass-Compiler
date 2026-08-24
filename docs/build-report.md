@@ -1,5 +1,32 @@
 # Reproducible build report
 
+## 2026-08-24 - Confirmed stock admission and retained cleanup
+
+Exactly one separately approved command was run:
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh \
+  captures/private/large-ref-admission-stock-20260824T-retain01 stock
+```
+
+It returned exit 0; tool wall time was 16.133 seconds. The transient unit
+`ogc-large-ref-merge-20260824T140507Z-1309452-24374.service` reported 16.264
+seconds wall time, 13.119 seconds CPU, and 1.4 GiB peak memory. Its private,
+ignored capture contains exactly one validator-accepted schema-1 admission:
+`status=blocked`, `reason=map-stability-unproven`, runtime `1.6.1170.0`, phase
+`kDataLoaded-read-only-before-cell-attachment`, case `stock-solitude`, WRLD
+`00037EDF`, and the canonical five-plugin order at indices 0–4. No forbidden
+map/ready event was accepted.
+
+The runtime root
+`runtime/private/large-ref-merge-20260824T140507Z-1309461` remains intentionally
+retained after exact cleanup/retention finalization; read-only identity matched
+device 54/inode 49924587. The unit was `not-found/inactive/dead`,
+`Result=success`, with an empty `ControlGroup`, and no project-owned runtime
+process survived. This is admission and cleanup/retention transport evidence
+only; it does not establish map/RNAM/merge/attachment/grass behavior or
+compiler throughput. Fixture A/B remains separately gated and was not run.
+
 ## 2026-08-24 - Descriptor-bound runtime-root retention repair
 
 The one authorized dummy attempt used unit
@@ -203,11 +230,11 @@ contract now requires `Skyrim.esm`, `Update.esm`, `Dawnguard.esm`,
 `HearthFires.esm`, and `Dragonborn.esm` at indices 0–4, with zero light mods.
 Fixture A/B remains unchanged; only fixture cases recompute sibling indices.
 The prior count-five refusal is Confirmed. The exact name/order mapping was
-Inference/Hypothesis during this implementation pass; it is addressed by the
-separate controlled run recorded below. No runtime was launched during the
+Inference/Hypothesis during this implementation pass and was later confirmed
+by the controlled runs recorded below. No runtime was launched during the
 implementation pass itself.
 
-Exactly one subsequently approved stock command was run:
+An earlier subsequently approved stock command was run:
 `bash scripts/run-oracle-large-ref-merge-isolated.sh
 captures/private/large-ref-admission-stock-20260824T-fivebase01 stock`. It
 returned status 1 after 16 seconds. The preserved capture contains exactly one
@@ -222,8 +249,22 @@ The runtime root
 because cleanup did not prove zero exact-prefix ownership. Registry setup
 produced an exact installed-path row (diagnostic SHA-256
 `ceb204d3d4a6d43ba2546785522de5cb81d44467a8ef1b06ca9590af8e76d301`). This
-is confirmed admission and five-plugin order evidence only; map semantics and
+is historical admission and five-plugin order evidence only; map semantics and
 cleanup success are not claimed. No fixtures or modlists were accessed.
+
+A later separately approved stock command was run:
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-retain01 stock`. It
+returned exit 0 in 16.133 seconds and produced exactly one validator-accepted
+blocked admission with `reason=map-stability-unproven`, phase
+`kDataLoaded-read-only-before-cell-attachment`, case `stock-solitude`, WRLD
+`00037EDF`, and the canonical five-plugin order. The transient unit
+`ogc-large-ref-merge-20260824T140507Z-1309452-24374.service` was collected
+(`not-found/inactive/dead`, empty cgroup, `Result=success`). The retained root
+`runtime/private/large-ref-merge-20260824T140507Z-1309461` matched device
+54/inode 49924587. This confirms admission and exact cleanup/retention
+transport only; the blocked event/empty `cells[]` is not map/RNAM/grass or
+throughput evidence. Fixture A/B remains gated and was not run.
 
 Validation after the five-master source changes:
 

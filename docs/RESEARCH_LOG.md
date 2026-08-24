@@ -1,5 +1,38 @@
 # Research log
 
+## 2026-08-24 - Confirmed stock admission and retained cleanup
+
+**Confirmed runtime evidence:** Exactly one separately approved command was
+run:
+
+```text
+bash scripts/run-oracle-large-ref-merge-isolated.sh \
+  captures/private/large-ref-admission-stock-20260824T-retain01 stock
+```
+
+It returned exit 0 in 16.133 seconds. The transient unit
+`ogc-large-ref-merge-20260824T140507Z-1309452-24374.service` reported 16.264
+seconds wall time, 13.119 seconds CPU, and 1.4 GiB peak memory. The private,
+ignored capture contains exactly one validator-accepted schema-1
+`large-ref-merge-admission` record: `status=blocked`,
+`reason=map-stability-unproven`, runtime `1.6.1170.0`, phase
+`kDataLoaded-read-only-before-cell-attachment`, case `stock-solitude`, WRLD
+`00037EDF`, and the canonical five-plugin order at indices 0–4. No forbidden
+map/ready event was accepted. Raw hashes remain in ignored capture evidence;
+no proprietary payload was copied into tracked files.
+
+The runtime root
+`runtime/private/large-ref-merge-20260824T140507Z-1309461` remains
+intentionally retained after exact cleanup and retention finalization; the
+read-only root identity matched device 54/inode 49924587. The unit was
+`not-found/inactive/dead`, `Result=success`, with an empty `ControlGroup`, and
+no scoped, Skyrim, SKSE, Wine, or wineserver process survived. This confirms
+admission and exact cleanup/retention transport only. The blocked event and
+empty `cells[]` do not establish RNAM/map stability, merge/filter/order,
+attachment, grass generation, or compiler throughput. Fixture A/B remains the
+next separately gated base-master-aware map-integration/validation milestone
+and was not run.
+
 ## 2026-08-24 - Descriptor-bound runtime-root retention repair
 
 **Confirmed preserved-run evidence:** The single authorized dummy attempt at
@@ -312,7 +345,7 @@ recomputation is explicitly gated to fixture cases.
 
 **Evidence status before runtime:** The prior controlled refusal established a
 loaded full plugin count of five, but not the names/order. The canonical
-mapping was an **Inference/Hypothesis** before the separately approved run
+mapping was an **Inference/Hypothesis** before the separately approved runs
 recorded below. The runner's
 `target_input_sha256` remains the Skyrim.esm attestation only; it does not
 attest all five base-master files. No runtime was launched for this
@@ -330,7 +363,7 @@ is 1,374,208 bytes with SHA-256
 Shell syntax, compileall, focused lifecycle suites, and diff-check also
 passed. These are source/build tests only; no runtime was launched.
 
-**Confirmed runtime result:** One separately approved stock command,
+**Earlier Confirmed runtime result:** One separately approved stock command,
 `bash scripts/run-oracle-large-ref-merge-isolated.sh
 captures/private/large-ref-admission-stock-20260824T-fivebase01 stock`,
 returned status 1 after 16 seconds. The preserved capture contains exactly one
@@ -340,13 +373,15 @@ plugins at indices 0–4 equal to the canonical five. `admission.jsonl` SHA-256
 is `a2a5e8d4a98b40abdeae2c529cdf66461d680a85d6e9324302de1f48bfa0ec75` and
 `Summary.json` SHA-256 is
 `7d65048b213f0b18fbae54b5d1b4fada0909b0206d1579d9fded10287972b3cf`.
-The runtime root
+The historical runtime root
 `runtime/private/large-ref-merge-20260824T075628Z-1061771` remains preserved
 because exact-prefix cleanup did not prove zero ownership. Registry setup
 produced an exact installed-path row; its diagnostic SHA-256 is
 `ceb204d3d4a6d43ba2546785522de5cb81d44467a8ef1b06ca9590af8e76d301`.
 This confirms the stock five-plugin admission mapping only; it does not prove
-map stability or any merge/attachment behavior, and no fixture run followed.
+map stability or any merge/attachment behavior. A later status-0 run with
+retained-root finalization is recorded in the latest research entry; no
+fixture run followed either stock attempt.
 
 ## 2026-08-24 - 0.3.66 controlled stock refusal run
 

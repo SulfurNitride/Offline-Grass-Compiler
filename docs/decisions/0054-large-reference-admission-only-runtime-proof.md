@@ -54,12 +54,23 @@ creation. Unlink/replace attempts are rejected without summary output.
 
 ## 0.3.67 stock evidence
 
-One approved stock run validated the canonical five-plugin sequence and
-emitted exactly one blocked admission event. It returned status 1 because the
-exact-prefix cleanup path did not prove zero ownership, so
-`runtime/private/large-ref-merge-20260824T075628Z-1061771` remains preserved.
-This is **Confirmed** load-order/admission evidence only; it does not alter
-the prohibition on live map traversal or authorize fixture A/B.
+An earlier approved stock run validated the canonical five-plugin sequence and
+emitted exactly one blocked admission event, but returned status 1 because
+the exact-prefix cleanup path did not prove zero ownership. Its preserved root
+is historical evidence at
+`runtime/private/large-ref-merge-20260824T075628Z-1061771`.
+
+A later separately approved stock run used
+`captures/private/large-ref-admission-stock-20260824T-retain01` and returned
+exit 0 in 16.133 seconds. It emitted exactly one validator-accepted schema-1
+admission with `status=blocked`, `reason=map-stability-unproven`, runtime
+`1.6.1170.0`, phase `kDataLoaded-read-only-before-cell-attachment`, case
+`stock-solitude`, WRLD `00037EDF`, and the canonical five-plugin order. The
+transient unit was collected with `Result=success` and an empty cgroup; the
+retained root `runtime/private/large-ref-merge-20260824T140507Z-1309461`
+matched device 54/inode 49924587. This confirms admission and exact
+cleanup/retention transport only; it does not alter the prohibition on live
+map traversal or authorize fixture A/B.
 
 ## Launcher and cleanup prerequisite boundary
 
