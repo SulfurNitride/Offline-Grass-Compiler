@@ -4,6 +4,7 @@
 
 #include "ogc/LargeReferenceRuntimeCapture.h"
 
+#include <cstdio>
 #include <cwctype>
 #include <new>
 
@@ -16,6 +17,31 @@ namespace grass_oracle
         constexpr std::array<RE::FormID, 2u> kAllowedWorldspaces{
             ogc::kSolitudeWorldspaceFormId,
             0x02000800u,
+        };
+        constexpr std::string_view kAdmissionEvent =
+            "large-ref-merge-admission";
+        constexpr std::string_view kAdmissionRuntime = "1.6.1170.0";
+        constexpr std::string_view kAdmissionPhase =
+            "kDataLoaded-read-only-before-cell-attachment";
+
+        struct ExpectedPlugin
+        {
+            std::string_view name;
+        };
+
+        struct ExpectedCell
+        {
+            RE::FormID formId;
+            std::int32_t x;
+            std::int32_t y;
+        };
+
+        struct AdmissionPlan
+        {
+            std::array<ExpectedPlugin, 5u> plugins{};
+            std::size_t pluginCount{};
+            std::array<ExpectedCell, 3u> cells{};
+            std::size_t cellCount{};
         };
 
         std::atomic<bool> g_scheduled{ false };
@@ -145,6 +171,149 @@ namespace grass_oracle
             return IsAllowedWorldspace(result);
         }
 
+        [[nodiscard]] AdmissionPlan BuildAdmissionPlan(
+            std::string_view caseId,
+            std::uint8_t siblingAIndex,
+            std::uint8_t siblingBIndex) noexcept
+        {
+            AdmissionPlan plan{};
+            if (caseId == "stock-solitude") {
+                plan.plugins[0] = { "Skyrim.esm" };
+                plan.plugins[1] = { "Update.esm" };
+                plan.pluginCount = 2u;
+                return plan;
+            }
+            plan.plugins[0] = { "Skyrim.esm" };
+            plan.plugins[1] = { "Update.esm" };
+            plan.plugins[2] = { "MergeMaster.esm" };
+            if (caseId == "fixture-order-a") {
+                plan.plugins[3] = { "MergeSiblingA.esp" };
+                plan.plugins[4] = { "MergeSiblingB.esp" };
+            } else {
+                plan.plugins[3] = { "MergeSiblingB.esp" };
+                plan.plugins[4] = { "MergeSiblingA.esp" };
+            }
+            plan.pluginCount = 5u;
+            plan.cells[0] = {
+                (static_cast<RE::FormID>(siblingAIndex) << 24u) | 0xA08u,
+                5,
+                0 };
+            plan.cells[1] = {
+                (static_cast<RE::FormID>(siblingBIndex) << 24u) | 0xA09u,
+                7,
+                0 };
+            plan.cells[2] = {
+                (static_cast<RE::FormID>(siblingBIndex) << 24u) | 0xA0Au,
+                8,
+                0 };
+            plan.cellCount = 3u;
+            return plan;
+        }
+
+        [[nodiscard]] bool FilenameEquals(
+            const RE::TESFile* file,
+            std::string_view expected) noexcept
+        {
+            if (!file) {
+                return false;
+            }
+            constexpr auto kFilenameCapacity = sizeof(file->fileName);
+            for (std::size_t length = 0u; length < kFilenameCapacity; ++length) {
+                if (file->fileName[length] == '\0') {
+                    return std::string_view(file->fileName, length) == expected;
+                }
+            }
+            return false;
+        }
+
+        [[nodiscard]] bool ValidateLoadedPlugins(
+            std::string_view caseId,
+            AdmissionPlan& plan,
+            RE::TESDataHandler*& dataHandler)
+        {
+            dataHandler = RE::TESDataHandler::GetSingleton();
+            if (!dataHandler ||
+                !IsReadableRange(
+                    reinterpret_cast<std::uintptr_t>(dataHandler),
+                    sizeof(RE::TESDataHandler))) {
+                return false;
+            }
+            const auto loadedCount = dataHandler->GetLoadedModCount();
+            if (caseId == "stock-solitude") {
+                if (loadedCount != 2u) {
+                    return false;
+                }
+            } else if (loadedCount != 5u) {
+                return false;
+            }
+            if (dataHandler->GetLoadedLightModCount() != 0u) {
+                return false;
+            }
+            std::uint8_t siblingAIndex = 0u;
+            std::uint8_t siblingBIndex = 0u;
+            for (std::size_t index = 0u; index < plan.pluginCount; ++index) {
+                const auto loadedIndex = static_cast<std::uint8_t>(index);
+                const auto* file = dataHandler->LookupLoadedModByIndex(loadedIndex);
+                if (!file ||
+                    !IsReadableRange(
+                        reinterpret_cast<std::uintptr_t>(file),
+                        sizeof(RE::TESFile)) ||
+                    !FilenameEquals(file, plan.plugins[index].name)) {
+                    return false;
+                }
+                const auto resolvedIndex = dataHandler->GetLoadedModIndex(
+                    plan.plugins[index].name);
+                if (!resolvedIndex || *resolvedIndex != loadedIndex) {
+                    return false;
+                }
+                if (plan.plugins[index].name == "MergeSiblingA.esp") {
+                    siblingAIndex = loadedIndex;
+                } else if (plan.plugins[index].name == "MergeSiblingB.esp") {
+                    siblingBIndex = loadedIndex;
+                }
+            }
+            if (plan.pluginCount == 5u) {
+                if (siblingAIndex == 0u || siblingBIndex == 0u) {
+                    return false;
+                }
+                plan = BuildAdmissionPlan(caseId, siblingAIndex, siblingBIndex);
+            }
+            return true;
+        }
+
+        [[nodiscard]] bool ValidateFixtureCell(
+            const ExpectedCell& expected,
+            RE::FormID expectedWorldspace)
+        {
+            auto* cell = RE::TESForm::LookupByID<RE::TESObjectCELL>(
+                expected.formId);
+            if (!cell ||
+                !IsReadableRange(
+                    reinterpret_cast<std::uintptr_t>(cell),
+                    sizeof(RE::TESObjectCELL)) ||
+                cell->GetFormID() != expected.formId) {
+                return false;
+            }
+            const auto& runtimeData = cell->GetRuntimeData();
+            if (!IsReadableRange(
+                    reinterpret_cast<std::uintptr_t>(&runtimeData),
+                    sizeof(RE::TESObjectCELL::RUNTIME_DATA)) ||
+                !runtimeData.cellData.exterior ||
+                !IsReadableRange(
+                    reinterpret_cast<std::uintptr_t>(runtimeData.cellData.exterior),
+                    sizeof(RE::EXTERIOR_DATA)) ||
+                runtimeData.cellData.exterior->cellX != expected.x ||
+                runtimeData.cellData.exterior->cellY != expected.y ||
+                !runtimeData.worldSpace ||
+                !IsReadableRange(
+                    reinterpret_cast<std::uintptr_t>(runtimeData.worldSpace),
+                    sizeof(RE::TESWorldSpace)) ||
+                runtimeData.worldSpace->GetFormID() != expectedWorldspace) {
+                return false;
+            }
+            return true;
+        }
+
         enum class FailureReason : std::uint8_t
         {
             kIdentityMismatch,
@@ -180,6 +349,91 @@ namespace grass_oracle
             return "unknown";
         }
 
+        void AppendFormId(
+            std::string& output,
+            RE::FormID formId)
+        {
+            char buffer[9]{};
+            std::snprintf(buffer, sizeof(buffer), "%08X", formId);
+            output.push_back('"');
+            output.append(buffer);
+            output.push_back('"');
+        }
+
+        [[nodiscard]] std::string BuildAdmissionEvent(
+            std::string_view executableHash,
+            std::string_view addressLibraryHash,
+            std::string_view targetInputHash,
+            std::string_view caseId,
+            RE::FormID worldspace,
+            const AdmissionPlan& plan)
+        {
+            std::string output;
+            output.reserve(2048u);
+            output.append("{\"schema\":1,\"event\":\"");
+            output.append(kAdmissionEvent);
+            output.append("\",\"status\":\"blocked\",\"reason\":\"map-stability-unproven\",\"runtime\":\"");
+            output.append(kAdmissionRuntime);
+            output.append("\",\"phase\":\"");
+            output.append(kAdmissionPhase);
+            output.append("\",\"executable_sha256\":\"");
+            output.append(executableHash);
+            output.append("\",\"address_library_sha256\":\"");
+            output.append(addressLibraryHash);
+            output.append("\",\"target_input_sha256\":\"");
+            output.append(targetInputHash);
+            output.append("\",\"case_id\":\"");
+            output.append(caseId);
+            output.append("\",\"worldspace_form_id\":");
+            AppendFormId(output, worldspace);
+            output.append(",\"plugins\":[");
+            for (std::size_t index = 0u; index < plan.pluginCount; ++index) {
+                if (index != 0u) {
+                    output.push_back(',');
+                }
+                output.append("{\"index\":");
+                output.append(std::to_string(index));
+                output.append(",\"name\":\"");
+                output.append(plan.plugins[index].name);
+                output.append("\"}");
+            }
+            output.append("],\"cells\":[");
+            for (std::size_t index = 0u; index < plan.cellCount; ++index) {
+                if (index != 0u) {
+                    output.push_back(',');
+                }
+                output.append("{\"form_id\":");
+                AppendFormId(output, plan.cells[index].formId);
+                output.append(",\"x\":");
+                output.append(std::to_string(plan.cells[index].x));
+                output.append(",\"y\":");
+                output.append(std::to_string(plan.cells[index].y));
+                output.append(",\"worldspace_form_id\":");
+                AppendFormId(output, worldspace);
+                output.append("}");
+            }
+            output.append("]}");
+            return output;
+        }
+
+        void EmitAdmissionEvent(
+            std::string_view executableHash,
+            std::string_view addressLibraryHash,
+            std::string_view targetInputHash,
+            std::string_view caseId,
+            RE::FormID worldspace,
+            const AdmissionPlan& plan)
+        {
+            const auto event = BuildAdmissionEvent(
+                executableHash,
+                addressLibraryHash,
+                targetInputHash,
+                caseId,
+                worldspace,
+                plan);
+            SKSE::log::info("{}", event);
+        }
+
         // This path is also used from bad_alloc/unknown-exception handlers.
         // Keep it limited to preselected literals and the C debug API: no
         // SKSE/fmt/spdlog sink is proven allocation-free or noexcept here.
@@ -203,7 +457,8 @@ namespace grass_oracle
                     "GRASS_ORACLE_EXE_SHA256");
                 const auto addressLibraryHash = Environment(
                     "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256");
-                const auto pluginHash = Environment("GRASS_ORACLE_PLUGIN_SHA256");
+                const auto targetInputHash = Environment(
+                    "GRASS_ORACLE_TARGET_INPUT_SHA256");
                 const auto caseId = Environment("GRASS_ORACLE_LARGE_REF_CASE");
                 RE::FormID expectedWorldspace = 0u;
                 const auto module = GetModuleHandleW(nullptr);
@@ -213,18 +468,27 @@ namespace grass_oracle
                     runtime.patch() != 1170u || runtime.build() != 0u ||
                     !expectedWorldspaceText ||
                     !IsExactWorldspaceToken(*expectedWorldspaceText, expectedWorldspace) ||
-                    !executableHash || !addressLibraryHash || !pluginHash ||
+                    !executableHash || !addressLibraryHash || !targetInputHash ||
                     !caseId || !IsAllowedCase(*caseId) ||
                     !IsHash(*executableHash) || !IsHash(*addressLibraryHash) ||
-                    !IsHash(*pluginHash)) {
+                    !IsHash(*targetInputHash)) {
                     LogFailure(FailureReason::kIdentityMismatch);
                     return;
                 }
+                AdmissionPlan plan = BuildAdmissionPlan(*caseId, 0u, 0u);
+                RE::TESDataHandler* dataHandler = nullptr;
+                if (!ValidateLoadedPlugins(*caseId, plan, dataHandler)) {
+                    LogFailure(FailureReason::kTargetMismatch);
+                    return;
+                }
+                (void)dataHandler;
                 auto* worldspace = RE::TESForm::LookupByID<RE::TESWorldSpace>(
                     expectedWorldspace);
                 // Validate the complete object before calling GetFormID or
                 // taking a member address. A lookup pointer is not proof that
-                // the object is readable.
+                // the object is readable. Loaded-plugin admission must pass
+                // before this target lookup so an unexpected load order cannot
+                // trigger target/member reads.
                 if (!worldspace ||
                     !IsReadableRange(
                         reinterpret_cast<std::uintptr_t>(worldspace),
@@ -235,6 +499,12 @@ namespace grass_oracle
                 if (worldspace->GetFormID() != expectedWorldspace) {
                     LogFailure(FailureReason::kTargetMismatch);
                     return;
+                }
+                for (std::size_t index = 0u; index < plan.cellCount; ++index) {
+                    if (!ValidateFixtureCell(plan.cells[index], expectedWorldspace)) {
+                        LogFailure(FailureReason::kTargetMismatch);
+                        return;
+                    }
                 }
                 if (!IsReadableRange(
                         reinterpret_cast<std::uintptr_t>(&worldspace->largeRefData),
@@ -249,6 +519,13 @@ namespace grass_oracle
                 // gate emits no map content and is the only safe runtime
                 // result until a synchronized snapshot seam is established.
                 LogFailure(FailureReason::kMapStabilityUnproven);
+                EmitAdmissionEvent(
+                    *executableHash,
+                    *addressLibraryHash,
+                    *targetInputHash,
+                    *caseId,
+                    expectedWorldspace,
+                    plan);
             } catch (const std::bad_alloc&) {
                 LogFailure(FailureReason::kAllocationFailure);
             } catch (...) {
@@ -274,7 +551,8 @@ namespace grass_oracle
             const auto executableHash = Environment("GRASS_ORACLE_EXE_SHA256");
             const auto addressLibraryHash = Environment(
                 "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256");
-            const auto pluginHash = Environment("GRASS_ORACLE_PLUGIN_SHA256");
+            const auto targetInputHash = Environment(
+                "GRASS_ORACLE_TARGET_INPUT_SHA256");
             const auto caseId = Environment("GRASS_ORACLE_LARGE_REF_CASE");
             RE::FormID worldspace = 0u;
             const auto runtime = REL::Module::get().version();
@@ -282,9 +560,9 @@ namespace grass_oracle
                 runtime.major() != 1u || runtime.minor() != 6u ||
                 runtime.patch() != 1170u || runtime.build() != 0u ||
                 !worldspaceText || !IsExactWorldspaceToken(*worldspaceText, worldspace) ||
-                !executableHash || !addressLibraryHash || !pluginHash || !caseId ||
+                !executableHash || !addressLibraryHash || !targetInputHash || !caseId ||
                 !IsAllowedCase(*caseId) || !IsHash(*executableHash) ||
-                !IsHash(*addressLibraryHash) || !IsHash(*pluginHash)) {
+                !IsHash(*addressLibraryHash) || !IsHash(*targetInputHash)) {
                 LogFailure(FailureReason::kIdentityMismatch);
                 return false;
             }

@@ -1,5 +1,64 @@
 # Reproducible build report
 
+## 2026-08-24 - 0.3.65 WRLD RNAM admission-only checkpoint
+
+Version 0.3.65 retains schema 20. The runtime mode now emits only the
+structured `large-ref-merge-admission` event after exact target/load-order and
+fixture-cell checks, with `status=blocked` and
+`reason=map-stability-unproven`; it never traverses live maps. The runner polls
+for exactly one validated event while the launcher remains active and then
+uses bounded exact-prefix pidfd cleanup. Stock was the mandatory first smoke;
+the preserved capture contained no admission event and showed only launcher
+startup (`skse64_loader.log` through `launching`), so fixtures A/B were not
+eligible. A polling error-propagation defect then obscured that result by
+invoking the non-executable validator and reporting `Permission denied`.
+
+The post-review runner repair now holds the fresh capture, runtime-root, and
+created-prefix directory descriptors, traverses each candidate log with
+descriptor-relative `O_DIRECTORY|O_NOFOLLOW` opens, and writes normalized and
+preserved outputs with held-descriptor `O_EXCL|O_NOFOLLOW` opens. Real spdlog
+prefixes are decoded strictly, legacy map/ready events are rejected, and
+extraction failure cannot invoke the validator. The admission file remains
+open while the validator consumes that exact descriptor; its directory entry
+is re-attested by device/inode before and after exclusive `Summary.json`
+creation, so unlink/replace cannot become a false success.
+
+Validation completed:
+
+- Full Python discovery: 117/117, including the admission validator and
+  adversarial duplicate/identity/order/map-content, descriptor, and
+  symlink-boundary tests.
+- Offline Release, pinned-LZ4 Release, and Debug matrices: 30/30 CTests each.
+- Focused lifecycle shell tests, `compileall`, tracked shell syntax, and
+  `git diff --check`: passed.
+- The pinned Windows container build used
+  `CMAKE_BUILD_PARALLEL_LEVEL=4`, `VCPKG_MAX_CONCURRENCY=4`, and
+  `cmake --build /work/build --target package_mod --parallel 4`. Final
+  artifacts: `GrassOracle-0.3.65.zip` (468,590 bytes, SHA-256
+  `21b9608edd1cb9f8b69ac298948cae8b1d44409c37720385ae9e17c62bf9f46f`) and
+  `GrassOracle.dll` (1,368,064 bytes, SHA-256
+  `ad863805fc18668ee135170e4981041cb36a6c746adcdda9c155f5bb9b13192b`).
+
+The approved effective stock smoke was run with
+`OBSERVER_ADMISSION_POLL_TICKS=300 OBSERVER_ADMISSION_POLL_INTERVAL_SECONDS=1
+bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-runtime-final stock` and
+returned status 1. It was inconclusive launch/plugin-start evidence: the
+preserved capture contains no `admission.jsonl`, `Summary.json`, or
+`GrassOracle.log`, an empty `skse64.log`, and only
+`skse64_loader.log` through `launching`. Exact-prefix cleanup refused
+ambiguous process metadata, so the fresh root
+`runtime/private/large-ref-merge-20260824T041442Z-956390` and private capture
+remain preserved. No validated admission event was accepted and no fixture A/B
+run was started. A prior polling defect had invoked the non-executable
+validator and reported `Permission denied`, obscuring the primary no-event
+result; the current runner invokes the validator through `python3` and
+propagates extraction/validation failures. No second runtime launch was made
+after that repair. Runtime map stability, merge/order, attachment, collision
+membership, and generation stay Unknown and `largeReferenceMergeUnknown`
+remains blocking. Unrelated user Faugus/Proton processes were observed and
+left untouched.
+
 ## 2026-08-23 - 0.3.64 WRLD RNAM runtime-map capture checkpoint
 
 The development version is 0.3.64 with schema 20 unchanged. The new
@@ -9,8 +68,8 @@ headless exact-prefix runner are separate from CollisionProbe and offline
 generation. The runtime mode currently refuses live map traversal with
 `map-stability-unproven`; native merge/order/attachment remains Unknown.
 Two earlier direct-loader stock Solitude attempts produced no ready event and
-are retained only as inconclusive launch-environment diagnostics; the repaired
-runner has not been launched.
+are retained only as inconclusive launch-environment diagnostics; at this
+0.3.64 checkpoint the repaired runner had not been launched.
 
 Validation completed:
 
@@ -52,8 +111,8 @@ failed run retained only bounded startup text under the ignored
 `captures/private/large-ref-stock-failure-20260824T020004Z` directory. Both
 exact runtime roots were removed only after scanner zero-process proofs; no
 Skyrim process remained. These are launcher-environment diagnostics, not
-empty-map evidence. The repaired runner has not been launched. The final
-modlist, GUI, and generation were not accessed.
+empty-map evidence. At this 0.3.64 checkpoint the repaired runner had not been
+launched. The final modlist, GUI, and generation were not accessed.
 
 ## 2026-08-23 - 0.3.63 fixture-first observer checkpoint
 

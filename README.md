@@ -148,15 +148,18 @@ On Linux, build the probe with:
 ```
 
 The build is capped at four parallel jobs and writes the ignored package to
-`dist/GrassOracle-0.3.64.zip`.
+`dist/GrassOracle-0.3.65.zip`.
 
-The development-only `large-ref-merge` mode (0.3.64) is a separately gated
-Skyrim 1.6.1170.0 diagnostic. It validates an allowlisted WRLD after
-`kDataLoaded` and then fails closed at `map-stability-unproven`; it does not
-iterate live large-reference maps until a synchronized snapshot seam is
-proven. Its offline fixture generator, production parser/resolver validator,
-summarizer, and Gamescope/INI/archive exact-prefix runner remain research
-tooling; runtime merge/winner/attachment semantics are not claimed.
+The development-only `large-ref-merge` mode (0.3.65) is a separately gated
+Skyrim 1.6.1170.0 diagnostic. At `kDataLoaded` it validates exact runtime,
+hash, WRLD, loaded-plugin, and fixture-CELL identities, then emits one
+`large-ref-merge-admission` event with `status=blocked` and
+`reason=map-stability-unproven`. The event contains no map arrays or content;
+the mode never iterates live large-reference maps or attaches cells. Its
+offline fixture generator, production parser/resolver validator, strict event
+validator, and Gamescope/INI/archive exact-prefix runner remain research
+tooling; runtime merge/winner/attachment, collision, generation, modlist, and
+GUI semantics are not claimed.
 
 Build and test the standalone core with:
 

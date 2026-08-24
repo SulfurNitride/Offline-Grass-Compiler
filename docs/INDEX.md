@@ -1,6 +1,6 @@
 # Documentation index
 
-Current development checkpoint: 0.3.64/schema 20. The bounded WRLD RNAM
+Current development checkpoint: 0.3.65/schema 20. The bounded WRLD RNAM
 runtime-map capture mode is synthetic/build-proven and remains separate from
 offline collision generation. The fixture-first
 owner-thread observer is build-proven with a documented normal-Proton
@@ -73,6 +73,7 @@ exact-three promotion remain prohibited.
 - [NGIO collision and cliff oracle](experiments/ngio-collision-cliff-oracle.md)
 - [WRLD RNAM runtime merge](experiments/wrld-rnam-runtime-merge.md)
 - [WRLD RNAM runtime-map capture](experiments/wrld-rnam-runtime-map-capture.md)
+- [WRLD RNAM runtime admission](experiments/wrld-rnam-runtime-admission.md)
 - [Enable-parent collision state](experiments/enable-parent-collision-state.md)
 - [Persistent/ordinary CELL runtime selection](experiments/exterior-cell-role-lookup.md)
 - [SSE NIF collision loader conversion](experiments/sse-nif-collision-loader-conversion.md)
@@ -113,6 +114,7 @@ exact-three promotion remain prohibited.
 - [ADR-0020: Normalized collision scene-provider lifetime and ray policy](decisions/0020-normalized-collision-scene-provider.md)
 - [ADR-0021: Conservative collision authoring inventory boundary](decisions/0021-collision-authoring-inventory-boundary.md)
 - [ADR-0022: Large-reference authoring audit without native merge selection](decisions/0022-large-reference-audit-no-merge.md)
+- [ADR-0054: Admission-only WRLD runtime proof](decisions/0054-large-reference-admission-only-runtime-proof.md)
 - [ADR-0023: Project-normalized NIF owner-space diagnostic](decisions/0023-normalized-nif-owner-space-diagnostic.md)
 - [ADR-0024: Project-normalized REFR collision placement diagnostic](decisions/0024-normalized-reference-placement-diagnostic.md)
 - [ADR-0025: Bounded native REFR transform probe](decisions/0025-native-refr-transform-probe.md)

@@ -48,7 +48,7 @@ maps and documents filtering at CELL attachment. Mutagen commit
 `Worldspace.xml:74-84`, defines serialized RNAM fields.
 
 **Confirmed:** the runtime admission and synthetic contract are in
-`src/LargeReferenceRuntimeCapture.cpp:1-305` and
+`src/LargeReferenceRuntimeCapture.cpp:448-583` and
 `offline/src/LargeReferenceRuntimeCapture.cpp:1-413`, with tests, fixture
 generator, and
 summarizer in

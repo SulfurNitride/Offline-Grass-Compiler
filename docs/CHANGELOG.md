@@ -3,6 +3,50 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - 0.3.65 WRLD RNAM admission-only runtime proof
+
+- Bumped the development package to 0.3.65 while retaining schema 20. The
+  `large-ref-merge` mode now emits a separate
+  `large-ref-merge-admission` event only after exact runtime, hash, target,
+  loaded-plugin, and fixture-CELL identity checks. The event is explicitly
+  `status=blocked`, `reason=map-stability-unproven`, and contains no live map
+  arrays or content. Live `BGSLargeRefData`/`BSTHashMap` traversal and CELL
+  attachment remain refused.
+- Added exact stock and fixture A/B loaded-plugin admission checks. Fixture
+  events derive order-specific runtime FormIDs and validate all three
+  sibling-created exterior CELL coordinates and WRLD provenance after
+  readability checks. Added a separate strict event validator and adversarial
+  tests for duplicate/malformed/ready/map-containing/wrong-identity events.
+- Repaired the isolated runner to poll exactly one validated admission event
+  while the launcher is active, then finalize with the existing bounded
+  exact-prefix pidfd cleanup path. It does not wait for Skyrim to exit
+  naturally. Stock remains the mandatory first smoke; fixture A/B are gated on
+  stock success. The approved effective stock smoke returned status 1 without
+  an admission event: `skse64_loader.log` reached `launching`, while
+  `skse64.log` was empty and no `GrassOracle.log` or `admission.jsonl` was
+  produced. The exact runtime root
+  `runtime/private/large-ref-merge-20260824T041442Z-956390` and capture
+  `captures/private/large-ref-admission-stock-20260824T-runtime-final` remain
+  preserved because exact-prefix cleanup refused ambiguous process metadata;
+  no A/B run was started. A prior polling error-propagation defect had also
+  invoked the non-executable validator and reported `Permission denied`; the
+  runner now uses `python3`, propagates extraction/validation failure, rejects
+  legacy ready/map events, and preserves raw logs securely. No runtime
+  admission is claimed.
+- Closed the admission-output TOCTOU window: the poll keeps the exclusive
+  `admission.jsonl` descriptor open, passes that exact descriptor to the
+  validator, and re-attests its directory entry by device/inode before and
+  after the summary write. Focused tests cover unlink/replace attempts and
+  require rejection without a summary.
+- Post-review hardening holds the fresh capture/runtime/prefix directory
+  descriptors and traverses candidate logs only through descriptor-relative
+  no-follow opens. Normalized admission, summary, and preserved raw
+  diagnostics are exclusive bounded writes through the held capture
+  descriptor. Real spdlog prefixes are decoded strictly, forbidden legacy map
+  events are rejected, and extraction failure cannot invoke the validator.
+  This is static/test evidence only; the preserved stock no-event attempt was
+  not repeated.
+
 ## 2026-08-23 - 0.3.64 WRLD RNAM runtime-map admission boundary
 
 - Added the explicit `large-ref-merge` mode for Skyrim 1.6.1170.0. At

@@ -1,5 +1,46 @@
 # Sources
 
+## Project-authored 0.3.65 admission-only runtime proof
+
+- The admission implementation is
+  `src/LargeReferenceRuntimeCapture.cpp:1-583`. It validates the exact
+  Skyrim/runtime/hash identity, loaded plugin count/index/name, zero loaded
+  light mods, allowlisted WRLD, and fixture CELL runtime IDs/coordinates/
+  worldspace provenance before emitting a blocked event. TESFile names are
+  compared with a bounded NUL search. It only checks the address range of
+  `BGSLargeRefData`; it never reads or iterates any `BSTHashMap` node/value.
+- The separate event validator is
+  `tools/validate_large_ref_admission.py:1-341`; focused adversarial coverage
+  is `tests/test_large_ref_admission.py:1-486`. The isolated runner polls one
+  admission event while the launcher remains active in
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-525`, then delegates
+  bounded exact-prefix cleanup to the existing pidfd lifecycle. The runner
+  holds prefix/runtime/capture directory descriptors, uses descriptor-relative
+  no-follow reads for mutable logs, and performs exclusive capture writes.
+- **Confirmed upstream declaration:** CommonLibSSE-NG commit
+  `b93280e832f263dbef44e44cbe2936622a02f91a` exposes loaded-mod and TES form
+  lookup APIs in
+  [`TESDataHandler.h`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/T/TESDataHandler.h),
+  the `TESWorldSpace::largeRefData` declaration in
+  [`TESWorldSpace.h:100-228`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/T/TESWorldSpace.h#L100-L228),
+  and `TESObjectCELL` runtime XCLC/worldspace fields in
+  [`TESObjectCELL.h:42-270`](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/T/TESObjectCELL.h#L42-L270).
+  These declarations support the narrow admission proof only; they do not
+  prove BSTHashMap node lifetime, synchronization, or engine fixture loading.
+- **Unknown:** the generated minimal WRLD's acceptance by Skyrim, map merge or
+  attachment behavior, and any collision/generation consequence. No runtime
+  event may promote those unknowns.
+
+- **Confirmed runtime attempt:** The single approved effective stock command
+  returned status 1 without an admission event. Its preserved root
+  `runtime/private/large-ref-merge-20260824T041442Z-956390` reached
+  `skse64_loader.log` `launching` but had an empty `skse64.log`; the preserved
+  capture had no `admission.jsonl`, `Summary.json`, or `GrassOracle.log`.
+  Exact-prefix cleanup refused ambiguous process metadata, so neither root nor
+  capture was removed. This is inconclusive launcher/plugin-start evidence;
+  unrelated user Faugus/Proton processes were left untouched. No fixture A/B
+  launch or runtime map evidence exists.
+
 ## Project-authored 0.3.64 WRLD RNAM runtime-map capture
 
 - The platform-neutral bounded JSON contract is declared in
@@ -9,7 +50,7 @@
   impossible-key, iteration, cap, allocation, and JSON-size failures before
   publishing.
 - The runtime mode is implemented in
-  `src/LargeReferenceRuntimeCapture.cpp:1-305`; `InstallLargeReferenceRuntimeCapture`
+  `src/LargeReferenceRuntimeCapture.cpp:448-583`; `InstallLargeReferenceRuntimeCapture`
   registers only after exact identity environment gates, and `MessageHandler`
   validates the target on `kDataLoaded` before the explicit
   `map-stability-unproven` refusal. It does not traverse the live
@@ -25,7 +66,7 @@
   `tests/test_large_ref_runtime_capture.py:24-225`;
   the summarizer/comparator is `tools/summarize_large_ref_runtime_capture.py:1-363`;
   the isolated private runner is
-  `scripts/run-oracle-large-ref-merge-isolated.sh:1-225`. The runner reuses the
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-525`. The runner reuses the
   headless Gamescope/INI/archive/plugin-list setup and delegates exact prefix
   cleanup to `observer-process-lifecycle.sh` and its pidfd scanner.
 - **Confirmed upstream declaration:** CommonLibSSE-NG commit

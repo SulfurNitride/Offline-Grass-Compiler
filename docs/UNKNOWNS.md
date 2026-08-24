@@ -1,5 +1,24 @@
 # Prioritized unknowns
 
+## 0.3.65 admission-only runtime boundary
+
+The new structured `large-ref-merge-admission` event and its exact stock/
+fixture A/B identity checks are **Confirmed by source and synthetic tests**;
+they do not yet establish that Skyrim emits the event from the real kDataLoaded
+path. The approved effective stock smoke returned status 1 with no admission
+event: its preserved capture has no `admission.jsonl`, `Summary.json`, or
+`GrassOracle.log`, and its preserved root has an empty `skse64.log` while
+`skse64_loader.log` reaches only `launching`. Exact-prefix cleanup refused
+ambiguous process metadata, so both private root and capture remain. A prior
+polling error-propagation defect then obscured the no-event result with a
+direct-validator `Permission denied`; the invocation and failure propagation
+are repaired to use `python3`. No fixture A/B run was authorized after this
+failure. Even after admission,
+live `BSTHashMap` node lifetime,
+snapshot synchronization, merge/order, duplicate winners, CELL attachment,
+collision membership, and Havok order remain **Unknown**. A blocked admission
+event is not map evidence and must not clear `largeReferenceMergeUnknown`.
+
 ## 0.3.64 WRLD RNAM runtime merge
 
 The bounded `large-ref-merge` mode and seven-case fixture are **Confirmed
@@ -12,7 +31,8 @@ moved/deleted/disabled evaluation, or instant before native CELL attachment
 therefore remain **Unknown**, as do fixture acceptance under Skyrim,
 attachment membership/order, neighboring-cell scope, and collision-body
 creation. Two earlier direct-loader Proton attempts are inconclusive launcher
-diagnostics; the repaired Gamescope/INI/archive runner has not been launched.
+diagnostics; the 0.3.65 effective Gamescope/INI/archive runner attempt is
+documented above and produced no event.
 The mode is not connected to offline physical-reference indexing or generation;
 `largeReferenceMergeUnknown` remains a blocker. The smallest decisive next step
 is a source-pinned synchronized snapshot/timing seam, followed by exactly one

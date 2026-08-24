@@ -1,5 +1,61 @@
 # Research log
 
+## 2026-08-24 - 0.3.65 admission-only runtime proof
+
+**Confirmed implementation:** `src/LargeReferenceRuntimeCapture.cpp:1-583`
+still refuses every live `BGSLargeRefData`/`BSTHashMap` traversal. After exact
+runtime/hash/WRLD validation it now verifies loaded plugin identities and
+indices through the pinned CommonLib data-handler APIs and requires zero loaded
+light mods. Stock requires exactly Skyrim.esm and Update.esm; fixture A/B
+requires the exact five-plugin order.
+Fixture admission derives order-specific runtime IDs for all three
+sibling-created exterior cells and validates XCLC coordinates and worldspace
+provenance only after full object/runtime-data/exterior-pointer readability
+checks.
+
+**Confirmed schema boundary:** A separate
+`large-ref-merge-admission` event is emitted only on the validated path with
+`status=blocked`, `reason=map-stability-unproven`, runtime/case/worldspace,
+hash identities including runner-attested `target_input_sha256`, and
+fixture-cell identities. It has no `maps`
+field. `tools/validate_large_ref_admission.py:1-341` and
+`tests/test_large_ref_admission.py:1-486` reject duplicate/multiple events,
+ready/map events, wrong case/order/hash/worldspace, and malformed fixture
+cells. The event is admission evidence only; map stability, merge, attachment,
+collision membership, and generation remain **Unknown**.
+
+**Confirmed runner boundary:**
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-525` polls the exact fresh
+prefix for one validated admission while the launcher is still active. It then
+uses the existing bounded pidfd cleanup state machine rather than waiting for
+Skyrim to exit naturally. Stock is the only first runtime candidate; A/B is
+gated on stock event and cleanup success.
+
+**Confirmed runtime outcome (inconclusive launch/plugin-start evidence):** The
+approved effective command was
+`OBSERVER_ADMISSION_POLL_TICKS=300 OBSERVER_ADMISSION_POLL_INTERVAL_SECONDS=1
+bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-runtime-final stock`.
+It returned status 1 and produced no admission event: the preserved capture
+has no `admission.jsonl`, `Summary.json`, or `GrassOracle.log`; the preserved
+root's `skse64.log` is empty and `skse64_loader.log` reaches only
+`launching`. Exact-prefix cleanup refused an ambiguous process identity while
+scanning `/proc`, so the root and capture were retained. An unrelated
+Faugus/Proton process and Proton `wineserver`/`winedevice` processes were
+observed and left untouched. No fixture A/B run was started. A prior
+polling-error defect had invoked the non-executable validator and reported
+`Permission denied`, but the current runner uses `python3` and propagates
+extraction/validation failures. No second runtime launch was made after that
+repair; runtime admission therefore remains **Unknown**.
+
+**Confirmed output binding repair:** The poll keeps the newly-created
+`admission.jsonl` descriptor open and passes it to
+`tools/validate_large_ref_admission.py` via `--admission-fd`; the validator
+reads that object directly rather than reopening the pathname. The poll
+re-attests the directory entry's device/inode before and after exclusive
+summary creation. An adversarial unlink test rejects the run and creates no
+summary; no runtime was launched for this repair.
+
 ## 2026-08-23 - 0.3.64 WRLD RNAM runtime-map capture implementation
 
 **Confirmed synthetic contract:** `offline/src/LargeReferenceRuntimeCapture.cpp:1-413`
@@ -10,7 +66,7 @@ oversized output before publishing JSON. The phase label is explicitly
 `kDataLoaded-read-only-before-cell-attachment`; it records the intended mode
 boundary, not proof of engine-wide attachment timing.
 
-**Confirmed runtime admission boundary:** `src/LargeReferenceRuntimeCapture.cpp:1-305`
+**Confirmed runtime admission boundary:** `src/LargeReferenceRuntimeCapture.cpp:448-583`
 validates module/runtime/worldspace identity and the complete WRLD object before
 any member access, then returns the allocation-safe
 `map-stability-unproven` refusal. No live `BSTHashMap` iterator is used: current
@@ -62,8 +118,8 @@ the bounded Proton startup text. The exact runtime roots were each scanned by
 the pidfd cleanup path, proved zero matching processes, and removed. Native
 runtime map contents, merge precedence, and attachment effects remain
 **Unknown**; this is launcher-environment non-evidence, not proof of an empty
-map or native loader failure. The repaired headless runner has not been
-launched.
+map or native loader failure. At this 0.3.63 checkpoint the repaired headless
+runner had not been launched.
 
 ## 2026-08-23 - 0.3.63 fixture-first owner-thread VEH implementation
 

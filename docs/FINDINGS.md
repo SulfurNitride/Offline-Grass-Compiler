@@ -1,5 +1,52 @@
 # Current findings
 
+## F-145 - 0.3.65 admission-only WRLD runtime proof boundary
+
+**Status:** The admission contract and static validation are **Confirmed**;
+live Skyrim admission remains **Unknown** after one inconclusive stock smoke;
+all map/merge/attachment semantics remain **Unknown**.
+
+`src/LargeReferenceRuntimeCapture.cpp:1-583` continues to reject live
+`BGSLargeRefData`/`BSTHashMap` traversal. On the validated kDataLoaded path it
+checks the exact runtime/module/hash identity, loaded plugin order and indices,
+requires zero loaded light mods,
+the allowlisted WRLD, and (for fixture A/B) all three sibling-created exterior
+CELL IDs, XCLC coordinates, and worldspace provenance after readability checks.
+It then emits only `large-ref-merge-admission` with `status=blocked` and
+`reason=map-stability-unproven`; its `target_input_sha256` is the runner's
+Skyrim.esm/fixture-manifest input attestation, while the DLL hash is kept
+separate; no map arrays or content are emitted.
+
+`tools/validate_large_ref_admission.py:1-341` and
+`tests/test_large_ref_admission.py:1-486` strictly reject duplicate or
+multiple events, ready/map events, wrong identities/order/worldspace, missing
+fixture cells, and unexpected fields. The isolated runner polls one validated
+event while the launcher is active and finalizes via the exact-prefix pidfd
+cleanup path without waiting for natural Skyrim exit. Stock is the mandatory
+first smoke; fixture A/B are gated on stock success. This does not clear
+`largeReferenceMergeUnknown` or authorize collision, CGID, generation,
+modlist, or GUI integration.
+
+The approved effective stock run returned status 1 and was inconclusive
+launch/plugin-start evidence: its preserved capture contains no
+`admission.jsonl`, `Summary.json`, or `GrassOracle.log`, an empty
+`skse64.log`, and only `skse64_loader.log` through `launching`. Exact-prefix
+cleanup refused ambiguous process metadata, so
+`runtime/private/large-ref-merge-20260824T041442Z-956390` and
+`captures/private/large-ref-admission-stock-20260824T-runtime-final` remain
+preserved. It accepted no event, did not permit fixture A/B, and no second
+runtime launch was made. A prior polling error-propagation defect had invoked
+the non-executable validator and reported `Permission denied`, obscuring the
+primary no-event result; the current runner invokes the validator through
+`python3` and propagates extractor/validator failures. This is launcher/
+plugin-start evidence only, not engine-admission evidence. Unrelated user
+Faugus/Proton processes were observed and left untouched.
+
+The repaired poll binds validation to the exact open `admission.jsonl` object
+and checks its directory entry device/inode before and after summary creation.
+Same-UID unlink/replace attempts therefore fail closed without producing a
+summary; this was covered by focused synthetic tests.
+
 ## F-144 - Bounded WRLD RNAM runtime-map capture boundary
 
 **Status:** The capture contract and fixture/summarizer behavior are
@@ -7,7 +54,7 @@
 contents and merge semantics remain **Unknown**.
 
 The new `large-ref-merge` mode is routed by `src/Plugin.cpp:26-47` and
-implemented in `src/LargeReferenceRuntimeCapture.cpp:1-305`. It validates the
+implemented in `src/LargeReferenceRuntimeCapture.cpp:448-583`. It validates the
 exact 1.6.1170.0 runtime, module/readability, allowlisted WRLD, case, and
 shape-valid identity hashes before any map member traversal; on `kDataLoaded`
 it stops at the explicit `map-stability-unproven` gate and emits no runtime map
@@ -44,11 +91,13 @@ executable, private Address Library, DLL overlay, and Skyrim.esm/fixture
 manifest before launch. No runtime self-hash or map traversal is claimed.
 
 No output is wired into `PhysicalReferenceIndex`, `NifCollisionCellScene`,
-`BaseLandCompiler`, CGID, or generation. Two bounded stock Solitude attempts
-passed prefix identity/bootstrap and cleanup gates but produced no ready event;
+`BaseLandCompiler`, CGID, or generation. At the 0.3.64 checkpoint, two
+bounded stock Solitude attempts passed prefix identity/bootstrap and cleanup
+gates but produced no ready event;
 those runs used the pre-repair direct-loader harness and are retained only as
 inconclusive launcher diagnostics, not target/lifecycle evidence. The repaired
-runner has not been launched. The deferred modlist was not accessed.
+runner's 0.3.65 effective smoke is documented in F-145 above. The deferred
+modlist was not accessed.
 
 TES4/HEDR and the minimal WRLD DATA field follow the pinned local Mutagen
 schema evidence in SOURCES. Optional WRLD fields such as EDID/FULL/defaults,

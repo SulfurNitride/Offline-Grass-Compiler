@@ -54,5 +54,6 @@ and private runner all pass focused synthetic validation. The offline Release
 matrix passed 30/30 CTests and the capped Windows package rebuilt. Two earlier
 direct-loader stock Solitude attempts initialized fresh prefixes but produced
 no ready event; they are inconclusive launch-environment diagnostics, not
-empty-map evidence. The repaired Gamescope/INI/archive runner has not been
-launched. The final modlist and GUI were not accessed.
+empty-map evidence. At this 0.3.64 checkpoint the repaired
+Gamescope/INI/archive runner had not been launched. The final modlist and GUI
+were not accessed.
