@@ -1,10 +1,52 @@
 # Current findings
 
+## F-146 - 0.3.65 transient cgroup ownership boundary
+
+**Status:** The launcher ownership boundary is **Confirmed** by source,
+synthetic tests, and one harmless `/bin/true` systemd probe. It is not runtime
+Skyrim evidence and does not alter the **Unknown** admission/map state.
+
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-891` now fails closed before
+capture/runtime mutation unless a unique transient user-systemd exec service
+has been established. The host's systemd rejects `--scope --wait` together;
+the runner therefore uses the tested `--service-type=exec --wait --collect`
+equivalent with `KillMode=control-group`, then validates the exact unified
+cgroup path under the current user's `app.slice`. It holds the cgroup
+directory identity and bounded `cgroup.procs` interface through cleanup.
+
+`scripts/observer-prefix-process-scan.py:1-650` and
+`scripts/observer-process-lifecycle.sh:1-744` use that identity in scoped
+mode: only held-cgroup PIDs are enumerated, membership is rechecked around
+pidfd open and exact UID/starttime/two-variable prefix identity, and the
+scanner remains the sole pidfd signal boundary. Outside-cgroup unreadable
+processes cannot veto cleanup; foreign-UID, malformed, or partial metadata for
+an inside-cgroup candidate does. Legacy global scanner behavior remains
+unchanged for other runners. Initialization and registry Proton helpers are
+finite tagged
+background children; timeout preserves evidence/root state for exact scanner
+cleanup.
+
+`tests/test_observer_cgroup_scope.py:1-509` covers cgroup unit/path policy,
+outside unreadable exclusion, inside missing/partial/foreign-UID metadata
+failure, membership migration without signaling, bounded short reads,
+inherited-scope rejection, timeout-helper suppression, bootstrap ordering, and one opt-in
+transient-service collection probe. This proves the ownership mechanism only;
+no Skyrim/fixture runtime was launched and no preserved or unrelated
+process/root was touched.
+
+The default full Python suite passed 150 tests with one opt-in real-probe
+skip; the real transient cgroup probe passed separately. A legacy global
+real-`/proc` cleanup test
+can remain blocked by an unrelated unreadable process entry; that is retained
+as fail-closed evidence rather than bypassed. Scoped mode excludes the entry
+before inspection.
+
 ## F-145 - 0.3.65 admission-only WRLD runtime proof boundary
 
 **Status:** The admission contract and static validation are **Confirmed**;
-live Skyrim admission remains **Unknown** after one inconclusive stock smoke;
-all map/merge/attachment semantics remain **Unknown**.
+live Skyrim admission remains **Unknown** after one inconclusive stock smoke
+and one pre-launch parity-harness failure; all map/merge/attachment semantics
+remain **Unknown**.
 
 `src/LargeReferenceRuntimeCapture.cpp:1-583` continues to reject live
 `BGSLargeRefData`/`BSTHashMap` traversal. On the validated kDataLoaded path it
@@ -18,7 +60,7 @@ Skyrim.esm/fixture-manifest input attestation, while the DLL hash is kept
 separate; no map arrays or content are emitted.
 
 `tools/validate_large_ref_admission.py:1-341` and
-`tests/test_large_ref_admission.py:1-486` strictly reject duplicate or
+`tests/test_large_ref_admission.py:1-885` strictly reject duplicate or
 multiple events, ready/map events, wrong identities/order/worldspace, missing
 fixture cells, and unexpected fields. The isolated runner polls one validated
 event while the launcher is active and finalizes via the exact-prefix pidfd
@@ -46,6 +88,73 @@ The repaired poll binds validation to the exact open `admission.jsonl` object
 and checks its directory entry device/inode before and after summary creation.
 Same-UID unlink/replace attempts therefore fail closed without producing a
 summary; this was covered by focused synthetic tests.
+
+The admission runner also now matches the validated REFR/collision launcher
+prerequisites at the source boundary: it holds and revalidates the explicit
+Steam client root, supplies that root to all Proton invocations, and performs a
+dedicated-prefix-only Skyrim registry `installed path` write/readback after
+containment proof and before Gamescope. The normal Steam compatdata location is
+an overlap guard, not a writable target. The readback parser requires exactly
+one `installed path`/`REG_SZ` row and case-sensitive exact decoded-value
+equality (UTF-8/UTF-16 accepted), rejecting duplicates, alternate case,
+prefixes/suffixes, and traversal. This parity change is **Confirmed** by
+static/behavioral tests;
+whether it explains the earlier absent event is **Unknown**, so no runtime
+causality is promoted.
+
+One fresh parity-gated stock attempt is now **Confirmed** to fail closed during
+dedicated-prefix registry setup, before Gamescope/Skyrim launch. It returned
+status 1, produced no admission/map/ready/game event, and its bounded registry
+output contained no accepted exact `installed path` row. Exact-prefix cleanup
+also refused ambiguous `/proc` metadata, preserving
+`runtime/private/large-ref-merge-20260824T044924Z-969631` and
+`captures/private/large-ref-admission-stock-20260824T044924Z-parity`. This
+narrow observation is a harness pre-launch failure; it neither confirms nor
+refutes Skyrim plugin admission, and fixture A/B remains gated.
+
+The follow-on prerequisite is **Confirmed by source and synthetic tests**:
+registry query output is redirected by descriptor-created fixed
+`query-installed-path.cmd` bytes into
+`C:\ogc-registry\installed-path-query.txt` under the held dedicated prefix.
+The script preserves the full key/value operands and both output streams. The
+Unix wrapper does not parse Proton stdout; it re-attests the held script/output
+objects and only then copies validated bytes to the runtime diagnostic. Cleanup
+classification now ignores only clearly external non-Wine one-variable partial
+environments with an external cwd and external normalized value. Likely-Wine,
+runtime-cwd, malformed, unreadable, duplicate, in-scope, and uncertain metadata
+remain fail-closed, with exact two-variable pidfd signaling unchanged.
+
+The single approved run on the repaired scoped-ownership tree is also
+**Confirmed** to return status 1 after dedicated-prefix setup. Its fresh
+capture contains only an empty `proton-logs` directory, and its preserved root
+contains no admission, GrassOracle, SKSE, or Gamescope log. The only bounded
+registry artifact is the 25-byte query file with SHA-256
+`efcb150ba608403edf184369971786357de1ac40d81e2f27f70388c38e2fabdf6`,
+decoding as `reg: Invalid system key.\r\n`. The direct Windows-side
+diagnostic is **Confirmed**; the exact cmd/Wine parsing mechanism remains
+**Unknown**. This narrows the current result to a pre-launch
+registry/readback failure without claiming Skyrim plugin-start behavior. No
+retry or fixture run was made, and the root/capture remain preserved.
+
+The next exactly-once fixed-batch stock run is **Confirmed** to clear the
+registry setup. It used default polling with capture
+`captures/private/large-ref-admission-stock-20260824T-registrycmd01` and
+returned status 1 after 1,229.559 seconds. Its 187-byte fixed query script
+has SHA-256
+`f49d1828a2225486b438f524fa4e996bd3aff9c11916192aad2a11e58368b165`; the
+253-byte query output and copied registry diagnostic match at
+`4d8b792bd4a02bfe8706381ae6440b961db10883b1b7c36e67a74f0b4bc72558` and
+contain one exact decoded overlay row. SKSE, GrassOracle, and Gamescope logs
+were produced, but no admission or summary record was extracted, so the
+validator had no record to validate. The exact root
+`runtime/private/large-ref-merge-20260824T062951Z-1019787` and capture remain
+preserved; no fixture/retry or map evidence exists. The post-run audit found
+no project-owned process or transient unit.
+
+A read-only scan of the preserved failed root remains blocked by unrelated
+unreadable `/proc/3089/environ` metadata (status 3); no process action or root
+removal was attempted. This confirms the unreadable fail-closed boundary and
+limits the external-partial relaxation to its synthetic proof cases.
 
 ## F-144 - Bounded WRLD RNAM runtime-map capture boundary
 

@@ -2,6 +2,23 @@
 
 ## 0.3.65 admission-only runtime boundary
 
+The new mandatory launcher ownership boundary is **Confirmed** by synthetic
+tests and a harmless `/bin/true` probe only. The pinned host rejects
+`systemd-run --scope --wait` as an option combination, so the runner uses the
+tested transient `--service-type=exec --wait --collect` equivalent and proves
+the exact unique unified cgroup under the current user's `app.slice`. Whether
+other user managers expose equivalent service/cgroup semantics remains
+**Unknown**; unavailable or mismatched managers must fail closed rather than
+fall back to global `/proc` scanning. The lifecycle resets scoped mode on
+source and enables it only after held device/inode/path plus runner
+PID/starttime revalidation; inherited cgroup variables cannot opt a legacy
+runner in. Both scoped `cgroup.procs` readers consume bounded short reads to
+EOF, and missing identity for an inside-cgroup member fails closed except for
+the authenticated runner/scanner infrastructure. A real harmless bootstrap-
+to-validate-and-hold probe recorded one collected transient unit. No new
+Skyrim run was made for this checkpoint, so prior no-event/plugin-start
+evidence is unchanged.
+
 The new structured `large-ref-merge-admission` event and its exact stock/
 fixture A/B identity checks are **Confirmed by source and synthetic tests**;
 they do not yet establish that Skyrim emits the event from the real kDataLoaded
@@ -18,6 +35,61 @@ live `BSTHashMap` node lifetime,
 snapshot synchronization, merge/order, duplicate winners, CELL attachment,
 collision membership, and Havok order remain **Unknown**. A blocked admission
 event is not map evidence and must not clear `largeReferenceMergeUnknown`.
+
+The runner's prior divergence from the validated REFR/collision launch
+prerequisites is now corrected in source: Steam client-root propagation and a
+dedicated-prefix registry-path readback are required before launch. The
+correction uses one exact case-sensitive `installed path`/`REG_SZ` row and
+decoded-value matching (UTF-8/UTF-16 accepted), and is **Confirmed** by focused
+static/behavioral tests, but whether it caused the previous stock no-event
+result is **Unknown**. The parity-gated follow-up also failed before launch;
+fixtures remain gated on a validated stock event and exact cleanup.
+
+The single fresh parity-gated stock attempt then failed before the
+Gamescope/Skyrim launch during dedicated-prefix registry setup, with no
+accepted exact `installed path` row and no runtime event. Exact-prefix cleanup
+refused ambiguous process metadata and preserved the fresh root/capture. The
+cause of that registry failure, and whether the parity harness can reach
+Skyrim's plugin startup after a narrowly repaired registry boundary, remain
+**Unknown**. No retry or fixture run is authorized by this evidence; the
+smallest next step is a bounded registry-helper diagnosis followed by the
+same one-stock gate, without weakening exact decoded-value or cleanup checks.
+
+The earlier approved run on the scoped-ownership tree returned status 1 at
+the pre-launch boundary. It produced no admission or game logs; its preserved
+25-byte registry query artifact has SHA-256
+`efcb150ba608403edf184369971786357de1ac40d81e2f27f70388c38e2fabdf6` and
+decodes as `reg: Invalid system key.\r\n`. The direct Windows-side error is
+**Confirmed**; the cmd/Wine parsing mechanism that produced it remains
+**Unknown**. That earlier root and capture are preserved, while the later
+fixed-batch run below confirms the repaired helper can produce the exact row
+under a fresh Proton prefix. Fixture A/B remains gated.
+
+The next fixed-batch stock attempt is **Confirmed** to clear registry setup:
+the 187-byte fixed query script and 253-byte query/registry diagnostic produced
+one exact decoded overlay row. It returned status 1 after 1,229.559 seconds
+with SKSE, GrassOracle, and Gamescope logs present but no admission or summary
+record. The validator therefore had no event to validate. Whether the plugin
+reaches a valid admission emission under this launch environment remains
+**Unknown**; the preserved root/capture remain available for diagnosis, and no
+fixture/retry or map evidence is authorized.
+
+A current read-only scan of the preserved root still encounters unrelated
+unreadable `/proc/3089/environ` metadata and refuses cleanup. Whether future
+hosts expose enough bounded metadata to classify all unrelated launchers
+without blocking remains **Unknown**; no signal or removal is permitted.
+
+The registry-helper diagnosis is now constrained to the Windows-side output
+boundary: a fixed descriptor-created `query-installed-path.cmd` preserves the
+full key/value operands and redirects both streams to a held output object
+inside the dedicated prefix. It must produce one exact decoded row before any
+runtime diagnostic is published. The preserved prior `reg: Invalid system
+key.` response is direct **Confirmed** Windows-side evidence; the cmd/Wine
+parsing mechanism remains **Unknown**. Outer Proton stdout is not evidence.
+Cleanup remains **Unknown**
+for any partial environment outside the tested synthetic cases; only a
+clearly external non-Wine process with an external cwd and external sole value
+may be ignored, while likely-Wine or ambiguous metadata still blocks cleanup.
 
 ## 0.3.64 WRLD RNAM runtime merge
 

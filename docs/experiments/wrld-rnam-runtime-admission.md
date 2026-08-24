@@ -22,6 +22,18 @@ and the three sibling CELL runtime IDs/coordinates/worldspace pointers. The
 events remain blocked admission evidence; they do not establish RNAM map
 contents, merge order, attachment, collision membership, or generation.
 
+Before this procedure can mutate a capture/runtime root or invoke Proton, the
+runner now enters a unique transient user-systemd unit. Because the pinned
+systemd rejects `--scope --wait`, the tested `--service-type=exec --wait
+--collect` equivalent with `KillMode=control-group` is used; the inner process
+proves the exact unified cgroup beneath the current user's `app.slice` and
+holds its device/inode plus bounded `cgroup.procs`. Cleanup then enumerates
+only that held PID set, rechecks membership around pidfd opening and exact
+prefix identity, and fails closed rather than scanning global `/proc`.
+Initialization and registry Proton helpers have finite tagged-child windows.
+This safety checkpoint has synthetic evidence only; no new game runtime was
+launched.
+
 ## Failure boundary
 
 Missing or duplicate events, a ready/map event, wrong hashes/order/worldspace,
@@ -30,6 +42,41 @@ or inconclusive launcher evidence. Preserve the exact private capture and stop
 the sequence. Do not reinterpret a blocked admission event as runtime map
 evidence. No stock or fixture launch is authorized before the static/build
 gates are complete.
+
+## Harness-parity repair
+
+The runner now validates the explicit Steam client root and holds its identity
+before any Proton call. Every prefix, registry, and launch invocation receives
+`STEAM_COMPAT_CLIENT_INSTALL_PATH` set to that root; the separately selected
+Proton root and binaries are independently revalidated. After the dedicated
+prefix is proven contained under the fresh runtime root and admitted to the
+exact process-ownership scope, the runner writes the overlay Windows path to
+that prefix's Skyrim registry key and requires a bounded query/readback of the
+same value before Gamescope launch. The normal Steam compatdata path is
+overlap-guard scope only. The readback accepts exactly one `installed path`
+`REG_SZ` row and compares its decoded payload case-sensitively and exactly
+(UTF-8/UTF-16 accepted); duplicates, alternate case, prefixes/suffixes, and
+traversal components fail closed. These are static/source and synthetic behavioral guarantees; causality
+for the prior no-event smoke remains Unknown.
+
+The follow-on attestation boundary creates exact constant bytes for
+`query-installed-path.cmd` under the held `C:\ogc-registry` directory and
+invokes it with `cmd.exe /d /s /c call`. The script preserves the complete
+registry key/value operands and redirects both streams to
+`C:\ogc-registry\installed-path-query.txt` inside the held dedicated prefix.
+The Unix wrapper suppresses and ignores Proton stdout/stderr, then opens the
+fixed prefix components with `O_DIRECTORY|O_NOFOLLOW`, validates the held
+script/output regular-file identity, bytes, and bounded contents, and copies
+only accepted bytes to the runtime diagnostic. Missing, symlinked,
+replacement, duplicate, malformed, traversal, and mismatched outputs, plus a
+nonzero query, fail closed. This behavior is **Confirmed** by synthetic
+fake-Proton tests.
+
+Cleanup classification is correspondingly narrow: a single normalized
+ownership variable is ignored only for a clearly external non-Wine process with
+an external cwd and external value. Likely-Wine, runtime-cwd, in-scope,
+malformed, unreadable, duplicate, or uncertain metadata remains a cleanup
+failure; exact two-variable pidfd signaling is unchanged.
 
 ## 0.3.65 execution result
 
@@ -44,9 +91,65 @@ the non-executable validator and reported `Permission denied`, obscuring the
 primary no-event result; the current runner uses `python3`, propagates
 extraction/validation failure, rejects legacy ready/map events, and preserves
 raw logs securely through held descriptors. Since the approved effective stock
-attempt was consumed, the repair has only static/focused-test verification.
+attempt was consumed, the later parity-gated attempt is recorded below.
 This is inconclusive launcher/plugin-start evidence, not Skyrim admission or
 map evidence. An earlier direct `./scripts/run-oracle-large-ref-merge-isolated.sh`
 invocation was rejected by the shell before script execution because the
 tracked script is not executable; it is not counted as a runtime attempt.
 Unrelated user Faugus/Proton processes were observed and left untouched.
+
+## Fresh parity-gated stock attempt
+
+Exactly one additional fresh stock attempt was authorized after the parity
+repair, using
+`OBSERVER_ADMISSION_POLL_TICKS=300 OBSERVER_ADMISSION_POLL_INTERVAL_SECONDS=1
+bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T044924Z-parity stock`.
+It returned status 1 during dedicated-prefix registry setup, before the
+Gamescope/Skyrim launch. The preserved bounded registry output contained only
+Proton diagnostic text and no accepted exact `installed path` row. No
+`admission.jsonl`, `Summary.json`, `GrassOracle.log`, map, ready, or game event
+was produced. The exact-prefix scanner refused cleanup on ambiguous process
+metadata (`/proc/954022/environ`), so
+`runtime/private/large-ref-merge-20260824T044924Z-969631` and the capture were
+preserved. This is **Confirmed** pre-launch parity-harness failure and not
+Skyrim admission or map evidence. Fixture A/B was not attempted and no retry
+was made.
+
+## Approved current stock attempt
+
+After the static gates and parity repairs, exactly one fresh stock command was
+run:
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-approved01 stock`.
+It returned status 1 in approximately 5.6 seconds. The capture contains only
+an empty `proton-logs/` directory and no admission, summary, GrassOracle,
+Skyrim, or Gamescope log. The preserved runtime root is
+`runtime/private/large-ref-merge-20260824T061012Z-1010861`; its bounded query
+file is 25 bytes with SHA-256
+`efcb150ba608403edf184369971786357de1ac40d81e2f27f70388c38e2fabdf6`,
+decoding as `reg: Invalid system key.\r\n`. That direct Windows-side
+diagnostic is **Confirmed**; the precise cmd/Wine parsing mechanism remains
+**Unknown**. The observed boundary is **Confirmed** pre-launch
+dedicated-prefix registry/readback failure. The transient service was
+collected and the read-only process audit found no project-owned descendants.
+The root/capture remain preserved. No fixture A/B run, retry, map traversal,
+or admission claim is authorized by this result.
+
+## Fixed-batch registry-query stock attempt
+
+Exactly one new default-settings command was run:
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-registrycmd01 stock`.
+It returned status 1 after 1,229.559 seconds, exhausting the default
+1200-tick admission poll. The fixed 187-byte query script has SHA-256
+`f49d1828a2225486b438f524fa4e996bd3aff9c11916192aad2a11e58368b165`; its
+253-byte output and copied registry diagnostic match at SHA-256
+`4d8b792bd4a02bfe8706381ae6440b961db10883b1b7c36e67a74f0b4bc72558` and
+contain one exact decoded overlay row. This **Confirmed** that registry setup
+cleared. The launch produced bounded SKSE, GrassOracle, and Gamescope logs,
+but no admission or summary record; no validator result exists because no
+admission record was extracted. The exact root and capture remain preserved,
+no fixture/retry was made, and no map evidence is promoted. The transient
+unit was collected and no project-owned process remained in the read-only
+post-run audit.

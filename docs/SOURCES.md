@@ -11,9 +11,9 @@
   `BGSLargeRefData`; it never reads or iterates any `BSTHashMap` node/value.
 - The separate event validator is
   `tools/validate_large_ref_admission.py:1-341`; focused adversarial coverage
-  is `tests/test_large_ref_admission.py:1-486`. The isolated runner polls one
+  is `tests/test_large_ref_admission.py:1-885`. The isolated runner polls one
   admission event while the launcher remains active in
-  `scripts/run-oracle-large-ref-merge-isolated.sh:1-525`, then delegates
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-891`, then delegates
   bounded exact-prefix cleanup to the existing pidfd lifecycle. The runner
   holds prefix/runtime/capture directory descriptors, uses descriptor-relative
   no-follow reads for mutable logs, and performs exclusive capture writes.
@@ -41,6 +41,57 @@
   unrelated user Faugus/Proton processes were left untouched. No fixture A/B
   launch or runtime map evidence exists.
 
+- **Confirmed harness-parity source/test boundary:** The current launcher
+  additions are in `scripts/run-oracle-large-ref-merge-isolated.sh:1-891` and
+  `tests/test_large_ref_admission.py:1-885`. The runner holds the explicit
+  Steam client-root identity, supplies it to every Proton invocation, and
+  performs a bounded dedicated-prefix registry write/readback after
+  containment proof. The normal Steam compatdata path is overlap-guard scope
+  only. These checks are not runtime evidence and make no causal claim about
+  the earlier absent event.
+- **Confirmed attestation/cleanup prerequisite:** The launcher source at
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-891` creates exact constant
+  bytes for `query-installed-path.cmd` under the held dedicated prefix and
+  invokes it through `cmd.exe /d /s /c call`; that script redirects both
+  streams to the fixed `C:\ogc-registry\installed-path-query.txt` path. It
+  performs bounded descriptor-relative no-follow script/output readback and
+  copies only validated bytes to the runtime diagnostic. It does not parse
+  Unix Proton stdout. The exact-prefix classifier at
+  `scripts/observer-prefix-process-scan.py:1-650` still requires both exact
+  ownership variables for any signal; its only exemption is a clearly external
+  non-Wine one-variable partial environment with external cwd/value. Focused
+  synthetic coverage is in `tests/test_large_ref_admission.py:1-885` and
+  `tests/test_observer_prefix_process_scan.py:1-348`.
+
+- **Confirmed current approved run:** Exactly one fresh stock command,
+  `bash scripts/run-oracle-large-ref-merge-isolated.sh
+  captures/private/large-ref-admission-stock-20260824T-approved01 stock`,
+  returned status 1 in approximately 5.6 seconds. The ignored capture had
+  only an empty `proton-logs/` directory. The preserved runtime root
+  `runtime/private/large-ref-merge-20260824T061012Z-1010861` produced one
+  bounded 25-byte registry query file with SHA-256
+  `efcb150ba608403edf184369971786357de1ac40d81e2f27f70388c38e2fabdf6`, but
+  it decodes as `reg: Invalid system key.\r\n`. The direct Windows-side
+  diagnostic is **Confirmed**; the exact cmd/Wine parsing mechanism is
+  **Unknown**. This is **Confirmed** pre-launch harness-boundary evidence,
+  not admission evidence. The transient service was collected,
+  no project-owned process remained in the read-only audit, and the root and
+  capture were preserved. No fixture or map evidence was obtained.
+
+- **Confirmed fixed-batch stock run:** Exactly one default-settings command,
+  `bash scripts/run-oracle-large-ref-merge-isolated.sh
+  captures/private/large-ref-admission-stock-20260824T-registrycmd01 stock`,
+  returned status 1 after 1,229.559 seconds. The fixed query script was 187
+  bytes (SHA-256
+  `f49d1828a2225486b438f524fa4e996bd3aff9c11916192aad2a11e58368b165`); the
+  253-byte query output and copied registry diagnostic matched at SHA-256
+  `4d8b792bd4a02bfe8706381ae6440b961db10883b1b7c36e67a74f0b4bc72558` and
+  contained one exact decoded overlay row. Registry setup cleared. SKSE,
+  GrassOracle, and Gamescope logs were produced, but no admission or summary
+  record was extracted and no validator result exists. The root/capture remain
+  preserved, no fixture/retry or map evidence exists, and the post-run audit
+  found no project-owned process or transient unit.
+
 ## Project-authored 0.3.64 WRLD RNAM runtime-map capture
 
 - The platform-neutral bounded JSON contract is declared in
@@ -66,7 +117,7 @@
   `tests/test_large_ref_runtime_capture.py:24-225`;
   the summarizer/comparator is `tools/summarize_large_ref_runtime_capture.py:1-363`;
   the isolated private runner is
-  `scripts/run-oracle-large-ref-merge-isolated.sh:1-525`. The runner reuses the
+  `scripts/run-oracle-large-ref-merge-isolated.sh:1-891`. The runner reuses the
   headless Gamescope/INI/archive/plugin-list setup and delegates exact prefix
   cleanup to `observer-process-lifecycle.sh` and its pidfd scanner.
 - **Confirmed upstream declaration:** CommonLibSSE-NG commit
@@ -80,6 +131,30 @@
   `map-stability-unproven`. The serialized RNAM layout remains pinned
   to Mutagen commit `8c353751dfe442d5bfa943f142543a2416b624e8`,
   [`Worldspace.xml:74-84`](https://github.com/Mutagen-Modding/Mutagen/blob/8c353751dfe442d5bfa943f142543a2416b624e8/Mutagen.Bethesda.Skyrim/Records/Major%20Records/Worldspace.xml#L74-L84).
+
+## Scoped launcher ownership evidence
+
+- **Confirmed host behavior:** systemd 259 rejects
+  `systemd-run --user --scope --wait` as an invalid option combination. A
+  harmless `/bin/true` probe established the tested equivalent transient
+  `--service-type=exec --wait --collect` user service with
+  `KillMode=control-group`; its inner process validated the exact unified
+  path under `user@1000.service/app.slice` and a bounded cgroup-procs list.
+  The probe did not invoke Proton or Skyrim and was collected by systemd.
+- **Confirmed project boundary:**
+  `scripts/observer-cgroup-scope.sh:1-103` and
+  `scripts/observer-cgroup-scope.py:1-171` generate/validate the unique unit,
+  traverse `/sys/fs/cgroup` component-by-component with no-follow opens, and
+  hold device/inode identity. Scoped lifecycle/scanning is in
+  `scripts/observer-process-lifecycle.sh:1-744` and
+  `scripts/observer-prefix-process-scan.py:1-650`; synthetic tests are in
+  `tests/test_observer_cgroup_scope.py:1-509`. Scoped mode never enumerates
+  global `/proc` and never signals without held-pidfd plus membership and
+  exact-prefix revalidation.
+- **Unknown:** Other user managers, cgroup delegation policies, and scope/
+  service process membership behavior are not generalized beyond the pinned
+  host. If the unique boundary cannot be proven, the runner must stop before
+  Proton rather than use a relaxed process heuristic.
 
 ## Pinned synthetic TES fixture schema evidence
 
@@ -215,9 +290,9 @@
 - **Confirmed exact-prefix cleanup:** the bounded lifecycle and runner are at
   `scripts/observer-process-lifecycle.sh:43-581` and
   `scripts/run-oracle-collision-isolated.sh:144-679`; exact identity and
-  held-pidfd signaling are at `scripts/observer-prefix-process-scan.py:37-451`.
+  held-pidfd signaling are at `scripts/observer-prefix-process-scan.py:37-472`.
   Focused coverage is in `tests/test_observer_prefix_cleanup.sh:1-297` and
-  `tests/test_observer_prefix_process_scan.py:1-280`.
+  `tests/test_observer_prefix_process_scan.py:1-348`.
 
 ## Historical 0.3.62 replacement observer design (superseded by 0.3.63 build)
 
@@ -257,7 +332,7 @@
 - The `/proc` scanner parses same-UID status, environment, cwd, and stat
   starttime with fixed caps, then opens a pidfd before final identity
   revalidation and signals only through that descriptor in
-  `scripts/observer-prefix-process-scan.py:1-451`; it emits only exact
+  `scripts/observer-prefix-process-scan.py:1-472`; it emits only exact
   normalized `WINEPREFIX`/`STEAM_COMPAT_DATA_PATH` matches and never signals
   by numeric process ID. Runtime-cwd candidates with mismatched/partial
   ownership metadata fail closed; complete unrelated-prefix identities outside

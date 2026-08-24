@@ -222,6 +222,405 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
         self.assertIn("observer_child_reaped_or_gone", runner)
         self.assertNotIn("expected exactly one ready large-ref-merge event", runner)
 
+    def test_runner_uses_validated_steam_client_and_prefix_registry_setup(self) -> None:
+        runner = RUNNER_SOURCE.read_text(encoding="utf-8")
+        self.assertIn(
+            'steam_client="${STEAM_CLIENT_ROOT:-/var/home/luke/.local/share/Steam}"',
+            runner,
+        )
+        self.assertGreaterEqual(
+            runner.count('STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_client}"'), 3
+        )
+        self.assertNotIn('STEAM_COMPAT_CLIENT_INSTALL_PATH="${proton_root}"', runner)
+        self.assertIn("steam_client_fd", runner)
+        self.assertIn("verify_steam_client_root", runner)
+        self.assertIn("verify_proton_inputs", runner)
+        self.assertIn("steam_skyrim_prefix", runner)
+        self.assertIn("write_registry_and_verify()", runner)
+        self.assertIn('"reg.exe", "add"', runner)
+        self.assertIn('query_script_name = "query-installed-path.cmd"', runner)
+        self.assertIn('query_script_bytes = (', runner)
+        self.assertIn(
+            'r"call C:\\ogc-registry\\query-installed-path.cmd"', runner
+        )
+        self.assertNotIn("query_command =", runner)
+        self.assertIn("C:\\\\ogc-registry\\\\installed-path-query.txt", runner)
+        self.assertIn("installed path", runner)
+        containment = runner.index("observer_prefix_scope_is_safe")
+        registry = runner.index("write_registry_and_verify ||")
+        launch = runner.index('"${gamescope_bin}" --backend headless')
+        self.assertLess(containment, registry)
+        self.assertLess(registry, launch)
+        self.assertIn('os.open(\n    query_output_name,', runner)
+        self.assertIn('os.open(\n    runtime_output_name,', runner)
+        self.assertIn("prefix_directory_fd", runner)
+
+    def test_registry_helper_uses_same_isolated_client_and_confines_output(self) -> None:
+        runner = RUNNER_SOURCE.read_text(encoding="utf-8")
+        helper = runner.split("write_registry_and_verify()\n{", 1)[1].split(
+            "\n}\nverify_steam_client_root", 1
+        )[0]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            fake_proton = root / "proton"
+            fake_env = root / "env.txt"
+            expected_overlay = "Z:\\isolated\\game-overlay\\"
+            fake_proton.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "from pathlib import Path\n"
+                "Path(os.environ['FAKE_ENV']).write_text(\n"
+                "    os.environ['STEAM_COMPAT_CLIENT_INSTALL_PATH'] + '\\n',\n"
+                "    encoding='ascii')\n"
+                "if 'query-installed-path.cmd' in ' '.join(sys.argv):\n"
+                "    Path(os.environ['FAKE_ARGV']).write_text(json.dumps(sys.argv[1:]), encoding='ascii')\n"
+                "    script = Path(os.environ['WINEPREFIX']) / 'drive_c' / 'ogc-registry' / 'query-installed-path.cmd'\n"
+                "    Path(os.environ['FAKE_SCRIPT']).write_bytes(script.read_bytes())\n"
+                "if 'query' in ' '.join(sys.argv):\n"
+                "    value = 'installed path    REG_SZ    ' + os.environ['FAKE_OVERLAY'] + '\\n'\n"
+                "    query_path = Path(os.environ['WINEPREFIX']) / 'drive_c' / 'ogc-registry' / 'installed-path-query.txt'\n"
+                "    query_path.write_bytes(value.encode(os.environ.get('FAKE_ENCODING', 'utf-8')))\n"
+                "    sys.stdout.write('outer Proton diagnostic\\n')\n",
+                encoding="utf-8",
+            )
+            os.chmod(fake_proton, 0o700)
+            shell = "\n".join(
+                (
+                    "set -eu",
+                    f"runtime_root={shlex.quote(str(runtime))}",
+                    'exec {runtime_directory_fd}<"${runtime_root}"',
+                    'runtime_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${runtime_directory_fd}")"',
+                    'runtime_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${runtime_directory_fd}")"',
+                    f"proton_bin={shlex.quote(str(fake_proton))}",
+                    f"windows_overlay={shlex.quote(expected_overlay)}",
+                    f"prefix_root={shlex.quote(str(runtime / 'compatdata'))}",
+                    f"prefix_pfx={shlex.quote(str(runtime / 'compatdata' / 'pfx'))}",
+                    'mkdir -p "${prefix_pfx}/drive_c"',
+                    'exec {prefix_directory_fd}<"${prefix_pfx}"',
+                    'prefix_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${prefix_directory_fd}")"',
+                    'prefix_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${prefix_directory_fd}")"',
+                    f"steam_client={shlex.quote(str(root / 'Steam'))}",
+                    f"export FAKE_ENV={shlex.quote(str(fake_env))}",
+                    f"export FAKE_ARGV={shlex.quote(str(root / 'argv.json'))}",
+                    f"export FAKE_SCRIPT={shlex.quote(str(root / 'query.cmd'))}",
+                    f"export FAKE_OVERLAY={shlex.quote(expected_overlay)}",
+                    "export FAKE_ENCODING=utf-16le",
+                    "steam_client_device=0; steam_client_inode=0",
+                    "write_registry_and_verify()\n{" + helper + "\n}",
+                    "write_registry_and_verify",
+                )
+            )
+            result = subprocess.run(
+                ["bash", "-c", shell], capture_output=True, text=True, check=False
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("outer Proton diagnostic", result.stdout)
+            self.assertEqual(fake_env.read_text(encoding="ascii").strip(), str(root / "Steam"))
+            self.assertEqual(
+                json.loads((root / "argv.json").read_text(encoding="ascii")),
+                [
+                    "run", "cmd.exe", "/d", "/s", "/c",
+                    "call C:\\ogc-registry\\query-installed-path.cmd",
+                ],
+            )
+            self.assertEqual(
+                (root / "query.cmd").read_bytes(),
+                b"@echo off\r\n"
+                b"reg.exe query \"HKLM\\Software\\Wow6432Node\\Bethesda Softworks\\Skyrim Special Edition\" "
+                b"/v \"installed path\" >\"C:\\ogc-registry\\installed-path-query.txt\" 2>&1\r\n"
+                b"exit /b %errorlevel%\r\n",
+            )
+            self.assertNotIn(expected_overlay.encode("ascii"), (root / "query.cmd").read_bytes())
+            self.assertIn(expected_overlay, (runtime / "registry-installed-path.txt").read_bytes().decode("utf-16le"))
+            self.assertFalse((root / "registry-installed-path.txt").exists())
+
+    def test_registry_readback_requires_one_exact_case_sensitive_value_row(self) -> None:
+        runner = RUNNER_SOURCE.read_text(encoding="utf-8")
+        helper = runner.split("write_registry_and_verify()\n{", 1)[1].split(
+            "\n}\nverify_steam_client_root", 1
+        )[0]
+        expected_overlay = "Z:\\isolated\\game-overlay\\"
+        valid_row = f"installed path    REG_SZ    {expected_overlay}"
+        candidates = (
+            (valid_row, True),
+            (valid_row + "suffix", False),
+            ("installed path    REG_SZ    Z:\\isolated\\..\\game-overlay\\", False),
+            (valid_row + "\n" + valid_row, False),
+            (f"installed path2    REG_SZ    {expected_overlay}", False),
+            (f"installed path    REG_EXPAND_SZ    {expected_overlay}", False),
+            (f"installed path    REG_SZ    {expected_overlay.replace('isolated', 'Isolated')}", False),
+        )
+        for output, should_pass in candidates:
+            with self.subTest(output=output), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                runtime = root / "runtime"
+                runtime.mkdir()
+                fake_proton = root / "proton"
+                fake_proton.write_text(
+                    "#!/bin/sh\n"
+                    "case \"$*\" in\n"
+                    "  *query*) printf '%s\\n' \"$FAKE_OUTPUT\" >\"$WINEPREFIX/drive_c/ogc-registry/installed-path-query.txt\" ;;\n"
+                    "esac\n",
+                    encoding="utf-8",
+                )
+                os.chmod(fake_proton, 0o700)
+                shell = "\n".join(
+                    (
+                        "set -eu",
+                        f"runtime_root={shlex.quote(str(runtime))}",
+                        'exec {runtime_directory_fd}<"${runtime_root}"',
+                        'runtime_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${runtime_directory_fd}")"',
+                        'runtime_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${runtime_directory_fd}")"',
+                        f"proton_bin={shlex.quote(str(fake_proton))}",
+                        f"windows_overlay={shlex.quote(expected_overlay)}",
+                        f"prefix_root={shlex.quote(str(runtime / 'compatdata'))}",
+                        f"prefix_pfx={shlex.quote(str(runtime / 'compatdata' / 'pfx'))}",
+                        'mkdir -p "${prefix_pfx}/drive_c"',
+                        'exec {prefix_directory_fd}<"${prefix_pfx}"',
+                        'prefix_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${prefix_directory_fd}")"',
+                        'prefix_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${prefix_directory_fd}")"',
+                        f"steam_client={shlex.quote(str(root / 'Steam'))}",
+                        f"export FAKE_OUTPUT={shlex.quote(output)}",
+                        "write_registry_and_verify()\n{" + helper + "\n}",
+                        "write_registry_and_verify",
+                    )
+                )
+                result = subprocess.run(
+                    ["bash", "-c", shell], capture_output=True, text=True, check=False
+                )
+                if should_pass:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                else:
+                    self.assertNotEqual(result.returncode, 0, result.stderr)
+
+    def test_registry_query_output_missing_or_symlinked_fails_closed(self) -> None:
+        runner = RUNNER_SOURCE.read_text(encoding="utf-8")
+        helper = runner.split("write_registry_and_verify()\n{", 1)[1].split(
+            "\n}\nverify_steam_client_root", 1
+        )[0]
+        expected_overlay = "Z:\\isolated\\game-overlay\\"
+        for mode in ("missing", "symlink"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                runtime = root / "runtime"
+                runtime.mkdir()
+                outside = root / "outside.txt"
+                outside.write_text("installed path    REG_SZ    bad\n", encoding="ascii")
+                fake_proton = root / "proton"
+                fake_proton.write_text(
+                    "#!/bin/sh\n"
+                    "case \"$*\" in\n"
+                    "  *query*) output=\"$WINEPREFIX/drive_c/ogc-registry/installed-path-query.txt\"; "
+                    "rm -f -- \"$output\"; "
+                    + ("ln -s -- \"$FAKE_OUTSIDE\" \"$output\"; " if mode == "symlink" else "")
+                    + ";;\n"
+                    "esac\n",
+                    encoding="utf-8",
+                )
+                os.chmod(fake_proton, 0o700)
+                shell = "\n".join(
+                    (
+                        "set -eu",
+                        f"runtime_root={shlex.quote(str(runtime))}",
+                        'exec {runtime_directory_fd}<"${runtime_root}"',
+                        'runtime_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${runtime_directory_fd}")"',
+                        'runtime_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${runtime_directory_fd}")"',
+                        f"proton_bin={shlex.quote(str(fake_proton))}",
+                        f"windows_overlay={shlex.quote(expected_overlay)}",
+                        f"prefix_root={shlex.quote(str(runtime / 'compatdata'))}",
+                        f"prefix_pfx={shlex.quote(str(runtime / 'compatdata' / 'pfx'))}",
+                        'mkdir -p "${prefix_pfx}/drive_c"',
+                        'exec {prefix_directory_fd}<"${prefix_pfx}"',
+                        'prefix_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${prefix_directory_fd}")"',
+                        'prefix_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${prefix_directory_fd}")"',
+                        f"steam_client={shlex.quote(str(root / 'Steam'))}",
+                        f"export FAKE_OUTSIDE={shlex.quote(str(outside))}",
+                        "write_registry_and_verify()\n{" + helper + "\n}",
+                        "if write_registry_and_verify; then exit 99; fi",
+                    )
+                )
+                result = subprocess.run(
+                    ["bash", "-c", shell], capture_output=True, text=True, check=False
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_registry_query_nonzero_fails_closed(self) -> None:
+        runner = RUNNER_SOURCE.read_text(encoding="utf-8")
+        helper = runner.split("write_registry_and_verify()\n{", 1)[1].split(
+            "\n}\nverify_steam_client_root", 1
+        )[0]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            fake_proton = root / "proton"
+            marker = root / "query-called"
+            expected_overlay = "Z:\\isolated\\game-overlay\\"
+            fake_proton.write_text(
+                "#!/bin/sh\n"
+                "case \"$*\" in\n"
+                f"  *query-installed-path.cmd*) touch {shlex.quote(str(marker))}; exit 9 ;;\n"
+                "esac\n",
+                encoding="utf-8",
+            )
+            os.chmod(fake_proton, 0o700)
+            shell = "\n".join(
+                (
+                    "set -eu",
+                    f"runtime_root={shlex.quote(str(runtime))}",
+                    'exec {runtime_directory_fd}<"${runtime_root}"',
+                    'runtime_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${runtime_directory_fd}")"',
+                    'runtime_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${runtime_directory_fd}")"',
+                    f"proton_bin={shlex.quote(str(fake_proton))}",
+                    f"windows_overlay={shlex.quote(expected_overlay)}",
+                    f"prefix_root={shlex.quote(str(runtime / 'compatdata'))}",
+                    f"prefix_pfx={shlex.quote(str(runtime / 'compatdata' / 'pfx'))}",
+                    'mkdir -p "${prefix_pfx}/drive_c"',
+                    'exec {prefix_directory_fd}<"${prefix_pfx}"',
+                    'prefix_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${prefix_directory_fd}")"',
+                    'prefix_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${prefix_directory_fd}")"',
+                    f"steam_client={shlex.quote(str(root / 'Steam'))}",
+                    "steam_client_device=0; steam_client_inode=0",
+                    "write_registry_and_verify()\n{" + helper + "\n}",
+                    "if write_registry_and_verify; then exit 99; fi",
+                )
+            )
+            result = subprocess.run(
+                ["bash", "-c", shell], capture_output=True, text=True, check=False
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(marker.exists())
+            self.assertFalse((runtime / "registry-installed-path.txt").exists())
+
+    def test_registry_query_script_preexisting_symlink_fails_before_proton(self) -> None:
+        runner = RUNNER_SOURCE.read_text(encoding="utf-8")
+        helper = runner.split("write_registry_and_verify()\n{", 1)[1].split(
+            "\n}\nverify_steam_client_root", 1
+        )[0]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            prefix = runtime / "compatdata" / "pfx"
+            registry = prefix / "drive_c" / "ogc-registry"
+            registry.mkdir(parents=True)
+            outside = root / "outside.cmd"
+            outside.write_bytes(b"not the fixed query script")
+            (registry / "query-installed-path.cmd").symlink_to(outside)
+            fake_proton = root / "proton"
+            marker = root / "invoked"
+            fake_proton.write_text(
+                "#!/bin/sh\n"
+                f"touch {shlex.quote(str(marker))}\n",
+                encoding="utf-8",
+            )
+            os.chmod(fake_proton, 0o700)
+            expected_overlay = "Z:\\isolated\\game-overlay\\"
+            shell = "\n".join(
+                (
+                    "set -eu",
+                    f"runtime_root={shlex.quote(str(runtime))}",
+                    'exec {runtime_directory_fd}<"${runtime_root}"',
+                    'runtime_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${runtime_directory_fd}")"',
+                    'runtime_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${runtime_directory_fd}")"',
+                    f"proton_bin={shlex.quote(str(fake_proton))}",
+                    f"windows_overlay={shlex.quote(expected_overlay)}",
+                    f"prefix_root={shlex.quote(str(runtime / 'compatdata'))}",
+                    f"prefix_pfx={shlex.quote(str(prefix))}",
+                    'exec {prefix_directory_fd}<"${prefix_pfx}"',
+                    'prefix_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${prefix_directory_fd}")"',
+                    'prefix_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${prefix_directory_fd}")"',
+                    f"steam_client={shlex.quote(str(root / 'Steam'))}",
+                    "steam_client_device=0; steam_client_inode=0",
+                    "write_registry_and_verify()\n{" + helper + "\n}",
+                    "if write_registry_and_verify; then exit 99; fi",
+                )
+            )
+            result = subprocess.run(
+                ["bash", "-c", shell], capture_output=True, text=True, check=False
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(marker.exists())
+
+    def test_registry_failure_short_circuits_before_query(self) -> None:
+        runner = RUNNER_SOURCE.read_text(encoding="utf-8")
+        helper = runner.split("write_registry_and_verify()\n{", 1)[1].split(
+            "\n}\nverify_steam_client_root", 1
+        )[0]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            fake_proton = root / "proton"
+            marker = root / "query-called"
+            expected_overlay = "Z:\\isolated\\game-overlay\\"
+            fake_proton.write_text(
+                "#!/bin/sh\n"
+                "case \"$*\" in\n"
+                f"  *query*) touch {shlex.quote(str(marker))} ;;\n"
+                "esac\n"
+                "case \"$*\" in *add*) exit 7;; esac\n",
+                encoding="utf-8",
+            )
+            os.chmod(fake_proton, 0o700)
+            shell = "\n".join(
+                (
+                    "set -eu",
+                    f"runtime_root={shlex.quote(str(runtime))}",
+                    'exec {runtime_directory_fd}<"${runtime_root}"',
+                    'runtime_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${runtime_directory_fd}")"',
+                    'runtime_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${runtime_directory_fd}")"',
+                    f"proton_bin={shlex.quote(str(fake_proton))}",
+                    f"windows_overlay={shlex.quote(expected_overlay)}",
+                    f"prefix_root={shlex.quote(str(runtime / 'compatdata'))}",
+                    f"prefix_pfx={shlex.quote(str(runtime / 'compatdata' / 'pfx'))}",
+                    'mkdir -p "${prefix_pfx}/drive_c"',
+                    'exec {prefix_directory_fd}<"${prefix_pfx}"',
+                    'prefix_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${prefix_directory_fd}")"',
+                    'prefix_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${prefix_directory_fd}")"',
+                    f"steam_client={shlex.quote(str(root / 'Steam'))}",
+                    "write_registry_and_verify()\n{" + helper + "\n}",
+                    "if write_registry_and_verify; then exit 99; fi",
+                )
+            )
+            result = subprocess.run(
+                ["bash", "-c", shell], capture_output=True, text=True, check=False
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(marker.exists())
+
+    def test_steam_client_root_replacement_fails_closed(self) -> None:
+        runner = RUNNER_SOURCE.read_text(encoding="utf-8")
+        verifier = runner.split("verify_steam_client_root()\n{", 1)[1].split(
+            "\n}\nverify_proton_inputs", 1
+        )[0]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = root / "Steam"
+            outside = root / "outside"
+            steam.mkdir()
+            outside.mkdir()
+            shell = "\n".join(
+                (
+                    "set -eu",
+                    f"steam_client={shlex.quote(str(steam))}",
+                    'exec {steam_client_fd}<"${steam_client}"',
+                    'steam_client_device="$(stat -Lc \'%d\' "/proc/self/fd/${steam_client_fd}")"',
+                    'steam_client_inode="$(stat -Lc \'%i\' "/proc/self/fd/${steam_client_fd}")"',
+                    "verify_steam_client_root()\n{" + verifier + "\n}",
+                    "verify_steam_client_root",
+                    f"mv -- {shlex.quote(str(steam))} {shlex.quote(str(root / 'Steam-old'))}",
+                    f"ln -s -- {shlex.quote(str(outside))} {shlex.quote(str(steam))}",
+                    "if verify_steam_client_root; then exit 99; fi",
+                )
+            )
+            result = subprocess.run(
+                ["bash", "-c", shell], capture_output=True, text=True, check=False
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_poll_failure_never_invokes_validator_or_creates_summary(self) -> None:
         runner = RUNNER_SOURCE.read_text(encoding="utf-8")
         function = runner.split("poll_admission()\n{", 1)[1].split(

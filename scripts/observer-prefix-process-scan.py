@@ -14,6 +14,7 @@ import argparse
 import errno
 import os
 import pathlib
+import re
 import signal
 import sys
 
@@ -22,6 +23,8 @@ MAX_PROC_ENTRIES = 8192
 MAX_STATUS_BYTES = 16 * 1024
 MAX_ENVIRON_BYTES = 128 * 1024
 MAX_STAT_BYTES = 16 * 1024
+MAX_CGROUP_PROCS_BYTES = 64 * 1024
+MAX_CGROUP_PROCS = 4096
 WINE_PROCESS_PREFIXES = (
     "wine",
     "winedevice",
@@ -36,6 +39,72 @@ WINE_PROCESS_PREFIXES = (
 
 class ScanError(ValueError):
     """The bounded /proc view cannot establish ownership safely."""
+
+
+class HeldCgroup:
+    """A caller-owned, identity-pinned unified cgroup directory."""
+
+    def __init__(self, fd: int, device: int, inode: int):
+        if fd < 0 or device < 0 or inode < 0:
+            raise ScanError("cgroup descriptor identity is outside its bounds")
+        try:
+            info = os.fstat(fd)
+        except OSError as error:
+            raise ScanError(f"cannot stat held cgroup: {error}") from error
+        if not stat_is_directory(info.st_mode) or info.st_dev != device or info.st_ino != inode:
+            raise ScanError("held cgroup identity changed")
+        self.fd = fd
+        self.device = device
+        self.inode = inode
+
+    def pids(self) -> set[int]:
+        try:
+            fd = os.open("cgroup.procs", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=self.fd)
+            try:
+                info = os.fstat(fd)
+                if not stat_is_regular(info.st_mode):
+                    raise ScanError("held cgroup.procs is not a regular control file")
+                chunks: list[bytes] = []
+                total = 0
+                while True:
+                    chunk = os.read(fd, min(8192, MAX_CGROUP_PROCS_BYTES + 1 - total))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                    if total > MAX_CGROUP_PROCS_BYTES:
+                        raise ScanError("held cgroup.procs exceeds its bounded size")
+                data = b"".join(chunks)
+            finally:
+                os.close(fd)
+        except OSError as error:
+            raise ScanError(f"cannot read held cgroup.procs: {error}") from error
+        try:
+            text = data.decode("ascii", errors="strict")
+        except UnicodeDecodeError as error:
+            raise ScanError("held cgroup.procs is not ASCII") from error
+        values: set[int] = set()
+        for line in text.splitlines():
+            if not re.fullmatch(r"[1-9][0-9]*", line):
+                raise ScanError("held cgroup.procs contains a malformed PID")
+            pid = int(line, 10)
+            if pid in values:
+                raise ScanError("held cgroup.procs contains a duplicate PID")
+            values.add(pid)
+            if len(values) > MAX_CGROUP_PROCS:
+                raise ScanError("held cgroup.procs exceeds its PID cap")
+        return values
+
+    def contains(self, pid: int) -> bool:
+        return pid in self.pids()
+
+
+def stat_is_directory(mode: int) -> bool:
+    return (mode & 0o170000) == 0o040000
+
+
+def stat_is_regular(mode: int) -> bool:
+    return (mode & 0o170000) == 0o100000
 
 
 SIGNAL_SIGNED = 0
@@ -224,6 +293,10 @@ def exact_identity(
     data_path: str,
     prefix_path: str,
     expected_starttime: int | None = None,
+    *,
+    scoped: bool = False,
+    trusted_pid: int | None = None,
+    trusted_starttime: int | None = None,
 ) -> tuple[str, int] | None:
     proc = proc_root / str(pid)
     try:
@@ -231,6 +304,8 @@ def exact_identity(
     except FileNotFoundError:
         return None
     if uid != expected_uid:
+        if scoped:
+            raise ScanError(f"/proc/{pid} has a foreign UID inside the held cgroup")
         return None
     try:
         starttime = process_starttime(
@@ -249,10 +324,20 @@ def exact_identity(
             raise ScanError(
                 f"/proc/{pid} runtime-cwd candidate lost ownership metadata"
             )
+        if scoped:
+            if pid == os.getpid() or (
+                trusted_pid is not None
+                and trusted_starttime is not None
+                and pid == trusted_pid
+                and starttime == trusted_starttime
+            ):
+                return None
+            raise ScanError(f"/proc/{pid}/environ is missing scoped prefix identity")
         return None
     except ScanError:
-        if not process_candidate:
-            return None
+        # A malformed, duplicated, or unreadable environment is never
+        # evidence of an unrelated process. It must veto cleanup even when
+        # the process name/cwd is not Wine-like.
         raise
     if expected_starttime is not None and starttime != expected_starttime:
         raise ScanError("PID starttime changed before signal")
@@ -261,9 +346,40 @@ def exact_identity(
     if data_value is None and prefix_value is None:
         if cwd_candidate is True:
             raise ScanError(f"/proc/{pid} runtime-cwd candidate has no prefix identity")
+        if scoped:
+            if pid == os.getpid() or (
+                trusted_pid is not None
+                and trusted_starttime is not None
+                and pid == trusted_pid
+                and starttime == trusted_starttime
+            ):
+                return None
+            raise ScanError(f"/proc/{pid}/environ has no scoped prefix identity")
         return None
     if data_value is None or prefix_value is None:
-        raise ScanError(f"/proc/{pid}/environ has an ambiguous prefix identity")
+        if scoped:
+            raise ScanError(f"/proc/{pid}/environ has an incomplete scoped prefix identity")
+        # A clearly external non-Wine process can carry one unrelated
+        # ownership-looking variable (some launchers copy only one Proton
+        # variable). It cannot claim this exact prefix and may be ignored.
+        # Likely Wine, runtime-cwd, malformed, and in-scope values remain
+        # fail-closed below.
+        if process_candidate or cwd_candidate is not False:
+            raise ScanError(f"/proc/{pid}/environ has an ambiguous prefix identity")
+        present_value = data_value if data_value is not None else prefix_value
+        assert present_value is not None
+        try:
+            normalized_present = normalized_absolute(
+                present_value,
+                "process data path" if data_value is not None else "process prefix path",
+            )
+        except ScanError as error:
+            raise ScanError(
+                f"/proc/{pid}/environ has an unsafe prefix identity"
+            ) from error
+        if path_is_within(runtime_path, normalized_present):
+            raise ScanError(f"/proc/{pid} has ambiguous runtime ownership metadata")
+        return None
     try:
         normalized_data = normalized_absolute(data_value, "process data path")
         normalized_prefix = normalized_absolute(prefix_value, "process prefix path")
@@ -288,23 +404,44 @@ def scan(
     runtime_path: str,
     data_path: str,
     prefix_path: str,
+    *,
+    cgroup: HeldCgroup | None = None,
+    trusted_pid: int | None = None,
+    trusted_starttime: int | None = None,
 ) -> list[tuple[str, int]]:
-    try:
-        entries = sorted(proc_root.iterdir(), key=lambda item: item.name)
-    except OSError as error:
-        raise ScanError(f"cannot enumerate proc root: {error}") from error
-    numeric = [entry for entry in entries if entry.name.isdigit()]
-    if len(numeric) > MAX_PROC_ENTRIES:
-        raise ScanError("proc entry count exceeds its bounded cap")
+    if cgroup is None:
+        try:
+            entries = sorted(proc_root.iterdir(), key=lambda item: item.name)
+        except OSError as error:
+            raise ScanError(f"cannot enumerate proc root: {error}") from error
+        numeric = [entry for entry in entries if entry.name.isdigit()]
+        if len(numeric) > MAX_PROC_ENTRIES:
+            raise ScanError("proc entry count exceeds its bounded cap")
+        pids = [int(entry.name, 10) for entry in numeric]
+    else:
+        # Scoped mode never enumerates global /proc.  Every identity read is
+        # bracketed by membership observations against the held cgroup.
+        pids = sorted(cgroup.pids())
     matches: list[tuple[str, int]] = []
-    for entry in numeric:
-        pid = int(entry.name, 10)
+    for pid in pids:
+        if cgroup is not None and not cgroup.contains(pid):
+            continue
         try:
             identity = exact_identity(
-                proc_root, pid, expected_uid, runtime_path, data_path, prefix_path
+                proc_root,
+                pid,
+                expected_uid,
+                runtime_path,
+                data_path,
+                prefix_path,
+                scoped=cgroup is not None,
+                trusted_pid=trusted_pid,
+                trusted_starttime=trusted_starttime,
             )
         except FileNotFoundError:
             continue
+        if cgroup is not None and identity is not None and not cgroup.contains(pid):
+            raise ScanError("process migrated out of the held cgroup during scan")
         if identity is not None:
             matches.append(identity)
     return matches
@@ -322,6 +459,9 @@ def signal_exact_identity(
     *,
     backend: PidfdBackend | None = None,
     identity_check=exact_identity,
+    cgroup: HeldCgroup | None = None,
+    trusted_pid: int | None = None,
+    trusted_starttime: int | None = None,
 ) -> int:
     """Signal one exact identity through a pidfd held across revalidation.
 
@@ -336,6 +476,8 @@ def signal_exact_identity(
     if pid <= 0 or expected_starttime < 0:
         raise ScanError("identity is outside its bounded range")
     pidfd_backend = PidfdBackend() if backend is None else backend
+    if cgroup is not None and not cgroup.contains(pid):
+        return SIGNAL_GONE
     try:
         pidfd = pidfd_backend.open(pid)
     except ProcessLookupError:
@@ -343,7 +485,9 @@ def signal_exact_identity(
     except OSError as error:
         raise ScanError(f"pidfd_open failed: {error}") from error
     try:
-        identity = identity_check(
+        if cgroup is not None and not cgroup.contains(pid):
+            raise ScanError("process left the held cgroup after pidfd open")
+        identity_args = (
             proc_root,
             pid,
             expected_uid,
@@ -352,8 +496,22 @@ def signal_exact_identity(
             prefix_path,
             expected_starttime,
         )
+        if cgroup is None:
+            identity = identity_check(*identity_args)
+        else:
+            if trusted_pid is None:
+                identity = identity_check(*identity_args, scoped=True)
+            else:
+                identity = identity_check(
+                    *identity_args,
+                    scoped=True,
+                    trusted_pid=trusted_pid,
+                    trusted_starttime=trusted_starttime,
+                )
         if identity is None:
             return SIGNAL_GONE
+        if cgroup is not None and not cgroup.contains(pid):
+            raise ScanError("process left the held cgroup before pidfd signal")
         try:
             pidfd_backend.send(pidfd, signal_number)
         except ProcessLookupError:
@@ -376,6 +534,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("pid", type=int, nargs="?")
     parser.add_argument("starttime", type=int, nargs="?")
     parser.add_argument("signal_name", nargs="?")
+    parser.add_argument("--cgroup-fd", type=int)
+    parser.add_argument("--cgroup-device", type=int)
+    parser.add_argument("--cgroup-inode", type=int)
+    parser.add_argument("--trusted-pid", type=int)
+    parser.add_argument("--trusted-starttime", type=int)
     return parser
 
 
@@ -388,6 +551,25 @@ def main(argv: list[str]) -> int:
     runtime_path, data_path, prefix_path = validate_scope(
         args.runtime_root, args.data_path, args.prefix_path
     )
+    cgroup_values = (args.cgroup_fd, args.cgroup_device, args.cgroup_inode)
+    if any(value is not None for value in cgroup_values) and not all(
+        value is not None for value in cgroup_values
+    ):
+        raise ScanError("cgroup descriptor, device, and inode are all required")
+    trusted_values = (args.trusted_pid, args.trusted_starttime)
+    if any(value is not None for value in trusted_values) and not all(
+        value is not None for value in trusted_values
+    ):
+        raise ScanError("trusted runner PID and starttime are both required")
+    if args.trusted_pid is not None and args.trusted_pid <= 0:
+        raise ScanError("trusted runner PID is outside its bounded range")
+    if args.trusted_starttime is not None and args.trusted_starttime < 0:
+        raise ScanError("trusted runner starttime is outside its bounded range")
+    cgroup = (
+        HeldCgroup(args.cgroup_fd, args.cgroup_device, args.cgroup_inode)
+        if all(value is not None for value in cgroup_values)
+        else None
+    )
     if not args.proc_root.is_dir() or args.proc_root.is_symlink():
         raise ScanError("proc root is not a real directory")
     if args.mode == "scan":
@@ -398,7 +580,14 @@ def main(argv: list[str]) -> int:
         ):
             raise ScanError("scan does not accept a PID identity")
         for pid, starttime in scan(
-            args.proc_root, args.uid, runtime_path, data_path, prefix_path
+            args.proc_root,
+            args.uid,
+            runtime_path,
+            data_path,
+            prefix_path,
+            cgroup=cgroup,
+            trusted_pid=args.trusted_pid,
+            trusted_starttime=args.trusted_starttime,
         ):
             print(f"{pid} {starttime}")
         return 0
@@ -422,11 +611,16 @@ def main(argv: list[str]) -> int:
                 prefix_path,
                 args.starttime,
                 args.signal_name,
+                cgroup=cgroup,
+                trusted_pid=args.trusted_pid,
+                trusted_starttime=args.trusted_starttime,
             )
         except ScanError as error:
             print(f"observer prefix signal refused: {error}", file=sys.stderr)
             return 2
     try:
+        if cgroup is not None and not cgroup.contains(args.pid):
+            return 1
         identity = exact_identity(
             args.proc_root,
             args.pid,
@@ -435,11 +629,16 @@ def main(argv: list[str]) -> int:
             data_path,
             prefix_path,
             args.starttime,
+            scoped=cgroup is not None,
+            trusted_pid=args.trusted_pid,
+            trusted_starttime=args.trusted_starttime,
         )
     except ScanError:
         return 2
     if identity is None:
         return 1
+    if cgroup is not None and not cgroup.contains(args.pid):
+        raise ScanError("process migrated out of the held cgroup during verify")
     return 0
 
 

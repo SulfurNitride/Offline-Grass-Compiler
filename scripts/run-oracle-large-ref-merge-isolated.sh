@@ -7,7 +7,19 @@ if [[ "$#" != 2 ]]; then
     exit 2
 fi
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+script_path="$(realpath -e -- "${BASH_SOURCE[0]}" 2>/dev/null || true)"
+source "${project_root}/scripts/observer-cgroup-scope.sh"
+if [[ -z "${script_path}" || ! -f "${script_path}" || -L "${script_path}" ]]; then
+    echo "runner script identity could not be held" >&2
+    exit 1
+fi
+observer_scope_bootstrap "${script_path}" "$@"
+observer_scope_validate_and_hold || exit 1
 source "${project_root}/scripts/observer-process-lifecycle.sh"
+observer_enable_cgroup_scope || {
+    echo "authenticated scoped cleanup boundary could not be enabled" >&2
+    exit 1
+}
 case "$2" in
     stock) case_id=stock-solitude; default_worldspace=00037EDF ;;
     a|b) case_id="fixture-order-${2}"; default_worldspace=02000800 ;;
@@ -20,6 +32,7 @@ plugin_source="${GRASS_ORACLE_PLUGIN_SOURCE:-${project_root}/build/GrassOracle.d
 proton_root="${PROTON_ROOT:-/var/home/luke/.local/share/Steam/steamapps/common/Proton 10.0}"
 proton_bin="${proton_root}/proton"
 wineserver_bin="${proton_root}/files/bin/wineserver"
+steam_client="${STEAM_CLIENT_ROOT:-/var/home/luke/.local/share/Steam}"
 gamescope_bin="$(command -v gamescope || true)"
 launcher="${project_root}/scripts/launch-headless-fixture.sh"
 fixture_validator="${OGC_FIXTURE_VALIDATOR:-${project_root}/build/offline/offline_large_reference_fixture_parser_tests}"
@@ -40,6 +53,60 @@ if [[ ! -d "${runtime_private}" || -L "${runtime_private}" ]]; then
     echo "runtime/private must be a real directory" >&2
     exit 1
 fi
+if [[ -z "${steam_client}" || "${steam_client}" != /* ||
+    ! -d "${steam_client}" || -L "${steam_client}" ]]; then
+    echo "Steam client root must be an absolute real directory" >&2
+    exit 1
+fi
+steam_client="$(realpath -e -- "${steam_client}" 2>/dev/null || true)"
+steamapps_root="${steam_client}/steamapps"
+if [[ -z "${steam_client}" || ! -d "${steamapps_root}" ||
+    -L "${steamapps_root}" ]]; then
+    echo "Steam client root has no safe steamapps directory" >&2
+    exit 1
+fi
+if [[ -z "${proton_root}" || "${proton_root}" != /* ||
+    ! -d "${proton_root}" || -L "${proton_root}" ]]; then
+    echo "selected Proton root must be an absolute real directory" >&2
+    exit 1
+fi
+proton_root="$(realpath -e -- "${proton_root}" 2>/dev/null || true)"
+proton_bin="${proton_root}/proton"
+wineserver_bin="${proton_root}/files/bin/wineserver"
+if [[ -z "${proton_root}" || ! -d "${proton_root}" || -L "${proton_root}" ||
+    ! -f "${proton_bin}" || -L "${proton_bin}" ||
+    ! -f "${wineserver_bin}" || -L "${wineserver_bin}" ]]; then
+    echo "selected Proton root/binaries must be real files" >&2
+    exit 1
+fi
+exec {steam_client_fd}<"${steam_client}"
+steam_client_device="$(stat -Lc '%d' "/proc/self/fd/${steam_client_fd}")"
+steam_client_inode="$(stat -Lc '%i' "/proc/self/fd/${steam_client_fd}")"
+[[ "${steam_client_device}" =~ ^[0-9]+$ &&
+    "${steam_client_inode}" =~ ^[0-9]+$ ]] || {
+    echo "Steam client root identity could not be held" >&2
+    exit 1
+}
+proton_hash="$(sha256sum "${proton_bin}" | cut -d' ' -f1)"
+wineserver_hash="$(sha256sum "${wineserver_bin}" | cut -d' ' -f1)"
+verify_steam_client_root()
+{
+    local current
+    current="$(stat -Lc '%d:%i' "/proc/self/fd/${steam_client_fd}" 2>/dev/null || true)"
+    [[ "${current}" == "${steam_client_device}:${steam_client_inode}" ]] || return 1
+    [[ "$(realpath -e -- "${steam_client}" 2>/dev/null || true)" == "${steam_client}" ]] || return 1
+    return 0
+}
+verify_proton_inputs()
+{
+    [[ "$(sha256sum "${proton_bin}" | cut -d' ' -f1)" == "${proton_hash}" ]] || return 1
+    [[ "$(sha256sum "${wineserver_bin}" | cut -d' ' -f1)" == "${wineserver_hash}" ]] || return 1
+    return 0
+}
+verify_steam_client_root && verify_proton_inputs || {
+    echo "Steam client or Proton identity changed before setup" >&2
+    exit 1
+}
 for required in "${source_game}/SkyrimSE.exe" "${source_game}/skse64_loader.exe" \
     "${plugin_source}" "${address_source}" "${proton_bin}" "${wineserver_bin}" \
     "${gamescope_bin}" "${launcher}" "${fixture_validator}" "${admission_validator}" \
@@ -69,6 +136,7 @@ prefix_root="${runtime_root}/compatdata"
 prefix_pfx="${prefix_root}/pfx"
 overlay_game="${runtime_root}/game-overlay"
 fixture_directory="${runtime_root}/fixture"
+steam_skyrim_prefix="${steamapps_root}/compatdata/489830"
 if [[ -e "${runtime_root}" || -L "${runtime_root}" ]]; then
     echo "fresh runtime root already exists" >&2
     exit 1
@@ -89,6 +157,20 @@ runtime_directory_inode="$(stat -Lc '%i' "/proc/self/fd/${runtime_directory_fd}"
     echo "runtime directory identity could not be held" >&2
     exit 1
 }
+runtime_root_canonical="$(realpath -e -- "${runtime_root}" 2>/dev/null || true)"
+steam_skyrim_prefix_canonical="$(realpath -m -- "${steam_skyrim_prefix}" 2>/dev/null || true)"
+if [[ -z "${runtime_root_canonical}" || -z "${steam_skyrim_prefix_canonical}" ||
+    "${runtime_root_canonical}" == "${steam_skyrim_prefix_canonical}" ||
+    "${runtime_root_canonical}" == "${steam_skyrim_prefix_canonical}/"* ||
+    "${steam_skyrim_prefix_canonical}" == "${runtime_root_canonical}"/* ]]; then
+    echo "fresh runtime root overlaps Steam's normal Skyrim prefix" >&2
+    exit 1
+fi
+if ! observer_prefix_scope_is_safe \
+    "${runtime_root_canonical}" "${prefix_root}" "${prefix_pfx}"; then
+    echo "dedicated prefix scope could not be established before Proton" >&2
+    exit 1
+fi
 cleanup()
 {
     local original_status="$?" abnormal=1 cleanup_status=1 remove_status=1
@@ -177,9 +259,14 @@ fi
 # manifest identity; the DLL identity is separately checked above.
 target_input_hash="$(sha256sum "${plugin_identity_path}" | cut -d' ' -f1)"
 
-env STEAM_COMPAT_DATA_PATH="${prefix_root}" WINEPREFIX="${prefix_pfx}" \
-    STEAM_COMPAT_CLIENT_INSTALL_PATH="${proton_root}" STEAM_COMPAT_APP_ID=489830 \
-    SteamAppId=489830 SteamGameId=489830 "${proton_bin}" run cmd.exe /c exit >/dev/null 2>&1
+verify_steam_client_root && verify_proton_inputs || {
+    echo "Steam client or Proton identity changed before prefix initialization" >&2
+    exit 1
+}
+observer_run_tagged_helper prefix-initialization \
+    env STEAM_COMPAT_DATA_PATH="${prefix_root}" WINEPREFIX="${prefix_pfx}" \
+    STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_client}" STEAM_COMPAT_APP_ID=489830 \
+    SteamAppId=489830 SteamGameId=489830 "${proton_bin}" run cmd.exe /c exit
 if [[ ! -d "${prefix_pfx}" || -L "${prefix_pfx}" ]]; then
     echo "Proton did not create the dedicated prefix" >&2; exit 1
 fi
@@ -191,6 +278,23 @@ prefix_directory_inode="$(stat -Lc '%i' "/proc/self/fd/${prefix_directory_fd}")"
     echo "prefix directory identity could not be held" >&2
     exit 1
 }
+prefix_root_canonical="$(realpath -e -- "${prefix_root}" 2>/dev/null || true)"
+prefix_pfx_canonical="$(realpath -e -- "${prefix_pfx}" 2>/dev/null || true)"
+if [[ -z "${prefix_root_canonical}" || -z "${prefix_pfx_canonical}" ||
+    "${prefix_root_canonical}" != "${runtime_root_canonical}/"* ||
+    "${prefix_pfx_canonical}" != "${prefix_root_canonical}/"* ]]; then
+    echo "dedicated Proton prefix escaped the fresh runtime root" >&2
+    exit 1
+fi
+if ! observer_prefix_scope_is_safe \
+    "${runtime_root_canonical}" "${prefix_root_canonical}" "${prefix_pfx_canonical}"; then
+    echo "dedicated process ownership scope could not be validated" >&2
+    exit 1
+fi
+if [[ "$(realpath -e -- "${prefix_pfx}" 2>/dev/null || true)" != "${prefix_pfx_canonical}" ]]; then
+    echo "dedicated prefix identity changed after containment proof" >&2
+    exit 1
+fi
 documents="${prefix_pfx}/drive_c/users/steamuser/Documents"
 ini_directory="${documents}/My Games/Skyrim Special Edition"
 mkdir -m 700 -p -- "${ini_directory}" "${ini_directory}/SKSE" "${documents}/My Games/Skyrim.INI/SKSE"
@@ -215,12 +319,274 @@ fi
 oracle_log_hint="${documents}/My Games/Skyrim Special Edition/SKSE/GrassOracle.log"
 proton_env=(
     env STEAM_COMPAT_DATA_PATH="${prefix_root}" WINEPREFIX="${prefix_pfx}"
-    STEAM_COMPAT_CLIENT_INSTALL_PATH="${proton_root}" STEAM_COMPAT_APP_ID=489830
+    STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_client}" STEAM_COMPAT_APP_ID=489830
     SteamAppId=489830 SteamGameId=489830 GRASS_ORACLE_MODE=large-ref-merge
     GRASS_ORACLE_LARGE_REF_CASE="${case_id}" GRASS_ORACLE_LARGE_REF_WORLDSPACE="${worldspace}"
     GRASS_ORACLE_EXE_SHA256="${exe_hash}" GRASS_ORACLE_ADDRESS_LIBRARY_SHA256="${address_hash}"
     GRASS_ORACLE_TARGET_INPUT_SHA256="${target_input_hash}"
 )
+windows_overlay="Z:${overlay_game//\//\\}\\"
+write_registry_and_verify()
+{
+    (
+        env STEAM_COMPAT_DATA_PATH="${prefix_root}" WINEPREFIX="${prefix_pfx}" \
+            STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_client}" STEAM_COMPAT_APP_ID=489830 \
+            SteamAppId=489830 SteamGameId=489830 \
+            python3 - "${runtime_directory_fd}" "${runtime_directory_device}" \
+        "${runtime_directory_inode}" "${prefix_directory_fd}" \
+        "${prefix_directory_device}" "${prefix_directory_inode}" \
+        "${proton_bin}" "${windows_overlay}" <<'PY'
+import os
+import re
+import stat
+import subprocess
+import sys
+
+runtime_fd = int(sys.argv[1])
+expected_device = int(sys.argv[2])
+expected_inode = int(sys.argv[3])
+prefix_fd = int(sys.argv[4])
+prefix_device = int(sys.argv[5])
+prefix_inode = int(sys.argv[6])
+proton = sys.argv[7]
+expected_path = sys.argv[8]
+registry_key = r"HKLM\Software\Wow6432Node\Bethesda Softworks\Skyrim Special Edition"
+registry_directory_name = "ogc-registry"
+query_script_name = "query-installed-path.cmd"
+query_output_name = "installed-path-query.txt"
+runtime_output_name = "registry-installed-path.txt"
+query_script_bytes = (
+    b"@echo off\r\n"
+    b"reg.exe query \"HKLM\\Software\\Wow6432Node\\Bethesda Softworks\\Skyrim Special Edition\" "
+    b"/v \"installed path\" >\"C:\\ogc-registry\\installed-path-query.txt\" 2>&1\r\n"
+    b"exit /b %errorlevel%\r\n"
+)
+
+def require_directory(fd: int, device: int, inode: int | None) -> None:
+    info = os.fstat(fd)
+    if (not stat.S_ISDIR(info.st_mode) or info.st_dev != device or
+            (inode is not None and info.st_ino != inode)):
+        raise SystemExit(2)
+
+require_directory(runtime_fd, expected_device, expected_inode)
+require_directory(prefix_fd, prefix_device, prefix_inode)
+drive_fd = os.open("drive_c", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                   dir_fd=prefix_fd)
+try:
+    try:
+        os.mkdir(registry_directory_name, 0o700, dir_fd=drive_fd)
+    except FileExistsError:
+        pass
+    registry_fd = os.open(
+        registry_directory_name,
+        os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+        dir_fd=drive_fd,
+    )
+finally:
+    os.close(drive_fd)
+require_directory(registry_fd, prefix_device, None)
+script_fd = os.open(
+    query_script_name,
+    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+    0o600,
+    dir_fd=registry_fd,
+)
+try:
+    offset = 0
+    while offset < len(query_script_bytes):
+        count = os.write(script_fd, query_script_bytes[offset:])
+        if count <= 0:
+            raise SystemExit(2)
+        offset += count
+    os.fsync(script_fd)
+    script_info = os.fstat(script_fd)
+    if (not stat.S_ISREG(script_info.st_mode) or
+            script_info.st_size != len(query_script_bytes)):
+        raise SystemExit(2)
+finally:
+    os.close(script_fd)
+seed_fd = os.open(
+    query_output_name,
+    os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+    0o600,
+    dir_fd=registry_fd,
+)
+seed_info = os.fstat(seed_fd)
+if not stat.S_ISREG(seed_info.st_mode):
+    raise SystemExit(2)
+try:
+    add = subprocess.run(
+        [proton, "run", "reg.exe", "add", registry_key, "/v", "installed path",
+         "/t", "REG_SZ", "/d", expected_path, "/f"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    if add.returncode != 0:
+        raise SystemExit(1)
+    # Invoke only the fixed descriptor-created script. The expected overlay is
+    # never interpolated into Windows command text; the script's fixed key,
+    # value, and output path are re-attested after execution below.
+    query = subprocess.run(
+        [proton, "run", "cmd.exe", "/d", "/s", "/c",
+         r"call C:\ogc-registry\query-installed-path.cmd"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    if query.returncode != 0:
+        raise SystemExit(1)
+    os.fsync(seed_fd)
+finally:
+    os.close(seed_fd)
+query_fd = os.open(
+    query_output_name,
+    os.O_RDONLY | os.O_NOFOLLOW,
+    dir_fd=registry_fd,
+)
+try:
+    output_info = os.fstat(query_fd)
+    if not stat.S_ISREG(output_info.st_mode):
+        raise SystemExit(2)
+    if (output_info.st_dev != seed_info.st_dev or
+            output_info.st_ino != seed_info.st_ino):
+        raise SystemExit(2)
+    if output_info.st_size == 0 or output_info.st_size > 65536:
+        raise SystemExit(2)
+    os.lseek(query_fd, 0, os.SEEK_SET)
+    chunks = []
+    remaining = output_info.st_size
+    while remaining:
+        chunk = os.read(query_fd, remaining)
+        if not chunk:
+            raise SystemExit(2)
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    data = b"".join(chunks)
+finally:
+    os.close(query_fd)
+script_check_fd = os.open(
+    query_script_name,
+    os.O_RDONLY | os.O_NOFOLLOW,
+    dir_fd=registry_fd,
+)
+try:
+    script_check_info = os.fstat(script_check_fd)
+    if (not stat.S_ISREG(script_check_info.st_mode) or
+            script_check_info.st_dev != script_info.st_dev or
+            script_check_info.st_ino != script_info.st_ino or
+            script_check_info.st_size != len(query_script_bytes)):
+        raise SystemExit(2)
+    os.lseek(script_check_fd, 0, os.SEEK_SET)
+    script_check_data = b""
+    while len(script_check_data) < len(query_script_bytes):
+        chunk = os.read(script_check_fd, len(query_script_bytes) - len(script_check_data))
+        if not chunk:
+            raise SystemExit(2)
+        script_check_data += chunk
+    if script_check_data != query_script_bytes:
+        raise SystemExit(2)
+finally:
+    os.close(script_check_fd)
+entry = os.stat(query_output_name, dir_fd=registry_fd, follow_symlinks=False)
+if (entry.st_dev != output_info.st_dev or entry.st_ino != output_info.st_ino or
+        entry.st_size != len(data)):
+    raise SystemExit(2)
+decoded = []
+for encoding in ("utf-8-sig", "utf-16", "utf-16le"):
+    try:
+        text = data.decode(encoding)
+        if text not in decoded:
+            decoded.append(text)
+    except UnicodeDecodeError:
+        pass
+row_re = re.compile(r"^[ \t]*installed path[ \t]+REG_SZ[ \t]+(.*)$")
+rows = []
+for value in decoded:
+    rows.extend(match.group(1) for line in value.splitlines()
+                if (match := row_re.fullmatch(line)) is not None)
+if len(rows) != 1:
+    raise SystemExit(2)
+payload = rows[0]
+# Registry value name/type/payload matching is deliberately case-sensitive.
+# The canonical overlay path contains no traversal components; reject any
+# candidate traversal before requiring exact case-sensitive decoded-value
+# equality.
+if any(part == ".." for part in payload.replace("/", "\\").split("\\")):
+    raise SystemExit(2)
+if payload != expected_path:
+    raise SystemExit(2)
+diagnostic_fd = os.open(
+    runtime_output_name,
+    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+    0o600,
+    dir_fd=runtime_fd,
+)
+try:
+    offset = 0
+    while offset < len(data):
+        count = os.write(diagnostic_fd, data[offset:])
+        if count <= 0:
+            raise SystemExit(2)
+        offset += count
+    os.fsync(diagnostic_fd)
+    diagnostic_info = os.fstat(diagnostic_fd)
+    if (not stat.S_ISREG(diagnostic_info.st_mode) or
+            diagnostic_info.st_size != len(data)):
+        raise SystemExit(2)
+finally:
+    os.close(diagnostic_fd)
+os.close(registry_fd)
+PY
+    ) &
+    local registry_helper_pid="$!"
+    if declare -F observer_wait_tagged_helper >/dev/null 2>&1; then
+        observer_wait_tagged_helper "${registry_helper_pid}" registry-helper \
+            "${OBSERVER_REGISTRY_HELPER_GRACE_TICKS:-100}"
+    else
+        # The extracted fake-Proton unit tests run this function without the
+        # lifecycle library.  Production always has the bounded tagged-helper
+        # waiter above; this test-only fallback observes finite completion.
+        local ticks=100
+        local helper_state helper_status=0
+        while (( ticks > 0 )); do
+            if [[ ! -e "/proc/${registry_helper_pid}/stat" ]]; then
+                break
+            fi
+            helper_state="$(awk '{
+                separator=0
+                for (offset=length($0); offset>1; --offset)
+                    if (substr($0, offset, 2)==") ") { separator=offset; break }
+                if (separator) print substr($0, separator+2, 1)
+            }' "/proc/${registry_helper_pid}/stat" 2>/dev/null || true)"
+            if [[ "${helper_state}" == Z ]]; then
+                break
+            fi
+            sleep 0.01
+            (( ticks-- )) || true
+        done
+        if (( ticks == 0 )) && [[ -e "/proc/${registry_helper_pid}/stat" &&
+            "${helper_state}" != Z ]]; then
+            return 1
+        fi
+        wait "${registry_helper_pid}" || helper_status=$?
+        return "${helper_status}"
+    fi
+}
+verify_steam_client_root && verify_proton_inputs && verify_immutable_inputs || {
+    echo "identity changed before dedicated registry setup" >&2
+    exit 1
+}
+write_registry_and_verify || {
+    echo "dedicated-prefix Skyrim installed-path registry setup failed" >&2
+    exit 1
+}
+verify_steam_client_root && verify_proton_inputs && verify_immutable_inputs || {
+    echo "identity changed after dedicated registry setup" >&2
+    exit 1
+}
+prefix_after="$(stat -Lc '%d:%i' "/proc/self/fd/${prefix_directory_fd}" 2>/dev/null || true)"
+if [[ "${prefix_after}" != "${prefix_directory_device}:${prefix_directory_inode}" ||
+    "$(realpath -e -- "${prefix_pfx}" 2>/dev/null || true)" != "${prefix_pfx_canonical}" ]] ||
+    ! observer_prefix_scope_is_safe \
+        "${runtime_root_canonical}" "${prefix_root_canonical}" "${prefix_pfx_canonical}"; then
+    echo "dedicated prefix identity changed after registry setup" >&2
+    exit 1
+fi
 gamescope_output="${runtime_root}/gamescope.log"
 (
     cd "${overlay_game}"

@@ -3,6 +3,13 @@
 # Source-only helper for the runner's external observer. The caller must be
 # the parent shell of the observer so wait(1) can reap the exact child PID.
 
+# Raw cgroup variables are deliberately not trusted from the environment.
+# Only observer_enable_cgroup_scope, called by the admission runner after its
+# inner systemd validation, enables scoped enumeration.
+OBSERVER_CGROUP_SCOPE_ENABLED=0
+OBSERVER_CGROUP_TRUSTED_PID=""
+OBSERVER_CGROUP_TRUSTED_STARTTIME=""
+
 observer_remove_ownership_metadata()
 {
     local capture_directory="$1"
@@ -82,6 +89,7 @@ observer_prefix_scan()
 {
     local output status=0
     local scanner proc_root uid_value
+    local -a cgroup_args=()
     scanner="$(observer_cleanup_prefix_scan_tool)"
     proc_root="${OBSERVER_PROC_ROOT:-/proc}"
     uid_value="${OBSERVER_CURRENT_UID:-$(id -u)}"
@@ -89,9 +97,24 @@ observer_prefix_scan()
         ! -f "${scanner}" || -L "${scanner}" ]]; then
         return 2
     fi
+    if [[ "${OBSERVER_CGROUP_SCOPE_ENABLED:-0}" == 1 ]]; then
+        if [[ ! "${OBSERVER_CGROUP_DIR_FD:-}" =~ ^[0-9]+$ ||
+            ! "${OBSERVER_CGROUP_DEVICE:-}" =~ ^[0-9]+$ ||
+            ! "${OBSERVER_CGROUP_INODE:-}" =~ ^[0-9]+$ ||
+            ! "${OBSERVER_CGROUP_TRUSTED_PID:-}" =~ ^[1-9][0-9]*$ ||
+            ! "${OBSERVER_CGROUP_TRUSTED_STARTTIME:-}" =~ ^[0-9]+$ ]]; then
+            OBSERVER_PREFIX_SCAN_ERROR="incomplete held cgroup identity"
+            return 2
+        fi
+        cgroup_args=(--cgroup-fd "${OBSERVER_CGROUP_DIR_FD}"
+            --cgroup-device "${OBSERVER_CGROUP_DEVICE}"
+            --cgroup-inode "${OBSERVER_CGROUP_INODE}"
+            --trusted-pid "${OBSERVER_CGROUP_TRUSTED_PID}"
+            --trusted-starttime "${OBSERVER_CGROUP_TRUSTED_STARTTIME}")
+    fi
     output="$(python3 "${scanner}" scan "${proc_root}" "${uid_value}" \
         "${OBSERVER_PREFIX_RUNTIME_ROOT}" "${OBSERVER_PREFIX_DATA_PATH}" \
-        "${OBSERVER_PREFIX_PATH}" 2>&1)" || status=$?
+        "${OBSERVER_PREFIX_PATH}" "${cgroup_args[@]}" 2>&1)" || status=$?
     if [[ "${status}" != 0 ]]; then
         OBSERVER_PREFIX_SCAN_ERROR="${output}"
         return 1
@@ -115,6 +138,7 @@ observer_prefix_signal_identity()
     local signal_name="$3"
     local status=0
     local scanner proc_root uid_value output
+    local -a cgroup_args=()
     if [[ ! "${pid}" =~ ^[1-9][0-9]*$ ||
         ! "${starttime}" =~ ^[0-9]+$ ||
         "${signal_name}" != TERM && "${signal_name}" != KILL ]]; then
@@ -123,9 +147,25 @@ observer_prefix_signal_identity()
     scanner="$(observer_cleanup_prefix_scan_tool)"
     proc_root="${OBSERVER_PROC_ROOT:-/proc}"
     uid_value="${OBSERVER_CURRENT_UID:-$(id -u)}"
+    if [[ "${OBSERVER_CGROUP_SCOPE_ENABLED:-0}" == 1 ]]; then
+        if [[ ! "${OBSERVER_CGROUP_DIR_FD:-}" =~ ^[0-9]+$ ||
+            ! "${OBSERVER_CGROUP_DEVICE:-}" =~ ^[0-9]+$ ||
+            ! "${OBSERVER_CGROUP_INODE:-}" =~ ^[0-9]+$ ||
+            ! "${OBSERVER_CGROUP_TRUSTED_PID:-}" =~ ^[1-9][0-9]*$ ||
+            ! "${OBSERVER_CGROUP_TRUSTED_STARTTIME:-}" =~ ^[0-9]+$ ]]; then
+            OBSERVER_PREFIX_SCAN_ERROR="incomplete held cgroup identity"
+            return 2
+        fi
+        cgroup_args=(--cgroup-fd "${OBSERVER_CGROUP_DIR_FD}"
+            --cgroup-device "${OBSERVER_CGROUP_DEVICE}"
+            --cgroup-inode "${OBSERVER_CGROUP_INODE}"
+            --trusted-pid "${OBSERVER_CGROUP_TRUSTED_PID}"
+            --trusted-starttime "${OBSERVER_CGROUP_TRUSTED_STARTTIME}")
+    fi
     output="$(python3 "${scanner}" signal "${proc_root}" "${uid_value}" \
         "${OBSERVER_PREFIX_RUNTIME_ROOT}" "${OBSERVER_PREFIX_DATA_PATH}" \
         "${OBSERVER_PREFIX_PATH}" "${pid}" "${starttime}" "${signal_name}" \
+        "${cgroup_args[@]}" \
         2>&1)" || status=$?
     if [[ "${status}" == 0 ]]; then
         return 0
@@ -143,6 +183,7 @@ observer_prefix_verify_identity()
     local starttime="$2"
     local status=0
     local scanner proc_root uid_value output
+    local -a cgroup_args=()
     if [[ ! "${pid}" =~ ^[1-9][0-9]*$ ||
         ! "${starttime}" =~ ^[0-9]+$ ]]; then
         return 2
@@ -150,9 +191,25 @@ observer_prefix_verify_identity()
     scanner="$(observer_cleanup_prefix_scan_tool)"
     proc_root="${OBSERVER_PROC_ROOT:-/proc}"
     uid_value="${OBSERVER_CURRENT_UID:-$(id -u)}"
+    if [[ "${OBSERVER_CGROUP_SCOPE_ENABLED:-0}" == 1 ]]; then
+        if [[ ! "${OBSERVER_CGROUP_DIR_FD:-}" =~ ^[0-9]+$ ||
+            ! "${OBSERVER_CGROUP_DEVICE:-}" =~ ^[0-9]+$ ||
+            ! "${OBSERVER_CGROUP_INODE:-}" =~ ^[0-9]+$ ||
+            ! "${OBSERVER_CGROUP_TRUSTED_PID:-}" =~ ^[1-9][0-9]*$ ||
+            ! "${OBSERVER_CGROUP_TRUSTED_STARTTIME:-}" =~ ^[0-9]+$ ]]; then
+            OBSERVER_PREFIX_SCAN_ERROR="incomplete held cgroup identity"
+            return 2
+        fi
+        cgroup_args=(--cgroup-fd "${OBSERVER_CGROUP_DIR_FD}"
+            --cgroup-device "${OBSERVER_CGROUP_DEVICE}"
+            --cgroup-inode "${OBSERVER_CGROUP_INODE}"
+            --trusted-pid "${OBSERVER_CGROUP_TRUSTED_PID}"
+            --trusted-starttime "${OBSERVER_CGROUP_TRUSTED_STARTTIME}")
+    fi
     output="$(python3 "${scanner}" verify "${proc_root}" "${uid_value}" \
         "${OBSERVER_PREFIX_RUNTIME_ROOT}" "${OBSERVER_PREFIX_DATA_PATH}" \
-        "${OBSERVER_PREFIX_PATH}" "${pid}" "${starttime}" 2>&1)" || status=$?
+        "${OBSERVER_PREFIX_PATH}" "${pid}" "${starttime}" \
+        "${cgroup_args[@]}" 2>&1)" || status=$?
     if [[ "${status}" == 0 ]]; then
         return 0
     fi
@@ -188,6 +245,49 @@ observer_process_starttime()
         return 1
     fi
     printf '%s\n' "${starttime}"
+}
+
+observer_enable_cgroup_scope()
+{
+    local helper_directory helper output relative device inode
+    local trusted_starttime
+    if [[ -z "${OBSERVER_CGROUP_SCOPE_UNIT:-}" ||
+        ! "${OBSERVER_CGROUP_SCOPE_UNIT}" =~ ^ogc-large-ref-merge-[0-9]{8}T[0-9]{6}Z-[0-9]+-[0-9]+\.service$ ||
+        ! "${OBSERVER_CGROUP_DIR_FD:-}" =~ ^[0-9]+$ ||
+        ! "${OBSERVER_CGROUP_DEVICE:-}" =~ ^[0-9]+$ ||
+        ! "${OBSERVER_CGROUP_INODE:-}" =~ ^[0-9]+$ ||
+        -z "${OBSERVER_CGROUP_PATH:-}" ]]; then
+        return 1
+    fi
+    if ! stat -Lc '%d:%i' "/proc/self/fd/${OBSERVER_CGROUP_DIR_FD}" 2>/dev/null |
+        grep -qx "${OBSERVER_CGROUP_DEVICE}:${OBSERVER_CGROUP_INODE}"; then
+        return 1
+    fi
+    if ! grep -qxF "$$" "/proc/$$/fd/${OBSERVER_CGROUP_DIR_FD}/cgroup.procs" 2>/dev/null; then
+        return 1
+    fi
+    helper_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    helper="${helper_directory}/observer-cgroup-scope.py"
+    output="$(python3 "${helper}" "${OBSERVER_CGROUP_SCOPE_UNIT}")" || return 1
+    if [[ "$(printf '%s\n' "${output}" | wc -l)" != 1 ]]; then
+        return 1
+    fi
+    read -r relative device inode <<<"${output}"
+    if [[ "${relative}" != "${OBSERVER_CGROUP_PATH}" ||
+        "${device}" != "${OBSERVER_CGROUP_DEVICE}" ||
+        "${inode}" != "${OBSERVER_CGROUP_INODE}" ]]; then
+        return 1
+    fi
+    trusted_starttime="$(observer_process_starttime "$$" || true)"
+    if [[ ! "${trusted_starttime}" =~ ^[0-9]+$ ]]; then
+        return 1
+    fi
+    OBSERVER_CGROUP_TRUSTED_PID="$$"
+    OBSERVER_CGROUP_TRUSTED_STARTTIME="${trusted_starttime}"
+    OBSERVER_CGROUP_SCOPE_ENABLED=1
+    export OBSERVER_CGROUP_SCOPE_ENABLED OBSERVER_CGROUP_TRUSTED_PID
+    export OBSERVER_CGROUP_TRUSTED_STARTTIME
+    return 0
 }
 
 observer_child_reaped_or_gone()
@@ -253,6 +353,51 @@ observer_wait_process_exit_bounded()
     # This bounded read-only wait must never signal a numeric PID: the PID may
     # have been reused between the last poll and a hypothetical kill.
     return 1
+}
+
+observer_wait_tagged_helper()
+{
+    local process_pid="$1"
+    local label="$2"
+    local grace_ticks="${3:-${OBSERVER_HELPER_GRACE_TICKS:-100}}"
+    local status=0 verify_status=0
+    OBSERVER_TAGGED_HELPER_LABEL="${label}"
+    OBSERVER_TAGGED_HELPER_TIMED_OUT=0
+    OBSERVER_TAGGED_HELPER_PID="${process_pid}"
+    OBSERVER_TAGGED_HELPER_STARTTIME="$(observer_process_starttime "${process_pid}" || true)"
+    if [[ ! "${OBSERVER_TAGGED_HELPER_STARTTIME}" =~ ^[0-9]+$ ]]; then
+        OBSERVER_TAGGED_HELPER_IDENTITY_ERROR=1
+    else
+        OBSERVER_TAGGED_HELPER_IDENTITY_ERROR=0
+        observer_prefix_verify_identity \
+            "${process_pid}" "${OBSERVER_TAGGED_HELPER_STARTTIME}" || verify_status=$?
+        if [[ "${verify_status}" == 2 ]]; then
+            OBSERVER_TAGGED_HELPER_IDENTITY_ERROR=1
+        fi
+    fi
+    observer_wait_process_exit_bounded "${process_pid}" "${grace_ticks}" || status=$?
+    if [[ "${OBSERVER_WAIT_REAPED:-0}" != 1 ]]; then
+        OBSERVER_TAGGED_HELPER_TIMED_OUT=1
+        OBSERVER_PREFIX_SCAN_ERROR="${label} exceeded its bounded lifetime"
+        return 1
+    fi
+    OBSERVER_TAGGED_HELPER_PID=""
+    OBSERVER_TAGGED_HELPER_STARTTIME=""
+    [[ "${status}" == 0 && "${OBSERVER_WAIT_STATUS:-125}" == 0 ]]
+}
+
+observer_run_tagged_helper()
+{
+    local label="$1"
+    shift
+    local process_pid
+    if [[ -z "${label}" || "$#" == 0 ]]; then
+        return 2
+    fi
+    ( "$@" ) >/dev/null 2>&1 &
+    process_pid="$!"
+    observer_wait_tagged_helper \
+        "${process_pid}" "${label}" "${OBSERVER_HELPER_GRACE_TICKS:-100}"
 }
 
 observer_run_wineserver_action()
@@ -376,17 +521,25 @@ observer_cleanup_dedicated_prefix()
     # scanner, identity revalidation, pidfd signaling, and remaining-process
     # proof below are the authoritative cleanup result.  A timeout still
     # suppresses the second helper and delegates to the scanner.
-    observer_run_wineserver_action -k || true
-    # Do not create a second helper after a timeout.  The exact-prefix
-    # scanner below is the only permitted termination path for the tracked
-    # helper and all other exact-prefix processes.
-    if [[ "${OBSERVER_WINESERVER_HELPER_TIMED_OUT:-0}" != 1 &&
-        "${OBSERVER_WINESERVER_HELPER_IDENTITY_ERROR:-0}" != 1 ]] &&
-        ! observer_run_wineserver_action -w; then
-        :
-    fi
-    if [[ "${OBSERVER_WINESERVER_HELPER_IDENTITY_ERROR:-0}" == 1 ]]; then
+    if [[ "${OBSERVER_TAGGED_HELPER_TIMED_OUT:-0}" == 1 ||
+        "${OBSERVER_TAGGED_HELPER_IDENTITY_ERROR:-0}" == 1 ]]; then
+        # A setup helper timeout/identity failure is already an evidence
+        # failure. Do not start another wineserver helper; the exact scoped
+        # scanner below is the only termination path for tracked children.
         status=1
+    else
+        observer_run_wineserver_action -k || true
+        # Do not create a second helper after a timeout.  The exact-prefix
+        # scanner below is the only permitted termination path for the tracked
+        # helper and all other exact-prefix processes.
+        if [[ "${OBSERVER_WINESERVER_HELPER_TIMED_OUT:-0}" != 1 &&
+            "${OBSERVER_WINESERVER_HELPER_IDENTITY_ERROR:-0}" != 1 ]] &&
+            ! observer_run_wineserver_action -w; then
+            :
+        fi
+        if [[ "${OBSERVER_WINESERVER_HELPER_IDENTITY_ERROR:-0}" == 1 ]]; then
+            status=1
+        fi
     fi
     if ! observer_wait_prefix_quiescence \
         "${OBSERVER_WINESERVER_GRACE_TICKS:-20}"; then
@@ -510,6 +663,16 @@ observer_runner_cleanup()
         if [[ "${OBSERVER_TRACKED_PROCESS_FINALIZED:-0}" == 1 ]]; then
             OBSERVER_WINESERVER_HELPER_PID=""
             OBSERVER_WINESERVER_HELPER_STARTTIME=""
+        fi
+    fi
+    if [[ -n "${OBSERVER_TAGGED_HELPER_PID:-}" ]]; then
+        observer_finalize_tracked_process \
+            "${OBSERVER_TAGGED_HELPER_PID}" \
+            "${OBSERVER_TAGGED_HELPER_STARTTIME:-}" \
+            "${OBSERVER_TAGGED_HELPER_LABEL:-tagged-helper}" || status=1
+        if [[ "${OBSERVER_TRACKED_PROCESS_FINALIZED:-0}" == 1 ]]; then
+            OBSERVER_TAGGED_HELPER_PID=""
+            OBSERVER_TAGGED_HELPER_STARTTIME=""
         fi
     fi
     OBSERVER_RUNNER_CLEANUP_STATUS="${status}"

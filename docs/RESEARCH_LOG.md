@@ -1,5 +1,50 @@
 # Research log
 
+## 2026-08-24 - Scoped transient launcher ownership boundary
+
+**Confirmed implementation:** Before any capture/runtime directory creation or
+Proton invocation, `scripts/run-oracle-large-ref-merge-isolated.sh:1-891`
+re-execs through a unique user-systemd transient exec service. On the pinned
+systemd host, `--scope --wait` is rejected as an invalid combination; the
+tested equivalent is `--service-type=exec --wait --collect` with
+`KillMode=control-group` and a finite stop timeout. The inner process proves a
+single unified cgroup at the exact generated unit path below the current
+user's `app.slice`; malformed, nested, Steam/Faugus/terminal, or unavailable
+manager state fails before Proton. The cgroup validator and component-safe
+held-directory path are in `scripts/observer-cgroup-scope.py:1-171` and
+`scripts/observer-cgroup-scope.sh:1-103`.
+
+**Confirmed cleanup boundary:** The runner holds the cgroup directory's
+device/inode and passes its descriptor identity to
+`scripts/observer-process-lifecycle.sh:1-744` and
+`scripts/observer-prefix-process-scan.py:1-650`. Scoped scan/verify/signal
+enumerates only bounded unique PIDs from the held `cgroup.procs`, proves
+membership before and after pidfd opening and exact UID/starttime/two-variable
+prefix identity, and signals only through the already-held pidfd. Global
+scanner behavior remains available to legacy runners; scoped mode has no
+external-partial heuristic and treats inside-cgroup foreign-UID,
+malformed/partial data as an error. Prefix initialization and registry setup use
+finite tagged-helper
+observation; timeout leaves exact evidence/root state for scanner cleanup.
+
+**Confirmed synthetic evidence:** `tests/test_observer_cgroup_scope.py:1-509`
+proves outside-cgroup unreadable processes are not inspected, inside-cgroup
+missing/partial/foreign-UID identity and membership migration fail closed, bounded
+short-read accumulation, unit/path validation, inherited-scope rejection,
+timeout-helper suppression, and bootstrap ordering. The opt-in host probe used
+`/bin/true` through one transient service and recorded its collected unit in a
+private temporary marker. No Skyrim/fixture runtime was launched, no
+preserved root was removed, and no unrelated process was signaled. The
+previous no-game result remains a no-admission/launcher-start unknown; this
+checkpoint does not promote it to runtime evidence.
+
+The default full Python discovery passed 150 tests with one opt-in real-probe
+skip; the real transient cgroup probe passed separately. Existing global
+collision-prefix cleanup remains intentionally fail-closed; its host-side
+real-`/proc` test can be blocked by an unrelated unreadable process metadata
+entry, and no process action is permitted to bypass that boundary. The scoped
+runner does not inspect such outside-cgroup entries.
+
 ## 2026-08-24 - 0.3.65 admission-only runtime proof
 
 **Confirmed implementation:** `src/LargeReferenceRuntimeCapture.cpp:1-583`
@@ -19,13 +64,66 @@ checks.
 hash identities including runner-attested `target_input_sha256`, and
 fixture-cell identities. It has no `maps`
 field. `tools/validate_large_ref_admission.py:1-341` and
-`tests/test_large_ref_admission.py:1-486` reject duplicate/multiple events,
+`tests/test_large_ref_admission.py:1-885` reject duplicate/multiple events,
 ready/map events, wrong case/order/hash/worldspace, and malformed fixture
 cells. The event is admission evidence only; map stability, merge, attachment,
 collision membership, and generation remain **Unknown**.
 
+**Confirmed harness-parity repair:** The admission runner now validates the
+explicit Steam client root (default
+`/var/home/luke/.local/share/Steam`), holds its device/inode identity, and
+passes `STEAM_COMPAT_CLIENT_INSTALL_PATH` with that root to every Proton call.
+The selected Proton root and both binaries are separately real-file and hash
+checked. After fresh-prefix containment and process-ownership scope proof, a
+descriptor-confined `reg.exe add` sets the dedicated prefix's Skyrim
+`installed path` to the Windows overlay and a bounded `reg.exe query`
+readback must contain that exact path before Gamescope launch. The normal
+Steam Skyrim compatdata path is only overlap-guard scope and is never a write
+target. Readback parses exactly one value row named `installed path` with type
+`REG_SZ`; value name, type, and payload are compared case-sensitively, with no
+traversal, prefix/suffix, duplicate, or alternate-case payload accepted.
+Focused source/behavior tests cover client-root propagation, registry ordering,
+confined output, exact-row parsing, and add-failure short-circuit. The divergence from
+the previously used admission harness is **Confirmed** by source comparison;
+whether it caused the prior no-event result remains **Unknown** and is not
+claimed.
+
+**Confirmed registry observability repair:**
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-891` now creates exact
+constant bytes for `query-installed-path.cmd` under the held
+`C:\ogc-registry` directory and invokes it through
+`cmd.exe /d /s /c call`. The script preserves the full key/value operands and
+redirects both streams to the fixed `C:\ogc-registry\installed-path-query.txt`
+path; the expected overlay is not interpolated into Windows command text. The
+Unix side opens all prefix components with `O_DIRECTORY|O_NOFOLLOW`, holds the
+pre-created script/output objects, validates their device/inode/regular-file/
+size/content state, decodes and checks one exact case-sensitive row, then
+copies only validated bytes to the held runtime diagnostic. Outer Proton
+stdout/stderr is not parsed. Focused behavior tests in
+`tests/test_large_ref_admission.py:1-885` cover UTF-16 success, fixed argv and
+script bytes, query nonzero, preexisting script symlink, missing output,
+symlink replacement, malformed rows, and path mismatch.
+
+**Confirmed cleanup-classification narrowing:**
+`scripts/observer-prefix-process-scan.py:1-650` still requires exact normalized
+`WINEPREFIX` plus `STEAM_COMPAT_DATA_PATH` before any signal and still uses
+pidfd-only dispatch. It now ignores a single normalized ownership variable
+only when the process is clearly non-Wine, its cwd is definitely outside the
+owned runtime, and that value is outside the runtime. Likely-Wine, runtime-cwd,
+in-scope, malformed, unreadable, duplicate, and uncertain metadata remain
+fail-closed. Synthetic coverage is
+`tests/test_observer_prefix_process_scan.py:1-348`; admission coverage is
+`tests/test_large_ref_admission.py:1-885`.
+
+**Confirmed host cleanup boundary:** A read-only scan of the already-preserved
+failed stock root still refused cleanup on unrelated unreadable
+`/proc/3089/environ` and returned status 3. No process was signaled or removed.
+This is the intended fail-closed unreadable-metadata behavior; the new
+external-partial exemption is established only by deterministic synthetic
+fixtures, and no runtime causality is claimed.
+
 **Confirmed runner boundary:**
-`scripts/run-oracle-large-ref-merge-isolated.sh:1-525` polls the exact fresh
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-891` polls the exact fresh
 prefix for one validated admission while the launcher is still active. It then
 uses the existing bounded pidfd cleanup state machine rather than waiting for
 Skyrim to exit naturally. Stock is the only first runtime candidate; A/B is
@@ -45,8 +143,8 @@ Faugus/Proton process and Proton `wineserver`/`winedevice` processes were
 observed and left untouched. No fixture A/B run was started. A prior
 polling-error defect had invoked the non-executable validator and reported
 `Permission denied`, but the current runner uses `python3` and propagates
-extraction/validation failures. No second runtime launch was made after that
-repair; runtime admission therefore remains **Unknown**.
+extraction/validation failures. The later parity-gated attempt is recorded
+below; runtime admission therefore remains **Unknown**.
 
 **Confirmed output binding repair:** The poll keeps the newly-created
 `admission.jsonl` descriptor open and passes it to
@@ -54,7 +152,62 @@ repair; runtime admission therefore remains **Unknown**.
 reads that object directly rather than reopening the pathname. The poll
 re-attests the directory entry's device/inode before and after exclusive
 summary creation. An adversarial unlink test rejects the run and creates no
-summary; no runtime was launched for this repair.
+summary; this output-binding repair itself required no runtime launch.
+
+**Confirmed fresh parity-gated outcome:** Exactly one new stock command was
+run after the Steam-client/registry parity repair:
+`OBSERVER_ADMISSION_POLL_TICKS=300 OBSERVER_ADMISSION_POLL_INTERVAL_SECONDS=1
+bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T044924Z-parity stock`.
+It returned status 1 during dedicated-prefix registry setup, before
+Gamescope/Skyrim launch. The preserved bounded registry output contained only
+Proton diagnostic text and no accepted exact `installed path` row. No admission,
+map, ready, or game log event was emitted. Exact-prefix cleanup refused
+ambiguous process metadata (`/proc/954022/environ`), so the exact fresh root
+`runtime/private/large-ref-merge-20260824T044924Z-969631` and capture remain
+preserved. This is **Confirmed** harness failure and **Unknown** as to its
+relation to the earlier no-event attempt; it is not evidence about Skyrim
+plugin admission. No fixture A/B run or retry was made.
+
+**Confirmed single approved current-run outcome:** The exactly-once command
+was
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-approved01 stock`.
+It returned status 1 after dedicated-prefix setup, before any validated
+Gamescope/Skyrim launch. The capture has only an empty `proton-logs`
+directory; there is no `admission.jsonl`, `Summary.json`, `GrassOracle.log`,
+`skse64.log`, or `gamescope.log`. The preserved runtime root is
+`runtime/private/large-ref-merge-20260824T061012Z-1010861`; its only bounded
+registry query artifact is 25 bytes with SHA-256
+`efcb150ba608403edf184369971786357de1ac40d81e2f27f70388c38e2fabdf6`, and it
+decodes as `reg: Invalid system key.\r\n`. That direct Windows-side
+diagnostic is **Confirmed**; the precise cmd/Wine parsing mechanism remains
+**Unknown**. No accepted registry row exists. The run therefore establishes a
+pre-launch registry/readback failure boundary only; it does not establish
+plugin admission, map stability, or any map/merge behavior. No retry or
+fixture A/B run was made. The transient observer unit was collected and a
+read-only post-run process audit found no matching project-owned
+Skyrim/Proton/Wine process; the preserved root was not removed.
+
+**Confirmed fixed-batch stock outcome:** Exactly one new command was run with
+default runner settings:
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-registrycmd01 stock`.
+It returned status 1 after the default 1200-tick admission poll in
+1,229.559 seconds. The descriptor-created
+`query-installed-path.cmd` was 187 bytes with SHA-256
+`f49d1828a2225486b438f524fa4e996bd3aff9c11916192aad2a11e58368b165`. Its
+253-byte query output and copied `registry-installed-path.txt` matched with
+SHA-256 `4d8b792bd4a02bfe8706381ae6440b961db10883b1b7c36e67a74f0b4bc72558`;
+the bytes decoded to exactly one `installed path`/`REG_SZ` row whose payload
+matched the expected overlay. This is **Confirmed** evidence that the fixed
+registry setup cleared. The launch then produced bounded SKSE, GrassOracle,
+and Gamescope logs but no admission or summary output; no validator result
+exists because no admission record was extracted. The runtime root
+`runtime/private/large-ref-merge-20260824T062951Z-1019787` and capture
+`captures/private/large-ref-admission-stock-20260824T-registrycmd01` remain
+preserved. No fixture/retry or map evidence was obtained; no matching
+project-owned process or transient unit remained in the read-only audit.
 
 ## 2026-08-23 - 0.3.64 WRLD RNAM runtime-map capture implementation
 

@@ -70,6 +70,9 @@ class ObserverPrefixProcessScanTests(unittest.TestCase):
         malformed_status: bool = False,
         environ_directory: bool = False,
         cwd: pathlib.Path | None = None,
+        comm: str | None = None,
+        missing_data: bool = False,
+        missing_prefix: bool = False,
     ) -> None:
         process = self.proc / str(pid)
         process.mkdir()
@@ -83,6 +86,8 @@ class ObserverPrefixProcessScanTests(unittest.TestCase):
         process.joinpath("stat").write_text(
             f"{pid} (test process) S {fields}\n", encoding="ascii"
         )
+        if comm is not None:
+            process.joinpath("comm").write_text(comm + "\n", encoding="ascii")
         if cwd is not None:
             process.joinpath("cwd").symlink_to(cwd, target_is_directory=True)
         if environ_directory:
@@ -90,9 +95,12 @@ class ObserverPrefixProcessScanTests(unittest.TestCase):
             return
         data = self.data if data is None else data
         prefix = self.prefix if prefix is None else prefix
-        payload = (
-            f"WINEPREFIX={prefix}\0STEAM_COMPAT_DATA_PATH={data}\0".encode()
-        )
+        payload_parts = []
+        if not missing_prefix:
+            payload_parts.append(f"WINEPREFIX={prefix}")
+        if not missing_data:
+            payload_parts.append(f"STEAM_COMPAT_DATA_PATH={data}")
+        payload = ("\0".join(payload_parts) + "\0").encode()
         if duplicate_data:
             payload += f"STEAM_COMPAT_DATA_PATH={data}\0".encode()
         process.joinpath("environ").write_bytes(payload)
@@ -269,6 +277,66 @@ class ObserverPrefixProcessScanTests(unittest.TestCase):
             data=mismatched_data,
             prefix=mismatched_prefix,
             cwd=self.root / "external-work",
+        )
+        with self.assertRaises(SCAN.ScanError):
+            SCAN.scan(
+                self.proc, os.getuid(), str(self.runtime), str(self.data), str(self.prefix)
+            )
+
+    def test_external_non_wine_partial_identity_outside_runtime_is_ignored(self) -> None:
+        unrelated_data = self.root / "other" / "compatdata"
+        unrelated_prefix = unrelated_data / "pfx"
+        self.write_process(
+            115,
+            data=unrelated_data,
+            prefix=unrelated_prefix,
+            comm="external-launcher",
+            missing_data=True,
+            cwd=self.root / "external-work",
+        )
+        found = SCAN.scan(
+            self.proc, os.getuid(), str(self.runtime), str(self.data), str(self.prefix)
+        )
+        self.assertEqual(found, [])
+
+    def test_likely_wine_partial_identity_outside_runtime_is_rejected(self) -> None:
+        unrelated_data = self.root / "other" / "compatdata"
+        unrelated_prefix = unrelated_data / "pfx"
+        self.write_process(
+            116,
+            data=unrelated_data,
+            prefix=unrelated_prefix,
+            comm="wineserver",
+            missing_data=True,
+        )
+        with self.assertRaises(SCAN.ScanError):
+            SCAN.scan(
+                self.proc, os.getuid(), str(self.runtime), str(self.data), str(self.prefix)
+            )
+
+    def test_external_non_wine_partial_identity_inside_runtime_is_rejected(self) -> None:
+        self.write_process(
+            117,
+            data=self.data,
+            prefix=self.prefix,
+            comm="external-launcher",
+            missing_data=True,
+            cwd=self.root / "external-work",
+        )
+        with self.assertRaises(SCAN.ScanError):
+            SCAN.scan(
+                self.proc, os.getuid(), str(self.runtime), str(self.data), str(self.prefix)
+            )
+
+    def test_external_partial_without_proven_external_cwd_is_rejected(self) -> None:
+        unrelated_data = self.root / "other" / "compatdata"
+        unrelated_prefix = unrelated_data / "pfx"
+        self.write_process(
+            118,
+            data=unrelated_data,
+            prefix=unrelated_prefix,
+            comm="external-launcher",
+            missing_data=True,
         )
         with self.assertRaises(SCAN.ScanError):
             SCAN.scan(

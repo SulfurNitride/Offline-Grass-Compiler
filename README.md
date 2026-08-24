@@ -161,6 +161,16 @@ validator, and Gamescope/INI/archive exact-prefix runner remain research
 tooling; runtime merge/winner/attachment, collision, generation, modlist, and
 GUI semantics are not claimed.
 
+The isolated admission runner requires a unique transient user-systemd
+boundary before any Proton/prefix mutation. On the pinned host this is the
+tested `--service-type=exec --wait --collect` equivalent because
+`--scope --wait` is rejected; the runner holds and rechecks its exact unified
+cgroup with pidfd-only cleanup and no global process fallback. Scoped cleanup
+is disabled by default when the lifecycle is sourced and is enabled only after
+held cgroup identity plus runner PID/starttime revalidation; inherited cgroup
+variables cannot opt legacy runners in. This is a launcher safety boundary,
+not runtime/map evidence.
+
 Build and test the standalone core with:
 
 ```bash

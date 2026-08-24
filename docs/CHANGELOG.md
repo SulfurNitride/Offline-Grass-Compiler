@@ -5,6 +5,39 @@ yet a release-version changelog.
 
 ## 2026-08-24 - 0.3.65 WRLD RNAM admission-only runtime proof
 
+### Scoped launcher ownership safety checkpoint
+
+- Added a mandatory, unique transient user-systemd boundary before the
+  admission runner creates capture/runtime state or starts Proton. The pinned
+  host rejects `--scope --wait` together, so the runner uses the tested
+  `--service-type=exec --wait --collect` equivalent with
+  `KillMode=control-group`, then proves the exact unified cgroup path under
+  the current user's `app.slice` before continuing. It holds the cgroup
+  directory device/inode and bounded `cgroup.procs` identity for the complete
+  cleanup lifetime; unavailable/mismatched user managers fail closed.
+- Added opt-in scoped process scanning. The admission runner enumerates only
+  PIDs from its held cgroup, rechecks membership around pidfd opening and
+  exact UID/starttime/two-variable prefix identity, and never falls back to a
+  global `/proc` census or numeric signal. Inside-cgroup malformed/partial
+  metadata remains a cleanup error; unrelated outside-cgroup processes are
+  not inspected.
+- Scoped mode is now explicitly disabled when the lifecycle is sourced and is
+  enabled only after a held cgroup device/inode/path revalidation plus an
+  authenticated runner PID/starttime capture. Inherited cgroup variables or
+  descriptors cannot opt a legacy runner into scoped enumeration. Both
+  `cgroup.procs` readers consume bounded short reads through actual EOF and
+  reject cap overflow; an inside-cgroup member without both ownership
+  variables, or with a foreign UID, fails closed unless it is the authenticated
+  runner/scanner infrastructure.
+- Prefix initialization and registry setup are now tagged background helpers
+  with finite observation windows and exact ownership tracking. A timeout
+  leaves evidence/root state for the existing scanner's held-pidfd cleanup;
+  no `timeout`, process-name kill, or numeric TERM/KILL path was added. A
+  harmless `/bin/true` bootstrap/validate-and-hold systemd probe and synthetic
+  cgroup/scanner tests passed; a tagged-helper timeout test confirms no second
+  wineserver helper is launched after timeout/identity failure;
+  no Skyrim/runtime experiment was launched for this checkpoint.
+
 - Bumped the development package to 0.3.65 while retaining schema 20. The
   `large-ref-merge` mode now emits a separate
   `large-ref-merge-admission` event only after exact runtime, hash, target,
@@ -46,6 +79,67 @@ yet a release-version changelog.
   events are rejected, and extraction failure cannot invoke the validator.
   This is static/test evidence only; the preserved stock no-event attempt was
   not repeated.
+- Added launcher-harness parity with the validated isolated REFR/collision
+  prerequisites: the admission runner now validates and holds the explicit
+  Steam client root, passes that root (not the selected Proton directory) to
+  prefix initialization, registry setup, and launch, and rechecks the pinned
+  Proton binaries. After dedicated-prefix containment is proven, it writes and
+  reads back the overlay `installed path` registry value using the same
+  isolated Proton environment before launch. Readback requires one exact
+  case-sensitive `installed path`/`REG_SZ` row and exact decoded overlay
+  payload equality (UTF-8/UTF-16 accepted);
+  duplicates, traversal, and prefix/suffix variants fail closed. Normal Steam
+  compatdata remains read-only guard scope. This is a source/test-confirmed harness correction;
+  its causal relationship to the prior no-event smoke remains **Unknown**.
+- Executed exactly one fresh stock-solitude attempt with the parity runner at
+  `captures/private/large-ref-admission-stock-20260824T044924Z-parity`. It
+  reached dedicated-prefix initialization but failed closed during the exact
+  registry setup before Gamescope/Skyrim launch; bounded query output did not
+  contain one accepted `installed path` row. No admission, map, ready, or game
+  log event was produced. Exact-prefix cleanup refused ambiguous process
+  metadata (`/proc/954022/environ`), so the fresh root
+  `runtime/private/large-ref-merge-20260824T044924Z-969631` and capture remain
+  preserved. This is a confirmed parity-harness failure, not evidence about
+  Skyrim plugin admission; no fixture A/B run was attempted.
+- Hardened the next launcher prerequisite without launching runtime: registry
+  query output is now produced by a descriptor-created fixed ASCII
+  `query-installed-path.cmd` under `C:\ogc-registry`, invoked through
+  `cmd.exe /d /s /c call`, rather than relying on a fragile inline command or
+  Unix-side Proton stdout. The script's key, value, and output path are fixed;
+  the script bytes/inode and output bytes/inode are re-attested, while the
+  expected overlay is compared only after bounded descriptor-relative
+  readback. Added query nonzero, script symlink, missing-output, symlinked,
+  malformed, and outer-diagnostic synthetic coverage.
+- Narrowed cleanup classification only for a clearly external non-Wine process
+  whose cwd is outside the owned runtime and whose single normalized ownership
+  variable is also outside it. Likely-Wine, runtime-cwd, in-scope, malformed,
+  unreadable, duplicate, and uncertain metadata still fail closed; exact
+  two-variable ownership and pidfd-only signaling are unchanged. Added
+  synthetic external-partial and likely-Wine-partial regressions.
+- Executed the one approved fresh `stock` admission attempt with capture
+  `captures/private/large-ref-admission-stock-20260824T-approved01`. It
+  returned status 1 after dedicated-prefix setup; the preserved root
+  `runtime/private/large-ref-merge-20260824T061012Z-1010861` contains no
+  admission, GrassOracle, SKSE, or Gamescope log. Its only bounded registry
+  query artifact is 25 bytes with SHA-256
+  `efcb150ba608403edf184369971786357de1ac40d81e2f27f70388c38e2fabdf6`;
+  it decodes as `reg: Invalid system key.\r\n`. That direct Windows-side
+  diagnostic is Confirmed; the precise cmd/Wine parsing mechanism remains
+  Unknown. No accepted registry row or runtime event exists. The root/capture
+  remain preserved, no fixture run was started, and no map evidence is claimed.
+- Executed exactly one new fixed-batch `stock` attempt with capture
+  `captures/private/large-ref-admission-stock-20260824T-registrycmd01`. It
+  returned status 1 after the default 1200-tick admission poll
+  (1,229.559 seconds). The descriptor-created query script was 187 bytes
+  (SHA-256 `f49d1828a2225486b438f524fa4e996bd3aff9c11916192aad2a11e58368b165`);
+  its 253-byte output and copied registry diagnostic matched
+  (SHA-256 `4d8b792bd4a02bfe8706381ae6440b961db10883b1b7c36e67a74f0b4bc72558`)
+  and contained one exact decoded `installed path`/`REG_SZ` row matching the
+  overlay. Registry setup therefore cleared. The launcher produced bounded
+  `skse64.log`, `GrassOracle.log`, and `gamescope.log` files but no admission,
+  summary, or forbidden map/ready event; the validator was not invoked because
+  no admission record was extracted. The exact runtime root and capture remain
+  preserved, no fixture/retry was made, and no map evidence is claimed.
 
 ## 2026-08-23 - 0.3.64 WRLD RNAM runtime-map admission boundary
 

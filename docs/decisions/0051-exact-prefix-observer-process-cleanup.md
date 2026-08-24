@@ -30,6 +30,18 @@ partial ownership metadata blocks cleanup; complete unrelated-prefix metadata
 with cwd outside the runtime is ignored. Post-KILL observation is bounded and
 `wait` is called only after gone/zombie proof.
 
+For the large-reference admission runner, this policy is strengthened by a
+mandatory transient user-systemd ownership boundary before any Proton child
+or prefix mutation. The pinned host rejects `--scope --wait` together, so
+`--service-type=exec --wait --collect` with `KillMode=control-group` is the
+tested equivalent. The inner process validates the exact generated unit below
+the current user's unified `app.slice`, holds its cgroup directory
+device/inode and bounded `cgroup.procs`, and passes that descriptor to the
+lifecycle/scanner. Scoped scan/verify/signal enumerates only held-cgroup PIDs
+and rechecks membership around pidfd opening and exact ownership validation.
+It never falls back to a global process census or numeric signal; malformed or
+partial metadata or a foreign UID for an inside-cgroup candidate fails closed.
+
 ## Rationale
 
 `wineserver -k` alone does not establish that service children have exited.
@@ -52,7 +64,9 @@ used.
 host `/proc` policy, or unreadable stale descendant. Such ambiguity remains a
 fail-closed condition and must not be silently converted into success.
 
-Implementation references: `scripts/observer-process-lifecycle.sh:1-581`,
-`scripts/observer-prefix-process-scan.py:1-451`,
+Implementation references: `scripts/observer-process-lifecycle.sh:1-744`,
+`scripts/observer-prefix-process-scan.py:1-650`,
+`scripts/observer-cgroup-scope.sh:1-103`,
+`scripts/observer-cgroup-scope.py:1-171`,
 `scripts/run-oracle-collision-isolated.sh:100-297,350-679`, and tests under
-`tests/test_observer_prefix_*`.
+`tests/test_observer_prefix_*` plus `tests/test_observer_cgroup_scope.py:1-509`.

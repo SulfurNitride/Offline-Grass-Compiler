@@ -48,6 +48,35 @@ A configured `wineserver -k/-w` helper returning nonzero is advisory if the
 subsequent exact scan proves zero owned processes; identity, scanner, pidfd
 signal, and remaining-process failures remain fail-closed.
 
+## 0.3.65 scoped ownership boundary
+
+The large-reference admission runner adds a mandatory transient user-systemd
+boundary before capture/runtime mutation. The pinned systemd rejects
+`--scope --wait` together, so the implementation uses the tested
+`--service-type=exec --wait --collect` service equivalent with
+`KillMode=control-group`; the inner process proves the exact unique unit path
+under the current user's unified `app.slice`. It holds the cgroup directory
+device/inode and bounded `cgroup.procs` interface for cleanup.
+
+In scoped mode the scanner enumerates only that held process list and proves
+membership before and after pidfd opening and exact UID/starttime/two-variable
+prefix revalidation. It does not inspect global `/proc`, use process names as
+ownership proof, or signal numerically. Inside-cgroup foreign-UID, unreadable,
+malformed, or partial identity blocks cleanup; outside-cgroup unreadable
+processes are not inspected. Prefix initialization and registry Proton helpers are tagged
+background children with finite observation windows; timeout preserves exact
+evidence/root state for the scanner.
+
+The lifecycle resets scoped mode when sourced. `observer_enable_cgroup_scope`
+is the only enable path: it revalidates the held descriptor device/inode and
+exact unit path, confirms the current shell is a member, and captures that
+shell's PID/starttime as the authenticated runner infrastructure. The scanner
+itself is the only other no-environment exception. Both cgroup-procs readers
+accumulate bounded short reads until EOF and reject cap overflow. A real
+harmless bootstrap/validate-and-hold/enable probe passed once through the
+transient service and recorded its collected unit in a temporary private
+marker; no Proton or game process was started by that probe.
+
 ## Evidence classification
 
 - **Confirmed:** Shell tests cover `-k`/`-w`, delayed shutdown,
@@ -60,7 +89,10 @@ signal, and remaining-process failures remain fail-closed.
   deleted prefix paths, duplicate variables, unreadable metadata, pidfd
   ordering, PID starttime mismatch, ESRCH-after-validation, unsupported
   pidfds, runtime-cwd mismatch blocking, unrelated-prefix non-signaling, and
-  pidfd-only signaling. Bounded non-reaping after simulated KILL resistance is
+  pidfd-only signaling. Scoped tests additionally cover inherited-scope
+  rejection, trusted runner/scanner infrastructure, short-read and cap
+  overflow handling, membership migration, and timeout suppression of a
+  second wineserver helper. Bounded non-reaping after simulated KILL resistance is
   asserted by the shell lifecycle tests, not by scanner tests.
 - **Confirmed:** One fresh project-owned Proton prefix ran only
   `cmd.exe /c exit` with a 60-second deadline. Exact cleanup removed the fresh
@@ -72,9 +104,12 @@ signal, and remaining-process failures remain fail-closed.
   this experiment.
 
 Implementation references: the bounded lifecycle state machine and direct-child
-observation are in `scripts/observer-process-lifecycle.sh:43-581`; exact
+observation are in `scripts/observer-process-lifecycle.sh:43-741`; exact
 identity scanning and held-pidfd signaling are in
-`scripts/observer-prefix-process-scan.py:37-451`; runner trap/state and
+`scripts/observer-prefix-process-scan.py:37-650`; cgroup admission is in
+`scripts/observer-cgroup-scope.sh:1-103` and
+`scripts/observer-cgroup-scope.py:1-171`; runner trap/state and
 guarded root removal are in `scripts/run-oracle-collision-isolated.sh:144-679`.
 Focused coverage is in `tests/test_observer_prefix_cleanup.sh:1-297` and
-`tests/test_observer_prefix_process_scan.py:1-280`.
+`tests/test_observer_prefix_process_scan.py:1-348` plus
+`tests/test_observer_cgroup_scope.py:1-509`.

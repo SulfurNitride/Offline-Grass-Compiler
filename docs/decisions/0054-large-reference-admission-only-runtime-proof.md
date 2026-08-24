@@ -40,14 +40,45 @@ capture remain preserved. A prior error-propagation defect had invoked the
 non-executable validator and reported `Permission denied`, obscuring the
 primary no-event result. The runner now uses `python3`, propagates
 extraction/validation failure, rejects legacy ready/map events, and securely
-preserves raw logs through held descriptors. No fixture A/B run or second
-runtime launch was made; unrelated user Faugus/Proton processes were left
-untouched.
+preserves raw logs through held descriptors. No fixture A/B run was made; the
+later parity-gated pre-launch failure is recorded below. Unrelated user
+Faugus/Proton processes were left untouched.
 
 The poll keeps `admission.jsonl` open while invoking the validator with
 `--admission-fd`; it never validates by reopening the mutable pathname. It
 re-attests the entry's device/inode before and after exclusive summary
 creation. Unlink/replace attempts are rejected without summary output.
+
+## Launcher and cleanup prerequisite boundary
+
+The registry query is executed through exact constant bytes for a
+descriptor-created `query-installed-path.cmd` under the held dedicated
+prefix's `C:\ogc-registry` directory, invoked by `cmd.exe /d /s /c call`. Its
+fixed key/value operands and redirection path
+`C:\ogc-registry\installed-path-query.txt` are never assembled from the
+expected overlay. The Unix side re-attests the script and output objects,
+decodes one exact case-sensitive row, and copies validated bytes to the runtime
+diagnostic only afterward. Proton wrapper stdout/stderr is not parsed. Missing,
+symlinked, replaced, duplicate, malformed, traversal, mismatched, or nonzero
+query output remains a pre-launch failure.
+
+Cleanup still requires both exact normalized ownership variables and pidfd-only
+signaling. The sole narrow exception is a clearly external non-Wine process
+with a cwd outside the owned runtime and one normalized ownership variable
+also outside it; likely-Wine, runtime-cwd, in-scope, malformed, unreadable,
+duplicate, and uncertain metadata fail closed. This exception does not alter
+the exact-prefix signal target set.
+
+The admission runner additionally requires a unique transient user-systemd
+ownership boundary before any Proton child or prefix mutation. Because the
+pinned systemd rejects `--scope --wait` together, it uses the tested
+`--service-type=exec --wait --collect` equivalent with
+`KillMode=control-group`. It proves the exact unified cgroup below the
+current user's `app.slice`, holds the cgroup directory device/inode and
+bounded `cgroup.procs`, and passes that descriptor to scoped cleanup. Scoped
+scan/verify/signal enumerates only held-cgroup PIDs, rechecks membership around
+pidfd open and exact identity, and never falls back to global `/proc` or a
+numeric signal. Inside-cgroup partial/malformed metadata fails closed.
 
 ## Evidence boundary
 
@@ -58,7 +89,11 @@ admission check. The implementation is in
 `src/LargeReferenceRuntimeCapture.cpp:1-583`; schema validation is in
 `tools/validate_large_ref_admission.py:1-341`; runner polling and bounded raw
 diagnostic preservation are in
-`scripts/run-oracle-large-ref-merge-isolated.sh:1-525`.
+`scripts/run-oracle-large-ref-merge-isolated.sh:1-891`,
+`scripts/observer-process-lifecycle.sh:1-744`,
+`scripts/observer-prefix-process-scan.py:1-650`,
+`scripts/observer-cgroup-scope.sh:1-103`, and
+`scripts/observer-cgroup-scope.py:1-171`.
 
 **Unknown:** whether the generated minimal fixture is accepted by Skyrim's
 engine, any live map node/value layout or synchronization guarantee, merge or
@@ -66,3 +101,41 @@ duplicate policy, CELL attachment behavior, collision membership, and Havok
 order. The stock attempt did not establish kDataLoaded admission; its private
 root/capture were preserved for diagnosis. The event is admission evidence only and never clears
 `largeReferenceMergeUnknown`.
+
+The one fresh parity-gated stock attempt after harness repair failed closed in
+dedicated-prefix registry setup before Gamescope/Skyrim launch and produced no
+runtime event. Exact-prefix cleanup refused ambiguous process metadata, so its
+root and capture remain preserved. This is harness evidence only; it does not
+change the admission/map boundary or authorize fixture A/B.
+
+The single approved current stock attempt used
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-approved01 stock` and
+returned status 1 in approximately 5.6 seconds. Its fresh capture contained
+only an empty `proton-logs/` directory. The preserved root
+`runtime/private/large-ref-merge-20260824T061012Z-1010861` contains a bounded
+25-byte registry query file (SHA-256
+`efcb150ba608403edf184369971786357de1ac40d81e2f27f70388c38e2fabdf6` that
+decodes as `reg: Invalid system key.\r\n`, but no accepted registry row,
+admission event, or game log. The direct Windows-side diagnostic is Confirmed;
+the precise cmd/Wine parsing mechanism remains Unknown. This confirms a
+pre-launch registry/readback boundary; it is not engine admission or map
+evidence. The transient
+service was collected, no project-owned descendants remained in the read-only
+audit, and the root/capture were deliberately preserved. No retry or fixture
+run occurred.
+
+The next fixed-batch stock attempt used default settings and exactly one
+command:
+`bash scripts/run-oracle-large-ref-merge-isolated.sh
+captures/private/large-ref-admission-stock-20260824T-registrycmd01 stock`.
+It returned status 1 after 1,229.559 seconds at the default poll bound. The
+187-byte fixed query script and its 253-byte output/copy proved one exact
+decoded overlay `installed path`/`REG_SZ` row, with SHA-256 values
+`f49d1828a2225486b438f524fa4e996bd3aff9c11916192aad2a11e58368b165` and
+`4d8b792bd4a02bfe8706381ae6440b961db10883b1b7c36e67a74f0b4bc72558`.
+Registry setup therefore cleared. SKSE, GrassOracle, and Gamescope logs were
+produced, but no admission or summary file was extracted and the validator had
+no event to validate. The exact root/capture remain preserved; no fixture,
+retry, or map evidence resulted. This does not change the blocked
+`map-stability-unproven` contract.
