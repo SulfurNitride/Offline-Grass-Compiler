@@ -20,6 +20,18 @@ eight-full/zero-light contract, WRLD `05000800`, and order-specific CELL IDs.
 The blocked admissions remain separate from synchronized RNAM/map traversal;
 no grass generation or downstream accuracy claim follows.
 
+The 2026-08-24 harmless cgroup-freeze/process_vm_readv transport milestone is
+recorded in [F-165](FINDINGS.md#f-165---confirmed-kernel-freeze-immutable-snapshot-transport-fixture)
+and [its experiment](experiments/rnam-freeze-snapshot-transport.md), with the
+architecture in [ADR-0057](decisions/0057-kernel-freeze-immutable-snapshot-transport.md)
+and immutable primary source pins in [Sources](SOURCES.md). The repaired
+descriptor-relative lease/recovery transport is confirmed only for the four
+fresh `final4-*` fixture roots listed in the research log; all `final3-*`,
+`final2-*`, `final-*`, and `rnam-freeze-repaired-*` roots are superseded
+historical/debug evidence. It is a project-owned
+fixture-only synchronization prerequisite. No Skyrim/Wine memory,
+`BGSLargeRefData`, or `BSTHashMap` traversal was performed.
+
 ## Living documents
 
 - [Findings](FINDINGS.md): current evidence-backed conclusions.
@@ -103,6 +115,7 @@ no grass generation or downstream accuracy claim follows.
 - [Exact-prefix observer process cleanup](experiments/observer-process-cleanup.md)
 - [Replacement owner-thread hardware-breakpoint/VEH observer](experiments/replacement-hardware-breakpoint-veh-observer.md)
 - [Exact-prefix cleanup/runtime-retain proof](experiments/observer-cleanup-root-removal.md)
+- [Harmless cgroup-freeze RNAM snapshot transport](experiments/rnam-freeze-snapshot-transport.md)
 
 ## Decisions
 
@@ -162,6 +175,7 @@ no grass generation or downstream accuracy claim follows.
 - [ADR-0051: Exact-prefix bounded observer process cleanup](decisions/0051-exact-prefix-observer-process-cleanup.md)
 - [ADR-0052: Replacement owner-thread hardware-breakpoint observer](decisions/0052-replacement-hardware-breakpoint-veh-observer.md)
 - [ADR-0053: Bounded WRLD RNAM runtime-map capture](decisions/0053-bounded-wrld-rnam-runtime-map-capture.md)
+- [ADR-0057: Kernel-freeze immutable snapshot transport](decisions/0057-kernel-freeze-immutable-snapshot-transport.md)
 
 ## Evidence policy
 

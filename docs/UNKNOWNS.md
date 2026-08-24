@@ -1,5 +1,23 @@
 # Prioritized unknowns
 
+## 2026-08-24 - Applicability of harmless freeze transport to Skyrim
+
+The exact fixture transport is **Confirmed** only for a same-UID project-owned
+process under user systemd 259.8/cgroup v2. Whether the same exact target-unit
+identity, freezer state, `process_vm_readv` permission, and manager-owned thaw
+fallback remain available for a future Wine/Skyrim process is **Unknown**.
+The repaired protocol's durable pre-freeze lease, descriptor-relative cgroup
+writes, retained-lease/recovery-tombstone ordering,
+strict snapshot/recovery revalidation, and forced-reader-SIGKILL recovery are
+confirmed only by the four fresh `final4-*` roots recorded in the research
+log. Earlier `final3-*`, `final2-*`, `final-*`, and
+`rnam-freeze-repaired-*` roots are superseded/non-evidence. The relative-path
+setup refusals are invocation evidence, not transport evidence.
+Whether freezing the complete process/cgroup is sufficient to make all
+`BGSLargeRefData` `BSTHashMap` members a coherent snapshot is **Unknown** until
+a separately authorized non-proprietary target experiment exists. No game
+address, map traversal, decoder, ready event, or production gate was changed.
+
 ## 0.3.67 synchronized RNAM/map snapshot after confirmed Fixture A/B admission
 
 Fixture A and B each now have one **Confirmed** exact blocked admission with

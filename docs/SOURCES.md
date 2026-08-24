@@ -1,5 +1,44 @@
 # Sources
 
+## cgroup v2 freezer and user-systemd transport
+
+- **Confirmed local platform:** `systemctl --version` reported systemd
+  `259 (259.8-1.fc44)`; `uname -r` reported
+  `7.2.0-ogc4.1.fc44.x86_64`; `stat -fc '%T' /sys/fs/cgroup` reported
+  `cgroup2fs`. Live fixture evidence is preserved under the ignored roots in
+  `docs/RESEARCH_LOG.md`.
+- **Pinned primary kernel evidence:** Linux v6.12 peeled tag commit
+  [`adc218676eef25575469234709c2d87185ca223a`](https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/Documentation/admin-guide/cgroup-v2.rst#L942-L1014),
+  `Documentation/admin-guide/cgroup-v2.rst:942-952,994-1014`, defines the
+  read-only `populated`/`frozen` evidence and says that `cgroup.freeze=1`
+  stops member processes until an explicit thaw; completion is observed via
+  `cgroup.events:frozen=1`, not merely by accepting the write.
+- **Pinned primary man-pages evidence:** Linux man-pages 6.18 peeled tag
+  commit [`66d786852379759d22c891d70ff9311d9f193fdc`](https://kernel.googlesource.com/pub/scm/docs/man-pages/man-pages/+/66d786852379759d22c891d70ff9311d9f193fdc/man/man2/process_vm_readv.2#45),
+  `man/man2/process_vm_readv.2:45-55,161-186,187-206`, defines the remote
+  address-vector read, ptrace permission check, partial-return behavior, and
+  `-1`/`errno` error contract used by the bounded one-vector reader.
+- **Pinned primary systemd evidence:** systemd v259 peeled tag commit
+  [`9ca433482f2281d71718718705ca8cd3bf562ad6`](https://github.com/systemd/systemd/blob/9ca433482f2281d71718718705ca8cd3bf562ad6/man/systemd.service.xml#L562-L584),
+  `man/systemd.service.xml:562-584`, states that `ExecStopPost=` runs after
+  stopping, including unexpected exits and failed starts, and is intended for
+  cleanup that must run when the service exits abnormally.
+- **Confirmed project implementation/test:**
+  `tools/rnam_freeze_snapshot.py:98-136,288-537,565-661,875-1133` opens cgroup directories
+  descriptor-relatively, arms a durable lease before the first freezer write,
+  verifies `cgroup.events` and `cgroup.freeze`, and uses bounded
+  `process_vm_readv`; identity/output/cleanup tests are in
+  `tests/test_rnam_freeze_snapshot.py:1-415`.
+- **Confirmed recovery implementation:**
+  `tools/rnam_freeze_snapshot.py:662-874` and
+  `scripts/rnam-freeze-thaw-recovery.py:1-17` revalidate the allowlisted
+  target/reader unit paths, descriptor/device/inode identities, lease,
+  target PID/starttime/UID/executable/fixture, and thaw state. The four fresh
+  `final4-*` captures are listed in `docs/RESEARCH_LOG.md`; all earlier
+  `final3-*`, `final2-*`, `final-*`, and `rnam-freeze-repaired-*` captures are
+  superseded/non-evidence. Applicability to
+  Skyrim/Wine and `BGSLargeRefData` remains **Unknown**.
+
 ## Project-authored descriptor-bound runtime-root retention
 
 - **Confirmed local source/test:**

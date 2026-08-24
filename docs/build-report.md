@@ -1,5 +1,62 @@
 # Reproducible build report
 
+## 2026-08-24 - Confirmed repaired harmless RNAM freeze/read/thaw transport
+
+This milestone added no native/package target and therefore did not rebuild
+the Skyrim DLL. Focused validation ran on systemd `259 (259.8-1.fc44)` and
+kernel `7.2.0-ogc4.1.fc44.x86_64` with `cgroup2fs`.
+
+Working-tree source identities for this uncommitted repair are:
+`tools/rnam_freeze_snapshot.py` SHA-256
+`92ed4abd5ac989b5374952e4363bb8fe6add7a4dde2321e562bdbfb9dac670fb`,
+`scripts/rnam-freeze-thaw-recovery.py`
+`fd2bb0cfe9c13a15d67d38ff9e92de259aa624b9854deef071536c204e219cea`,
+`scripts/run-rnam-freeze-snapshot.sh`
+`3c133abf23398f942fe1c50ad57b88af4ce64e83242683a6574d1e3a48a8cfcd`, and
+`tests/test_rnam_freeze_snapshot.py`
+`817fbe51fe84ec03e92ece6d8d659c3f1c3f603bceff3bd8e0f5a7b65b3e117d`.
+
+```text
+python3 -m unittest tests.test_rnam_freeze_snapshot -v  # Ran 22 tests, OK
+python3 -m unittest discover -s tests -p 'test_*.py' -q  # Ran 241 tests: 240 passed, 1 opt-in skip
+python3 -m compileall -q tools tests  # passed
+bash -n scripts/run-rnam-freeze-snapshot.sh  # passed
+python3 -m py_compile tools/rnam_freeze_snapshot.py scripts/rnam-freeze-thaw-recovery.py tests/test_rnam_freeze_snapshot.py  # passed
+git diff --check  # passed
+bash tests/test_observer_process_lifecycle.sh  # passed
+bash tests/test_observer_prefix_cleanup.sh  # passed
+bash tests/test_oracle_ownership_cleanup.sh  # passed
+bash tests/test_oracle_collision_modes.sh  # passed
+bash scripts/run-rnam-freeze-snapshot.sh success /var/home/luke/Documents/Skyrim\ Mods/Offline\ Grass\ Compiler/captures/private/rnam-freeze-final4-success-65U6Dh  # exit 0
+bash scripts/run-rnam-freeze-snapshot.sh fail-after-freeze /var/home/luke/Documents/Skyrim\ Mods/Offline\ Grass\ Compiler/captures/private/rnam-freeze-final4-declared-failure-TipTPI  # exit 0, expected helper status=1
+bash scripts/run-rnam-freeze-snapshot.sh forced-termination /var/home/luke/Documents/Skyrim\ Mods/Offline\ Grass\ Compiler/captures/private/rnam-freeze-final4-forced-kill-rRhF5R  # exit 0
+bash scripts/run-rnam-freeze-snapshot.sh pre-frozen /var/home/luke/Documents/Skyrim\ Mods/Offline\ Grass\ Compiler/captures/private/rnam-freeze-final4-pre-frozen-cHNY17  # exit 0, expected refusal
+```
+
+Decisive success evidence was target
+`ogc-rnam-freeze-target-20260824T165625Z-419738.service`, reader
+`ogc-rnam-freeze-reader-20260824T165625Z-419739.service`, PID/starttime
+`1419744/17183999`, cgroup device/inode `30/97978`, one target member,
+freeze/thaw state `1/1/1` then `0/0/1`, and 49-byte snapshot device/inode/size
+`54/49946360/49`, SHA-256
+`3aace4064cae4f8bda38dbc6682b83c8fc3568f7072aec4ac88d0e50ca60ae4d`.
+The retained lease was device/inode/size `54/49946359/1226`, SHA-256
+`8abb6adea5bfb39afe4847197ba2fe82c54081b13174d7b7f3875961e2404290`. The
+declared error helper thaw was `0/0/1`, with retained lease
+`54/49946369/1226`, SHA-256
+`32cd182e45fbe14fc514a7146d4e418c592e43b7228ea060e1255c704ba101f6`.
+The forced reader was SIGKILLed after freeze and actual manager recovery
+reported `confirmed`, status 0, retained lease `54/49946377/1226`, SHA-256
+`e6dd902ed785564ce16fed6d59473556fbe829c3a08c9c1a98d01f5e28c79718`, and
+thaw `0/0/1`; pre-frozen refusal reported no lease and recovery
+`lease-missing`. Every root includes `harness.json` and proved both units
+`not-found/inactive/dead` with empty cgroups. No proprietary file, runtime
+capture, or private game asset was added to tracking; fixture roots are
+ignored under `captures/private/`. The lexical-alias setup root
+`rnam-freeze-final3-success-WN2Dqi` is retained failed/debug evidence; all
+`final3-*`, `final2-*`, `final-*`, and `rnam-freeze-repaired-*` roots remain
+historical/superseded/non-evidence.
+
 ## 2026-08-24 - Confirmed base-master-aware Fixture A/B admission
 
 Exactly one A command and, only after exact A success, exactly one B command

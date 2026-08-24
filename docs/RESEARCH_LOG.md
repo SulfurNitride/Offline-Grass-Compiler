@@ -1,5 +1,116 @@
 # Research log
 
+## 2026-08-24 - Confirmed repaired cgroup-freeze immutable fixture transport
+
+**Confirmed fresh repaired evidence:** The required harness scenarios were each
+run once under user systemd `259.8-1.fc44` on kernel
+`7.2.0-ogc4.1.fc44.x86_64`, with cgroup filesystem type `cgroup2fs`.
+
+The decisive success root is
+`captures/private/rnam-freeze-final4-success-65U6Dh`. Target
+`ogc-rnam-freeze-target-20260824T165625Z-419738.service` had cgroup
+device/inode `30/97978`, PID/starttime `1419744/17183999`, one member, and
+`state_frozen={freeze:1,frozen:1,populated:1}`. The sibling reader copied 49
+bytes; snapshot device/inode/size was `54/49946360/49`, SHA-256 was
+`3aace4064cae4f8bda38dbc6682b83c8fc3568f7072aec4ac88d0e50ca60ae4d`, and
+helper thaw was `0/0/1`. Recovery was status 0 `already-thawed`, retained
+lease device/inode/size `54/49946359/1226`, SHA-256
+`8abb6adea5bfb39afe4847197ba2fe82c54081b13174d7b7f3875961e2404290`; the
+fixture resumed. The exclusive, re-attested `harness.json` records this exact
+nested result/recovery/snapshot evidence and cleanup proof.
+
+The declared-failure root
+`captures/private/rnam-freeze-final4-declared-failure-TipTPI` reported
+`error=declared-failure`, helper thaw `0/0/1`, and status-0 recovery with
+retained lease device/inode/size `54/49946369/1226`, SHA-256
+`32cd182e45fbe14fc514a7146d4e418c592e43b7228ea060e1255c704ba101f6`. The
+forced-kill root
+`captures/private/rnam-freeze-final4-forced-kill-rRhF5R` killed the reader
+after proven freeze; actual manager recovery reported status 0,
+`action=thawed`, `after=0/0/1`, retained lease device/inode/size
+`54/49946377/1226`, SHA-256
+`e6dd902ed785564ce16fed6d59473556fbe829c3a08c9c1a98d01f5e28c79718`. The
+pre-frozen root
+`captures/private/rnam-freeze-final4-pre-frozen-cHNY17` refused before
+arming with no lease; recovery refused `lease-missing` and the pre-existing
+freeze was preserved until harness cleanup. All four roots proved both units
+`not-found/inactive/dead` with empty member lists and no surviving fixture.
+
+Exact remaining operation identities and artifact objects were:
+
+```text
+declared: target=ogc-rnam-freeze-target-20260824T165633Z-419815.service reader=ogc-rnam-freeze-reader-20260824T165633Z-419816.service PID/starttime=1419831/17184736 target-cgroup=30/98102 work=54/49946366 helper-status=1,error=declared-failure recovery-status=0,action=already-thawed recovery-file=54/49946371 lease=54/49946369/1226,32cd182e45fbe14fc514a7146d4e418c592e43b7228ea060e1255c704ba101f6 harness=54/49946372
+forced: target=ogc-rnam-freeze-target-20260824T165639Z-419885.service reader=ogc-rnam-freeze-reader-20260824T165639Z-419886.service PID/starttime=1419891/17185372 target-cgroup=30/98226 work=54/49946374 reader-status=SIGKILL manager_recovery=confirmed recovery-status=0,action=thawed recovery-file=54/49946378 lease=54/49946377/1226,e6dd902ed785564ce16fed6d59473556fbe829c3a08c9c1a98d01f5e28c79718 harness=54/49946379
+pre-frozen: target=ogc-rnam-freeze-target-20260824T165647Z-419955.service reader=ogc-rnam-freeze-reader-20260824T165647Z-419956.service PID/starttime=1419961/17186110 target-cgroup=30/98350 work=54/49946384 helper-status=1,error=pre-frozen recovery-status=1,error=lease-missing recovery-file=54/49946388 no-lease harness=54/49946389 prefrozen_preserved=true
+success: recovery-file=54/49946362 harness=54/49946365 lease=54/49946359/1226,8abb6adea5bfb39afe4847197ba2fe82c54081b13174d7b7f3875961e2404290 snapshot=54/49946360/49,3aace4064cae4f8bda38dbc6682b83c8fc3568f7072aec4ac88d0e50ca60ae4d
+```
+
+The preceding `final3-*` roots are retained superseded evidence because the
+strict persisted-report/nested-identity validator and post-thaw lease
+re-attestation were added afterward; only the `final4-*` roots above are
+decisive for the current source identity.
+
+Implementation/test evidence is pinned to
+`tools/rnam_freeze_snapshot.py:1-1190`,
+`scripts/rnam-freeze-thaw-recovery.py:1-17`,
+`scripts/run-rnam-freeze-snapshot.sh:1-10`, and
+`tests/test_rnam_freeze_snapshot.py:1-415`. Focused validation was 22/22;
+full discovery was 241 collected (240 passed, one opt-in skip). The focused
+adversarial additions execute real fail-closed branches for unit cgroup
+path/device/inode substitution, target membership revalidation, recovery FD
+substitution, and pre/post-thaw freezer state. This is
+**Confirmed** transport
+evidence only; no Skyrim launch, game heap read, `BSTHashMap` decode, map
+event, or `largeReferenceMergeUnknown` change occurred. Reuse for
+`BGSLargeRefData` is **Inference/Unknown**.
+
+One throwaway setup attempt, `captures/private/rnam-freeze-final3-success-WN2Dqi`,
+was intentionally not evidence: the command used the lexical `/home/luke`
+alias while the delegated work-root policy permits the canonical
+`/var/home/luke` project prefix, so it failed closed with `work-policy` before
+launching a fixture. It is retained as failed/debug evidence; the decisive
+success was rerun with the canonical absolute path above.
+
+An isolated `/tmp/ogc-rnam-debug-prefrozen-GaOAwp` pre-frozen run was also
+diagnostic-only: it reproduced the expected status-0 harness cleanup proof
+while investigating one transient focused-test invocation failure. It is not
+milestone evidence; the final focused rerun and full discovery both passed.
+
+### Superseded pre-repair evidence
+
+The following earlier run is retained as historical evidence only; it must not
+be read as proof of the repaired implementation.
+
+**Confirmed harmless host evidence:** The bounded harness was run three times
+under user systemd `259 (259.8-1.fc44)` on kernel
+`7.2.0-ogc4.1.fc44.x86_64`, with cgroup filesystem type `cgroup2fs`.
+Preserved ignored evidence roots are
+`captures/private/rnam-freeze-success-final2-QYHtZX`,
+`captures/private/rnam-freeze-failure-final2-0T4WSa`, and
+`captures/private/rnam-freeze-kill-final2-nQQ1NM`.
+
+The normal command returned 0. Target
+`ogc-rnam-freeze-target-20260824T153955Z-380703.service` had cgroup device
+30/inode 83656, one member PID 1380707/starttime 16724950, and
+`state_frozen={freeze:1,frozen:1,populated:1}`. Sibling reader
+`ogc-rnam-freeze-reader-20260824T153955Z-380704.service` copied exactly 49
+bytes, snapshot device 54/inode 49945648/size 49, SHA-256
+`3aace4064cae4f8bda38dbc6682b83c8fc3568f7072aec4ac88d0e50ca60ae4d`. Helper
+and post-service thaw evidence both reported `freeze=0,frozen=0,populated=1`;
+the fixture resumed and both units became `not-found/inactive/dead`.
+
+The declared post-freeze error returned harness status 0 with bounded
+`status=1,error=declared-failure`, no snapshot, and thaw `0/0/1`. The forced
+termination command SIGKILLed the reader after freeze; its manager-owned
+`ExecStopPost` reported `manager_recovery=confirmed` and target thaw `0/0/1`.
+No target/reader unit or fixture process survived.
+
+This historical run is **Confirmed** transport evidence only for the then
+superseded implementation; its old source ranges are intentionally not
+current-file citations. No Skyrim launch, game heap read, `BSTHashMap` decode,
+map event, or `largeReferenceMergeUnknown` change occurred. Reuse for
+`BGSLargeRefData` is **Inference/Unknown**.
+
 ## 2026-08-24 - Confirmed base-master-aware Fixture A/B admission
 
 **Confirmed runtime evidence:** The approved Fixture A command was run exactly

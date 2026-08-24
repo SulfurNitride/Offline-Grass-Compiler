@@ -1,5 +1,53 @@
 # Current findings
 
+## F-165 - Confirmed kernel-freeze immutable snapshot transport fixture
+
+**Status:** A project-owned dummy process, exact transient target unit, and
+sibling transient reader provide **Confirmed** harmless transport evidence.
+`tools/rnam_freeze_snapshot.py:1-1190` allocates a fixed 49-byte sentinel and
+publishes only nonce/PID/starttime/executable+fixture identity, address,
+length, and hash through a descriptor-attested private rendezvous. The helper
+authenticates the allowlisted unit, exact user-systemd cgroup path/device/inode,
+membership, UID, PID/starttime, executable/script, and bounded range before
+`process_vm_readv`; freezer evidence is `cgroup.freeze=1` plus
+`cgroup.events frozen=1`, not command completion alone.
+
+The decisive fresh success root
+`captures/private/rnam-freeze-final4-success-65U6Dh` froze target unit
+`ogc-rnam-freeze-target-20260824T165625Z-419738.service`, PID
+`1419744`/starttime `17183999`, cgroup device/inode `30/97978`, read 49 bytes
+with SHA-256
+`3aace4064cae4f8bda38dbc6682b83c8fc3568f7072aec4ac88d0e50ca60ae4d`, and
+attested snapshot device/inode/size `54/49946360/49` before thaw/resume.
+The fresh declared-failure root
+`captures/private/rnam-freeze-final4-declared-failure-TipTPI` proves helper
+`finally` thaw. The fresh forced-kill root
+`captures/private/rnam-freeze-final4-forced-kill-rRhF5R` proves actual
+manager-owned `ExecStopPost` recovery after reader SIGKILL, including recovery
+device/inode `54/49946378`, retained lease device/inode `54/49946377`, and thaw
+`0/0/1`. The fresh
+pre-frozen root `captures/private/rnam-freeze-final4-pre-frozen-cHNY17`
+proves helper refusal without a lease and preserves the freeze until
+harness-owned cleanup. Each final scenario reports both exact units
+`not-found/inactive/dead` with empty membership; no fixture process survived.
+
+The implementation uses no `systemctl freeze/thaw`: the lease is fsynced before
+the first descriptor-relative freezer write, and recovery reopens and
+reattests the exact cgroup object. Focused tests cover malformed/duplicate/
+trailing protocols, work/control symlink and existing-name boundaries,
+replacement-preserving output errors, identity/range/PID/UID/executable
+failures, unreadable/partial reads, strict snapshot/recovery acceptance, and
+cleanup stop/query/timeout/survivor failures. Focused validation is 22/22;
+full discovery is 241 collected (240 passed, one opt-in skip). Earlier `final2`, `final-*`, and
+`rnam-freeze-repaired-*` roots and relative-path setup attempts are superseded
+historical/debug evidence, not proof of this final correction. Armed scenarios
+retain the fsynced lease and bind the exclusive `recovery.json` tombstone to
+its device/inode/size/hash; no pathname unlink is part of the claim.
+
+This does **not** establish Skyrim, Proton/Wine, `BGSLargeRefData`, RNAM
+decoding, live map stability, or any game-memory address. Those remain
+**Inference/Unknown** and the production map gate/event is unchanged.
+
 ## F-164 - Confirmed base-master-aware Fixture A/B runtime admission
 
 **Status:** One approved A run and, only after exact A success, one approved B

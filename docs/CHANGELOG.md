@@ -3,6 +3,53 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Confirmed harmless RNAM freeze/read/thaw transport
+
+- Repaired the harmless transport after review: all freezer mutations now use
+  descriptor-relative writes to the authenticated cgroup object, with no
+  `systemctl freeze/thaw`; a durable descriptor-attested lease is fsynced
+  before the first `cgroup.freeze=1` write and authorizes only restoration of
+  baseline state 0 for that nonce/target/reader operation.
+- Added component-by-component no-follow private work-directory handling,
+  strict lease/result/recovery framing, bounded immutable-by-copy snapshot
+  acceptance, target revalidation immediately before `process_vm_readv`, safe
+  replacement-preserving output errors, and structured cleanup failures.
+  `ExecStopPost` recovery reopens and reattests the cgroup and reports its
+  actual recovery artifact; it refuses without the exact lease and never
+  thaws a pre-existing freeze.
+- **Confirmed by fresh harmless evidence** on Fedora user systemd
+  `259.8-1.fc44` and kernel `7.2.0-ogc4.1.fc44.x86_64`: the decisive success
+  root `captures/private/rnam-freeze-final4-success-65U6Dh` froze target
+  unit `ogc-rnam-freeze-target-20260824T165625Z-419738.service`, PID
+  `1419744`/starttime `17183999`, cgroup device/inode `30/97978`, observed
+  `freeze=1,frozen=1,populated=1`, copied exactly 49 bytes with SHA-256
+  `3aace4064cae4f8bda38dbc6682b83c8fc3568f7072aec4ac88d0e50ca60ae4d`,
+  snapshot device/inode/size `54/49946360/49`, then observed thaw `0/0/1`
+  and target resume. The declared-failure root
+  `captures/private/rnam-freeze-final4-declared-failure-TipTPI` proved
+  helper `finally` thaw; forced SIGKILL root
+  `captures/private/rnam-freeze-final4-forced-kill-rRhF5R` proved actual
+  manager recovery (`lease_retained=true`, lease device/inode `54/49946377`,
+  recovery thaw `0/0/1`); pre-frozen root
+  `captures/private/rnam-freeze-final4-pre-frozen-cHNY17` proved refusal
+  with no lease and preserved freeze until harness cleanup. Each root also
+  contains the exclusive, re-attested `harness.json` cleanup report.
+- All four decisive final4 roots report both exact units collected as
+  `LoadState=not-found,ActiveState=inactive,SubState=dead` with empty member
+  lists. Earlier `final-*`, pre-correction `final2`, and
+  `rnam-freeze-repaired-*` roots, plus the relative-path setup attempts, are
+  retained ignored historical/superseded/debug evidence, not proof of this
+  final source identity. The lease is intentionally retained as an immutable
+  operation record; the exclusive `recovery.json` is the authenticated
+  one-shot tombstone, so no stat-then-unlink claim is made.
+- Focused validation is 22/22; full Python discovery is 241 collected (240
+  passed, one opt-in skip), including adversarial cgroup identity, membership,
+  recovery-FD, and pre/post-thaw state regressions.
+- No Skyrim/Proton/Wine/Gamescope process, profile, modlist, game address, or
+  live `BSTHashMap` was accessed. Applicability to Skyrim and
+  `BGSLargeRefData` remains **Inference/Unknown**; this transport is a
+  synchronization prerequisite only.
+
 ## 2026-08-24 - Confirmed base-master-aware Fixture A/B admission
 
 - Executed exactly one approved Fixture A command and, only after its exact
