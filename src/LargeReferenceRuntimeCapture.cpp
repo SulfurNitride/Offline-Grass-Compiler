@@ -4,6 +4,7 @@
 
 #include "ogc/LargeReferenceRuntimeCapture.h"
 
+#include <bcrypt.h>
 #include <cstdio>
 #include <cwctype>
 #include <new>
@@ -20,6 +21,10 @@ namespace grass_oracle
             ogc::kSolitudeWorldspaceFormId,
             kFixtureWorldspaceFormId,
         };
+        // Schema 1 records are historical private diagnostics.  Current
+        // native admission/rendezvous records deliberately use one new
+        // contract so a consumer cannot mistake a basename-only record for
+        // reported-path current-file attestation.
         constexpr std::string_view kAdmissionEvent =
             "large-ref-merge-admission";
         constexpr std::string_view kAdmissionRuntime = "1.6.1170.0";
@@ -34,6 +39,17 @@ namespace grass_oracle
         constexpr std::string_view kRootRendezvousPhase =
             "kDataLoaded-read-only-before-cell-attachment";
         constexpr DWORD kRootRendezvousTimeoutMilliseconds = 45'000u;
+        // This attests the current file reached through the path reported by
+        // GetModuleFileNameW.  It deliberately does not bind the already
+        // loaded image's backing object or bytes if that path was replaced
+        // after process load; that relationship remains Unknown.
+        constexpr std::string_view kNativeModuleAttested =
+            "main-module-reported-path-current-file-attested";
+        constexpr std::string_view kNativeModuleUnestablished =
+            "not-established";
+        constexpr std::size_t kMaxModulePathCharacters = 32'767u;
+        constexpr std::uint64_t kMaxAttestedModuleBytes = 512ull * 1024ull * 1024ull;
+        constexpr DWORD kHashReadChunk = 64u * 1024u;
 
         struct ExpectedPlugin
         {
@@ -82,6 +98,7 @@ namespace grass_oracle
             kFixtureCellIdentityMismatch,
             kLargeRefDataUnreadable,
             kMapStabilityUnproven,
+            kNativeModuleAttestationFailed,
             kAllocationFailure,
             kUnexpectedCaptureFailure,
             kListenerRegistrationFailed,
@@ -102,6 +119,353 @@ namespace grass_oracle
             std::uint32_t expected{};
             std::uint32_t observed{};
         };
+
+        [[nodiscard]] bool IsHash(std::string_view value) noexcept;
+
+        struct NativeModuleAttestation
+        {
+            std::uint64_t size{};
+            std::array<char, 65u> sha256{};
+        };
+
+        [[nodiscard]] bool IsAsciiAlpha(wchar_t value) noexcept
+        {
+            return (value >= L'A' && value <= L'Z') ||
+                (value >= L'a' && value <= L'z');
+        }
+
+        // This normalizes only the documented extended-length DOS prefix
+        // returned by GetFinalPathNameByHandleW.  It intentionally does not
+        // collapse components: a duplicate separator, dot component,
+        // traversal component, UNC path, or device namespace is ambiguous
+        // for the runner's exact Z: overlay contract and is refused.
+        [[nodiscard]] bool NormalizeDosPath(
+            std::wstring_view input,
+            std::wstring& output) noexcept
+        {
+            if (input.empty() || input.size() > kMaxModulePathCharacters ||
+                input.find(L'\0') != std::wstring_view::npos) {
+                return false;
+            }
+            std::wstring value;
+            try {
+                value.assign(input);
+            } catch (...) {
+                return false;
+            }
+            if (value.starts_with(L"\\\\?\\")) {
+                if (value.size() <= 4u ||
+                    value.compare(4u, 4u, L"UNC\\") == 0) {
+                    return false;
+                }
+                value.erase(0u, 4u);
+            }
+            if (value.starts_with(L"\\\\") || value.starts_with(L"\\??\\") ||
+                value.size() < 3u || !IsAsciiAlpha(value[0]) ||
+                value[1] != L':' || value[2] != L'\\' ||
+                value.back() == L'\\') {
+                return false;
+            }
+            for (std::size_t index = 0u; index < value.size(); ++index) {
+                const auto character = value[index];
+                if (character < 0x20u || character == L'/' ||
+                    character == L'<' || character == L'>' ||
+                    character == L'"' || character == L'|' ||
+                    character == L'?' || character == L'*' ||
+                    (character == L':' && index != 1u)) {
+                    return false;
+                }
+            }
+            std::size_t componentBegin = 3u;
+            while (componentBegin < value.size()) {
+                const auto separator = value.find(L'\\', componentBegin);
+                const auto component = value.substr(
+                    componentBegin,
+                    separator == std::wstring_view::npos ?
+                        value.size() - componentBegin : separator - componentBegin);
+                if (component.empty() || component == L"." || component == L".." ||
+                    component.back() == L'.' || component.back() == L' ') {
+                    return false;
+                }
+                if (separator == std::wstring_view::npos) {
+                    break;
+                }
+                componentBegin = separator + 1u;
+            }
+            try {
+                output = std::move(value);
+            } catch (...) {
+                return false;
+            }
+            return true;
+        }
+
+        [[nodiscard]] bool ReadEnvironmentWide(
+            const wchar_t* name,
+            std::wstring& value) noexcept
+        {
+            std::array<wchar_t, kMaxModulePathCharacters + 1u> buffer{};
+            const auto length = GetEnvironmentVariableW(
+                name,
+                buffer.data(),
+                static_cast<DWORD>(buffer.size()));
+            if (length == 0u || length >= buffer.size()) {
+                return false;
+            }
+            try {
+                value.assign(buffer.data(), length);
+            } catch (...) {
+                return false;
+            }
+            return true;
+        }
+
+        [[nodiscard]] bool ParseModuleSize(
+            std::string_view text,
+            std::uint64_t& result) noexcept
+        {
+            if (text.empty() || text.size() > 20u ||
+                (text.size() > 1u && text.front() == '0')) {
+                return false;
+            }
+            std::uint64_t parsed = 0u;
+            for (const auto character : text) {
+                if (character < '0' || character > '9') {
+                    return false;
+                }
+                const auto digit = static_cast<std::uint64_t>(character - '0');
+                if (parsed > (kMaxAttestedModuleBytes - digit) / 10u) {
+                    return false;
+                }
+                parsed = parsed * 10u + digit;
+            }
+            if (parsed == 0u || parsed > kMaxAttestedModuleBytes) {
+                return false;
+            }
+            result = parsed;
+            return true;
+        }
+
+        struct FileIdentity
+        {
+            DWORD volume{};
+            DWORD indexHigh{};
+            DWORD indexLow{};
+            std::uint64_t size{};
+        };
+
+        [[nodiscard]] bool ReadFileIdentity(
+            HANDLE handle,
+            FileIdentity& identity) noexcept
+        {
+            BY_HANDLE_FILE_INFORMATION info{};
+            if (!GetFileInformationByHandle(handle, &info) ||
+                (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0u ||
+                (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0u) {
+                return false;
+            }
+            identity.volume = info.dwVolumeSerialNumber;
+            identity.indexHigh = info.nFileIndexHigh;
+            identity.indexLow = info.nFileIndexLow;
+            identity.size = (static_cast<std::uint64_t>(info.nFileSizeHigh) << 32u) |
+                info.nFileSizeLow;
+            return identity.size > 0u && identity.size <= kMaxAttestedModuleBytes;
+        }
+
+        [[nodiscard]] bool SameFileIdentity(
+            const FileIdentity& left,
+            const FileIdentity& right) noexcept
+        {
+            return left.volume == right.volume &&
+                left.indexHigh == right.indexHigh &&
+                left.indexLow == right.indexLow && left.size == right.size;
+        }
+
+        [[nodiscard]] bool FinalDosPath(
+            HANDLE handle,
+            std::wstring& output) noexcept
+        {
+            std::array<wchar_t, kMaxModulePathCharacters + 1u> buffer{};
+            const auto length = GetFinalPathNameByHandleW(
+                handle,
+                buffer.data(),
+                static_cast<DWORD>(buffer.size()),
+                FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+            if (length == 0u || length >= buffer.size()) {
+                return false;
+            }
+            return NormalizeDosPath(
+                std::wstring_view(buffer.data(), length), output);
+        }
+
+        [[nodiscard]] bool EqualDosPath(
+            std::wstring_view left,
+            std::wstring_view right) noexcept
+        {
+            return left.size() == right.size() &&
+                CompareStringOrdinal(
+                    left.data(), static_cast<int>(left.size()),
+                    right.data(), static_cast<int>(right.size()), TRUE) ==
+                    CSTR_EQUAL;
+        }
+
+        [[nodiscard]] bool ReadAndHashModule(
+            HANDLE handle,
+            const FileIdentity& initial,
+            std::string_view expectedHash,
+            NativeModuleAttestation& result) noexcept
+        {
+            BCRYPT_ALG_HANDLE algorithm = nullptr;
+            BCRYPT_HASH_HANDLE hash = nullptr;
+            std::array<UCHAR, 4096u> hashObject{};
+            std::array<UCHAR, 32u> digest{};
+            bool success = false;
+            do {
+                if (BCryptOpenAlgorithmProvider(
+                        &algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0u) != 0) {
+                    break;
+                }
+                DWORD hashObjectLength = 0u;
+                DWORD hashLength = 0u;
+                DWORD propertyBytes = 0u;
+                if (BCryptGetProperty(
+                        algorithm, BCRYPT_OBJECT_LENGTH,
+                        reinterpret_cast<PUCHAR>(&hashObjectLength),
+                        sizeof(hashObjectLength), &propertyBytes, 0u) != 0 ||
+                    propertyBytes != sizeof(hashObjectLength) ||
+                    BCryptGetProperty(
+                        algorithm, BCRYPT_HASH_LENGTH,
+                        reinterpret_cast<PUCHAR>(&hashLength),
+                        sizeof(hashLength), &propertyBytes, 0u) != 0 ||
+                    propertyBytes != sizeof(hashLength) ||
+                    hashObjectLength == 0u ||
+                    hashObjectLength > hashObject.size() || hashLength != digest.size()) {
+                    break;
+                }
+                if (BCryptCreateHash(
+                        algorithm, &hash, hashObject.data(), hashObjectLength,
+                        nullptr, 0u, 0u) != 0) {
+                    break;
+                }
+                LARGE_INTEGER zero{};
+                if (!SetFilePointerEx(handle, zero, nullptr, FILE_BEGIN)) {
+                    break;
+                }
+                std::array<UCHAR, kHashReadChunk> buffer{};
+                std::uint64_t remaining = initial.size;
+                bool readFailed = false;
+                while (remaining != 0u) {
+                    const auto request = static_cast<DWORD>(
+                        (std::min)(remaining, static_cast<std::uint64_t>(buffer.size())));
+                    DWORD read = 0u;
+                    if (!ReadFile(handle, buffer.data(), request, &read, nullptr) ||
+                        read != request || read == 0u ||
+                        BCryptHashData(hash, buffer.data(), read, 0u) != 0) {
+                        readFailed = true;
+                        break;
+                    }
+                    remaining -= read;
+                }
+                if (readFailed || remaining != 0u ||
+                    BCryptFinishHash(hash, digest.data(),
+                        static_cast<ULONG>(digest.size()), 0u) != 0) {
+                    break;
+                }
+                std::array<char, 65u> lowercase{};
+                constexpr char digits[] = "0123456789abcdef";
+                for (std::size_t index = 0u; index < digest.size(); ++index) {
+                    lowercase[index * 2u] = digits[digest[index] >> 4u];
+                    lowercase[index * 2u + 1u] = digits[digest[index] & 0x0Fu];
+                }
+                if (!std::equal(
+                        expectedHash.begin(), expectedHash.end(), lowercase.begin(),
+                        [](char expected, char actual) { return expected == actual; })) {
+                    break;
+                }
+                FileIdentity after{};
+                if (!ReadFileIdentity(handle, after) ||
+                    !SameFileIdentity(initial, after)) {
+                    break;
+                }
+                result.size = after.size;
+                result.sha256 = lowercase;
+                success = true;
+            } while (false);
+            if (hash != nullptr) {
+                BCryptDestroyHash(hash);
+            }
+            if (algorithm != nullptr) {
+                BCryptCloseAlgorithmProvider(algorithm, 0u);
+            }
+            return success;
+        }
+
+        [[nodiscard]] bool AttestExpectedMainModule(
+            std::wstring_view expectedPath,
+            std::uint64_t expectedSize,
+            std::string_view expectedHash,
+            NativeModuleAttestation& result) noexcept
+        {
+            if (expectedSize == 0u || expectedSize > kMaxAttestedModuleBytes ||
+                !IsHash(expectedHash)) {
+                return false;
+            }
+            std::wstring normalizedExpected;
+            if (!NormalizeDosPath(expectedPath, normalizedExpected)) {
+                return false;
+            }
+            const auto module = GetModuleHandleW(nullptr);
+            if (module == nullptr) {
+                return false;
+            }
+            std::array<wchar_t, kMaxModulePathCharacters + 1u> modulePath{};
+            const auto moduleLength = GetModuleFileNameW(
+                module, modulePath.data(), static_cast<DWORD>(modulePath.size()));
+            if (moduleLength == 0u || moduleLength >= modulePath.size()) {
+                return false;
+            }
+            std::wstring normalizedModule;
+            if (!NormalizeDosPath(
+                    std::wstring_view(modulePath.data(), moduleLength),
+                    normalizedModule) ||
+                !EqualDosPath(normalizedModule, normalizedExpected)) {
+                return false;
+            }
+            const auto handle = CreateFileW(
+                modulePath.data(), GENERIC_READ,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                nullptr, OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
+                nullptr);
+            if (handle == INVALID_HANDLE_VALUE) {
+                return false;
+            }
+            bool success = false;
+            do {
+                FileIdentity initial{};
+                if (!ReadFileIdentity(handle, initial) || initial.size != expectedSize) {
+                    break;
+                }
+                std::wstring finalPath;
+                if (!FinalDosPath(handle, finalPath) ||
+                    !EqualDosPath(finalPath, normalizedExpected) ||
+                    !ReadAndHashModule(handle, initial, expectedHash, result)) {
+                    break;
+                }
+                FileIdentity finalIdentity{};
+                std::wstring finalPathAfterHash;
+                if (!ReadFileIdentity(handle, finalIdentity) ||
+                    !SameFileIdentity(initial, finalIdentity) ||
+                    !FinalDosPath(handle, finalPathAfterHash) ||
+                    !EqualDosPath(finalPathAfterHash, normalizedExpected) ||
+                    result.size != expectedSize) {
+                    break;
+                }
+                success = true;
+            } while (false);
+            CloseHandle(handle);
+            return success;
+        }
 
         void SetFailure(
             ValidationFailure& failure,
@@ -219,35 +583,6 @@ namespace grass_oracle
                 return std::nullopt;
             }
             return RootRendezvousInputs{ *nonce, *releasePath };
-        }
-
-        [[nodiscard]] bool IsExpectedSkyrimModule(HMODULE module) noexcept
-        {
-            if (!module) {
-                return false;
-            }
-            std::array<wchar_t, 32768u> path{};
-            const auto length = GetModuleFileNameW(
-                module,
-                path.data(),
-                static_cast<DWORD>(path.size()));
-            if (length == 0u || length >= path.size()) {
-                return false;
-            }
-            std::wstring_view value(path.data(), length);
-            const auto separator = value.find_last_of(L"\\/");
-            value = value.substr(
-                separator == std::wstring_view::npos ? 0u : separator + 1u);
-            constexpr std::wstring_view expected = L"skyrimse.exe";
-            if (value.size() != expected.size()) {
-                return false;
-            }
-            for (std::size_t index = 0u; index < value.size(); ++index) {
-                if (std::towlower(value[index]) != expected[index]) {
-                    return false;
-                }
-            }
-            return true;
         }
 
         [[nodiscard]] bool IsReadableProtection(DWORD protection) noexcept
@@ -626,6 +961,8 @@ namespace grass_oracle
                 return "large-ref-data-unreadable";
             case FailureReason::kMapStabilityUnproven:
                 return "map-stability-unproven";
+            case FailureReason::kNativeModuleAttestationFailed:
+                return "native-module-attestation-failed";
             case FailureReason::kAllocationFailure:
                 return "allocation-failure";
             case FailureReason::kUnexpectedCaptureFailure:
@@ -653,13 +990,14 @@ namespace grass_oracle
             std::string_view executableHash,
             std::string_view addressLibraryHash,
             std::string_view targetInputHash,
+            const NativeModuleAttestation& nativeModule,
             std::string_view caseId,
             RE::FormID worldspace,
             const AdmissionPlan& plan)
         {
             std::string output;
             output.reserve(2048u);
-            output.append("{\"schema\":1,\"event\":\"");
+            output.append("{\"schema\":2,\"event\":\"");
             output.append(kAdmissionEvent);
             output.append("\",\"status\":\"blocked\",\"reason\":\"map-stability-unproven\",\"runtime\":\"");
             output.append(kAdmissionRuntime);
@@ -671,7 +1009,11 @@ namespace grass_oracle
             output.append(addressLibraryHash);
             output.append("\",\"target_input_sha256\":\"");
             output.append(targetInputHash);
-            output.append("\",\"case_id\":\"");
+            output.append("\",\"native_module_relation\":\"");
+            output.append(kNativeModuleAttested);
+            output.append("\",\"main_module_size\":");
+            output.append(std::to_string(nativeModule.size));
+            output.append(",\"case_id\":\"");
             output.append(caseId);
             output.append("\",\"worldspace_form_id\":");
             AppendFormId(output, worldspace);
@@ -709,6 +1051,7 @@ namespace grass_oracle
             std::string_view executableHash,
             std::string_view addressLibraryHash,
             std::string_view targetInputHash,
+            const NativeModuleAttestation& nativeModule,
             std::string_view caseId,
             RE::FormID worldspace,
             const AdmissionPlan& plan)
@@ -717,6 +1060,7 @@ namespace grass_oracle
                 executableHash,
                 addressLibraryHash,
                 targetInputHash,
+                nativeModule,
                 caseId,
                 worldspace,
                 plan);
@@ -739,7 +1083,7 @@ namespace grass_oracle
         {
             std::string output;
             output.reserve(768u);
-            output.append("{\"schema\":1,\"event\":\"");
+            output.append("{\"schema\":2,\"event\":\"");
             output.append(kRefusalEvent);
             output.append("\",\"status\":\"blocked\",\"reason\":\"");
             output.append(FailureText(failure.reason));
@@ -759,6 +1103,11 @@ namespace grass_oracle
                 output.append(attestation.caseId);
                 output.append("\",\"worldspace_form_id\":");
                 AppendFormId(output, attestation.worldspace);
+                if (failure.reason == FailureReason::kNativeModuleAttestationFailed) {
+                    output.append(",\"native_module_relation\":\"");
+                    output.append(kNativeModuleUnestablished);
+                    output.push_back('"');
+                }
             }
             if (failure.detailKind == FailureDetailKind::kCount) {
                 output.append(",\"expected_count\":");
@@ -799,6 +1148,7 @@ namespace grass_oracle
             std::string_view executableHash,
             std::string_view addressLibraryHash,
             std::string_view targetInputHash,
+            const NativeModuleAttestation& nativeModule,
             std::string_view caseId,
             RE::FormID worldspace,
             std::uintptr_t rootAddress,
@@ -806,7 +1156,7 @@ namespace grass_oracle
         {
             std::string output;
             output.reserve(1024u);
-            output.append("{\"schema\":1,\"event\":\"");
+            output.append("{\"schema\":2,\"event\":\"");
             output.append(kRootRendezvousEvent);
             output.append(
                 "\",\"status\":\"held\",\"operation_nonce\":\"");
@@ -825,7 +1175,11 @@ namespace grass_oracle
             output.append(addressLibraryHash);
             output.append("\",\"target_input_sha256\":\"");
             output.append(targetInputHash);
-            output.append("\",\"windows_process_id\":");
+            output.append("\",\"native_module_relation\":\"");
+            output.append(kNativeModuleAttested);
+            output.append("\",\"main_module_size\":");
+            output.append(std::to_string(nativeModule.size));
+            output.append(",\"windows_process_id\":");
             output.append(std::to_string(GetCurrentProcessId()));
             output.append(",\"root_address\":\"");
             AppendHexAddress(output, rootAddress);
@@ -846,13 +1200,14 @@ namespace grass_oracle
             std::string_view executableHash,
             std::string_view addressLibraryHash,
             std::string_view targetInputHash,
+            const NativeModuleAttestation& nativeModule,
             std::string_view caseId,
             RE::FormID worldspace,
             std::uintptr_t rootAddress)
         {
             std::string output;
             output.reserve(768u);
-            output.append("{\"schema\":1,\"event\":\"");
+            output.append("{\"schema\":2,\"event\":\"");
             output.append(kRootReleaseAckEvent);
             output.append(
                 "\",\"status\":\"accepted\",\"operation_nonce\":\"");
@@ -871,7 +1226,11 @@ namespace grass_oracle
             output.append(addressLibraryHash);
             output.append("\",\"target_input_sha256\":\"");
             output.append(targetInputHash);
-            output.append("\",\"windows_process_id\":");
+            output.append("\",\"native_module_relation\":\"");
+            output.append(kNativeModuleAttested);
+            output.append("\",\"main_module_size\":");
+            output.append(std::to_string(nativeModule.size));
+            output.append(",\"windows_process_id\":");
             output.append(std::to_string(GetCurrentProcessId()));
             output.append(",\"root_address\":\"");
             AppendHexAddress(output, rootAddress);
@@ -950,6 +1309,11 @@ namespace grass_oracle
                     "GRASS_ORACLE_LARGE_REF_WORLDSPACE");
                 const auto executableHash = Environment(
                     "GRASS_ORACLE_EXE_SHA256");
+                std::wstring expectedModulePath;
+                const auto expectedModulePathPresent = ReadEnvironmentWide(
+                    L"GRASS_ORACLE_EXPECTED_MODULE_PATH", expectedModulePath);
+                const auto expectedModuleSizeText = Environment(
+                    "GRASS_ORACLE_EXPECTED_MODULE_SIZE");
                 const auto addressLibraryHash = Environment(
                     "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256");
                 const auto targetInputHash = Environment(
@@ -958,8 +1322,10 @@ namespace grass_oracle
                 RE::FormID expectedWorldspace = 0u;
                 const auto module = GetModuleHandleW(nullptr);
                 const auto runtime = REL::Module::get().version();
+                std::uint64_t expectedModuleSize = 0u;
+                NativeModuleAttestation nativeModule{};
                 ValidationFailure failure{};
-                if (!IsExpectedSkyrimModule(module) ||
+                if (module == nullptr ||
                     runtime.major() != 1u || runtime.minor() != 6u ||
                     runtime.patch() != 1170u || runtime.build() != 0u ||
                     !expectedWorldspaceText ||
@@ -968,7 +1334,9 @@ namespace grass_oracle
                     !caseId || !IsAllowedCase(*caseId) ||
                     !IsCaseWorldspace(*caseId, expectedWorldspace) ||
                     !IsHash(*executableHash) || !IsHash(*addressLibraryHash) ||
-                    !IsHash(*targetInputHash)) {
+                    !IsHash(*targetInputHash) || !expectedModulePathPresent ||
+                    !expectedModuleSizeText ||
+                    !ParseModuleSize(*expectedModuleSizeText, expectedModuleSize)) {
                     SetFailure(failure, FailureReason::kEnvironmentRuntimeIdentity);
                     EmitRefusalEvent({}, failure);
                     return;
@@ -980,6 +1348,13 @@ namespace grass_oracle
                     *targetInputHash,
                     *caseId,
                     expectedWorldspace };
+                if (!AttestExpectedMainModule(
+                        expectedModulePath, expectedModuleSize, *executableHash,
+                        nativeModule)) {
+                    SetFailure(failure, FailureReason::kNativeModuleAttestationFailed);
+                    EmitRefusalEvent(attestation, failure);
+                    return;
+                }
                 AdmissionPlan plan = BuildAdmissionPlan(*caseId, 0u, 0u);
                 RE::TESDataHandler* dataHandler = nullptr;
                 if (!ValidateLoadedPlugins(*caseId, plan, dataHandler, failure)) {
@@ -1034,11 +1409,12 @@ namespace grass_oracle
                     *executableHash,
                     *addressLibraryHash,
                     *targetInputHash,
+                    nativeModule,
                     *caseId,
                     expectedWorldspace,
                     plan);
 
-                // The admission event above is intentionally unchanged.  A
+                // The schema-2 admission event remains diagnostic-only.  A
                 // fixture-only nonce enables a separate, bounded rendezvous
                 // after the complete 0x90 root readability check.  This event
                 // publishes no map content and makes no Linux PID claim.
@@ -1071,6 +1447,7 @@ namespace grass_oracle
                                 *executableHash,
                                 *addressLibraryHash,
                                 *targetInputHash,
+                                nativeModule,
                                 *caseId,
                                 expectedWorldspace,
                                 rootAddress,
@@ -1088,6 +1465,7 @@ namespace grass_oracle
                                         *executableHash,
                                         *addressLibraryHash,
                                         *targetInputHash,
+                                        nativeModule,
                                         *caseId,
                                         expectedWorldspace,
                                         rootAddress));
@@ -1118,6 +1496,11 @@ namespace grass_oracle
             const auto worldspaceText = Environment(
                 "GRASS_ORACLE_LARGE_REF_WORLDSPACE");
             const auto executableHash = Environment("GRASS_ORACLE_EXE_SHA256");
+            std::wstring expectedModulePath;
+            const auto expectedModulePathPresent = ReadEnvironmentWide(
+                L"GRASS_ORACLE_EXPECTED_MODULE_PATH", expectedModulePath);
+            const auto expectedModuleSizeText = Environment(
+                "GRASS_ORACLE_EXPECTED_MODULE_SIZE");
             const auto addressLibraryHash = Environment(
                 "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256");
             const auto targetInputHash = Environment(
@@ -1125,15 +1508,35 @@ namespace grass_oracle
             const auto caseId = Environment("GRASS_ORACLE_LARGE_REF_CASE");
             RE::FormID worldspace = 0u;
             const auto runtime = REL::Module::get().version();
-            if (!IsExpectedSkyrimModule(GetModuleHandleW(nullptr)) ||
+            std::uint64_t expectedModuleSize = 0u;
+            NativeModuleAttestation nativeModule{};
+            if (GetModuleHandleW(nullptr) == nullptr ||
                 runtime.major() != 1u || runtime.minor() != 6u ||
                 runtime.patch() != 1170u || runtime.build() != 0u ||
                 !worldspaceText || !IsExactWorldspaceToken(*worldspaceText, worldspace) ||
                 !executableHash || !addressLibraryHash || !targetInputHash || !caseId ||
                 !IsAllowedCase(*caseId) || !IsCaseWorldspace(*caseId, worldspace) ||
                 !IsHash(*executableHash) ||
-                !IsHash(*addressLibraryHash) || !IsHash(*targetInputHash)) {
+                !IsHash(*addressLibraryHash) || !IsHash(*targetInputHash) ||
+                !expectedModulePathPresent || !expectedModuleSizeText ||
+                !ParseModuleSize(*expectedModuleSizeText, expectedModuleSize)) {
                 LogFailure(FailureReason::kEnvironmentRuntimeIdentity);
+                return false;
+            }
+            const RefusalAttestation attestation{
+                true,
+                *executableHash,
+                *addressLibraryHash,
+                *targetInputHash,
+                *caseId,
+                worldspace };
+            if (!AttestExpectedMainModule(
+                    expectedModulePath, expectedModuleSize, *executableHash,
+                    nativeModule)) {
+                ValidationFailure failure{};
+                SetFailure(failure, FailureReason::kNativeModuleAttestationFailed);
+                EmitRefusalEvent(attestation, failure);
+                LogFailure(FailureReason::kNativeModuleAttestationFailed);
                 return false;
             }
             auto* messaging = SKSE::GetMessagingInterface();

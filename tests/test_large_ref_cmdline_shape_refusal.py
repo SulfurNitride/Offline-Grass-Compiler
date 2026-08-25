@@ -24,7 +24,7 @@ TRIGGER_VALIDATOR_PATH = Path(__file__).resolve().parents[1] / "tools" / "valida
 
 def event() -> dict[str, object]:
     return {
-        "schema": 1,
+        "schema": 2,
         "event": census.EVENT,
         "status": "held",
         "operation_nonce": "a" * 64,
@@ -35,6 +35,8 @@ def event() -> dict[str, object]:
         "executable_sha256": "b" * 64,
         "address_library_sha256": "c" * 64,
         "target_input_sha256": "d" * 64,
+        "native_module_relation": census.NATIVE_MODULE_RELATION,
+        "main_module_size": 6,
         "windows_process_id": 42,
         "root_address": "0x0000000000200100",
         "root_size": 0x90,
@@ -227,8 +229,8 @@ class CmdlineShapeRefusalTests(unittest.TestCase):
             self.assertEqual(trigger_value["trigger"]["pid"], 200)
             self.assertEqual(trigger_value["trigger"]["root_mapping_attestation"], "two-stable-maps-reads")
             self.assertEqual(trigger_value["trigger"]["environment_relation"], "expected-fields")
-            self.assertEqual(trigger_value["trigger"]["native_module_relation"], "not-established")
-            self.assertEqual(trigger_value["trigger"]["executable_provenance"], "not-established")
+            self.assertEqual(trigger_value["trigger"]["native_module_relation"], census.NATIVE_MODULE_RELATION)
+            self.assertEqual(trigger_value["trigger"]["executable_provenance"], census.LINUX_IMAGE_PROVENANCE)
             self.assertEqual(trigger_value["trigger"]["cmdline_shape"]["empty_argument_indices"], [2])
             forbidden_trigger = {
                 "argv", "argv_bytes", "argument_hash", "argument_sha256", "environment",

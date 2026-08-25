@@ -26,14 +26,14 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 
-SCHEMA = 1
+SCHEMA = 2
 EVENT = "large-ref-root-rendezvous"
 ACK_EVENT = "large-ref-root-release-ack"
 CMDLINE_SHAPE_SCHEMA = 1
 CMDLINE_SHAPE_EVENT = "large-ref-root-cmdline-shape-refusal"
 CMDLINE_SHAPE_STATUS = "refused-empty-argument"
 CMDLINE_SHAPE_FILENAME = "RootCmdlineShapeRefusal.json"
-ROOT_TRIGGER_SCHEMA = 1
+ROOT_TRIGGER_SCHEMA = 2
 ROOT_TRIGGER_EVENT = "large-ref-root-trigger-identity"
 ROOT_TRIGGER_STATUS = "refused-empty-argument"
 ROOT_TRIGGER_FILENAME = "RootTriggerIdentity.json"
@@ -64,6 +64,9 @@ MAX_PATH = 4096
 READ_CHUNK = 64 * 1024
 MAX_CMDLINE_ARGUMENTS = MAX_CMDLINE_BYTES + 1
 MAX_CMDLINE_EMPTY_INDICES = MAX_CMDLINE_ARGUMENTS
+MAX_ATTESTED_MODULE_SIZE = 512 * 1024 * 1024
+NATIVE_MODULE_RELATION = "main-module-reported-path-current-file-attested"
+LINUX_IMAGE_PROVENANCE = "linux-image-provenance-not-established"
 
 # Win32 MEMORY_BASIC_INFORMATION.Protect base values. Keep this pure helper
 # aligned with the native VirtualQuery gate: readable means one of these six
@@ -214,7 +217,8 @@ def validate_event(value: object, *, expected_nonce: str | None = None,
                    expected_root: int | None = None,
                    expected_exe: str | None = None,
                    expected_address_library: str | None = None,
-                   expected_target_input: str | None = None) -> dict[str, object]:
+                   expected_target_input: str | None = None,
+                   expected_module_size: int | None = None) -> dict[str, object]:
     if not isinstance(value, dict):
         raise CensusError("rendezvous event is not an object")
     required = {
@@ -222,7 +226,7 @@ def validate_event(value: object, *, expected_nonce: str | None = None,
         "case_id", "worldspace_form_id", "executable_sha256",
         "address_library_sha256", "target_input_sha256", "windows_process_id",
         "root_address", "root_size", "region_base", "region_size", "region_protect",
-        "linux_pid_binding",
+        "linux_pid_binding", "native_module_relation", "main_module_size",
     }
     if set(value) != required:
         raise CensusError("rendezvous event keys changed")
@@ -248,6 +252,13 @@ def validate_event(value: object, *, expected_nonce: str | None = None,
         actual = _string(value[key], key, HASH_RE)
         if expected is not None and actual != expected:
             raise CensusError(f"{key} mismatch")
+    if value["native_module_relation"] != NATIVE_MODULE_RELATION:
+        raise CensusError("native module attestation relation is not exact")
+    module_size = _integer(
+        value["main_module_size"], "main_module_size",
+        minimum=1, maximum=MAX_ATTESTED_MODULE_SIZE)
+    if expected_module_size is not None and module_size != expected_module_size:
+        raise CensusError("native module size mismatch")
     root_text = _string(value["root_address"], "root_address", ADDRESS_RE)
     root = int(root_text[2:], 16)
     if root == 0 or root + 0x90 > (1 << 64):
@@ -439,6 +450,7 @@ def validate_root_trigger_identity(
     expected_target_input: str | None = None,
     expected_worldspace: str | None = None,
     expected_root: int | None = None,
+    expected_module_size: int | None = None,
 ) -> dict[str, object]:
     """Validate the diagnostic-only identity of the root-mapping trigger.
 
@@ -493,7 +505,7 @@ def validate_root_trigger_identity(
         "mapping_device_minor", "mapping_inode", "root_mapping_attestation",
         "cmdline_shape", "comm_relation", "cwd_relation", "environment_relation",
         "ancestry_relation", "native_module_relation", "launch_correlation",
-        "executable_provenance",
+        "executable_provenance", "main_module_size",
     }
     if not isinstance(trigger, dict) or set(trigger) != trigger_keys:
         raise CensusError("root-trigger identity trigger keys changed")
@@ -561,15 +573,20 @@ def validate_root_trigger_identity(
         raise CensusError("root-trigger identity environment relation is not an enum")
     if trigger["ancestry_relation"] != "not-observed":
         raise CensusError("root-trigger identity ancestry relation is not established")
-    if trigger["native_module_relation"] != "not-established":
-        raise CensusError("root-trigger identity native module relation is overclaimed")
+    if trigger["native_module_relation"] != NATIVE_MODULE_RELATION:
+        raise CensusError("root-trigger identity native module relation is not exact")
+    module_size = _integer(
+        trigger["main_module_size"], "trigger main module size",
+        minimum=1, maximum=MAX_ATTESTED_MODULE_SIZE)
+    if expected_module_size is not None and module_size != expected_module_size:
+        raise CensusError("root-trigger identity main module size mismatch")
     if (not isinstance(trigger["launch_correlation"], str) or
             trigger["launch_correlation"] not in {"nonce-bound-metadata", "metadata-mismatch"}):
         raise CensusError("root-trigger identity launch correlation is not an enum")
     if ((trigger["environment_relation"] == "expected-fields") !=
             (trigger["launch_correlation"] == "nonce-bound-metadata")):
         raise CensusError("root-trigger identity environment/launch relation is inconsistent")
-    if trigger["executable_provenance"] != "not-established":
+    if trigger["executable_provenance"] != LINUX_IMAGE_PROVENANCE:
         raise CensusError("root-trigger identity executable provenance is overclaimed")
     return value
 
@@ -590,7 +607,8 @@ def validate_release_ack(value: object, *, event: dict[str, object],
                          expected_root: int | None = None,
                          expected_exe: str | None = None,
                          expected_address_library: str | None = None,
-                         expected_target_input: str | None = None) -> dict[str, object]:
+                         expected_target_input: str | None = None,
+                         expected_module_size: int | None = None) -> dict[str, object]:
     if not isinstance(value, dict):
         raise CensusError("release acknowledgement is not an object")
     required = {
@@ -598,6 +616,7 @@ def validate_release_ack(value: object, *, event: dict[str, object],
         "case_id", "worldspace_form_id", "executable_sha256",
         "address_library_sha256", "target_input_sha256", "windows_process_id",
         "root_address", "root_size", "bounded_hold_release_accepted",
+        "native_module_relation", "main_module_size",
     }
     if set(value) != required:
         raise CensusError("release acknowledgement keys changed")
@@ -639,6 +658,15 @@ def validate_release_ack(value: object, *, event: dict[str, object],
                            minimum=1, maximum=0xFFFFFFFF)
     if windows_pid != event.get("windows_process_id"):
         raise CensusError("release acknowledgement Windows PID mismatch")
+    if value["native_module_relation"] != event.get("native_module_relation") or \
+            value["native_module_relation"] != NATIVE_MODULE_RELATION:
+        raise CensusError("release acknowledgement native module relation mismatch")
+    module_size = _integer(
+        value["main_module_size"], "main_module_size",
+        minimum=1, maximum=MAX_ATTESTED_MODULE_SIZE)
+    if (module_size != event.get("main_module_size") or
+            (expected_module_size is not None and module_size != expected_module_size)):
+        raise CensusError("release acknowledgement native module size mismatch")
     return value
 
 
@@ -1629,6 +1657,8 @@ def _trigger_launch_metadata(
     image: ImageIdentity,
     event: dict[str, object],
     expected_release_path: str | None,
+    expected_module_path: str | None,
+    expected_module_size: int,
     proc_reader: ProcReader,
     deadline: Deadline | None,
 ) -> dict[str, object]:
@@ -1662,6 +1692,16 @@ def _trigger_launch_metadata(
     }
     if expected_release_path is not None:
         expected_environment["GRASS_ORACLE_LARGE_REF_RELEASE_PATH"] = expected_release_path
+    if expected_module_path is not None:
+        expected_environment["GRASS_ORACLE_EXPECTED_MODULE_PATH"] = expected_module_path
+    if expected_module_path is not None:
+        expected_environment["GRASS_ORACLE_EXPECTED_MODULE_SIZE"] = str(expected_module_size)
+    event_module_size = _integer(
+        event["main_module_size"], "event main module size",
+        minimum=1, maximum=MAX_ATTESTED_MODULE_SIZE)
+    if (event["native_module_relation"] != NATIVE_MODULE_RELATION or
+            event_module_size != expected_module_size):
+        raise CensusError("native module attestation event does not bind to runner expectation")
     environment = _parse_environ(
         _read_proc(proc_root, identity.pid, "environ", MAX_ENV_BYTES, proc_reader, deadline)
     )
@@ -1683,11 +1723,12 @@ def _trigger_launch_metadata(
         "cwd_relation": "staged-parent" if cwd == expected_cwd else "other",
         "environment_relation": environment_relation,
         "ancestry_relation": "not-observed",
-        "native_module_relation": "not-established",
+        "native_module_relation": NATIVE_MODULE_RELATION,
         "launch_correlation": (
             "nonce-bound-metadata" if environment_relation == "expected-fields" else "metadata-mismatch"
         ),
-        "executable_provenance": "not-established",
+        "executable_provenance": LINUX_IMAGE_PROVENANCE,
+        "main_module_size": event_module_size,
     }
 
 
@@ -1706,12 +1747,18 @@ def _write_root_trigger_identity_artifact(
     output_dir_fd: int,
     output_name: str = ROOT_TRIGGER_FILENAME,
     expected_release_path: str | None = None,
+    expected_module_path: str | None = None,
+    expected_module_size: int | None = None,
     proc_reader: ProcReader = _proc_read,
     deadline: Deadline | None = None,
 ) -> dict[str, object]:
     """Publish exact root-trigger identity after stable maps/cgroup checks."""
     if deadline is not None:
         deadline.check()
+    if expected_module_size is None:
+        expected_module_size = _integer(
+            event["main_module_size"], "event main module size",
+            minimum=1, maximum=MAX_ATTESTED_MODULE_SIZE)
     member_pids = [identity.pid for identity in members]
     if (member_pids != sorted(member_pids) or len(set(member_pids)) != len(member_pids) or
             trigger_identity not in members):
@@ -1747,11 +1794,17 @@ def _write_root_trigger_identity_artifact(
     verify_members("after map reads")
     first_metadata = _trigger_launch_metadata(
         proc_root=proc_root, identity=trigger_identity, image=image, event=event,
-        expected_release_path=expected_release_path, proc_reader=proc_reader, deadline=deadline,
+        expected_release_path=expected_release_path,
+        expected_module_path=expected_module_path,
+        expected_module_size=expected_module_size,
+        proc_reader=proc_reader, deadline=deadline,
     )
     second_metadata = _trigger_launch_metadata(
         proc_root=proc_root, identity=trigger_identity, image=image, event=event,
-        expected_release_path=expected_release_path, proc_reader=proc_reader, deadline=deadline,
+        expected_release_path=expected_release_path,
+        expected_module_path=expected_module_path,
+        expected_module_size=expected_module_size,
+        proc_reader=proc_reader, deadline=deadline,
     )
     if first_metadata != second_metadata:
         raise CensusError("root-trigger launch metadata changed during observation")
@@ -1820,13 +1873,19 @@ def census(*, event: dict[str, object], cgroup_fd: int, cgroup_device: int,
            timeout_seconds: float = 20.0, interval_seconds: float = 0.05,
            proc_reader: ProcReader = _proc_read,
            expected_release_path: str | None = None,
+           expected_module_path: str | None = None,
+           expected_module_size: int | None = None,
            deadline: Deadline | None = None) -> dict[str, object]:
     if timeout_seconds <= 0 or timeout_seconds > 20 or interval_seconds <= 0 or interval_seconds > 5:
         raise CensusError("census lifetime is outside its bound")
     if deadline is None:
         deadline = Deadline(clock() + timeout_seconds, clock)
     deadline.check()
-    validate_event(event)
+    if expected_module_size is None:
+        expected_module_size = _integer(
+            event["main_module_size"], "event main module size",
+            minimum=1, maximum=MAX_ATTESTED_MODULE_SIZE)
+    validate_event(event, expected_module_size=expected_module_size)
     _integer(expected_uid, "expected UID", maximum=2**31 - 1)
     image = _image_identity(staged_image, staged_image_sha256, deadline=deadline)
     address = root_address(event)
@@ -1886,6 +1945,8 @@ def census(*, event: dict[str, object], cgroup_fd: int, cgroup_device: int,
                     expected_uid=expected_uid,
                     output_dir_fd=output_dir_fd,
                     expected_release_path=expected_release_path,
+                    expected_module_path=expected_module_path,
+                    expected_module_size=expected_module_size,
                     proc_reader=proc_reader,
                     deadline=deadline,
                 )
@@ -1969,7 +2030,9 @@ def census(*, event: dict[str, object], cgroup_fd: int, cgroup_device: int,
         "staged_image_size": image.size,
         "staged_image_mapping": "not-observed",
         "launch_correlation": "nonce-bound-metadata",
-        "executable_provenance": "not-established",
+        "native_module_relation": NATIVE_MODULE_RELATION,
+        "main_module_size": expected_module_size,
+        "executable_provenance": LINUX_IMAGE_PROVENANCE,
         "member_count": len(members),
         "members": [
             {"pid": item.pid, "starttime": item.starttime, "uid": item.uid}
@@ -2104,6 +2167,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--expected-exe")
     parser.add_argument("--expected-address-library")
     parser.add_argument("--expected-target-input")
+    parser.add_argument("--expected-module-path")
+    parser.add_argument("--expected-module-size", type=int)
     parser.add_argument("--expected-release-path")
     parser.add_argument("--cgroup-fd", required=True, type=int)
     parser.add_argument("--cgroup-device", required=True, type=int)
@@ -2163,6 +2228,7 @@ def main(argv: list[str]) -> int:
                 expected_case=args.expected_case, expected_exe=args.expected_exe,
                 expected_address_library=args.expected_address_library,
                 expected_target_input=args.expected_target_input,
+                expected_module_size=args.expected_module_size,
             )
             if args.ack_only:
                 event, acknowledgement = _extract_release_ack(
@@ -2172,14 +2238,16 @@ def main(argv: list[str]) -> int:
                     event, expected_nonce=args.expected_nonce,
                     expected_case=args.expected_case, expected_exe=args.expected_exe,
                     expected_address_library=args.expected_address_library,
-                    expected_target_input=args.expected_target_input)
+                    expected_target_input=args.expected_target_input,
+                    expected_module_size=args.expected_module_size)
                 validate_release_ack(
                     acknowledgement, event=event,
                     expected_nonce=args.expected_nonce,
                     expected_case=args.expected_case,
                     expected_exe=args.expected_exe,
                     expected_address_library=args.expected_address_library,
-                    expected_target_input=args.expected_target_input)
+                    expected_target_input=args.expected_target_input,
+                    expected_module_size=args.expected_module_size)
                 deadline.check()
                 _write_event_artifact(
                     args.capture_dir_fd, args.ack_name, acknowledgement,
@@ -2195,6 +2263,8 @@ def main(argv: list[str]) -> int:
                 output_dir_fd=args.capture_dir_fd, output_name=args.output_name,
                 runner_pid=args.runner_pid, runner_starttime=args.runner_starttime,
                 expected_release_path=args.expected_release_path,
+                expected_module_path=args.expected_module_path,
+                expected_module_size=args.expected_module_size,
                 deadline=deadline,
             )
             if args.release_dir_fd is None or args.release_name is None:
@@ -2217,6 +2287,7 @@ def main(argv: list[str]) -> int:
             expected_exe=args.expected_exe,
             expected_address_library=args.expected_address_library,
             expected_target_input=args.expected_target_input,
+            expected_module_size=args.expected_module_size,
         )
         deadline.check()
         result = census(
@@ -2227,6 +2298,8 @@ def main(argv: list[str]) -> int:
             output_dir_fd=args.output_dir_fd, output_name=args.output_name,
             runner_pid=args.runner_pid, runner_starttime=args.runner_starttime,
             expected_release_path=args.expected_release_path,
+            expected_module_path=args.expected_module_path,
+            expected_module_size=args.expected_module_size,
             deadline=deadline,
         )
         if args.release_dir_fd is not None or args.release_name is not None:

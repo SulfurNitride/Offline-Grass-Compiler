@@ -1,6 +1,87 @@
 # Reproducible build report
 
-## 2026-08-24 - Static root-trigger identity prerequisite
+## 2026-08-24 - Static native main-module attestation prerequisite
+
+**Confirmed static boundary:** no Skyrim, Proton, Wine, Gamescope, Fixture A,
+or Fixture B process was launched. A harmless process scan found no matching
+project unit/survivor; ignored historical private diagnostic directories were
+not read or changed.
+
+The native implementation opens the current file at the reported main-module
+path, then uses final DOS-path normalization, bounded exact size, and Windows
+CNG streaming SHA-256. BCrypt property values are read into separate DWORDs
+with exact byte-count checks, and every read/hash failure refuses before
+`BCryptFinishHash`. The runner passes only the expected canonical `Z:` path and
+decimal size in the child environment after path/stat/hash rechecks; it does
+not hold or bind that overlay executable to the loaded image. Current
+admission/refusal/rendezvous/ACK/root-trigger validators require schema 2 and
+the exact reported-path/current-file relation. Loaded-image backing identity,
+Linux image mapping, and Windows/Linux PID equivalence remain explicitly
+unestablished.
+
+**Confirmed build/test results:**
+
+- `cmake --build build/offline --parallel 4` — passed.
+- `cmake --build build/offline-lz4 --parallel 4` — passed.
+- `ctest --test-dir build/offline --output-on-failure --parallel 4` — 30/30 passed.
+- `ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4` — 30/30 passed.
+- Focused large-reference Python suite (`admission`, `refusal`, `runtime`,
+  `root_census`, and `cmdline_shape_refusal`) — 95 tests passed.
+- `python3 -m unittest discover -s tests -p 'test_*.py' -q` — 314 tests
+  passed, one opt-in test skipped.
+- `python3 -m py_compile` on modified Python/tools/tests, `bash -n
+  scripts/run-oracle-large-ref-merge-isolated.sh`, and `git diff --check` —
+  passed.
+
+The host-side `build/validation-win-debug` and
+`build/validation-win-release` requests initially reported their expected
+`/work` source-directory mismatch; the caches are valid when evaluated in the
+pinned builder. Both trees then rebuilt successfully inside image
+`localhost/grass-oracle-builder:latest`, image ID
+`f0aba35807e4393777aa1ecd017b3a59f011b057a4eb08963328496d280669d5`, with
+the repository mounted at `/work:Z` and VCPKG/CMake parallelism capped at 4:
+
+```text
+podman run --rm -v "$PWD:/work:Z" -v "$PWD/.cache/vcpkg:/root/.cache/vcpkg:Z" -w /work --entrypoint bash localhost/grass-oracle-builder:latest -lc 'set -euo pipefail; export VCPKG_MAX_CONCURRENCY=4; cmake --build /work/build/validation-win-debug --parallel 4'
+podman run --rm -v "$PWD:/work:Z" -v "$PWD/.cache/vcpkg:/root/.cache/vcpkg:Z" -w /work --entrypoint bash localhost/grass-oracle-builder:latest -lc 'set -euo pipefail; export VCPKG_MAX_CONCURRENCY=4; cmake --build /work/build/validation-win-release --parallel 4'
+```
+
+Debug `GrassOracle.dll` SHA-256 is
+`bf908bc4c127a684aa2b6b523601a384c3747634b901f3a8cccc4e666fe4454c`;
+Release SHA-256 is
+`930a1d7b3bf29ecae9bb87d0ba5d911946b2f6d522c56491c741d4b5fd035ceb`.
+Each tree registered 10 CTests; the 5 Python/source-contract tests passed in
+each tree via `ctest --parallel 4 -E
+"(control_flow|collision_probe_contract|restorable_context|owner_thread)"`.
+The 5 cross-built PE tests in each tree were not executed because Wine is not
+available; no Wine/Proton/Skyrim process was launched. Windows compilation is
+therefore **Confirmed**, while selected Wine/Proton final-path API behavior
+remains **Unknown** pending the explicitly gated diagnostic.
+
+Security-sensitive source hashes for this static checkpoint:
+
+```text
+src/LargeReferenceRuntimeCapture.cpp 767a9ac53e22dc8868a29d2b8ec40c45e40f8f13b1366dddc101855697f0a5f2
+tools/large_ref_root_census.py 6b9f6bb2f5c7cbf5d78789d6b64598384f0c228b52d94df37bf09c83c98cf9c1
+tools/validate_large_ref_admission.py 2c5d12e7205ebdbf29e0ae24c18d38ee948266f1beeb6f49704f38957ff6077a
+tools/validate_large_ref_refusal.py ea7986c7bdbb24ae0c99be339598123399f00a80f7ef683835803c134f988a4b
+tools/validate_large_ref_root_trigger_identity.py a09860d961e498c9204d49e7cf926c7546badb5b8e440af8356c9fdeafcc50db
+scripts/run-oracle-large-ref-merge-isolated.sh 6ce4ab68eb87b86572f930d55ff525118e57515d827a59cca6446c72c11936aa
+tests/test_large_ref_runtime_capture.py 5910568eb1b198f39eac4e1229041c5f22e4f864c3f3435ba6b900c571f901ab
+tests/test_large_ref_root_census.py 4a423dcce93097e7506b7c8c2b6d5456699239e3d2cbde45ca2307054829062d
+tests/test_large_ref_admission.py a8ab6454c08e4082313c5c2d4e36042672f5bb6e413b7b40f4438ed279b568c0
+tests/test_large_ref_refusal.py 148b96a748801a98fb9e1037811bc2ca1a0f65e4a51082d56782a638a3344829
+docs/decisions/0063-native-module-attestation-contract.md 475d0827d67b32685c51e748a3e0cd834cf3d9c1a3920e04a9fe3410a71abfff
+```
+
+Static evidence does not authorize release, ACK, graph/process-memory reads,
+or a live A/B. The downgraded reported-path relation does not justify a
+Skyrim/Fixture A run. The smallest next gate is a Skyrim-free synthetic PE
+mapped-image/path-replacement experiment under the selected Proton runtime,
+or separate evidence of a documented loaded-image backing identity API;
+without that evidence no live A is authorized.
+
+## 2026-08-24 - Static root-trigger identity prerequisite (historical pre-attestation checkpoint)
 
 **Confirmed static validation:** no Skyrim, Proton, Wine, Gamescope, Fixture A,
 or Fixture B process was launched. `cmake --build build/offline --parallel 4`

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 
-SCHEMA = 1
+SCHEMA = 2
 EVENT = "large-ref-merge-refusal"
 RUNTIME = "1.6.1170.0"
 PHASE = "kDataLoaded-read-only-before-cell-attachment"
@@ -55,11 +55,13 @@ REASONS = {
     "fixture-cell-runtime-data-unreadable",
     "fixture-cell-identity-mismatch",
     "large-ref-data-unreadable",
+    "native-module-attestation-failed",
 }
 COUNT_REASONS = {"full-plugin-count-mismatch", "light-plugin-count-mismatch"}
 INDEX_REASONS = {"plugin-entry-unavailable", "plugin-entry-unreadable", "plugin-name-mismatch", "plugin-index-mismatch"}
 IDENTITY_ABSENT_REASON = "environment-runtime-identity"
 MAX_DETAIL = 65535
+NATIVE_MODULE_RELATION = "main-module-reported-path-current-file-attested"
 
 
 def expected_full_plugin_count(case_id: str) -> int:
@@ -71,6 +73,15 @@ class RefusalError(ValueError):
     pass
 
 
+def _pairs_without_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise RefusalError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
 def _logger_json(line: str) -> Any | None:
     match = LOGGER_PREFIX_RE.fullmatch(line)
     if match is None:
@@ -79,7 +90,7 @@ def _logger_json(line: str) -> Any | None:
     if not payload.startswith("{"):
         return None
     try:
-        value = json.loads(payload)
+        value = json.loads(payload, object_pairs_hook=_pairs_without_duplicates)
     except json.JSONDecodeError:
         return None
     return value if isinstance(value, dict) else None
@@ -91,7 +102,7 @@ def _records_from_bytes(content: bytes, *, allow_normalized: bool = False) -> li
         value = _logger_json(line)
         if value is None and allow_normalized and line.startswith("{"):
             try:
-                normalized = json.loads(line)
+                normalized = json.loads(line, object_pairs_hook=_pairs_without_duplicates)
             except json.JSONDecodeError:
                 normalized = None
             value = normalized if isinstance(normalized, dict) else None
@@ -127,7 +138,8 @@ def validate_record(
     }
     detail = {"expected_count", "observed_count"}
     index_detail = {"expected_index", "observed_index"}
-    allowed = required | identity | detail | index_detail
+    native_relation = {"native_module_relation"}
+    allowed = required | identity | detail | index_detail | native_relation
     if not required.issubset(record) or not set(record).issubset(allowed):
         raise RefusalError("refusal keys do not match refusal schema")
     if (isinstance(record["schema"], bool) or not isinstance(record["schema"], int) or
@@ -144,6 +156,13 @@ def validate_record(
             raise RefusalError("environment refusal must omit all identity fields")
     elif present_identity != identity:
         raise RefusalError("structured refusal must carry complete attested identities")
+    present_native = set(record) & native_relation
+    if reason == "native-module-attestation-failed":
+        if present_identity != identity or present_native != native_relation or \
+                record["native_module_relation"] != "not-established":
+            raise RefusalError("native module refusal must carry explicit unestablished relation")
+    elif present_native:
+        raise RefusalError("native module relation is not valid for this refusal")
     if present_identity:
         for key, expected in (
             ("executable_sha256", expected_exe),
@@ -282,6 +301,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--expected-target-input-sha256")
     parser.add_argument("--expected-case")
     parser.add_argument("--expected-worldspace")
+    parser.add_argument("--expected-module-size", type=int)
     args = parser.parse_args(argv)
     kwargs = {
         "expected_exe": args.expected_exe_sha256,

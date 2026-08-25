@@ -1,9 +1,39 @@
 # Current findings
 
+## F-173 - Confirmed static native main-module attestation boundary
+
+The native large-reference prerequisite now attests the current file at the
+path reported for the process main module by exact held-file path, positive
+size, and streamed SHA-256 against runner expectations. The runner's expected
+staged Windows path and decimal size are process-environment-only inputs
+derived from path/stat/hash rechecks of the overlay; no raw path is emitted in
+current records.
+
+This does not bind the already loaded image's backing object or content if the
+reported pathname is replaced after process load. That relationship remains
+**Unknown**.
+
+**Confirmed:** schema-2 admission/rendezvous/ACK success requires the exact
+`main-module-reported-path-current-file-attested` relation and bounded module
+size. Native failure is an explicit refusal and cannot create a root hold,
+release, or ACK. Schema-1 private records remain historical and are rejected
+by current validators. Root-trigger identity now carries the same native
+relation and size through held rendezvous extraction.
+
+**Confirmed:** the relation establishes only equality to the runner's expected
+path/size/hash bytes through the native file handle opened from the reported
+path. It does not establish loaded-image backing identity, Linux inode/file-map
+provenance, or Windows/Linux PID equivalence; the artifact retains
+`executable_provenance=linux-image-provenance-not-established`.
+
+**Unknown:** selected Wine/Proton final-path API behavior, reparse semantics,
+and any live process mapping relationship remain unobserved. Static tests do
+not authorize a live A/B run.
+
 ## F-172 - Confirmed synthetic root-trigger identity binding
 
 The strict empty-argument parser remains unchanged and fail-closed. Synthetic
-held-cgroup fixtures now produce a separate schema-1
+held-cgroup fixtures now produce a separate schema-2
 `RootTriggerIdentity.json` only for the member whose stable readable maps
 contain the complete `0x90` root range. The record binds the canonical member
 ordinal/PID/starttime/UID to the exact cgroup snapshot and event hashes after
@@ -12,7 +42,7 @@ two byte-identical maps reads and full member/cgroup revalidation.
 **Confirmed:** the artifact and sidecar are descriptor-attested, private,
 exclusive, and validator-rejected on wrong/duplicate trigger identity, map or
 identity races, malformed metadata, namespace replacement, partial writes,
-missing native relation, or overclaimed module provenance. It records only
+missing or overclaimed native relation, or overclaimed Linux provenance. It records only
 bounded structural/enumerated facts; no raw argv, environment, paths, memory,
 or module hash is present. The runner requires both shape and trigger
 validators before returning its existing status 3 and still prohibits release
@@ -22,10 +52,10 @@ namespace identity. The `expected-fields` environment enum covers only allowlist
 nonce/case/worldspace/hash/release values and is not a full-environment claim.
 
 **Inference:** this identifies the root-trigger member under synthetic proc
-fixtures but remains correlation, not executable provenance or native module
-authentication. No live Fixture A/B run is justified by this static slice;
-native ownership, Windows/Linux PID equivalence, and staged-image provenance
-remain **Unknown**.
+fixtures and carries the separately attested native relation, but remains
+Linux correlation rather than Linux executable provenance. No live Fixture A/B
+run is justified by this static slice; native ownership, Windows/Linux PID
+equivalence, and staged-image mapping remain **Unknown**.
 
 ## F-171 - Confirmed one live structural Fixture A refusal artifact
 

@@ -36,7 +36,7 @@ def refusal(
     case_id: str = "stock-solitude",
 ) -> dict[str, object]:
     value: dict[str, object] = {
-        "schema": 1,
+        "schema": 2,
         "event": "large-ref-merge-refusal",
         "status": "blocked",
         "reason": reason,
@@ -60,6 +60,8 @@ def refusal(
     if reason in VALIDATOR.INDEX_REASONS:
         value["expected_index"] = 1
         value["observed_index"] = 2
+    if reason == "native-module-attestation-failed":
+        value["native_module_relation"] = "not-established"
     return value
 
 
@@ -79,7 +81,7 @@ class LargeReferenceRefusalTests(unittest.TestCase):
                 'exec {capture_directory_fd}<"${capture_directory}"',
                 'capture_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${capture_directory_fd}")"',
                 'capture_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${capture_directory_fd}")"',
-                'exe_hash="' + "a" * 64 + '"; address_hash="' + "b" * 64 + '"; target_input_hash="' + "c" * 64 + '"; case_id=stock-solitude; worldspace=00037EDF',
+                'exe_hash="' + "a" * 64 + '"; address_hash="' + "b" * 64 + '"; target_input_hash="' + "c" * 64 + '"; case_id=stock-solitude; worldspace=00037EDF; staged_module_size=6',
                 "poll_admission()\n{" + function + "}",
                 f"if poll_admission; then exit 99; else status=$?; test \"$status\" = {expected_status}; fi",
             )
@@ -194,6 +196,26 @@ class LargeReferenceRefusalTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "exactly one"):
                 VALIDATOR.discover(path)
 
+    def test_json_duplicate_keys_are_rejected_at_every_object_level(self) -> None:
+        valid = logger_line(refusal())
+        self.assertEqual(len(VALIDATOR._records_from_bytes((valid + "\n").encode())), 1)
+        prefix = "[2026-08-24 00:00:00.000] [info] "
+        for duplicate in (
+            '{"schema":2,"event":"large-ref-merge-refusal","schema":1}',
+            '{"schema":2,"event":"large-ref-merge-refusal","event":"other"}',
+            '{"schema":2,"event":"large-ref-merge-refusal","native_module_relation":"'
+            + "not-established"
+            + '","native_module_relation":"'
+            + VALIDATOR.NATIVE_MODULE_RELATION
+            + '"}',
+            '{"schema":2,"event":"large-ref-merge-refusal","nested":['
+            '{"reason":"environment-runtime-identity","reason":"other"}]}',
+        ):
+            with self.subTest(duplicate=duplicate), self.assertRaisesRegex(
+                ValueError, "duplicate JSON key"
+            ):
+                VALIDATOR._records_from_bytes((prefix + duplicate + "\n").encode())
+
     def test_held_refusal_fd_is_bounded_and_identity_checked(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -255,7 +277,7 @@ class LargeReferenceRefusalTests(unittest.TestCase):
                     'exec {capture_directory_fd}<"${capture_directory}"',
                     'capture_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${capture_directory_fd}")"',
                     'capture_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${capture_directory_fd}")"',
-                    'exe_hash="' + "a" * 64 + '"; address_hash="' + "b" * 64 + '"; target_input_hash="' + "c" * 64 + '"; case_id=stock-solitude; worldspace=00037EDF',
+                    'exe_hash="' + "a" * 64 + '"; address_hash="' + "b" * 64 + '"; target_input_hash="' + "c" * 64 + '"; case_id=stock-solitude; worldspace=00037EDF; staged_module_size=6',
                     "poll_admission()\n{" + function + "}",
                     "if poll_admission; then exit 99; else status=$?; test \"$status\" = 3; fi",
                 )
@@ -352,7 +374,7 @@ class LargeReferenceRefusalTests(unittest.TestCase):
                     'exec {capture_directory_fd}<"${capture_directory}"',
                     'capture_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${capture_directory_fd}")"',
                     'capture_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${capture_directory_fd}")"',
-                    'exe_hash="' + "a" * 64 + '"; address_hash="' + "b" * 64 + '"; target_input_hash="' + "c" * 64 + '"; case_id=stock-solitude; worldspace=00037EDF',
+                    'exe_hash="' + "a" * 64 + '"; address_hash="' + "b" * 64 + '"; target_input_hash="' + "c" * 64 + '"; case_id=stock-solitude; worldspace=00037EDF; staged_module_size=6',
                     "poll_admission()\n{" + function + "}",
                     "if poll_admission; then exit 99; else status=$?; test \"$status\" = 2; fi",
                 )
@@ -390,7 +412,7 @@ class LargeReferenceRefusalTests(unittest.TestCase):
                     'exec {capture_directory_fd}<"${capture_directory}"',
                     'capture_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${capture_directory_fd}")"',
                     'capture_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${capture_directory_fd}")"',
-                    'exe_hash="' + "a" * 64 + '"; address_hash="' + "b" * 64 + '"; target_input_hash="' + "c" * 64 + '"; case_id=stock-solitude; worldspace=00037EDF',
+                    'exe_hash="' + "a" * 64 + '"; address_hash="' + "b" * 64 + '"; target_input_hash="' + "c" * 64 + '"; case_id=stock-solitude; worldspace=00037EDF; staged_module_size=6',
                     "poll_admission()\n{" + function + "}",
                     "if poll_admission; then exit 99; else status=$?; test \"$status\" = 2; fi",
                 )

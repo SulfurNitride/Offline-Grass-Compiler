@@ -157,6 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--expected-case", required=True)
     parser.add_argument("--expected-worldspace", required=True)
     parser.add_argument("--expected-root")
+    parser.add_argument("--expected-module-size", type=int)
     parser.add_argument("--prefix-fd", type=int)
     parser.add_argument("--prefix-device", type=int)
     parser.add_argument("--prefix-inode", type=int)
@@ -191,6 +192,7 @@ def main(argv: list[str]) -> int:
                 expected_exe=args.expected_exe,
                 expected_address_library=args.expected_address_library,
                 expected_target_input=args.expected_target_input,
+                expected_module_size=args.expected_module_size,
             )
             shape = census.parse_cmdline_shape_refusal_bytes(
                 shape_payload,
@@ -216,6 +218,7 @@ def main(argv: list[str]) -> int:
                     expected_exe=args.expected_exe,
                     expected_address_library=args.expected_address_library,
                     expected_target_input=args.expected_target_input,
+                    expected_module_size=args.expected_module_size,
                 )
                 expected_root = str(event["root_address"])
             elif args.expected_root is not None:
@@ -225,6 +228,7 @@ def main(argv: list[str]) -> int:
             expected_root = census._string(expected_root, "expected root", census.ADDRESS_RE)
             census.validate_root_trigger_identity(
                 trigger, expected_root=int(expected_root[2:], 16),
+                expected_module_size=args.expected_module_size,
             )
             _final_restat(args.capture_dir_fd, args.capture_device, args.capture_inode, held)
         finally:

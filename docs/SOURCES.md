@@ -1,6 +1,31 @@
 # Sources
 
-## Synthetic root-trigger identity prerequisite
+## Native main-module attestation
+
+- **Confirmed upstream compatibility context:** Wine commit
+  [`77d5ded5b0a8efdfab741856d4b51876c46ca1b8`](https://gitlab.winehq.org/wine/wine/-/commit/77d5ded5b0a8efdfab741856d4b51876c46ca1b8)
+  (2025-06-23) adds a loop at the exact immutable
+  [`dlls/kernelbase/file.c` blob lines 1818-1820](https://gitlab.winehq.org/wine/wine/-/blob/77d5ded5b0a8efdfab741856d4b51876c46ca1b8/dlls/kernelbase/file.c#L1818-1820)
+  that converts `/` to `\\` in the `\\??\\unix` path returned by
+  `GetFinalPathNameByHandleW`. It proves only that narrow slash conversion in
+  that Wine commit; it does not prove the selected Proton build's final DOS
+  namespace, reparse behavior, or broader final-path semantics. Those remain
+  **Unknown** and unsupported results refuse.
+- **Confirmed project implementation:** the reported main-module path
+  acquisition, bounded current-file handle identity/size checks, final
+  DOS-path normalization, CNG SHA-256 stream, and post-hash rechecks are in
+  `src/LargeReferenceRuntimeCapture.cpp:117-463`; runner environment derivation
+  and path/stat/hash rechecks are in
+  `scripts/run-oracle-large-ref-merge-isolated.sh:488-528`. The runner does
+  not hold the overlay executable or bind its current file to the loaded image.
+- **Confirmed project contract validation:** schema-2 event/root-trigger
+  validators and native relation cross-binding are in
+  `tools/validate_large_ref_admission.py`,
+  `tools/validate_large_ref_refusal.py`,
+  `tools/large_ref_root_census.py:24-70,206-282,432-590,1642-1810`, and
+  `tools/validate_large_ref_root_trigger_identity.py`.
+
+## Synthetic root-trigger identity prerequisite (historical schema-1 boundary)
 
 - **Confirmed project implementation:** strict root-trigger identity capture,
   stable two-read mapping check, complete member/cgroup revalidation, bounded
@@ -12,10 +37,11 @@
   is in `tests/test_large_ref_cmdline_shape_refusal.py` and
   `tests/test_large_ref_runtime_capture.py`; the refusal gate is in
   `scripts/run-oracle-large-ref-merge-isolated.sh`.
-- This is repository-authored static evidence. No upstream source or live
-  process evidence establishes native module provenance, Windows/Linux PID
-  equivalence, or acceptance. The implementation intentionally labels those
-  relations **not-established**.
+- This section documents the pre-attestation schema-1 boundary. The current
+  schema-2 relation and Linux provenance labels are documented above under
+  Native main-module attestation. No upstream source or live process evidence
+  establishes Linux image mapping, Windows/Linux PID equivalence, or
+  acceptance.
 
 ## Diagnostic-only cmdline-shape refusal
 

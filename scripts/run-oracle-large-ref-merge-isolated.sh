@@ -486,14 +486,41 @@ if ! printf '%s' "${expected_plugins}" | cmp -s - "${plugins_file}"; then
     exit 1
 fi
 
+# These are independent path/hash/stat rechecks of the staged copy.  The
+# runner does not retain an executable handle and cannot bind this pathname to
+# the already loaded Windows image; native attestation is correspondingly
+# limited to the reported-path current-file relation.
 if [[ "$(sha256sum "${overlay_game}/SkyrimSE.exe" | cut -d' ' -f1)" != "${exe_hash}" ||
     "$(sha256sum "${overlay_game}/Data/SKSE/Plugins/GrassOracle.dll" | cut -d' ' -f1)" != "${oracle_dll_hash}" ||
     "$(sha256sum "${overlay_game}/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin" | cut -d' ' -f1)" != "${address_hash}" ]]; then
     echo "overlay identity changed before launch" >&2; exit 1
 fi
+staged_module_size="$(stat -Lc '%s' "${overlay_game}/SkyrimSE.exe" 2>/dev/null || true)"
+if [[ ! "${staged_module_size}" =~ ^[1-9][0-9]*$ ||
+    "${staged_module_size}" -gt 536870912 ||
+    "${staged_module_size}" != "$(stat -Lc '%s' "${source_game}/SkyrimSE.exe" 2>/dev/null || true)" ]]; then
+    echo "staged SkyrimSE.exe size is outside the native attestation bound" >&2
+    exit 1
+fi
+overlay_game_canonical="$(realpath -e -- "${overlay_game}" 2>/dev/null || true)"
+overlay_module_canonical="$(realpath -e -- "${overlay_game}/SkyrimSE.exe" 2>/dev/null || true)"
+if [[ -z "${overlay_game_canonical}" || -z "${overlay_module_canonical}" ||
+    "${overlay_game_canonical}" != "${runtime_root_canonical}/game-overlay" ||
+    "${overlay_module_canonical}" != "${overlay_game_canonical}/SkyrimSE.exe" ]]; then
+    echo "staged overlay canonical path attestation failed" >&2
+    exit 1
+fi
 oracle_log_hint="${documents}/My Games/Skyrim Special Edition/SKSE/GrassOracle.log"
 release_path_host="${runtime_root}/${release_name}"
 release_path_windows="Z:${release_path_host//\//\\}"
+windows_overlay="Z:${overlay_game_canonical//\//\\}\\"
+expected_module_path="${windows_overlay}SkyrimSE.exe"
+if [[ "${expected_module_path}" != Z:\\* || "${#expected_module_path}" -gt 32767 ||
+    "${expected_module_path}" == *$'\n'* || "${expected_module_path}" == *$'\r'* ||
+    "${expected_module_path}" == *..\\* ]]; then
+    echo "expected staged module path encoding is unsafe" >&2
+    exit 1
+fi
 proton_env=(
     env STEAM_COMPAT_DATA_PATH="${prefix_root}" WINEPREFIX="${prefix_pfx}"
     STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_client}" STEAM_COMPAT_APP_ID=489830
@@ -501,10 +528,11 @@ proton_env=(
     GRASS_ORACLE_LARGE_REF_CASE="${case_id}" GRASS_ORACLE_LARGE_REF_WORLDSPACE="${worldspace}"
     GRASS_ORACLE_EXE_SHA256="${exe_hash}" GRASS_ORACLE_ADDRESS_LIBRARY_SHA256="${address_hash}"
     GRASS_ORACLE_TARGET_INPUT_SHA256="${target_input_hash}"
+    GRASS_ORACLE_EXPECTED_MODULE_PATH="${expected_module_path}"
+    GRASS_ORACLE_EXPECTED_MODULE_SIZE="${staged_module_size}"
     GRASS_ORACLE_LARGE_REF_NONCE="${operation_nonce}"
     GRASS_ORACLE_LARGE_REF_RELEASE_PATH="${release_path_windows}"
 )
-windows_overlay="Z:${overlay_game//\//\\}\\"
 write_registry_and_verify()
 {
     (
@@ -783,7 +811,7 @@ poll_admission()
 {
     # Admission and refusal validators are separate required immutable inputs;
     # a schema fallback would make a refusal path ambiguous.
-    python3 - "${prefix_directory_fd}" "${prefix_directory_device}" "${prefix_directory_inode}" "${capture_directory_fd}" "${capture_directory_device}" "${capture_directory_inode}" "${admission_validator}" "${refusal_validator}" "${exe_hash}" "${address_hash}" "${target_input_hash}" "${case_id}" "${worldspace}" <<'PY' || { status=$?; return "${status}"; }
+    python3 - "${prefix_directory_fd}" "${prefix_directory_device}" "${prefix_directory_inode}" "${capture_directory_fd}" "${capture_directory_device}" "${capture_directory_inode}" "${admission_validator}" "${refusal_validator}" "${exe_hash}" "${address_hash}" "${target_input_hash}" "${case_id}" "${worldspace}" "${staged_module_size:?staged module size missing}" <<'PY' || { status=$?; return "${status}"; }
 import errno, json, os, re, stat, subprocess, sys
 prefix_fd = int(sys.argv[1])
 prefix_device = int(sys.argv[2])
@@ -798,6 +826,7 @@ expected_address = sys.argv[10]
 expected_target = sys.argv[11]
 expected_case = sys.argv[12]
 expected_worldspace = sys.argv[13]
+expected_module_size = int(sys.argv[14])
 limit = 16 * 1024 * 1024
 if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
     raise SystemExit(2)
@@ -891,6 +920,14 @@ if len(logs) != 1:
 records = []
 refusal_records = []
 prefix_re = re.compile(r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\] \[[A-Za-z]+\] (.*)$")
+def no_duplicate_pairs(pairs):
+    value = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError("duplicate JSON key")
+        value[key] = item
+    return value
+
 for path, content in logs:
     try:
         lines = content.decode("utf-8", errors="strict").splitlines()
@@ -904,8 +941,8 @@ for path, content in logs:
         if not payload.startswith("{"):
             continue
         try:
-            value = json.loads(payload)
-        except json.JSONDecodeError:
+            value = json.loads(payload, object_pairs_hook=no_duplicate_pairs)
+        except (json.JSONDecodeError, ValueError):
             raise SystemExit(2)
         if not isinstance(value, dict):
             raise SystemExit(2)
@@ -953,6 +990,7 @@ try:
         "--expected-target-input-sha256", expected_target,
         "--expected-case", expected_case,
         "--expected-worldspace", expected_worldspace,
+        "--expected-module-size", str(expected_module_size),
     ]
     validator = subprocess.run(
         validator_argv,
@@ -1069,6 +1107,8 @@ if [[ "${refusal_found}" != 1 &&
             --cgroup-inode "${OBSERVER_CGROUP_INODE}" \
             --staged-image "${overlay_game}/SkyrimSE.exe" \
             --staged-image-sha256 "${exe_hash}" \
+            --expected-module-path "${expected_module_path}" \
+            --expected-module-size "${staged_module_size}" \
             --uid "$(id -u)" \
             --output-dir-fd "${capture_directory_fd}" \
             --output-name RootRendezvous.json \
@@ -1121,7 +1161,8 @@ if [[ "${refusal_found}" != 1 &&
                     --expected-worldspace "${worldspace}" \
                     --expected-exe "${exe_hash}" \
                     --expected-address-library "${address_hash}" \
-                    --expected-target-input "${target_input_hash}"
+                    --expected-target-input "${target_input_hash}" \
+                    --expected-module-size "${staged_module_size}"
                 root_trigger_status=$?
                 set -e
                 if [[ "${root_trigger_status}" != 0 ]]; then
@@ -1173,6 +1214,8 @@ if [[ "${refusal_found}" != 1 &&
             --cgroup-inode "${OBSERVER_CGROUP_INODE}" \
             --staged-image "${overlay_game}/SkyrimSE.exe" \
             --staged-image-sha256 "${exe_hash}" \
+            --expected-module-path "${expected_module_path}" \
+            --expected-module-size "${staged_module_size}" \
             --uid "$(id -u)" \
             --output-dir-fd "${capture_directory_fd}" \
             --output-name RootRendezvous.json \

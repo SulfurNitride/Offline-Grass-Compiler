@@ -18,11 +18,13 @@ from pathlib import Path
 from typing import Any
 
 
-SCHEMA = 1
+SCHEMA = 2
 EVENT = "large-ref-merge-admission"
 RUNTIME = "1.6.1170.0"
 PHASE = "kDataLoaded-read-only-before-cell-attachment"
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
+MAX_MODULE_SIZE = 512 * 1024 * 1024
+NATIVE_MODULE_RELATION = "main-module-reported-path-current-file-attested"
 WORLDSPACE_RE = re.compile(r"^[0-9A-F]{8}$")
 CASES = {"stock-solitude", "fixture-order-a", "fixture-order-b"}
 BASE_MASTERS = [
@@ -41,6 +43,15 @@ class AdmissionError(ValueError):
     pass
 
 
+def _pairs_without_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise AdmissionError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
 def _logger_json(line: str) -> Any | None:
     match = LOGGER_PREFIX_RE.fullmatch(line)
     if match is None:
@@ -49,7 +60,7 @@ def _logger_json(line: str) -> Any | None:
     if not payload.startswith("{"):
         return None
     try:
-        value = json.loads(payload)
+        value = json.loads(payload, object_pairs_hook=_pairs_without_duplicates)
     except json.JSONDecodeError:
         return None
     return value if isinstance(value, dict) else None
@@ -61,7 +72,7 @@ def _records_from_bytes(content: bytes, *, allow_normalized: bool = False) -> li
         value = _logger_json(line)
         if value is None and allow_normalized and line.startswith("{"):
             try:
-                normalized = json.loads(line)
+                normalized = json.loads(line, object_pairs_hook=_pairs_without_duplicates)
             except json.JSONDecodeError:
                 normalized = None
             value = normalized if isinstance(normalized, dict) else None
@@ -139,11 +150,13 @@ def validate_record(
     expected_target_input: str | None = None,
     expected_case: str | None = None,
     expected_worldspace: str | None = None,
+    expected_module_size: int | None = None,
 ) -> dict[str, Any]:
     required = {
         "schema", "event", "status", "reason", "runtime", "phase",
         "executable_sha256", "address_library_sha256", "target_input_sha256",
-        "case_id", "worldspace_form_id", "plugins", "cells",
+        "case_id", "worldspace_form_id", "native_module_relation",
+        "main_module_size", "plugins", "cells",
     }
     _require_keys(record, required, "admission")
     if (isinstance(record["schema"], bool) or
@@ -154,6 +167,13 @@ def validate_record(
         raise AdmissionError("admission is not the exact map-stability block")
     if record["runtime"] != RUNTIME or record["phase"] != PHASE:
         raise AdmissionError("admission runtime/phase mismatch")
+    if record["native_module_relation"] != NATIVE_MODULE_RELATION:
+        raise AdmissionError("native module attestation relation is not exact")
+    module_size = record["main_module_size"]
+    if (isinstance(module_size, bool) or not isinstance(module_size, int) or
+            not 1 <= module_size <= MAX_MODULE_SIZE or
+            (expected_module_size is not None and module_size != expected_module_size)):
+        raise AdmissionError("main module size is outside the attestation contract")
     for key, expected in (
         ("executable_sha256", expected_exe),
         ("address_library_sha256", expected_address_library),
@@ -313,6 +333,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--expected-target-input-sha256")
     parser.add_argument("--expected-case")
     parser.add_argument("--expected-worldspace")
+    parser.add_argument("--expected-module-size", type=int)
     args = parser.parse_args(argv)
     try:
         kwargs = {
@@ -321,6 +342,7 @@ def main(argv: list[str]) -> int:
             "expected_target_input": args.expected_target_input_sha256,
             "expected_case": args.expected_case,
             "expected_worldspace": args.expected_worldspace,
+            "expected_module_size": args.expected_module_size,
         }
         if args.admission_fd is not None:
             validate_open_fd(args.admission_fd, **kwargs)

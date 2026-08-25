@@ -34,7 +34,9 @@ ACK fails closed; normal cleanup still owns all Wine/process termination.
 
 `tools/large_ref_root_census.py` is the sole Linux census implementation. It
 consumes only the held cgroup directory descriptor, descriptor-attested
-private output, and the separately held/hashed staged `SkyrimSE.exe` identity.
+private output, and the historical separately held/hashed staged
+`SkyrimSE.exe` expectation; the current runner provides only independent
+path/stat/hash rechecks and does not hold the overlay executable.
 It enumerates bounded unique `cgroup.procs`, re-attests cgroup
 device/inode/membership, UID, and `/proc/<pid>/stat` starttime around
 observations, and requires exactly one candidate whose readable

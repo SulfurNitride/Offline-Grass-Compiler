@@ -1,10 +1,71 @@
 # Research log
 
+## 2026-08-24 - Static native main-module attestation prerequisite
+
+**Confirmed:** the current native plugin now refuses before loaded-plugin
+admission unless `GetModuleFileNameW(GetModuleHandleW(nullptr))` is complete,
+the current file at that reported path is held by a bounded `CreateFileW`
+handle, its final DOS path matches the runner-provided canonical staged `Z:`
+path under documented case-insensitive Windows comparison, its positive size
+matches the runner's decimal overlay stat, and Windows CNG SHA-256 matches the
+runner's independently derived/path-rechecked lowercase digest. The handle's
+volume/file-index identity and size/path are rechecked after streaming, with
+all CNG/file handles closed on every path.
+
+**Unknown:** this path/current-file check does not bind the already loaded
+image's backing object or content if the reported pathname is replaced after
+process load. No process-memory hash or loaded-image API claim is made.
+
+**Confirmed:** current admission, refusal, root-rendezvous, release-ACK, and
+root-trigger records are schema 2. Success carries only
+`native_module_relation=main-module-reported-path-current-file-attested` and
+`main_module_size`; no raw expected/current path, handle, file ID, argv, or
+environment is serialized. Native attestation failure is an explicit
+`native-module-attestation-failed` refusal and cannot reach root hold/release.
+
+**Confirmed:** the held Linux census cross-binds the schema-2 rendezvous native
+relation and size into `RootTriggerIdentity.json`. The trigger therefore names
+the native relation truthfully while retaining
+`executable_provenance=linux-image-provenance-not-established`,
+`windows_linux_pid_equivalence=not-established`, and no Linux inode/file-map
+claim.
+
+**Unknown:** Wine/Proton's exact `GetFinalPathNameByHandleW` DOS namespace and
+reparse behavior for the selected environment have not been observed. The
+contract accepts only a normalized drive-letter DOS path and refuses every
+other namespace; a future controlled diagnostic may establish compatibility.
+This static build/test milestone does not authorize a live A, release, ACK,
+graph read, or Fixture B.
+
+**Confirmed:** current admission/refusal validators reject duplicate JSON keys
+at every object level, including overwritten schema/event/identity/relation
+fields and nested objects. The adversarial native source contract test records
+that a reported-path replacement cannot be promoted to loaded-image identity.
+
+**Confirmed upstream evidence:** Wine commit
+`77d5ded5b0a8efdfab741856d4b51876c46ca1b8`,
+`dlls/kernelbase/file.c:1818-1820`, proves only slash-to-backslash conversion
+for a `\\??\\unix` path in `GetFinalPathNameByHandleW`; it is not evidence of
+the selected Proton build's complete final-path or reparse semantics.
+
+**Confirmed build evidence:** pinned image
+`localhost/grass-oracle-builder:latest` (image ID
+`f0aba35807e4393777aa1ecd017b3a59f011b057a4eb08963328496d280669d5`) rebuilt
+the established Windows Debug and Release trees with four-job limits. Each
+registered ten CTests; the five Python/source-contract CTests passed, while
+five PE tests were not executed because Wine is unavailable. Offline and
+pinned-LZ4 CTest matrices each passed 30/30.
+
+**Confirmed repair validation:** focused large-reference Python tests passed
+95/95 and full discovery passed 314 tests with one opt-in skip. The rebuilt
+Debug/Release DLL hashes are recorded in `docs/build-report.md`; no live
+runtime was launched.
+
 ## 2026-08-24 - Synthetic root-trigger identity binding
 
 **Confirmed:** the strict empty-argument refusal now carries the identity of
 the member whose first maps read contains the complete native root range. A
-separate schema-1 `RootTriggerIdentity.json` is published only after a fresh
+separate schema-2 `RootTriggerIdentity.json` is published only after a fresh
 two-read byte-identical maps comparison, full held-cgroup member
 UID/starttime revalidation, and final exact cgroup revalidation. Synthetic
 Fixture A-shaped fixtures identify PID 200 at canonical ordinal 1 while
@@ -17,16 +78,18 @@ primary and sidecar by private mode and exact device/inode/size. Structural
 cmdline positions and allowlisted relation enums are accepted;
 malformed/raced metadata, wrong or duplicate trigger bindings,
 missing/mismatched native attestation, namespace changes, partial output, and
-sensitive raw fields fail closed. Native module relation and executable
-provenance remain explicitly **not-established**.
+sensitive raw fields fail closed. The native module relation is now the exact
+schema-2 attested enum; Linux executable provenance remains explicitly
+`linux-image-provenance-not-established`.
 
 **Inference:** this is the smallest safe static identity slice that can name
 the root-trigger member without normalizing empty argv fields. It still does
-not prove that the native loaded module is the independently staged image,
-Windows/Linux PID equivalence, or executable provenance. No live run is
-authorized by these tests; the smallest future controlled A would be the
-existing runner path with both diagnostic validators passing, followed by
-independent review before any release/ACK interpretation.
+not prove Linux image mapping, Windows/Linux PID equivalence, or executable
+provenance. No live run is authorized by these tests; the smallest next gate
+is a Skyrim-free synthetic PE mapped-image/path-replacement experiment under
+the selected Proton runtime, followed by independent review. Current
+reported-path/current-file evidence alone does not justify Fixture A or any
+release/ACK interpretation.
 
 ## 2026-08-24 - One controlled Fixture A structural refusal artifact
 

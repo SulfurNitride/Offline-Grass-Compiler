@@ -1,4 +1,10 @@
-# Experiment: synthetic root-trigger identity binding
+# Experiment: synthetic root-trigger identity binding (historical schema-1 boundary)
+
+The schema-1 artifact described here is historical. Current runs use the
+schema-2 native relation and Linux provenance labels documented in
+`large-reference-native-module-attestation.md`.
+That native relation attests only the current file at the reported Windows
+main-module path; loaded-image backing identity/content remains **Unknown**.
 
 ## Scope
 
@@ -42,6 +48,8 @@ were absent.
 
 **Inference:** the record is a stronger diagnostic identity than the prior
 all-member shape artifact, but it is still not executable provenance or native
-module authentication. The smallest future controlled A would run the current
-runner only after both validators pass; these static tests do not authorize
-that run, release, ACK, or Fixture B.
+module authentication. The historical schema-1 proposal to run the current
+runner after both validators passed remains a recorded proposal only; this
+checkpoint does not authorize that run, release, ACK, or Fixture B. The next
+decisive gate is the Skyrim-free synthetic PE mapped-image/path-replacement
+experiment documented by the current native-attestation contract.

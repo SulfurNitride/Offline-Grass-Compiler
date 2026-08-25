@@ -1,13 +1,24 @@
 # Documentation index
 
+The 2026-08-24 native reported-path/current-file attestation prerequisite is
+recorded in [F-173](FINDINGS.md#f-173---confirmed-static-native-main-module-attestation-boundary),
+[its research log](RESEARCH_LOG.md#2026-08-24---static-native-main-module-attestation-prerequisite),
+[the attestation experiment](experiments/large-reference-native-module-attestation.md),
+and [ADR-0063](decisions/0063-native-module-attestation-contract.md). It
+attests only the current file at the reported Windows main-module path against
+runner-derived path/size/hash expectations; loaded-image backing identity,
+Linux image provenance, and Windows/Linux PID equivalence remain **Unknown**.
+Static evidence authorizes no live A/B, release, ACK, graph read, or memory
+inspection.
+
 The 2026-08-24 synthetic root-trigger identity prerequisite is recorded in
 [F-172](FINDINGS.md#f-172---confirmed-synthetic-root-trigger-identity-binding),
 [the research log](RESEARCH_LOG.md#2026-08-24---synthetic-root-trigger-identity-binding),
 [its experiment](experiments/large-reference-root-trigger-identity.md), and
 [ADR-0062](decisions/0062-root-trigger-identity-diagnostic.md). It identifies
 the exact stable root-mapping trigger member in a held synthetic cgroup while
-keeping empty argv fields refused and native/module provenance explicitly
-unestablished. The root-trigger validator independently holds and validates
+keeping empty argv fields refused and Linux image/module provenance explicitly
+bounded. The root-trigger validator independently holds and validates
 both primary artifacts and both sidecars, cross-binds their canonical member
 and cmdline fields, and final-rechecks their namespaces before the existing
 status-3 refusal; no release/ACK or live A/B run is authorized.
@@ -75,6 +86,14 @@ root/ACK was accepted, and the later cmdline-shape diagnostic did not promote
 ownership. No full identity A/B run is authorized. No live graph read, map traversal, freeze, or
 `process_vm_readv` is authorized, and offline core/CLI paths remain
 independent of Wine/Proton/Skyrim.
+
+The current static native prerequisite is recorded in [F-173](FINDINGS.md#f-173---confirmed-static-native-main-module-attestation-boundary),
+[the native-module attestation experiment](experiments/large-reference-native-module-attestation.md),
+and [ADR-0063](decisions/0063-native-module-attestation-contract.md). It
+requires the current Windows main module's exact staged DOS path, bounded size,
+and CNG SHA-256 content, while preserving unknown Linux image-map and
+Windows/Linux PID provenance. Schema-1 private large-reference records remain
+historical and are rejected by current validators.
 
 The 2026-08-24 harmless cgroup-freeze/process_vm_readv transport milestone is
 recorded in [F-165](FINDINGS.md#f-165---confirmed-kernel-freeze-immutable-snapshot-transport-fixture)
@@ -187,6 +206,7 @@ graph-recovery entry-point coverage; final12/final13/final14/final15/final16 roo
 - [Exact-prefix cleanup/runtime-retain proof](experiments/observer-cleanup-root-removal.md)
 - [Harmless cgroup-freeze RNAM snapshot transport](experiments/rnam-freeze-snapshot-transport.md)
 - [Synthetic RNAM graph snapshot](experiments/rnam-graph-snapshot.md)
+- [Static native main-module attestation](experiments/large-reference-native-module-attestation.md)
 
 ## Decisions
 
@@ -248,6 +268,7 @@ graph-recovery entry-point coverage; final12/final13/final14/final15/final16 roo
 - [ADR-0053: Bounded WRLD RNAM runtime-map capture](decisions/0053-bounded-wrld-rnam-runtime-map-capture.md)
 - [ADR-0057: Kernel-freeze immutable snapshot transport](decisions/0057-kernel-freeze-immutable-snapshot-transport.md)
 - [ADR-0058: Synthetic RNAM graph snapshot](decisions/0058-synthetic-rnam-graph-snapshot.md)
+- [ADR-0063: Versioned native main-module attestation contract](decisions/0063-native-module-attestation-contract.md)
 
 ## Evidence policy
 

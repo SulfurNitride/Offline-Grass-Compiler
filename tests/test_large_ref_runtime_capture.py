@@ -509,6 +509,83 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         self.assertNotIn("PAGE_EXECUTE:\n", helper)
         self.assertIn("PAGE_GUARD", source)
 
+    def test_native_main_module_attestation_is_exact_and_bounded(self) -> None:
+        source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
+        runner = RUNNER.read_text(encoding="utf-8")
+        for token in (
+            "GetModuleHandleW(nullptr)", "GetModuleFileNameW", "CreateFileW",
+            "GetFinalPathNameByHandleW", "FILE_NAME_NORMALIZED",
+            "VOLUME_NAME_DOS", "CompareStringOrdinal", "FILE_FLAG_OPEN_REPARSE_POINT",
+            "GetFileInformationByHandle", "BCryptOpenAlgorithmProvider",
+            "BCRYPT_SHA256_ALGORITHM", "BCryptHashData", "BCryptFinishHash",
+            "BCryptDestroyHash", "BCryptCloseAlgorithmProvider",
+            "GRASS_ORACLE_EXPECTED_MODULE_PATH", "GRASS_ORACLE_EXPECTED_MODULE_SIZE",
+            "kNativeModuleAttestationFailed",
+            "main-module-reported-path-current-file-attested",
+            "native-module-attestation-failed",
+        ):
+            self.assertIn(token, source)
+        for token in (
+            "kMaxModulePathCharacters", "kMaxAttestedModuleBytes",
+            "kHashReadChunk", "FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE",
+            "SameFileIdentity", "FinalDosPath", "DWORD propertyBytes = 0u",
+            "reinterpret_cast<PUCHAR>(&hashObjectLength)",
+            "propertyBytes != sizeof(hashObjectLength)",
+            "reinterpret_cast<PUCHAR>(&hashLength)",
+            "propertyBytes != sizeof(hashLength)",
+        ):
+            self.assertIn(token, source)
+        hashing = source[source.index("bool ReadAndHashModule") : source.index("bool AttestExpectedMainModule")]
+        self.assertIn("bool readFailed = false", hashing)
+        self.assertIn("readFailed = true", hashing)
+        self.assertIn("if (readFailed || remaining != 0u", hashing)
+        normalization = source[source.index("bool NormalizeDosPath") : source.index("bool ReadEnvironmentWide")]
+        for rejected in (
+            "starts_with(L\"\\\\\\\\\")", "starts_with(L\"\\\\??\\\\\")",
+            "component == L\"..\"", "component.back() == L'.'",
+            "component.back() == L' '", "character == L'/'",
+            "input.find(L'\\0')", "input.size() > kMaxModulePathCharacters",
+        ):
+            self.assertIn(rejected, normalization)
+        self.assertIn('GRASS_ORACLE_EXPECTED_MODULE_PATH="${expected_module_path}"', runner)
+        self.assertIn('GRASS_ORACLE_EXPECTED_MODULE_SIZE="${staged_module_size}"', runner)
+        self.assertIn('staged_module_size="$(stat -Lc', runner)
+        self.assertIn('overlay_game_canonical="$(realpath -e -- "${overlay_game}"', runner)
+        self.assertIn('overlay_module_canonical="$(realpath -e -- "${overlay_game}/SkyrimSE.exe"', runner)
+        self.assertIn("object_pairs_hook=no_duplicate_pairs", runner)
+        self.assertIn('"--expected-module-size", str(expected_module_size)', runner)
+        self.assertNotIn("expected_module_path", source[source.index("BuildAdmissionEvent") : source.index("void RunCapture")])
+
+    def test_current_native_contract_rejects_historical_schema_and_overclaim(self) -> None:
+        census = (ROOT / "tools" / "large_ref_root_census.py").read_text(encoding="utf-8")
+        admission = (ROOT / "tools" / "validate_large_ref_admission.py").read_text(encoding="utf-8")
+        refusal = (ROOT / "tools" / "validate_large_ref_refusal.py").read_text(encoding="utf-8")
+        for source in (census, admission, refusal):
+            self.assertIn("SCHEMA = 2", source)
+        self.assertIn("ROOT_TRIGGER_SCHEMA = 2", census)
+        self.assertIn("NATIVE_MODULE_RELATION", census)
+        self.assertIn("linux-image-provenance-not-established", census)
+        self.assertIn("native-module-attestation-failed", refusal)
+
+    def test_reported_path_attestation_does_not_claim_loaded_image_binding(self) -> None:
+        source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
+        decision = (ROOT / "docs" / "decisions" / "0063-native-module-attestation-contract.md").read_text(encoding="utf-8")
+        self.assertIn("main-module-reported-path-current-file-attested", source)
+        self.assertIn("does not bind the already", source)
+        self.assertIn("backing object", source)
+        self.assertIn("loaded-image", decision)
+        self.assertIn("Unknown", decision)
+        self.assertNotIn("current-main-module-path-and-content-attested", source)
+        self.assertNotIn("exact-staged-image", source)
+        # The implementation opens the reported pathname; it has no process
+        # memory or loaded-image hashing seam that could justify a stronger
+        # relation after pathname replacement.
+        attestation = source[source.index("bool AttestExpectedMainModule") : source.index("void SetFailure")]
+        self.assertIn("GetModuleFileNameW", attestation)
+        self.assertIn("CreateFileW", attestation)
+        self.assertNotIn("ReadProcessMemory", attestation)
+        self.assertNotIn("GetModuleInformation", attestation)
+
     def test_runtime_mode_is_pretraversal_fail_closed_and_noexcept(self) -> None:
         source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
         self.assertIn('map-stability-unproven', source)
@@ -567,7 +644,7 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
     def test_root_release_path_is_exact_nonce_bound_before_win32_api(self) -> None:
         source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
         begin = source.index("bool IsReleasePath(")
-        end = source.index("bool IsExpectedSkyrimModule", begin)
+        end = source.index("bool IsReadableProtection", begin)
         validator = source[begin:end]
         self.assertIn("std::string_view nonce", validator)
         self.assertIn("IsNonce(nonce)", validator)
@@ -580,7 +657,7 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         self.assertNotIn('value.starts_with("Z:/")', validator)
         self.assertNotIn('find_first_of("\\\\/")', validator)
         self.assertIn("IsReleasePath(*releasePath, *nonce)", validator)
-        self.assertIn('output.append("\\\",\\\"windows_process_id\\\":");', source)
+        self.assertIn('output.append(",\\\"windows_process_id\\\":");', source)
 
         runner = (ROOT / "scripts" / "run-oracle-large-ref-merge-isolated.sh").read_text(encoding="utf-8")
         self.assertIn('release_name="root-release-${operation_nonce}"', runner)

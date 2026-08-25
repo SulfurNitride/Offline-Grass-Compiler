@@ -1,17 +1,38 @@
 # Prioritized unknowns
 
-## 2026-08-24 - Root-trigger identity is not executable provenance
+## 2026-08-24 - Reported-path current-file relation; loaded-image/Linux provenance remains Unknown
+
+The current native prerequisite is **Confirmed** to compare the current file
+opened from the reported main-module path by canonical drive-letter DOS path,
+positive exact size, and streamed SHA-256 with runner expectations. The
+relation is bounded to those same expected bytes/path/size and is not a claim
+about the already loaded image's backing object/content, Linux mappings, or
+process equivalence. `RootTriggerIdentity.json` therefore records
+`native_module_relation=main-module-reported-path-current-file-attested` but
+`executable_provenance=linux-image-provenance-not-established` and keeps
+Windows/Linux PID equivalence unestablished.
+
+The selected Wine/Proton `GetFinalPathNameByHandleW` namespace and reparse
+behavior are **Unknown**. Unsupported, truncated, UNC/device, traversal, and
+ambiguous paths refuse; no API approximation is accepted. The smallest next
+gate is a Skyrim-free synthetic PE mapped-image/path-replacement experiment
+under the selected Proton runtime, or separate evidence of a documented
+loaded-image backing identity API. This milestone did not launch
+Skyrim/Proton/Wine/Gamescope and authorizes no live A/B, release, ACK, graph
+read, or Fixture B.
+
+## 2026-08-24 - Root-trigger identity is not Linux executable provenance
 
 The synthetic root-trigger artifact is **Confirmed** to identify one held
 cgroup member whose complete native root range is stable across two maps reads,
 with full UID/starttime and cgroup revalidation. Its launch facts are bounded
-correlation enums only; `native_module_relation` and
-`executable_provenance` are deliberately **not-established**. It remains
-**Unknown** whether that Linux process is backed by the independently held
-staged Skyrim image, whether it is the native root owner in a live run, and
-whether a truthful exact module-file hash can be added without new runtime
-evidence. Static tests do not authorize a live run, release, ACK, graph read,
-or Fixture B.
+correlation enums; the native relation is now attested by the schema-2 held
+rendezvous, while `executable_provenance=linux-image-provenance-not-established`
+remains explicit. It remains **Unknown** whether that Linux process is backed
+by the path/stat/hash-rechecked staged Skyrim expectation or is the native root
+owner in a live run; the runner does not hold the overlay executable for this
+purpose. Static tests do not authorize a live run, release, ACK, graph read, or
+Fixture B.
 
 ## 2026-08-24 - Live member-shape interpretation remains Unknown
 

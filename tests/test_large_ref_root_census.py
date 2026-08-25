@@ -19,7 +19,7 @@ import large_ref_root_census as census  # noqa: E402
 
 def event(root: int = 0x200100, nonce: str = "a" * 64) -> dict[str, object]:
     return {
-        "schema": 1,
+        "schema": 2,
         "event": census.EVENT,
         "status": "held",
         "operation_nonce": nonce,
@@ -30,6 +30,8 @@ def event(root: int = 0x200100, nonce: str = "a" * 64) -> dict[str, object]:
         "executable_sha256": "b" * 64,
         "address_library_sha256": "c" * 64,
         "target_input_sha256": "d" * 64,
+        "native_module_relation": census.NATIVE_MODULE_RELATION,
+        "main_module_size": 6,
         "windows_process_id": 42,
         "root_address": f"0x{root:016X}",
         "root_size": 0x90,
@@ -43,7 +45,7 @@ def event(root: int = 0x200100, nonce: str = "a" * 64) -> dict[str, object]:
 def release_ack(base: dict[str, object] | None = None) -> dict[str, object]:
     source = event() if base is None else base
     return {
-        "schema": 1,
+        "schema": 2,
         "event": census.ACK_EVENT,
         "status": "accepted",
         "operation_nonce": source["operation_nonce"],
@@ -58,6 +60,8 @@ def release_ack(base: dict[str, object] | None = None) -> dict[str, object]:
         "root_address": source["root_address"],
         "root_size": source["root_size"],
         "bounded_hold_release_accepted": True,
+        "native_module_relation": census.NATIVE_MODULE_RELATION,
+        "main_module_size": source["main_module_size"],
     }
 
 
@@ -156,7 +160,7 @@ class RootCensusTests(unittest.TestCase):
             self.assertEqual(result["target"]["starttime"], 22)
             self.assertEqual(result["staged_image_mapping"], "not-observed")
             self.assertEqual(result["launch_correlation"], "nonce-bound-metadata")
-            self.assertEqual(result["executable_provenance"], "not-established")
+            self.assertEqual(result["executable_provenance"], census.LINUX_IMAGE_PROVENANCE)
             self.assertIsNone(result["target"]["path"])
             self.assertEqual(result["windows_linux_pid_equivalence"], "not-established")
             artifact = fixture[4] / "RootRendezvous.json"

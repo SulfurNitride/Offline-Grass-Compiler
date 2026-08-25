@@ -3,7 +3,37 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
-## 2026-08-24 - Diagnostic root-trigger identity binding
+## 2026-08-24 - Native main-module path/content attestation
+
+- Added the fail-closed native prerequisite for the current file at the
+  reported Windows main-module path: bounded final DOS-path normalization and
+  comparison to the runner's exact staged `Z:` path, positive exact size,
+  Windows CNG streaming SHA-256, and held-handle file identity/size/path
+  rechecks. Basename-only identity is no longer accepted. The already loaded
+  image's backing identity/content remains **Unknown** if the pathname is
+  replaced after load.
+- Added runner-only expected module path/size environment inputs derived from
+  independently path/stat/hash-rechecked staged-overlay expectations. The path
+  is never serialized into diagnostic JSON or logs; the runner does not hold
+  that executable for the native process.
+- Versioned current admission, refusal, root-rendezvous, release-ACK, and
+  root-trigger contracts to schema 2. Successful records carry only the exact
+  native relation enum and bounded module size; Linux image mapping and
+  Windows/Linux PID provenance remain explicitly unestablished. Historical
+  schema-1 artifacts remain non-current.
+- Added strict validator/cross-binding coverage and documented Wine final-path
+  behavior as Unknown pending a controlled diagnostic. No Skyrim/Proton/Wine/
+  Gamescope or Fixture A/B run was performed for this milestone.
+- Installation-time native attestation failures now emit the same strict
+  schema-2 refusal event before listener registration can reach any root hold.
+- Repair review narrowed the success enum to
+  `main-module-reported-path-current-file-attested`: loaded-image backing
+  identity/content is **Unknown**, and runner expectations are only
+  independently path/stat/hash-rechecked (the runner holds no overlay handle).
+  Admission/refusal JSON parsing now rejects duplicate keys recursively, with
+  adversarial coverage and a pinned, narrow Wine source citation.
+
+## 2026-08-24 - Diagnostic root-trigger identity binding (historical schema-1 artifact)
 
 - Added versioned, private `RootTriggerIdentity.json` plus a descriptor-attested
   SHA-256 sidecar. It is emitted only when the strict cmdline parser refuses

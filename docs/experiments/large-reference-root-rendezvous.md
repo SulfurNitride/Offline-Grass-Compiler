@@ -1,4 +1,4 @@
-# Bounded large-reference root rendezvous
+# Bounded large-reference root rendezvous (historical schema-1 design)
 
 Date: 2026-08-24
 
@@ -20,7 +20,9 @@ root mapping plus nonce-correlated launch metadata: staged path in documented
 `argv[0]`, `SkyrimSE.exe` `comm`, overlay `cwd`, and nonce/mode/case/worldspace/
 hash/release environment fields. These proc fields are self-reported
 correlation under the trusted cgroup, not executable authentication. The
-staged image is independently held, hashed, and device/inode-attested.
+historical design described an independently held, hashed, and
+device/inode-attested staged image; the current runner performs only
+path/stat/hash rechecks and does not hold that overlay executable.
 
 Synthetic fixtures cover unique acceptance, no target, duplicate target,
 nonce/root/equivalence rejection, malformed maps/cgroup data, image identity,
@@ -29,6 +31,11 @@ exclusive release creation, and private permissions. The tool has no
 modlist path.
 
 ## Evidence status
+
+This experiment records the historical schema-1 rendezvous design. The current
+schema-2 runner performs path/stat/hash rechecks of its staged executable but
+does not hold that overlay file or bind it to a loaded image; current native
+attestation and provenance labels are defined by ADR-0063.
 
 **Confirmed:** synthetic tests pass and the existing admission/refusal suite
 continues to pass. The result proves only address-to-Linux-process ownership

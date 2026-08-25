@@ -39,7 +39,7 @@ def logger_line(value: dict[str, object]) -> str:
 def event(case_id: str = "stock-solitude") -> dict[str, object]:
     names = VALIDATOR.expected_plugins(case_id)
     value: dict[str, object] = {
-        "schema": 1,
+        "schema": 2,
         "event": "large-ref-merge-admission",
         "status": "blocked",
         "reason": "map-stability-unproven",
@@ -48,6 +48,8 @@ def event(case_id: str = "stock-solitude") -> dict[str, object]:
         "executable_sha256": "a" * 64,
         "address_library_sha256": "b" * 64,
         "target_input_sha256": "c" * 64,
+        "native_module_relation": VALIDATOR.NATIVE_MODULE_RELATION,
+        "main_module_size": 6,
         "case_id": case_id,
         "worldspace_form_id": "00037EDF" if case_id == "stock-solitude" else "05000800",
         "plugins": [{"index": index, "name": name} for index, name in enumerate(names)],
@@ -389,6 +391,24 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
             path.write_text(logger_line(event()) + " trailing\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "exactly one"):
                 VALIDATOR.discover(path)
+
+    def test_json_duplicate_keys_are_rejected_at_every_object_level(self) -> None:
+        valid = logger_line(event())
+        self.assertEqual(len(VALIDATOR._records_from_bytes((valid + "\n").encode())), 1)
+        prefix = "[2026-08-24 00:00:00.000] [info] "
+        for duplicate in (
+            '{"schema":2,"event":"large-ref-merge-admission","schema":1}',
+            '{"schema":2,"event":"large-ref-merge-admission","event":"other"}',
+            '{"schema":2,"event":"large-ref-merge-admission","native_module_relation":"'
+            + VALIDATOR.NATIVE_MODULE_RELATION
+            + '","native_module_relation":"not-established"}',
+            '{"schema":2,"event":"large-ref-merge-admission","plugins":['
+            '{"index":0,"index":1,"name":"Skyrim.esm"}]}',
+        ):
+            with self.subTest(duplicate=duplicate), self.assertRaisesRegex(
+                ValueError, "duplicate JSON key"
+            ):
+                VALIDATOR._records_from_bytes((prefix + duplicate + "\n").encode())
 
     def test_held_capture_descriptor_validates_and_writes_summary_exclusively(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -991,7 +1011,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                         'exec {capture_directory_fd}<"${capture_directory}"',
                         'capture_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${capture_directory_fd}")"',
                         'capture_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${capture_directory_fd}")"',
-                        'exe_hash="a"; address_hash="b"; target_input_hash="c"; case_id=stock-solitude; worldspace=00037EDF',
+                        'exe_hash="a"; address_hash="b"; target_input_hash="c"; case_id=stock-solitude; worldspace=00037EDF; staged_module_size=6',
                         "poll_admission()\n{" + function + "}",
                         "if poll_admission; then exit 99; fi",
                     )
@@ -1078,7 +1098,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                     'exec {capture_directory_fd}<"${capture_directory}"',
                     'capture_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${capture_directory_fd}")"',
                     'capture_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${capture_directory_fd}")"',
-                    'exe_hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; address_hash="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"; target_input_hash="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"; case_id=stock-solitude; worldspace=00037EDF',
+                    'exe_hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; address_hash="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"; target_input_hash="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"; case_id=stock-solitude; worldspace=00037EDF; staged_module_size=6',
                     "poll_admission()\n{" + function + "}",
                     "if poll_admission; then exit 99; fi",
                 )
@@ -1122,7 +1142,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                     'exec {capture_directory_fd}<"${capture_directory}"',
                     'capture_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${capture_directory_fd}")"',
                     'capture_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${capture_directory_fd}")"',
-                    'exe_hash="a"; address_hash="b"; target_input_hash="c"; case_id=stock-solitude; worldspace=00037EDF',
+                    'exe_hash="a"; address_hash="b"; target_input_hash="c"; case_id=stock-solitude; worldspace=00037EDF; staged_module_size=6',
                     "poll_admission()\n{" + function + "}",
                     "if poll_admission; then exit 99; fi",
                 )
@@ -1157,7 +1177,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                     'exec {capture_directory_fd}<"${capture_directory}"',
                     'capture_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${capture_directory_fd}")"',
                     'capture_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${capture_directory_fd}")"',
-                    'exe_hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; address_hash="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"; target_input_hash="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"; case_id=stock-solitude; worldspace=00037EDF',
+                    'exe_hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; address_hash="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"; target_input_hash="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"; case_id=stock-solitude; worldspace=00037EDF; staged_module_size=6',
                     "poll_admission()\n{" + function + "}",
                     "poll_admission",
                     'test -s "${capture_directory}/admission.jsonl"',
@@ -1204,7 +1224,7 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
                     'exec {capture_directory_fd}<"${capture_directory}"',
                     'capture_directory_device="$(stat -Lc \'%d\' "/proc/self/fd/${capture_directory_fd}")"',
                     'capture_directory_inode="$(stat -Lc \'%i\' "/proc/self/fd/${capture_directory_fd}")"',
-                    'exe_hash="a"; address_hash="b"; target_input_hash="c"; case_id=stock-solitude; worldspace=00037EDF',
+                    'exe_hash="a"; address_hash="b"; target_input_hash="c"; case_id=stock-solitude; worldspace=00037EDF; staged_module_size=6',
                     "poll_admission()\n{" + function + "}",
                     "if poll_admission; then exit 99; fi",
                 )
