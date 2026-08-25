@@ -1,5 +1,61 @@
 # Current findings
 
+## F-177 - Confirmed collision preflight snapshot and outcome binding
+
+`BuildCollisionScenePreflight` now accepts only an ordered list of opaque
+`ScannedPluginSnapshot` references. Each successful snapshot factory owns the
+plugin bytes, scanned `PluginIndex`, decoded header, and private SHA-256; its
+public API exposes only const accessors. Failed scan/header decode produces no
+snapshot. The preflight derives headers, resolver, and winners internally
+before any collision decode, so callers cannot provide independently mutable
+bytes/indexes/winners/resolver.
+
+**Confirmed:** collision mode emits the existing ordered `asset-source` events
+after mode start and before prerequisites. Semantic cell non-readiness remains
+a completed diagnostic, while invalid input, resource-limit, and allocation
+outcomes produce a failed summary/outcome, omit collision completion, and
+return nonzero. A project-owned grouped plugin and NIF reach a ready
+`project-normalized-direct-slice` through the production preflight and actual
+CLI event stream; repeated runs are deterministic apart from elapsed time,
+and no CGID/private output is created.
+
+**Confirmed:** same-length payload mutation cannot affect an existing snapshot;
+a newly created mutated snapshot has its own digest/index, and reordering
+snapshot references is the only supported load-order operation. Lower-level
+manual `PluginIndex` APIs remain available for their existing non-preflight
+tests, but they cannot enter this production boundary.
+
+**Boundary:** the ready slice remains `native_scene_complete=false`; blocker
+masks, native membership, shape/filter semantics, neighborhood scope,
+primitive/MOPP behavior, and query equivalence remain unresolved. The
+snapshot digest is an input-binding identity, not a file provenance or
+content-accuracy claim.
+
+## F-176 - Confirmed compile-plan normalized collision-scene preflight bridge
+
+`offline_compile_plan --collision-scene-preflight` now binds the actual
+compile-plan jobs to one reusable collision prerequisite context built from
+the same ordered plugin/load-order snapshot. The context reuses the existing
+physical-reference index, explicit asset selector/catalog, collision authoring
+inventory, owner-space attachment index, and transactional one-cell direct
+scene builder; it does not create a second collision model or retain
+transformed world-space triangles corpus-wide.
+
+**Confirmed:** the mode requires explicit asset sources, implies base-LAND
+planning, rejects CGID generation and publication-only flags, and writes no
+cache or private manifest. Per-cell and summary NDJSON carry deterministic
+status, error, reference status, counters, unresolved physical blocker mask,
+triangle/body/retained-byte counts, and `native_scene_complete=false`. Ready
+cells are labeled only `project-normalized-direct-slice`; unavailable,
+unsupported, resource, and allocation cells cannot appear ready.
+
+**Boundary:** this is an offline preflight checkpoint. It does not clear
+large-reference/RNAM membership, missing shapes, primitive conversion,
+serialized filter interpretation, neighborhood scope, MOPP execution, or
+query equivalence, and it cannot publish collision-modified CGIDs. Native
+scene completeness and accurate collision-filtered generation remain
+**Unknown**. No Skyrim, game, private asset, or runtime input was used.
+
 ## F-175 - Confirmed static selected-Proton schema-3 mapped-image contract
 
 The developer-only large-reference path now has a schema-3 contract for

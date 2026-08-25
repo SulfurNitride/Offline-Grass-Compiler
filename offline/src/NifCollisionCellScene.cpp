@@ -506,6 +506,11 @@ namespace ogc
             result.counters.triangles = triangles.size();
             result.triangles = std::move(triangles);
             result.bodies = std::move(bodies);
+            if (result.counters.normalizedReferences != 0u) {
+                result.referenceStatus =
+                    NifCollisionReferencePlacementStatus::
+                        normalizedReferenceSpaceReady;
+            }
             result.status =
                 NifCollisionCellSceneStatus::normalizedDirectSliceReady;
             return result;

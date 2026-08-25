@@ -40,6 +40,7 @@ namespace
             Contains(helpText, "OfflineGrassCore " OGC_VERSION) &&
                 Contains(helpText, "-h, --help") &&
                 Contains(helpText, "--version") &&
+                Contains(helpText, "--collision-scene-preflight") &&
                 Contains(helpText, "--resume-identical") &&
                 Contains(helpText, "--max-grass-types-per-texture") &&
                 Contains(helpText, "--max-grass-types-per-texure") &&
@@ -249,6 +250,50 @@ namespace
             "generation still requires an explicit plugin load order");
     }
 
+    void TestCollisionScenePreflightConstraints()
+    {
+        const auto ready = Parse({
+            "--collision-scene-preflight",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            static_cast<bool>(ready) &&
+                ready.options.collisionScenePreflight &&
+                ready.options.compileBaseLand &&
+                !ready.options.generateGrass,
+            "collision scene preflight implies base-LAND without generation");
+
+        const auto noSource = Parse({
+            "--collision-scene-preflight", "plugin.esm",
+        });
+        Require(
+            noSource.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(noSource.error, "requires at least one --asset-source"),
+            "collision scene preflight requires explicit asset sources");
+
+        const auto publication = Parse({
+            "--collision-scene-preflight",
+            "--asset-source", "loose=/Data",
+            "--generate-grass", "/output",
+            "plugin.esm",
+        });
+        Require(
+            publication.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(publication.error, "cannot be combined"),
+            "collision scene preflight rejects CGID publication");
+
+        const auto policy = Parse({
+            "--collision-scene-preflight",
+            "--asset-source", "loose=/Data",
+            "--resume-identical", "plugin.esm",
+        });
+        Require(
+            policy.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(policy.error, "publication policy"),
+            "collision scene preflight rejects publication-only policy");
+    }
+
     void TestResumePolicy()
     {
         const auto resume = Parse({
@@ -292,6 +337,7 @@ int main()
     TestAliasProvenance();
     TestValidationFailures();
     TestGenerationConstraints();
+    TestCollisionScenePreflightConstraints();
     TestResumePolicy();
     return EXIT_SUCCESS;
 }

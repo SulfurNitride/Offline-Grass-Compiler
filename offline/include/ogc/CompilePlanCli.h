@@ -22,6 +22,7 @@ namespace ogc
     struct CompilePlanCliOptions
     {
         bool compileBaseLand{};
+        bool collisionScenePreflight{};
         bool generateGrass{};
         bool replaceExisting{};
         bool resumeIdentical{};

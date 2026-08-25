@@ -1,5 +1,31 @@
 # Prioritized unknowns
 
+## 2026-08-24 - Collision preflight snapshot and operational boundary
+
+**Confirmed:** the production preflight now consumes only successful opaque
+scanned-plugin snapshots that own bytes, index, header, and private digest;
+headers, resolver, and winners are derived internally from the ordered
+snapshot references. The CLI distinguishes completed semantic non-readiness
+from failed operational input/resource/allocation outcomes.
+
+**Unknown:** this source identity does not establish native scene semantics,
+file provenance, Havok/NGIO equivalence, or safe collision-filtered CGID
+publication. A ready project-normalized slice remains diagnostic only and
+continues to report `native_scene_complete=false` with unresolved blockers.
+
+## 2026-08-24 - Compile-plan collision preflight boundary
+
+**Confirmed:** the compile-plan preflight can now assemble and report the
+existing project-normalized direct-CELL slice for each real compile job while
+retaining exact unresolved blocker masks. This does not make a ready slice a
+native scene.
+
+**Unknown:** native RNAM/large-reference membership, missing-shape behavior,
+primitive conversion, serialized collision-filter interpretation, neighborhood
+scope, MOPP/Havok execution, collector ordering, and query equivalence remain
+unestablished. The mode therefore cannot authorize collision-modified CGID
+publication or accurate collision-aware generation.
+
 ## 2026-08-24 - Remaining race and runtime-provenance unknowns
 
 **Confirmed:** native mapped-image success performs a complete post-comparison

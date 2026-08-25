@@ -23,6 +23,7 @@ add_library(
     src/CollisionBvh.cpp
     src/CollisionAuthoringInventory.cpp
     src/CollisionGeometry.cpp
+    src/CollisionScenePreflight.cpp
     src/CompilePlanCli.cpp
     src/EnableStateGraph.cpp
     src/Half.cpp
@@ -582,6 +583,32 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_compile_plan_cli_tests
         COMMAND offline_compile_plan_cli_tests
+    )
+
+    add_test(
+        NAME offline_collision_scene_preflight_integration_tests
+        COMMAND ${CMAKE_COMMAND}
+            -DWRITER=$<TARGET_FILE:offline_collision_scene_preflight_tests>
+            -DCOMPILER=$<TARGET_FILE:offline_compile_plan>
+            -DROOT=${CMAKE_CURRENT_BINARY_DIR}/collision-scene-preflight-integration
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/CollisionScenePreflightIntegration.cmake
+    )
+
+    add_executable(
+        offline_collision_scene_preflight_tests
+        tests/CollisionScenePreflightTests.cpp
+    )
+    target_link_libraries(
+        offline_collision_scene_preflight_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_collision_scene_preflight_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_collision_scene_preflight_tests
+        COMMAND offline_collision_scene_preflight_tests
     )
 endif()
 

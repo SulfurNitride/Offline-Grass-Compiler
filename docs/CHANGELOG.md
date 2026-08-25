@@ -3,6 +3,40 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Collision preflight snapshot/outcome and CLI integration repair
+
+- Replaced independently mutable collision inputs with an opaque movable
+  `ScannedPluginSnapshot` that owns the plugin bytes, scanned index, decoded
+  header, and private digest. The successful factory is the only production
+  join point; failed scan/header decode yields no snapshot.
+- Collision preflight now accepts only ordered snapshot references and derives
+  headers, resolver, and winners internally. Same-length payload replacement
+  cannot alter an existing snapshot, and snapshot pointer ordering is the only
+  load-order input.
+- Emit ordered `asset-source` events when either generation or collision
+  preflight consumes sources. Distinguish semantic non-readiness from
+  operational failure: the latter emits a failed outcome, omits completion,
+  and exits nonzero.
+- Added a project-owned nonempty grouped-plugin/NIF fixture and an actual
+  `offline_compile_plan` CTest driver. It proves a ready normalized slice,
+  deterministic repeated event output, no publication, and a bounded
+  4097-reference resource-limit failure path.
+
+## 2026-08-24 - Compile-plan collision-scene preflight bridge
+
+- Added `offline_compile_plan --collision-scene-preflight`, which requires
+  explicit asset sources, implies base-LAND planning, rejects CGID generation
+  and publication-only flags, and writes no cache or private manifest.
+- Added a reusable bounded preflight core that binds the compile plan's exact
+  winning load-order snapshot to the existing physical-reference, asset
+  catalog, authoring, owner-attachment, and one-cell direct-slice builders.
+- Added deterministic per-cell and aggregate collision diagnostics. Ready
+  results are labeled `project-normalized-direct-slice` and always retain
+  `native_scene_complete=false`; unresolved blockers and unavailable/resource
+  statuses remain visible.
+- Added parser and synthetic empty/mismatched-snapshot coverage. No Skyrim,
+  game, private asset, or runtime execution was used.
+
 ## 2026-08-24 - Static mapped-image/profile gate race hardening
 
 - Added a complete final native hash/path/identity/size revalidation after the

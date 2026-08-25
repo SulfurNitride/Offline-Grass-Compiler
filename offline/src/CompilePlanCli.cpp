@@ -21,6 +21,8 @@ namespace ogc
             "  -h, --help                         Show this help and exit.\n"
             "      --version                      Show the compiler version and exit.\n"
             "      --compile-base-land             Enable base-LAND placement.\n"
+            "      --collision-scene-preflight    Assemble bounded normalized direct-CELL\n"
+            "                                      scenes for the compile jobs (no cache or CGIDs).\n"
             "      --generate-grass OUTPUT_GRASS_DIR\n"
             "                                      Generate CGID files (implies base-LAND).\n"
             "      --asset-source SPEC              Explicit loose=DIR or bsa=ARCHIVE source;\n"
@@ -111,6 +113,12 @@ namespace ogc
                     return result;
                 }
                 if (option == "--compile-base-land") {
+                    options.compileBaseLand = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--collision-scene-preflight") {
+                    options.collisionScenePreflight = true;
                     options.compileBaseLand = true;
                     ++index;
                     continue;
@@ -249,10 +257,29 @@ namespace ogc
                     arguments.size(),
                     "--resume-identical is mutually exclusive with --replace-existing");
             }
+            if (options.collisionScenePreflight && options.generateGrass) {
+                return Invalid(
+                    arguments.size(),
+                    "--collision-scene-preflight cannot be combined with --generate-grass");
+            }
+            if (options.collisionScenePreflight &&
+                (options.replaceExisting || options.resumeIdentical ||
+                 options.allowUnverifiedEmptyCgid)) {
+                return Invalid(
+                    arguments.size(),
+                    "collision-scene preflight cannot be combined with publication policy flags");
+            }
+            if (options.collisionScenePreflight &&
+                options.assetSourceTexts.empty()) {
+                return Invalid(
+                    arguments.size(),
+                    "--collision-scene-preflight requires at least one --asset-source");
+            }
             if ((options.replaceExisting ||
                     options.resumeIdentical ||
                     options.allowUnverifiedEmptyCgid ||
-                    !options.assetSourceTexts.empty()) &&
+                    (!options.assetSourceTexts.empty() &&
+                        !options.collisionScenePreflight)) &&
                 !options.generateGrass) {
                 return Invalid(
                     arguments.size(),

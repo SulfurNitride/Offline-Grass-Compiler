@@ -1,5 +1,6 @@
 #include "ogc/BaseLandCompiler.h"
 #include "ogc/AssetSourceConfig.h"
+#include "ogc/CollisionScenePreflight.h"
 #include "ogc/CgidOutputRun.h"
 #include "ogc/CompilePlanCli.h"
 #include "ogc/LandscapeRecords.h"
@@ -57,9 +58,7 @@ namespace
     struct PluginInput
     {
         std::filesystem::path path;
-        std::vector<std::byte> bytes;
-        ogc::PluginIndex index;
-        ogc::PluginHeader header;
+        ogc::ScannedPluginSnapshot snapshot;
     };
 
     struct PlacementTypeSummary
@@ -138,6 +137,18 @@ namespace
         std::string publicationError;
         std::string publishedPath;
         bool preflightIdentical{};
+        std::string collisionSceneStatus{ "not-requested" };
+        std::string collisionSceneReferenceStatus{ "not-attempted" };
+        std::string collisionSceneError;
+        std::size_t collisionSceneReferences{};
+        std::size_t collisionSceneExcludedNonDirectReferences{};
+        std::size_t collisionSceneDirectCandidates{};
+        std::size_t collisionSceneNormalizedReferences{};
+        std::size_t collisionSceneTriangles{};
+        std::size_t collisionSceneBodies{};
+        std::size_t collisionSceneRetainedBytes{};
+        std::uint32_t collisionSceneUnresolvedBlockers{};
+        bool collisionSceneNativeComplete{};
     };
 
     struct WorldspaceDefinition
@@ -393,6 +404,52 @@ namespace
         return "unknown";
     }
 
+    std::string_view CollisionScenePreflightStatusText(
+        ogc::CollisionScenePreflightCellStatus status)
+    {
+        using Status = ogc::CollisionScenePreflightCellStatus;
+        switch (status) {
+        case Status::ready: return "ready";
+        case Status::missingPhysicalCell: return "missing-physical-cell";
+        case Status::invalidInput: return "invalid-input";
+        case Status::unsupportedCellIdentity: return "unsupported-cell-identity";
+        case Status::incompleteDirectReferences:
+            return "incomplete-direct-references";
+        case Status::unsupportedCollisionLayer:
+            return "unsupported-collision-layer";
+        case Status::resourceLimit: return "resource-limit";
+        case Status::allocationFailure: return "allocation-failure";
+        }
+        return "unknown";
+    }
+
+    std::string_view CollisionSceneReferenceStatusText(
+        ogc::NifCollisionReferencePlacementStatus status)
+    {
+        using Status = ogc::NifCollisionReferencePlacementStatus;
+        switch (status) {
+        case Status::normalizedReferenceSpaceReady: return "ready";
+        case Status::notAttempted: return "not-attempted";
+        case Status::unsupportedMembership: return "unsupported-membership";
+        case Status::physicalBlocked: return "physical-blocked";
+        case Status::assetUnavailable: return "asset-unavailable";
+        case Status::ownerUnavailable: return "owner-unavailable";
+        case Status::invalidInput: return "invalid-input";
+        case Status::nonFiniteInput: return "non-finite-input";
+        case Status::unsupportedRotationDomain:
+            return "unsupported-rotation-domain";
+        case Status::zeroScale: return "zero-scale";
+        case Status::arithmeticOverflow: return "arithmetic-overflow";
+        case Status::nonFiniteOutput: return "non-finite-output";
+        case Status::floatRangeOverflow: return "float-range-overflow";
+        case Status::degenerateAfterFloatConversion:
+            return "degenerate-after-float-conversion";
+        case Status::resourceLimit: return "resource-limit";
+        case Status::allocationFailure: return "allocation-failure";
+        }
+        return "unknown";
+    }
+
     std::string_view GrassLinkSelectionStatusText(const CellJob& job)
     {
         if (job.perTextureCappedAnchorLinks != 0 ||
@@ -447,6 +504,26 @@ namespace
     void EmitError(std::string_view message)
     {
         Emit("\"event\":\"error\",\"message\":" + JsonString(message));
+    }
+
+    void EmitCollisionScenePreflightFailure(std::string_view message)
+    {
+        EmitError(message);
+        Emit(
+            "\"event\":\"collision-scene-preflight-summary\","
+            "\"result\":\"not-established\","
+            "\"outcome\":\"failed\","
+            "\"operational_failure\":true,"
+            "\"failure_reason\":" + JsonString(message) +
+            ",\"native_scene_complete\":false,"
+            "\"cells_total\":0,\"ready_cells\":0,"
+            "\"unresolved_blocker_mask\":0");
+        Emit(
+            "\"event\":\"collision-scene-preflight-outcome\","
+            "\"outcome\":\"failed\","
+            "\"status\":\"operational-failure\","
+            "\"native_scene_complete\":false,"
+            "\"error\":" + JsonString(message));
     }
 
     bool ReadFile(const std::filesystem::path& path, std::vector<std::byte>& bytes)
@@ -533,6 +610,7 @@ int main(int argc, char** argv)
     }
     const auto& cli = parsedCli.options;
     const bool compileBaseLand = cli.compileBaseLand;
+    const bool collisionScenePreflight = cli.collisionScenePreflight;
     const bool generateGrass = cli.generateGrass;
     const bool replaceExisting = cli.replaceExisting;
     const bool resumeIdentical = cli.resumeIdentical;
@@ -553,7 +631,7 @@ int main(int argc, char** argv)
     const auto pluginCount = pluginPaths.size();
 
     ogc::ExplicitAssetSourcesResult assetSources;
-    if (generateGrass) {
+    if (generateGrass || collisionScenePreflight) {
         std::vector<std::string_view> sourceViews;
         sourceViews.reserve(assetSourceTexts.size());
         for (const auto& source : assetSourceTexts) {
@@ -637,6 +715,11 @@ int main(int argc, char** argv)
         ",\"placement_mode\":" +
         JsonString(generateGrass ? "base-land-cgid" :
             (compileBaseLand ? "base-land-logical" : "plan-only")) +
+        ",\"collision_scene_mode\":" +
+        JsonString(collisionScenePreflight ?
+            "project-normalized-direct-slice-preflight" : "not-requested") +
+        ",\"collision_scene_native_complete\":" +
+        (collisionScenePreflight ? "false" : "null") +
         ",\"scene_query_mode\":\"primary-terrain-only\"" +
         ",\"estimated_output_bytes\":null,"
         "\"estimate_status\":" +
@@ -651,7 +734,7 @@ int main(int argc, char** argv)
         std::to_string(ogc::kMaximumGrassParamsPerAnchor) +
         ","
         "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\"");
-    if (generateGrass) {
+    if (generateGrass || collisionScenePreflight) {
         for (const auto& source : assetSources.specifications) {
             Emit(
                 "\"event\":\"asset-source\",\"index\":" +
@@ -707,48 +790,39 @@ int main(int argc, char** argv)
     inputs.reserve(static_cast<std::size_t>(pluginCount));
     std::size_t scannedBytes = 0;
     for (const auto& pluginPath : pluginPaths) {
-        PluginInput input{};
-        input.path = pluginPath;
-        if (!ReadFile(input.path, input.bytes)) {
-            EmitError("could not read " + input.path.string());
+        std::vector<std::byte> bytes;
+        if (!ReadFile(pluginPath, bytes)) {
+            EmitError("could not read " + pluginPath.string());
             return EXIT_FAILURE;
         }
-        auto scan = ogc::ScanPlugin(input.bytes);
-        if (!scan) {
+        auto snapshot = ogc::ScanPluginSnapshot(
+            std::move(bytes), pluginPath.filename().string());
+        if (!snapshot) {
             EmitError(
-                input.path.string() + ": scan failed at byte " +
-                std::to_string(scan.errorOffset) + ": " + scan.error);
+                pluginPath.string() + ": scan failed at byte " +
+                std::to_string(snapshot.errorOffset) + ": " + snapshot.error);
             return EXIT_FAILURE;
         }
-        input.index = std::move(scan.index);
-        auto header = ogc::DecodePluginHeader(
-            input.bytes,
-            input.index,
-            input.path.filename().string());
-        if (!header) {
-            EmitError(input.path.string() + ": " + header.error);
-            return EXIT_FAILURE;
-        }
-        input.header = std::move(header.value);
+        const auto& scanned = *snapshot.value;
         Emit(
             "\"event\":\"plugin-input\",\"index\":" +
             std::to_string(inputs.size()) +
-            ",\"path\":" + JsonString(input.path.string()) +
-            ",\"plugin\":" + JsonString(input.header.name) +
-            ",\"bytes\":" + std::to_string(input.bytes.size()) +
+            ",\"path\":" + JsonString(pluginPath.string()) +
+            ",\"plugin\":" + JsonString(scanned.Header().name) +
+            ",\"bytes\":" + std::to_string(scanned.Bytes().size()) +
             ",\"sha256\":" +
-            JsonString(ogc::ComputeSha256(input.bytes)) +
+            JsonString(scanned.Sha256()) +
             ",\"precedence\":\"explicit-load-order\"");
-        scannedBytes += input.bytes.size();
+        scannedBytes += scanned.Bytes().size();
         const auto elapsed = SecondsSince(started);
         Emit(
             "\"event\":\"progress\",\"stage\":\"scan\","
-            "\"plugin\":" + JsonString(input.header.name) +
+            "\"plugin\":" + JsonString(scanned.Header().name) +
             ",\"completed\":" + std::to_string(scannedBytes) +
             ",\"total\":" + std::to_string(totalBytes) +
             ",\"eta_seconds\":" + std::to_string(EstimateRemaining(
                 elapsed, scannedBytes, totalBytes)));
-        inputs.push_back(std::move(input));
+        inputs.push_back(PluginInput{ pluginPath, std::move(*snapshot.value) });
     }
 
     std::vector<ogc::PluginHeader> headers;
@@ -756,8 +830,8 @@ int main(int argc, char** argv)
     headers.reserve(inputs.size());
     indexes.reserve(inputs.size());
     for (const auto& input : inputs) {
-        headers.push_back(input.header);
-        indexes.push_back(input.index);
+        headers.push_back(input.snapshot.Header());
+        indexes.push_back(input.snapshot.Index());
     }
     const auto winners = ogc::ResolveWinningRecords(headers, indexes);
     if (!winners) {
@@ -773,6 +847,45 @@ int main(int argc, char** argv)
         "\"event\":\"resolution\",\"winning_records\":" +
         std::to_string(winners.value.size()));
 
+    std::optional<ogc::CollisionScenePreflightContext>
+        collisionScenePreflightContext;
+    if (collisionScenePreflight) {
+        std::vector<const ogc::ScannedPluginSnapshot*> snapshots;
+        snapshots.reserve(inputs.size());
+        for (const auto& input : inputs) {
+            snapshots.push_back(&input.snapshot);
+        }
+        const auto preflight = ogc::BuildCollisionScenePreflight(
+            snapshots,
+            assetSources.sources);
+        if (!preflight) {
+            EmitCollisionScenePreflightFailure(
+                "collision scene preflight prerequisites failed: " +
+                preflight.error);
+            return EXIT_FAILURE;
+        }
+        collisionScenePreflightContext.emplace(std::move(preflight.context));
+        const auto& physicalCounters =
+            collisionScenePreflightContext->physicalReferences.Counters();
+        const auto& authoringCounters =
+            collisionScenePreflightContext->authoring.Counters();
+        Emit(
+            "\"event\":\"collision-scene-preflight-prerequisites\","
+            "\"result\":\"ready\","
+            "\"scene_result\":\"project-normalized-direct-slice-preflight\","
+            "\"native_scene_complete\":false,"
+            "\"cells\":" +
+            std::to_string(collisionScenePreflightContext->authoring.Cells().size()) +
+            ",\"references\":" +
+            std::to_string(authoringCounters.references) +
+            ",\"direct_candidates\":" +
+            std::to_string(authoringCounters.directCellCandidates) +
+            ",\"physical_cell_buckets\":" +
+            std::to_string(physicalCounters.cellBuckets) +
+            ",\"assets\":" +
+            std::to_string(authoringCounters.assets));
+    }
+
     std::map<Key, CellDefinition> cellDefinitions;
     std::map<Key, WorldspaceDefinition> worldspaceDefinitions;
     std::map<Key, ogc::GrassRecord> grassDefinitions;
@@ -780,11 +893,11 @@ int main(int argc, char** argv)
     std::size_t unresolvedGrassLinks = 0;
     for (const auto& winner : winners.value) {
         const auto& input = inputs[winner.pluginIndex];
-        const auto& record = input.index.records[winner.recordIndex];
+        const auto& record = input.snapshot.Index().records[winner.recordIndex];
         if (winner.deleted || record.type != kWorldspace) {
             continue;
         }
-        const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+        const auto payload = ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
         if (!payload) {
             EmitError(input.path.string() + ": " + payload.error);
             return EXIT_FAILURE;
@@ -811,7 +924,7 @@ int main(int argc, char** argv)
         }
         definition.record = std::move(worldspace.value);
         definition.source = ogc::SoulCairnSourceProvenance{
-            ogc::NormalizePluginName(input.header.name),
+            ogc::NormalizePluginName(input.snapshot.Header().name),
             winner.pluginIndex,
             winner.recordIndex,
         };
@@ -820,9 +933,9 @@ int main(int argc, char** argv)
     }
     for (const auto& winner : winners.value) {
         const auto& input = inputs[winner.pluginIndex];
-        const auto& record = input.index.records[winner.recordIndex];
+        const auto& record = input.snapshot.Index().records[winner.recordIndex];
         if (!winner.deleted && record.type == kGrass) {
-            const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+            const auto payload = ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
             if (!payload) {
                 EmitError(input.path.string() + ": " + payload.error);
                 return EXIT_FAILURE;
@@ -893,11 +1006,11 @@ int main(int argc, char** argv)
     }
     for (const auto& winner : winners.value) {
         const auto& input = inputs[winner.pluginIndex];
-        const auto& record = input.index.records[winner.recordIndex];
+        const auto& record = input.snapshot.Index().records[winner.recordIndex];
         if (winner.deleted || record.type != kLandscapeTexture) {
             continue;
         }
-        const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+        const auto payload = ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
         if (!payload) {
             EmitError(input.path.string() + ": " + payload.error);
             return EXIT_FAILURE;
@@ -932,11 +1045,11 @@ int main(int argc, char** argv)
 
     for (const auto& winner : winners.value) {
         const auto& input = inputs[winner.pluginIndex];
-        const auto& record = input.index.records[winner.recordIndex];
+        const auto& record = input.snapshot.Index().records[winner.recordIndex];
         if (winner.deleted || record.type != kCell) {
             continue;
         }
-        const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+        const auto payload = ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
         if (!payload) {
             EmitError(input.path.string() + ": " + payload.error);
             return EXIT_FAILURE;
@@ -952,7 +1065,7 @@ int main(int argc, char** argv)
                 CellDefinition{
                     std::move(cell.value),
                     ogc::SoulCairnSourceProvenance{
-                        ogc::NormalizePluginName(input.header.name),
+                        ogc::NormalizePluginName(input.snapshot.Header().name),
                         winner.pluginIndex,
                         winner.recordIndex,
                     },
@@ -973,10 +1086,10 @@ int main(int argc, char** argv)
     for (std::size_t position = 0; position < winners.value.size(); ++position) {
         const auto& winner = winners.value[position];
         const auto& input = inputs[winner.pluginIndex];
-        const auto& record = input.index.records[winner.recordIndex];
+        const auto& record = input.snapshot.Index().records[winner.recordIndex];
         if (!winner.deleted && record.type == kLandscape) {
             ++landscapeCount;
-            const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+            const auto payload = ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
             if (!payload) {
                 EmitError(input.path.string() + ": " + payload.error);
                 return EXIT_FAILURE;
@@ -1179,7 +1292,7 @@ int main(int argc, char** argv)
                                 landscape.value,
                                 winner.pluginIndex,
                                 winner.recordIndex,
-                                input.header.name,
+                                input.snapshot.Header().name,
                                 *worldspace.value,
                                 worldspaceDefinition->second,
                                 *cell.value,
@@ -1362,6 +1475,38 @@ int main(int argc, char** argv)
                         }
                     }
                     job.effectiveGrassLinks = std::move(effectiveGrassLinks);
+                    if (collisionScenePreflight) {
+                        const ogc::GrassSceneCellIdentity identity{
+                            job.worldspace,
+                            job.cell,
+                            job.coordinates,
+                        };
+                        const auto collision =
+                            ogc::BuildCollisionScenePreflightCell(
+                                *collisionScenePreflightContext,
+                                identity);
+                        job.collisionSceneStatus = std::string(
+                            CollisionScenePreflightStatusText(collision.status));
+                        job.collisionSceneReferenceStatus = std::string(
+                            CollisionSceneReferenceStatusText(
+                                collision.referenceStatus));
+                        job.collisionSceneError = collision.error;
+                        job.collisionSceneReferences = collision.counters.references;
+                        job.collisionSceneExcludedNonDirectReferences =
+                            collision.counters.excludedNonDirectReferences;
+                        job.collisionSceneDirectCandidates =
+                            collision.counters.directCandidates;
+                        job.collisionSceneNormalizedReferences =
+                            collision.counters.normalizedReferences;
+                        job.collisionSceneTriangles = collision.counters.triangles;
+                        job.collisionSceneBodies = collision.bodies;
+                        job.collisionSceneRetainedBytes = collision.retainedBytes;
+                        job.collisionSceneUnresolvedBlockers =
+                            static_cast<std::uint32_t>(
+                                collision.unresolvedPhysicalBlockers);
+                        job.collisionSceneNativeComplete =
+                            collision.nativeSceneComplete;
+                    }
                     jobs.push_back(std::move(job));
                 }
             }
@@ -1472,13 +1617,13 @@ int main(int argc, char** argv)
                 return failed;
             }
             const auto& input = inputs[job.winningPluginIndex];
-            if (job.winningRecordIndex >= input.index.records.size()) {
+            if (job.winningRecordIndex >= input.snapshot.Index().records.size()) {
                 failed.error = "winning LAND record index is invalid";
                 return failed;
             }
             const auto& record =
-                input.index.records[job.winningRecordIndex];
-            const auto payload = ogc::ReadRecordPayload(input.bytes, record);
+                input.snapshot.Index().records[job.winningRecordIndex];
+            const auto payload = ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
             if (!payload) {
                 failed.error = payload.error;
                 return failed;
@@ -1532,7 +1677,7 @@ int main(int argc, char** argv)
                     landscape.value,
                     job.winningPluginIndex,
                     job.winningRecordIndex,
-                    input.header.name,
+                    input.snapshot.Header().name,
                     job.worldspace,
                     worldspaceDefinition->second,
                     job.cell,
@@ -2053,6 +2198,26 @@ int main(int argc, char** argv)
     std::uint64_t placementSceneRelocated = 0;
     std::uint64_t placementSceneUnsupported = 0;
     std::uint64_t placementSceneErrors = 0;
+    std::size_t collisionSceneReadyCells = 0;
+    std::size_t collisionSceneMissingPhysicalCells = 0;
+    std::size_t collisionSceneUnsupportedIdentityCells = 0;
+    std::size_t collisionSceneIncompleteCells = 0;
+    std::size_t collisionSceneUnsupportedLayerCells = 0;
+    std::size_t collisionSceneResourceLimitCells = 0;
+    std::size_t collisionSceneAllocationFailureCells = 0;
+    std::size_t collisionSceneInvalidCells = 0;
+    std::size_t collisionScenePhysicalBlockedCells = 0;
+    std::size_t collisionSceneAssetUnavailableCells = 0;
+    std::size_t collisionSceneOwnerUnavailableCells = 0;
+    std::uint64_t collisionSceneReferences = 0;
+    std::uint64_t collisionSceneDirectCandidates = 0;
+    std::uint64_t collisionSceneNormalizedReferences = 0;
+    std::uint64_t collisionSceneTriangles = 0;
+    std::uint64_t collisionSceneBodies = 0;
+    std::uint64_t collisionSceneRetainedBytes = 0;
+    std::uint32_t collisionSceneBlockerMask = 0;
+    bool collisionSceneOperationalFailure = false;
+    std::string collisionSceneOperationalError;
     for (const auto& job : jobs) {
         const auto waterStatusIndex =
             static_cast<std::size_t>(job.waterResolution.status);
@@ -2112,6 +2277,72 @@ int main(int argc, char** argv)
                 placementPayloadBytes, job.placementPayloadBytes)) {
             EmitError("compile-plan aggregate counter overflowed");
             return EXIT_FAILURE;
+        }
+        if (collisionScenePreflight) {
+            if (!CheckedAccumulate(
+                    collisionSceneReferences,
+                    static_cast<std::uint64_t>(job.collisionSceneReferences)) ||
+                !CheckedAccumulate(
+                    collisionSceneDirectCandidates,
+                    static_cast<std::uint64_t>(
+                        job.collisionSceneDirectCandidates)) ||
+                !CheckedAccumulate(
+                    collisionSceneNormalizedReferences,
+                    static_cast<std::uint64_t>(
+                        job.collisionSceneNormalizedReferences)) ||
+                !CheckedAccumulate(
+                    collisionSceneTriangles,
+                    static_cast<std::uint64_t>(job.collisionSceneTriangles)) ||
+                !CheckedAccumulate(
+                    collisionSceneBodies,
+                    static_cast<std::uint64_t>(job.collisionSceneBodies)) ||
+                !CheckedAccumulate(
+                    collisionSceneRetainedBytes,
+                    static_cast<std::uint64_t>(
+                        job.collisionSceneRetainedBytes))) {
+                EmitError("collision scene preflight counter overflowed");
+                return EXIT_FAILURE;
+            }
+            if (job.collisionSceneStatus == "ready") {
+                ++collisionSceneReadyCells;
+            } else if (job.collisionSceneStatus == "missing-physical-cell") {
+                ++collisionSceneMissingPhysicalCells;
+            } else if (job.collisionSceneStatus == "unsupported-cell-identity") {
+                ++collisionSceneUnsupportedIdentityCells;
+            } else if (job.collisionSceneStatus ==
+                       "incomplete-direct-references") {
+                ++collisionSceneIncompleteCells;
+            } else if (job.collisionSceneStatus ==
+                       "unsupported-collision-layer") {
+                ++collisionSceneUnsupportedLayerCells;
+            } else if (job.collisionSceneStatus == "resource-limit") {
+                ++collisionSceneResourceLimitCells;
+            } else if (job.collisionSceneStatus == "allocation-failure") {
+                ++collisionSceneAllocationFailureCells;
+            } else if (job.collisionSceneStatus == "invalid-input") {
+                ++collisionSceneInvalidCells;
+            }
+            if (job.collisionSceneStatus == "invalid-input" ||
+                job.collisionSceneStatus == "resource-limit" ||
+                job.collisionSceneStatus == "allocation-failure") {
+                collisionSceneOperationalFailure = true;
+                if (collisionSceneOperationalError.empty()) {
+                    collisionSceneOperationalError =
+                        "cell " + FormKeyText(job.cell) + ": " +
+                        (job.collisionSceneError.empty() ?
+                            job.collisionSceneStatus : job.collisionSceneError);
+                }
+            }
+            if (job.collisionSceneReferenceStatus == "physical-blocked") {
+                ++collisionScenePhysicalBlockedCells;
+            } else if (job.collisionSceneReferenceStatus ==
+                       "asset-unavailable") {
+                ++collisionSceneAssetUnavailableCells;
+            } else if (job.collisionSceneReferenceStatus ==
+                       "owner-unavailable") {
+                ++collisionSceneOwnerUnavailableCells;
+            }
+            collisionSceneBlockerMask |= job.collisionSceneUnresolvedBlockers;
         }
         const auto cacheFilename = ogc::BuildGrassCacheFilename(
             job.worldspaceEditorId,
@@ -2241,7 +2472,37 @@ int main(int argc, char** argv)
                 JsonString(job.publicationError)) +
             ",\"published_path\":" +
             (job.publishedPath.empty() ? "null" :
-                JsonString(job.publishedPath)));
+                JsonString(job.publishedPath)) +
+            (collisionScenePreflight ?
+                ",\"collision_scene_result\":" +
+                JsonString(job.collisionSceneStatus == "ready" ?
+                    "project-normalized-direct-slice" : "not-ready") +
+                ",\"collision_scene_status\":" +
+                JsonString(job.collisionSceneStatus) +
+                ",\"collision_scene_reference_status\":" +
+                JsonString(job.collisionSceneReferenceStatus) +
+                ",\"collision_scene_error\":" +
+                (job.collisionSceneError.empty() ? "null" :
+                    JsonString(job.collisionSceneError)) +
+                ",\"collision_scene_native_complete\":" +
+                (job.collisionSceneNativeComplete ? "true" : "false") +
+                ",\"collision_scene_unresolved_blockers\":" +
+                std::to_string(job.collisionSceneUnresolvedBlockers) +
+                ",\"collision_scene_references\":" +
+                std::to_string(job.collisionSceneReferences) +
+                ",\"collision_scene_excluded_non_direct_references\":" +
+                std::to_string(job.collisionSceneExcludedNonDirectReferences) +
+                ",\"collision_scene_direct_candidates\":" +
+                std::to_string(job.collisionSceneDirectCandidates) +
+                ",\"collision_scene_normalized_references\":" +
+                std::to_string(job.collisionSceneNormalizedReferences) +
+                ",\"collision_scene_triangles\":" +
+                std::to_string(job.collisionSceneTriangles) +
+                ",\"collision_scene_bodies\":" +
+                std::to_string(job.collisionSceneBodies) +
+                ",\"collision_scene_retained_bytes\":" +
+                std::to_string(job.collisionSceneRetainedBytes) :
+                std::string{}));
     }
     const auto generationHasFailures =
         generationFailedCells != 0 || generationBlockedCells != 0;
@@ -2289,6 +2550,69 @@ int main(int argc, char** argv)
         ",\"parent_cycle\":" +
         std::to_string(waterStatusCounts[static_cast<std::size_t>(
             ogc::WaterResolutionStatus::parentCycle)]));
+    if (collisionScenePreflight) {
+        Emit(
+            "\"event\":\"collision-scene-preflight-summary\","
+            "\"result\":\"project-normalized-direct-slice-preflight\","
+            "\"outcome\":" + JsonString(
+                collisionSceneOperationalFailure ? "failed" : "completed") +
+            ",\"operational_failure\":" +
+            (collisionSceneOperationalFailure ? "true" : "false") +
+            ",\"failure_reason\":" +
+            (collisionSceneOperationalError.empty() ? "null" :
+                JsonString(collisionSceneOperationalError)) + ","
+            "\"native_scene_complete\":false,"
+            "\"cells_total\":" + std::to_string(jobs.size()) +
+            ",\"ready_cells\":" +
+            std::to_string(collisionSceneReadyCells) +
+            ",\"missing_physical_cells\":" +
+            std::to_string(collisionSceneMissingPhysicalCells) +
+            ",\"unsupported_identity_cells\":" +
+            std::to_string(collisionSceneUnsupportedIdentityCells) +
+            ",\"incomplete_cells\":" +
+            std::to_string(collisionSceneIncompleteCells) +
+            ",\"unsupported_collision_layer_cells\":" +
+            std::to_string(collisionSceneUnsupportedLayerCells) +
+            ",\"resource_limit_cells\":" +
+            std::to_string(collisionSceneResourceLimitCells) +
+            ",\"allocation_failure_cells\":" +
+            std::to_string(collisionSceneAllocationFailureCells) +
+            ",\"invalid_cells\":" +
+            std::to_string(collisionSceneInvalidCells) +
+            ",\"physical_blocked_cells\":" +
+            std::to_string(collisionScenePhysicalBlockedCells) +
+            ",\"asset_unavailable_cells\":" +
+            std::to_string(collisionSceneAssetUnavailableCells) +
+            ",\"owner_unavailable_cells\":" +
+            std::to_string(collisionSceneOwnerUnavailableCells) +
+            ",\"references\":" +
+            std::to_string(collisionSceneReferences) +
+            ",\"direct_candidates\":" +
+            std::to_string(collisionSceneDirectCandidates) +
+            ",\"normalized_references\":" +
+            std::to_string(collisionSceneNormalizedReferences) +
+            ",\"triangles\":" +
+            std::to_string(collisionSceneTriangles) +
+            ",\"bodies\":" +
+            std::to_string(collisionSceneBodies) +
+            ",\"retained_bytes\":" +
+            std::to_string(collisionSceneRetainedBytes) +
+            ",\"unresolved_blocker_mask\":" +
+            std::to_string(collisionSceneBlockerMask));
+        Emit(
+            "\"event\":\"collision-scene-preflight-outcome\","
+            "\"outcome\":" + JsonString(
+                collisionSceneOperationalFailure ? "failed" : "completed") +
+            ",\"status\":" + JsonString(
+                collisionSceneOperationalFailure ? "operational-failure" :
+                    "diagnostic-complete") +
+            ",\"native_scene_complete\":false,\"error\":" +
+            (collisionSceneOperationalError.empty() ? "null" :
+                JsonString(collisionSceneOperationalError)));
+        if (collisionSceneOperationalFailure) {
+            return EXIT_FAILURE;
+        }
+    }
     Emit(
         "\"event\":\"complete\",\"worldspaces_total\":" +
         std::to_string(worldspaces.size()) +
@@ -2373,8 +2697,9 @@ int main(int argc, char** argv)
         ",\"estimate_status\":" +
         JsonString(generateGrass ?
             generationEstimateStatus :
-            (compileBaseLand ? "waiting-for-mesh-assembly" :
-                               "waiting-for-placement-model")) +
+            (collisionScenePreflight ? "collision-scene-preflight-complete" :
+                (compileBaseLand ? "waiting-for-mesh-assembly" :
+                                   "waiting-for-placement-model"))) +
         ","
         "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\","
         "\"elapsed_seconds\":" + std::to_string(SecondsSince(started)));

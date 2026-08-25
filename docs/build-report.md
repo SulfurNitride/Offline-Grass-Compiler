@@ -1,5 +1,46 @@
 # Reproducible build report
 
+## 2026-08-24 - Compile-plan collision-scene preflight bridge
+
+**Confirmed:** the new `offline_compile_plan --collision-scene-preflight`
+mode builds one reusable bounded collision context from the real compile-plan
+ordered opaque `ScannedPluginSnapshot` objects, derives resolver/winners from
+those objects, indexes the same cell identities, and assembles one direct slice
+on demand. Each successful factory owns moved bytes, index, header, and private
+digest; failed scan/header decode yields no snapshot. It requires explicit
+asset sources, implies base-LAND planning, rejects publication options, and
+writes no cache or private manifest. Ready results remain
+`project-normalized-direct-slice` with `native_scene_complete=false`; no Skyrim
+or runtime execution was performed.
+
+`cmake --build build/offline --parallel 4` and
+`cmake --build build/offline-lz4 --parallel 4` completed. CTest passed 32/32
+in each tree with `--parallel 4`, including the new CLI and preflight seam
+tests. The integration driver is repeatable: it deletes only its exact
+build-test roots, recreates project-owned fixtures, compares two runs after
+normalizing only elapsed time, and checks the nonzero operational-failure
+path. No game, private asset, cache, or runtime process was used. Reproducible
+source hashes for the repaired bridge are:
+
+```text
+offline/include/ogc/CollisionScenePreflight.h 7143472b5d9a2a4e3771a56bf88e90c94ffc8d7f2d9853dc9fdf3ef295ebb367
+offline/src/CollisionScenePreflight.cpp 6fc6a8f4f746b0a8bd532a58454a4c7d1349df49d16ad0cfe237f7a00ab05c91
+offline/tools/CompilePlan.cpp f963451d9d945d6805b273b4f9996ddf9e4407ebb6451e160543b6fc23fda572
+offline/src/CompilePlanCli.cpp 7f015f31889e1ebd84069926e0288c5dd49756c36f14094d256961fa3277d6cc
+offline/include/ogc/PluginScanner.h 4cff71ef6df1864eb97df93e75d81908f1b527e70e2bd6f24247bbf9d6d72628
+offline/src/PluginScanner.cpp 6397adbcefe051bc5c1dee31ff2349bfd5d070d9540b6d9fa24175d045a9dd18
+offline/src/NifCollisionCellScene.cpp 8569255a45de0a0d5c9a9dabf99d968309739e41a0bf652a790ce327ed6f066f
+offline/tests/CollisionScenePreflightTests.cpp 896f131d3ebda69605c7296cf0fc43d4fa25080cb08479f825473810357a6618
+offline/tests/CollisionScenePreflightIntegration.cmake 63397899b2b795dfbb2173c8cb75e2b3e96f94e4d85fa5a1f091846888c28924
+offline/tests/CompilePlanCliTests.cpp e707cda4efa637abb01d89c20348a8f21e408620d7bafa25dc8b0a3f26a74d20
+```
+
+Fresh verification for this repaired bridge: both offline and offline-lz4
+CTest matrices passed 32/32 with `--parallel 4`; the focused preflight
+integration passed twice consecutively. Full Python discovery passed 349 tests
+with one opt-in skip. `compileall`, `py_compile`, tracked shell `bash -n`,
+`git diff --check`, and the tracked sensitive-artifact audit passed.
+
 ## 2026-08-24 - Static schema-3 selected-Proton mapped-image prerequisite
 
 **Confirmed:** this milestone performed no live execution. Native source and

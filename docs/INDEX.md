@@ -10,6 +10,15 @@ hashes before launch. No live run occurred; no Skyrim/Fixture A/B, release,
 ACK, graph, or process-memory access is authorized. The existing synthetic
 artifact predates this hardening and remains bounded evidence only.
 
+The current offline collision checkpoint is the production
+`--collision-scene-preflight` bridge in [F-177](FINDINGS.md#f-177---confirmed-collision-preflight-snapshot-and-outcome-binding),
+[the experiment](experiments/compile-plan-collision-scene-preflight.md), and
+[ADR-0066](decisions/0066-compile-plan-collision-scene-preflight.md). It binds
+opaque scanner-owned plugin snapshots, emits ordered asset provenance,
+distinguishes semantic non-readiness from operational failure, and never
+publishes collision-modified CGIDs. Ready slices remain
+`project-normalized-direct-slice` with `native_scene_complete=false`.
+
 **Historical/superseded schema-2 record:** the 2026-08-24 native
 reported-path/current-file attestation prerequisite is
 recorded in [F-173](FINDINGS.md#f-173---confirmed-historical-schema-2-native-main-module-path-attestation),
@@ -175,6 +184,7 @@ graph-recovery entry-point coverage; final12/final13/final14/final15/final16 roo
 - [Normalized NIF owner-space attachment diagnostic](research/nif-collision-owner-space-attachment.md)
 - [Normalized REFR collision placement diagnostic](research/nif-collision-reference-placement.md)
 - [Normalized direct-CELL collision slices](research/nif-collision-direct-cell-scene.md)
+- [Compile-plan collision-scene preflight](experiments/compile-plan-collision-scene-preflight.md)
 - [Native REFR transform capture boundary](research/refr-transform-native.md)
 - [Enable-parent scene boundary](research/enable-parent-scene-boundary.md)
 - [WRLD RNAM large-reference definitions](research/wrld-rnam-large-references.md)
@@ -269,6 +279,7 @@ graph-recovery entry-point coverage; final12/final13/final14/final15/final16 roo
 - [ADR-0028: Project-normalized CMSD chunk transforms](decisions/0028-normalized-cmsd-chunk-transform.md)
 - [ADR-0029: Compact reference-placement summaries](decisions/0029-compact-reference-placement-summary.md)
 - [ADR-0030: Bounded normalized direct-CELL collision slices](decisions/0030-bounded-direct-cell-collision-slices.md)
+- [ADR-0066: Compile-plan collision-scene preflight](decisions/0066-compile-plan-collision-scene-preflight.md)
 - [ADR-0031: Exact direct-capsule capture boundary](decisions/0031-exact-direct-capsule-capture.md)
 - [ADR-0032: Exact capsule transform-capture boundary](decisions/0032-exact-capsule-transform-capture.md)
 - [ADR-0033: Exact native capsule-AABB capture boundary](decisions/0033-exact-native-capsule-aabb.md)

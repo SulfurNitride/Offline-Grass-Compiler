@@ -1,5 +1,69 @@
 # Research log
 
+## 2026-08-24 - Collision preflight snapshot and CLI outcome repair
+
+**Confirmed:** the successful `ScanPluginSnapshot` factory now owns each
+plugin's moved bytes, scanned `PluginIndex`, decoded header, and private
+lowercase SHA-256 behind const-only accessors. Failed scan or header decode
+returns no snapshot. `BuildCollisionScenePreflight` accepts only ordered
+snapshot references and derives all headers, resolver, and winners internally,
+removing the prior independently supplied byte/index/winner/resolver boundary.
+
+**Confirmed:** collision preflight emits ordered `asset-source` events for
+every consumed source. Semantic missing/incomplete/unsupported cell results
+complete as non-ready diagnostics. Invalid-input, resource-limit, and
+allocation outcomes instead produce failed summary/final outcome records,
+omit the collision completion event, and return a nonzero CLI status.
+
+**Confirmed:** the project-owned grouped-plugin/NIF fixture reaches a ready
+direct slice through the actual compile-plan event stream, with mapped
+FormKey/coordinates, normalized counters, retained-byte evidence, and
+`native_scene_complete=false`. The CTest driver repeats the CLI and compares
+all output after normalizing only elapsed time; it also exercises a bounded
+4097-reference resource failure and recursively verifies no CGID/private
+output. Fresh offline and offline-lz4 matrices passed 32/32 with four-job
+parallelism, the integration passed twice consecutively, and full Python
+discovery passed 349 tests with one opt-in skip. No proprietary, game,
+runtime, or private input was used.
+
+**Confirmed:** same-length payload mutation cannot affect an existing snapshot;
+a new mutated snapshot has independent bytes/index/digest, and snapshot pointer
+ordering is the sole supported load-order input. Existing lower-level manual
+`PluginIndex` consumers remain unchanged and are outside this opaque boundary.
+
+## 2026-08-24 - Compile-plan collision-scene preflight bridge
+
+**Confirmed:** `offline_compile_plan --collision-scene-preflight` is an
+explicit diagnostic mode. It requires at least one explicit asset source,
+implies base-LAND planning, rejects `--generate-grass`, replacement/resume,
+and empty-CGID publication policy flags, and does not create cache or private
+manifest output.
+
+**Confirmed:** the mode builds one reusable preflight context from the exact
+compile-plan plugin bytes, ordered indexes, winning records, and resolver. It
+joins the existing physical-reference index, collision asset selector/catalog,
+authoring inventory, and owner attachment index once. A per-job lookup uses
+the same worldspace/CELL FormKeys and coordinates as the compile job, then
+calls the existing transactional direct-cell builder on demand. Transformed
+world-space triangles are not retained across cell calls.
+
+**Confirmed:** the event stream exposes a mode label, prerequisite counts,
+per-cell status/error/reference status/counters/blocker mask/triangle/body
+counts, and a deterministic summary. Ready output is explicitly
+`project-normalized-direct-slice` with `native_scene_complete=false`. Missing
+physical cells, physical/asset/owner unavailability, unsupported identity or
+layer, resource, and allocation results remain non-ready evidence; no status
+clears RNAM/large-reference, membership, shape, filter, neighborhood, MOPP,
+primitive, or query-equivalence blockers.
+
+**Confirmed:** synthetic empty-snapshot and mismatched-resolver tests cover
+the reusable seam; existing direct-CELL tests retain ready, excluded-only,
+physical, asset, owner, identity, layer, and resource classifications. This
+is a static/offline integration checkpoint, not authorization to publish
+collision-modified CGIDs or claim native collision completeness. See
+[ADR-0066](decisions/0066-compile-plan-collision-scene-preflight.md) and
+[the experiment](experiments/compile-plan-collision-scene-preflight.md).
+
 ## 2026-08-24 - Static mapped-image/profile race hardening
 
 **Confirmed:** native success now requires a complete bounded SHA-256

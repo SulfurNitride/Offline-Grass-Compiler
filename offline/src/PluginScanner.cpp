@@ -1,9 +1,16 @@
 #include "ogc/PluginScanner.h"
 
+#include "ogc/GrassSettings.h"
+#include "ogc/LoadOrder.h"
+
 #include <algorithm>
 #include <array>
 #include <cstring>
 #include <limits>
+#include <memory>
+#include <new>
+#include <stdexcept>
+#include <utility>
 
 namespace ogc
 {
@@ -136,6 +143,82 @@ namespace ogc
         }
         ScanRange(bytes, 0, bytes.size(), 0, 0, 0, 0, result);
         return result;
+    }
+
+    ScannedPluginSnapshot::ScannedPluginSnapshot(
+        std::vector<std::byte>&& bytes,
+        PluginIndex&& index,
+        std::unique_ptr<PluginHeader>&& header,
+        std::string&& sha256) :
+        bytes_(std::move(bytes)),
+        index_(std::move(index)),
+        header_(std::move(header)),
+        sha256_(std::move(sha256))
+    {}
+
+    ScannedPluginSnapshot::ScannedPluginSnapshot(
+        ScannedPluginSnapshot&&) noexcept = default;
+
+    ScannedPluginSnapshot& ScannedPluginSnapshot::operator=(
+        ScannedPluginSnapshot&&) noexcept = default;
+
+    ScannedPluginSnapshot::~ScannedPluginSnapshot() = default;
+
+    std::span<const std::byte> ScannedPluginSnapshot::Bytes() const noexcept
+    {
+        return bytes_;
+    }
+
+    const PluginIndex& ScannedPluginSnapshot::Index() const noexcept
+    {
+        return index_;
+    }
+
+    const PluginHeader& ScannedPluginSnapshot::Header() const noexcept
+    {
+        return *header_;
+    }
+
+    std::string_view ScannedPluginSnapshot::Sha256() const noexcept
+    {
+        return sha256_;
+    }
+
+    PluginSnapshotResult ScanPluginSnapshot(
+        std::vector<std::byte> bytes,
+        std::string pluginName)
+    {
+        PluginSnapshotResult result;
+        auto scan = ScanPlugin(bytes);
+        if (!scan) {
+            result.error = scan.error;
+            result.errorOffset = scan.errorOffset;
+            return result;
+        }
+        auto header = DecodePluginHeader(
+            bytes, scan.index, std::move(pluginName));
+        if (!header) {
+            result.error = header.error;
+            return result;
+        }
+        try {
+            auto ownedHeader = std::make_unique<PluginHeader>(
+                std::move(header.value));
+            auto digest = ComputeSha256(bytes);
+            ScannedPluginSnapshot snapshot(
+                std::move(bytes),
+                std::move(scan.index),
+                std::move(ownedHeader),
+                std::move(digest));
+            result.value.emplace(std::move(snapshot));
+            return result;
+        } catch (const std::bad_alloc&) {
+            result.error = "scanned plugin snapshot allocation failed";
+            return result;
+        } catch (const std::length_error&) {
+            result.error = "scanned plugin snapshot length limit failed";
+            return result;
+        }
     }
 
     std::string FourCC(std::uint32_t value)
