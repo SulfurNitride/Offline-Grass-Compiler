@@ -1,11 +1,53 @@
 # Reproducible build report
 
+## 2026-08-24 - Post-run mapped-image hardening (static only)
+
+**Confirmed:** no Proton/Wine/Skyrim/Gamescope process was launched for this
+repair and the one authorized live experiment was not rerun. The independent
+validator now checks the held primary/sidecar pair, exact digest framing,
+canonical 0600 non-symlink files, final cross-pair namespace identity, and
+Fixture A/B observation sizes. The runner has no global `/proc/*/cmdline`
+scan; its dedicated transient cgroup is the ownership boundary. Outer raw
+Proton/PE symlink or noncanonical inputs refuse before private state creation.
+Cleanup publishes `removed` only after deletion succeeds and otherwise retains
+truthful evidence.
+
+The existing live artifact predates this post-run hardening. Its exact mapping
+observations and hashes remain bounded evidence, but no final-run containment
+claim is inferred from the repairs. See [ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md)
+and [F-174](FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+
+Focused post-repair test results: `python3 -m unittest -v
+tests/test_mapped_image_identity.py` — 20 passed; full discovery — 334 passed,
+one opt-in skip; offline and offline-lz4 CTest — 30/30 each; `compileall`,
+`py_compile`, `bash -n`, and `git diff --check` — passed. The pinned builder
+rebuilt Debug and Release PE targets with `--parallel 4`; their applicable
+`grass_oracle_mapped_image_identity_contract_tests` passed 1/1 in each tree.
+The current CMake registration is 11 tests in each Windows validation tree:
+six Python contract tests, including the mapped-image test, and five native PE
+launcher-level tests. When full cross-built CTest is invoked on Linux, the six
+Python tests pass and the five unrelated PE executables fail with the host
+error `Exec format error` because Linux cannot execute them directly. This is a
+cross-build host limitation, not a product regression; no PE runtime test was run under Windows
+or Wine by that invocation.
+
+Post-repair source/fixture hashes are: probe source
+`e0193f439e6ced8cdefe6afc7b1872a59676a07dd5cb9be0898d0713d9757e1b`;
+Debug A/B `0617975d728edf83c0d3d446cd5f5870b7b7878a45c657c9181daf82727f2fe4` /
+`11ebe219a2ce3473649065db576b2b37111334ea2b0fdf6199fe177646e593be`;
+Release A/B `e4925cde7edaa1f612d67cee11ad12660e9bf077207bb4559063faf9d4106034` /
+`bea6cf1852bc78651b16cd84308611673d0f975ee1ce0d2ce0d7f6e5cc6c82f2`.
+Debug/Release `GrassOracle.dll` hashes are
+`3b5f9539d0dfb64576a6b3bf1997d9ac42420cff2a17a6f8579ebaa57c91e1de` /
+`2fc0dd10e5bb613623c79934bf9fb0fddc4a1c6dd325d26e75df3b901a8af5d3`.
+
 ## 2026-08-24 - Static native main-module attestation prerequisite
 
-**Confirmed static boundary:** no Skyrim, Proton, Wine, Gamescope, Fixture A,
-or Fixture B process was launched. A harmless process scan found no matching
-project unit/survivor; ignored historical private diagnostic directories were
-not read or changed.
+**Confirmed static boundary (historical pre-repair note):** no Skyrim, Proton,
+Wine, Gamescope, Fixture A, or Fixture B process was launched. An earlier
+bounded process scan found no matching project unit/survivor; that scan is not
+part of the repaired runner, which performs no global raw-argv inspection.
+Ignored historical private diagnostic directories were not read or changed.
 
 The native implementation opens the current file at the reported main-module
 path, then uses final DOS-path normalization, bounded exact size, and Windows
@@ -50,8 +92,9 @@ Debug `GrassOracle.dll` SHA-256 is
 `bf908bc4c127a684aa2b6b523601a384c3747634b901f3a8cccc4e666fe4454c`;
 Release SHA-256 is
 `930a1d7b3bf29ecae9bb87d0ba5d911946b2f6d522c56491c741d4b5fd035ceb`.
-Each tree registered 10 CTests; the 5 Python/source-contract tests passed in
-each tree via `ctest --parallel 4 -E
+**Historical pre-mapped-image registration (2026-08-24):** each tree
+registered 10 CTests; the 5 Python/source-contract tests passed in each tree via
+`ctest --parallel 4 -E
 "(control_flow|collision_probe_contract|restorable_context|owner_thread)"`.
 The 5 cross-built PE tests in each tree were not executed because Wine is not
 available; no Wine/Proton/Skyrim process was launched. Windows compilation is
@@ -74,12 +117,13 @@ tests/test_large_ref_refusal.py 148b96a748801a98fb9e1037811bc2ca1a0f65e4a51082d5
 docs/decisions/0063-native-module-attestation-contract.md 475d0827d67b32685c51e748a3e0cd834cf3d9c1a3920e04a9fe3410a71abfff
 ```
 
-Static evidence does not authorize release, ACK, graph/process-memory reads,
-or a live A/B. The downgraded reported-path relation does not justify a
-Skyrim/Fixture A run. The smallest next gate is a Skyrim-free synthetic PE
-mapped-image/path-replacement experiment under the selected Proton runtime,
-or separate evidence of a documented loaded-image backing identity API;
-without that evidence no live A is authorized.
+This paragraph is a historical pre-ADR-0064 checkpoint. Its statement that a
+synthetic PE mapped-image/path-replacement experiment was the smallest next
+gate is superseded by the completed selected-Proton diagnostic recorded in
+[ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md) and
+[F-174](FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+The completed result remains diagnostic-only and does not authorize release,
+ACK, graph/process-memory reads, Skyrim/Fixture A/B, or a schema-2 relation.
 
 ## 2026-08-24 - Static root-trigger identity prerequisite (historical pre-attestation checkpoint)
 
@@ -5013,3 +5057,67 @@ acceptance/release/ACK paths were absent. Static fault injection also confirmed
 that incomplete artifact/sidecar residue is retained fail-closed, replacement
 bytes are preserved, and the external validator cannot promote partial output;
 no live action was performed for this review repair.
+# Synthetic mapped-image identity validation
+
+## 2026-08-24
+
+The pinned image `localhost/grass-oracle-builder:latest` (image ID
+`f0aba35807e4393777aa1ecd017b3a59f011b057a4eb08963328496d280669d5`) built
+the two project-owned PE targets in separate Windows Debug and Release trees
+with `cmake --build ... --parallel 4`:
+
+- Debug A, 172,032 bytes, SHA-256
+  `a48a31847c2e97c1dc0e61b52640d0ff13252f21613376671364f45323abfdfc`.
+- Debug B, 172,032 bytes, SHA-256
+  `0aac93a2cf76fb7cc4c2e32a44b22849bba45fa8fb7beeb332438ccc43d6e146`.
+- Release A, 28,160 bytes, SHA-256
+  `32fef57db021da95aa9fce5822d3cdd52694bf3b19717a9f86d3333a8141afe6`.
+- Release B, 27,648 bytes, SHA-256
+  `3b9576c9fe30829818436fbbd6bf1b0d1b1d201a44b00c51d878f7111053105e`.
+
+The exact selected Proton 10.0 inputs used by the one authorized run were:
+
+- `proton`: `f07e19d289a4c7a1a9047bb123a2f630b54ceef1ee2ba0d96d1990a68055635e`;
+- `files/bin/wineserver`:
+  `e41020169d5e5b2d15f65d4eb7a89c6a8542f7b90c696ff8a49af4d97bb42149`;
+- `files/bin/wine64`:
+  `0dd90716479b5c3ae302b537547decdaee43ebd308dd6aa1e2216e2ed5875f35`;
+- `files/lib/wine/x86_64-unix/ntdll.so`:
+  `fd63e771b1c4bbe65cea6bb5a0c672c0c686ccf1efa5ac01cff40319651fd7a3`; and
+- `files/lib/wine/x86_64-windows/ntdll.dll`:
+  `99baec776c2574f97d3f0ae28328afe17500cb79f04c3ed95e0d744cfcb5de4f`.
+
+The release fixture PEs were the only Windows executables launched in the one
+authorized live experiment, through the selected Proton script. The applicable
+mapped-image Python CTest `grass_oracle_mapped_image_identity_contract_tests`
+passed 1/1 in each current validation tree; this is a source/contract test and
+did not execute a PE. The five native PE launcher-level CTests were not run
+under Windows or Wine by the cross-build check. The exact private run artifact
+and cleanup result are recorded in
+`docs/RESEARCH_LOG.md` and the mapped-image experiment; no proprietary bytes
+or private artifacts are tracked.
+
+The bounded build commands were:
+
+```text
+cmake -S /work -B /work/build/mapped-image-identity-validation -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON <pinned vcpkg/toolchain arguments>
+cmake --build /work/build/mapped-image-identity-validation --target ogc_mapped_image_identity_probe_a ogc_mapped_image_identity_probe_b --parallel 4
+cmake -S /work -B /work/build/mapped-image-identity-validation-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON <pinned vcpkg/toolchain arguments>
+cmake --build /work/build/mapped-image-identity-validation-release --target ogc_mapped_image_identity_probe_a ogc_mapped_image_identity_probe_b --parallel 4
+```
+
+The same two targets also built with `BUILD_TESTING=OFF`, confirming they are
+not hidden inside the test-only CMake branch. No generic Wine execution was
+used; only the one authorized release PE pair went through the selected Proton
+runner.
+
+After the static protocol nonce-binding repair (which was not replayed live),
+the final source rebuilt the same targets again with four-job limits. The
+post-repair hashes are Debug A
+`0617975d728edf83c0d3d446cd5f5870b7b7878a45c657c9181daf82727f2fe4`, Debug B
+`11ebe219a2ce3473649065db576b2b37111334ea2b0fdf6199fe177646e593be`, Release A
+`e4925cde7edaa1f612d67cee11ad12660e9bf077207bb4559063faf9d4106034`, and
+Release B
+`bea6cf1852bc78651b16cd84308611673d0f975ee1ce0d2ce0d7f6e5cc6c82f2`.
+The controlled artifact remains bound to the explicitly recorded pre-repair
+release hashes above; no second Proton run was made.

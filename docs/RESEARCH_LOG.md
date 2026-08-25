@@ -1,5 +1,87 @@
 # Research log
 
+## 2026-08-24 - Post-run validator and runner hardening
+
+**Confirmed:** the private mapped-image artifact now has one strict pair
+validator that holds `MappedImageIdentity.json` and its sibling
+`MappedImageIdentity.json.sha256`, checks canonical non-symlink 0600 regular
+files, exact lowercase one-line digest framing, bounded sizes, and final
+device/inode/size/mode namespace rechecks for both descriptors. Observation
+hashes and sizes cross-bind independently to the Fixture A/B records.
+
+**Confirmed:** the runner no longer scans global `/proc` process argv or other
+unrelated private process state. The dedicated transient service/cgroup is the
+only ownership scope. Outer raw Proton/PE arguments are rejected when they
+are symlinks or noncanonical, before fresh private roots or the inner command
+are created. Cleanup transitions to `runtime_root_state=removed` only after
+deletion of the exact validated fresh root succeeds; deletion failure leaves
+and publishes `retained` evidence and returns failure.
+
+**Confirmed:** CNG object/hash property result sizes and the required 32-byte
+SHA-256 length are checked before allocation/finalization, and `open_image`
+closes all partially acquired file/mapping/view handles on post-open failure.
+These are static/source-contract changes only. The existing selected-Proton
+artifact predates this post-run hardening; its mapping observations and input
+hashes remain bounded evidence, but final-run containment is not retroactively
+claimed. See [ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md)
+and [F-174](FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+
+## 2026-08-24 - Synthetic mapped-image identity under selected Proton
+
+**Confirmed:** the project-owned A/B PEs compile in pinned Windows Debug and
+Release validation trees with four-job limits. Release Fixture A is 28,160
+bytes (`32fef57db021da95aa9fce5822d3cdd52694bf3b19717a9f86d3333a8141afe6`)
+and Release Fixture B is 27,648 bytes
+(`3b9576c9fe30829818436fbbd6bf1b0d1b1d201a44b00c51d878f7111053105e`); the
+embedded markers are distinct and no proprietary input is involved.
+
+**Confirmed:** exactly one fresh selected-Proton run used unit
+`ogc-mapped-image-identity-20260825T010535Z-1857376-763897.service`, a fresh
+owner-only ignored prefix, and no game executable. The artifact is
+`captures/private/mapped-image-identity-20260825T010535Z-1857376-763897/`;
+`MappedImageIdentity.json` is 2,357 bytes, mode `0600`, and SHA-256
+`fcdfb7c595d00d61d7c7567097f4ab7c1c6e62553228589d80e8d0ce071e5582`.
+Validation confirms `status=confirmed-selected-proton`, `MEM_IMAGE=true`,
+mapped filename available, current path/hash/marker B, retained A hash/marker
+A, replacement B hash/marker B, and exact controls:
+`module_vs_retained_a=0x00000000/same`,
+`module_vs_replacement_b=0xc00000d4/different`, and
+`retained_a_vs_replacement_b=0xc00000d4/different`.
+
+**Confirmed:** the runner independently verified same-directory rename source
+and destination hashes, source absence, destination A/B inode transition, the
+fresh tagged service's collection, zero tagged survivors, and removal of only
+the fresh probe-owned runtime root. The exact selected Proton input hashes are
+recorded in `docs/build-report.md`; no runtime path is serialized in the
+artifact.
+
+**Confirmed validation repair:** the first post-run validator invocation
+correctly rejected an internal predicate that had mislabeled the source B
+inode transferred by `rename` as required to differ from the destination B
+inode. The recorded source-before inode equals destination-after (the expected
+rename transfer), while destination A-before differs from destination B-after.
+The runner predicate and the same already-captured artifact were corrected and
+revalidated offline; the Proton experiment was not retried.
+
+After this run, the final static source additionally binds the child result's
+nonce to the host invocation and adds direct inner-service cgroup identity
+holding checks. (The earlier preflight wording is historical; the repaired
+runner does not inspect global raw argv.) Both Debug and Release PE pairs
+rebuilt successfully after that repair; the captured artifact remains
+explicitly bound to the pre-repair Release PE hashes above, and no second live
+run was made.
+
+**Inference:** on this exact selected Proton 10.0 runtime, the undocumented
+Wine diagnostic compares these three image mappings by the backing mapping
+identity observed by the runtime. This does not establish native Windows
+portability, a documented API contract, full byte equality, a Windows file
+object ID, Linux image provenance, or Windows/Linux PID equivalence.
+
+**Unknown:** behavior on any other Proton/Wine build, native Windows, other
+filesystem/mount semantics, or non-PE images remains unestablished. This
+diagnostic does not authorize GrassOracle schema-2 promotion or live Skyrim A/B
+integration.
+
 ## 2026-08-24 - Static native main-module attestation prerequisite
 
 **Confirmed:** the current native plugin now refuses before loaded-plugin
@@ -48,13 +130,22 @@ that a reported-path replacement cannot be promoted to loaded-image identity.
 for a `\\??\\unix` path in `GetFinalPathNameByHandleW`; it is not evidence of
 the selected Proton build's complete final-path or reparse semantics.
 
-**Confirmed build evidence:** pinned image
+**Historical build evidence (pre-mapped-image CMake registration):** pinned image
 `localhost/grass-oracle-builder:latest` (image ID
 `f0aba35807e4393777aa1ecd017b3a59f011b057a4eb08963328496d280669d5`) rebuilt
-the established Windows Debug and Release trees with four-job limits. Each
-registered ten CTests; the five Python/source-contract CTests passed, while
-five PE tests were not executed because Wine is unavailable. Offline and
-pinned-LZ4 CTest matrices each passed 30/30.
+the established Windows Debug and Release trees with four-job limits. The
+then-current registration had ten CTests: five Python/source-contract tests
+passed, while five PE tests were not executed because Wine was unavailable.
+Offline and pinned-LZ4 CTest matrices each passed 30/30.
+
+**Confirmed current CMake registration:** each Windows validation tree now
+registers 11 tests: six Python contract tests, including mapped-image, plus
+five native PE launcher-level tests. The applicable mapped-image Python CTest
+passes 1/1 in both trees. Invoking full cross-built CTest on Linux passes all
+six Python tests, while the five unrelated PE executables fail with the host
+error `Exec format error` because Linux cannot execute them directly. This is a host
+cross-build limitation, not a product regression; those PE runtime tests were
+not run under Windows or Wine by that invocation.
 
 **Confirmed repair validation:** focused large-reference Python tests passed
 95/95 and full discovery passed 314 tests with one opt-in skip. The rebuilt
@@ -85,11 +176,13 @@ schema-2 attested enum; Linux executable provenance remains explicitly
 **Inference:** this is the smallest safe static identity slice that can name
 the root-trigger member without normalizing empty argv fields. It still does
 not prove Linux image mapping, Windows/Linux PID equivalence, or executable
-provenance. No live run is authorized by these tests; the smallest next gate
-is a Skyrim-free synthetic PE mapped-image/path-replacement experiment under
-the selected Proton runtime, followed by independent review. Current
-reported-path/current-file evidence alone does not justify Fixture A or any
-release/ACK interpretation.
+provenance. The earlier wording naming a synthetic PE mapped-image/path-
+replacement experiment as the next gate is historical and superseded by the
+completed separately authorized result in
+[ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md) and
+[F-174](FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+Current reported-path/current-file evidence and that diagnostic do not
+authorize Fixture A or any release/ACK interpretation.
 
 ## 2026-08-24 - One controlled Fixture A structural refusal artifact
 

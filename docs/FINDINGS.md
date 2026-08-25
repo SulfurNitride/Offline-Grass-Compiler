@@ -1,5 +1,32 @@
 # Current findings
 
+## F-174 - Confirmed selected-Proton mapped-image identity diagnostic
+
+The project-owned synthetic PE experiment is **Confirmed** for the exact
+selected Proton 10.0 inputs recorded in `docs/build-report.md`. After the A
+child retained an original-file `SEC_IMAGE` view, the host replaced the same
+pathname with byte-distinct B and the child recorded current-file/hash/marker,
+`MEM_IMAGE`, mapped-filename path evidence, and dynamically resolved
+`NtAreMappedFilesTheSame` statuses. The positive module/A control returned
+`0x00000000`; module/B and A/B returned `0xc00000d4`, both classified
+`different`.
+
+This is a diagnostic-only Wine/Proton capability result. It is not native
+Windows portability, a documented Win32/PSAPI loaded-image identity relation,
+full file-content equality, Windows file-object identity, Linux executable
+provenance, Windows/Linux PID equivalence, or a GrassOracle schema-2 relation.
+The private validator rejects duplicate keys, raw paths, wrong hashes/markers,
+wrong controls/statuses, namespace replacement, malformed output, and
+boolean-as-integer values. The next integration milestone, if desired, must
+remain separately Proton-scoped and must not alter the standalone compiler.
+
+**Post-run hardening boundary:** the strict primary/sidecar validator,
+observation-size cross-binding, no-global-argv runner policy, canonical outer
+input rejection, transactional image cleanup, and truthful deletion ordering
+were repaired after the run. The recorded artifact predates those repairs;
+its exact mapping observations and hashes remain bounded evidence, but the
+repairs do not justify a retroactive claim about final-run containment.
+
 ## F-173 - Confirmed static native main-module attestation boundary
 
 The native large-reference prerequisite now attests the current file at the

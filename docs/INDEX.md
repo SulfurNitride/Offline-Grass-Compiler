@@ -11,6 +11,14 @@ Linux image provenance, and Windows/Linux PID equivalence remain **Unknown**.
 Static evidence authorizes no live A/B, release, ACK, graph read, or memory
 inspection.
 
+The selected-Proton mapped-image diagnostic and its post-run static hardening
+are recorded in [F-174](FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic),
+[the experiment](experiments/mapped-image-identity-selected-proton.md), and
+[ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md). The
+existing live artifact predates the hardening; its exact mapping observations
+and hashes remain bounded evidence, without a retroactive final-run
+containment claim. No Skyrim or schema-2 integration is authorized.
+
 The 2026-08-24 synthetic root-trigger identity prerequisite is recorded in
 [F-172](FINDINGS.md#f-172---confirmed-synthetic-root-trigger-identity-binding),
 [the research log](RESEARCH_LOG.md#2026-08-24---synthetic-root-trigger-identity-binding),
@@ -177,6 +185,8 @@ graph-recovery entry-point coverage; final12/final13/final14/final15/final16 roo
 
 ## Experiments
 
+- [Synthetic mapped-image identity under selected Proton](experiments/mapped-image-identity-selected-proton.md)
+
 - [Grass placement oracle plan](experiments/grass-placement-oracle.md)
 - [Payload FormID resolution](experiments/payload-formid-resolution.md)
 - [CGID framing and round trip](experiments/cgid-framing.md)
@@ -209,6 +219,8 @@ graph-recovery entry-point coverage; final12/final13/final14/final15/final16 roo
 - [Static native main-module attestation](experiments/large-reference-native-module-attestation.md)
 
 ## Decisions
+
+- [ADR-0064: Selected-Proton synthetic mapped-image identity diagnostic](decisions/0064-selected-proton-mapped-image-identity.md)
 
 - [ADR-0001: Oracle-first reverse engineering](decisions/0001-oracle-first-research.md)
 - [ADR-0002: Read-only, exact-runtime first probe](decisions/0002-read-only-exact-runtime-probe.md)

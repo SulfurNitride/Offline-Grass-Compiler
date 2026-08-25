@@ -50,6 +50,8 @@ were absent.
 all-member shape artifact, but it is still not executable provenance or native
 module authentication. The historical schema-1 proposal to run the current
 runner after both validators passed remains a recorded proposal only; this
-checkpoint does not authorize that run, release, ACK, or Fixture B. The next
-decisive gate is the Skyrim-free synthetic PE mapped-image/path-replacement
-experiment documented by the current native-attestation contract.
+checkpoint does not authorize that run, release, ACK, or Fixture B. The former
+wording naming the synthetic PE experiment as the next decisive gate is
+superseded by the completed, separately bounded result in
+[ADR-0064](../decisions/0064-selected-proton-mapped-image-identity.md) and
+[F-174](../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).

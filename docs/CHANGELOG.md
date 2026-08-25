@@ -3,6 +3,51 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Post-run mapped-image diagnostic hardening
+
+- Hardened the independent artifact validator to hold the primary JSON and
+  exact sibling SHA-256 sidecar together, enforce canonical non-symlink 0600
+  regular files, exact lowercase one-line framing, cross-pair identity/size/
+  mode rechecks, and observation-size binding to Fixture A/B.
+- Removed global `/proc/*/cmdline` inspection from the dedicated runner. Its
+  transient service/cgroup is the ownership boundary; unrelated process argv
+  and private state are not inspected.
+- Outer input handling now rejects raw symlink/noncanonical Proton and PE
+  arguments before private run creation. Cleanup publishes `removed` only
+  after exact fresh-root deletion succeeds; failed deletion publishes a
+  truthful retained state and fails closed.
+- Added adversarial sidecar, input-containment, cleanup-failure, CNG property,
+  and transactional image-open contract coverage. The one existing live
+  artifact predates this hardening; its exact mapping observations and hashes
+  remain bounded evidence, but no final-run containment claim is retroactively
+  extended.
+- Reconciled the current Windows validation registration: 11 CTests per tree
+  (six Python contract tests and five native PE launcher-level tests). The
+  mapped-image Python test passes 1/1 in Debug and Release; full cross-built
+  CTest on Linux passes the six Python tests but cannot execute the five PE
+  launchers (`Exec format error`). This is not a product regression or a PE
+  runtime result under Windows/Wine.
+
+## 2026-08-24 - Synthetic mapped-image identity capability experiment
+
+- Added two deterministic, project-owned Windows PE fixtures and a bounded
+  child handshake that retains Fixture A's `SEC_IMAGE` view, replaces the
+  same-directory pathname with byte-distinct Fixture B, and records current
+  file/hash/marker, `MEM_IMAGE`, mapped-filename path evidence, and exact
+  dynamically resolved `NtAreMappedFilesTheSame` return statuses.
+- Added a strict private `MappedImageIdentity.json` schema-1 validator and an
+  owner-only Proton runner. The runner hashes the exact selected Proton
+  script, wineserver, loader, and ntdll inputs; uses a fresh prefix and tagged
+  systemd service; bounds the handshake/output/deadline; and proves cleanup.
+- The one authorized Skyrim-free selected-Proton run confirmed
+  `module==retained-A` (`0x00000000`) and both negative controls as
+  `0xc00000d4` (`STATUS_NOT_SAME_DEVICE`). This is a selected-Proton
+  diagnostic only; it does not promote a native-Windows relation, full content
+  equality, file-object identity, PID equivalence, or any Skyrim capability.
+- No Skyrim, game, modlist, Gamescope, release/ACK, process-memory, or graph
+  input was used. Private runtime state was removed after the artifact was
+  revalidated; the ignored artifact and sidecar remain for evidence.
+
 ## 2026-08-24 - Native main-module path/content attestation
 
 - Added the fail-closed native prerequisite for the current file at the

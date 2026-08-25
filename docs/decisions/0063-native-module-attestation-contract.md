@@ -49,13 +49,13 @@ relation and size through held rendezvous extraction, while
 
 This closes the reported-path current-file versus runner-expectation
 prerequisite without claiming loaded-image backing identity, Linux
-inode/file-map provenance, or Windows/Linux PID equivalence. A native API or
-Wine behavior that cannot establish the exact contract refuses and is recorded
-as Unknown for a future controlled experiment. The smallest next gate is a
-Skyrim-free synthetic PE mapped-image/path-replacement experiment under the
-selected Proton runtime, or documented loaded-image backing identity evidence;
-static evidence does not authorize a Skyrim/Fixture A, release, ACK, graph
-read, or Fixture B.
+inode/file-map provenance, or Windows/Linux PID equivalence. The earlier
+future-gate wording for a synthetic PE experiment is historical and
+superseded by the completed diagnostic in
+[ADR-0064](0064-selected-proton-mapped-image-identity.md) and
+[F-174](../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+That Proton-scoped evidence does not change this native contract or authorize
+a Skyrim/Fixture A/B run, release, ACK, graph read, or Fixture B.
 
 ## Evidence
 

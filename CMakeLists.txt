@@ -90,6 +90,41 @@ add_custom_target(
     VERBATIM
 )
 
+# These project-owned PEs are buildable in validation and production trees,
+# but are never part of the plugin/package and are only launched by the
+# explicitly gated Proton experiment runner.
+if(WIN32)
+    add_executable(
+        ogc_mapped_image_identity_probe_a
+        tests/mapped_image_identity_probe.cpp
+    )
+    target_compile_features(ogc_mapped_image_identity_probe_a PRIVATE cxx_std_20)
+    target_compile_definitions(
+        ogc_mapped_image_identity_probe_a
+        PRIVATE OGC_FIXTURE_VARIANT=1 NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE
+    )
+    target_link_libraries(ogc_mapped_image_identity_probe_a PRIVATE bcrypt psapi)
+    target_compile_options(
+        ogc_mapped_image_identity_probe_a PRIVATE /W4 /WX /permissive- /EHsc /utf-8
+    )
+    set_property(TARGET ogc_mapped_image_identity_probe_a PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+
+    add_executable(
+        ogc_mapped_image_identity_probe_b
+        tests/mapped_image_identity_probe.cpp
+    )
+    target_compile_features(ogc_mapped_image_identity_probe_b PRIVATE cxx_std_20)
+    target_compile_definitions(
+        ogc_mapped_image_identity_probe_b
+        PRIVATE OGC_FIXTURE_VARIANT=2 NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE
+    )
+    target_link_libraries(ogc_mapped_image_identity_probe_b PRIVATE bcrypt psapi)
+    target_compile_options(
+        ogc_mapped_image_identity_probe_b PRIVATE /W4 /WX /permissive- /EHsc /utf-8
+    )
+    set_property(TARGET ogc_mapped_image_identity_probe_b PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
+
 if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
@@ -121,6 +156,12 @@ if(BUILD_TESTING)
         NAME grass_oracle_large_reference_cmdline_shape_refusal_tests
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_SOURCE_DIR}/tests/test_large_ref_cmdline_shape_refusal.py
+    )
+
+    add_test(
+        NAME grass_oracle_mapped_image_identity_contract_tests
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/test_mapped_image_identity.py
     )
 
     add_executable(

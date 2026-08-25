@@ -1,5 +1,42 @@
 # Sources
 
+## Synthetic mapped-image identity diagnostic
+
+- **Confirmed upstream implementation context:** Wine mirror commit
+  [`111e5197390aa008789b002222024229fa2b82cf`](https://gitlab.winehq.org/wine/wine/-/commit/111e5197390aa008789b002222024229fa2b82cf)
+  pins `dlls/ntdll/unix/virtual.c:6880-6918` (`NtAreMappedFilesTheSame`),
+  `server/mapping.c:1777-1785` (image mapping comparison), and
+  `server/fd.c:2118-2122` (host device/inode identity). The same commit pins
+  `dlls/kernelbase/debug.c:1352-1375` (`GetMappedFileNameW` path evidence) and
+  `dlls/kernelbase/file.c:1961-1965` (`FILE_NAME_OPENED` unsupported). These
+  lines are compatibility context only; they do not establish selected Proton
+  source equivalence, native-Windows portability, full content equality, or a
+  documented loaded-image identity relation.
+- **Confirmed documented API boundary:** Microsoft Learn documents
+  [`GetModuleFileNameW`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulefilenamew),
+  [`GetMappedFileNameW`](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmappedfilenamew),
+  [`GetModuleInformation`](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmoduleinformation),
+  [`VirtualQuery`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery),
+  and [`CreateFileMappingW`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-createfilemappingw).
+  Their documented path/module/mapping observations motivate the probe's
+  separate facts; none documents `NtAreMappedFilesTheSame` or a loaded-image
+  backing file handle/ID. Microsoft PE layout context is the
+  [`PE format`](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
+  reference.
+- **Confirmed repository implementation:** synthetic A/B source and compile
+  definitions are in `tests/mapped_image_identity_probe.cpp` and
+  `CMakeLists.txt`; the dedicated entry point/private runner/strict artifact
+  validator are in `scripts/run-mapped-image-identity-isolated.sh`,
+  `tools/run_mapped_image_identity.py`, and
+  `tools/validate_mapped_image_identity.py`; focused adversarial tests are in
+  `tests/test_mapped_image_identity.py`.
+- **Confirmed post-run repair boundary:** the strict validator now holds the
+  primary artifact and sibling sidecar as one descriptor-relative pair, while
+  the runner uses only its dedicated transient cgroup, rejects raw
+  noncanonical inputs before inner-command creation, and publishes cleanup
+  removal only after exact deletion. These are repository-owned static
+  controls, not external claims; the existing live artifact predates them.
+
 ## Native main-module attestation
 
 - **Confirmed upstream compatibility context:** Wine commit

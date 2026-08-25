@@ -1,5 +1,20 @@
 # Prioritized unknowns
 
+## 2026-08-24 - Selected-Proton mapped-image diagnostic boundary
+
+The exact selected Proton 10.0 run **Confirmed** one synthetic capability:
+`NtAreMappedFilesTheSame` returned `STATUS_SUCCESS` for the loaded module and
+retained A mapping and `STATUS_NOT_SAME_DEVICE` for module/B and A/B after
+same-path replacement. It remains **Unknown** whether any other Proton/Wine
+build, native Windows, filesystem, mount, PE shape, or mapping type behaves
+the same. No documented Win32/PSAPI API, native file-object identity, full
+content comparison, Linux image provenance, or PID equivalence is inferred.
+
+This artifact is diagnostic-only and cannot promote schema 2 or authorize a
+Skyrim Fixture A/B run, release/ACK, graph access, process-memory read, or
+GrassOracle integration. A later integration must be a separately authorized,
+exact Proton-scoped experiment with independent source/runtime attestation.
+
 ## 2026-08-24 - Reported-path current-file relation; loaded-image/Linux provenance remains Unknown
 
 The current native prerequisite is **Confirmed** to compare the current file
@@ -13,13 +28,15 @@ process equivalence. `RootTriggerIdentity.json` therefore records
 Windows/Linux PID equivalence unestablished.
 
 The selected Wine/Proton `GetFinalPathNameByHandleW` namespace and reparse
-behavior are **Unknown**. Unsupported, truncated, UNC/device, traversal, and
-ambiguous paths refuse; no API approximation is accepted. The smallest next
-gate is a Skyrim-free synthetic PE mapped-image/path-replacement experiment
-under the selected Proton runtime, or separate evidence of a documented
-loaded-image backing identity API. This milestone did not launch
-Skyrim/Proton/Wine/Gamescope and authorizes no live A/B, release, ACK, graph
-read, or Fixture B.
+behavior remain **Unknown**. Unsupported, truncated, UNC/device, traversal,
+and ambiguous paths refuse; no API approximation is accepted. The earlier
+wording that named a synthetic PE experiment as the next gate is historical
+and superseded by the completed, separately bounded experiment in
+[ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md) and
+[F-174](FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+That result still authorizes no Skyrim/Fixture A/B, release, ACK, graph read,
+or process-memory access; any integration remains a separately authorized
+Proton-scoped milestone.
 
 ## 2026-08-24 - Root-trigger identity is not Linux executable provenance
 

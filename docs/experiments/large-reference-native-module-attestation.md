@@ -38,7 +38,10 @@ root-trigger cross-binding. Windows validation builds are required before any
 runtime interpretation.
 
 **Unknown:** the selected Proton/Wine build's final DOS namespace and reparse
-behavior have not been observed. The next decisive gate is a Skyrim-free
-synthetic PE mapped-image/path-replacement experiment under that runtime (or
-documented loaded-image backing identity evidence); this milestone does not
-authorize a Skyrim/Fixture A run and cannot weaken the refusal contract.
+behavior have not been observed. The earlier statement that a synthetic PE
+mapped-image/path-replacement experiment was the next decisive gate is
+historical and superseded by the completed, separately authorized diagnostic
+in [ADR-0064](../decisions/0064-selected-proton-mapped-image-identity.md) and
+[F-174](../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+That result does not authorize a Skyrim/Fixture A run or weaken this refusal
+contract.
