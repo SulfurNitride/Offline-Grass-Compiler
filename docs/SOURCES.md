@@ -1072,6 +1072,29 @@
   arithmetic. Zydis 4.1.1 remains pinned through vcpkg commit
   `ec62869cdd9f80413abb5e4c1d8b68688df932f4` for structural flow checks.
 
+## Project-authored 2026-08-25 private SetRotation window audit
+
+- The bounded in-memory parser inspected only these existing ignored logs:
+  `captures/private/20260823-set-rotation-window-helper-01/GrassOracle.log`,
+  `captures/private/20260823-set-rotation-abi20-postsite-window/GrassOracle.log`,
+  and `captures/private/20260823-motion-target-private-window2/GrassOracle.log`.
+  It requires contiguous 16-byte offset records and retains no raw bytes or
+  disassembly in tracked files.
+- The first 151 bytes of the helper window hash to
+  `09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885`.
+  The implementation starts at target-window `+0x20`; its 139-byte digest is
+  `6d073f4fd0ecf1691f73a7e1bff4d78bd5581ca1bca6c928a5fddc4ed4c2dc54` in all
+  available records. Bounded decoding covers 40 helper instructions and 37
+  implementation instructions, including call RVA `0xBE65FE` and post-call
+  RVA `0xBE6603`; the surrounding 256-byte adapter window decodes as 157
+  instructions with four direct jumps and four returns.
+- The helper's three RIP-relative 16-byte operands resolve to RVAs
+  `0x193B300`, `0x193AF40`, and `0x193B310`. No authenticated data windows for
+  those targets are present in the inspected logs; their values and constant
+  associations therefore remain **Unknown**. This is project-authored private
+  diagnostic evidence, not upstream source evidence, and does not promote an
+  arithmetic candidate or production use.
+
 ## Project-authored 0.3.57 native quaternion-helper identity
 
 - `src/CollisionProbe.cpp:507-1205` verifies the exact SetRotation direct-call

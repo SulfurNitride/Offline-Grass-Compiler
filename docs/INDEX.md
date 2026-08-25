@@ -65,12 +65,15 @@ synthetic artifact predates hardening; exact mapping observations and hashes
 remain bounded evidence without a retroactive final-run containment claim.
 The current live result and its precise pre-ACK blocker are recorded in F-178.
 
-The SetRotation helper promotion audit is recorded in
-[F-182](FINDINGS.md#f-182---confirmed-setrotation-helper-static-abi-audit-remains-blocked),
+The initial SetRotation helper promotion audit is preserved as historical
+[F-182](FINDINGS.md#f-182---confirmed-setrotation-helper-static-abi-audit-remains-blocked).
+The corrected private-window audit is [F-183](FINDINGS.md#f-183---confirmed-private-setrotation-windows-still-do-not-close-static-promotion),
 [the audit experiment](experiments/set-rotation-helper-static-abi-audit.md),
 and [ADR-0048](decisions/0048-finite-set-rotation-discriminator-boundary.md).
-It confirms the pinned helper identity/control-flow boundary but keeps ABI,
-operation-order, MXCSR, and general-domain claims **Unknown**.
+It confirms complete bounded code-window identity, instruction coverage, and
+path-local ownership, while the three external constants, MXCSR state, and
+generalized ABI/domain remain **Unknown**; no arithmetic or production path is
+promoted.
 
 The 2026-08-24 synthetic root-trigger identity prerequisite is recorded in
 [F-172](FINDINGS.md#f-172---confirmed-synthetic-root-trigger-identity-binding),

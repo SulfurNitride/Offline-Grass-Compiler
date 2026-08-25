@@ -5,15 +5,24 @@ yet a release-version changelog.
 
 ## 2026-08-25 - SetRotation helper static ABI promotion audit
 
-- Audited the existing pinned AE 1.6.1170 helper range, SetRotation call/post
-  sites, schema-18/19 through-path corpus, and schema-20 observer boundary.
-- The bounded helper identity/control-flow evidence remains Confirmed only for
-  the pinned image/fixture. ABI/register ownership, SIMD association,
-  operation order, MXCSR/FTZ/DAZ preconditions, and a generalized domain remain
-  Unknown. No helper arithmetic or production/provider/CGID wiring was added.
-- The smallest decisive next step is still an independently reviewed,
-  fixture-first accepted helper entry/exit observation with complete state
-  ownership and restoration proof.
+- The initial audit's private-evidence inventory was corrected by inspecting
+  the three existing ignored in-process code-window logs. The first 151 helper
+  bytes hash to
+  `09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885`; the
+  139-byte implementation at target-window `+0x20` hashes to
+  `6d073f4fd0ecf1691f73a7e1bff4d78bd5581ca1bca6c928a5fddc4ed4c2dc54` in all
+  available records.
+- Complete bounded decoding confirms 40 helper instructions and 37
+  implementation instructions, the direct call at `0xBE65FE`, post-call
+  boundary `0xBE6603`, and path-local workspace/source/result-column roles.
+  This materially strengthens static evidence without claiming a generalized
+  ABI or arithmetic provider.
+- Three RIP-relative helper constants resolve to `0x193B300`, `0x193AF40`,
+  and `0x193B310`, but no authenticated data windows for them are present.
+  MXCSR/FTZ/DAZ/rounding/exception preconditions and external entry ownership
+  therefore remain Unknown. No helper arithmetic or production/provider/CGID
+  wiring was added; the exact blocker and next private evidence are recorded
+  in F-183 and the corrected experiment/ADR-0048.
 
 ## 2026-08-25 - In-memory collision logical-CGID assembly preflight
 

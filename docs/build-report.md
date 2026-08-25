@@ -2,17 +2,26 @@
 
 ## 2026-08-25 - SetRotation helper static ABI promotion audit
 
-**Confirmed:** the existing bounded helper identity/control-flow record pins
-the SetRotation call at `0xBE65FE`, helper RVA `0xA89B70`, and range
-`[0xA89B70,0xA89C07)` for the pinned Skyrim AE 1.6.1170 / pine04 evidence.
-The schema-18/19 through-path corpora remain reproducible output evidence, not
-direct helper observations. The schema-20 observer has no accepted runtime
-record and the current runtime gate rejects before mutation.
+**Confirmed:** review inspected the three existing ignored in-process logs
+`captures/private/20260823-set-rotation-window-helper-01/GrassOracle.log`,
+`captures/private/20260823-set-rotation-abi20-postsite-window/GrassOracle.log`,
+and `captures/private/20260823-motion-target-private-window2/GrassOracle.log`.
+The first 151 helper bytes hash to
+`09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885`; the
+139-byte implementation at target-window `+0x20` hashes to
+`6d073f4fd0ecf1691f73a7e1bff4d78bd5581ca1bca6c928a5fddc4ed4c2dc54` in all
+available records. Bounded decoding covers 40 helper instructions and 37
+implementation instructions, including the direct call at `0xBE65FE` and
+post-call boundary `0xBE6603`. Path-local workspace/source/result-column
+ownership is now Confirmed for the captured implementation path. The
+surrounding 256-byte adapter window also decodes as 157 instructions with four
+direct jumps and four returns.
 
-**Confirmed conclusion:** the ADR-0048 promotion gates remain unmet. Existing
-evidence does not establish helper GPR/memory ownership, SIMD association,
-operation order, helper branches/normalization, MXCSR/FTZ/DAZ preconditions, or
-a generalized domain. No arithmetic candidate or production path changed. No
+**Confirmed conclusion:** the private windows correct the initial incomplete
+inventory but do not satisfy ADR-0048. The helper's unauthenticated
+RIP-relative constants resolve to `0x193B300`, `0x193AF40`, and `0x193B310`;
+MXCSR/FTZ/DAZ/rounding/exception preconditions and external entry ownership
+also remain Unknown. No arithmetic candidate or production path changed. No
 Skyrim, Wine, Proton, Gamescope, or new private capture was used.
 
 Focused static/contract validation passed:
@@ -43,9 +52,10 @@ tests/test_summarize_collision_capture.py 11c893b99436ba791e306c99366b1fbd4fe048
 tests/RestorableContextHookTests.cpp 09b761e43315c5e448f18cef11027f3dd5dbd9a9d580091929152fafe21fb83c
 ```
 
-The smallest decisive next step is a separately reviewed fixture-first
-helper entry/exit observation with complete state ownership and restoration,
-or a complete static instruction/caller proof. This audit authorizes neither.
+The smallest decisive next step is a same-image authenticated read-only capture
+of the three aligned 16-byte constant targets, plus state/entry evidence for
+MXCSR preconditions and external ownership. No candidate or production use is
+authorized by this bounded diagnostic.
 
 ## 2026-08-25 - In-memory collision logical-CGID assembly preflight
 

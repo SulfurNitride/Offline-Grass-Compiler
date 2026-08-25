@@ -2,19 +2,24 @@
 
 ## 2026-08-25 - SetRotation helper ABI and operation-order promotion gate
 
-**Confirmed:** the pinned helper identity and bounded reachable-flow closure
-remain established only for the Skyrim AE 1.6.1170 / pine04 evidence. Existing
-schema-18/19 records observe SetRotation outputs and exact restoration, not a
-direct helper ABI. The schema-20 observer has no accepted runtime record and
-the current admission gate rejects before mutation.
+**Confirmed:** the pinned helper identity, complete byte-window digests, and
+bounded instruction coverage remain established only for the Skyrim AE 1.6.1170
+/ pine04 evidence. The existing ignored in-process windows cover all 151 helper
+bytes and all 139 implementation bytes, including the direct call at
+`0xBE65FE` and post-call boundary `0xBE6603`. Static code establishes
+path-local `RCX` workspace/`RDX` source ownership and three result-column
+stores; schema-18/19 still observe only through-path outputs, and the schema-20
+observer has no accepted runtime record.
 
-**Unknown:** helper input/output register and memory ownership, SIMD lane
-association, operation ordering, hidden branches, normalization behavior,
-MXCSR/FTZ/DAZ preconditions, and a safe generalized finite domain. These
-unknowns block ADR-0048 promotion and all production collision/CGID use. The
-smallest next step is the separately reviewed fixture-first entry/exit
-observation described in the new audit experiment; no runtime run was required
-or performed here.
+**Unknown:** the three helper RIP-relative 16-byte constants at resolved RVAs
+`0x193B300`, `0x193AF40`, and `0x193B310` are not authenticated by the inspected
+logs. Their values/associations, external entry ownership, SIMD operation
+generalization, MXCSR/FTZ/DAZ/rounding/exception preconditions, and a safe
+generalized finite domain remain unresolved. These unknowns block ADR-0048
+promotion and all production collision/CGID use. The smallest next step is a
+same-image authenticated read-only capture of those constants plus state/entry
+evidence sufficient to establish MXCSR preconditions; no runtime run was
+required or performed here.
 
 ## 2026-08-25 - In-memory collision logical-CGID assembly boundary
 
@@ -806,8 +811,10 @@ or normal Steam prefix cleanup, is permitted.
 ## Schema-20 helper ABI observer
 
 The pinned helper identity and SetRotation call closure remain **Confirmed** by
-the earlier static/runtime boundary, but helper input/output ownership is
-**Unknown**. The first ABI attempt failed closed before installation. The typed
+the earlier static/runtime boundary. The corrected private-window audit now
+confirms path-local helper input/output roles from the implementation, but
+accepted runtime entry/exit ownership remains **Unknown**. The first ABI
+attempt failed closed before installation. The typed
 source diagnostic identifies helper entry `0xA89B70` as a RIP-relative
 displaced instruction; the observer now has a bounded synthetic relocation
 proof for that class, while the post-call site `0xBE6603` has a safe 7-byte

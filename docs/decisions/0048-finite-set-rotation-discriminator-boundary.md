@@ -29,7 +29,7 @@ rejection of competing associations. The current through-path experiment
 meets neither criterion. It therefore remains development-only and is not
 wired to provider, collision, CGID, or generator code.
 
-## 2026-08-25 static promotion audit
+## 2026-08-25 initial static promotion audit (historical)
 
 The bounded audit confirms that the existing evidence still does not satisfy
 either promotion route. The helper range/control-flow closure is established
@@ -41,6 +41,29 @@ gate rejects before mutation. Keep the promotion refusal and all production
 provider/collision/CGID boundaries unchanged. The next decisive evidence is a
 separately reviewed fixture-first entry/exit observation with exact state
 ownership and restoration, or a complete static instruction/caller proof.
+
+## 2026-08-25 private-window correction
+
+The initial same-day audit did not inspect three existing ignored in-process
+window logs. A bounded parser now verifies the helper's 151-byte digest
+`09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885` and the
+139-byte SetRotation implementation digest
+`6d073f4fd0ecf1691f73a7e1bff4d78bd5581ca1bca6c928a5fddc4ed4c2dc54` at the
+target window's `+0x20` offset in all available logs. Private x86-64 decoding
+covers every byte: 40 helper instructions and 37 implementation instructions,
+with the expected direct call at `0xBE65FE` and post-call boundary
+`0xBE6603`. This confirms path-local `RCX` workspace/`RDX` source ownership
+and the three-column helper output stores, but not a generalized external ABI.
+
+Promotion remains refused. The helper's three RIP-relative 16-byte operands
+resolve to RVAs `0x193B300`, `0x193AF40`, and `0x193B310`, but no authenticated
+data windows for those targets are retained in the inspected logs. Their
+values and constant associations remain Unknown. The helper does not set
+MXCSR, and no accepted state sample establishes FTZ/DAZ, rounding, exception,
+or safe-domain preconditions. No arithmetic candidate or production/provider/
+collision/CGID wiring is added. The smallest static follow-up is a same-image
+authenticated read-only capture of those three aligned constants plus the
+state/entry evidence needed to establish MXCSR preconditions.
 
 ## Consequences
 

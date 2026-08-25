@@ -2,27 +2,30 @@
 
 ## 2026-08-25 - SetRotation helper static ABI promotion audit
 
-**Confirmed:** the existing schema-17 evidence pins the SetRotation direct call
-at `0xBE65FE`, helper RVA `0xA89B70`, and reachable range
+**Confirmed:** the initial audit's normalized evidence pins the SetRotation
+direct call at `0xBE65FE`, helper RVA `0xA89B70`, and reachable range
 `[0xA89B70,0xA89C07)` for the pinned Skyrim AE 1.6.1170 / pine04 evidence.
-Schema 18 and schema 19 reproducibly observe complete SetRotation matrix output
-for six and 13 finite inputs respectively, with exact restoration. The
-schema-20 observer contract and synthetic relocation tests are present, but the
-runtime admission gate rejects before mutation and no accepted helper ABI
-capture exists.
+Review then inspected three existing ignored in-process windows. Their bounded
+parser verifies the first 151 helper bytes against
+`09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885` and the
+139-byte implementation at target-window `+0x20` against
+`6d073f4fd0ecf1691f73a7e1bff4d78bd5581ca1bca6c928a5fddc4ed4c2dc54` in all
+available records. Decoding covers all bytes: 40 helper instructions and 37
+implementation instructions, with the expected call/post boundaries.
 
-**Confirmed conclusion:** ADR-0048 promotion is not justified. Through-path
-output cannot prove helper register/memory ownership, SIMD lane association,
-operation ordering, helper-owned branches or normalization, MXCSR/FTZ/DAZ
-preconditions, or a generalized input domain. Named candidate comparisons are
-bounded discrimination only; no arithmetic implementation or production path
-was added. No runtime experiment was run for this audit.
+**Confirmed conclusion:** the private windows establish path-local helper
+workspace/source/result-column ownership and the normalized operation sequence
+for this image, correcting the initial incomplete inventory. They do not
+establish a generalized external ABI. No new runtime was run and no arithmetic
+implementation or production path was added.
 
-**Unknown/blocker:** the smallest decisive next step is a separately reviewed
-fixture-first helper entry/exit observation with complete GPR/XMM/MXCSR state,
-accepted samples, zero rejection counters, and exact restoration. A static
-alternative would need complete instruction semantics and caller/callee
-ownership proof that the current normalized evidence does not retain.
+**Unknown/blocker:** helper RIP-relative constants at `0x193B300`, `0x193AF40`,
+and `0x193B310` have no authenticated data windows in the inspected logs.
+Their values/associations, external entry ownership, and MXCSR/FTZ/DAZ/
+rounding/exception/safe-domain preconditions remain unresolved. ADR-0048
+promotion is refused. The smallest next step is same-image authenticated
+read-only capture of those constants plus state/entry evidence; no runtime run
+was required or performed here.
 
 ## 2026-08-25 - In-memory collision logical-CGID assembly preflight
 

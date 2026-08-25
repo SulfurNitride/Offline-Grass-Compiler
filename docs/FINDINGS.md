@@ -2,6 +2,11 @@
 
 ## F-182 - Confirmed SetRotation helper static ABI audit remains blocked
 
+**Historical note:** this finding records the initial 2026-08-25 audit, which
+inspected only normalized/schema evidence and did not yet inventory the later
+in-process private code-window lines. F-183 supersedes its evidence inventory
+while preserving its fail-closed promotion conclusion.
+
 **Confirmed:** the existing bounded evidence pins the verified SetRotation
 direct call at RVA `0xBE65FE`, helper RVA `0xA89B70`, and helper range
 `[0xA89B70,0xA89C07)` for the pinned Skyrim AE 1.6.1170 / pine04 fixture.
@@ -11,18 +16,63 @@ all 12 matrix lanes for six and 13 finite inputs respectively and require exact
 restoration.
 
 **Confirmed conclusion:** these observations are not a complete clean-room
-ABI or operation-order model. No accepted helper entry/exit capture proves
-input/output GPR or memory ownership; named through-path candidates remain
-discriminating rather than helper-attributed; and no accepted MXCSR/FTZ/DAZ,
-branch, normalization, or general-domain evidence exists. The schema-20
-observer is not admitted and its synthetic relocation coverage does not supply
-runtime ownership evidence.
+ABI or operation-order model. No accepted helper entry/exit runtime capture
+exists; the path-local static ownership later found in F-183 was not part of
+this initial audit. Named through-path candidates remain discriminating rather
+than helper-attributed; and no accepted MXCSR/FTZ/DAZ, branch, normalization,
+or general-domain evidence exists. The schema-20 observer is not admitted and
+its synthetic relocation coverage does not supply runtime ownership evidence.
 
 **Unknown/blocker:** ADR-0048 promotion remains refused. No standalone helper
 arithmetic, collision provider, compile-plan, or CGID wiring changed. The
-smallest decisive next step is a separately reviewed fixture-first observer
+smallest decisive next step was a separately reviewed fixture-first observer
 with accepted entry/post samples, complete GPR/XMM/MXCSR state, zero rejection
-counters, and exact restoration. No runtime experiment was run for this audit.
+counters, and exact restoration; the later private-window correction is
+recorded in F-183. No runtime experiment was run for this audit.
+
+## F-183 - Confirmed private SetRotation windows still do not close static promotion
+
+**Confirmed:** the three existing ignored in-process logs
+(`captures/private/20260823-set-rotation-window-helper-01/GrassOracle.log`,
+`captures/private/20260823-set-rotation-abi20-postsite-window/GrassOracle.log`,
+and `captures/private/20260823-motion-target-private-window2/GrassOracle.log`)
+contain contiguous code-window records. The helper record's first 151 bytes
+hash to
+`09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885`; the
+implementation record begins at the target-window `+0x20` offset and its 139
+bytes hash to
+`6d073f4fd0ecf1691f73a7e1bff4d78bd5581ca1bca6c928a5fddc4ed4c2dc54`.
+All three available implementation records agree. This corrects the initial
+audit's incomplete private-evidence inventory; no new runtime was launched.
+
+**Confirmed:** bounded x86-64 decoding covers all 151 helper bytes (40
+instructions ending at the range's return) and all 139 implementation bytes
+(37 instructions ending at the return). The helper has no branch or call; the
+implementation has the one direct helper call at `0xBE65FE` and its post-call
+instruction begins at `0xBE6603`. On this path, the implementation passes its
+workspace in `RCX` and the 16-byte source in `RDX`; the helper stores three
+16-byte result columns at the workspace offsets consumed by the post-call
+code. The surrounding 256-byte `SetRotation` adapter window also decodes
+completely (157 instructions, four direct jumps, and four returns), consistent
+with the previously pinned adapter closure. The normalized SIMD/scalar
+sequence and all shuffle masks are therefore known for this captured path, but
+this is not yet a generalized public ABI.
+
+**Unknown/blocker:** the helper reads three RIP-relative 16-byte operands whose
+resolved RVAs are `0x193B300`, `0x193AF40`, and `0x193B310`. None of the three
+private logs contains authenticated data windows for those targets, so their
+values and the exact sign/constant associations are not established. The
+helper does not set MXCSR; FTZ/DAZ, rounding, exception state, and the safe
+domain therefore remain Unknown. External entry ownership beyond the observed
+implementation-to-helper call path is also not fully proven. ADR-0048
+promotion remains refused; no arithmetic candidate or production wiring was
+added.
+
+The smallest decisive static follow-up is an authenticated read-only capture
+of those three aligned 16-byte constant targets, bound to the same image
+identity, plus a state/entry ownership record sufficient to establish MXCSR
+preconditions. Until then the private windows support identity, instruction
+coverage, and path-local ownership only, not a bit-exact standalone helper.
 
 ## F-181 - Confirmed in-memory collision logical-CGID assembly preflight
 
@@ -4781,8 +4831,10 @@ discrimination for the named candidates only (for example, sample 1/lane 3
 separate-rounded 00000000 versus observed BF7FFFFF, and sample 5/lane 0
 normalize-first 3E2FD6A0 versus observed 3E3851EA); they do not establish helper
 register ownership, native branches, or a general formula. No standalone
-routine or production path is promoted. See ADR-0048 and the schema-19
-experiment entry.
+routine or production path is promoted. This historical through-path statement
+does not supersede F-183's later path-local static ownership audit; accepted
+runtime entry/exit ownership and generalized ABI remain Unknown. See ADR-0048
+and the schema-19 experiment entry.
 
 ## F-136 - SetRotation through-path corpus is bounded but helper ABI remains unknown
 

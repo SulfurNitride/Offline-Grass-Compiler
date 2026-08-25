@@ -12,12 +12,13 @@ model that can be promoted under ADR-0048?
 
 ## Method and evidence boundary
 
-This is a static/documentary audit of the existing schema-17 identity and
-control-flow record, schema-18 six-input through-path corpus, schema-19
-13-input discriminator corpus, schema-20 observer contract, and the existing
-fail-closed observer implementation. No Skyrim, Wine, Proton, Gamescope, or
-new private capture was run. Raw runtime bytes remain ignored private data and
-are not reproduced here.
+The initial audit recorded below was limited to the normalized schema-17
+identity/control-flow record, schema-18 six-input through-path corpus,
+schema-19 13-input discriminator corpus, schema-20 observer contract, and the
+existing fail-closed observer implementation. It did not inspect the later
+in-process code-window lines and is retained as a historical audit record.
+No Skyrim, Wine, Proton, Gamescope, or new private capture was run. Raw
+runtime bytes remain ignored private data and are not reproduced here.
 
 The helper identity and bounded reachable-flow closure are **Confirmed** for
 the pinned Skyrim AE 1.6.1170 / pine04 evidence: the verified SetRotation
@@ -27,7 +28,7 @@ tail jumps. The through-path observer also reproducibly captures all 12 matrix
 lanes for each of 13 finite inputs, with exact restoration and the retained
 pine04 invariants.
 
-## Promotion-gate audit
+## Initial promotion-gate audit (historical)
 
 | Gate | Existing result | Classification |
 | --- | --- | --- |
@@ -43,7 +44,7 @@ rejects before mutation because the generated context-cave frame lacks proven
 unwind metadata, and the replacement observer has no accepted runtime record.
 Its synthetic relocation and contract tests establish safety mechanics only.
 
-## Result
+## Initial result (historical)
 
 **Confirmed:** the existing evidence is insufficient for the ADR-0048
 promotion gate. No helper arithmetic, ABI/register contract, generalized
@@ -51,14 +52,93 @@ quaternion routine, provider, collision path, compile-plan path, or CGID path
 is added or retained. This is a completed bounded audit, not a failed runtime
 experiment.
 
-The smallest decisive next step is a separately reviewed fixture-first
+The smallest decisive next step was a separately reviewed fixture-first
 helper-entry/exit observation with proven restoration and ownership: accepted
 entry and post-call samples for the declared corpus, complete GPR/XMM/MXCSR
 records, zero rejection counters, exact motion/code restoration, and an
 independent validator. A purely static promotion would instead require a
 complete instruction-semantic disassembly plus caller/callee proof of every
-operand owner, operation association, branch, state precondition, and supported
-domain; the current public normalized evidence does not contain that proof.
+operand owner, operation association, branch, state precondition, and
+supported domain; the normalized evidence considered by this initial audit did
+not contain that proof.
+
+## Corrected private-window audit
+
+The review correction inspected the existing ignored logs
+`captures/private/20260823-set-rotation-window-helper-01/GrassOracle.log`,
+`captures/private/20260823-set-rotation-abi20-postsite-window/GrassOracle.log`,
+and `captures/private/20260823-motion-target-private-window2/GrassOracle.log`
+with a bounded in-memory parser. It required 16-byte aligned, contiguous
+offset records and compared only lengths and SHA-256 values. The first 151
+helper bytes hash to
+`09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885`. The
+implementation begins at the `SetRotation target` window's `+0x20` offset;
+its 139 bytes hash to
+`6d073f4fd0ecf1691f73a7e1bff4d78bd5581ca1bca6c928a5fddc4ed4c2dc54` in all
+three logs. No raw bytes or disassembly are retained in tracked files.
+
+Bounded x86-64 decoding covers all 151 helper bytes with 40 instructions and
+all 139 implementation bytes with 37 instructions. Both ranges terminate at
+their return instruction. The helper is straight-line and has no call; the
+implementation has one direct call at `0xBE65FE`, with post-call execution at
+`0xBE6603`. The implementation passes its workspace through `RCX` and its
+16-byte source through `RDX` at the helper boundary. The helper stores three
+16-byte result columns, and the post-call code consumes those columns. This
+establishes path-local register/memory ownership and the normalized sequence
+of packed/scalar arithmetic and shuffles for the captured image; it does not
+establish a generalized external ABI.
+
+The surrounding 256-byte `SetRotation` adapter window also decodes completely
+(157 instructions, four direct jumps, and four returns), matching the existing
+pinned adapter closure. This supplies complete bounded coverage of the
+retained adapter/implementation/helper windows, but it is still not an
+accepted runtime entry/exit ownership sample.
+
+The helper contains three RIP-relative 16-byte reads. Resolving them against
+helper RVA `0xA89B70` yields target RVAs `0x193B300`, `0x193AF40`, and
+`0x193B310`. None of the three logs contains authenticated data windows for
+those targets. Consequently the constant values and exact sign/constant
+associations remain Unknown. The helper does not set MXCSR, and no accepted
+entry/exit state sample proves FTZ/DAZ, rounding, exception, or safe-domain
+preconditions.
+
+The complete normalized operation inventory is bounded as follows. The helper
+saves `XMM6`/`XMM7`, loads the 16-byte source from `[RDX]`, and forms its
+intermediates with packed add/multiply/subtract and scalar add/multiply/
+subtract operations. Its source lane shuffles use masks `0x41`, `0xFE`,
+`0xA5`, and `0x1A`; the final result shuffles use `0xB1` and `0x8D`, with a
+high-half move between them. The three external 16-byte reads feed one packed
+intermediate, one packed add/subtract intermediate, and one packed sign/XOR
+operation respectively. It performs no call, branch, divide, square-root, or
+explicit normalization, then stores all three 128-bit result columns at
+`[RCX]`, `[RCX+0x10]`, and `[RCX+0x20]` and restores its saved registers. The
+packed/scalar floating-point operations are MXCSR-sensitive; their exact
+behavior for denormals, signed zero, rounding, and exception state cannot be
+bounded without the missing constants and state evidence.
+
+The implementation's normalized caller sequence retains the original `RCX`,
+uses `R8` as the helper workspace, copies the source from `[RDX]` into the
+workspace, passes workspace `R8` as helper `RCX`, and leaves `RDX` as the
+helper source. After the call it copies the original-object vector into the
+workspace, broadcasts selected lanes from a workspace vector, multiplies
+those broadcasts by the three helper columns, adds the products and the
+original-object vector, stores the resulting vectors into later workspace
+columns, restores one scalar field, clears one bounded field, and returns.
+The post-call broadcasts use shuffle masks `0x55`, `0x00`, and `0xAA`.
+This binds the helper's path-local inputs and outputs but does not prove the
+external object's complete ABI or field semantics.
+
+## Corrected result
+
+**Confirmed:** the private windows materially strengthen identity, complete
+instruction coverage, and path-local ownership evidence. **Unknown:** the
+missing authenticated constant targets, external entry ownership, and MXCSR
+state still prevent a complete clean-room ABI/operation-order/domain proof.
+ADR-0048 therefore remains fail-closed: no standalone arithmetic candidate and
+no production/provider/collision/CGID wiring is added. The smallest static
+follow-up is a same-image authenticated read-only capture of the three aligned
+16-byte constant targets plus sufficient state/entry ownership evidence to
+establish MXCSR preconditions.
 
 ## Reproducibility
 
