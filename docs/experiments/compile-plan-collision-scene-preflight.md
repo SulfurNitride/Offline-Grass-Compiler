@@ -69,6 +69,33 @@ case therefore reports failed/nonzero rather than blocked. This is labeled only
 `project-normalized-legacy-ray-placement`; it is not native/NGIO/Havok
 equivalence and does not authorize collision-filtered CGID generation.
 
+## Current assembly extension (2026-08-25 / F-181)
+
+The opt-in collision CGID assembly flag is added to the explicit ray-placement
+command. The project-owned fixture reruns the ready cell with the same
+provider identity and planned counters, resolves its grass mesh, assembles
+one type and three patches with 125 accepted instances, and encodes exactly
+4,148 bytes. Strict decode, measurement, and byte-exact re-encode pass, with
+SHA-256
+8206ce76eab92c30fc6eb1e96fd537087b06e3323586f4c74bc309dcbacc4f0a.
+Repeated runs match apart from elapsed timing. A zero-type cell validates the
+four-byte canonical encoding while reporting
+native_empty_policy_established=false.
+
+The integration driver also removes the project-owned grass mesh and proves
+a nonzero failed run without a completion event. The bounded 4097-reference
+operational fixture remains nonzero/failed. Recursive checks find no CGID,
+private manifest, Grass output directory, staging, or temp artifact in these
+roots. This is project-only in-memory evidence; no bytes are written and no
+native cache, empty-cell publication, collision equivalence, or publication
+authorization follows.
+
+The same driver removes both the collision mesh and grass mesh from a
+project-owned placement fixture. The cell is semantically blocked, so the
+assembly mode reports blocked/not-run and completes the diagnostic without a
+grass-geometry event or an operational failure. This verifies request
+ordering only; it does not infer any native empty or blocked-cell behavior.
+
 ## Boundary
 
 This is not a Skyrim runtime experiment. It does not prove native scene

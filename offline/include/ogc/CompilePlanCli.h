@@ -26,6 +26,7 @@ namespace ogc
         bool compileBaseLand{};
         bool collisionScenePreflight{};
         bool collisionRayPlacementPreflight{};
+        bool collisionCgidAssemblyPreflight{};
         std::optional<float> collisionRayDepth;
         std::optional<float> collisionRayHeight;
         std::optional<std::uint64_t> collisionLayerMask;

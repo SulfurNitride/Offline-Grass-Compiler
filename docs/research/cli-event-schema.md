@@ -61,8 +61,10 @@ no collision. In this mode every cell and complete-event
 `placement_scene_queries`, `placement_scene_accepted_unchanged`,
 `placement_scene_rejected`, `placement_scene_relocated`,
 `placement_scene_unsupported`, and `placement_scene_errors` value is zero. The
-core defines these counters for an injected backend, but schema 1 does not yet
-advertise a collision-aware CLI mode.
+core defines these counters for an injected backend. The explicit
+collision-ray-placement-preflight mode advertises them as
+project-normalized-legacy-ray diagnostics; it still does not change the
+terrain-only meaning of invocations without that opt-in mode.
 
 For a cell, `layers` is the number of decoded BTXT/ATXT declarations.
 `effective_texture_slots` counts populated fixed slots after last-BTXT-per-
@@ -166,6 +168,31 @@ This is labeled `explicit-cli-order`; `native_ini_precedence_status` remains
 `unverified` rather than claiming Skyrim.ini/SkyrimCustom.ini behavior.
 Each `settings-input.bytes` and lowercase `settings-input.sha256` describes the
 single bounded byte snapshot actually parsed, not a later reread of its path.
+
+## Collision logical-CGID assembly diagnostic
+
+The explicit collision-cgid-assembly-preflight mode requires the
+collision-ray-placement-preflight mode and its typed settings. It adds
+collision_cgid_assembly_requested, collision_cgid_assembly_ran,
+collision_cgid_assembly_policy, collision_cgid_assembly_measured_bytes,
+collision_cgid_assembly_encoded_bytes, collision_cgid_assembly_validation_status,
+collision_cgid_assembly_round_trip_status,
+collision_cgid_assembly_native_empty_policy_established,
+collision_cgid_assembly_publication_authorized, and
+collision_cgid_assembly_output_written to cell events. The
+collision-cgid-assembly-summary event reports ready, blocked, failed, logical
+type/patch/instance, encoded-byte, and empty-output totals. It carries
+project-normalized-collision-logical-cgid evidence only; native scene
+completeness, equivalence, publication authorization, and native empty-cell
+policy remain false.
+
+The mode reuses the existing geometry catalog, logical assembler, encoder,
+strict decoder, measurement, and byte-exact round-trip paths. Encoded bytes
+remain in memory for one cell and their SHA-256 is reported per cell. No
+output path is validated or created, and no CGID/private/staging artifact is
+written. Semantic provider non-readiness is blocked/not-run; operational
+geometry, counter, codec, resource, and scene failures return nonzero and
+omit the complete event.
 
 ## GUI contract
 

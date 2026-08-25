@@ -1,5 +1,37 @@
 # Research log
 
+## 2026-08-25 - In-memory collision logical-CGID assembly preflight
+
+**Confirmed:** the new opt-in collision CGID assembly mode is subordinate to
+the explicit legacy-ray placement mode and cannot be combined with generation,
+publication, replacement/resume, or output-path policy flags. It reruns one
+cell's collision-aware placement while its owned normalized provider remains
+alive, checks the planned counters and accepted-instance delta, then uses the
+existing geometry catalog, logical assembler, encoder, strict decoder,
+measurement, and byte-exact re-encode paths entirely in memory.
+
+**Confirmed synthetic result:** the project-authored fixture produced one
+grass type, three patches, 125 accepted instances, and 4,148 measured/encoded
+bytes. Strict validation and round-trip passed, with encoded-byte SHA-256
+8206ce76eab92c30fc6eb1e96fd537087b06e3323586f4c74bc309dcbacc4f0a.
+Two runs matched after normalizing only elapsed time. The empty fixture
+produced a four-byte canonical zero-type document, but the event explicitly
+sets native_empty_policy_established=false. Missing geometry and the bounded
+4097-reference operational case return nonzero and omit completion; no
+CGID/private/output/staging artifact is created.
+
+**Unknown:** the encoded bytes and digest are project-only deterministic
+diagnostic evidence. They do not establish native cache compatibility, native
+empty-cell publication, collision equivalence, or permission to publish
+collision-modified CGIDs. No runtime/game process was used.
+
+**Confirmed repair:** assembly-mode geometry requests now include only
+collision-ray-ready cells. The project-owned integration test removes both
+the collision mesh and grass mesh from a semantic blocked cell; it exits
+successfully as blocked/not-run, emits no grass-geometry event, and creates no
+output. This prevents semantic non-readiness from being misreported as a
+geometry operational failure.
+
 ## 2026-08-25 - Project-normalized legacy-ray placement checkpoint
 
 **Confirmed:** the new opt-in `--collision-ray-placement-preflight` parser

@@ -1,5 +1,45 @@
 # Current findings
 
+## F-181 - Confirmed in-memory collision logical-CGID assembly preflight
+
+The opt-in --collision-cgid-assembly-preflight mode requires the
+collision-ray placement mode and its explicit typed ray inputs. It rejects
+generation, publication, replacement/resume, and output-policy flags. The
+mode reuses the real geometry catalog, AssembleNgioLogicalCgid, EncodeCgid,
+strict decode, measure, and byte-exact re-encode paths, but retains every
+cell's encoded bytes only in memory and never creates an output directory,
+private manifest, or .cgid file.
+
+**Confirmed:** a project-authored scanned plugin and NIF geometry fixture
+recomputes the ready cell's collision-aware placement, binds its counters to
+the earlier ray plan, assembles one type and three patches with 125 accepted
+instances, measures and encodes exactly 4,148 bytes, and reports the stable
+encoded-byte SHA-256
+8206ce76eab92c30fc6eb1e96fd537087b06e3323586f4c74bc309dcbacc4f0a.
+Strict decode and byte-exact re-encode both pass. Repeated CLI output is
+deterministic apart from elapsed timing. A known zero-type cell validates the
+four-byte canonical empty encoding while explicitly retaining
+native_empty_policy_established=false.
+
+**Confirmed:** the boundary is explicit: ready output is only
+project-normalized-collision-logical-cgid; native_scene_complete=false,
+equivalence_established=false, publication_authorized=false, and
+output_written=false remain explicit. Semantic provider non-readiness is
+blocked/not-run; missing geometry, counter mismatch, codec failure, and
+operational scene/resource failures are failed and return nonzero without a
+terminal complete event. The bytes and SHA are project-only deterministic
+diagnostic evidence, not native cache equivalence or permission to publish
+collision-modified CGIDs. No runtime/game process was used.
+
+**Confirmed repair:** assembly geometry resolution is restricted to cells whose
+planned collision-ray result is `ready`. A project-owned blocked-cell fixture
+with both collision and grass meshes absent completes as `blocked`/not-run,
+does not emit a grass-geometry event, and does not become an operational
+assembly failure.
+
+**Unknown:** native empty-cell publication behavior and all Skyrim/NGIO/Havok
+collision semantics remain unresolved.
+
 ## F-180 - Confirmed project-normalized legacy-ray placement preflight
 
 The opt-in `--collision-ray-placement-preflight` mode requires

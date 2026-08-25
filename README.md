@@ -483,6 +483,19 @@ effects for ready cells only. It is diagnostic evidence, keeps
 `native_scene_complete=false`, and cannot publish collision-modified CGIDs;
 the explicit values are not native NGIO defaults or an equivalence claim.
 
+For the in-memory logical-CGID assembly checkpoint, add
+--collision-cgid-assembly-preflight to that command. It reruns each ready
+cell's collision-aware placement, binds the counters to the plan, assembles
+and strictly round-trips the logical CGID bytes, and reports deterministic
+project-only sizes and SHA-256 values. It retains all bytes in memory and
+creates no output directory, private manifest, staging tree, or .cgid file.
+The result is project-normalized-collision-logical-cgid only;
+publication_authorized=false, output_written=false, and
+native_empty_policy_established=false remain explicit. It does not establish
+native cache compatibility or authorize collision-modified publication.
+Only cells with a ready collision-ray result request grass geometry; semantic
+blocked/not-run cells do not turn missing grass assets into assembly failures.
+
 Start with [the documentation index](docs/INDEX.md) and the
 [NGIO call-path audit](docs/research/ngio-call-path.md).
 

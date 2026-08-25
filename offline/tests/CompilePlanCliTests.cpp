@@ -42,6 +42,7 @@ namespace
                 Contains(helpText, "--version") &&
                 Contains(helpText, "--collision-scene-preflight") &&
                 Contains(helpText, "--collision-ray-placement-preflight") &&
+                Contains(helpText, "--collision-cgid-assembly-preflight") &&
                 Contains(helpText, "--collision-ray-depth") &&
                 Contains(helpText, "--collision-layer-mask") &&
                 Contains(helpText, "--resume-identical") &&
@@ -312,6 +313,69 @@ namespace
                 rayReady.options.collisionRayHeight == 7.5F &&
                 rayReady.options.collisionLayerMask == 3u,
             "collision ray placement accepts explicit typed settings");
+
+        const auto assemblyReady = Parse({
+            "--collision-scene-preflight",
+            "--collision-ray-placement-preflight",
+            "--collision-cgid-assembly-preflight",
+            "--collision-ray-depth", "5",
+            "--collision-ray-height", "7.5",
+            "--collision-layer-mask", "3",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            static_cast<bool>(assemblyReady) &&
+                assemblyReady.options.collisionCgidAssemblyPreflight,
+            "collision CGID assembly accepts its complete dependency chain");
+
+        const auto assemblyWithoutRay = Parse({
+            "--collision-scene-preflight",
+            "--collision-cgid-assembly-preflight",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            assemblyWithoutRay.status ==
+                    ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(
+                    assemblyWithoutRay.error,
+                    "requires --collision-ray-placement-preflight"),
+            "collision CGID assembly requires explicit ray placement");
+
+        const auto duplicateAssembly = Parse({
+            "--collision-scene-preflight",
+            "--collision-ray-placement-preflight",
+            "--collision-cgid-assembly-preflight",
+            "--collision-cgid-assembly-preflight",
+            "--collision-ray-depth", "5",
+            "--collision-ray-height", "7.5",
+            "--collision-layer-mask", "3",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            duplicateAssembly.status ==
+                    ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(duplicateAssembly.error, "must not be repeated"),
+            "collision CGID assembly rejects repetition");
+
+        const auto assemblyPublication = Parse({
+            "--collision-scene-preflight",
+            "--collision-ray-placement-preflight",
+            "--collision-cgid-assembly-preflight",
+            "--collision-ray-depth", "5",
+            "--collision-ray-height", "7.5",
+            "--collision-layer-mask", "3",
+            "--asset-source", "loose=/Data",
+            "--generate-grass", "/output",
+            "plugin.esm",
+        });
+        Require(
+            assemblyPublication.status ==
+                    ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(assemblyPublication.error, "cannot be combined"),
+            "collision CGID assembly remains incompatible with publication");
 
         const auto missingRaySetting = Parse({
             "--collision-scene-preflight",

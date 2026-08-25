@@ -1,5 +1,21 @@
 # Prioritized unknowns
 
+## 2026-08-25 - In-memory collision logical-CGID assembly boundary
+
+**Confirmed:** a ready project-normalized collision-ray cell now reaches the
+real logical CGID assembler and strict in-memory byte validator. The fixture
+produces deterministic encoded bytes and a digest, while success and failure
+paths create no publication/output artifacts.
+
+**Unknown:** the project-only encoded bytes are not proof of Skyrim cache
+compatibility, native collision filtering, native triangle totals, or native
+empty-cell publication. Native scene membership, RNAM/large-reference
+semantics, Havok/MOPP behavior, filters, neighborhood rules, and query
+equivalence remain unresolved. No collision-aware CGID may be published from
+this diagnostic. The blocked-cell geometry-suppression check establishes only
+the local diagnostic outcome contract; it does not resolve any native
+collision or publication semantics.
+
 ## 2026-08-25 - Project-normalized legacy-ray placement boundary
 
 **Confirmed:** the opt-in collision-ray placement preflight routes ready

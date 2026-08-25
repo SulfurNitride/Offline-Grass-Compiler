@@ -3,6 +3,27 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-25 - In-memory collision logical-CGID assembly preflight
+
+- Added the opt-in --collision-cgid-assembly-preflight bridge, subordinate
+  to explicit collision ray placement and incompatible with generation or
+  publication. It reconstructs one ready cell's collision-aware placement,
+  binds it to the planned counters, and reuses the production geometry,
+  logical assembler, encoder, strict decoder, measurement, and byte-exact
+  round-trip paths entirely in memory.
+- The project-owned fixture now proves deterministic one-type/three-patch
+  output with 125 accepted instances, 4,148 measured/encoded bytes, and
+  encoded-byte SHA-256
+  8206ce76eab92c30fc6eb1e96fd537087b06e3323586f4c74bc309dcbacc4f0a.
+  Empty-cell output remains explicitly unverified for native publication.
+- No .cgid, private manifest, output directory, or staging artifact is
+  created. Ready evidence remains project-normalized and diagnostic only;
+  collision-modified CGID publication remains prohibited.
+- Geometry catalog requests in assembly mode are limited to cells with a
+  ready collision-ray result. A semantic blocked/not-run cell therefore
+  cannot turn a missing grass mesh into an unrelated operational failure;
+  the project-owned integration fixture covers this boundary.
+
 ## 2026-08-25 - Collision-ray placement preflight bridge
 
 - Added the opt-in `--collision-ray-placement-preflight` mode. It requires

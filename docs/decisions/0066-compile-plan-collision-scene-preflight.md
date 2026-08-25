@@ -67,6 +67,34 @@ existing physical/reference and load-order contracts.
   unsupported/query-error outcomes fail closed with nonzero exit; no result
   is a collision-filtered CGID candidate or native-equivalence claim.
 
+## Current assembly extension (2026-08-25)
+
+Add the separately acknowledged --collision-cgid-assembly-preflight
+extension. It requires collision ray placement and all of its explicit
+settings, rejects generation/publication/output flags, and reruns one ready
+cell's collision-aware placement while its provider remains alive. Bind the
+recomputed counters to the earlier plan, then reuse the existing geometry
+catalog, logical assembler, encoder, strict decoder, measurement, and
+byte-exact round-trip validator entirely in memory. Report per-cell and
+aggregate sizes, logical counters, and encoded-byte SHA-256, but never write
+a CGID or retain bytes across cells.
+
+Label this result project-normalized-collision-logical-cgid; keep
+native_scene_complete=false, equivalence_established=false,
+publication_authorized=false, output_written=false, and
+native_empty_policy_established=false. Semantic non-readiness is
+blocked/not-run; geometry, counter, codec, resource, and other operational
+failures return nonzero and omit completion. This proves only deterministic
+project bytes; native cache compatibility, empty-cell publication, collision
+equivalence, and collision-aware publication remain unresolved and
+prohibited.
+
+Assembly geometry resolution is performed only for cells whose planned
+collision-ray result is ready. A semantic blocked/not-run cell therefore does
+not request or resolve its grass mesh, and missing grass geometry cannot be
+promoted into an unrelated operational failure. This is a diagnostic ordering
+and outcome rule, not evidence about native collision behavior.
+
 ## Consequences
 
 The compiler's real plan stream now shows collision readiness and failure

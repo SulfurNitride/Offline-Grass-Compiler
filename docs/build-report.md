@@ -1,5 +1,48 @@
 # Reproducible build report
 
+## 2026-08-25 - In-memory collision logical-CGID assembly preflight
+
+**Confirmed:** the new assembly/parser/core/integration checks pass. The
+project-owned fixture reaches the production logical assembler from a
+collision-aware placement result, then passes strict measure/decode/byte-exact
+re-encode validation for one type, three patches, 125 instances, and 4,148
+bytes. The encoded-byte SHA-256 is
+8206ce76eab92c30fc6eb1e96fd537087b06e3323586f4c74bc309dcbacc4f0a.
+Repeated runs match after normalizing only elapsed timing. A zero-type
+fixture emits four in-memory bytes but keeps
+native_empty_policy_established=false.
+
+The integration driver proves missing geometry and the bounded 4097-reference
+operational case fail nonzero without a completion event. In the assembly mode,
+the failed scene outcome is emitted before the assembly summary, and no
+cell assembly is run for the failed ray result. It recursively
+checks that success and failure roots contain no .cgid, private manifest,
+Grass output directory, staging, or temp artifact. Collision assembly remains
+diagnostic-only and never validates/accesses/creates an output path.
+Its blocked-cell case removes both collision and grass meshes and confirms the
+semantic blocked/not-run result does not request grass geometry or fail
+operationally.
+
+No Skyrim, Wine, Proton, Gamescope, PE runtime, private capture, modlist, or
+generated CGID was used.
+
+Validation for this checkpoint: cmake --build build/offline --parallel 4 and
+cmake --build build/offline-lz4 --parallel 4 passed; full CTest passed
+32/32 in both trees with --parallel 4; the focused parser/preflight/provider
+integration set passed 3/3, and the repaired integration driver passed again
+with the blocked-cell case. Full Python discovery
+passed 360 tests with one skipped; compileall, py_compile, tracked shell
+syntax, git diff --check, and tracked-sensitive/binary audits passed.
+
+Final source hashes:
+
+offline/include/ogc/CompilePlanCli.h e788a31290e9b426e30a15604f2de5f4292e914879ca9cb2928bfae63e1eb4cd
+offline/src/CompilePlanCli.cpp eaff92536a069ef360a88504217d9ce60d5793c04091c3e4c97423690b6420b9
+offline/tools/CompilePlan.cpp cabef2a1f16a3d5edebad1a5546ee40db9ad359d0c3d965648d99aff1f2d2a73
+offline/tests/CompilePlanCliTests.cpp 38d22f3ae6d2f3cf01e5fef725794bc8e8ef036f0c57db44927129e2553b32ad
+offline/tests/CollisionScenePreflightTests.cpp ccde95324c5fe8592f69771b2a50d6524b6f70389d2914216438469c4f90efce
+offline/tests/CollisionScenePreflightIntegration.cmake a320805e00e8b55116823df621075366256eba288adee6896526f09b50b8e41a
+
 ## 2026-08-25 - Collision-ray placement preflight bridge
 
 **Confirmed:** the focused parser, synthetic preflight, and real CLI integration

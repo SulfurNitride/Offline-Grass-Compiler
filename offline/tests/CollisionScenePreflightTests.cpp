@@ -227,6 +227,82 @@ namespace
         Append(bytes, std::uint32_t{ 0u });
         return bytes;
     }
+
+    std::vector<std::byte> GrassNif()
+    {
+        std::vector<std::byte> root;
+        Append(root, ogc::kNifNoReference);
+        Append(root, std::uint32_t{ 0u });
+        Append(root, ogc::kNifNoReference);
+        for (std::size_t index = 0u; index < 56u; ++index) {
+            root.push_back(std::byte{});
+        }
+        Append(root, ogc::kNifNoReference);
+        Append(root, std::uint32_t{ 1u });
+        Append(root, std::uint32_t{ 1u });
+        Append(root, std::uint32_t{ 0u });
+
+        std::vector<std::byte> shape;
+        Append(shape, ogc::kNifNoReference);
+        Append(shape, std::uint32_t{ 0u });
+        Append(shape, ogc::kNifNoReference);
+        for (std::size_t index = 0u; index < 56u; ++index) {
+            shape.push_back(std::byte{});
+        }
+        Append(shape, ogc::kNifNoReference);
+        for (std::size_t index = 0u; index < 16u; ++index) {
+            shape.push_back(std::byte{});
+        }
+        Append(shape, ogc::kNifNoReference);
+        Append(shape, ogc::kNifNoReference);
+        Append(shape, ogc::kNifNoReference);
+        constexpr std::uint64_t vertexDescription =
+            (std::uint64_t{ 1u } << 44u) | 4u;
+        Append(shape, vertexDescription);
+        Append(shape, std::uint16_t{ 1u });
+        Append(shape, std::uint16_t{ 3u });
+        Append(shape, std::uint32_t{ 54u });
+        for (std::size_t index = 0u; index < 54u; ++index) {
+            shape.push_back(std::byte{});
+        }
+        Append(shape, std::uint32_t{ 0u });
+
+        constexpr std::string_view header =
+            "Gamebryo File Format, Version 20.2.0.7\n";
+        std::vector<std::byte> bytes;
+        AppendText(bytes, header);
+        Append(bytes, std::uint32_t{ 0x14020007u });
+        Append(bytes, std::uint8_t{ 1u });
+        Append(bytes, std::uint32_t{ 12u });
+        Append(bytes, std::uint32_t{ 2u });
+        Append(bytes, std::uint32_t{ 100u });
+        Append(bytes, std::uint8_t{ 1u });
+        Append(bytes, std::uint8_t{ 0u });
+        Append(bytes, std::uint8_t{ 1u });
+        Append(bytes, std::uint8_t{ 0u });
+        Append(bytes, std::uint8_t{ 1u });
+        Append(bytes, std::uint8_t{ 0u });
+        Append(bytes, std::uint16_t{ 2u });
+        for (const auto type : { std::string_view("NiNode"),
+                                 std::string_view("BSTriShape") }) {
+            Append(bytes, static_cast<std::uint32_t>(type.size()));
+            AppendText(bytes, type);
+        }
+        Append(bytes, std::uint16_t{ 0u });
+        Append(bytes, std::uint16_t{ 1u });
+        Append(bytes, static_cast<std::uint32_t>(root.size()));
+        Append(bytes, static_cast<std::uint32_t>(shape.size()));
+        Append(bytes, std::uint32_t{ 1u });
+        Append(bytes, std::uint32_t{ 10u });
+        Append(bytes, std::uint32_t{ 10u });
+        AppendText(bytes, "Scene Root");
+        Append(bytes, std::uint32_t{ 0u });
+        bytes.insert(bytes.end(), root.begin(), root.end());
+        bytes.insert(bytes.end(), shape.begin(), shape.end());
+        Append(bytes, std::uint32_t{ 1u });
+        Append(bytes, std::uint32_t{ 0u });
+        return bytes;
+    }
     std::vector<std::byte> Bytes(std::uint8_t marker)
     {
         std::vector<std::byte> bytes(24u, std::byte{ 0 });
@@ -789,16 +865,20 @@ namespace
         }
         const auto pluginPath = root / "fixture.esm";
         const auto nifPath = root / "assets" / "meshes" / "ready.nif";
+        const auto grassPath = root / "assets" / "meshes" / "grass.nif";
         if (std::filesystem::exists(pluginPath) ||
-            std::filesystem::exists(nifPath)) {
+            std::filesystem::exists(nifPath) ||
+            std::filesystem::exists(grassPath)) {
             std::cerr << "placement fixture output already exists\n";
             return EXIT_FAILURE;
         }
         const auto pluginBytes = MakePlacementPluginBytes();
         const auto nif = Nif();
+        const auto grassNif = GrassNif();
         std::ofstream plugin(pluginPath, std::ios::binary);
         std::ofstream asset(nifPath, std::ios::binary);
-        if (!plugin || !asset) {
+        std::ofstream grassAsset(grassPath, std::ios::binary);
+        if (!plugin || !asset || !grassAsset) {
             std::cerr << "placement fixture output open failed\n";
             return EXIT_FAILURE;
         }
@@ -808,7 +888,10 @@ namespace
         asset.write(
             reinterpret_cast<const char*>(nif.data()),
             static_cast<std::streamsize>(nif.size()));
-        return plugin && asset ? EXIT_SUCCESS : EXIT_FAILURE;
+        grassAsset.write(
+            reinterpret_cast<const char*>(grassNif.data()),
+            static_cast<std::streamsize>(grassNif.size()));
+        return plugin && asset && grassAsset ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 }
 

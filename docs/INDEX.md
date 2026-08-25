@@ -24,6 +24,18 @@ distinguishes semantic non-readiness from operational failure, and never
 publishes collision-modified CGIDs. Ready slices remain
 `project-normalized-direct-slice-provider` with `native_scene_complete=false`.
 
+The current in-memory logical-CGID extension is recorded in
+[F-181](FINDINGS.md#f-181---confirmed-in-memory-collision-logical-cgid-assembly-preflight)
+and the compile-plan collision-scene experiment. Its explicit assembly mode
+reuses the production logical assembler and strict codec validation for one
+collision-aware cell at a time, reports deterministic project-only
+bytes/digests, and creates no output. It remains
+project-normalized-collision-logical-cgid diagnostic evidence with
+publication_authorized=false; native cache compatibility and collision
+equivalence remain **Unknown**.
+Assembly geometry is requested only for collision-ray-ready cells, so semantic
+blocked/not-run cells cannot be converted into geometry failures.
+
 The opt-in placement extension is recorded in
 [F-180](FINDINGS.md#f-180---confirmed-project-normalized-legacy-ray-placement-preflight),
 the [compile-plan experiment](experiments/compile-plan-collision-scene-preflight.md),

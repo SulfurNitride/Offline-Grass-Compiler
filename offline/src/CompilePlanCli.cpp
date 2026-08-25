@@ -27,6 +27,9 @@ namespace ogc
             "      --collision-ray-placement-preflight\n"
             "                                      Query ready normalized scenes during base-LAND\n"
             "                                      placement (requires all three ray settings below).\n"
+            "      --collision-cgid-assembly-preflight\n"
+            "                                      Assemble/validate collision-aware CGID bytes in memory\n"
+            "                                      (requires ray placement; never writes output).\n"
             "      --collision-ray-depth F          Explicit finite normalized ray depth (0..1000000).\n"
             "      --collision-ray-height F         Explicit finite normalized ray height (0..1000000].\n"
             "      --collision-layer-mask N        Explicit nonzero normalized collision-layer mask.\n"
@@ -137,6 +140,16 @@ namespace ogc
                             "option --collision-ray-placement-preflight must not be repeated");
                     }
                     options.collisionRayPlacementPreflight = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--collision-cgid-assembly-preflight") {
+                    if (options.collisionCgidAssemblyPreflight) {
+                        return Invalid(
+                            index,
+                            "option --collision-cgid-assembly-preflight must not be repeated");
+                    }
+                    options.collisionCgidAssemblyPreflight = true;
                     ++index;
                     continue;
                 }
@@ -339,6 +352,12 @@ namespace ogc
                 return Invalid(
                     arguments.size(),
                     "--collision-ray-placement-preflight requires --collision-scene-preflight");
+            }
+            if (options.collisionCgidAssemblyPreflight &&
+                !options.collisionRayPlacementPreflight) {
+                return Invalid(
+                    arguments.size(),
+                    "--collision-cgid-assembly-preflight requires --collision-ray-placement-preflight");
             }
             if (hasCollisionRaySetting &&
                 !options.collisionRayPlacementPreflight) {

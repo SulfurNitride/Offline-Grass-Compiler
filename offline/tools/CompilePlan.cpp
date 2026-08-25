@@ -147,7 +147,13 @@ namespace
         std::size_t assemblyPatches{};
         std::uint64_t assemblyInstances{};
         std::size_t assemblyBytes{};
+        std::size_t assemblyMeasuredBytes{};
+        std::size_t assemblyEncodedBytes{};
+        bool assemblyRan{};
         std::string assemblySha256;
+        std::string assemblyValidationStatus{ "not-requested" };
+        std::string assemblyRoundTripStatus{ "not-requested" };
+        bool assemblyNativeEmptyPolicyEstablished{};
         std::string publicationStatus{ "not-requested" };
         std::string publicationError;
         std::string publishedPath;
@@ -669,6 +675,84 @@ namespace
         }
         return "unknown";
     }
+
+    struct InMemoryCgidValidationResult
+    {
+        std::size_t measuredBytes{};
+        std::size_t encodedBytes{};
+        std::string sha256;
+        std::string error;
+        bool roundTrip{};
+
+        [[nodiscard]] explicit operator bool() const noexcept
+        {
+            return error.empty() && roundTrip;
+        }
+    };
+
+    InMemoryCgidValidationResult ValidateInMemoryCgid(
+        const ogc::CgidFile& expectedFile,
+        std::span<const std::byte> encodedBytes)
+    {
+        InMemoryCgidValidationResult result;
+        const auto expectedMeasured = ogc::MeasureCgid(expectedFile);
+        if (!expectedMeasured) {
+            result.error = "expected CGID measurement failed: " +
+                expectedMeasured.error;
+            return result;
+        }
+        result.measuredBytes = expectedMeasured.value;
+        result.encodedBytes = encodedBytes.size();
+        if (result.measuredBytes != result.encodedBytes) {
+            result.error = "encoded CGID size differs from measured size";
+            return result;
+        }
+        const auto decoded = ogc::DecodeCgid(encodedBytes);
+        if (!decoded) {
+            result.error = "strict in-memory CGID decode failed: " +
+                decoded.error;
+            return result;
+        }
+        const auto decodedMeasured = ogc::MeasureCgid(decoded.value);
+        if (!decodedMeasured || decodedMeasured.value != encodedBytes.size()) {
+            result.error = decodedMeasured ?
+                "strict decoded CGID size differs from encoded size" :
+                "strict decoded CGID measurement failed: " +
+                    decodedMeasured.error;
+            return result;
+        }
+        const auto decodedRoundTrip = ogc::EncodeCgid(decoded.value);
+        if (!decodedRoundTrip || decodedRoundTrip.value.size() !=
+                encodedBytes.size() ||
+            !std::equal(
+                decodedRoundTrip.value.begin(),
+                decodedRoundTrip.value.end(),
+                encodedBytes.begin(),
+                encodedBytes.end())) {
+            result.error = decodedRoundTrip ?
+                "strict decoded CGID round trip is not byte exact" :
+                "strict decoded CGID re-encode failed: " +
+                    decodedRoundTrip.error;
+            return result;
+        }
+        const auto expectedRoundTrip = ogc::EncodeCgid(expectedFile);
+        if (!expectedRoundTrip || expectedRoundTrip.value.size() !=
+                encodedBytes.size() ||
+            !std::equal(
+                expectedRoundTrip.value.begin(),
+                expectedRoundTrip.value.end(),
+                encodedBytes.begin(),
+                encodedBytes.end())) {
+            result.error = expectedRoundTrip ?
+                "encoded CGID does not match the assembled semantic file" :
+                "assembled CGID re-encode failed: " +
+                    expectedRoundTrip.error;
+            return result;
+        }
+        result.sha256 = ogc::ComputeSha256(encodedBytes);
+        result.roundTrip = true;
+        return result;
+    }
 }
 
 int main(int argc, char** argv)
@@ -691,6 +775,8 @@ int main(int argc, char** argv)
     const bool collisionScenePreflight = cli.collisionScenePreflight;
     const bool collisionRayPlacementPreflight =
         cli.collisionRayPlacementPreflight;
+    const bool collisionCgidAssemblyPreflight =
+        cli.collisionCgidAssemblyPreflight;
     const bool generateGrass = cli.generateGrass;
     const bool replaceExisting = cli.replaceExisting;
     const bool resumeIdentical = cli.resumeIdentical;
@@ -723,7 +809,8 @@ int main(int argc, char** argv)
     const auto pluginCount = pluginPaths.size();
 
     ogc::ExplicitAssetSourcesResult assetSources;
-    if (generateGrass || collisionScenePreflight) {
+    if (generateGrass || collisionScenePreflight ||
+        collisionCgidAssemblyPreflight) {
         std::vector<std::string_view> sourceViews;
         sourceViews.reserve(assetSourceTexts.size());
         for (const auto& source : assetSourceTexts) {
@@ -819,6 +906,13 @@ int main(int argc, char** argv)
                 "project-normalized-legacy-ray" : "primary-terrain-only") +
         ",\"collision_ray_placement_enabled\":" +
         (collisionRayPlacementPreflight ? "true" : "false") +
+        (collisionCgidAssemblyPreflight ?
+            ",\"collision_cgid_assembly_enabled\":true,"
+            "\"collision_cgid_assembly_policy\":\"project-normalized-collision-logical-cgid\","
+            "\"collision_cgid_publication_authorized\":false,"
+            "\"collision_cgid_output_written\":false,"
+            "\"collision_cgid_native_empty_policy_established\":false" :
+            std::string{}) +
         (collisionRayPlacementPreflight ?
             ",\"collision_ray_depth\":" +
                 JsonNumber(*cli.collisionRayDepth) +
@@ -839,7 +933,8 @@ int main(int argc, char** argv)
         std::to_string(ogc::kMaximumGrassParamsPerAnchor) +
         ","
         "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\"");
-    if (generateGrass || collisionScenePreflight) {
+    if (generateGrass || collisionScenePreflight ||
+        collisionCgidAssemblyPreflight) {
         for (const auto& source : assetSources.specifications) {
             Emit(
                 "\"event\":\"asset-source\",\"index\":" +
@@ -1755,10 +1850,29 @@ int main(int argc, char** argv)
     std::size_t resumePreflightIdenticalFiles = 0;
     std::size_t resumePreflightMissingFiles = 0;
     std::uint64_t resumePreflightIdenticalBytes = 0;
-    if (generateGrass) {
+    std::size_t collisionCgidAssemblyReadyCells = 0;
+    std::size_t collisionCgidAssemblyBlockedCells = 0;
+    std::size_t collisionCgidAssemblyFailedCells = 0;
+    std::uint64_t collisionCgidAssemblyTypes = 0;
+    std::uint64_t collisionCgidAssemblyDuplicateTypes = 0;
+    std::uint64_t collisionCgidAssemblyPatches = 0;
+    std::uint64_t collisionCgidAssemblyInstances = 0;
+    std::uint64_t collisionCgidAssemblyBytes = 0;
+    std::size_t collisionCgidAssemblyCellsWithEmptyOutput = 0;
+    bool collisionCgidAssemblyOperationalFailure = false;
+    std::string collisionCgidAssemblyOperationalError;
+    if (generateGrass || collisionCgidAssemblyPreflight) {
         std::set<Key> requestedKeys;
         std::vector<ogc::GrassGeometryRequest> requests;
         for (const auto& job : jobs) {
+            // Collision assembly is only attempted for a ready ray result.
+            // Do not resolve terrain geometry for semantic blocked/not-run
+            // cells: their missing grass assets must not become an unrelated
+            // operational failure before the blocked diagnostic is emitted.
+            if (collisionCgidAssemblyPreflight &&
+                job.collisionRayPlacementStatus != "ready") {
+                continue;
+            }
             for (const auto& summary : job.placementTypeSummaries) {
                 const auto key = MakeKey(summary.key);
                 if (!requestedKeys.insert(key).second) {
@@ -1815,7 +1929,9 @@ int main(int argc, char** argv)
                 std::to_string(entry.assembly.vertexCount));
         }
 
-        const auto assembleJob = [&](const CellJob& job) {
+        const auto assembleJob = [&](
+                                      const CellJob& job,
+                                      bool collisionAware) {
             ogc::LogicalCgidAssemblyResult failed;
             failed.status = ogc::LogicalCgidAssemblyStatus::invalidPlacement;
             if (job.winningPluginIndex >= inputs.size()) {
@@ -1854,10 +1970,12 @@ int main(int argc, char** argv)
                     "assembly Soul Cairn initialization context index is invalid";
                 return failed;
             }
-            if (worldspaceDefinition == worldspaceDefinitions.end() ||
+            const bool missingAssemblyContext =
+                worldspaceDefinition == worldspaceDefinitions.end() ||
                 cellDefinition == cellDefinitions.end() ||
-                !cellDefinition->second.record.coordinates) {
-                if (!hasSoulCairnInitialization) {
+                !cellDefinition->second.record.coordinates;
+            if (missingAssemblyContext) {
+                if (!collisionAware && !hasSoulCairnInitialization) {
                     const auto placement = ogc::CompileBaseLandCell(
                         ogc::LandscapeSurfaceCellView{
                             job.coordinates,
@@ -1873,12 +1991,15 @@ int main(int argc, char** argv)
                         job.coordinates,
                         ogc::CgidTriangleTotalPolicy::canonicalZero);
                 }
-                failed.error =
-                    "assembly snapshot lost Soul Cairn worldspace or cell definition";
-                return failed;
+                if (hasSoulCairnInitialization) {
+                    failed.error =
+                        "assembly snapshot lost Soul Cairn worldspace or cell definition";
+                    return failed;
+                }
             }
-            const auto assemblyContext =
-                BuildSoulCairnInitializationContext(
+            else {
+                const auto assemblyContext =
+                    BuildSoulCairnInitializationContext(
                     job.landscape,
                     landscape.value,
                     job.winningPluginIndex,
@@ -1890,38 +2011,130 @@ int main(int argc, char** argv)
                     cellDefinition->second,
                     job.coordinates,
                     landscape.value.layers.size());
-            if (!hasSoulCairnInitialization) {
-                if (assemblyContext) {
+                if (!hasSoulCairnInitialization) {
+                    if (assemblyContext) {
+                        failed.error =
+                            "assembly found an unplanned Soul Cairn initialization context";
+                        return failed;
+                    }
+                } else {
+                    const auto& plannedContext =
+                        soulCairnInitializationSnapshot[
+                            job.soulCairnInitializationIndex];
+                    if (!assemblyContext || *assemblyContext != plannedContext) {
+                        failed.error =
+                            "assembly Soul Cairn initialization context disagrees with plan snapshot";
+                        return failed;
+                    }
+                    if (!ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
+                            landscape.value,
+                            plannedContext)) {
+                        failed.error =
+                            "assembly Soul Cairn initialization context was rejected";
+                        return failed;
+                    }
+                }
+            }
+            ogc::BaseLandCompileResult placement;
+            if (collisionAware) {
+                if (!collisionScenePreflightContext ||
+                    job.collisionRayPlacementStatus != "ready") {
                     failed.error =
-                        "assembly found an unplanned Soul Cairn initialization context";
+                        "collision CGID assembly requires a ready planned ray placement";
                     return failed;
                 }
-            } else {
-                const auto& plannedContext =
-                    soulCairnInitializationSnapshot[
-                        job.soulCairnInitializationIndex];
-                if (!assemblyContext || *assemblyContext != plannedContext) {
-                    failed.error =
-                        "assembly Soul Cairn initialization context disagrees with plan snapshot";
+                const ogc::GrassSceneCellIdentity identity{
+                    job.worldspace,
+                    job.cell,
+                    job.coordinates,
+                };
+                const auto collision =
+                    ogc::BuildCollisionScenePreflightCellSnapshot(
+                        *collisionScenePreflightContext,
+                        identity);
+                if (!collision || !collision.snapshot ||
+                    !collision.summary.providerReady ||
+                    collision.summary.status !=
+                        ogc::CollisionScenePreflightCellStatus::ready) {
+                    failed.error = collision.summary.error.empty() ?
+                        "collision CGID assembly could not rebuild the ready provider" :
+                        collision.summary.error;
                     return failed;
                 }
-                if (!ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
-                        landscape.value,
-                        plannedContext)) {
+                ogc::NgioCollisionSceneQuery query(
+                    identity,
+                    identity,
+                    collision.snapshot->Provider(),
+                    collisionRaySettings);
+                auto querySettings = compileSettings;
+                querySettings.sceneQueryPolicy =
+                    ogc::GrassSceneQueryPolicy::requireQuery;
+                placement = ogc::CompileBaseLandCell(
+                    ogc::LandscapeSurfaceCellView{
+                        job.coordinates,
+                        &landscape.value,
+                    },
+                    job.effectiveGrassLinks,
+                    baseLandGrassDefinitions,
+                    job.waterResolution,
+                    querySettings,
+                    &query,
+                    &identity);
+                const auto& counters = placement.counters;
+                const auto actualStatus = BaseLandCompileStatusText(
+                    placement.status);
+                const bool baselineBound =
+                    job.collisionRayPlacementBaselineAcceptedInstances &&
+                    job.collisionRayPlacementInstanceDelta &&
+                    job.placementStatus == "ready";
+                std::optional<std::int64_t> actualDelta;
+                if (baselineBound &&
+                    counters.acceptedInstances <= static_cast<std::uint64_t>(
+                        (std::numeric_limits<std::int64_t>::max)())) {
+                    actualDelta = static_cast<std::int64_t>(
+                            counters.acceptedInstances) -
+                        static_cast<std::int64_t>(
+                            *job.collisionRayPlacementBaselineAcceptedInstances);
+                }
+                const bool countersMatch =
+                    actualStatus == job.collisionRayPlacementStatus &&
+                    counters.candidatesTested ==
+                        job.collisionRayPlacementCandidates &&
+                    counters.sceneQueries ==
+                        job.collisionRayPlacementSceneQueries &&
+                    counters.sceneAcceptedUnchanged ==
+                        job.collisionRayPlacementAcceptedUnchanged &&
+                    counters.acceptedInstances ==
+                        job.collisionRayPlacementAcceptedInstances &&
+                    counters.sceneRejected ==
+                        job.collisionRayPlacementRejected &&
+                    counters.sceneRelocated ==
+                        job.collisionRayPlacementRelocated &&
+                    counters.sceneUnsupported ==
+                        job.collisionRayPlacementUnsupported &&
+                    counters.sceneErrors ==
+                        job.collisionRayPlacementErrors &&
+                    baselineBound &&
+                    *job.collisionRayPlacementBaselineAcceptedInstances ==
+                        job.placementInstances &&
+                    actualDelta == job.collisionRayPlacementInstanceDelta;
+                if (!countersMatch) {
                     failed.error =
-                        "assembly Soul Cairn initialization context was rejected";
+                        "recomputed collision placement differs from the planned counters";
                     return failed;
                 }
             }
-            const auto placement = ogc::CompileBaseLandCell(
-                ogc::LandscapeSurfaceCellView{
-                    job.coordinates,
-                    &landscape.value,
-                },
-                job.effectiveGrassLinks,
-                baseLandGrassDefinitions,
-                job.waterResolution,
-                compileSettings);
+            else {
+                placement = ogc::CompileBaseLandCell(
+                    ogc::LandscapeSurfaceCellView{
+                        job.coordinates,
+                        &landscape.value,
+                    },
+                    job.effectiveGrassLinks,
+                    baseLandGrassDefinitions,
+                    job.waterResolution,
+                    compileSettings);
+            }
             return ogc::AssembleNgioLogicalCgid(
                 placement,
                 resolvedGeometry,
@@ -1932,10 +2145,23 @@ int main(int argc, char** argv)
         const auto assemblyStarted = std::chrono::steady_clock::now();
         for (std::size_t index = 0; index < jobs.size(); ++index) {
             auto& job = jobs[index];
+            if (collisionCgidAssemblyPreflight &&
+                job.collisionRayPlacementStatus != "ready") {
+                job.assemblyStatus =
+                    job.collisionRayPlacementStatus == "blocked" ?
+                    "blocked" : "failed";
+                job.assemblyError = job.collisionRayPlacementError.empty() ?
+                    "collision ray placement was not ready for assembly" :
+                    job.collisionRayPlacementError;
+                continue;
+            }
             if (job.placementStatus != "ready") {
                 continue;
             }
-            const auto assembled = assembleJob(job);
+            job.assemblyRan = true;
+            const auto assembled = assembleJob(
+                job,
+                collisionCgidAssemblyPreflight);
             job.assemblyStatus = std::string(
                 LogicalCgidAssemblyStatusText(assembled.status));
             job.assemblyError = assembled.error;
@@ -1953,7 +2179,31 @@ int main(int argc, char** argv)
                     job.assemblyInstances = assembled.counters.instances;
                     job.assemblyBytes = assembled.counters.measuredBytes;
                     job.assemblySha256 = ogc::ComputeSha256(encoded.value);
-                    job.publicationStatus = "validated";
+                    if (collisionCgidAssemblyPreflight) {
+                        const auto validation = ValidateInMemoryCgid(
+                            assembled.file,
+                            encoded.value);
+                        job.assemblyMeasuredBytes =
+                            validation.measuredBytes;
+                        job.assemblyEncodedBytes =
+                            validation.encodedBytes;
+                        job.assemblyValidationStatus = validation ?
+                            "passed" : "failed";
+                        job.assemblyRoundTripStatus = validation.roundTrip ?
+                            "passed" : "failed";
+                        job.assemblyNativeEmptyPolicyEstablished = false;
+                        if (!validation) {
+                            job.assemblyStatus = "validation-failed";
+                            job.assemblyError = validation.error;
+                            job.assemblySha256.clear();
+                        }
+                        else {
+                            job.assemblySha256 = validation.sha256;
+                        }
+                    }
+                    else {
+                        job.publicationStatus = "validated";
+                    }
                 }
             }
             if ((index + 1u) % 256u == 0 || index + 1u == jobs.size()) {
@@ -1975,6 +2225,48 @@ int main(int argc, char** argv)
             }
         }
 
+        if (collisionCgidAssemblyPreflight) {
+            for (auto& job : jobs) {
+                if (job.assemblyStatus == "ready") {
+                    ++collisionCgidAssemblyReadyCells;
+                    if (!CheckedAccumulate(
+                            collisionCgidAssemblyTypes,
+                            static_cast<std::uint64_t>(job.assemblyTypes)) ||
+                        !CheckedAccumulate(
+                            collisionCgidAssemblyDuplicateTypes,
+                            static_cast<std::uint64_t>(
+                                job.assemblyDuplicateTypes)) ||
+                        !CheckedAccumulate(
+                            collisionCgidAssemblyPatches,
+                            static_cast<std::uint64_t>(job.assemblyPatches)) ||
+                        !CheckedAccumulate(
+                            collisionCgidAssemblyInstances,
+                            job.assemblyInstances) ||
+                        !CheckedAccumulate(
+                            collisionCgidAssemblyBytes,
+                            static_cast<std::uint64_t>(
+                                job.assemblyEncodedBytes))) {
+                        EmitError("collision CGID assembly counter overflowed");
+                        return EXIT_FAILURE;
+                    }
+                    if (job.assemblyTypes == 0) {
+                        ++collisionCgidAssemblyCellsWithEmptyOutput;
+                    }
+                } else if (job.assemblyStatus == "blocked") {
+                    ++collisionCgidAssemblyBlockedCells;
+                } else if (job.assemblyStatus != "not-requested") {
+                    ++collisionCgidAssemblyFailedCells;
+                    collisionCgidAssemblyOperationalFailure = true;
+                    if (collisionCgidAssemblyOperationalError.empty()) {
+                        collisionCgidAssemblyOperationalError =
+                            "cell " + FormKeyText(job.cell) + ": " +
+                            (job.assemblyError.empty() ?
+                                job.assemblyStatus : job.assemblyError);
+                    }
+                }
+            }
+        }
+    if (generateGrass) {
         std::set<std::string> destinations;
         bool preflightReady = generationFailedCells == 0;
         for (auto& job : jobs) {
@@ -2113,7 +2405,7 @@ int main(int argc, char** argv)
                 }
                 else if (resumeIdentical) {
                     ++resumePreflightExistingFiles;
-                    const auto assembled = assembleJob(job);
+                    const auto assembled = assembleJob(job, false);
                     if (!assembled) {
                         job.publicationStatus = "resume-preflight-assembly-failed";
                         job.publicationError = assembled.error;
@@ -2240,7 +2532,7 @@ int main(int argc, char** argv)
             const auto publicationStarted = std::chrono::steady_clock::now();
             for (std::size_t index = 0; index < jobs.size(); ++index) {
                 auto& job = jobs[index];
-                const auto assembled = assembleJob(job);
+                const auto assembled = assembleJob(job, false);
                 if (!assembled) {
                     job.publicationStatus = "repeat-assembly-failed";
                     job.publicationError = assembled.error;
@@ -2344,6 +2636,7 @@ int main(int argc, char** argv)
                         EstimateRemaining(elapsed, index + 1u, jobs.size())));
             }
         }
+    }
     }
 
     std::map<Key, WorldspaceSummary> worldspaces;
@@ -2772,6 +3065,23 @@ int main(int argc, char** argv)
             ",\"assembly_sha256\":" +
             (job.assemblySha256.empty() ? "null" :
                 JsonString(job.assemblySha256)) +
+            (collisionCgidAssemblyPreflight ?
+                std::string(",\"collision_cgid_assembly_requested\":true") +
+                ",\"collision_cgid_assembly_ran\":" +
+                (job.assemblyRan ? "true" : "false") +
+                ",\"collision_cgid_assembly_policy\":\"project-normalized-collision-logical-cgid\""
+                ",\"collision_cgid_assembly_measured_bytes\":" +
+                std::to_string(job.assemblyMeasuredBytes) +
+                ",\"collision_cgid_assembly_encoded_bytes\":" +
+                std::to_string(job.assemblyEncodedBytes) +
+                ",\"collision_cgid_assembly_validation_status\":" +
+                JsonString(job.assemblyValidationStatus) +
+                ",\"collision_cgid_assembly_round_trip_status\":" +
+                JsonString(job.assemblyRoundTripStatus) +
+                ",\"collision_cgid_assembly_native_empty_policy_established\":false"
+                ",\"collision_cgid_assembly_publication_authorized\":false"
+                ",\"collision_cgid_assembly_output_written\":false" :
+                std::string{}) +
             ",\"publication_status\":" +
             JsonString(job.publicationStatus) +
             ",\"publication_error\":" +
@@ -3017,7 +3327,56 @@ int main(int argc, char** argv)
             ",\"native_scene_complete\":false,\"error\":" +
             (collisionSceneOperationalError.empty() ? "null" :
                 JsonString(collisionSceneOperationalError)));
-        if (collisionSceneOperationalFailure) {
+        if (collisionSceneOperationalFailure &&
+            !collisionCgidAssemblyPreflight) {
+            return EXIT_FAILURE;
+        }
+    }
+    if (collisionCgidAssemblyPreflight) {
+        if (collisionSceneOperationalFailure &&
+            !collisionCgidAssemblyOperationalFailure) {
+            collisionCgidAssemblyOperationalFailure = true;
+            collisionCgidAssemblyOperationalError =
+                collisionSceneOperationalError.empty() ?
+                "collision scene preflight was operationally failed" :
+                collisionSceneOperationalError;
+        }
+        Emit(
+            "\"event\":\"collision-cgid-assembly-summary\","
+            "\"policy\":\"project-normalized-collision-logical-cgid\","
+            "\"outcome\":" + JsonString(
+                collisionCgidAssemblyOperationalFailure ? "failed" :
+                    "completed") +
+            ",\"status\":" + JsonString(
+                collisionCgidAssemblyOperationalFailure ?
+                    "operational-failure" : "diagnostic-complete") +
+            ",\"publication_authorized\":false,"
+            "\"output_written\":false,"
+            "\"native_scene_complete\":false,"
+            "\"equivalence_established\":false,"
+            "\"native_empty_policy_established\":false,"
+            "\"ready_cells\":" +
+            std::to_string(collisionCgidAssemblyReadyCells) +
+            ",\"blocked_cells\":" +
+            std::to_string(collisionCgidAssemblyBlockedCells) +
+            ",\"failed_cells\":" +
+            std::to_string(collisionCgidAssemblyFailedCells) +
+            ",\"grass_types\":" +
+            std::to_string(collisionCgidAssemblyTypes) +
+            ",\"duplicate_types\":" +
+            std::to_string(collisionCgidAssemblyDuplicateTypes) +
+            ",\"patches\":" +
+            std::to_string(collisionCgidAssemblyPatches) +
+            ",\"instances\":" +
+            std::to_string(collisionCgidAssemblyInstances) +
+            ",\"encoded_bytes\":" +
+            std::to_string(collisionCgidAssemblyBytes) +
+            ",\"empty_output_cells\":" +
+            std::to_string(collisionCgidAssemblyCellsWithEmptyOutput) +
+            ",\"error\":" +
+            (collisionCgidAssemblyOperationalError.empty() ? "null" :
+                JsonString(collisionCgidAssemblyOperationalError)));
+        if (collisionCgidAssemblyOperationalFailure) {
             return EXIT_FAILURE;
         }
     }
@@ -3105,15 +3464,19 @@ int main(int argc, char** argv)
         ",\"estimate_status\":" +
         JsonString(generateGrass ?
             generationEstimateStatus :
-            (collisionScenePreflight ? "collision-scene-preflight-complete" :
+            (collisionCgidAssemblyPreflight ?
+                "collision-cgid-assembly-preflight-complete" :
+                (collisionScenePreflight ?
+                    "collision-scene-preflight-complete" :
                 (compileBaseLand ? "waiting-for-mesh-assembly" :
-                                   "waiting-for-placement-model"))) +
+                                   "waiting-for-placement-model")))) +
         ","
         "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\","
         "\"elapsed_seconds\":" + std::to_string(SecondsSince(started)));
     return (compileBaseLand &&
         (placementFailedCells != 0 || missingCellCoordinates != 0 ||
             missingContextReferences != 0)) ||
-        (generateGrass && generationHasFailures) ?
+        (generateGrass && generationHasFailures) ||
+        collisionCgidAssemblyOperationalFailure ?
         EXIT_FAILURE : EXIT_SUCCESS;
 }
