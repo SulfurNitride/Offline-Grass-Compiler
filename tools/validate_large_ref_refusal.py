@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 
-SCHEMA = 2
+SCHEMA = 3
 EVENT = "large-ref-merge-refusal"
 RUNTIME = "1.6.1170.0"
 PHASE = "kDataLoaded-read-only-before-cell-attachment"
@@ -61,7 +61,10 @@ COUNT_REASONS = {"full-plugin-count-mismatch", "light-plugin-count-mismatch"}
 INDEX_REASONS = {"plugin-entry-unavailable", "plugin-entry-unreadable", "plugin-name-mismatch", "plugin-index-mismatch"}
 IDENTITY_ABSENT_REASON = "environment-runtime-identity"
 MAX_DETAIL = 65535
-NATIVE_MODULE_RELATION = "main-module-reported-path-current-file-attested"
+NATIVE_MODULE_RELATION = "main-module-selected-proton-mapped-image-attested"
+SELECTED_PROTON_PROFILE_ID = "ogc.selected-proton-10.0-5-input-v1"
+SELECTED_PROTON_PROFILE_SHA256 = "e06971db71aa65f8f0f04358c53973261e38dc65b086f0dd48abcd408db4dbb7"
+NATIVE_MAPPED_IMAGE_STATUS = "not-established"
 
 
 def expected_full_plugin_count(case_id: str) -> int:
@@ -130,6 +133,8 @@ def validate_record(
     expected_target_input: str | None = None,
     expected_case: str | None = None,
     expected_worldspace: str | None = None,
+    expected_profile_id: str | None = None,
+    expected_profile_sha256: str | None = None,
 ) -> dict[str, Any]:
     required = {"schema", "event", "status", "reason", "runtime", "phase"}
     identity = {
@@ -138,7 +143,10 @@ def validate_record(
     }
     detail = {"expected_count", "observed_count"}
     index_detail = {"expected_index", "observed_index"}
-    native_relation = {"native_module_relation"}
+    native_relation = {
+        "native_module_relation", "selected_proton_profile_id",
+        "selected_proton_profile_sha256", "native_mapped_image_status",
+    }
     allowed = required | identity | detail | index_detail | native_relation
     if not required.issubset(record) or not set(record).issubset(allowed):
         raise RefusalError("refusal keys do not match refusal schema")
@@ -159,8 +167,17 @@ def validate_record(
     present_native = set(record) & native_relation
     if reason == "native-module-attestation-failed":
         if present_identity != identity or present_native != native_relation or \
-                record["native_module_relation"] != "not-established":
+                record["native_module_relation"] != "not-established" or \
+                record["selected_proton_profile_id"] != SELECTED_PROTON_PROFILE_ID:
             raise RefusalError("native module refusal must carry explicit unestablished relation")
+        if (expected_profile_id is not None and
+                record["selected_proton_profile_id"] != expected_profile_id):
+            raise RefusalError("native module refusal profile identifier mismatch")
+        if (record["selected_proton_profile_sha256"] != SELECTED_PROTON_PROFILE_SHA256 or
+                (expected_profile_sha256 is not None and
+                 record["selected_proton_profile_sha256"] != expected_profile_sha256) or
+                record["native_mapped_image_status"] != NATIVE_MAPPED_IMAGE_STATUS):
+            raise RefusalError("native module refusal profile/status is not exact")
     elif present_native:
         raise RefusalError("native module relation is not valid for this refusal")
     if present_identity:
@@ -302,6 +319,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--expected-case")
     parser.add_argument("--expected-worldspace")
     parser.add_argument("--expected-module-size", type=int)
+    parser.add_argument("--expected-profile-id")
+    parser.add_argument("--expected-profile-sha256")
     args = parser.parse_args(argv)
     kwargs = {
         "expected_exe": args.expected_exe_sha256,
@@ -309,6 +328,8 @@ def main(argv: list[str]) -> int:
         "expected_target_input": args.expected_target_input_sha256,
         "expected_case": args.expected_case,
         "expected_worldspace": args.expected_worldspace,
+        "expected_profile_id": args.expected_profile_id,
+        "expected_profile_sha256": args.expected_profile_sha256,
     }
     try:
         if args.refusal_fd is not None:

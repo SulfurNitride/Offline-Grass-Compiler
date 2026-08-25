@@ -19,7 +19,7 @@ import large_ref_root_census as census  # noqa: E402
 
 def event(root: int = 0x200100, nonce: str = "a" * 64) -> dict[str, object]:
     return {
-        "schema": 2,
+        "schema": 3,
         "event": census.EVENT,
         "status": "held",
         "operation_nonce": nonce,
@@ -31,6 +31,9 @@ def event(root: int = 0x200100, nonce: str = "a" * 64) -> dict[str, object]:
         "address_library_sha256": "c" * 64,
         "target_input_sha256": "d" * 64,
         "native_module_relation": census.NATIVE_MODULE_RELATION,
+        "selected_proton_profile_id": census.SELECTED_PROTON_PROFILE_ID,
+        "selected_proton_profile_sha256": census.SELECTED_PROTON_PROFILE_SHA256,
+        "native_mapped_image_status": census.NATIVE_MAPPED_IMAGE_STATUS,
         "main_module_size": 6,
         "windows_process_id": 42,
         "root_address": f"0x{root:016X}",
@@ -45,7 +48,7 @@ def event(root: int = 0x200100, nonce: str = "a" * 64) -> dict[str, object]:
 def release_ack(base: dict[str, object] | None = None) -> dict[str, object]:
     source = event() if base is None else base
     return {
-        "schema": 2,
+        "schema": 3,
         "event": census.ACK_EVENT,
         "status": "accepted",
         "operation_nonce": source["operation_nonce"],
@@ -61,6 +64,9 @@ def release_ack(base: dict[str, object] | None = None) -> dict[str, object]:
         "root_size": source["root_size"],
         "bounded_hold_release_accepted": True,
         "native_module_relation": census.NATIVE_MODULE_RELATION,
+        "selected_proton_profile_id": census.SELECTED_PROTON_PROFILE_ID,
+        "selected_proton_profile_sha256": census.SELECTED_PROTON_PROFILE_SHA256,
+        "native_mapped_image_status": census.NATIVE_MAPPED_IMAGE_STATUS,
         "main_module_size": source["main_module_size"],
     }
 
@@ -72,6 +78,22 @@ def stat_line(pid: int, starttime: int) -> str:
 
 
 class RootCensusTests(unittest.TestCase):
+    def test_schema_profile_and_status_are_cross_bound(self):
+        for key, replacement in (
+            ("schema", 2),
+            ("selected_proton_profile_id", "wrong"),
+            ("selected_proton_profile_sha256", "0" * 64),
+            ("native_mapped_image_status", "not-established"),
+        ):
+            invalid = event()
+            invalid[key] = replacement
+            with self.subTest(key=key), self.assertRaises(census.CensusError):
+                census.validate_event(invalid)
+        ack = release_ack()
+        ack["selected_proton_profile_id"] = "wrong"
+        with self.assertRaises(census.CensusError):
+            census.validate_release_ack(ack, event=event())
+
     def fixture(
         self,
         *,
@@ -117,6 +139,8 @@ class RootCensusTests(unittest.TestCase):
                     "GRASS_ORACLE_EXE_SHA256": "b" * 64,
                     "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256": "c" * 64,
                     "GRASS_ORACLE_TARGET_INPUT_SHA256": "d" * 64,
+                    "GRASS_ORACLE_SELECTED_PROTON_PROFILE_ID": census.SELECTED_PROTON_PROFILE_ID,
+                    "GRASS_ORACLE_SELECTED_PROTON_PROFILE_SHA256": census.SELECTED_PROTON_PROFILE_SHA256,
                 }
                 (process / "environ").write_bytes(
                     b"".join(f"{key}={value}\0".encode("ascii")
@@ -423,6 +447,8 @@ class RootCensusTests(unittest.TestCase):
                         "GRASS_ORACLE_EXE_SHA256": "b" * 64,
                         "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256": "c" * 64,
                         "GRASS_ORACLE_TARGET_INPUT_SHA256": "d" * 64,
+                        "GRASS_ORACLE_SELECTED_PROTON_PROFILE_ID": census.SELECTED_PROTON_PROFILE_ID,
+                        "GRASS_ORACLE_SELECTED_PROTON_PROFILE_SHA256": census.SELECTED_PROTON_PROFILE_SHA256,
                     }.items()
                 )
             )
@@ -446,6 +472,47 @@ class RootCensusTests(unittest.TestCase):
                 os.close(cgroup_fd)
             if output_fd >= 0:
                 os.close(output_fd)
+            temporary.cleanup()
+
+    def test_trigger_metadata_cross_binds_selected_proton_environment(self):
+        fixture = self.fixture()
+        temporary, root, cgroup, proc, output, image, cgroup_fd, output_fd = fixture
+        try:
+            (proc / "200" / "cmdline").write_bytes(str(image).encode("utf-8") + b"\0\0")
+            identity = census._proc_identity(proc, 200)
+            image_identity = census._image_identity(
+                image, hashlib.sha256(image.read_bytes()).hexdigest()
+            )
+
+            def metadata() -> dict[str, object]:
+                return census._trigger_launch_metadata(
+                    proc_root=proc, identity=identity, image=image_identity,
+                    event=event(), expected_release_path=None,
+                    expected_module_path=None, expected_module_size=6,
+                    proc_reader=census._proc_read, deadline=None,
+                )
+
+            self.assertEqual(metadata()["environment_relation"], "expected-fields")
+            original = (proc / "200" / "environ").read_bytes()
+            for key, replacement in (
+                ("GRASS_ORACLE_SELECTED_PROTON_PROFILE_ID", None),
+                ("GRASS_ORACLE_SELECTED_PROTON_PROFILE_SHA256", "0" * 64),
+            ):
+                fields = []
+                for field in original.split(b"\0")[:-1]:
+                    if field.startswith((key + "=").encode("ascii")):
+                        if replacement is None:
+                            continue
+                        field = (key + "=" + replacement).encode("ascii")
+                    fields.append(field)
+                (proc / "200" / "environ").write_bytes(b"\0".join(fields) + b"\0")
+                mismatched = metadata()
+                self.assertEqual(mismatched["environment_relation"], "mismatch")
+                self.assertEqual(mismatched["launch_correlation"], "metadata-mismatch")
+                (proc / "200" / "environ").write_bytes(original)
+        finally:
+            os.close(cgroup_fd)
+            os.close(output_fd)
             temporary.cleanup()
 
     def test_event_duplicates_wrong_case_hashes_and_forbidden_events_refuse(self):

@@ -3,6 +3,33 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Static mapped-image/profile gate race hardening
+
+- Added a complete final native hash/path/identity/size revalidation after the
+  mapped-image comparison; `FILE_SHARE_WRITE` remains for selected-Proton
+  compatibility and the residual concurrent-write window is documented.
+- Added the descriptor-held selected-Proton profile wrapper with bounded
+  `O_NOFOLLOW` hashing, namespace rechecks, five-input retention through exec,
+  explicit PEP-446 inheritable descriptors, immediate pre-use verification,
+  and explicit path-to-exec TOCTOU limits.
+- Cross-bound selected-Proton profile environment fields in root-trigger
+  metadata and added adversarial profile, mutation, size, symlink, digest, and
+  namespace-replacement tests.
+- Pinned Microsoft API/PE evidence to immutable MicrosoftDocs commits and
+  labeled the former schema-2 path-only contract historical/superseded.
+
+## 2026-08-24 - Static selected-Proton schema-3 mapped-image contract
+
+- Added the developer-only schema-3 mapped-image identity relation and exact
+  profile/status cross-binding through native admission, refusal, rendezvous,
+  release ACK, root-trigger, runner extraction, and census validators.
+- Added the native `MEM_IMAGE`/mapped-filename/`SEC_IMAGE` plus dynamically
+  resolved `NtAreMappedFilesTheSame` gate and exact five-file selected-Proton
+  prelaunch hash gate. This was static/build-only; no live runtime was run.
+- Added ADR-0065, the schema-3 experiment, adversarial profile/status/schema
+  tests, and documented that the pre-existing private artifact predates this
+  hardening while its exact mapping observations/hashes remain bounded.
+
 ## 2026-08-24 - Post-run mapped-image diagnostic hardening
 
 - Hardened the independent artifact validator to hold the primary JSON and

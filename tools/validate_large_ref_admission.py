@@ -18,13 +18,16 @@ from pathlib import Path
 from typing import Any
 
 
-SCHEMA = 2
+SCHEMA = 3
 EVENT = "large-ref-merge-admission"
 RUNTIME = "1.6.1170.0"
 PHASE = "kDataLoaded-read-only-before-cell-attachment"
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 MAX_MODULE_SIZE = 512 * 1024 * 1024
-NATIVE_MODULE_RELATION = "main-module-reported-path-current-file-attested"
+NATIVE_MODULE_RELATION = "main-module-selected-proton-mapped-image-attested"
+SELECTED_PROTON_PROFILE_ID = "ogc.selected-proton-10.0-5-input-v1"
+SELECTED_PROTON_PROFILE_SHA256 = "e06971db71aa65f8f0f04358c53973261e38dc65b086f0dd48abcd408db4dbb7"
+NATIVE_MAPPED_IMAGE_STATUS = "0x00000000"
 WORLDSPACE_RE = re.compile(r"^[0-9A-F]{8}$")
 CASES = {"stock-solitude", "fixture-order-a", "fixture-order-b"}
 BASE_MASTERS = [
@@ -151,12 +154,16 @@ def validate_record(
     expected_case: str | None = None,
     expected_worldspace: str | None = None,
     expected_module_size: int | None = None,
+    expected_profile_id: str | None = None,
+    expected_profile_sha256: str | None = None,
 ) -> dict[str, Any]:
     required = {
         "schema", "event", "status", "reason", "runtime", "phase",
         "executable_sha256", "address_library_sha256", "target_input_sha256",
         "case_id", "worldspace_form_id", "native_module_relation",
-        "main_module_size", "plugins", "cells",
+        "main_module_size", "selected_proton_profile_id",
+        "selected_proton_profile_sha256", "native_mapped_image_status",
+        "plugins", "cells",
     }
     _require_keys(record, required, "admission")
     if (isinstance(record["schema"], bool) or
@@ -169,6 +176,17 @@ def validate_record(
         raise AdmissionError("admission runtime/phase mismatch")
     if record["native_module_relation"] != NATIVE_MODULE_RELATION:
         raise AdmissionError("native module attestation relation is not exact")
+    if record["selected_proton_profile_id"] != SELECTED_PROTON_PROFILE_ID or \
+            (expected_profile_id is not None and record["selected_proton_profile_id"] != expected_profile_id):
+        raise AdmissionError("selected Proton profile identifier is not exact")
+    profile_sha256 = record["selected_proton_profile_sha256"]
+    if (not isinstance(profile_sha256, str) or
+            not HASH_RE.fullmatch(profile_sha256) or
+            profile_sha256 != SELECTED_PROTON_PROFILE_SHA256 or
+            (expected_profile_sha256 is not None and profile_sha256 != expected_profile_sha256)):
+        raise AdmissionError("selected Proton profile digest is not exact")
+    if record["native_mapped_image_status"] != NATIVE_MAPPED_IMAGE_STATUS:
+        raise AdmissionError("mapped-image comparison status is not exact success")
     module_size = record["main_module_size"]
     if (isinstance(module_size, bool) or not isinstance(module_size, int) or
             not 1 <= module_size <= MAX_MODULE_SIZE or
@@ -334,6 +352,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--expected-case")
     parser.add_argument("--expected-worldspace")
     parser.add_argument("--expected-module-size", type=int)
+    parser.add_argument("--expected-profile-id")
+    parser.add_argument("--expected-profile-sha256")
     args = parser.parse_args(argv)
     try:
         kwargs = {
@@ -343,6 +363,8 @@ def main(argv: list[str]) -> int:
             "expected_case": args.expected_case,
             "expected_worldspace": args.expected_worldspace,
             "expected_module_size": args.expected_module_size,
+            "expected_profile_id": args.expected_profile_id,
+            "expected_profile_sha256": args.expected_profile_sha256,
         }
         if args.admission_fd is not None:
             validate_open_fd(args.admission_fd, **kwargs)

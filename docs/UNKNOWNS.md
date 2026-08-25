@@ -1,5 +1,35 @@
 # Prioritized unknowns
 
+## 2026-08-24 - Remaining race and runtime-provenance unknowns
+
+**Confirmed:** native mapped-image success performs a complete post-comparison
+held-handle rehash and identity/path/size recheck. `FILE_SHARE_WRITE` remains
+for selected-Proton compatibility, so a writer can still race between the
+final verification and later use; atomic concurrent-write equality is
+**Unknown** and is not claimed.
+
+**Confirmed:** the five-input profile wrapper rechecks bounded held
+descriptors immediately before every Proton use and retains them through exec.
+The final path-based exec lookup cannot be made atomic with those checks, so
+path-to-exec replacement and immutable loaded-runtime provenance remain
+**Unknown**. No live run was authorized.
+
+## 2026-08-24 - Schema-3 integration remains static-only
+
+The selected-Proton synthetic capability is **Confirmed** for the exact
+profile in [ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md),
+and the schema-3 admission contract is **Confirmed** by static/source tests.
+The existing artifact predates the contract hardening; its exact mapping
+observations and hashes remain bounded evidence without a retroactive final-run
+containment claim.
+
+It remains **Unknown** whether a fresh Skyrim/Fixture A process can satisfy the
+native and Linux gates, whether any root member is the intended executable,
+and whether release/ACK or graph access would be safe. No Skyrim, PE, Wine,
+Proton, Gamescope, process-memory, release/ACK, or graph action is authorized
+by this milestone. Any later integration must be separately authorized and
+must use the exact host five-file profile gate.
+
 ## 2026-08-24 - Selected-Proton mapped-image diagnostic boundary
 
 The exact selected Proton 10.0 run **Confirmed** one synthetic capability:
@@ -10,20 +40,23 @@ build, native Windows, filesystem, mount, PE shape, or mapping type behaves
 the same. No documented Win32/PSAPI API, native file-object identity, full
 content comparison, Linux image provenance, or PID equivalence is inferred.
 
-This artifact is diagnostic-only and cannot promote schema 2 or authorize a
+This artifact is diagnostic-only and cannot authorize a
 Skyrim Fixture A/B run, release/ACK, graph access, process-memory read, or
-GrassOracle integration. A later integration must be a separately authorized,
-exact Proton-scoped experiment with independent source/runtime attestation.
+GrassOracle integration. The current schema-3 static contract is recorded in
+[ADR-0065](decisions/0065-selected-proton-mapped-image-schema3-contract.md),
+but a later integration must still be a separately authorized, exact
+Proton-scoped experiment with independent source/runtime attestation.
 
 ## 2026-08-24 - Reported-path current-file relation; loaded-image/Linux provenance remains Unknown
 
-The current native prerequisite is **Confirmed** to compare the current file
+**Historical/superseded:** the prior schema-2 native prerequisite was
+**Confirmed** to compare the current file
 opened from the reported main-module path by canonical drive-letter DOS path,
 positive exact size, and streamed SHA-256 with runner expectations. The
 relation is bounded to those same expected bytes/path/size and is not a claim
 about the already loaded image's backing object/content, Linux mappings, or
 process equivalence. `RootTriggerIdentity.json` therefore records
-`native_module_relation=main-module-reported-path-current-file-attested` but
+`native_module_relation=main-module-reported-path-current-file-attested`, but
 `executable_provenance=linux-image-provenance-not-established` and keeps
 Windows/Linux PID equivalence unestablished.
 

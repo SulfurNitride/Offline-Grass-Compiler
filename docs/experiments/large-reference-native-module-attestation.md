@@ -1,4 +1,10 @@
-# Experiment: static native main-module path/content attestation
+# Experiment: static native main-module path/content attestation (historical schema-2 boundary)
+
+The schema-2 contract described below is historical and superseded for current
+large-reference records by [ADR-0065](../decisions/0065-selected-proton-mapped-image-schema3-contract.md).
+The current contract preserves these path/current-file checks and adds the
+selected-Proton mapped-image capability relation/profile/status. No live run
+was performed for that schema-3 integration.
 
 ## Scope
 
@@ -31,11 +37,12 @@ replaced after process load; that relationship is **Unknown**.
 
 ## Evidence status
 
-**Confirmed:** static source/validator tests cover expected environment wiring,
-schema-2 success/refusal serialization, strict missing/extra/mismatch
-rejection, no raw path fields, native failure before root hold/release, and
-root-trigger cross-binding. Windows validation builds are required before any
-runtime interpretation.
+**Historical/superseded schema-2 evidence:** static source/validator tests
+covered expected environment wiring, schema-2 success/refusal serialization,
+strict missing/extra/mismatch rejection, no raw path fields, native failure
+before root hold/release, and root-trigger cross-binding. Current schema-3
+coverage is recorded in [ADR-0065](../decisions/0065-selected-proton-mapped-image-schema3-contract.md).
+Windows validation builds are required before any runtime interpretation.
 
 **Unknown:** the selected Proton/Wine build's final DOS namespace and reparse
 behavior have not been observed. The earlier statement that a synthetic PE

@@ -36,6 +36,16 @@ plugin_source="${GRASS_ORACLE_PLUGIN_SOURCE:-${project_root}/build/GrassOracle.d
 proton_root="${PROTON_ROOT:-/var/home/luke/.local/share/Steam/steamapps/common/Proton 10.0}"
 proton_bin="${proton_root}/proton"
 wineserver_bin="${proton_root}/files/bin/wineserver"
+wine64_bin="${proton_root}/files/bin/wine64"
+ntdll_unix_bin="${proton_root}/files/lib/wine/x86_64-unix/ntdll.so"
+ntdll_windows_bin="${proton_root}/files/lib/wine/x86_64-windows/ntdll.dll"
+selected_proton_profile_id="ogc.selected-proton-10.0-5-input-v1"
+selected_proton_profile_sha256="e06971db71aa65f8f0f04358c53973261e38dc65b086f0dd48abcd408db4dbb7"
+expected_proton_script_sha256="f07e19d289a4c7a1a9047bb123a2f630b54ceef1ee2ba0d96d1990a68055635e"
+expected_wineserver_sha256="e41020169d5e5b2d15f65d4eb7a89c6a8542f7b90c696ff8a49af4d97bb42149"
+expected_wine64_sha256="0dd90716479b5c3ae302b537547decdaee43ebd308dd6aa1e2216e2ed5875f35"
+expected_ntdll_unix_sha256="fd63e771b1c4bbe65cea6bb5a0c672c0c686ccf1efa5ac01cff40319651fd7a3"
+expected_ntdll_windows_sha256="99baec776c2574f97d3f0ae28328afe17500cb79f04c3ed95e0d744cfcb5de4f"
 steam_client="${STEAM_CLIENT_ROOT:-/var/home/luke/.local/share/Steam}"
 gamescope_bin="$(command -v gamescope || true)"
 launcher="${project_root}/scripts/launch-headless-fixture.sh"
@@ -45,6 +55,7 @@ refusal_validator="${OGC_LARGE_REF_REFUSAL_VALIDATOR:-${project_root}/tools/vali
 cmdline_shape_validator="${OGC_LARGE_REF_CMDLINE_SHAPE_VALIDATOR:-${project_root}/tools/validate_large_ref_cmdline_shape_refusal.py}"
 root_trigger_validator="${OGC_LARGE_REF_ROOT_TRIGGER_VALIDATOR:-${project_root}/tools/validate_large_ref_root_trigger_identity.py}"
 census_tool="${OGC_LARGE_REF_ROOT_CENSUS:-${project_root}/tools/large_ref_root_census.py}"
+profile_attestor="${OGC_SELECTED_PROTON_PROFILE_ATTESTOR:-${project_root}/tools/attest_selected_proton_profile.py}"
 cleanup_evidence_writer="${OGC_CLEANUP_EVIDENCE_WRITER:-${project_root}/tools/write_observer_cleanup_failure.py}"
 address_source="${GRASS_ORACLE_ADDRESS_LIBRARY_SOURCE:-${runtime_private}/game-overlay/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin}"
 config_ini="${project_root}/config/test/Skyrim.ini"
@@ -79,15 +90,32 @@ if [[ -z "${proton_root}" || "${proton_root}" != /* ||
     echo "selected Proton root must be an absolute real directory" >&2
     exit 1
 fi
-proton_root="$(realpath -e -- "${proton_root}" 2>/dev/null || true)"
-proton_bin="${proton_root}/proton"
-wineserver_bin="${proton_root}/files/bin/wineserver"
-if [[ -z "${proton_root}" || ! -d "${proton_root}" || -L "${proton_root}" ||
-    ! -f "${proton_bin}" || -L "${proton_bin}" ||
-    ! -f "${wineserver_bin}" || -L "${wineserver_bin}" ]]; then
-    echo "selected Proton root/binaries must be real files" >&2
+proton_root_canonical="$(realpath -e -- "${proton_root}" 2>/dev/null || true)"
+if [[ -z "${proton_root_canonical}" || "${proton_root_canonical}" != "${proton_root}" ||
+    ! -d "${proton_root}" || -L "${proton_root}" ]]; then
+    echo "selected Proton root must be absolute, canonical, and non-symlink" >&2
     exit 1
 fi
+for profile_input in "${proton_bin}" "${wineserver_bin}" "${wine64_bin}" \
+    "${ntdll_unix_bin}" "${ntdll_windows_bin}"; do
+    profile_canonical="$(realpath -e -- "${profile_input}" 2>/dev/null || true)"
+    if [[ -z "${profile_canonical}" || "${profile_canonical}" != "${profile_input}" ||
+        ! -f "${profile_input}" || -L "${profile_input}" ]]; then
+        echo "selected Proton profile input must be canonical, regular, and non-symlinked: ${profile_input}" >&2
+        exit 1
+    fi
+done
+if [[ ! -f "${profile_attestor}" || -L "${profile_attestor}" ]]; then
+    echo "selected Proton profile attestor is missing or symlinked" >&2
+    exit 1
+fi
+export OGC_SELECTED_PROTON_SCRIPT="${proton_bin}"
+export OGC_SELECTED_PROTON_WINESERVER="${wineserver_bin}"
+export OGC_SELECTED_PROTON_WINE64="${wine64_bin}"
+export OGC_SELECTED_PROTON_NTDLL_UNIX="${ntdll_unix_bin}"
+export OGC_SELECTED_PROTON_NTDLL_WINDOWS="${ntdll_windows_bin}"
+export OGC_SELECTED_PROTON_PROFILE_ID="${selected_proton_profile_id}"
+export OGC_SELECTED_PROTON_PROFILE_SHA256="${selected_proton_profile_sha256}"
 exec {steam_client_fd}<"${steam_client}"
 observer_register_sensitive_fd "${steam_client_fd}" || {
     echo "held Steam-client FD could not be registered" >&2
@@ -100,8 +128,6 @@ steam_client_inode="$(stat -Lc '%i' "/proc/self/fd/${steam_client_fd}")"
     echo "Steam client root identity could not be held" >&2
     exit 1
 }
-proton_hash="$(sha256sum "${proton_bin}" | cut -d' ' -f1)"
-wineserver_hash="$(sha256sum "${wineserver_bin}" | cut -d' ' -f1)"
 verify_steam_client_root()
 {
     local current
@@ -112,9 +138,11 @@ verify_steam_client_root()
 }
 verify_proton_inputs()
 {
-    [[ "$(sha256sum "${proton_bin}" | cut -d' ' -f1)" == "${proton_hash}" ]] || return 1
-    [[ "$(sha256sum "${wineserver_bin}" | cut -d' ' -f1)" == "${wineserver_hash}" ]] || return 1
-    return 0
+    # The helper opens all five inputs with O_NOFOLLOW, hashes bounded held
+    # descriptors, rechecks device/inode/mode/size and pathname identity, and
+    # retains those descriptors through the wrapped Proton exec. The shell's
+    # canonical precheck is only an outer input-containment gate.
+    python3 "${profile_attestor}" --verify-only
 }
 verify_steam_client_root && verify_proton_inputs || {
     echo "Steam client or Proton identity changed before setup" >&2
@@ -122,6 +150,7 @@ verify_steam_client_root && verify_proton_inputs || {
 }
 for required in "${source_game}/SkyrimSE.exe" "${source_game}/skse64_loader.exe" \
     "${plugin_source}" "${address_source}" "${proton_bin}" "${wineserver_bin}" \
+    "${wine64_bin}" "${ntdll_unix_bin}" "${ntdll_windows_bin}" "${profile_attestor}" \
     "${gamescope_bin}" "${launcher}" "${fixture_validator}" "${admission_validator}" "${refusal_validator}" \
     "${cmdline_shape_validator}" "${root_trigger_validator}" "${cleanup_evidence_writer}" \
     "${config_ini}" "${config_prefs}"; do
@@ -374,7 +403,7 @@ export STEAM_COMPAT_DATA_PATH="${prefix_root}" WINEPREFIX="${prefix_pfx}"
 export STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_client}" STEAM_COMPAT_APP_ID=489830
 export SteamAppId=489830 SteamGameId=489830
 observer_run_tagged_helper prefix-initialization \
-    "${proton_bin}" run cmd.exe /c exit ||
+    "${profile_attestor}" run cmd.exe /c exit ||
     prefix_initialization_status=$?
 if [[ "${OBSERVER_TAGGED_HELPER_TIMED_OUT:-0}" != 1 ]]; then
     if ! observer_finalize_tagged_helper_diagnostic; then
@@ -486,10 +515,12 @@ if ! printf '%s' "${expected_plugins}" | cmp -s - "${plugins_file}"; then
     exit 1
 fi
 
-# These are independent path/hash/stat rechecks of the staged copy.  The
+# These are independent path/hash/stat rechecks of the staged copy. The
 # runner does not retain an executable handle and cannot bind this pathname to
-# the already loaded Windows image; native attestation is correspondingly
-# limited to the reported-path current-file relation.
+# the already loaded Windows image. The selected-Proton wrapper independently
+# re-attests all five runtime inputs immediately before every Proton use and
+# retains their descriptors through exec; the path-to-exec operation retains a
+# documented residual TOCTOU window.
 if [[ "$(sha256sum "${overlay_game}/SkyrimSE.exe" | cut -d' ' -f1)" != "${exe_hash}" ||
     "$(sha256sum "${overlay_game}/Data/SKSE/Plugins/GrassOracle.dll" | cut -d' ' -f1)" != "${oracle_dll_hash}" ||
     "$(sha256sum "${overlay_game}/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin" | cut -d' ' -f1)" != "${address_hash}" ]]; then
@@ -528,6 +559,8 @@ proton_env=(
     GRASS_ORACLE_LARGE_REF_CASE="${case_id}" GRASS_ORACLE_LARGE_REF_WORLDSPACE="${worldspace}"
     GRASS_ORACLE_EXE_SHA256="${exe_hash}" GRASS_ORACLE_ADDRESS_LIBRARY_SHA256="${address_hash}"
     GRASS_ORACLE_TARGET_INPUT_SHA256="${target_input_hash}"
+    GRASS_ORACLE_SELECTED_PROTON_PROFILE_ID="${selected_proton_profile_id}"
+    GRASS_ORACLE_SELECTED_PROTON_PROFILE_SHA256="${selected_proton_profile_sha256}"
     GRASS_ORACLE_EXPECTED_MODULE_PATH="${expected_module_path}"
     GRASS_ORACLE_EXPECTED_MODULE_SIZE="${staged_module_size}"
     GRASS_ORACLE_LARGE_REF_NONCE="${operation_nonce}"
@@ -542,7 +575,7 @@ write_registry_and_verify()
             python3 - "${runtime_directory_fd}" "${runtime_directory_device}" \
         "${runtime_directory_inode}" "${prefix_directory_fd}" \
         "${prefix_directory_device}" "${prefix_directory_inode}" \
-        "${proton_bin}" "${windows_overlay}" <<'PY'
+        "${profile_attestor:-${proton_bin}}" "${windows_overlay}" <<'PY'
 import os
 import re
 import stat
@@ -802,7 +835,7 @@ gamescope_output="${runtime_root}/gamescope.log"
     cd "${overlay_game}"
     "${proton_env[@]}" "${gamescope_bin}" --backend headless --output-width 854 --output-height 480 \
         --nested-width 854 --nested-height 480 --nested-refresh 30 -- \
-        "${proton_env[@]}" bash "${launcher}" "${proton_bin}" "${overlay_game}" "${oracle_log_hint}"
+        "${proton_env[@]}" bash "${launcher}" "${profile_attestor}" "${overlay_game}" "${oracle_log_hint}"
 ) >"${gamescope_output}" 2>&1 &
 launcher_pid="$!"
 launcher_starttime="$(observer_process_starttime "${launcher_pid}" || true)"
@@ -811,7 +844,7 @@ poll_admission()
 {
     # Admission and refusal validators are separate required immutable inputs;
     # a schema fallback would make a refusal path ambiguous.
-    python3 - "${prefix_directory_fd}" "${prefix_directory_device}" "${prefix_directory_inode}" "${capture_directory_fd}" "${capture_directory_device}" "${capture_directory_inode}" "${admission_validator}" "${refusal_validator}" "${exe_hash}" "${address_hash}" "${target_input_hash}" "${case_id}" "${worldspace}" "${staged_module_size:?staged module size missing}" <<'PY' || { status=$?; return "${status}"; }
+    python3 - "${prefix_directory_fd}" "${prefix_directory_device}" "${prefix_directory_inode}" "${capture_directory_fd}" "${capture_directory_device}" "${capture_directory_inode}" "${admission_validator}" "${refusal_validator}" "${exe_hash}" "${address_hash}" "${target_input_hash}" "${case_id}" "${worldspace}" "${staged_module_size:?staged module size missing}" "${selected_proton_profile_id:-ogc.selected-proton-10.0-5-input-v1}" "${selected_proton_profile_sha256:-e06971db71aa65f8f0f04358c53973261e38dc65b086f0dd48abcd408db4dbb7}" <<'PY' || { status=$?; return "${status}"; }
 import errno, json, os, re, stat, subprocess, sys
 prefix_fd = int(sys.argv[1])
 prefix_device = int(sys.argv[2])
@@ -827,6 +860,8 @@ expected_target = sys.argv[11]
 expected_case = sys.argv[12]
 expected_worldspace = sys.argv[13]
 expected_module_size = int(sys.argv[14])
+expected_profile_id = sys.argv[15]
+expected_profile_sha256 = sys.argv[16]
 limit = 16 * 1024 * 1024
 if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
     raise SystemExit(2)
@@ -991,6 +1026,8 @@ try:
         "--expected-case", expected_case,
         "--expected-worldspace", expected_worldspace,
         "--expected-module-size", str(expected_module_size),
+        "--expected-profile-id", expected_profile_id,
+        "--expected-profile-sha256", expected_profile_sha256,
     ]
     validator = subprocess.run(
         validator_argv,
@@ -1109,6 +1146,8 @@ if [[ "${refusal_found}" != 1 &&
             --staged-image-sha256 "${exe_hash}" \
             --expected-module-path "${expected_module_path}" \
             --expected-module-size "${staged_module_size}" \
+            --expected-profile-id "${selected_proton_profile_id}" \
+            --expected-profile-sha256 "${selected_proton_profile_sha256}" \
             --uid "$(id -u)" \
             --output-dir-fd "${capture_directory_fd}" \
             --output-name RootRendezvous.json \
@@ -1162,7 +1201,9 @@ if [[ "${refusal_found}" != 1 &&
                     --expected-exe "${exe_hash}" \
                     --expected-address-library "${address_hash}" \
                     --expected-target-input "${target_input_hash}" \
-                    --expected-module-size "${staged_module_size}"
+                    --expected-module-size "${staged_module_size}" \
+                    --expected-profile-id "${selected_proton_profile_id}" \
+                    --expected-profile-sha256 "${selected_proton_profile_sha256}"
                 root_trigger_status=$?
                 set -e
                 if [[ "${root_trigger_status}" != 0 ]]; then
@@ -1216,6 +1257,8 @@ if [[ "${refusal_found}" != 1 &&
             --staged-image-sha256 "${exe_hash}" \
             --expected-module-path "${expected_module_path}" \
             --expected-module-size "${staged_module_size}" \
+            --expected-profile-id "${selected_proton_profile_id}" \
+            --expected-profile-sha256 "${selected_proton_profile_sha256}" \
             --uid "$(id -u)" \
             --output-dir-fd "${capture_directory_fd}" \
             --output-name RootRendezvous.json \

@@ -6,9 +6,11 @@ Accepted for the 2026-08-24 static prerequisite milestone.
 
 ## Decision
 
-Current large-reference admission, refusal, root-rendezvous, release-ACK, and
-root-trigger records use schema 2. Schema 1 records remain historical private
-artifacts and are not promoted by current validators or the runner.
+**Historical/superseded:** the original large-reference admission, refusal,
+root-rendezvous, release-ACK, and root-trigger records used schema 2. Schema 1
+and schema 2 records remain historical private artifacts and are rejected by
+current validators and the runner. Current records use the schema-3
+selected-Proton mapped-image contract in [ADR-0065](0065-selected-proton-mapped-image-schema3-contract.md).
 
 Before native admission, the plugin must attest the current file at the path
 reported for the process main module, not a basename and not process memory.
@@ -32,16 +34,17 @@ identity, size, and final path are rechecked after hashing. Native CNG/file
 handles close on every path.
 
 The runner passes the expected path and size only in the process environment;
-they are never written to current logs or private JSON. Successful current
-records expose only:
+they are never written to logs or private JSON. Historical schema-2 records
+exposed only:
 
 - `native_module_relation=main-module-reported-path-current-file-attested`;
 - `main_module_size` within the fixed cap; and
 - the existing independently expected lowercase `executable_sha256`.
 
 Native failure emits the explicit `native-module-attestation-failed` refusal
-and cannot enter root hold/release. Root-trigger identity carries the exact
-relation and size through held rendezvous extraction, while
+and cannot enter root hold/release. Current schema-3 root-trigger identity
+carries the selected-Proton relation, profile digest, mapped-image status, and
+size through held rendezvous extraction, while
 `executable_provenance=linux-image-provenance-not-established` and
 `windows_linux_pid_equivalence=not-established` remain explicit.
 
@@ -54,8 +57,10 @@ future-gate wording for a synthetic PE experiment is historical and
 superseded by the completed diagnostic in
 [ADR-0064](0064-selected-proton-mapped-image-identity.md) and
 [F-174](../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
-That Proton-scoped evidence does not change this native contract or authorize
-a Skyrim/Fixture A/B run, release, ACK, graph read, or Fixture B.
+That Proton-scoped evidence supersedes this path-only relation for current
+schema-3 admission records; this former schema-2 contract remains historical
+documentation. It authorizes no Skyrim/Fixture A/B run, release, ACK, graph
+read, or Fixture B.
 
 ## Evidence
 

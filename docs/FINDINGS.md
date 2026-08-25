@@ -1,5 +1,38 @@
 # Current findings
 
+## F-175 - Confirmed static selected-Proton schema-3 mapped-image contract
+
+The developer-only large-reference path now has a schema-3 contract for
+admission, refusal, rendezvous, release ACK, root-trigger, runner extraction,
+and census. Success carries
+`main-module-selected-proton-mapped-image-attested`, the exact selected-Proton
+profile identifier/digest, and `native_mapped_image_status=0x00000000`.
+Native source checks `MEM_IMAGE`, mapped-filename path evidence, and the exact
+zero status from dynamically resolved `NtAreMappedFilesTheSame` against a
+read-only `SEC_IMAGE` view made from the held current-file handle. Any missing,
+different, or cleanup-failing condition refuses. After the mapped comparison,
+the same held handle is completely rehashed and its identity, final path, and
+expected size are rechecked before success. `FILE_SHARE_WRITE` remains for
+selected-Proton compatibility, so this is not an atomic concurrent-write
+claim.
+
+**Confirmed:** the host gate independently canonicalizes, rejects symlinks,
+hashes bounded held descriptors, rechecks device/inode/mode/size and pathname
+identity, and retains those descriptors through the wrapped Proton exec. The
+wrapper re-attests immediately before every Proton use; the final path-based
+exec retains a documented residual TOCTOU window and is not immutable loaded-
+runtime provenance. An environment token alone is not runtime proof. Static
+validators reject schema 1/2, duplicates, wrong profile/status/relation, and
+false success, while retaining `linux-image-provenance-not-established` and
+`windows_linux_pid_equivalence=not-established`.
+
+**Confirmed boundary:** this milestone was static/build-only. The existing
+selected-Proton artifact predates this contract hardening; its exact mapping
+observations and hashes remain bounded evidence, without a retroactive
+containment claim. No Skyrim/Fixture A/B, release/ACK, graph, or process-memory
+authorization follows. See [ADR-0065](decisions/0065-selected-proton-mapped-image-schema3-contract.md)
+and [the experiment](experiments/large-reference-selected-proton-mapped-image-schema3.md).
+
 ## F-174 - Confirmed selected-Proton mapped-image identity diagnostic
 
 The project-owned synthetic PE experiment is **Confirmed** for the exact
@@ -14,7 +47,8 @@ pathname with byte-distinct B and the child recorded current-file/hash/marker,
 This is a diagnostic-only Wine/Proton capability result. It is not native
 Windows portability, a documented Win32/PSAPI loaded-image identity relation,
 full file-content equality, Windows file-object identity, Linux executable
-provenance, Windows/Linux PID equivalence, or a GrassOracle schema-2 relation.
+provenance, Windows/Linux PID equivalence, or a native/product relation. It
+does not replace the current schema-3 contract in F-175.
 The private validator rejects duplicate keys, raw paths, wrong hashes/markers,
 wrong controls/statuses, namespace replacement, malformed output, and
 boolean-as-integer values. The next integration milestone, if desired, must
@@ -27,35 +61,40 @@ were repaired after the run. The recorded artifact predates those repairs;
 its exact mapping observations and hashes remain bounded evidence, but the
 repairs do not justify a retroactive claim about final-run containment.
 
-## F-173 - Confirmed static native main-module attestation boundary
+## F-173 - Confirmed historical schema-2 native main-module path attestation
 
-The native large-reference prerequisite now attests the current file at the
+**Historical/superseded:** the schema-2 native large-reference prerequisite
+attested the current file at the
 path reported for the process main module by exact held-file path, positive
 size, and streamed SHA-256 against runner expectations. The runner's expected
 staged Windows path and decimal size are process-environment-only inputs
 derived from path/stat/hash rechecks of the overlay; no raw path is emitted in
 current records.
 
-This does not bind the already loaded image's backing object or content if the
-reported pathname is replaced after process load. That relationship remains
-**Unknown**.
+That historical path/current-file relation did not bind the already loaded
+image's backing object or content if the reported pathname was replaced after
+process load. That relationship was **Unknown** under schema 2. Current
+schema-3 records use the separate selected-Proton mapped-image capability in
+[F-175](#f-175---confirmed-static-selected-proton-schema-3-mapped-image-contract)
+and [ADR-0065](decisions/0065-selected-proton-mapped-image-schema3-contract.md).
 
-**Confirmed:** schema-2 admission/rendezvous/ACK success requires the exact
-`main-module-reported-path-current-file-attested` relation and bounded module
-size. Native failure is an explicit refusal and cannot create a root hold,
+**Historical/superseded:** the earlier schema-2 admission/rendezvous/ACK
+wording required the reported-path relation. Current records use schema 3 and
+the selected-Proton mapped-image relation described in F-175. Native failure is an explicit refusal and cannot create a root hold,
 release, or ACK. Schema-1 private records remain historical and are rejected
 by current validators. Root-trigger identity now carries the same native
 relation and size through held rendezvous extraction.
 
-**Confirmed:** the relation establishes only equality to the runner's expected
-path/size/hash bytes through the native file handle opened from the reported
-path. It does not establish loaded-image backing identity, Linux inode/file-map
-provenance, or Windows/Linux PID equivalence; the artifact retains
+**Confirmed historical boundary:** that former relation established only
+equality to the runner's expected path/size/hash bytes through the native file
+handle opened from the reported path. It did not establish loaded-image
+backing identity, Linux inode/file-map provenance, or Windows/Linux PID
+equivalence; the artifact retains
 `executable_provenance=linux-image-provenance-not-established`.
 
-**Unknown:** selected Wine/Proton final-path API behavior, reparse semantics,
-and any live process mapping relationship remain unobserved. Static tests do
-not authorize a live A/B run.
+**Unknown:** native portability, full content equality, Linux image
+provenance, and any live Skyrim process mapping relationship remain
+unobserved. Static tests do not authorize a live A/B run.
 
 ## F-172 - Confirmed synthetic root-trigger identity binding
 

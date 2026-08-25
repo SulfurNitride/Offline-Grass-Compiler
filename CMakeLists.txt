@@ -35,7 +35,7 @@ add_commonlibsse_plugin(
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
 target_link_libraries(${PROJECT_NAME} PRIVATE Zydis::Zydis)
 if(WIN32)
-    target_link_libraries(${PROJECT_NAME} PRIVATE bcrypt)
+    target_link_libraries(${PROJECT_NAME} PRIVATE bcrypt psapi)
 endif()
 target_include_directories(${PROJECT_NAME} PRIVATE offline/include)
 target_sources(${PROJECT_NAME} PRIVATE offline/src/LargeReferenceRuntimeCapture.cpp)

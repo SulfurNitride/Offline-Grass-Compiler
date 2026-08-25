@@ -24,7 +24,7 @@ TRIGGER_VALIDATOR_PATH = Path(__file__).resolve().parents[1] / "tools" / "valida
 
 def event() -> dict[str, object]:
     return {
-        "schema": 2,
+        "schema": 3,
         "event": census.EVENT,
         "status": "held",
         "operation_nonce": "a" * 64,
@@ -36,6 +36,9 @@ def event() -> dict[str, object]:
         "address_library_sha256": "c" * 64,
         "target_input_sha256": "d" * 64,
         "native_module_relation": census.NATIVE_MODULE_RELATION,
+        "selected_proton_profile_id": census.SELECTED_PROTON_PROFILE_ID,
+        "selected_proton_profile_sha256": census.SELECTED_PROTON_PROFILE_SHA256,
+        "native_mapped_image_status": census.NATIVE_MAPPED_IMAGE_STATUS,
         "main_module_size": 6,
         "windows_process_id": 42,
         "root_address": "0x0000000000200100",
@@ -75,6 +78,8 @@ class CmdlineShapeRefusalTests(unittest.TestCase):
             "GRASS_ORACLE_EXE_SHA256": "b" * 64,
             "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256": "c" * 64,
             "GRASS_ORACLE_TARGET_INPUT_SHA256": "d" * 64,
+            "GRASS_ORACLE_SELECTED_PROTON_PROFILE_ID": census.SELECTED_PROTON_PROFILE_ID,
+            "GRASS_ORACLE_SELECTED_PROTON_PROFILE_SHA256": census.SELECTED_PROTON_PROFILE_SHA256,
         }
         cmdlines = {
             100: str(image).encode() + b"\0",

@@ -12,17 +12,32 @@
   lines are compatibility context only; they do not establish selected Proton
   source equivalence, native-Windows portability, full content equality, or a
   documented loaded-image identity relation.
-- **Confirmed documented API boundary:** Microsoft Learn documents
-  [`GetModuleFileNameW`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulefilenamew),
-  [`GetMappedFileNameW`](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmappedfilenamew),
-  [`GetModuleInformation`](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmoduleinformation),
-  [`VirtualQuery`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery),
-  and [`CreateFileMappingW`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-createfilemappingw).
-  Their documented path/module/mapping observations motivate the probe's
-  separate facts; none documents `NtAreMappedFilesTheSame` or a loaded-image
-  backing file handle/ID. Microsoft PE layout context is the
-  [`PE format`](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
-  reference.
+- **Confirmed immutable Microsoft API source pins:** the authoritative
+  `MicrosoftDocs/sdk-api` `docs` commit
+  [`4502fff176b3b56beddb6a63c9f980377b11ba9b`](https://github.com/MicrosoftDocs/sdk-api/tree/4502fff176b3b56beddb6a63c9f980377b11ba9b)
+  pins [`sdk-api-src/content/libloaderapi/nf-libloaderapi-getmodulefilenamew.md:59-91`](https://github.com/MicrosoftDocs/sdk-api/blob/4502fff176b3b56beddb6a63c9f980377b11ba9b/sdk-api-src/content/libloaderapi/nf-libloaderapi-getmodulefilenamew.md#L59-L91)
+  (`GetModuleFileNameW` current-process module path and truncation),
+  [`sdk-api-src/content/psapi/nf-psapi-getmappedfilenamew.md:58-87`](https://github.com/MicrosoftDocs/sdk-api/blob/4502fff176b3b56beddb6a63c9f980377b11ba9b/sdk-api-src/content/psapi/nf-psapi-getmappedfilenamew.md#L58-L87)
+  (`GetMappedFileNameW` mapped-file path observation),
+  [`sdk-api-src/content/psapi/nf-psapi-getmoduleinformation.md:54-89`](https://github.com/MicrosoftDocs/sdk-api/blob/4502fff176b3b56beddb6a63c9f980377b11ba9b/sdk-api-src/content/psapi/nf-psapi-getmoduleinformation.md#L54-L89)
+  (`GetModuleInformation` module-information structure),
+  [`sdk-api-src/content/memoryapi/nf-memoryapi-virtualquery.md:62-102`](https://github.com/MicrosoftDocs/sdk-api/blob/4502fff176b3b56beddb6a63c9f980377b11ba9b/sdk-api-src/content/memoryapi/nf-memoryapi-virtualquery.md#L62-L102)
+  (`VirtualQuery` region/type and `MEM_IMAGE` observations),
+  [`sdk-api-src/content/memoryapi/nf-memoryapi-createfilemappingw.md:71-90`](https://github.com/MicrosoftDocs/sdk-api/blob/4502fff176b3b56beddb6a63c9f980377b11ba9b/sdk-api-src/content/memoryapi/nf-memoryapi-createfilemappingw.md#L71-L90)
+  and [`...:257-271`](https://github.com/MicrosoftDocs/sdk-api/blob/4502fff176b3b56beddb6a63c9f980377b11ba9b/sdk-api-src/content/memoryapi/nf-memoryapi-createfilemappingw.md#L257-L271)
+  (`CreateFileMappingW` and `SEC_IMAGE`), and
+  [`sdk-api-src/content/fileapi/nf-fileapi-createfilew.md:60-77`](https://github.com/MicrosoftDocs/sdk-api/blob/4502fff176b3b56beddb6a63c9f980377b11ba9b/sdk-api-src/content/fileapi/nf-fileapi-createfilew.md#L60-L77)
+  and [`...:187-200`](https://github.com/MicrosoftDocs/sdk-api/blob/4502fff176b3b56beddb6a63c9f980377b11ba9b/sdk-api-src/content/fileapi/nf-fileapi-createfilew.md#L187-L200)
+  (`CreateFileW` and `FILE_SHARE_WRITE`). These pins provide separate
+  documented path/module/mapping facts; none documents `NtAreMappedFilesTheSame`
+  or a loaded-image backing file handle/ID.
+- **Confirmed immutable PE-format source pin:** the authoritative
+  `MicrosoftDocs/win32` `docs` commit
+  [`47e64c189dcb1c1a42c221380ccf0ec81cc82d4b`](https://github.com/MicrosoftDocs/win32/tree/47e64c189dcb1c1a42c221380ccf0ec81cc82d4b)
+  pins [`desktop-src/Debug/pe-format.md:9-11,38-48,91-101`](https://github.com/MicrosoftDocs/win32/blob/47e64c189dcb1c1a42c221380ccf0ec81cc82d4b/desktop-src/Debug/pe-format.md#L9-L11) for the PE/COFF
+  image layout and PE signature used by the project-owned fixtures. Current
+  Microsoft Learn URLs are mutable navigation only; the immutable commit and
+  file/line locations above are the evidence pins.
 - **Confirmed repository implementation:** synthetic A/B source and compile
   definitions are in `tests/mapped_image_identity_probe.cpp` and
   `CMakeLists.txt`; the dedicated entry point/private runner/strict artifact
@@ -39,6 +54,17 @@
 
 ## Native main-module attestation
 
+- **Confirmed API boundary for the schema-3 gate:** the immutable
+  `MicrosoftDocs/sdk-api` pin above establishes `VirtualQuery`'s region/type
+  observation, `GetMappedFileNameW`'s mapped filename observation, and
+  `CreateFileMappingW` with `SEC_IMAGE` for an image section. The corresponding
+  [VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery),
+  [GetMappedFileNameW](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmappedfilenamew),
+  and [CreateFileMappingW](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-createfilemappingw)
+  Learn pages are unpinned navigation only. These API facts do not document
+  the Wine-specific `NtAreMappedFilesTheSame` export or native loaded-image
+  backing identity.
+
 - **Confirmed upstream compatibility context:** Wine commit
   [`77d5ded5b0a8efdfab741856d4b51876c46ca1b8`](https://gitlab.winehq.org/wine/wine/-/commit/77d5ded5b0a8efdfab741856d4b51876c46ca1b8)
   (2025-06-23) adds a loop at the exact immutable
@@ -51,16 +77,20 @@
 - **Confirmed project implementation:** the reported main-module path
   acquisition, bounded current-file handle identity/size checks, final
   DOS-path normalization, CNG SHA-256 stream, and post-hash rechecks are in
-  `src/LargeReferenceRuntimeCapture.cpp:117-463`; runner environment derivation
+  `src/LargeReferenceRuntimeCapture.cpp:117-560`; runner environment derivation
   and path/stat/hash rechecks are in
-  `scripts/run-oracle-large-ref-merge-isolated.sh:488-528`. The runner does
-  not hold the overlay executable or bind its current file to the loaded image.
-- **Confirmed project contract validation:** schema-2 event/root-trigger
+  `scripts/run-oracle-large-ref-merge-isolated.sh`; the descriptor-held
+  selected-Proton profile gate is in
+  `tools/attest_selected_proton_profile.py`. The runner does not hold the
+  overlay executable or bind its current file to the loaded image.
+- **Historical schema-2 project contract validation:** the former event/root-trigger
   validators and native relation cross-binding are in
   `tools/validate_large_ref_admission.py`,
   `tools/validate_large_ref_refusal.py`,
   `tools/large_ref_root_census.py:24-70,206-282,432-590,1642-1810`, and
-  `tools/validate_large_ref_root_trigger_identity.py`.
+  `tools/validate_large_ref_root_trigger_identity.py`. Current schema-3
+  relation/profile/status cross-binding is defined by ADR-0065 and the same
+  validator family.
 
 ## Synthetic root-trigger identity prerequisite (historical schema-1 boundary)
 
@@ -75,7 +105,7 @@
   `tests/test_large_ref_runtime_capture.py`; the refusal gate is in
   `scripts/run-oracle-large-ref-merge-isolated.sh`.
 - This section documents the pre-attestation schema-1 boundary. The current
-  schema-2 relation and Linux provenance labels are documented above under
+  historical schema-2 relation and Linux provenance labels are documented above under
   Native main-module attestation. No upstream source or live process evidence
   establishes Linux image mapping, Windows/Linux PID equivalence, or
   acceptance.

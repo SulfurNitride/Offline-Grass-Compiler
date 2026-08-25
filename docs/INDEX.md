@@ -1,7 +1,18 @@
 # Documentation index
 
-The 2026-08-24 native reported-path/current-file attestation prerequisite is
-recorded in [F-173](FINDINGS.md#f-173---confirmed-static-native-main-module-attestation-boundary),
+The current static prerequisite is the schema-3 selected-Proton mapped-image
+contract in [F-175](FINDINGS.md#f-175---confirmed-static-selected-proton-schema-3-mapped-image-contract),
+[the experiment](experiments/large-reference-selected-proton-mapped-image-schema3.md),
+and [ADR-0065](decisions/0065-selected-proton-mapped-image-schema3-contract.md).
+It cross-binds the exact relation/profile/status through the developer-only
+large-reference records and independently attests five selected-Proton input
+hashes before launch. No live run occurred; no Skyrim/Fixture A/B, release,
+ACK, graph, or process-memory access is authorized. The existing synthetic
+artifact predates this hardening and remains bounded evidence only.
+
+**Historical/superseded schema-2 record:** the 2026-08-24 native
+reported-path/current-file attestation prerequisite is
+recorded in [F-173](FINDINGS.md#f-173---confirmed-historical-schema-2-native-main-module-path-attestation),
 [its research log](RESEARCH_LOG.md#2026-08-24---static-native-main-module-attestation-prerequisite),
 [the attestation experiment](experiments/large-reference-native-module-attestation.md),
 and [ADR-0063](decisions/0063-native-module-attestation-contract.md). It
@@ -17,7 +28,7 @@ are recorded in [F-174](FINDINGS.md#f-174---confirmed-selected-proton-mapped-ima
 [ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md). The
 existing live artifact predates the hardening; its exact mapping observations
 and hashes remain bounded evidence, without a retroactive final-run
-containment claim. No Skyrim or schema-2 integration is authorized.
+containment claim. No Skyrim or live schema-3 integration is authorized.
 
 The 2026-08-24 synthetic root-trigger identity prerequisite is recorded in
 [F-172](FINDINGS.md#f-172---confirmed-synthetic-root-trigger-identity-binding),
@@ -95,13 +106,16 @@ ownership. No full identity A/B run is authorized. No live graph read, map trave
 `process_vm_readv` is authorized, and offline core/CLI paths remain
 independent of Wine/Proton/Skyrim.
 
-The current static native prerequisite is recorded in [F-173](FINDINGS.md#f-173---confirmed-static-native-main-module-attestation-boundary),
+The historical/superseded schema-2 path-only prerequisite is recorded in
+[F-173](FINDINGS.md#f-173---confirmed-historical-schema-2-native-main-module-path-attestation),
 [the native-module attestation experiment](experiments/large-reference-native-module-attestation.md),
 and [ADR-0063](decisions/0063-native-module-attestation-contract.md). It
-requires the current Windows main module's exact staged DOS path, bounded size,
-and CNG SHA-256 content, while preserving unknown Linux image-map and
-Windows/Linux PID provenance. Schema-1 private large-reference records remain
-historical and are rejected by current validators.
+attested only the current file at the reported Windows main-module path by
+bounded size and CNG SHA-256 content. Current schema-3 records use the
+separate selected-Proton mapped-image relation at the top of this index;
+Linux image provenance and Windows/Linux PID equivalence remain explicitly
+unestablished. Historical schema-1/2 private records are rejected by current
+validators.
 
 The 2026-08-24 harmless cgroup-freeze/process_vm_readv transport milestone is
 recorded in [F-165](FINDINGS.md#f-165---confirmed-kernel-freeze-immutable-snapshot-transport-fixture)
@@ -281,6 +295,7 @@ graph-recovery entry-point coverage; final12/final13/final14/final15/final16 roo
 - [ADR-0057: Kernel-freeze immutable snapshot transport](decisions/0057-kernel-freeze-immutable-snapshot-transport.md)
 - [ADR-0058: Synthetic RNAM graph snapshot](decisions/0058-synthetic-rnam-graph-snapshot.md)
 - [ADR-0063: Versioned native main-module attestation contract](decisions/0063-native-module-attestation-contract.md)
+- [ADR-0065: Selected-Proton schema-3 mapped-image contract](decisions/0065-selected-proton-mapped-image-schema3-contract.md)
 
 ## Evidence policy
 

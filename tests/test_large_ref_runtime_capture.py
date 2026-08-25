@@ -514,14 +514,21 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         runner = RUNNER.read_text(encoding="utf-8")
         for token in (
             "GetModuleHandleW(nullptr)", "GetModuleFileNameW", "CreateFileW",
+            "VirtualQuery", "MEM_IMAGE", "GetMappedFileNameW",
+            "CreateFileMappingW", "SEC_IMAGE", "MapViewOfFile",
+            "NtAreMappedFilesTheSame", "GetProcAddress", "comparisonStatus != 0",
+            "UnmapViewOfFile", "CloseHandle(imageMapping)",
             "GetFinalPathNameByHandleW", "FILE_NAME_NORMALIZED",
             "VOLUME_NAME_DOS", "CompareStringOrdinal", "FILE_FLAG_OPEN_REPARSE_POINT",
             "GetFileInformationByHandle", "BCryptOpenAlgorithmProvider",
             "BCRYPT_SHA256_ALGORITHM", "BCryptHashData", "BCryptFinishHash",
             "BCryptDestroyHash", "BCryptCloseAlgorithmProvider",
             "GRASS_ORACLE_EXPECTED_MODULE_PATH", "GRASS_ORACLE_EXPECTED_MODULE_SIZE",
+            "GRASS_ORACLE_SELECTED_PROTON_PROFILE_ID",
+            "GRASS_ORACLE_SELECTED_PROTON_PROFILE_SHA256",
+            "kSelectedProtonProfileId", "kSelectedProtonProfileSha256",
             "kNativeModuleAttestationFailed",
-            "main-module-reported-path-current-file-attested",
+            "main-module-selected-proton-mapped-image-attested",
             "native-module-attestation-failed",
         ):
             self.assertIn(token, source)
@@ -561,30 +568,49 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         admission = (ROOT / "tools" / "validate_large_ref_admission.py").read_text(encoding="utf-8")
         refusal = (ROOT / "tools" / "validate_large_ref_refusal.py").read_text(encoding="utf-8")
         for source in (census, admission, refusal):
-            self.assertIn("SCHEMA = 2", source)
-        self.assertIn("ROOT_TRIGGER_SCHEMA = 2", census)
+            self.assertIn("SCHEMA = 3", source)
+        self.assertIn("ROOT_TRIGGER_SCHEMA = 3", census)
         self.assertIn("NATIVE_MODULE_RELATION", census)
         self.assertIn("linux-image-provenance-not-established", census)
         self.assertIn("native-module-attestation-failed", refusal)
 
-    def test_reported_path_attestation_does_not_claim_loaded_image_binding(self) -> None:
+    def test_historical_reported_path_contract_is_distinct_from_current_mapping(self) -> None:
         source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
         decision = (ROOT / "docs" / "decisions" / "0063-native-module-attestation-contract.md").read_text(encoding="utf-8")
-        self.assertIn("main-module-reported-path-current-file-attested", source)
+        self.assertIn("main-module-selected-proton-mapped-image-attested", source)
+        self.assertIn("Historical/superseded", decision)
+        self.assertIn("ADR-0065", decision)
+        self.assertIn("main-module-reported-path-current-file-attested", decision)
         self.assertIn("does not bind the already", source)
         self.assertIn("backing object", source)
         self.assertIn("loaded-image", decision)
         self.assertIn("Unknown", decision)
         self.assertNotIn("current-main-module-path-and-content-attested", source)
         self.assertNotIn("exact-staged-image", source)
-        # The implementation opens the reported pathname; it has no process
-        # memory or loaded-image hashing seam that could justify a stronger
-        # relation after pathname replacement.
+        # The historical relation remains a held current-file path/hash fact;
+        # the current selected-Proton mapping relation is a separate explicit
+        # capability and must not be collapsed into that older wording.
         attestation = source[source.index("bool AttestExpectedMainModule") : source.index("void SetFailure")]
         self.assertIn("GetModuleFileNameW", attestation)
         self.assertIn("CreateFileW", attestation)
         self.assertNotIn("ReadProcessMemory", attestation)
         self.assertNotIn("GetModuleInformation", attestation)
+
+    def test_native_mapping_success_requires_final_hash_revalidation(self) -> None:
+        source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")
+        attestation = source[source.index("bool AttestExpectedMainModule") : source.index("void SetFailure")]
+        compare = attestation.index("comparisonStatus != 0")
+        final_hash = attestation.index("finalHashInitial", compare)
+        final_identity = attestation.index("finalHashIdentity", final_hash)
+        success = attestation.index("success = true", final_identity)
+        self.assertLess(compare, final_hash)
+        self.assertLess(final_hash, final_identity)
+        self.assertLess(final_identity, success)
+        self.assertGreaterEqual(attestation.count("ReadAndHashModule("), 2)
+        self.assertIn("finalHashInitial.size != expectedSize", attestation)
+        self.assertIn("finalAttestation.size != expectedSize", attestation)
+        self.assertIn("SameFileIdentity(finalHashInitial, finalHashIdentity)", attestation)
+        self.assertIn("FILE_SHARE_WRITE remains necessary", attestation)
 
     def test_runtime_mode_is_pretraversal_fail_closed_and_noexcept(self) -> None:
         source = (ROOT / "src" / "LargeReferenceRuntimeCapture.cpp").read_text(encoding="utf-8")

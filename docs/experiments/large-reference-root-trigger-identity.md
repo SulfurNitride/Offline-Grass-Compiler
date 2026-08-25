@@ -1,7 +1,9 @@
 # Experiment: synthetic root-trigger identity binding (historical schema-1 boundary)
 
-The schema-1 artifact described here is historical. Current runs use the
-schema-2 native relation and Linux provenance labels documented in
+The schema-1 artifact described here is historical. The former schema-2 native
+relation is also historical; current records use the schema-3 selected-Proton
+relation/profile/status in [ADR-0065](../decisions/0065-selected-proton-mapped-image-schema3-contract.md)
+and the Linux provenance labels documented in
 `large-reference-native-module-attestation.md`.
 That native relation attests only the current file at the reported Windows
 main-module path; loaded-image backing identity/content remains **Unknown**.

@@ -1,5 +1,51 @@
 # Reproducible build report
 
+## 2026-08-24 - Static schema-3 selected-Proton mapped-image prerequisite
+
+**Confirmed:** this milestone performed no live execution. Native source and
+Python/static tests now require schema 3 and the exact selected-Proton mapped
+image relation/profile/status through admission, refusal, rendezvous, release
+ACK, root-trigger, runner extraction, and census. The host gate independently
+canonicalizes, rejects symlinks, hashes bounded held descriptors, rechecks the
+exact five Proton inputs, and retains those descriptors through each wrapped
+exec. The wrapper re-attests immediately before every Proton use; its final
+path-based exec retains a documented residual TOCTOU window and is not
+immutable loaded-runtime provenance. Native success rehashes the held file
+after mapped comparison and rechecks identity/path/size. The runner performs
+no global raw `/proc/*/cmdline` scan. The existing private synthetic artifact
+predates this hardening; its exact mapping observations and hashes remain
+bounded evidence, but no final-run containment claim is inferred
+retroactively. No Skyrim/Fixture A/B, release/ACK, graph, or process-memory
+authorization follows.
+
+**Current CMake registration remains:** each Windows validation tree has 11
+tests (six Python contract tests and five native PE launcher-level tests). The
+mapped-image Python CTest passes 1/1 in each tree. Full cross-built CTest on
+Linux passes the six Python tests and the five unrelated PE executables fail
+with `Exec format error`, because Linux cannot execute them directly; this is
+not a product regression and does not mean PE runtime tests ran under
+Windows/Wine.
+
+Focused large-reference/profile Python tests passed 130/130; full Python
+discovery passed 349 tests with one opt-in skip. Offline and offline-lz4
+build/CTest remained 30/30 each. Pinned Debug and Release plugin rebuilds completed with
+`--parallel 4`; applicable six Python CTests passed 6/6 in each tree. No PE
+executable was launched. Current hashes are:
+
+```text
+src/LargeReferenceRuntimeCapture.cpp 1a8401a202e30391328125c1cbff4077d45356feb7bd664c67f8514980c54568
+scripts/run-oracle-large-ref-merge-isolated.sh 50c3ec402fbf09928ab1a71eea5c789a0a8a47d0f8ddefbb23329693bf8ede76
+tools/attest_selected_proton_profile.py a014a5543eeb504d0808dcb1e12f66876ced071f989926bfade45b3fe1804bfc
+tools/validate_large_ref_admission.py 6afe9e73b9c24d7b993b03205f11c2202e7acd6cd6854e113e25728c5fd7d5ba
+tools/validate_large_ref_refusal.py ee230198b6e8df49e0f92dc1f5bdcf2b0d6dc26df8d73053bdb2329cde226475
+tools/large_ref_root_census.py 520c7c8559c3bc2e3cf56c176947ae8c485f28a881a28028bc906df860836be5
+tools/validate_large_ref_root_trigger_identity.py c46998515fff29ec1f4dc9b936fac9609de030dd046f267da3071ff3b211dafc
+build/validation-win-debug/GrassOracle.dll c0095b3ddc80fe77132bf6766b20c1f9a8e3277bd34b0384fbe406e3d8ea0032
+build/validation-win-release/GrassOracle.dll b7288e3bda8d577d452acbe75e54c0ef0c428aa7f0ca9533d1c803c93df0518c
+Debug PE A/B 0617975d728edf83c0d3d446cd5f5870b7b7878a45c657c9181daf82727f2fe4 / 11ebe219a2ce3473649065db576b2b37111334ea2b0fdf6199fe177646e593be
+Release PE A/B e4925cde7edaa1f612d67cee11ad12660e9bf077207bb4559063faf9d4106034 / bea6cf1852bc78651b16cd84308611673d0f975ee1ce0d2ce0d7f6e5cc6c82f2
+```
+
 ## 2026-08-24 - Post-run mapped-image hardening (static only)
 
 **Confirmed:** no Proton/Wine/Skyrim/Gamescope process was launched for this
@@ -55,11 +101,13 @@ CNG streaming SHA-256. BCrypt property values are read into separate DWORDs
 with exact byte-count checks, and every read/hash failure refuses before
 `BCryptFinishHash`. The runner passes only the expected canonical `Z:` path and
 decimal size in the child environment after path/stat/hash rechecks; it does
-not hold or bind that overlay executable to the loaded image. Current
-admission/refusal/rendezvous/ACK/root-trigger validators require schema 2 and
-the exact reported-path/current-file relation. Loaded-image backing identity,
-Linux image mapping, and Windows/Linux PID equivalence remain explicitly
-unestablished.
+not hold or bind that overlay executable to the loaded image. The historical
+schema-2 admission/refusal/rendezvous/ACK/root-trigger validators required the
+reported-path/current-file relation. Current schema-3 validators require the
+selected-Proton mapped-image relation,
+profile digest, and exact mapped-image status across those records. Loaded-
+image portability, Linux image provenance, and Windows/Linux PID equivalence
+remain explicitly unestablished. See [ADR-0065](decisions/0065-selected-proton-mapped-image-schema3-contract.md).
 
 **Confirmed build/test results:**
 

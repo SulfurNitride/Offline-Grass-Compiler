@@ -1,5 +1,57 @@
 # Research log
 
+## 2026-08-24 - Static mapped-image/profile race hardening
+
+**Confirmed:** native success now requires a complete bounded SHA-256
+revalidation from the same held file handle after the mapped comparison,
+including identity, final path, and expected size. `FILE_SHARE_WRITE` remains
+because selected-Proton image reopen compatibility is not independently
+proven without it; the residual concurrent-write window is explicitly not
+claimed atomic.
+
+**Confirmed:** the selected-Proton wrapper opens all five profile inputs with
+`O_NOFOLLOW`, applies 512 MiB per-input and 1 GiB aggregate caps, streams
+hashes from held descriptors, rechecks device/inode/mode/size and pathname
+identity, and retains descriptors through each wrapped Proton exec. It
+re-attests immediately before each Proton use. The final pathname-based exec
+has a residual TOCTOU window and is not immutable loaded-runtime provenance.
+
+**Confirmed:** root-trigger metadata now requires exact profile identifier and
+digest environment fields, with adversarial missing/wrong-field refusal
+coverage. Microsoft API/PE evidence is pinned to immutable
+`MicrosoftDocs/sdk-api` commit `4502fff176b3b56beddb6a63c9f980377b11ba9b` and
+`MicrosoftDocs/win32` commit `47e64c189dcb1c1a42c221380ccf0ec81cc82d4b`, with
+file/line locations in `docs/SOURCES.md`. No live execution occurred.
+
+## 2026-08-24 - Static selected-Proton schema-3 mapped-image contract
+
+**Confirmed:** the current native gate retains exact reported-path/current-file
+identity, size, path, and CNG hash checks, then separately requires a `MEM_IMAGE`
+main-module mapping, bounded `GetMappedFileNameW` path evidence, and exact
+`0x00000000` from dynamically resolved `NtAreMappedFilesTheSame` when comparing
+the loaded module with a read-only `SEC_IMAGE` view from the held file handle.
+Missing export, map/view failure, changed identity/path/size/hash, unexpected
+status, or cleanup failure refuses.
+
+**Confirmed:** schema 3 is now required for admission, refusal,
+rendezvous, release ACK, root-trigger, runner extraction, and census. The
+success relation, profile identifier/digest, and mapped-image status are
+cross-bound across every listed record. Schema 1/2 and false-success records
+are rejected; failure records cannot carry the success relation.
+
+**Confirmed:** before any launch the host independently verifies the exact
+canonical non-symlink regular Proton script, wineserver, wine64,
+x86_64-unix `ntdll.so`, and x86_64-windows `ntdll.dll` hashes. No global raw
+argv scan is used. This milestone had no live execution. The existing private
+synthetic artifact predates the hardening; its exact observations/hashes remain
+bounded evidence, but final-run containment is not inferred retroactively.
+Focused large-reference/profile tests passed 130/130 and full Python discovery
+passed 349 tests with one opt-in skip. Offline/offline-lz4 CTest passed 30/30 each;
+the pinned Debug/Release plugin builds completed with four-job limits and
+each validation tree's six applicable Python CTests passed 6/6. No PE was
+launched. See [ADR-0065](decisions/0065-selected-proton-mapped-image-schema3-contract.md)
+and the reproducible hashes in `docs/build-report.md`.
+
 ## 2026-08-24 - Post-run validator and runner hardening
 
 **Confirmed:** the private mapped-image artifact now has one strict pair
@@ -98,28 +150,30 @@ all CNG/file handles closed on every path.
 image's backing object or content if the reported pathname is replaced after
 process load. No process-memory hash or loaded-image API claim is made.
 
-**Confirmed:** current admission, refusal, root-rendezvous, release-ACK, and
-root-trigger records are schema 2. Success carries only
+**Historical/superseded:** the pre-schema-3 admission, refusal, root-rendezvous,
+release-ACK, and root-trigger records were schema 2. Success carried only
 `native_module_relation=main-module-reported-path-current-file-attested` and
 `main_module_size`; no raw expected/current path, handle, file ID, argv, or
 environment is serialized. Native attestation failure is an explicit
 `native-module-attestation-failed` refusal and cannot reach root hold/release.
 
-**Confirmed:** the held Linux census cross-binds the schema-2 rendezvous native
+**Historical/superseded:** the held Linux census cross-bound the schema-2 rendezvous native
 relation and size into `RootTriggerIdentity.json`. The trigger therefore names
 the native relation truthfully while retaining
 `executable_provenance=linux-image-provenance-not-established`,
 `windows_linux_pid_equivalence=not-established`, and no Linux inode/file-map
 claim.
 
-**Unknown:** Wine/Proton's exact `GetFinalPathNameByHandleW` DOS namespace and
+**Historical/superseded future-gate wording:** Wine/Proton's exact `GetFinalPathNameByHandleW` DOS namespace and
 reparse behavior for the selected environment have not been observed. The
 contract accepts only a normalized drive-letter DOS path and refuses every
-other namespace; a future controlled diagnostic may establish compatibility.
-This static build/test milestone does not authorize a live A, release, ACK,
+other namespace; the selected-Proton synthetic capability is now recorded in
+[ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md), and the
+current schema-3 contract is recorded in [ADR-0065](decisions/0065-selected-proton-mapped-image-schema3-contract.md).
+The static schema-3 milestone still does not authorize a live A, release, ACK,
 graph read, or Fixture B.
 
-**Confirmed:** current admission/refusal validators reject duplicate JSON keys
+**Confirmed (historical validator evidence retained):** current admission/refusal validators reject duplicate JSON keys
 at every object level, including overwritten schema/event/identity/relation
 fields and nested objects. The adversarial native source contract test records
 that a reported-path replacement cannot be promoted to loaded-image identity.

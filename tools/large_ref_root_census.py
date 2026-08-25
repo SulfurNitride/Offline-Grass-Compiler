@@ -26,14 +26,15 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 
-SCHEMA = 2
+SCHEMA = 3
 EVENT = "large-ref-root-rendezvous"
 ACK_EVENT = "large-ref-root-release-ack"
 CMDLINE_SHAPE_SCHEMA = 1
 CMDLINE_SHAPE_EVENT = "large-ref-root-cmdline-shape-refusal"
 CMDLINE_SHAPE_STATUS = "refused-empty-argument"
 CMDLINE_SHAPE_FILENAME = "RootCmdlineShapeRefusal.json"
-ROOT_TRIGGER_SCHEMA = 2
+ROOT_TRIGGER_SCHEMA = 3
+ROOT_CENSUS_SCHEMA = 3
 ROOT_TRIGGER_EVENT = "large-ref-root-trigger-identity"
 ROOT_TRIGGER_STATUS = "refused-empty-argument"
 ROOT_TRIGGER_FILENAME = "RootTriggerIdentity.json"
@@ -65,7 +66,10 @@ READ_CHUNK = 64 * 1024
 MAX_CMDLINE_ARGUMENTS = MAX_CMDLINE_BYTES + 1
 MAX_CMDLINE_EMPTY_INDICES = MAX_CMDLINE_ARGUMENTS
 MAX_ATTESTED_MODULE_SIZE = 512 * 1024 * 1024
-NATIVE_MODULE_RELATION = "main-module-reported-path-current-file-attested"
+NATIVE_MODULE_RELATION = "main-module-selected-proton-mapped-image-attested"
+SELECTED_PROTON_PROFILE_ID = "ogc.selected-proton-10.0-5-input-v1"
+SELECTED_PROTON_PROFILE_SHA256 = "e06971db71aa65f8f0f04358c53973261e38dc65b086f0dd48abcd408db4dbb7"
+NATIVE_MAPPED_IMAGE_STATUS = "0x00000000"
 LINUX_IMAGE_PROVENANCE = "linux-image-provenance-not-established"
 
 # Win32 MEMORY_BASIC_INFORMATION.Protect base values. Keep this pure helper
@@ -218,7 +222,9 @@ def validate_event(value: object, *, expected_nonce: str | None = None,
                    expected_exe: str | None = None,
                    expected_address_library: str | None = None,
                    expected_target_input: str | None = None,
-                   expected_module_size: int | None = None) -> dict[str, object]:
+                   expected_module_size: int | None = None,
+                   expected_profile_id: str | None = None,
+                   expected_profile_sha256: str | None = None) -> dict[str, object]:
     if not isinstance(value, dict):
         raise CensusError("rendezvous event is not an object")
     required = {
@@ -227,6 +233,8 @@ def validate_event(value: object, *, expected_nonce: str | None = None,
         "address_library_sha256", "target_input_sha256", "windows_process_id",
         "root_address", "root_size", "region_base", "region_size", "region_protect",
         "linux_pid_binding", "native_module_relation", "main_module_size",
+        "selected_proton_profile_id", "selected_proton_profile_sha256",
+        "native_mapped_image_status",
     }
     if set(value) != required:
         raise CensusError("rendezvous event keys changed")
@@ -254,6 +262,18 @@ def validate_event(value: object, *, expected_nonce: str | None = None,
             raise CensusError(f"{key} mismatch")
     if value["native_module_relation"] != NATIVE_MODULE_RELATION:
         raise CensusError("native module attestation relation is not exact")
+    if (value["selected_proton_profile_id"] != SELECTED_PROTON_PROFILE_ID or
+            (expected_profile_id is not None and
+             value["selected_proton_profile_id"] != expected_profile_id)):
+        raise CensusError("selected Proton profile identifier is not exact")
+    if (not isinstance(value["selected_proton_profile_sha256"], str) or
+            not HASH_RE.fullmatch(value["selected_proton_profile_sha256"]) or
+            value["selected_proton_profile_sha256"] != SELECTED_PROTON_PROFILE_SHA256 or
+            (expected_profile_sha256 is not None and
+             value["selected_proton_profile_sha256"] != expected_profile_sha256)):
+        raise CensusError("selected Proton profile digest is not exact")
+    if value["native_mapped_image_status"] != NATIVE_MAPPED_IMAGE_STATUS:
+        raise CensusError("mapped-image comparison status is not exact success")
     module_size = _integer(
         value["main_module_size"], "main_module_size",
         minimum=1, maximum=MAX_ATTESTED_MODULE_SIZE)
@@ -451,6 +471,8 @@ def validate_root_trigger_identity(
     expected_worldspace: str | None = None,
     expected_root: int | None = None,
     expected_module_size: int | None = None,
+    expected_profile_id: str | None = None,
+    expected_profile_sha256: str | None = None,
 ) -> dict[str, object]:
     """Validate the diagnostic-only identity of the root-mapping trigger.
 
@@ -466,7 +488,8 @@ def validate_root_trigger_identity(
         "schema", "event", "status", "diagnostic_only", "runtime", "phase",
         "operation_nonce", "case_id", "worldspace_form_id", "executable_sha256",
         "address_library_sha256", "target_input_sha256", "cgroup_device", "cgroup_inode",
-        "member_count", "members", "trigger",
+        "member_count", "members", "selected_proton_profile_id",
+        "selected_proton_profile_sha256", "native_mapped_image_status", "trigger",
     }
     if set(value) != required:
         raise CensusError("root-trigger identity keys changed")
@@ -492,6 +515,18 @@ def validate_root_trigger_identity(
         actual = _string(value[key], key, HASH_RE)
         if expected is not None and actual != expected:
             raise CensusError(f"root-trigger identity {key} mismatch")
+    if (value["selected_proton_profile_id"] != SELECTED_PROTON_PROFILE_ID or
+            (expected_profile_id is not None and
+             value["selected_proton_profile_id"] != expected_profile_id)):
+        raise CensusError("root-trigger identity profile identifier is not exact")
+    if (not isinstance(value["selected_proton_profile_sha256"], str) or
+            not HASH_RE.fullmatch(value["selected_proton_profile_sha256"]) or
+            value["selected_proton_profile_sha256"] != SELECTED_PROTON_PROFILE_SHA256 or
+            (expected_profile_sha256 is not None and
+             value["selected_proton_profile_sha256"] != expected_profile_sha256)):
+        raise CensusError("root-trigger identity profile digest is not exact")
+    if value["native_mapped_image_status"] != NATIVE_MAPPED_IMAGE_STATUS:
+        raise CensusError("root-trigger identity mapped-image status is not exact")
     _integer(value["cgroup_device"], "cgroup_device", maximum=(1 << 63) - 1)
     _integer(value["cgroup_inode"], "cgroup_inode", minimum=1, maximum=(1 << 63) - 1)
     member_count = _integer(value["member_count"], "member_count", minimum=1, maximum=MAX_MEMBERS)
@@ -505,7 +540,8 @@ def validate_root_trigger_identity(
         "mapping_device_minor", "mapping_inode", "root_mapping_attestation",
         "cmdline_shape", "comm_relation", "cwd_relation", "environment_relation",
         "ancestry_relation", "native_module_relation", "launch_correlation",
-        "executable_provenance", "main_module_size",
+        "executable_provenance", "main_module_size", "selected_proton_profile_id",
+        "selected_proton_profile_sha256", "native_mapped_image_status",
     }
     if not isinstance(trigger, dict) or set(trigger) != trigger_keys:
         raise CensusError("root-trigger identity trigger keys changed")
@@ -575,6 +611,10 @@ def validate_root_trigger_identity(
         raise CensusError("root-trigger identity ancestry relation is not established")
     if trigger["native_module_relation"] != NATIVE_MODULE_RELATION:
         raise CensusError("root-trigger identity native module relation is not exact")
+    if (trigger["selected_proton_profile_id"] != SELECTED_PROTON_PROFILE_ID or
+            trigger["selected_proton_profile_sha256"] != SELECTED_PROTON_PROFILE_SHA256 or
+            trigger["native_mapped_image_status"] != NATIVE_MAPPED_IMAGE_STATUS):
+        raise CensusError("root-trigger identity profile/status is not exact")
     module_size = _integer(
         trigger["main_module_size"], "trigger main module size",
         minimum=1, maximum=MAX_ATTESTED_MODULE_SIZE)
@@ -608,7 +648,9 @@ def validate_release_ack(value: object, *, event: dict[str, object],
                          expected_exe: str | None = None,
                          expected_address_library: str | None = None,
                          expected_target_input: str | None = None,
-                         expected_module_size: int | None = None) -> dict[str, object]:
+                         expected_module_size: int | None = None,
+                         expected_profile_id: str | None = None,
+                         expected_profile_sha256: str | None = None) -> dict[str, object]:
     if not isinstance(value, dict):
         raise CensusError("release acknowledgement is not an object")
     required = {
@@ -616,7 +658,8 @@ def validate_release_ack(value: object, *, event: dict[str, object],
         "case_id", "worldspace_form_id", "executable_sha256",
         "address_library_sha256", "target_input_sha256", "windows_process_id",
         "root_address", "root_size", "bounded_hold_release_accepted",
-        "native_module_relation", "main_module_size",
+        "native_module_relation", "main_module_size", "selected_proton_profile_id",
+        "selected_proton_profile_sha256", "native_mapped_image_status",
     }
     if set(value) != required:
         raise CensusError("release acknowledgement keys changed")
@@ -661,6 +704,19 @@ def validate_release_ack(value: object, *, event: dict[str, object],
     if value["native_module_relation"] != event.get("native_module_relation") or \
             value["native_module_relation"] != NATIVE_MODULE_RELATION:
         raise CensusError("release acknowledgement native module relation mismatch")
+    if (value["selected_proton_profile_id"] != event.get("selected_proton_profile_id") or
+            value["selected_proton_profile_id"] != SELECTED_PROTON_PROFILE_ID or
+            (expected_profile_id is not None and
+             value["selected_proton_profile_id"] != expected_profile_id)):
+        raise CensusError("release acknowledgement profile identifier mismatch")
+    if (value["selected_proton_profile_sha256"] != event.get("selected_proton_profile_sha256") or
+            value["selected_proton_profile_sha256"] != SELECTED_PROTON_PROFILE_SHA256 or
+            (expected_profile_sha256 is not None and
+             value["selected_proton_profile_sha256"] != expected_profile_sha256)):
+        raise CensusError("release acknowledgement profile digest mismatch")
+    if (value["native_mapped_image_status"] != event.get("native_mapped_image_status") or
+            value["native_mapped_image_status"] != NATIVE_MAPPED_IMAGE_STATUS):
+        raise CensusError("release acknowledgement mapped-image status mismatch")
     module_size = _integer(
         value["main_module_size"], "main_module_size",
         minimum=1, maximum=MAX_ATTESTED_MODULE_SIZE)
@@ -1240,6 +1296,8 @@ def _launch_correlation(
         "GRASS_ORACLE_EXE_SHA256": str(event["executable_sha256"]),
         "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256": str(event["address_library_sha256"]),
         "GRASS_ORACLE_TARGET_INPUT_SHA256": str(event["target_input_sha256"]),
+        "GRASS_ORACLE_SELECTED_PROTON_PROFILE_ID": str(event["selected_proton_profile_id"]),
+        "GRASS_ORACLE_SELECTED_PROTON_PROFILE_SHA256": str(event["selected_proton_profile_sha256"]),
     }
     if expected_release_path is not None:
         expected_environment["GRASS_ORACLE_LARGE_REF_RELEASE_PATH"] = expected_release_path
@@ -1689,6 +1747,8 @@ def _trigger_launch_metadata(
         "GRASS_ORACLE_EXE_SHA256": str(event["executable_sha256"]),
         "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256": str(event["address_library_sha256"]),
         "GRASS_ORACLE_TARGET_INPUT_SHA256": str(event["target_input_sha256"]),
+        "GRASS_ORACLE_SELECTED_PROTON_PROFILE_ID": str(event["selected_proton_profile_id"]),
+        "GRASS_ORACLE_SELECTED_PROTON_PROFILE_SHA256": str(event["selected_proton_profile_sha256"]),
     }
     if expected_release_path is not None:
         expected_environment["GRASS_ORACLE_LARGE_REF_RELEASE_PATH"] = expected_release_path
@@ -1700,6 +1760,9 @@ def _trigger_launch_metadata(
         event["main_module_size"], "event main module size",
         minimum=1, maximum=MAX_ATTESTED_MODULE_SIZE)
     if (event["native_module_relation"] != NATIVE_MODULE_RELATION or
+            event["selected_proton_profile_id"] != SELECTED_PROTON_PROFILE_ID or
+            event["selected_proton_profile_sha256"] != SELECTED_PROTON_PROFILE_SHA256 or
+            event["native_mapped_image_status"] != NATIVE_MAPPED_IMAGE_STATUS or
             event_module_size != expected_module_size):
         raise CensusError("native module attestation event does not bind to runner expectation")
     environment = _parse_environ(
@@ -1724,6 +1787,9 @@ def _trigger_launch_metadata(
         "environment_relation": environment_relation,
         "ancestry_relation": "not-observed",
         "native_module_relation": NATIVE_MODULE_RELATION,
+        "selected_proton_profile_id": event["selected_proton_profile_id"],
+        "selected_proton_profile_sha256": event["selected_proton_profile_sha256"],
+        "native_mapped_image_status": event["native_mapped_image_status"],
         "launch_correlation": (
             "nonce-bound-metadata" if environment_relation == "expected-fields" else "metadata-mismatch"
         ),
@@ -1826,6 +1892,9 @@ def _write_root_trigger_identity_artifact(
         "executable_sha256": event["executable_sha256"],
         "address_library_sha256": event["address_library_sha256"],
         "target_input_sha256": event["target_input_sha256"],
+        "selected_proton_profile_id": event["selected_proton_profile_id"],
+        "selected_proton_profile_sha256": event["selected_proton_profile_sha256"],
+        "native_mapped_image_status": event["native_mapped_image_status"],
         "cgroup_device": cgroup_device,
         "cgroup_inode": cgroup_inode,
         "member_count": len(members),
@@ -2015,7 +2084,7 @@ def census(*, event: dict[str, object], cgroup_fd: int, cgroup_device: int,
     members = last_members
     identity, mapping = target
     result: dict[str, object] = {
-        "schema": 1,
+        "schema": ROOT_CENSUS_SCHEMA,
         "event": "large-ref-root-census",
         "status": "correlated-match",
         "operation_nonce": event["operation_nonce"],
@@ -2031,6 +2100,9 @@ def census(*, event: dict[str, object], cgroup_fd: int, cgroup_device: int,
         "staged_image_mapping": "not-observed",
         "launch_correlation": "nonce-bound-metadata",
         "native_module_relation": NATIVE_MODULE_RELATION,
+        "selected_proton_profile_id": event["selected_proton_profile_id"],
+        "selected_proton_profile_sha256": event["selected_proton_profile_sha256"],
+        "native_mapped_image_status": event["native_mapped_image_status"],
         "main_module_size": expected_module_size,
         "executable_provenance": LINUX_IMAGE_PROVENANCE,
         "member_count": len(members),
@@ -2169,6 +2241,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--expected-target-input")
     parser.add_argument("--expected-module-path")
     parser.add_argument("--expected-module-size", type=int)
+    parser.add_argument("--expected-profile-id")
+    parser.add_argument("--expected-profile-sha256")
     parser.add_argument("--expected-release-path")
     parser.add_argument("--cgroup-fd", required=True, type=int)
     parser.add_argument("--cgroup-device", required=True, type=int)
@@ -2229,6 +2303,8 @@ def main(argv: list[str]) -> int:
                 expected_address_library=args.expected_address_library,
                 expected_target_input=args.expected_target_input,
                 expected_module_size=args.expected_module_size,
+                expected_profile_id=args.expected_profile_id,
+                expected_profile_sha256=args.expected_profile_sha256,
             )
             if args.ack_only:
                 event, acknowledgement = _extract_release_ack(
@@ -2239,7 +2315,9 @@ def main(argv: list[str]) -> int:
                     expected_case=args.expected_case, expected_exe=args.expected_exe,
                     expected_address_library=args.expected_address_library,
                     expected_target_input=args.expected_target_input,
-                    expected_module_size=args.expected_module_size)
+                    expected_module_size=args.expected_module_size,
+                    expected_profile_id=args.expected_profile_id,
+                    expected_profile_sha256=args.expected_profile_sha256)
                 validate_release_ack(
                     acknowledgement, event=event,
                     expected_nonce=args.expected_nonce,
@@ -2247,7 +2325,9 @@ def main(argv: list[str]) -> int:
                     expected_exe=args.expected_exe,
                     expected_address_library=args.expected_address_library,
                     expected_target_input=args.expected_target_input,
-                    expected_module_size=args.expected_module_size)
+                    expected_module_size=args.expected_module_size,
+                    expected_profile_id=args.expected_profile_id,
+                    expected_profile_sha256=args.expected_profile_sha256)
                 deadline.check()
                 _write_event_artifact(
                     args.capture_dir_fd, args.ack_name, acknowledgement,
@@ -2288,6 +2368,8 @@ def main(argv: list[str]) -> int:
             expected_address_library=args.expected_address_library,
             expected_target_input=args.expected_target_input,
             expected_module_size=args.expected_module_size,
+            expected_profile_id=args.expected_profile_id,
+            expected_profile_sha256=args.expected_profile_sha256,
         )
         deadline.check()
         result = census(

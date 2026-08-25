@@ -39,7 +39,7 @@ def logger_line(value: dict[str, object]) -> str:
 def event(case_id: str = "stock-solitude") -> dict[str, object]:
     names = VALIDATOR.expected_plugins(case_id)
     value: dict[str, object] = {
-        "schema": 2,
+        "schema": 3,
         "event": "large-ref-merge-admission",
         "status": "blocked",
         "reason": "map-stability-unproven",
@@ -49,6 +49,9 @@ def event(case_id: str = "stock-solitude") -> dict[str, object]:
         "address_library_sha256": "b" * 64,
         "target_input_sha256": "c" * 64,
         "native_module_relation": VALIDATOR.NATIVE_MODULE_RELATION,
+        "selected_proton_profile_id": VALIDATOR.SELECTED_PROTON_PROFILE_ID,
+        "selected_proton_profile_sha256": VALIDATOR.SELECTED_PROTON_PROFILE_SHA256,
+        "native_mapped_image_status": VALIDATOR.NATIVE_MAPPED_IMAGE_STATUS,
         "main_module_size": 6,
         "case_id": case_id,
         "worldspace_form_id": "00037EDF" if case_id == "stock-solitude" else "05000800",
@@ -71,6 +74,24 @@ def event(case_id: str = "stock-solitude") -> dict[str, object]:
 
 
 class LargeReferenceAdmissionTests(unittest.TestCase):
+    def test_schema_and_profile_status_are_current_exact_contract(self) -> None:
+        for key, value in (
+            ("schema", 2),
+            ("selected_proton_profile_id", "wrong-profile"),
+            ("selected_proton_profile_sha256", "0" * 64),
+            ("native_mapped_image_status", "0xc00000d4"),
+        ):
+            invalid = event()
+            invalid[key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                VALIDATOR.validate_record(invalid)
+
+    def test_expected_profile_cross_binding_rejects_mismatch(self) -> None:
+        with self.assertRaisesRegex(ValueError, "profile"):
+            VALIDATOR.validate_record(event(), expected_profile_id="other")
+        with self.assertRaisesRegex(ValueError, "profile"):
+            VALIDATOR.validate_record(event(), expected_profile_sha256="0" * 64)
+
     def test_stock_and_fixture_admissions_validate(self) -> None:
         for case_id in ("stock-solitude", "fixture-order-a", "fixture-order-b"):
             VALIDATOR.validate_record(
@@ -552,6 +573,28 @@ class LargeReferenceAdmissionTests(unittest.TestCase):
         self.assertIn("steam_client_fd", runner)
         self.assertIn("verify_steam_client_root", runner)
         self.assertIn("verify_proton_inputs", runner)
+        for input_name in (
+            "proton_bin", "wineserver_bin", "wine64_bin",
+            "ntdll_unix_bin", "ntdll_windows_bin",
+        ):
+            self.assertIn(input_name, runner)
+        for expected_hash in (
+            "expected_proton_script_sha256", "expected_wineserver_sha256",
+            "expected_wine64_sha256", "expected_ntdll_unix_sha256",
+            "expected_ntdll_windows_sha256",
+        ):
+            self.assertIn(expected_hash, runner)
+        for digest in (
+            "f07e19d289a4c7a1a9047bb123a2f630b54ceef1ee2ba0d96d1990a68055635e",
+            "e41020169d5e5b2d15f65d4eb7a89c6a8542f7b90c696ff8a49af4d97bb42149",
+            "0dd90716479b5c3ae302b537547decdaee43ebd308dd6aa1e2216e2ed5875f35",
+            "fd63e771b1c4bbe65cea6bb5a0c672c0c686ccf1efa5ac01cff40319651fd7a3",
+            "99baec776c2574f97d3f0ae28328afe17500cb79f04c3ed95e0d744cfcb5de4f",
+            "e06971db71aa65f8f0f04358c53973261e38dc65b086f0dd48abcd408db4dbb7",
+        ):
+            self.assertIn(digest, runner)
+        self.assertLess(runner.index("verify_proton_inputs()"), runner.index("observer_run_tagged_helper prefix-initialization"))
+        self.assertNotIn("/proc/*/cmdline", runner)
         self.assertIn("steam_skyrim_prefix", runner)
         self.assertIn("write_registry_and_verify()", runner)
         self.assertIn('"reg.exe", "add"', runner)

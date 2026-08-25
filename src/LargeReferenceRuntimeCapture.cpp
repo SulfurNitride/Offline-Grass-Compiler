@@ -5,6 +5,7 @@
 #include "ogc/LargeReferenceRuntimeCapture.h"
 
 #include <bcrypt.h>
+#include <psapi.h>
 #include <cstdio>
 #include <cwctype>
 #include <new>
@@ -21,10 +22,10 @@ namespace grass_oracle
             ogc::kSolitudeWorldspaceFormId,
             kFixtureWorldspaceFormId,
         };
-        // Schema 1 records are historical private diagnostics.  Current
-        // native admission/rendezvous records deliberately use one new
-        // contract so a consumer cannot mistake a basename-only record for
-        // reported-path current-file attestation.
+        // Schema 1/2 records are historical private diagnostics. Current
+        // native admission/rendezvous records use schema 3 so a consumer
+        // cannot mistake a reported-path-only record for this exact,
+        // selected-Proton mapped-image capability.
         constexpr std::string_view kAdmissionEvent =
             "large-ref-merge-admission";
         constexpr std::string_view kAdmissionRuntime = "1.6.1170.0";
@@ -39,14 +40,22 @@ namespace grass_oracle
         constexpr std::string_view kRootRendezvousPhase =
             "kDataLoaded-read-only-before-cell-attachment";
         constexpr DWORD kRootRendezvousTimeoutMilliseconds = 45'000u;
-        // This attests the current file reached through the path reported by
-        // GetModuleFileNameW.  It deliberately does not bind the already
-        // loaded image's backing object or bytes if that path was replaced
-        // after process load; that relationship remains Unknown.
+        // The selected-Proton relation below is a diagnostic capability only.
+        // The existing path/current-file checks remain separate from the
+        // mapped-image comparison and do not claim native-Windows portability,
+        // full file-content equality, or Linux image provenance. The old
+        // path-only relation does not bind the already loaded image's backing object;
+        // selected-Proton comparison is the explicit added relation.
         constexpr std::string_view kNativeModuleAttested =
-            "main-module-reported-path-current-file-attested";
+            "main-module-selected-proton-mapped-image-attested";
         constexpr std::string_view kNativeModuleUnestablished =
             "not-established";
+        constexpr std::string_view kNativeMappedImageSameStatus =
+            "0x00000000";
+        constexpr std::string_view kSelectedProtonProfileId =
+            "ogc.selected-proton-10.0-5-input-v1";
+        constexpr std::string_view kSelectedProtonProfileSha256 =
+            "e06971db71aa65f8f0f04358c53973261e38dc65b086f0dd48abcd408db4dbb7";
         constexpr std::size_t kMaxModulePathCharacters = 32'767u;
         constexpr std::uint64_t kMaxAttestedModuleBytes = 512ull * 1024ull * 1024ull;
         constexpr DWORD kHashReadChunk = 64u * 1024u;
@@ -127,6 +136,16 @@ namespace grass_oracle
             std::uint64_t size{};
             std::array<char, 65u> sha256{};
         };
+
+        using NtAreMappedFilesTheSame = LONG(NTAPI*)(PVOID, PVOID);
+
+        [[nodiscard]] bool IsSelectedProtonProfile(
+            std::string_view profileId,
+            std::string_view profileSha256) noexcept
+        {
+            return profileId == kSelectedProtonProfileId &&
+                profileSha256 == kSelectedProtonProfileSha256;
+        }
 
         [[nodiscard]] bool IsAsciiAlpha(wchar_t value) noexcept
         {
@@ -418,6 +437,25 @@ namespace grass_oracle
             if (module == nullptr) {
                 return false;
             }
+            MEMORY_BASIC_INFORMATION moduleMemory{};
+            if (::VirtualQuery(
+                    reinterpret_cast<const void*>(module),
+                    &moduleMemory,
+                    sizeof(moduleMemory)) != sizeof(moduleMemory) ||
+                moduleMemory.Type != MEM_IMAGE) {
+                return false;
+            }
+            std::array<wchar_t, kMaxModulePathCharacters + 1u> mappedPath{};
+            const auto mappedLength = GetMappedFileNameW(
+                GetCurrentProcess(),
+                reinterpret_cast<void*>(module),
+                mappedPath.data(),
+                static_cast<DWORD>(mappedPath.size()));
+            // This is path evidence only.  The NT comparison below is the
+            // sole selected-Proton backing-identity relation.
+            if (mappedLength == 0u || mappedLength >= mappedPath.size()) {
+                return false;
+            }
             std::array<wchar_t, kMaxModulePathCharacters + 1u> modulePath{};
             const auto moduleLength = GetModuleFileNameW(
                 module, modulePath.data(), static_cast<DWORD>(modulePath.size()));
@@ -461,10 +499,64 @@ namespace grass_oracle
                     result.size != expectedSize) {
                     break;
                 }
+                const auto ntdll = GetModuleHandleW(L"ntdll.dll");
+                const auto compare = ntdll == nullptr ? nullptr :
+                    reinterpret_cast<NtAreMappedFilesTheSame>(
+                        GetProcAddress(ntdll, "NtAreMappedFilesTheSame"));
+                if (compare == nullptr) {
+                    break;
+                }
+                HANDLE imageMapping = CreateFileMappingW(
+                    handle, nullptr, PAGE_READONLY | SEC_IMAGE, 0u, 0u, nullptr);
+                void* imageView = imageMapping == nullptr ? nullptr :
+                    MapViewOfFile(imageMapping, FILE_MAP_READ, 0u, 0u, 0u);
+                LONG comparisonStatus = 1;
+                if (imageView != nullptr) {
+                    comparisonStatus = compare(
+                        reinterpret_cast<PVOID>(module), imageView);
+                }
+                bool cleanupSucceeded = true;
+                if (imageView != nullptr && !UnmapViewOfFile(imageView)) {
+                    cleanupSucceeded = false;
+                }
+                if (imageMapping != nullptr && !CloseHandle(imageMapping)) {
+                    cleanupSucceeded = false;
+                }
+                if (!cleanupSucceeded || comparisonStatus != 0) {
+                    break;
+                }
+
+                // FILE_SHARE_WRITE remains necessary for compatibility with
+                // the selected Proton image reopen path.  The comparison
+                // above therefore does not close the concurrent-write
+                // window.  Re-read and completely re-hash the same held
+                // handle after the mapped comparison; identity/size alone
+                // are insufficient for this final success decision.
+                FileIdentity finalHashInitial{};
+                std::wstring finalHashPathBefore;
+                NativeModuleAttestation finalAttestation{};
+                if (!ReadFileIdentity(handle, finalHashInitial) ||
+                    finalHashInitial.size != expectedSize ||
+                    !FinalDosPath(handle, finalHashPathBefore) ||
+                    !EqualDosPath(finalHashPathBefore, normalizedExpected) ||
+                    !ReadAndHashModule(
+                        handle, finalHashInitial, expectedHash, finalAttestation)) {
+                    break;
+                }
+                FileIdentity finalHashIdentity{};
+                std::wstring finalHashPathAfter;
+                if (!ReadFileIdentity(handle, finalHashIdentity) ||
+                    !SameFileIdentity(finalHashInitial, finalHashIdentity) ||
+                    !FinalDosPath(handle, finalHashPathAfter) ||
+                    !EqualDosPath(finalHashPathAfter, normalizedExpected) ||
+                    finalAttestation.size != expectedSize) {
+                    break;
+                }
+                result = finalAttestation;
                 success = true;
             } while (false);
-            CloseHandle(handle);
-            return success;
+            const bool handleCleanupSucceeded = CloseHandle(handle) != FALSE;
+            return success && handleCleanupSucceeded;
         }
 
         void SetFailure(
@@ -997,7 +1089,7 @@ namespace grass_oracle
         {
             std::string output;
             output.reserve(2048u);
-            output.append("{\"schema\":2,\"event\":\"");
+            output.append("{\"schema\":3,\"event\":\"");
             output.append(kAdmissionEvent);
             output.append("\",\"status\":\"blocked\",\"reason\":\"map-stability-unproven\",\"runtime\":\"");
             output.append(kAdmissionRuntime);
@@ -1011,6 +1103,12 @@ namespace grass_oracle
             output.append(targetInputHash);
             output.append("\",\"native_module_relation\":\"");
             output.append(kNativeModuleAttested);
+            output.append("\",\"selected_proton_profile_id\":\"");
+            output.append(kSelectedProtonProfileId);
+            output.append("\",\"selected_proton_profile_sha256\":\"");
+            output.append(kSelectedProtonProfileSha256);
+            output.append("\",\"native_mapped_image_status\":\"");
+            output.append(kNativeMappedImageSameStatus);
             output.append("\",\"main_module_size\":");
             output.append(std::to_string(nativeModule.size));
             output.append(",\"case_id\":\"");
@@ -1083,7 +1181,7 @@ namespace grass_oracle
         {
             std::string output;
             output.reserve(768u);
-            output.append("{\"schema\":2,\"event\":\"");
+            output.append("{\"schema\":3,\"event\":\"");
             output.append(kRefusalEvent);
             output.append("\",\"status\":\"blocked\",\"reason\":\"");
             output.append(FailureText(failure.reason));
@@ -1105,6 +1203,12 @@ namespace grass_oracle
                 AppendFormId(output, attestation.worldspace);
                 if (failure.reason == FailureReason::kNativeModuleAttestationFailed) {
                     output.append(",\"native_module_relation\":\"");
+                    output.append(kNativeModuleUnestablished);
+                    output.append("\",\"selected_proton_profile_id\":\"");
+                    output.append(kSelectedProtonProfileId);
+                    output.append("\",\"selected_proton_profile_sha256\":\"");
+                    output.append(kSelectedProtonProfileSha256);
+                    output.append("\",\"native_mapped_image_status\":\"");
                     output.append(kNativeModuleUnestablished);
                     output.push_back('"');
                 }
@@ -1156,7 +1260,7 @@ namespace grass_oracle
         {
             std::string output;
             output.reserve(1024u);
-            output.append("{\"schema\":2,\"event\":\"");
+            output.append("{\"schema\":3,\"event\":\"");
             output.append(kRootRendezvousEvent);
             output.append(
                 "\",\"status\":\"held\",\"operation_nonce\":\"");
@@ -1177,6 +1281,12 @@ namespace grass_oracle
             output.append(targetInputHash);
             output.append("\",\"native_module_relation\":\"");
             output.append(kNativeModuleAttested);
+            output.append("\",\"selected_proton_profile_id\":\"");
+            output.append(kSelectedProtonProfileId);
+            output.append("\",\"selected_proton_profile_sha256\":\"");
+            output.append(kSelectedProtonProfileSha256);
+            output.append("\",\"native_mapped_image_status\":\"");
+            output.append(kNativeMappedImageSameStatus);
             output.append("\",\"main_module_size\":");
             output.append(std::to_string(nativeModule.size));
             output.append(",\"windows_process_id\":");
@@ -1207,7 +1317,7 @@ namespace grass_oracle
         {
             std::string output;
             output.reserve(768u);
-            output.append("{\"schema\":2,\"event\":\"");
+            output.append("{\"schema\":3,\"event\":\"");
             output.append(kRootReleaseAckEvent);
             output.append(
                 "\",\"status\":\"accepted\",\"operation_nonce\":\"");
@@ -1228,6 +1338,12 @@ namespace grass_oracle
             output.append(targetInputHash);
             output.append("\",\"native_module_relation\":\"");
             output.append(kNativeModuleAttested);
+            output.append("\",\"selected_proton_profile_id\":\"");
+            output.append(kSelectedProtonProfileId);
+            output.append("\",\"selected_proton_profile_sha256\":\"");
+            output.append(kSelectedProtonProfileSha256);
+            output.append("\",\"native_mapped_image_status\":\"");
+            output.append(kNativeMappedImageSameStatus);
             output.append("\",\"main_module_size\":");
             output.append(std::to_string(nativeModule.size));
             output.append(",\"windows_process_id\":");
@@ -1318,6 +1434,10 @@ namespace grass_oracle
                     "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256");
                 const auto targetInputHash = Environment(
                     "GRASS_ORACLE_TARGET_INPUT_SHA256");
+                const auto selectedProtonProfileId = Environment(
+                    "GRASS_ORACLE_SELECTED_PROTON_PROFILE_ID");
+                const auto selectedProtonProfileSha256 = Environment(
+                    "GRASS_ORACLE_SELECTED_PROTON_PROFILE_SHA256");
                 const auto caseId = Environment("GRASS_ORACLE_LARGE_REF_CASE");
                 RE::FormID expectedWorldspace = 0u;
                 const auto module = GetModuleHandleW(nullptr);
@@ -1331,6 +1451,9 @@ namespace grass_oracle
                     !expectedWorldspaceText ||
                     !IsExactWorldspaceToken(*expectedWorldspaceText, expectedWorldspace) ||
                     !executableHash || !addressLibraryHash || !targetInputHash ||
+                    !selectedProtonProfileId || !selectedProtonProfileSha256 ||
+                    !IsSelectedProtonProfile(
+                        *selectedProtonProfileId, *selectedProtonProfileSha256) ||
                     !caseId || !IsAllowedCase(*caseId) ||
                     !IsCaseWorldspace(*caseId, expectedWorldspace) ||
                     !IsHash(*executableHash) || !IsHash(*addressLibraryHash) ||
@@ -1414,7 +1537,7 @@ namespace grass_oracle
                     expectedWorldspace,
                     plan);
 
-                // The schema-2 admission event remains diagnostic-only.  A
+                // The schema-3 admission event remains diagnostic-only.  A
                 // fixture-only nonce enables a separate, bounded rendezvous
                 // after the complete 0x90 root readability check.  This event
                 // publishes no map content and makes no Linux PID claim.
@@ -1505,6 +1628,10 @@ namespace grass_oracle
                 "GRASS_ORACLE_ADDRESS_LIBRARY_SHA256");
             const auto targetInputHash = Environment(
                 "GRASS_ORACLE_TARGET_INPUT_SHA256");
+            const auto selectedProtonProfileId = Environment(
+                "GRASS_ORACLE_SELECTED_PROTON_PROFILE_ID");
+            const auto selectedProtonProfileSha256 = Environment(
+                "GRASS_ORACLE_SELECTED_PROTON_PROFILE_SHA256");
             const auto caseId = Environment("GRASS_ORACLE_LARGE_REF_CASE");
             RE::FormID worldspace = 0u;
             const auto runtime = REL::Module::get().version();
@@ -1514,7 +1641,11 @@ namespace grass_oracle
                 runtime.major() != 1u || runtime.minor() != 6u ||
                 runtime.patch() != 1170u || runtime.build() != 0u ||
                 !worldspaceText || !IsExactWorldspaceToken(*worldspaceText, worldspace) ||
-                !executableHash || !addressLibraryHash || !targetInputHash || !caseId ||
+                !executableHash || !addressLibraryHash || !targetInputHash ||
+                !selectedProtonProfileId || !selectedProtonProfileSha256 ||
+                !IsSelectedProtonProfile(
+                    *selectedProtonProfileId, *selectedProtonProfileSha256) ||
+                !caseId ||
                 !IsAllowedCase(*caseId) || !IsCaseWorldspace(*caseId, worldspace) ||
                 !IsHash(*executableHash) ||
                 !IsHash(*addressLibraryHash) || !IsHash(*targetInputHash) ||

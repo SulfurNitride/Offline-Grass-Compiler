@@ -36,7 +36,7 @@ def refusal(
     case_id: str = "stock-solitude",
 ) -> dict[str, object]:
     value: dict[str, object] = {
-        "schema": 2,
+        "schema": 3,
         "event": "large-ref-merge-refusal",
         "status": "blocked",
         "reason": reason,
@@ -62,10 +62,27 @@ def refusal(
         value["observed_index"] = 2
     if reason == "native-module-attestation-failed":
         value["native_module_relation"] = "not-established"
+        value["selected_proton_profile_id"] = VALIDATOR.SELECTED_PROTON_PROFILE_ID
+        value["selected_proton_profile_sha256"] = VALIDATOR.SELECTED_PROTON_PROFILE_SHA256
+        value["native_mapped_image_status"] = VALIDATOR.NATIVE_MAPPED_IMAGE_STATUS
     return value
 
 
 class LargeReferenceRefusalTests(unittest.TestCase):
+    def test_native_failure_is_explicit_and_never_success(self) -> None:
+        value = refusal("native-module-attestation-failed")
+        VALIDATOR.validate_record(value)
+        for key, replacement in (
+            ("native_module_relation", VALIDATOR.NATIVE_MODULE_RELATION),
+            ("native_mapped_image_status", "0x00000000"),
+            ("selected_proton_profile_id", "other"),
+            ("selected_proton_profile_sha256", "0" * 64),
+        ):
+            invalid = dict(value)
+            invalid[key] = replacement
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                VALIDATOR.validate_record(invalid)
+
     def _run_extracted_poll(self, function: str, root: Path, expected_status: int) -> subprocess.CompletedProcess[str]:
         prefix = root / "pfx"
         shell = "\n".join(
