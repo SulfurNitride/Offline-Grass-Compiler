@@ -1,5 +1,51 @@
 # Research log
 
+## 2026-08-24 - Current-schema Fixture A fail-closed live checkpoint and artifact gate
+
+**Confirmed:** the bounded attempt sequence comprised two actual launches and
+two prelaunch failures: `live01` was an actual stale-schema launch rejected by
+current validation; `live02` and `live03` failed before live runtime evidence
+was produced, and their exact causes are not retained in durable artifacts;
+`live04` was the only current-schema launch. It reached the native admission
+gate; its schema-3 admission was accepted by the independent validator with
+the exact eight-plugin order, three Fixture A cells,
+`main-module-selected-proton-mapped-image-attested`, and
+`native_mapped_image_status=0x00000000`. No Fixture B attempt occurred.
+
+**Confirmed blocker:** the dedicated census refused with
+`status=refused-empty-argument` and
+`empty_argument_classification=suffix-empty`. Consequently no release ACK,
+native graph/process-memory read, or Fixture B attempt occurred. This is a
+fail-closed structural launch-identity result, not evidence of WRLD/RNAM merge,
+attachment, filtering, ordering, or generation. The fresh ignored capture is
+`captures/private/large-ref-merge-fixture-a-schema3-20260824T-live04` and its
+`GrassOracle.log` SHA-256 is
+`dc439a1ffa7d84abfb3b4742afda198965ca5ee0a5c9d70224747f7c11c19bbd`.
+
+**Confirmed repair:** the initial attempt exposed that the default ignored
+`build/GrassOracle.dll` was a stale schema-2/path-only binary. The runner now
+uses the canonical Windows Release DLL only after a held `O_NOFOLLOW` descriptor
+streams and rechecks the reviewed SHA-256
+`b7288e3bda8d577d452acbe75e54c0ef0c428aa7f0ca9533d1c803c93df0518c` before any
+scope, capture, or runtime setup. A source override requires an explicit
+reviewed lowercase SHA-256. Required schema-3 markers remain compatibility /
+stale-build diagnostics, never identity proof; staged-copy/native checks and
+the pathname-to-exec TOCTOU residual remain. The final fresh runtime root is
+retained as bounded failure evidence; the exact project unit and checked
+process-name inventory are empty after cleanup. No unrelated process state or
+modlist was inspected.
+
+**Confirmed hardening:** the reviewed plugin digest remains the sole authority
+through later source rechecks, direct staged-overlay hashing, the
+`GRASS_ORACLE_PLUGIN_SHA256` override forwarding is solely for repeated host
+attestation; native code does not consume it as self-module identity. The
+staged overlay is rechecked against the reviewed digest immediately before
+each bounded Proton-use boundary and actual gamescope launch. A replacement
+after initial attestation and during staging is detected by the source/overlay
+checks and refuses before Proton/Skyrim launch. This does not claim an atomic
+or immutable source-to-staging copy; pathname-to-exec and concurrent-write
+residuals remain explicit.
+
 ## 2026-08-24 - Collision preflight snapshot and CLI outcome repair
 
 **Confirmed:** the successful `ScanPluginSnapshot` factory now owns each

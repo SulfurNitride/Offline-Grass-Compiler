@@ -1,5 +1,47 @@
 # Prioritized unknowns
 
+## 2026-08-24 - Current-schema Fixture A census blocker
+
+**Confirmed:** the exact attempt sequence comprised two actual launches and
+two prelaunch failures. `live01` was an actual stale-schema launch rejected by
+current validation; `live02` and `live03` failed before live runtime evidence,
+and their exact causes are not retained in durable artifacts; `live04` was the
+only current-schema Fixture A launch. It passed the native selected-Proton
+mapped-image admission and bounded root rendezvous, whose records carried the
+expected schema-3 relation/profile/status and Fixture A identities.
+
+**Confirmed blocker:** the bounded ownership census refused with
+`refused-empty-argument` and `suffix-empty` structural classification. No
+release ACK, graph/process-memory read, or Fixture B attempt followed. The
+private failure evidence is retained under
+`captures/private/large-ref-merge-fixture-a-schema3-20260824T-live04`; the
+smallest next experiment is a separately reviewed structural launch-identity
+design that preserves the current empty-argument refusal and does not infer
+Linux image provenance.
+
+**Confirmed repair boundary:** the runner now authenticates the default
+canonical Windows Release DLL against reviewed SHA-256
+`b7288e3bda8d577d452acbe75e54c0ef0c428aa7f0ca9533d1c803c93df0518c` from a
+held bounded descriptor before creating scope, capture, or runtime state. A
+plugin source override requires an explicit reviewed lowercase digest. Marker
+checks are compatibility diagnostics only; they are not identity proof, and
+the later staged-copy/native checks plus pathname-to-exec TOCTOU residual
+remain.
+
+**Confirmed hardening:** the reviewed digest is reused as the sole expected
+value for later source and staged-overlay checks. The override environment is
+forwarded solely for repeated host attestation; native code does not consume
+it as self-module identity. The staged overlay is rechecked immediately before
+each bounded Proton-use boundary and actual gamescope launch. Replacement
+during source-to-staging is refused before Proton/Skyrim launch;
+atomic/immutable copy and final pathname-to-exec/concurrent-write guarantees
+remain **Unknown**.
+
+**Unknown:** the native WRLD/RNAM merge result, root ownership equivalence,
+release/ACK safety after a trusted structural identity, graph contents,
+attachment/filtering/order semantics, and any generation consequence remain
+unestablished. The compiler has no runtime dependency on this diagnostic.
+
 ## 2026-08-24 - Collision preflight snapshot and operational boundary
 
 **Confirmed:** the production preflight now consumes only successful opaque
@@ -38,9 +80,10 @@ final verification and later use; atomic concurrent-write equality is
 descriptors immediately before every Proton use and retains them through exec.
 The final path-based exec lookup cannot be made atomic with those checks, so
 path-to-exec replacement and immutable loaded-runtime provenance remain
-**Unknown**. No live run was authorized.
+**Unknown** at this static checkpoint. The later separately authorized live A
+follow-up is recorded at the top of this document and stopped before ACK.
 
-## 2026-08-24 - Schema-3 integration remains static-only
+## 2026-08-24 - Schema-3 integration remains static-only (historical checkpoint)
 
 The selected-Proton synthetic capability is **Confirmed** for the exact
 profile in [ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md),
@@ -49,12 +92,12 @@ The existing artifact predates the contract hardening; its exact mapping
 observations and hashes remain bounded evidence without a retroactive final-run
 containment claim.
 
-It remains **Unknown** whether a fresh Skyrim/Fixture A process can satisfy the
-native and Linux gates, whether any root member is the intended executable,
-and whether release/ACK or graph access would be safe. No Skyrim, PE, Wine,
-Proton, Gamescope, process-memory, release/ACK, or graph action is authorized
-by this milestone. Any later integration must be separately authorized and
-must use the exact host five-file profile gate.
+At that static checkpoint it remained **Unknown** whether a fresh
+Skyrim/Fixture A process could satisfy the native and Linux gates. The later
+separately authorized attempt is recorded above: native admission and root
+rendezvous passed, then the bounded census refused before release/ACK. No
+Fixture B or graph/process-memory action was authorized after that blocker;
+any next integration must retain the exact host five-file profile gate.
 
 ## 2026-08-24 - Selected-Proton mapped-image diagnostic boundary
 
@@ -66,12 +109,14 @@ build, native Windows, filesystem, mount, PE shape, or mapping type behaves
 the same. No documented Win32/PSAPI API, native file-object identity, full
 content comparison, Linux image provenance, or PID equivalence is inferred.
 
-This artifact is diagnostic-only and cannot authorize a
+This artifact is diagnostic-only and did not itself authorize a
 Skyrim Fixture A/B run, release/ACK, graph access, process-memory read, or
-GrassOracle integration. The current schema-3 static contract is recorded in
+GrassOracle integration. The later separately authorized A checkpoint is
+recorded at the top of this document. The current schema-3 static contract is recorded in
 [ADR-0065](decisions/0065-selected-proton-mapped-image-schema3-contract.md),
-but a later integration must still be a separately authorized, exact
-Proton-scoped experiment with independent source/runtime attestation.
+and the current A blocker is recorded at the top of this document. Any future
+integration must remain a separately authorized, exact Proton-scoped experiment
+with independent source/runtime attestation.
 
 ## 2026-08-24 - Reported-path current-file relation; loaded-image/Linux provenance remains Unknown
 

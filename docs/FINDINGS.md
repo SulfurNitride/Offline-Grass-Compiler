@@ -1,5 +1,51 @@
 # Current findings
 
+## F-178 - Confirmed current-schema Fixture A fail-closed checkpoint
+
+The bounded attempt sequence comprised two actual launches and two prelaunch
+failures: `live01` was an actual stale-schema launch rejected by current
+validation; `live02` and `live03` failed before live runtime evidence, with
+their exact causes not retained in durable artifacts; `live04` was the only
+current-schema launch. It reached all gates through native admission and
+bounded root rendezvous.
+The accepted `admission.jsonl` is schema 3 with
+`native_module_relation=main-module-selected-proton-mapped-image-attested`,
+the exact selected-Proton profile identifier/digest,
+`native_mapped_image_status=0x00000000`, executable size 37,157,144 bytes, the
+expected eight-plugin order, and the three allowlisted Fixture A cells. This
+is **Confirmed** selected-Proton mapped-image and admission evidence only.
+
+The bounded root-trigger artifact then reported
+`status=refused-empty-argument` with `empty_argument_classification=suffix-empty`.
+The runner therefore created no release ACK and did not read native graph or
+process-memory data. The private capture is
+`captures/private/large-ref-merge-fixture-a-schema3-20260824T-live04`; its
+`GrassOracle.log` SHA-256 is
+`dc439a1ffa7d84abfb3b4742afda198965ca5ee0a5c9d70224747f7c11c19bbd`.
+No Fixture B attempt was authorized after this A blocker, so WRLD/RNAM merge,
+attachment, filtering, ordering, and generation behavior remain **Unknown**.
+
+The first live invocation used an ignored stale schema-2/path-only
+`build/GrassOracle.dll` and was rejected by the current validator. The runner
+was repaired to use the pinned Windows Release schema-3 artifact by default,
+authenticate its reviewed SHA-256 from a held bounded descriptor before
+private setup, and treat marker checks only as compatibility diagnostics. A
+source override requires an explicit reviewed lowercase SHA-256; later staged
+copy/native checks remain mandatory and pathname-to-exec retains its TOCTOU
+residual. The final run had no tagged unit or exact process-name survivor;
+its fresh ignored runtime root remains retained under the failure-evidence
+policy. The standalone compiler remains Skyrim/Wine/Proton-independent.
+
+The reviewed plugin digest remains authoritative through every later source
+recheck and direct staged-overlay hash only. The override environment is
+forwarded solely for the runner's repeated host attestation; native code does
+not consume it as self-module identity. The staged overlay is rechecked
+against the reviewed digest immediately before each bounded Proton-use
+boundary and actual gamescope launch. A replacement during source-to-overlay
+staging is refused before Proton/Skyrim launch; this is a replacement-
+detection property, not an atomic or immutable-copy claim. The pathname-to-
+exec and concurrent-write residuals remain.
+
 ## F-177 - Confirmed collision preflight snapshot and outcome binding
 
 `BuildCollisionScenePreflight` now accepts only an ordered list of opaque
@@ -82,11 +128,12 @@ validators reject schema 1/2, duplicates, wrong profile/status/relation, and
 false success, while retaining `linux-image-provenance-not-established` and
 `windows_linux_pid_equivalence=not-established`.
 
-**Confirmed boundary:** this milestone was static/build-only. The existing
+**Confirmed boundary at the static checkpoint:** this section predates the
+separately authorized live checkpoint in F-178. The existing synthetic
 selected-Proton artifact predates this contract hardening; its exact mapping
-observations and hashes remain bounded evidence, without a retroactive
-containment claim. No Skyrim/Fixture A/B, release/ACK, graph, or process-memory
-authorization follows. See [ADR-0065](decisions/0065-selected-proton-mapped-image-schema3-contract.md)
+observations and hashes remain bounded evidence without a retroactive
+containment claim. F-178 reached admission but refused before release/ACK, so
+no merge conclusion follows. See [ADR-0065](decisions/0065-selected-proton-mapped-image-schema3-contract.md)
 and [the experiment](experiments/large-reference-selected-proton-mapped-image-schema3.md).
 
 ## F-174 - Confirmed selected-Proton mapped-image identity diagnostic

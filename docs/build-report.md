@@ -1,5 +1,70 @@
 # Reproducible build report
 
+## 2026-08-24 - Current-schema Fixture A fail-closed live checkpoint
+
+**Confirmed:** read-only preflight found the exact selected-Proton 10.0
+five-input profile available and matching the pinned profile digest, with no
+conflicting exact project unit/process names. The bounded sequence comprised
+two actual launches and two prelaunch failures: `live01` was an actual stale
+schema-2/path-only launch rejected by current validation; `live02` and `live03`
+failed before live runtime evidence, and their exact causes are not retained in
+durable artifacts; `live04` was the only current-schema launch. No current
+schema evidence was taken from `live01`; its bounded ignored capture is
+`captures/private/large-ref-merge-fixture-a-schema3-20260824T-live01`.
+
+After a contract-preserving runner repair (physical project-root
+canonicalization, current pinned Windows Release DLL default, and a held-FD
+pre-private-setup SHA-256 artifact gate), the fresh `live04` Fixture A attempt
+reached validator-accepted schema-3 admission, root rendezvous, and
+root-trigger identity. It then returned the bounded census refusal
+`refused-empty-argument` / `suffix-empty`; no release ACK, graph/process-memory
+read, or Fixture B attempt occurred. The current ignored capture is
+`captures/private/large-ref-merge-fixture-a-schema3-20260824T-live04`; its
+`GrassOracle.log` SHA-256 is
+`dc439a1ffa7d84abfb3b4742afda198965ca5ee0a5c9d70224747f7c11c19bbd`. The
+fresh runtime root is retained by the failure-evidence policy, while the exact
+project unit and checked process-name inventory are empty after cleanup.
+
+This is bounded admission/mapped-image and fail-closed structural census
+evidence only. It does not establish WRLD/RNAM merge, attachment, filtering,
+ordering, graph ownership, Linux image provenance, or generation behavior.
+No modlist or unrelated process state was inspected.
+
+The approved default plugin is bound before private setup to SHA-256
+`b7288e3bda8d577d452acbe75e54c0ef0c428aa7f0ca9533d1c803c93df0518c` using a
+canonical regular-file `O_NOFOLLOW` descriptor, bounded streaming read, and
+device/inode/mode/size rechecks. A source override requires an explicit
+reviewed lowercase digest. Marker checks are compatibility/stale-build
+diagnostics only, never identity proof; later staged-copy/native checks remain
+mandatory and pathname-to-exec retains its documented TOCTOU residual.
+
+The reviewed digest remains authoritative through later source rechecks,
+direct staged-overlay hashing, and the host runner's forwarded override
+attestation. Native code does not consume that override as self-module
+identity. The staged overlay is rechecked against the reviewed digest
+immediately before each bounded Proton-use boundary and the actual gamescope
+launch. A source replacement during staging is detected and refused before
+Proton/Skyrim launch. This is not an atomic or immutable-copy claim;
+pathname-to-exec and concurrent-write residuals remain explicit.
+
+Current repaired source/artifact identities used for this checkpoint are:
+
+```text
+scripts/run-oracle-large-ref-merge-isolated.sh 32f5a2749f29d8dc950835c114e7f384abb323c47b5bf2299a9c5952b0735bdc
+scripts/observer-cgroup-scope.sh 30efae6a74b4aff60f7e3ac4d484474f82e06f6c7c316ba6c0a249c89366bdfd
+tools/attest_oracle_plugin.py 52f9bcb3fc6c80d3fe65b37ca9816b7ddedd0314d4f3d1f3ecc32f642c950081
+tests/test_large_ref_runtime_capture.py a05c2ab858240cbcc4f7d84e31cda7108a2c82ed4dbd8c8e895c2f483212eaad
+build/validation-win-release/GrassOracle.dll b7288e3bda8d577d452acbe75e54c0ef0c428aa7f0ca9533d1c803c93df0518c
+```
+
+Post-repair validation passed: the focused large-reference/profile set passed
+131/131; `python3 -m unittest discover -s tests -p 'test_*.py' -q` passed 360
+tests with one opt-in skip; offline and offline-lz4 CTest each passed 32/32
+with `--parallel 4`; `compileall`, `py_compile`, tracked shell `bash -n`,
+`git diff --check`, raw host/private-path audit, and tracked-binary-addition
+audit passed. No Windows rebuild was needed for the shell/test/docs-only
+repair, and no PE executable was run directly on Linux.
+
 ## 2026-08-24 - Compile-plan collision-scene preflight bridge
 
 **Confirmed:** the new `offline_compile_plan --collision-scene-preflight`
@@ -41,9 +106,10 @@ integration passed twice consecutively. Full Python discovery passed 349 tests
 with one opt-in skip. `compileall`, `py_compile`, tracked shell `bash -n`,
 `git diff --check`, and the tracked sensitive-artifact audit passed.
 
-## 2026-08-24 - Static schema-3 selected-Proton mapped-image prerequisite
+## 2026-08-24 - Static schema-3 selected-Proton mapped-image prerequisite (historical checkpoint)
 
-**Confirmed:** this milestone performed no live execution. Native source and
+**Confirmed at the static checkpoint:** before the separately authorized live
+follow-up above, this milestone performed no live execution. Native source and
 Python/static tests now require schema 3 and the exact selected-Proton mapped
 image relation/profile/status through admission, refusal, rendezvous, release
 ACK, root-trigger, runner extraction, and census. The host gate independently
@@ -56,8 +122,9 @@ after mapped comparison and rechecks identity/path/size. The runner performs
 no global raw `/proc/*/cmdline` scan. The existing private synthetic artifact
 predates this hardening; its exact mapping observations and hashes remain
 bounded evidence, but no final-run containment claim is inferred
-retroactively. No Skyrim/Fixture A/B, release/ACK, graph, or process-memory
-authorization follows.
+retroactively. At that static checkpoint, no Skyrim/Fixture A/B, release/ACK,
+graph, or process-memory authorization followed; the later bounded A result is
+recorded above.
 
 **Current CMake registration remains:** each Windows validation tree has 11
 tests (six Python contract tests and five native PE launcher-level tests). The

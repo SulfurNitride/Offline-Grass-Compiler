@@ -3,11 +3,13 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 
@@ -15,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GENERATOR = ROOT / "tools" / "generate_large_ref_fixture.py"
 SUMMARIZER = ROOT / "tools" / "summarize_large_ref_runtime_capture.py"
 RUNNER = ROOT / "scripts" / "run-oracle-large-ref-merge-isolated.sh"
+PLUGIN_ATTESTOR = ROOT / "tools" / "attest_oracle_plugin.py"
 PARSER_VALIDATORS = (
     ROOT / "build" / "large-ref-tests" / "offline_large_reference_fixture_parser_tests",
     ROOT / "build" / "offline" / "offline_large_reference_fixture_parser_tests",
@@ -237,6 +240,18 @@ def load_summarizer():
 SUMMARIZER_MODULE = load_summarizer()
 
 
+def load_plugin_attestor():
+    spec = importlib.util.spec_from_file_location("oracle_plugin_attestor", PLUGIN_ATTESTOR)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("could not load plugin attestor")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+PLUGIN_ATTESTOR_MODULE = load_plugin_attestor()
+
+
 def valid_record(case_id: str = "stock-solitude") -> dict[str, object]:
     return {
         "schema": 1,
@@ -283,6 +298,204 @@ def valid_record(case_id: str = "stock-solitude") -> dict[str, object]:
 
 
 class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
+    @staticmethod
+    def plugin_fixture(*, markers: tuple[bytes, ...] | None = None) -> bytes:
+        selected = markers or PLUGIN_ATTESTOR_MODULE.REQUIRED_MARKERS
+        return b"MZ\x00project-authored-test-pe\x00" + b"\x00".join(selected)
+
+    def run_plugin_attestor(
+        self, path: Path, expected: str, *, extra_env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        environment = dict(os.environ)
+        if extra_env:
+            environment.update(extra_env)
+        return subprocess.run(
+            [sys.executable, str(PLUGIN_ATTESTOR), "--path", str(path), "--expected-sha256", expected],
+            cwd=ROOT,
+            env=environment,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_plugin_prelaunch_authentication_is_held_fd_and_bounded(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plugin = root / "GrassOracle.dll"
+            plugin.write_bytes(self.plugin_fixture())
+            expected = hashlib.sha256(plugin.read_bytes()).hexdigest()
+            result = self.run_plugin_attestor(plugin, expected)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"attested sha256={expected}", result.stdout)
+            self.assertEqual(PLUGIN_ATTESTOR_MODULE.attest_plugin(str(plugin), expected), expected)
+
+    def test_plugin_prelaunch_authentication_rejects_digest_and_syntax_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            plugin = Path(temporary) / "GrassOracle.dll"
+            plugin.write_bytes(self.plugin_fixture())
+            expected = hashlib.sha256(plugin.read_bytes()).hexdigest()
+            for wrong in ("0" * 64, "not-a-sha256", "A" * 64):
+                result = self.run_plugin_attestor(plugin, wrong)
+                self.assertNotEqual(result.returncode, 0, wrong)
+            self.assertIn("lowercase SHA-256", self.run_plugin_attestor(plugin, "not-a-sha256").stderr)
+
+    def test_plugin_prelaunch_authentication_requires_each_compatibility_marker(self) -> None:
+        all_markers = PLUGIN_ATTESTOR_MODULE.REQUIRED_MARKERS
+        for missing in range(len(all_markers)):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as temporary:
+                plugin = Path(temporary) / "GrassOracle.dll"
+                markers = tuple(marker for index, marker in enumerate(all_markers) if index != missing)
+                plugin.write_bytes(self.plugin_fixture(markers=markers))
+                expected = hashlib.sha256(plugin.read_bytes()).hexdigest()
+                result = self.run_plugin_attestor(plugin, expected)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("compatibility marker", result.stderr)
+
+    def test_plugin_prelaunch_authentication_rejects_empty_oversize_symlink_and_noncanonical(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            empty = root / "empty.dll"
+            empty.touch()
+            result = self.run_plugin_attestor(empty, hashlib.sha256(b"").hexdigest())
+            self.assertNotEqual(result.returncode, 0)
+            sparse = root / "sparse.dll"
+            with sparse.open("wb") as stream:
+                stream.truncate(PLUGIN_ATTESTOR_MODULE.MAX_PLUGIN_BYTES + 1)
+            result = self.run_plugin_attestor(sparse, "0" * 64)
+            self.assertNotEqual(result.returncode, 0)
+            valid = root / "valid.dll"
+            valid.write_bytes(self.plugin_fixture())
+            link = root / "link.dll"
+            link.symlink_to(valid)
+            expected = hashlib.sha256(valid.read_bytes()).hexdigest()
+            result = self.run_plugin_attestor(link, expected)
+            self.assertNotEqual(result.returncode, 0)
+            nested = root / "nested"
+            nested.mkdir()
+            noncanonical = nested / ".." / "valid.dll"
+            result = self.run_plugin_attestor(noncanonical, expected)
+            self.assertNotEqual(result.returncode, 0)
+
+    def test_plugin_prelaunch_authentication_rejects_namespace_replacement(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            plugin = Path(temporary) / "GrassOracle.dll"
+            plugin.write_bytes(self.plugin_fixture())
+            expected = hashlib.sha256(plugin.read_bytes()).hexdigest()
+            original_stat = os.stat(plugin, follow_symlinks=False)
+            replacement_values = list(original_stat)
+            replacement_values[1] += 1
+            replacement_stat = os.stat_result(replacement_values)
+            with mock.patch.object(
+                PLUGIN_ATTESTOR_MODULE.os,
+                "stat",
+                side_effect=[original_stat, replacement_stat],
+            ):
+                with self.assertRaisesRegex(
+                    PLUGIN_ATTESTOR_MODULE.PluginAttestationError, "identity changed"
+                ):
+                    PLUGIN_ATTESTOR_MODULE.attest_plugin(str(plugin), expected)
+
+    def test_plugin_replacement_after_preflight_cannot_satisfy_staged_reviewed_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "GrassOracle.dll"
+            source.write_bytes(self.plugin_fixture())
+            reviewed = hashlib.sha256(source.read_bytes()).hexdigest()
+            self.assertEqual(
+                PLUGIN_ATTESTOR_MODULE.attest_plugin(str(source), reviewed), reviewed
+            )
+            replacement = root / "replacement.dll"
+            replacement.write_bytes(self.plugin_fixture() + b"replacement-after-preflight")
+            os.replace(replacement, source)
+            staged = root / "overlay" / "GrassOracle.dll"
+            staged.parent.mkdir()
+            staged.write_bytes(source.read_bytes())
+            source_result = self.run_plugin_attestor(source, reviewed)
+            staged_result = self.run_plugin_attestor(staged, reviewed)
+            self.assertNotEqual(source_result.returncode, 0)
+            self.assertNotEqual(staged_result.returncode, 0)
+
+    def test_runner_keeps_reviewed_plugin_digest_authoritative_through_staging_and_launch(self) -> None:
+        source = RUNNER.read_text(encoding="utf-8")
+        self.assertNotIn("oracle_dll_hash=", source)
+        self.assertIn(
+            '"$(sha256sum "${plugin_source}" | cut -d\' \' -f1)" == "${plugin_digest}"',
+            source,
+        )
+        self.assertIn('local staged_plugin="${overlay_game}/Data/SKSE/Plugins/GrassOracle.dll"', source)
+        self.assertIn(
+            '"$(sha256sum "${staged_plugin}" | cut -d\' \' -f1)" == "${plugin_digest}"',
+            source,
+        )
+        self.assertIn('expected-sha256 "${plugin_digest}"', source)
+        self.assertNotIn('GRASS_ORACLE_PLUGIN_SHA256="${plugin_digest}"', source)
+        self.assertNotIn("native expectations", source)
+        self.assertGreaterEqual(source.count("verify_staged_plugin ||"), 4)
+        self.assertLess(
+            source.index('expected-sha256 "${plugin_digest}"'),
+            source.index('gamescope_output="${runtime_root}/gamescope.log"'),
+        )
+
+    def test_plugin_auth_failure_does_not_create_private_capture_or_runtime_state(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plugin = root / "GrassOracle.dll"
+            plugin.write_bytes(self.plugin_fixture())
+            capture = root / "capture"
+            runtime = root / "runtime"
+            capture.mkdir()
+            runtime.mkdir()
+            before = (tuple(capture.iterdir()), tuple(runtime.iterdir()))
+            result = self.run_plugin_attestor(plugin, "0" * 64)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(before, (tuple(capture.iterdir()), tuple(runtime.iterdir())))
+
+    def test_runner_rejects_unreviewed_override_before_private_setup(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plugin = root / "GrassOracle.dll"
+            plugin.write_bytes(self.plugin_fixture())
+            environment = dict(os.environ)
+            environment.pop("GRASS_ORACLE_PLUGIN_SOURCE", None)
+            environment.pop("GRASS_ORACLE_PLUGIN_SHA256", None)
+            environment["GRASS_ORACLE_PLUGIN_SOURCE"] = str(plugin)
+            runtime_private = ROOT / "runtime" / "private"
+            captures_private = ROOT / "captures" / "private"
+            before_runtime = tuple(runtime_private.iterdir())
+            before_captures = tuple(captures_private.iterdir())
+            result = subprocess.run(
+                ["bash", str(RUNNER), str(root / "not-created"), "a"],
+                cwd=ROOT,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("requires GRASS_ORACLE_PLUGIN_SHA256", result.stderr)
+            self.assertEqual(before_runtime, tuple(runtime_private.iterdir()))
+            self.assertEqual(before_captures, tuple(captures_private.iterdir()))
+
+    def test_runner_authenticates_plugin_before_scope_runtime_or_capture_setup(self) -> None:
+        source = RUNNER.read_text(encoding="utf-8")
+        auth = source.index('python3 "${plugin_attestor}"')
+        self.assertLess(auth, source.index("observer_scope_bootstrap"))
+        self.assertLess(auth, source.index('mkdir -m 700 -- "${capture_candidate}"'))
+        self.assertLess(auth, source.index('runtime_id="large-ref-merge-'))
+        self.assertIn("default_plugin_sha256=", source)
+        self.assertIn("GRASS_ORACLE_PLUGIN_SHA256", source)
+        self.assertIn("attest_oracle_plugin.py", source)
+        self.assertNotIn('GRASS_ORACLE_PLUGIN_SOURCE:-', source)
+        self.assertNotIn('GRASS_ORACLE_PLUGIN_SHA256:-', source)
+        self.assertNotIn("grep -a -F", source)
+
+    def test_runner_override_requires_explicit_reviewed_digest_before_private_setup(self) -> None:
+        source = RUNNER.read_text(encoding="utf-8")
+        requirement = source.index("an overridden oracle plugin requires GRASS_ORACLE_PLUGIN_SHA256")
+        auth = source.index('python3 "${plugin_attestor}"')
+        self.assertLess(requirement, auth)
+        self.assertIn("scope_environment", (ROOT / "scripts" / "observer-cgroup-scope.sh").read_text(encoding="utf-8"))
+
     def run_generator(self, directory: Path, order: str) -> None:
         result = subprocess.run(
             [sys.executable, str(GENERATOR), "--output-dir", str(directory), "--order", order, "--test-output"],
@@ -455,6 +668,14 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         self.assertIn('Plugins.txt', source)
         self.assertIn('Skyrim.ccc', source)
         self.assertIn('cp --reflink=auto -- "${source_game}/SkyrimSE.exe"', source)
+        self.assertIn('oracle plugin source must be an absolute canonical non-symlink file', source)
+        self.assertIn('${project_root}/build/validation-win-release/GrassOracle.dll', source)
+        self.assertIn('plugin_source_size=', source)
+        self.assertIn('"${plugin_source_size}" -gt 536870912', source)
+        attestor_source = PLUGIN_ATTESTOR.read_text(encoding="utf-8")
+        self.assertIn("main-module-selected-proton-mapped-image-attested", attestor_source)
+        self.assertIn("{\"schema\":3,\"event\":\"", attestor_source)
+        self.assertIn("large-ref-merge-admission", source)
         self.assertNotIn('run ./skse64_loader.exe', source)
         self.assertNotIn("/home/luke/Games/Skyrim Modded", source)
         self.assertNotIn("pgrep", source)

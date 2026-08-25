@@ -1,5 +1,33 @@
 # WRLD RNAM runtime admission experiment
 
+## 2026-08-24 current-schema Fixture A checkpoint
+
+The current schema-3 follow-up supersedes the older schema-1/2 admission
+entries below for live interpretation. The bounded attempt sequence comprised
+two actual launches and two prelaunch failures: `live01` was an actual
+stale-schema launch rejected by current validation; `live02` and `live03`
+failed before live runtime evidence, with their exact causes not retained in
+durable artifacts; `live04` was the only current-schema Fixture A launch. It
+produced a validator-accepted admission with
+`main-module-selected-proton-mapped-image-attested`, exact selected-Proton
+profile/status, mapped-image status `0x00000000`, the expected eight-plugin
+order, and the three Fixture A cells. The bounded root rendezvous and trigger
+identity were accepted.
+
+The bounded ownership census then refused with
+`status=refused-empty-argument` and `empty_argument_classification=suffix-empty`.
+No release ACK, native graph/process-memory read, or Fixture B attempt
+followed. WRLD/RNAM merge, attachment, filtering, ordering, and generation
+therefore remain **Unknown**. The current ignored capture is
+`captures/private/large-ref-merge-fixture-a-schema3-20260824T-live04`; its
+`GrassOracle.log` SHA-256 is
+`dc439a1ffa7d84abfb3b4742afda198965ca5ee0a5c9d70224747f7c11c19bbd`.
+
+The runner now binds its approved canonical Windows Release plugin by reviewed
+SHA-256 from a held bounded descriptor before private setup; marker checks are
+compatibility diagnostics only. The base-master-aware A/B admission in the historical section below used an
+older schema and must not be retroactively promoted to current-schema evidence.
+
 ## 0.3.67 confirmed base-master-aware Fixture A/B admission
 
 Exactly one approved Fixture A command returned exit 0 with one

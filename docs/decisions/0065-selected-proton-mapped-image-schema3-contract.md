@@ -2,7 +2,16 @@
 
 ## Status
 
-Accepted for the 2026-08-24 static/build-only prerequisite milestone.
+Accepted for the 2026-08-24 static/build prerequisite and the separately
+authorized bounded Fixture A checkpoint. The current-schema A reached mapped
+admission and root rendezvous, then refused at the bounded empty-argument
+census; no release ACK or Fixture B run followed.
+
+The exact attempt sequence was two actual launches and two prelaunch failures:
+`live01` was an actual stale-schema launch rejected by current validation;
+`live02` and `live03` failed before live runtime evidence, with their exact
+causes not retained in durable artifacts; `live04` was the only current-schema
+launch. No Fixture B attempt occurred.
 
 ## Decision
 
@@ -35,19 +44,40 @@ before every Proton use. The final path-based exec has a residual TOCTOU
 window and is not immutable loaded-runtime provenance. A child environment
 token is not runtime proof; host file attestation is the gate.
 
+Before that profile or any private scope/capture/runtime setup, the runner
+authenticates the approved canonical Windows Release `GrassOracle.dll` with a
+held `O_NOFOLLOW` descriptor, bounded streaming SHA-256, and pre/post
+device/inode/mode/size checks. Its reviewed digest is
+`b7288e3bda8d577d452acbe75e54c0ef0c428aa7f0ca9533d1c803c93df0518c`; an
+overridden source requires an explicit reviewed lowercase digest. Schema/event
+markers are only compatibility diagnostics and never the identity proof.
+Later staged-copy/native checks remain mandatory, and pathname-to-exec retains
+the documented TOCTOU residual.
+
+The same reviewed digest remains authoritative for every later source
+recheck and staged-overlay hash. The override environment is forwarded solely
+for repeated host attestation; native code does not consume it as self-module
+identity. The staged overlay is rechecked against the reviewed digest
+immediately before each bounded Proton-use boundary and actual gamescope
+launch. Replacement during source-to-overlay staging must refuse before
+Proton/Skyrim launch; this is not an atomic or immutable-copy guarantee, and
+concurrent-write residuals remain explicit.
+
 Failure records never carry the success relation. Environment/profile mismatch
 is a prelaunch refusal. Linux executable provenance and Windows/Linux PID
-equivalence remain `not-established`; no release/ACK, graph, process-memory,
-or live Skyrim Fixture A/B authorization follows from static evidence.
+equivalence remain `not-established`. The live A result does not authorize a
+release ACK, graph/process-memory read, or Fixture B after the bounded census
+refusal; the standalone compiler remains independent.
 
 ## Rationale and evidence boundary
 
 The synthetic A/B capability in [ADR-0064](0064-selected-proton-mapped-image-identity.md)
 is the prerequisite evidence, not a native-Windows or Win32 portability claim.
-This milestone changes only the developer diagnostic contract and preserves
-the prior exact path/current-file checks. No live run was performed for this
-schema-3 integration; the existing private synthetic artifact predates later
-hardening and remains bounded evidence only.
+This decision changes only the developer diagnostic contract and preserves the
+prior exact path/current-file checks. The separately authorized A follow-up
+reached current-schema admission but refused before release/ACK; the existing
+private synthetic artifact predates later hardening and remains bounded
+evidence only.
 
 ## Evidence
 

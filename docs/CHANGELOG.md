@@ -3,6 +3,42 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-24 - Current-schema Fixture A fail-closed live checkpoint and artifact gate
+
+- The bounded attempt sequence is exact: `live01` was an actual stale-schema
+  live launch rejected by current validation; `live02` and `live03` were
+  prelaunch failures with no live runtime evidence (their exact causes are not
+  retained in durable artifacts); `live04` was the only current-schema live
+  launch and refused `refused-empty-argument` / `suffix-empty`. Thus there were
+  two actual launches, two prelaunch failures, zero Fixture B attempts, and no
+  release ACK, graph read, or process-memory read.
+- The current-schema Fixture A attempt reached a validator-accepted schema-3
+  admission with `main-module-selected-proton-mapped-image-attested`, exact
+  selected-Proton profile binding, `native_mapped_image_status=0x00000000`, and
+  the expected eight-plugin/three-cell Fixture A contract.
+- The bounded root rendezvous and trigger identity were accepted, but the
+  ownership census refused `refused-empty-argument` with a bounded
+  `suffix-empty` shape. No release ACK, graph read, process-memory read, or
+  Fixture B attempt was made; WRLD/RNAM merge behavior remains Unknown.
+- Repaired the isolated runner to canonicalize its project root, default to
+  the reviewed Windows Release schema-3 DLL SHA-256
+  `b7288e3bda8d577d452acbe75e54c0ef0c428aa7f0ca9533d1c803c93df0518c`, and
+  authenticate it with a held `O_NOFOLLOW` descriptor and bounded streaming
+  hash before scope, capture, or runtime setup. An override requires an
+  explicit reviewed lowercase SHA-256. Marker checks remain compatibility /
+  stale-build diagnostics only; later staged-copy/native validations and the
+  documented pathname-to-exec TOCTOU residual remain mandatory. The earlier
+  stale-binary capture is retained as a diagnosed pre-repair failure, not
+  current evidence.
+- The reviewed digest remains authoritative through source rechecks, staged
+  overlay hashing only; the override variable is forwarded solely for the
+  runner's repeated host attestation and is not consumed by native code. The
+  staged overlay is rechecked immediately before each bounded Proton-use
+  boundary and actual gamescope launch. A source replacement during or after
+  the copy is refused before Proton/Skyrim launch; this is not an atomic or
+  immutable copy claim, and the final pathname-to-exec/concurrent-write
+  residuals remain.
+
 ## 2026-08-24 - Collision preflight snapshot/outcome and CLI integration repair
 
 - Replaced independently mutable collision inputs with an opaque movable

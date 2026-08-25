@@ -1,14 +1,19 @@
 # Documentation index
 
-The current static prerequisite is the schema-3 selected-Proton mapped-image
-contract in [F-175](FINDINGS.md#f-175---confirmed-static-selected-proton-schema-3-mapped-image-contract),
+The current bounded live checkpoint is [F-178](FINDINGS.md#f-178---confirmed-current-schema-fixture-a-fail-closed-checkpoint),
+which follows the schema-3 selected-Proton mapped-image contract in
+[F-175](FINDINGS.md#f-175---confirmed-static-selected-proton-schema-3-mapped-image-contract),
 [the experiment](experiments/large-reference-selected-proton-mapped-image-schema3.md),
 and [ADR-0065](decisions/0065-selected-proton-mapped-image-schema3-contract.md).
-It cross-binds the exact relation/profile/status through the developer-only
-large-reference records and independently attests five selected-Proton input
-hashes before launch. No live run occurred; no Skyrim/Fixture A/B, release,
-ACK, graph, or process-memory access is authorized. The existing synthetic
-artifact predates this hardening and remains bounded evidence only.
+The exact bounded sequence was two actual launches and two prelaunch failures:
+`live01` was an actual stale-schema launch rejected by current validation;
+`live02` and `live03` failed before live runtime evidence with causes not
+retained in durable artifacts; `live04` reached validator-accepted mapped-image
+admission and root rendezvous, then the bounded census refused
+`refused-empty-argument` / `suffix-empty`. No release ACK, graph/process-memory
+access, or Fixture B run followed; WRLD/RNAM merge behavior remains
+**Unknown**. The older synthetic artifact predates hardening and remains
+bounded evidence only.
 
 The current offline collision checkpoint is the production
 `--collision-scene-preflight` bridge in [F-177](FINDINGS.md#f-177---confirmed-collision-preflight-snapshot-and-outcome-binding),
@@ -34,10 +39,10 @@ inspection.
 The selected-Proton mapped-image diagnostic and its post-run static hardening
 are recorded in [F-174](FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic),
 [the experiment](experiments/mapped-image-identity-selected-proton.md), and
-[ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md). The
-existing live artifact predates the hardening; its exact mapping observations
-and hashes remain bounded evidence, without a retroactive final-run
-containment claim. No Skyrim or live schema-3 integration is authorized.
+[ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md). Its
+synthetic artifact predates hardening; exact mapping observations and hashes
+remain bounded evidence without a retroactive final-run containment claim.
+The current live result and its precise pre-ACK blocker are recorded in F-178.
 
 The 2026-08-24 synthetic root-trigger identity prerequisite is recorded in
 [F-172](FINDINGS.md#f-172---confirmed-synthetic-root-trigger-identity-binding),

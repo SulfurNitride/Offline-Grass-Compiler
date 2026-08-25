@@ -4,7 +4,8 @@ The schema-2 contract described below is historical and superseded for current
 large-reference records by [ADR-0065](../decisions/0065-selected-proton-mapped-image-schema3-contract.md).
 The current contract preserves these path/current-file checks and adds the
 selected-Proton mapped-image capability relation/profile/status. No live run
-was performed for that schema-3 integration.
+was performed at this historical static checkpoint; the later authorized
+Fixture A result is recorded in [F-178](../FINDINGS.md#f-178---confirmed-current-schema-fixture-a-fail-closed-checkpoint).
 
 ## Scope
 

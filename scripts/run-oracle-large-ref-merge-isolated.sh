@@ -6,7 +6,59 @@ if [[ "$#" != 2 ]]; then
     echo "usage: run-oracle-large-ref-merge-isolated.sh CAPTURE-DIRECTORY stock|a|b" >&2
     exit 2
 fi
-project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+default_plugin_source="${project_root}/build/validation-win-release/GrassOracle.dll"
+default_plugin_sha256="b7288e3bda8d577d452acbe75e54c0ef0c428aa7f0ca9533d1c803c93df0518c"
+plugin_source_overridden=0
+if [[ "${GRASS_ORACLE_PLUGIN_SOURCE+x}" == x ]]; then
+    plugin_source="${GRASS_ORACLE_PLUGIN_SOURCE}"
+    plugin_source_overridden=1
+else
+    plugin_source="${default_plugin_source}"
+fi
+plugin_digest_explicit=0
+if [[ "${GRASS_ORACLE_PLUGIN_SHA256+x}" == x ]]; then
+    plugin_digest="${GRASS_ORACLE_PLUGIN_SHA256}"
+    plugin_digest_explicit=1
+else
+    plugin_digest="${default_plugin_sha256}"
+fi
+plugin_attestor="${project_root}/tools/attest_oracle_plugin.py"
+if [[ -z "${plugin_source}" || "${plugin_source}" != /* ||
+    "$(realpath -e -- "${plugin_source}" 2>/dev/null || true)" != "${plugin_source}" ||
+    -L "${plugin_source}" ]]; then
+    echo "oracle plugin source must be an absolute canonical non-symlink file" >&2
+    exit 1
+fi
+if [[ ! -f "${plugin_attestor}" || -L "${plugin_attestor}" ||
+    "$(realpath -e -- "${plugin_attestor}" 2>/dev/null || true)" != "${plugin_attestor}" ]]; then
+    echo "oracle plugin attestor is missing or non-canonical" >&2
+    exit 1
+fi
+if [[ "${plugin_source_overridden}" == 1 && "${plugin_digest_explicit}" != 1 ]]; then
+    echo "an overridden oracle plugin requires GRASS_ORACLE_PLUGIN_SHA256" >&2
+    exit 1
+fi
+if [[ "${plugin_source_overridden}" != 1 && "${plugin_digest_explicit}" == 1 &&
+    "${plugin_digest}" != "${default_plugin_sha256}" ]]; then
+    echo "the default oracle plugin requires its reviewed SHA-256" >&2
+    exit 1
+fi
+if [[ ! "${plugin_digest}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "GRASS_ORACLE_PLUGIN_SHA256 must be exactly 64 lowercase hex characters" >&2
+    exit 1
+fi
+# This held-descriptor helper is the reviewed artifact binding.  Its marker
+# checks are compatibility/stale-build diagnostics only; they do not identify
+# the PE.  The later staged-copy/native checks remain mandatory, and the final
+# pathname-to-exec operation retains its documented TOCTOU residual.
+python3 "${plugin_attestor}" --path "${plugin_source}" \
+    --expected-sha256 "${plugin_digest}" >/dev/null || exit 1
+if [[ "${plugin_source_overridden}" == 1 ]]; then
+    export GRASS_ORACLE_PLUGIN_SOURCE GRASS_ORACLE_PLUGIN_SHA256
+elif [[ "${plugin_digest_explicit}" == 1 ]]; then
+    export GRASS_ORACLE_PLUGIN_SHA256
+fi
 script_path="$(realpath -e -- "${BASH_SOURCE[0]}" 2>/dev/null || true)"
 source "${project_root}/scripts/observer-cgroup-scope.sh"
 if [[ -z "${script_path}" || ! -f "${script_path}" || -L "${script_path}" ]]; then
@@ -32,7 +84,6 @@ esac
 source_game="${project_root}/Skyrim Special Edition"
 runtime_private="$(realpath -e -- "${project_root}/runtime/private" 2>/dev/null || true)"
 captures_root="$(realpath -e -- "${project_root}/captures/private" 2>/dev/null || true)"
-plugin_source="${GRASS_ORACLE_PLUGIN_SOURCE:-${project_root}/build/GrassOracle.dll}"
 proton_root="${PROTON_ROOT:-/var/home/luke/.local/share/Steam/steamapps/common/Proton 10.0}"
 proton_bin="${proton_root}/proton"
 wineserver_bin="${proton_root}/files/bin/wineserver"
@@ -159,6 +210,12 @@ for required in "${source_game}/SkyrimSE.exe" "${source_game}/skse64_loader.exe"
         exit 1
     fi
 done
+plugin_source_size="$(stat -Lc '%s' "${plugin_source}" 2>/dev/null || true)"
+if [[ ! "${plugin_source_size}" =~ ^[1-9][0-9]*$ ||
+    "${plugin_source_size}" -gt 536870912 ]]; then
+    echo "oracle plugin source exceeds the bounded native module input size" >&2
+    exit 1
+fi
 if [[ ! -f "${census_tool}" || -L "${census_tool}" ]]; then
     echo "large-reference root census tool is missing or symlinked" >&2
     exit 1
@@ -281,12 +338,13 @@ trap 'exit 143' INT TERM
 
 exe_hash="$(sha256sum "${source_game}/SkyrimSE.exe" | cut -d' ' -f1)"
 address_hash="$(sha256sum "${address_source}" | cut -d' ' -f1)"
-oracle_dll_hash="$(sha256sum "${plugin_source}" | cut -d' ' -f1)"
 verify_immutable_inputs()
 {
     [[ "$(sha256sum "${source_game}/SkyrimSE.exe" | cut -d' ' -f1)" == "${exe_hash}" ]] || return 1
     [[ "$(sha256sum "${address_source}" | cut -d' ' -f1)" == "${address_hash}" ]] || return 1
-    [[ "$(sha256sum "${plugin_source}" | cut -d' ' -f1)" == "${oracle_dll_hash}" ]] || return 1
+    # Every later source observation is compared to the reviewed prelaunch
+    # digest; no later pathname hash is allowed to become the authority.
+    [[ "$(sha256sum "${plugin_source}" | cut -d' ' -f1)" == "${plugin_digest}" ]] || return 1
 }
 verify_immutable_inputs || { echo "immutable source identity changed" >&2; exit 1; }
 
@@ -326,6 +384,15 @@ done < <(find "${source_game}/Data" -mindepth 1 -maxdepth 1 -print0)
 mkdir -m 700 -- "${overlay_game}/Data/SKSE" "${overlay_game}/Data/SKSE/Plugins"
 cp --reflink=auto -- "${plugin_source}" "${overlay_game}/Data/SKSE/Plugins/GrassOracle.dll"
 cp --reflink=auto -- "${address_source}" "${overlay_game}/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin"
+
+verify_staged_plugin()
+{
+    local staged_plugin="${overlay_game}/Data/SKSE/Plugins/GrassOracle.dll"
+    [[ -f "${staged_plugin}" && ! -L "${staged_plugin}" ]] || return 1
+    [[ "$(sha256sum "${staged_plugin}" | cut -d' ' -f1)" == "${plugin_digest}" ]] || return 1
+    python3 "${plugin_attestor}" --path "${staged_plugin}" \
+        --expected-sha256 "${plugin_digest}" >/dev/null
+}
 
 plugin_identity_path="${source_game}/Data/Skyrim.esm"
 worldspace="${default_worldspace}"
@@ -389,6 +456,10 @@ target_input_hash="$(sha256sum "${plugin_identity_path}" | cut -d' ' -f1)"
 
 verify_steam_client_root && verify_proton_inputs || {
     echo "Steam client or Proton identity changed before prefix initialization" >&2
+    exit 1
+}
+verify_staged_plugin || {
+    echo "staged GrassOracle artifact changed before prefix initialization" >&2
     exit 1
 }
 OBSERVER_TAGGED_HELPER_CAPTURE_RUNTIME_FD="${runtime_directory_fd}"
@@ -522,10 +593,13 @@ fi
 # retains their descriptors through exec; the path-to-exec operation retains a
 # documented residual TOCTOU window.
 if [[ "$(sha256sum "${overlay_game}/SkyrimSE.exe" | cut -d' ' -f1)" != "${exe_hash}" ||
-    "$(sha256sum "${overlay_game}/Data/SKSE/Plugins/GrassOracle.dll" | cut -d' ' -f1)" != "${oracle_dll_hash}" ||
     "$(sha256sum "${overlay_game}/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin" | cut -d' ' -f1)" != "${address_hash}" ]]; then
     echo "overlay identity changed before launch" >&2; exit 1
 fi
+verify_staged_plugin || {
+    echo "staged GrassOracle artifact failed reviewed digest/marker attestation" >&2
+    exit 1
+}
 staged_module_size="$(stat -Lc '%s' "${overlay_game}/SkyrimSE.exe" 2>/dev/null || true)"
 if [[ ! "${staged_module_size}" =~ ^[1-9][0-9]*$ ||
     "${staged_module_size}" -gt 536870912 ||
@@ -813,6 +887,10 @@ verify_steam_client_root && verify_proton_inputs && verify_immutable_inputs || {
     echo "identity changed before dedicated registry setup" >&2
     exit 1
 }
+verify_staged_plugin || {
+    echo "staged GrassOracle artifact changed before registry setup" >&2
+    exit 1
+}
 write_registry_and_verify || {
     echo "dedicated-prefix Skyrim installed-path registry setup failed" >&2
     exit 1
@@ -829,6 +907,10 @@ if [[ "${prefix_after}" != "${prefix_directory_device}:${prefix_directory_inode}
     echo "dedicated prefix identity changed after registry setup" >&2
     exit 1
 fi
+verify_staged_plugin || {
+    echo "staged GrassOracle artifact changed before gamescope launch" >&2
+    exit 1
+}
 gamescope_output="${runtime_root}/gamescope.log"
 (
     observer_close_sensitive_fds_in_child || exit 125

@@ -52,12 +52,26 @@ observer_scope_bootstrap()
         echo "generated observer unit is not allowlisted" >&2
         return 1
     fi
+    local -a scope_environment=(
+        "OBSERVER_SCOPE_INNER=1"
+        "OBSERVER_SCOPE_UNIT=${unit}"
+    )
+    # The authenticated plugin choice is made before entering this transient
+    # service.  Forward only the two exact caller inputs needed to repeat that
+    # gate inside the service; arbitrary environment is intentionally not
+    # copied into the private experiment.
+    if [[ "${GRASS_ORACLE_PLUGIN_SOURCE+x}" == x ]]; then
+        scope_environment+=("GRASS_ORACLE_PLUGIN_SOURCE=${GRASS_ORACLE_PLUGIN_SOURCE}")
+    fi
+    if [[ "${GRASS_ORACLE_PLUGIN_SHA256+x}" == x ]]; then
+        scope_environment+=("GRASS_ORACLE_PLUGIN_SHA256=${GRASS_ORACLE_PLUGIN_SHA256}")
+    fi
     # --scope --wait is not accepted by the pinned systemd.  This transient
     # exec service is the tested equivalent and is collected before returning.
     exec systemd-run --user --unit="${unit}" --service-type=exec \
         --collect --wait --quiet --same-dir \
         --property=KillMode=control-group --property=TimeoutStopSec=30s \
-        env OBSERVER_SCOPE_INNER=1 OBSERVER_SCOPE_UNIT="${unit}" \
+        env "${scope_environment[@]}" \
         bash "${script_path}" "$@"
 }
 
