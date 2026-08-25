@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -118,6 +119,9 @@ namespace ogc
             NifCollisionReferencePlacementStatus::notAttempted };
         std::size_t bodies{};
         std::size_t retainedBytes{};
+        bool providerReady{};
+        std::size_t providerSceneCount{};
+        std::size_t providerQueryHitWorkspace{};
         PhysicalReferenceBlocker unresolvedPhysicalBlockers{
             PhysicalReferenceBlocker::none };
         // This boundary is intentionally never native-complete, including a
@@ -131,9 +135,88 @@ namespace ogc
         }
     };
 
-    // Assemble one cell on demand. The temporary scene owns transformed
-    // triangles only until this call returns; the result retains counters and
-    // blocker/status evidence but no geometry.
+    // A successful result owns one transformed cell scene and the normalized
+    // provider built from that exact scene.  It is deliberately move-only:
+    // callers cannot copy a provider or replace its scene, identity, or body
+    // metadata independently.  The object is intended to live only for the
+    // duration of one cell query; no corpus-wide geometry is retained by the
+    // preflight context.
+    struct CollisionScenePreflightCellOwnedResult;
+
+    class CollisionScenePreflightCellSnapshot final
+    {
+    public:
+        CollisionScenePreflightCellSnapshot(
+            const CollisionScenePreflightCellSnapshot&) = delete;
+        CollisionScenePreflightCellSnapshot& operator=(
+            const CollisionScenePreflightCellSnapshot&) = delete;
+        CollisionScenePreflightCellSnapshot(
+            CollisionScenePreflightCellSnapshot&&) noexcept;
+        CollisionScenePreflightCellSnapshot& operator=(
+            CollisionScenePreflightCellSnapshot&&) noexcept;
+        ~CollisionScenePreflightCellSnapshot();
+
+        [[nodiscard]] const NifCollisionCellSceneResult* Scene() const noexcept;
+        [[nodiscard]] const NormalizedCollisionSceneProvider* Provider()
+            const noexcept;
+        [[nodiscard]] const GrassSceneCellIdentity* Identity() const noexcept;
+        [[nodiscard]] NifCollisionCellSceneStatus SceneStatus() const noexcept;
+        [[nodiscard]] const NifCollisionCellSceneCounters* Counters()
+            const noexcept;
+        [[nodiscard]] NifCollisionReferencePlacementStatus ReferenceStatus()
+            const noexcept;
+        [[nodiscard]] std::size_t BodyCount() const noexcept;
+        [[nodiscard]] std::size_t RetainedBytes() const noexcept;
+        [[nodiscard]] PhysicalReferenceBlocker UnresolvedPhysicalBlockers()
+            const noexcept;
+        [[nodiscard]] bool NativeSceneComplete() const noexcept;
+        [[nodiscard]] bool ProviderReady() const noexcept;
+        [[nodiscard]] std::size_t ProviderSceneCount() const noexcept;
+        [[nodiscard]] std::size_t ProviderQueryHitWorkspace() const noexcept;
+
+        // These wrappers preserve the provider's borrowed-result lifetime
+        // contract while returning an explicit unsupported result if the
+        // snapshot has been moved from.
+        [[nodiscard]] NgioSceneAvailabilityResult CheckScene(
+            const GrassSceneCellIdentity& identity) const;
+        [[nodiscard]] NgioHitBatchResult QueryRay(
+            const GrassSceneCellIdentity& identity,
+            const NgioCastRequest& request) const;
+
+    private:
+        struct Owned;
+        std::unique_ptr<Owned> owned_;
+
+        explicit CollisionScenePreflightCellSnapshot(std::unique_ptr<Owned>);
+        friend CollisionScenePreflightCellOwnedResult
+            BuildCollisionScenePreflightCellSnapshot(
+                const CollisionScenePreflightContext&,
+                const GrassSceneCellIdentity&);
+    };
+
+    struct CollisionScenePreflightCellOwnedResult
+    {
+        CollisionScenePreflightCellResult summary;
+        std::optional<CollisionScenePreflightCellSnapshot> snapshot;
+
+        [[nodiscard]] explicit operator bool() const noexcept
+        {
+            return static_cast<bool>(summary) && snapshot.has_value();
+        }
+    };
+
+    // Build one bounded direct slice and the provider from the same owned
+    // scene.  Failure is transactional: no snapshot is returned and the
+    // summary carries the precise preflight/provider refusal status.
+    [[nodiscard]] CollisionScenePreflightCellOwnedResult
+        BuildCollisionScenePreflightCellSnapshot(
+            const CollisionScenePreflightContext& context,
+            const GrassSceneCellIdentity& identity);
+
+    // Assemble one cell on demand. This compatibility projection uses the
+    // authoritative owned-scene/provider construction path and returns only
+    // counters and blocker/status evidence; transformed geometry/provider
+    // ownership ends before this call returns.
     [[nodiscard]] CollisionScenePreflightCellResult
         BuildCollisionScenePreflightCell(
             const CollisionScenePreflightContext& context,

@@ -1,5 +1,28 @@
 # Research log
 
+## 2026-08-25 - Owned normalized collision provider bridge
+
+**Confirmed:** every ready real compile-plan collision cell now passes through
+one factory-only, move-only owned snapshot. It owns the transformed direct
+slice and a normalized provider built from the same scene definition. The
+provider build is transactional and checks readiness, exactly one matching
+FormKey/coordinate identity, body and triangle counts, and the configured
+bounded query workspace. Failed provider construction produces no usable
+snapshot and is classified as invalid, resource, or allocation failure.
+
+**Confirmed:** the project-owned synthetic path reaches `CheckScene` and a
+deterministic `QueryRay` hit, with stable body/triangle association and a
+known-empty scene returning no-hit. The compatibility counter API projects the
+same owned construction path. CLI events now expose
+`project-normalized-direct-slice-provider`, provider readiness, one-scene
+evidence, and the configured workspace; no CGID/private output is created.
+
+**Boundary:** the provider is a project-normalized, ray-only diagnostic seam.
+It does not establish native scene membership, RNAM merge, Havok/MOPP or
+primitive/filter/neighborhood semantics, collector ordering, query
+equivalence, or collision-filtered CGID readiness. No runtime/game execution
+was used.
+
 ## 2026-08-24 - Current-schema Fixture A fail-closed live checkpoint and artifact gate
 
 **Confirmed:** the bounded attempt sequence comprised two actual launches and
@@ -109,6 +132,10 @@ is a static/offline integration checkpoint, not authorization to publish
 collision-modified CGIDs or claim native collision completeness. See
 [ADR-0066](decisions/0066-compile-plan-collision-scene-preflight.md) and
 [the experiment](experiments/compile-plan-collision-scene-preflight.md).
+
+This historical 2026-08-24 result is superseded/extended by current F-179,
+which adds the owned normalized provider without changing the native-boundary
+claims.
 
 ## 2026-08-24 - Static mapped-image/profile race hardening
 

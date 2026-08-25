@@ -1,5 +1,18 @@
 # Prioritized unknowns
 
+## 2026-08-25 - Project-normalized provider boundary
+
+**Confirmed:** a real compile-plan cell can now own a bounded normalized
+ray-only provider and return deterministic synthetic hits. This proves the
+production ownership/lifetime and query plumbing only.
+
+**Unknown:** native RNAM/large-reference membership, runtime body attachment,
+primitive conversion, collision-layer/filter interpretation, neighborhood
+scope, MOPP/Havok execution, collector order, phantom/texture/visual query
+semantics, and equivalence to Skyrim/NGIO remain unestablished. The provider
+cannot authorize collision-modified CGID publication or accurate
+collision-aware generation. No runtime/game process was used.
+
 ## 2026-08-24 - Current-schema Fixture A census blocker
 
 **Confirmed:** the exact attempt sequence comprised two actual launches and

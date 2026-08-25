@@ -33,12 +33,24 @@ existing physical/reference and load-order contracts.
   outside this production snapshot boundary.
 - Index authoring cells by the same worldspace/CELL FormKeys and coordinates
   used by the compile jobs. Assemble each matched cell on demand and retain
-  only bounded counters/status evidence after the call.
+  only bounded counters/status evidence after the compatibility projection.
+- The authoritative cell path first creates a move-only, factory-only owned
+  snapshot containing the direct-slice `NifCollisionCellSceneResult` and a
+  `NormalizedCollisionSceneProvider` built from that exact scene. Construction
+  is all-or-nothing and validates one matching identity plus body/triangle
+  counts and bounded query workspace. The provider is retained only for the
+  current cell event/query and is never retained corpus-wide. The old
+  counter-only API projects this same result, avoiding a second scene build.
+- Provider-ready evidence is labeled
+  `project-normalized-direct-slice-provider`; it remains diagnostic and always
+  reports `native_scene_complete=false`. It does not establish native scene
+  membership, Havok/NGIO equivalence, or collision-filtered CGID readiness.
 - Emit the normal ordered `asset-source` events when sources are consumed.
   Semantic cell non-readiness completes as diagnostic evidence; invalid-input,
   resource-limit, and allocation failures produce a failed summary/outcome,
   omit completion, and return nonzero.
-- Emit `project-normalized-direct-slice` only for the builder's ready result;
+- Emit `project-normalized-direct-slice-provider` only for the builder's ready
+  provider result;
   every result retains `native_scene_complete=false` and its unresolved blocker
   mask. No output run or private manifest is created in this mode.
 

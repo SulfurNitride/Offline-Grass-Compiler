@@ -710,6 +710,30 @@ namespace ogc
     std::size_t NormalizedCollisionSceneProvider::QueryHitWorkspaceCapacity()
         const noexcept
     {
-        return queryHits_.capacity();
+        return maximumQueryHits_;
+    }
+
+    std::optional<std::size_t>
+        NormalizedCollisionSceneProvider::SceneTriangleCount(
+            const GrassSceneCellIdentity& identity) const noexcept
+    {
+        if (!built_) {
+            return std::nullopt;
+        }
+        const auto* scene = FindScene(identity);
+        return scene == nullptr ?
+            std::nullopt : std::optional<std::size_t>(scene->triangles.size());
+    }
+
+    std::optional<std::size_t>
+        NormalizedCollisionSceneProvider::SceneBodyCount(
+            const GrassSceneCellIdentity& identity) const noexcept
+    {
+        if (!built_) {
+            return std::nullopt;
+        }
+        const auto* scene = FindScene(identity);
+        return scene == nullptr ?
+            std::nullopt : std::optional<std::size_t>(scene->bodies.size());
     }
 }

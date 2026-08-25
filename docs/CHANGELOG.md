@@ -3,6 +3,23 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-25 - Owned normalized collision provider bridge
+
+- The real `--collision-scene-preflight` cell path now builds one move-only,
+  all-or-nothing owned cell snapshot containing the bounded transformed
+  `NifCollisionCellSceneResult` and a `NormalizedCollisionSceneProvider`
+  built from that exact scene. The compatibility counter API shares this
+  construction path, so it cannot diverge from provider assembly.
+- Added const-only identity/counter/provider accessors, moved-from refusal,
+  exact one-scene/body/triangle consistency checks, and deterministic provider
+  readiness/scene/workspace evidence to per-cell and summary events.
+- Project-owned tests now execute a real snapshot/provider ray query against a
+  scanned synthetic plugin and in-memory NIF, repeat it deterministically,
+  cover a known empty scene, and retain `native_scene_complete=false`. This
+  remains `project-normalized-direct-slice-provider` diagnostic evidence only;
+  no native membership, query equivalence, or collision-filtered CGID claim is
+  made.
+
 ## 2026-08-24 - Current-schema Fixture A fail-closed live checkpoint and artifact gate
 
 - The bounded attempt sequence is exact: `live01` was an actual stale-schema
@@ -72,6 +89,8 @@ yet a release-version changelog.
   statuses remain visible.
 - Added parser and synthetic empty/mismatched-snapshot coverage. No Skyrim,
   game, private asset, or runtime execution was used.
+- This 2026-08-24 counter-only checkpoint is superseded/extended by the
+  current 2026-08-25 F-179 owned normalized-provider bridge documented above.
 
 ## 2026-08-24 - Static mapped-image/profile gate race hardening
 

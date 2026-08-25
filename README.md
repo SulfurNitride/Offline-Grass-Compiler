@@ -454,7 +454,9 @@ explicit preflight mode with at least one asset source:
 
 This mode implies base-LAND planning, emits deterministic per-cell and summary
 diagnostics, and writes no cache or private manifest. A ready result is only
-`project-normalized-direct-slice` with `native_scene_complete=false`; unresolved
+`project-normalized-direct-slice-provider` with `native_scene_complete=false`;
+the one-cell provider owns the exact transformed direct slice only for the
+bounded query lifetime. Unresolved
 membership, shape, filter, neighborhood, primitive, MOPP, and query-equivalence
 blockers remain visible. It rejects `--generate-grass`, replacement/resume, and
 empty-CGID publication flags, so it cannot publish collision-modified CGIDs.

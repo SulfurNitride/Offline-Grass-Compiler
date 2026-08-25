@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -105,7 +106,14 @@ namespace ogc
             return scenes_.size();
         }
 
-        // This reports the bounded hit capacity reserved by Build. Query
+        [[nodiscard]] std::optional<std::size_t> SceneTriangleCount(
+            const GrassSceneCellIdentity& identity) const noexcept;
+
+        [[nodiscard]] std::optional<std::size_t> SceneBodyCount(
+            const GrassSceneCellIdentity& identity) const noexcept;
+
+        // This reports the configured bounded hit workspace limit from Build,
+        // independent of allocator capacity. Query
         // result spans and reported identity pointers are borrowed provider-
         // owned values. They remain valid only until the next provider
         // operation; Build/rebuild/destruction also invalidate them.

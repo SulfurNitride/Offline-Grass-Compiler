@@ -1,5 +1,34 @@
 # Current findings
 
+## F-179 - Confirmed owned normalized collision provider bridge
+
+The production `--collision-scene-preflight` path now constructs each ready
+cell through a factory-only move-only snapshot. The snapshot owns the exact
+bounded transformed `NifCollisionCellSceneResult` and a
+`NormalizedCollisionSceneProvider` built from that scene; no independently
+forgeable geometry, body table, or provider can be joined after construction.
+The builder requires provider readiness, one matching identity, matching
+body/triangle counts, and the configured bounded query workspace. Any provider
+failure returns no snapshot and maps to an explicit invalid, resource, or
+allocation preflight result. The existing counter-only API projects the same
+construction path and therefore cannot silently diverge.
+
+**Confirmed:** project-authored scanned-plugin/in-memory-NIF tests pass
+`CheckScene` and a deterministic `QueryRay` hit with the expected stable body
+and triangle association; repeated queries copy and compare borrowed hit
+scalars before the next operation. A known empty scene returns provider-ready
+no-hit evidence. CLI events expose provider readiness, scene count, and query
+workspace, and repeated integration output remains deterministic apart from
+elapsed time. Ready output is labeled only
+`project-normalized-direct-slice-provider` and retains
+`native_scene_complete=false`.
+
+**Boundary:** this provider is project-normalized ray-only diagnostic data. It
+does not establish RNAM/large-reference membership, native body attachment,
+primitive/filter/neighborhood semantics, MOPP/Havok execution, collector
+ordering, query equivalence, or permission to publish collision-modified
+CGIDs. Those remain **Unknown**.
+
 ## F-178 - Confirmed current-schema Fixture A fail-closed checkpoint
 
 The bounded attempt sequence comprised two actual launches and two prelaunch
@@ -64,6 +93,10 @@ return nonzero. A project-owned grouped plugin and NIF reach a ready
 `project-normalized-direct-slice` through the production preflight and actual
 CLI event stream; repeated runs are deterministic apart from elapsed time,
 and no CGID/private output is created.
+
+This historical 2026-08-24 finding established the counter-only direct-slice
+bridge. Current F-179 supersedes/extends it with an owned normalized provider
+and query-ready cell lifetime.
 
 **Confirmed:** same-length payload mutation cannot affect an existing snapshot;
 a newly created mutated snapshot has its own digest/index, and reordering

@@ -1,5 +1,35 @@
 # Reproducible build report
 
+## 2026-08-25 - Owned normalized collision provider bridge
+
+**Confirmed:** fresh source builds completed with no more than four jobs:
+`cmake --build build/offline --parallel 4` and
+`cmake --build build/offline-lz4 --parallel 4`. Full CTest passed 32/32 in
+each tree with `--parallel 4`; the focused provider/preflight/integration set
+passed 3/3. The integration driver was rerun against its exact owned roots
+and passed repeatedly, including deterministic output, provider evidence,
+no `.cgid`/private output, and nonzero operational-failure behavior.
+
+The project-owned preflight fixture reaches a move-only snapshot containing
+one direct normalized scene and provider, passes `CheckScene`, and returns a
+deterministic `QueryRay` hit. Provider workspace evidence is the configured
+bound (`4096`), not allocator capacity. Ready events use
+`project-normalized-direct-slice-provider` and `native_scene_complete=false`.
+No Skyrim, Wine, Proton, Gamescope, PE runtime, private capture, or modlist
+input was used.
+
+Reproducible source hashes for this bridge are:
+
+```text
+offline/include/ogc/CollisionScenePreflight.h 00b3417332a7dfae5bb2ed241f2257117e20b4b38d79814513debdbb148da1cc
+offline/src/CollisionScenePreflight.cpp 83a3e1b7553fa9efaee63df0454135ed0ad0ae79ade0a8f5b41d312b511f9e34
+offline/include/ogc/NormalizedCollisionSceneProvider.h c20bf0e1c96778ce9b81f2c2532f00dbd4d2e72bdce63a718c94b3571e58a0d7
+offline/src/NormalizedCollisionSceneProvider.cpp 6abd62bc61ea3f2b6d58b119883be7b8289d15a915ea34a337ec4e930db70ca8
+offline/tools/CompilePlan.cpp 5ea5302bba33a04503f4a50d49d6fb56841e4e9cc63dde96a798ccccd0601cc7
+offline/tests/CollisionScenePreflightTests.cpp eb4aeb24c04ce427a9f013c591ed79c2a033951e7a140b26a15fe806b054eff3
+offline/tests/CollisionScenePreflightIntegration.cmake f7d37f623382775e6a19b35fb87c4b82ba84f861ba232c75a9fd60902b601772
+```
+
 ## 2026-08-24 - Current-schema Fixture A fail-closed live checkpoint
 
 **Confirmed:** read-only preflight found the exact selected-Proton 10.0
@@ -76,7 +106,9 @@ digest; failed scan/header decode yields no snapshot. It requires explicit
 asset sources, implies base-LAND planning, rejects publication options, and
 writes no cache or private manifest. Ready results remain
 `project-normalized-direct-slice` with `native_scene_complete=false`; no Skyrim
-or runtime execution was performed.
+or runtime execution was performed. This historical 2026-08-24 result is
+superseded/extended by current F-179, recorded in the section above, which
+adds the owned normalized provider.
 
 `cmake --build build/offline --parallel 4` and
 `cmake --build build/offline-lz4 --parallel 4` completed. CTest passed 32/32

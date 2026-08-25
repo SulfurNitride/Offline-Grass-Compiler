@@ -22,7 +22,7 @@ The current offline collision checkpoint is the production
 opaque scanner-owned plugin snapshots, emits ordered asset provenance,
 distinguishes semantic non-readiness from operational failure, and never
 publishes collision-modified CGIDs. Ready slices remain
-`project-normalized-direct-slice` with `native_scene_complete=false`.
+`project-normalized-direct-slice-provider` with `native_scene_complete=false`.
 
 **Historical/superseded schema-2 record:** the 2026-08-24 native
 reported-path/current-file attestation prerequisite is

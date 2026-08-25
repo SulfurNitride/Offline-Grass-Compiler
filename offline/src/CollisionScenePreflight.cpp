@@ -7,12 +7,145 @@
 #include "ogc/LoadOrder.h"
 
 #include <new>
+#include <memory>
+#include <array>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 namespace ogc
 {
+    struct CollisionScenePreflightCellSnapshot::Owned
+    {
+        NifCollisionCellSceneResult scene;
+        std::unique_ptr<NormalizedCollisionSceneProvider> provider;
+    };
+
+    CollisionScenePreflightCellSnapshot::CollisionScenePreflightCellSnapshot(
+        std::unique_ptr<Owned> owned) : owned_(std::move(owned))
+    {}
+
+    CollisionScenePreflightCellSnapshot::CollisionScenePreflightCellSnapshot(
+        CollisionScenePreflightCellSnapshot&&) noexcept = default;
+
+    CollisionScenePreflightCellSnapshot&
+        CollisionScenePreflightCellSnapshot::operator=(
+            CollisionScenePreflightCellSnapshot&&) noexcept = default;
+
+    CollisionScenePreflightCellSnapshot::~CollisionScenePreflightCellSnapshot() =
+        default;
+
+    const NifCollisionCellSceneResult*
+        CollisionScenePreflightCellSnapshot::Scene() const noexcept
+    {
+        return owned_ ? &owned_->scene : nullptr;
+    }
+
+    const NormalizedCollisionSceneProvider*
+        CollisionScenePreflightCellSnapshot::Provider() const noexcept
+    {
+        return owned_ && owned_->provider ? owned_->provider.get() : nullptr;
+    }
+
+    const GrassSceneCellIdentity*
+        CollisionScenePreflightCellSnapshot::Identity() const noexcept
+    {
+        return owned_ ? &owned_->scene.identity : nullptr;
+    }
+
+    NifCollisionCellSceneStatus
+        CollisionScenePreflightCellSnapshot::SceneStatus() const noexcept
+    {
+        return owned_ ? owned_->scene.status :
+            NifCollisionCellSceneStatus::invalidInput;
+    }
+
+    const NifCollisionCellSceneCounters*
+        CollisionScenePreflightCellSnapshot::Counters() const noexcept
+    {
+        return owned_ ? &owned_->scene.counters : nullptr;
+    }
+
+    NifCollisionReferencePlacementStatus
+        CollisionScenePreflightCellSnapshot::ReferenceStatus() const noexcept
+    {
+        return owned_ ? owned_->scene.referenceStatus :
+            NifCollisionReferencePlacementStatus::notAttempted;
+    }
+
+    std::size_t CollisionScenePreflightCellSnapshot::BodyCount()
+        const noexcept
+    {
+        return owned_ ? owned_->scene.bodies.size() : 0u;
+    }
+
+    std::size_t CollisionScenePreflightCellSnapshot::RetainedBytes()
+        const noexcept
+    {
+        return owned_ ? owned_->scene.retainedBytes : 0u;
+    }
+
+    PhysicalReferenceBlocker
+        CollisionScenePreflightCellSnapshot::UnresolvedPhysicalBlockers()
+            const noexcept
+    {
+        return owned_ ? owned_->scene.unresolvedPhysicalBlockers :
+            PhysicalReferenceBlocker::none;
+    }
+
+    bool CollisionScenePreflightCellSnapshot::NativeSceneComplete()
+        const noexcept
+    {
+        return owned_ && owned_->scene.nativeSceneComplete;
+    }
+
+    bool CollisionScenePreflightCellSnapshot::ProviderReady() const noexcept
+    {
+        return owned_ && owned_->provider && owned_->provider->Ready();
+    }
+
+    std::size_t CollisionScenePreflightCellSnapshot::ProviderSceneCount()
+        const noexcept
+    {
+        return owned_ && owned_->provider ? owned_->provider->SceneCount() :
+            0u;
+    }
+
+    std::size_t
+        CollisionScenePreflightCellSnapshot::ProviderQueryHitWorkspace()
+            const noexcept
+    {
+        return owned_ && owned_->provider ?
+            owned_->provider->QueryHitWorkspaceCapacity() : 0u;
+    }
+
+    NgioSceneAvailabilityResult CollisionScenePreflightCellSnapshot::CheckScene(
+        const GrassSceneCellIdentity& identity) const
+    {
+        if (owned_ && owned_->provider) {
+            return owned_->provider->CheckScene(identity);
+        }
+        return {
+            NgioProviderStatus::unsupported,
+            nullptr,
+            "collision scene preflight snapshot is moved from" };
+    }
+
+    NgioHitBatchResult CollisionScenePreflightCellSnapshot::QueryRay(
+        const GrassSceneCellIdentity& identity,
+        const NgioCastRequest& request) const
+    {
+        if (owned_ && owned_->provider) {
+            return owned_->provider->QueryRay(identity, request);
+        }
+        return {
+            NgioProviderStatus::unsupported,
+            nullptr,
+            {},
+            {},
+            "collision scene preflight snapshot is moved from" };
+    }
+
     namespace
     {
         CollisionScenePreflightCellStatus CellStatus(
@@ -35,6 +168,38 @@ namespace ogc
                 return CollisionScenePreflightCellStatus::allocationFailure;
             }
             return CollisionScenePreflightCellStatus::invalidInput;
+        }
+
+        CollisionScenePreflightCellStatus ProviderCellStatus(
+            NormalizedCollisionProviderStatus status) noexcept
+        {
+            switch (status) {
+            case NormalizedCollisionProviderStatus::resourceLimit:
+                return CollisionScenePreflightCellStatus::resourceLimit;
+            case NormalizedCollisionProviderStatus::bvhFailure:
+                return CollisionScenePreflightCellStatus::invalidInput;
+            case NormalizedCollisionProviderStatus::allocationFailure:
+                return CollisionScenePreflightCellStatus::allocationFailure;
+            case NormalizedCollisionProviderStatus::ready:
+                return CollisionScenePreflightCellStatus::ready;
+            default:
+                return CollisionScenePreflightCellStatus::invalidInput;
+            }
+        }
+
+        void ProjectSceneSummary(
+            CollisionScenePreflightCellResult& result,
+            const NifCollisionCellSceneResult& scene)
+        {
+            result.status = CellStatus(scene.status);
+            result.counters = scene.counters;
+            result.referenceStatus = scene.referenceStatus;
+            result.bodies = scene.bodies.size();
+            result.retainedBytes = scene.retainedBytes;
+            result.unresolvedPhysicalBlockers =
+                scene.unresolvedPhysicalBlockers;
+            result.nativeSceneComplete = false;
+            result.error = scene.error;
         }
 
         CollisionScenePreflightBuildResult BuildFailure(
@@ -235,44 +400,106 @@ namespace ogc
         }
     }
 
-    CollisionScenePreflightCellResult BuildCollisionScenePreflightCell(
-        const CollisionScenePreflightContext& context,
-        const GrassSceneCellIdentity& identity)
+    CollisionScenePreflightCellOwnedResult
+        BuildCollisionScenePreflightCellSnapshot(
+            const CollisionScenePreflightContext& context,
+            const GrassSceneCellIdentity& identity)
     {
-        CollisionScenePreflightCellResult result;
+        CollisionScenePreflightCellOwnedResult result;
         try {
             const auto cellIndex = context.FindCell(identity);
             if (!cellIndex) {
-                result.status =
+                result.summary.status =
                     CollisionScenePreflightCellStatus::missingPhysicalCell;
-                result.error =
+                result.summary.error =
                     "compile-plan cell has no matching physical collision cell snapshot";
                 return result;
             }
-            const auto scene = BuildNifCollisionDirectCellScene(
+            auto scene = BuildNifCollisionDirectCellScene(
                 *cellIndex,
                 context.physicalReferences,
                 context.authoring,
                 context.ownerAttachments,
                 context.winningRecords);
-            result.status = CellStatus(scene.status);
-            result.counters = scene.counters;
-            result.referenceStatus = scene.referenceStatus;
-            result.bodies = scene.bodies.size();
-            result.retainedBytes = scene.retainedBytes;
-            result.unresolvedPhysicalBlockers =
-                scene.unresolvedPhysicalBlockers;
-            result.nativeSceneComplete = false;
-            result.error = scene.error;
+            ProjectSceneSummary(result.summary, scene);
+            if (!scene) {
+                return result;
+            }
+
+            auto owned = std::make_unique<
+                CollisionScenePreflightCellSnapshot::Owned>();
+            owned->scene = std::move(scene);
+            owned->provider = std::make_unique<NormalizedCollisionSceneProvider>();
+            const auto definition = owned->scene.Definition();
+            const std::array definitions{ definition };
+            const auto providerBuild = owned->provider->Build(definitions);
+            const auto sceneCheck = owned->provider->CheckScene(identity);
+            const auto providerTriangles = owned->provider->SceneTriangleCount(
+                identity);
+            const auto providerBodies = owned->provider->SceneBodyCount(identity);
+            const bool providerConsistent =
+                static_cast<bool>(providerBuild) &&
+                owned->provider->Ready() &&
+                owned->provider->SceneCount() == 1u &&
+                owned->provider->QueryHitWorkspaceCapacity() != 0u &&
+                sceneCheck.status == NgioProviderStatus::ready &&
+                sceneCheck.reportedIdentity != nullptr &&
+                *sceneCheck.reportedIdentity == identity &&
+                providerTriangles.has_value() &&
+                *providerTriangles == owned->scene.triangles.size() &&
+                providerBodies.has_value() &&
+                *providerBodies == owned->scene.bodies.size() &&
+                !owned->scene.nativeSceneComplete;
+            if (!providerConsistent) {
+                result.summary.status = ProviderCellStatus(
+                    providerBuild.status);
+                if (result.summary.status ==
+                        CollisionScenePreflightCellStatus::ready) {
+                    result.summary.status =
+                        CollisionScenePreflightCellStatus::invalidInput;
+                }
+                result.summary.providerReady = false;
+                result.summary.providerSceneCount = 0u;
+                result.summary.providerQueryHitWorkspace = 0u;
+                result.summary.error = providerBuild.error.empty() ?
+                    "normalized collision provider did not establish one matching bounded scene" :
+                    "normalized collision provider build failed: " +
+                        providerBuild.error;
+                return result;
+            }
+            result.summary.providerReady = true;
+            result.summary.providerSceneCount =
+                owned->provider->SceneCount();
+            result.summary.providerQueryHitWorkspace =
+                owned->provider->QueryHitWorkspaceCapacity();
+            result.snapshot.emplace(
+                CollisionScenePreflightCellSnapshot(std::move(owned)));
             return result;
         } catch (const std::bad_alloc&) {
-            result.status = CollisionScenePreflightCellStatus::allocationFailure;
-            result.error = "collision preflight cell allocation failed";
+            result.snapshot.reset();
+            result.summary.status =
+                CollisionScenePreflightCellStatus::allocationFailure;
+            result.summary.providerReady = false;
+            result.summary.providerSceneCount = 0u;
+            result.summary.providerQueryHitWorkspace = 0u;
+            result.summary.error = "collision scene/provider allocation failed";
             return result;
         } catch (const std::length_error&) {
-            result.status = CollisionScenePreflightCellStatus::allocationFailure;
-            result.error = "collision preflight cell length limit failed";
+            result.snapshot.reset();
+            result.summary.status =
+                CollisionScenePreflightCellStatus::allocationFailure;
+            result.summary.providerReady = false;
+            result.summary.providerSceneCount = 0u;
+            result.summary.providerQueryHitWorkspace = 0u;
+            result.summary.error = "collision scene/provider length limit failed";
             return result;
         }
+    }
+
+    CollisionScenePreflightCellResult BuildCollisionScenePreflightCell(
+        const CollisionScenePreflightContext& context,
+        const GrassSceneCellIdentity& identity)
+    {
+        return BuildCollisionScenePreflightCellSnapshot(context, identity).summary;
     }
 }

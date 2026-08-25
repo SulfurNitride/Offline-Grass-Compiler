@@ -444,6 +444,21 @@ namespace
 
     void TestNonemptyReadyDirectSlice()
     {
+        static_assert(!std::is_copy_constructible_v<
+            ogc::CollisionScenePreflightCellSnapshot>);
+        static_assert(!std::is_copy_assignable_v<
+            ogc::CollisionScenePreflightCellSnapshot>);
+        static_assert(std::is_move_constructible_v<
+            ogc::CollisionScenePreflightCellSnapshot>);
+        static_assert(std::is_same_v<
+            decltype(std::declval<const ogc::CollisionScenePreflightCellSnapshot&>()
+                .Scene()),
+            const ogc::NifCollisionCellSceneResult*>);
+        static_assert(std::is_same_v<
+            decltype(std::declval<const ogc::CollisionScenePreflightCellSnapshot&>()
+                .Provider()),
+            const ogc::NormalizedCollisionSceneProvider*>);
+
         auto fixture = MakeNonemptyPlugin();
 
         auto source = std::make_shared<Source>();
@@ -463,6 +478,79 @@ namespace
         Require(
             preflight.context.FindCell(identity).has_value(),
             "preflight indexes the exact FormKey and coordinates");
+        auto owned = ogc::BuildCollisionScenePreflightCellSnapshot(
+            preflight.context, identity);
+        Require(static_cast<bool>(owned),
+            "owned preflight snapshot/provider is ready");
+        Require(
+            owned.summary.providerReady &&
+                owned.summary.providerSceneCount == 1u &&
+                owned.summary.providerQueryHitWorkspace != 0u,
+            "owned preflight reports bounded provider evidence");
+        Require(owned.snapshot.has_value(),
+            "ready preflight retains one transactional owned snapshot");
+        const auto* scene = owned.snapshot->Scene();
+        const auto* provider = owned.snapshot->Provider();
+        Require(scene != nullptr && provider != nullptr &&
+                    scene->identity == identity && scene->triangles.size() == 1u &&
+                    scene->bodies.size() == 1u &&
+                    scene->triangles.front().key.body ==
+                        scene->bodies.front().bodyId,
+            "owned scene binds identity, triangle, and stable body metadata");
+        const auto availability = owned.snapshot->CheckScene(identity);
+        Require(availability.status == ogc::NgioProviderStatus::ready &&
+                    availability.reportedIdentity != nullptr &&
+                    *availability.reportedIdentity == identity,
+            "owned provider checks the exact FormKey and coordinates");
+        const ogc::GrassSceneCellIdentity absentIdentity{
+            { "synthetic.esm", 0x3Cu },
+            { "synthetic.esm", 0x100u },
+            { 9, 10 },
+        };
+        Require(owned.snapshot->CheckScene(absentIdentity).status ==
+                    ogc::NgioProviderStatus::unsupported,
+            "owned provider refuses an absent cell identity");
+        ogc::NgioCastRequest ray{};
+        ray.shape = ogc::NgioCastShape::ray;
+        ray.start = { 0.25F, 2.25F, -1.0F };
+        ray.end = { 0.25F, 2.25F, 7.0F };
+        ray.verticalSpan = 8.0F;
+        const auto firstQuery = owned.snapshot->QueryRay(identity, ray);
+        Require(firstQuery.status == ogc::NgioProviderStatus::ready &&
+                    firstQuery.hits.size() == 1u &&
+                    firstQuery.bodies.size() == 1u &&
+                    firstQuery.hits.front().bodyId ==
+                        scene->triangles.front().key.body &&
+                    firstQuery.bodies.front().bodyId ==
+                        scene->bodies.front().bodyId,
+            "owned provider ray query hits the expected normalized triangle body");
+        const auto firstHitBody = firstQuery.hits.front().bodyId;
+        const auto firstHitOrder = firstQuery.hits.front().collectorOrder;
+        const auto firstHitFraction = firstQuery.hits.front().fraction;
+        const auto firstHitPosition = firstQuery.hits.front().position;
+        const auto firstHitNormal = firstQuery.hits.front().normal;
+        const auto firstHitCount = firstQuery.hits.size();
+        const auto repeatedQuery = owned.snapshot->QueryRay(identity, ray);
+        Require(repeatedQuery.status == firstQuery.status &&
+                    repeatedQuery.hits.size() == firstHitCount &&
+                    repeatedQuery.hits.front().bodyId == firstHitBody &&
+                    repeatedQuery.hits.front().collectorOrder ==
+                        firstHitOrder &&
+                    repeatedQuery.hits.front().fraction ==
+                        firstHitFraction &&
+                    repeatedQuery.hits.front().position == firstHitPosition &&
+                    repeatedQuery.hits.front().normal == firstHitNormal,
+            "owned provider ray query is deterministic");
+        auto movedSnapshot = std::move(*owned.snapshot);
+        Require(movedSnapshot.Provider() != nullptr &&
+                    movedSnapshot.QueryRay(identity, ray).status ==
+                        ogc::NgioProviderStatus::ready,
+            "move-only snapshot preserves its owned provider");
+        Require(owned.snapshot->Provider() == nullptr &&
+                    owned.snapshot->QueryRay(identity, ray).status ==
+                        ogc::NgioProviderStatus::unsupported,
+            "moved-from snapshot refuses queries safely");
+
         const auto cell = ogc::BuildCollisionScenePreflightCell(
             preflight.context, identity);
         Require(
@@ -478,6 +566,9 @@ namespace
                 cell.unresolvedPhysicalBlockers ==
                     ogc::PhysicalReferenceBlocker::largeReferenceMergeUnknown,
             "nonempty preflight reaches one ready normalized direct slice");
+        Require(cell.providerReady && cell.providerSceneCount == 1u &&
+                    cell.providerQueryHitWorkspace != 0u,
+            "counter-only projection preserves provider readiness evidence");
         const auto repeated = ogc::BuildCollisionScenePreflightCell(
             preflight.context, identity);
         Require(
@@ -486,6 +577,43 @@ namespace
                 repeated.bodies == cell.bodies &&
                 repeated.retainedBytes == cell.retainedBytes,
             "repeated cell assembly is deterministic without retained transformed geometry");
+    }
+
+    void TestKnownEmptyProviderScene()
+    {
+        auto fixture = MakeNonemptyPlugin(0u);
+        auto source = std::make_shared<Source>();
+        source->entries.emplace("meshes/ready.nif", Nif());
+        const std::array<ogc::AssetSourcePtr, 1> sources{
+            static_cast<ogc::AssetSourcePtr>(source) };
+        const std::array snapshots{ &fixture.snapshot };
+        const auto preflight = ogc::BuildCollisionScenePreflight(
+            snapshots, sources);
+        Require(static_cast<bool>(preflight),
+            "empty-cell preflight prerequisites");
+        const ogc::GrassSceneCellIdentity identity{
+            { "synthetic.esm", 0x3Cu },
+            { "synthetic.esm", 0x100u },
+            { 1, 2 },
+        };
+        const auto owned = ogc::BuildCollisionScenePreflightCellSnapshot(
+            preflight.context, identity);
+        Require(static_cast<bool>(owned) && owned.snapshot.has_value() &&
+                    owned.summary.counters.references == 0u &&
+                    owned.summary.counters.triangles == 0u &&
+                    owned.summary.providerReady &&
+                    owned.summary.providerSceneCount == 1u &&
+                    owned.summary.nativeSceneComplete == false,
+            "known empty cell remains a ready normalized provider scene");
+        ogc::NgioCastRequest ray{};
+        ray.shape = ogc::NgioCastShape::ray;
+        ray.start = { 0.25F, 2.25F, -1.0F };
+        ray.end = { 0.25F, 2.25F, 7.0F };
+        ray.verticalSpan = 8.0F;
+        const auto query = owned.snapshot->QueryRay(identity, ray);
+        Require(query.status == ogc::NgioProviderStatus::noHit &&
+                    query.hits.empty() && query.bodies.empty(),
+            "known empty provider scene returns deterministic no-hit");
     }
 
     int WriteCliFixture(
@@ -543,6 +671,7 @@ int main(int argc, char** argv)
     }
     TestScannedSnapshotIdentity();
     TestNonemptyReadyDirectSlice();
+    TestKnownEmptyProviderScene();
     const std::array<ogc::AssetSourcePtr, 0> sources{};
 
     const std::array<const ogc::ScannedPluginSnapshot*, 0> plugins{};

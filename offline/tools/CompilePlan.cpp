@@ -149,6 +149,9 @@ namespace
         std::size_t collisionSceneRetainedBytes{};
         std::uint32_t collisionSceneUnresolvedBlockers{};
         bool collisionSceneNativeComplete{};
+        bool collisionSceneProviderReady{};
+        std::size_t collisionSceneProviderSceneCount{};
+        std::size_t collisionSceneProviderQueryWorkspace{};
     };
 
     struct WorldspaceDefinition
@@ -517,6 +520,8 @@ namespace
             "\"failure_reason\":" + JsonString(message) +
             ",\"native_scene_complete\":false,"
             "\"cells_total\":0,\"ready_cells\":0,"
+            "\"provider_ready_cells\":0,\"provider_scenes\":0,"
+            "\"provider_query_workspace\":0,"
             "\"unresolved_blocker_mask\":0");
         Emit(
             "\"event\":\"collision-scene-preflight-outcome\","
@@ -1482,30 +1487,44 @@ int main(int argc, char** argv)
                             job.coordinates,
                         };
                         const auto collision =
-                            ogc::BuildCollisionScenePreflightCell(
+                            ogc::BuildCollisionScenePreflightCellSnapshot(
                                 *collisionScenePreflightContext,
                                 identity);
+                        const auto& collisionSummary = collision.summary;
                         job.collisionSceneStatus = std::string(
-                            CollisionScenePreflightStatusText(collision.status));
+                            CollisionScenePreflightStatusText(
+                                collisionSummary.status));
                         job.collisionSceneReferenceStatus = std::string(
                             CollisionSceneReferenceStatusText(
-                                collision.referenceStatus));
-                        job.collisionSceneError = collision.error;
-                        job.collisionSceneReferences = collision.counters.references;
+                                collisionSummary.referenceStatus));
+                        job.collisionSceneError = collisionSummary.error;
+                        job.collisionSceneReferences =
+                            collisionSummary.counters.references;
                         job.collisionSceneExcludedNonDirectReferences =
-                            collision.counters.excludedNonDirectReferences;
+                            collisionSummary.counters.excludedNonDirectReferences;
                         job.collisionSceneDirectCandidates =
-                            collision.counters.directCandidates;
+                            collisionSummary.counters.directCandidates;
                         job.collisionSceneNormalizedReferences =
-                            collision.counters.normalizedReferences;
-                        job.collisionSceneTriangles = collision.counters.triangles;
-                        job.collisionSceneBodies = collision.bodies;
-                        job.collisionSceneRetainedBytes = collision.retainedBytes;
+                            collisionSummary.counters.normalizedReferences;
+                        job.collisionSceneTriangles =
+                            collisionSummary.counters.triangles;
+                        job.collisionSceneBodies = collisionSummary.bodies;
+                        job.collisionSceneRetainedBytes =
+                            collisionSummary.retainedBytes;
                         job.collisionSceneUnresolvedBlockers =
                             static_cast<std::uint32_t>(
-                                collision.unresolvedPhysicalBlockers);
+                                collisionSummary.unresolvedPhysicalBlockers);
                         job.collisionSceneNativeComplete =
-                            collision.nativeSceneComplete;
+                            collisionSummary.nativeSceneComplete;
+                        job.collisionSceneProviderReady =
+                            collisionSummary.providerReady &&
+                            collision.snapshot.has_value();
+                        job.collisionSceneProviderSceneCount =
+                            job.collisionSceneProviderReady ?
+                            collisionSummary.providerSceneCount : 0u;
+                        job.collisionSceneProviderQueryWorkspace =
+                            job.collisionSceneProviderReady ?
+                            collisionSummary.providerQueryHitWorkspace : 0u;
                     }
                     jobs.push_back(std::move(job));
                 }
@@ -2216,6 +2235,9 @@ int main(int argc, char** argv)
     std::uint64_t collisionSceneBodies = 0;
     std::uint64_t collisionSceneRetainedBytes = 0;
     std::uint32_t collisionSceneBlockerMask = 0;
+    std::uint64_t collisionSceneProviderReadyCells = 0;
+    std::uint64_t collisionSceneProviderScenes = 0;
+    std::uint64_t collisionSceneProviderQueryWorkspace = 0;
     bool collisionSceneOperationalFailure = false;
     std::string collisionSceneOperationalError;
     for (const auto& job : jobs) {
@@ -2301,6 +2323,20 @@ int main(int argc, char** argv)
                     static_cast<std::uint64_t>(
                         job.collisionSceneRetainedBytes))) {
                 EmitError("collision scene preflight counter overflowed");
+                return EXIT_FAILURE;
+            }
+            if (job.collisionSceneProviderReady &&
+                (!CheckedAccumulate(
+                    collisionSceneProviderReadyCells, std::uint64_t{ 1u }) ||
+                 !CheckedAccumulate(
+                    collisionSceneProviderScenes,
+                    static_cast<std::uint64_t>(
+                        job.collisionSceneProviderSceneCount)) ||
+                 !CheckedAccumulate(
+                    collisionSceneProviderQueryWorkspace,
+                    static_cast<std::uint64_t>(
+                        job.collisionSceneProviderQueryWorkspace)))) {
+                EmitError("collision provider summary counter overflowed");
                 return EXIT_FAILURE;
             }
             if (job.collisionSceneStatus == "ready") {
@@ -2475,8 +2511,11 @@ int main(int argc, char** argv)
                 JsonString(job.publishedPath)) +
             (collisionScenePreflight ?
                 ",\"collision_scene_result\":" +
-                JsonString(job.collisionSceneStatus == "ready" ?
-                    "project-normalized-direct-slice" : "not-ready") +
+                JsonString(job.collisionSceneProviderReady ?
+                    "project-normalized-direct-slice-provider" : "not-ready") +
+                ",\"collision_scene_provider_result\":" +
+                JsonString(job.collisionSceneProviderReady ?
+                    "project-normalized-direct-slice-provider" : "not-ready") +
                 ",\"collision_scene_status\":" +
                 JsonString(job.collisionSceneStatus) +
                 ",\"collision_scene_reference_status\":" +
@@ -2501,7 +2540,13 @@ int main(int argc, char** argv)
                 ",\"collision_scene_bodies\":" +
                 std::to_string(job.collisionSceneBodies) +
                 ",\"collision_scene_retained_bytes\":" +
-                std::to_string(job.collisionSceneRetainedBytes) :
+                std::to_string(job.collisionSceneRetainedBytes) +
+                ",\"collision_scene_provider_ready\":" +
+                (job.collisionSceneProviderReady ? "true" : "false") +
+                ",\"collision_scene_provider_scene_count\":" +
+                std::to_string(job.collisionSceneProviderSceneCount) +
+                ",\"collision_scene_provider_query_workspace\":" +
+                std::to_string(job.collisionSceneProviderQueryWorkspace) :
                 std::string{}));
     }
     const auto generationHasFailures =
@@ -2553,7 +2598,7 @@ int main(int argc, char** argv)
     if (collisionScenePreflight) {
         Emit(
             "\"event\":\"collision-scene-preflight-summary\","
-            "\"result\":\"project-normalized-direct-slice-preflight\","
+            "\"result\":\"project-normalized-direct-slice-provider-preflight\","
             "\"outcome\":" + JsonString(
                 collisionSceneOperationalFailure ? "failed" : "completed") +
             ",\"operational_failure\":" +
@@ -2597,6 +2642,12 @@ int main(int argc, char** argv)
             std::to_string(collisionSceneBodies) +
             ",\"retained_bytes\":" +
             std::to_string(collisionSceneRetainedBytes) +
+            ",\"provider_ready_cells\":" +
+            std::to_string(collisionSceneProviderReadyCells) +
+            ",\"provider_scenes\":" +
+            std::to_string(collisionSceneProviderScenes) +
+            ",\"provider_query_workspace\":" +
+            std::to_string(collisionSceneProviderQueryWorkspace) +
             ",\"unresolved_blocker_mask\":" +
             std::to_string(collisionSceneBlockerMask));
         Emit(
