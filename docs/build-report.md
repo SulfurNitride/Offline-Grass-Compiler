@@ -1,5 +1,52 @@
 # Reproducible build report
 
+## 2026-08-25 - SetRotation helper static ABI promotion audit
+
+**Confirmed:** the existing bounded helper identity/control-flow record pins
+the SetRotation call at `0xBE65FE`, helper RVA `0xA89B70`, and range
+`[0xA89B70,0xA89C07)` for the pinned Skyrim AE 1.6.1170 / pine04 evidence.
+The schema-18/19 through-path corpora remain reproducible output evidence, not
+direct helper observations. The schema-20 observer has no accepted runtime
+record and the current runtime gate rejects before mutation.
+
+**Confirmed conclusion:** the ADR-0048 promotion gates remain unmet. Existing
+evidence does not establish helper GPR/memory ownership, SIMD association,
+operation order, helper branches/normalization, MXCSR/FTZ/DAZ preconditions, or
+a generalized domain. No arithmetic candidate or production path changed. No
+Skyrim, Wine, Proton, Gamescope, or new private capture was used.
+
+Focused static/contract validation passed:
+
+```text
+./build/contract-check/CollisionProbeContractTests                 passed
+./build/contract-check/CollisionProbeContractTests-debug           passed
+./build/contract-check/CollisionProbeContractTests-release         passed
+python3 -m unittest tests.test_summarize_collision_capture -q       11 passed
+```
+
+The unchanged offline trees also pass full CTest 32/32 in both
+`build/offline` and `build/offline-lz4` with `--parallel 4`. Full Python
+discovery passes 360 tests with one skipped; compileall, py_compile, tracked
+shell syntax, and `git diff --check` pass. No rebuild was required because the
+audit changed documentation only; the existing offline targets were
+nevertheless rebuilt/verified with four-job limits.
+
+Relevant source hashes:
+
+```text
+src/CollisionProbe.cpp bdc8dc585dbaa740a8ff9885f55882d0a5bbdc9cb788d216982d9ca0df4b29bf
+src/CollisionProbeContract.cpp 6a2369712b8a8653a3e4a2343a919128010862cadc4cb48f9424e6e302683e71
+src/CollisionProbeContract.h 552c5048c928db23912c55de8f7744a8dc195306c7a892f6d659fa78ae004be2
+tools/summarize_collision_capture.py 811df8b4047acfa4323eea34a64ad2995a34d047463b5f3a06b9a227875af874
+tests/CollisionProbeContractTests.cpp af8fe23b7b5f0fc147fbcc86503e24614368249a89c0fde9682ae8b3cbe1047e
+tests/test_summarize_collision_capture.py 11c893b99436ba791e306c99366b1fbd4fe048a5cbe6c3381b53cba04a054bf7
+tests/RestorableContextHookTests.cpp 09b761e43315c5e448f18cef11027f3dd5dbd9a9d580091929152fafe21fb83c
+```
+
+The smallest decisive next step is a separately reviewed fixture-first
+helper entry/exit observation with complete state ownership and restoration,
+or a complete static instruction/caller proof. This audit authorizes neither.
+
 ## 2026-08-25 - In-memory collision logical-CGID assembly preflight
 
 **Confirmed:** the new assembly/parser/core/integration checks pass. The

@@ -1,5 +1,29 @@
 # Research log
 
+## 2026-08-25 - SetRotation helper static ABI promotion audit
+
+**Confirmed:** the existing schema-17 evidence pins the SetRotation direct call
+at `0xBE65FE`, helper RVA `0xA89B70`, and reachable range
+`[0xA89B70,0xA89C07)` for the pinned Skyrim AE 1.6.1170 / pine04 evidence.
+Schema 18 and schema 19 reproducibly observe complete SetRotation matrix output
+for six and 13 finite inputs respectively, with exact restoration. The
+schema-20 observer contract and synthetic relocation tests are present, but the
+runtime admission gate rejects before mutation and no accepted helper ABI
+capture exists.
+
+**Confirmed conclusion:** ADR-0048 promotion is not justified. Through-path
+output cannot prove helper register/memory ownership, SIMD lane association,
+operation ordering, helper-owned branches or normalization, MXCSR/FTZ/DAZ
+preconditions, or a generalized input domain. Named candidate comparisons are
+bounded discrimination only; no arithmetic implementation or production path
+was added. No runtime experiment was run for this audit.
+
+**Unknown/blocker:** the smallest decisive next step is a separately reviewed
+fixture-first helper entry/exit observation with complete GPR/XMM/MXCSR state,
+accepted samples, zero rejection counters, and exact restoration. A static
+alternative would need complete instruction semantics and caller/callee
+ownership proof that the current normalized evidence does not retain.
+
 ## 2026-08-25 - In-memory collision logical-CGID assembly preflight
 
 **Confirmed:** the new opt-in collision CGID assembly mode is subordinate to

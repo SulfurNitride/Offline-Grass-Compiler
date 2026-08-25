@@ -3,6 +3,18 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-25 - SetRotation helper static ABI promotion audit
+
+- Audited the existing pinned AE 1.6.1170 helper range, SetRotation call/post
+  sites, schema-18/19 through-path corpus, and schema-20 observer boundary.
+- The bounded helper identity/control-flow evidence remains Confirmed only for
+  the pinned image/fixture. ABI/register ownership, SIMD association,
+  operation order, MXCSR/FTZ/DAZ preconditions, and a generalized domain remain
+  Unknown. No helper arithmetic or production/provider/CGID wiring was added.
+- The smallest decisive next step is still an independently reviewed,
+  fixture-first accepted helper entry/exit observation with complete state
+  ownership and restoration proof.
+
 ## 2026-08-25 - In-memory collision logical-CGID assembly preflight
 
 - Added the opt-in --collision-cgid-assembly-preflight bridge, subordinate

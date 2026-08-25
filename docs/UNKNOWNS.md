@@ -1,5 +1,21 @@
 # Prioritized unknowns
 
+## 2026-08-25 - SetRotation helper ABI and operation-order promotion gate
+
+**Confirmed:** the pinned helper identity and bounded reachable-flow closure
+remain established only for the Skyrim AE 1.6.1170 / pine04 evidence. Existing
+schema-18/19 records observe SetRotation outputs and exact restoration, not a
+direct helper ABI. The schema-20 observer has no accepted runtime record and
+the current admission gate rejects before mutation.
+
+**Unknown:** helper input/output register and memory ownership, SIMD lane
+association, operation ordering, hidden branches, normalization behavior,
+MXCSR/FTZ/DAZ preconditions, and a safe generalized finite domain. These
+unknowns block ADR-0048 promotion and all production collision/CGID use. The
+smallest next step is the separately reviewed fixture-first entry/exit
+observation described in the new audit experiment; no runtime run was required
+or performed here.
+
 ## 2026-08-25 - In-memory collision logical-CGID assembly boundary
 
 **Confirmed:** a ready project-normalized collision-ray cell now reaches the

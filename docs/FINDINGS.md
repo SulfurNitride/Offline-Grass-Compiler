@@ -1,5 +1,29 @@
 # Current findings
 
+## F-182 - Confirmed SetRotation helper static ABI audit remains blocked
+
+**Confirmed:** the existing bounded evidence pins the verified SetRotation
+direct call at RVA `0xBE65FE`, helper RVA `0xA89B70`, and helper range
+`[0xA89B70,0xA89C07)` for the pinned Skyrim AE 1.6.1170 / pine04 fixture.
+Reachable-flow metadata reports one bounded helper closure without external
+calls or tail jumps. The schema-18 and schema-19 through-path corpora capture
+all 12 matrix lanes for six and 13 finite inputs respectively and require exact
+restoration.
+
+**Confirmed conclusion:** these observations are not a complete clean-room
+ABI or operation-order model. No accepted helper entry/exit capture proves
+input/output GPR or memory ownership; named through-path candidates remain
+discriminating rather than helper-attributed; and no accepted MXCSR/FTZ/DAZ,
+branch, normalization, or general-domain evidence exists. The schema-20
+observer is not admitted and its synthetic relocation coverage does not supply
+runtime ownership evidence.
+
+**Unknown/blocker:** ADR-0048 promotion remains refused. No standalone helper
+arithmetic, collision provider, compile-plan, or CGID wiring changed. The
+smallest decisive next step is a separately reviewed fixture-first observer
+with accepted entry/post samples, complete GPR/XMM/MXCSR state, zero rejection
+counters, and exact restoration. No runtime experiment was run for this audit.
+
 ## F-181 - Confirmed in-memory collision logical-CGID assembly preflight
 
 The opt-in --collision-cgid-assembly-preflight mode requires the

@@ -965,6 +965,23 @@
   independent review before exact-three capture. No upstream proprietary bytes
   are tracked.
 
+## Project-authored 2026-08-25 static SetRotation ABI promotion audit
+
+- The audit uses the existing pinned helper identity/control-flow evidence and
+  source contracts at `src/CollisionProbe.cpp:507-1205,2414-2517,3038-3399`,
+  `src/CollisionProbeContract.h:13-57,403-470`, and
+  `tools/summarize_collision_capture.py:509-586,647-748,1737-1760`.
+- Existing ADR-0048 promotion gates and their focused tests are at
+  `docs/decisions/0048-finite-set-rotation-discriminator-boundary.md`,
+  `tests/CollisionProbeContractTests.cpp:366-680`, and
+  `tests/test_summarize_collision_capture.py:453-680`. These are project
+  contract references, not upstream/native proof.
+- No new upstream evidence or private runtime bytes were added. The existing
+  CommonLibSSE-NG pin `b93280e832f263dbef44e44cbe2936622a02f91a` remains the
+  declaration-only call-site context at `include/RE/H/hkpMotion.h:15-55,76-94`;
+  the existing Zydis pin `ec62869cdd9f80413abb5e4c1d8b68688df932f4` remains the
+  structural flow-analysis dependency.
+
 ## Project-authored 0.3.59 schema-19 finite SetRotation discriminator
 
 - The 13-input finite corpus and schema fields are declared in

@@ -29,6 +29,19 @@ rejection of competing associations. The current through-path experiment
 meets neither criterion. It therefore remains development-only and is not
 wired to provider, collision, CGID, or generator code.
 
+## 2026-08-25 static promotion audit
+
+The bounded audit confirms that the existing evidence still does not satisfy
+either promotion route. The helper range/control-flow closure is established
+for the pinned image and fixture, but through-path matrix output does not prove
+helper input/output ownership, SIMD association, operation order, branches,
+normalization, MXCSR/FTZ/DAZ preconditions, or a generalized domain. The
+schema-20 observer has no accepted runtime record and its current admission
+gate rejects before mutation. Keep the promotion refusal and all production
+provider/collision/CGID boundaries unchanged. The next decisive evidence is a
+separately reviewed fixture-first entry/exit observation with exact state
+ownership and restoration, or a complete static instruction/caller proof.
+
 ## Consequences
 
 The seven reviewed extensions cover sign, negative-W, W=0, layout, and norm
