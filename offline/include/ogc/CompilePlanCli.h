@@ -2,7 +2,9 @@
 
 #include "ogc/GrassSettings.h"
 
+#include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -23,6 +25,10 @@ namespace ogc
     {
         bool compileBaseLand{};
         bool collisionScenePreflight{};
+        bool collisionRayPlacementPreflight{};
+        std::optional<float> collisionRayDepth;
+        std::optional<float> collisionRayHeight;
+        std::optional<std::uint64_t> collisionLayerMask;
         bool generateGrass{};
         bool replaceExisting{};
         bool resumeIdentical{};

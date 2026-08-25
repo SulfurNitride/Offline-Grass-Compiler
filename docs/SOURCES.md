@@ -1724,6 +1724,11 @@
     and the four offset rays.
   - `src/RaycastHelper.cpp:521-691` for texture filtering and ordinary candidate
     acceptance.
+  - `src/Config.cpp:142-156` for the source-visible ray enabled,
+    height/depth, collision-layer, texture-width, mode, width, and
+    width-multiplier settings; `src/RaycastHelper.cpp:521-620` for the
+    candidate ray span and mode dispatch. The project does not import these
+    defaults: its CLI requires explicit normalized values.
   - `src/RaycastHelper.cpp:693-855` for upward cliff relocation, slope and shape
     rules, persistent fit-to-slope mutation, and four support rays.
   - `src/Util.cpp:54-100,103-252` for collision-body/base-form recovery and
@@ -1735,6 +1740,13 @@
     parsing.
   - `src/Config.cpp:60-73` and `include/GrassControl/Config.h:17-30` for collision
     settings and the pinned-source `Ray-cast-mode` assignment defect.
+- Local audited source hashes at this pin are
+  `src/RaycastHelper.cpp` =
+  `2b3de99ecfb040c7cd80a1f66349d3691db58d41e5d330c2597e2b346d8c5d5a`,
+  `src/Config.cpp` =
+  `07db527e9edf070bf3ea2c17bcdc30d1b13c09603106a8abb54f0800b4e4c6d1`, and
+  `include/GrassControl/Config.h` =
+  `2f72f50900ed4d170b63db6bfa82f57540ac427596c1f28723011e9118edd654`.
 - Exact scheduler citations used by the direct fixture:
   - `src/GidFileCache.cpp:633-650` for worldspace-coordinate CELL resolution.
   - `src/GidFileCache.cpp:657-714` for cell-center construction and the native

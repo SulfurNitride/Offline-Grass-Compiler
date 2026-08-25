@@ -464,6 +464,25 @@ Its production bridge consumes only successful opaque scanned-plugin snapshots
 that keep bytes, indexes, and decoded headers together; snapshot construction
 or header decoding failure refuses before collision prerequisites.
 
+For the separate candidate-effect checkpoint, add the explicit normalized
+ray-placement acknowledgement and all three typed settings:
+
+```bash
+./build/offline/offline_compile_plan \
+  --collision-scene-preflight \
+  --collision-ray-placement-preflight \
+  --collision-ray-depth 5 \
+  --collision-ray-height 150 \
+  --collision-layer-mask 18446744073709551615 \
+  --asset-source "loose=/explicit/priority/Data" \
+  "Skyrim Special Edition/Data/Skyrim.esm"
+```
+
+This reports terrain-only versus project-normalized legacy-ray candidate
+effects for ready cells only. It is diagnostic evidence, keeps
+`native_scene_complete=false`, and cannot publish collision-modified CGIDs;
+the explicit values are not native NGIO defaults or an equivalence claim.
+
 Start with [the documentation index](docs/INDEX.md) and the
 [NGIO call-path audit](docs/research/ngio-call-path.md).
 

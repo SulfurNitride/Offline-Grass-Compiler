@@ -1,5 +1,45 @@
 # Current findings
 
+## F-180 - Confirmed project-normalized legacy-ray placement preflight
+
+The opt-in `--collision-ray-placement-preflight` mode requires
+`--collision-scene-preflight` and three explicit typed inputs: finite bounded
+ray depth, finite positive bounded ray height, and a nonzero collision-layer
+mask. Duplicate, missing, malformed, nonfinite, and out-of-range values are
+refused. Generation, publication, replacement/resume, cache, and private
+manifest output remain incompatible.
+
+**Confirmed:** for a ready compile-plan cell, the production path keeps the
+terrain-only `CompileBaseLandCell` result as a baseline, then constructs
+`NgioCollisionSceneQuery` with the same cell identity and the exact owned
+normalized provider and invokes `CompileBaseLandCell` again with
+`requireQuery` while the provider snapshot remains alive. The event stream
+separates candidate tests from actual scene queries and reports accepted
+unchanged, accepted instances, rejected, relocated, unsupported, and error
+counts plus the accepted-instance delta. Non-ready scenes are blocked rather
+than inferred empty; provider/query operational failures are failed outcomes
+with nonzero exit and no completion event. Operational scene or reference
+statuses are classified before semantic reference non-readiness, so a
+resource/allocation failure cannot be downgraded to a misleading blocked
+result. The summary also reports baseline accepted instances and the signed
+accepted-instance delta over ready cells.
+
+**Confirmed synthetic effect:** the project-owned scanned plugin and
+in-memory NIF fixture reaches one ready cell. With explicit depth `5`, height
+`7.5`, and layer mask `18446744073709551615`, the baseline has 256 accepted
+instances and the normalized legacy-ray run has 256 scene queries, 125
+accepted-unchanged query outcomes, 125 final accepted instances, and 131
+rejected candidates (delta `-131`).
+Repeated CLI output is deterministic apart from elapsed time and no CGID or
+private output is created.
+
+**Boundary:** this is only `project-normalized-legacy-ray-placement` over the
+project-owned normalized provider. It is not native Skyrim, Havok, or NGIO
+equivalence and does not establish texture, capsule/phantom, cliff,
+neighborhood, primitive, MOPP, filter, attachment, or RNAM semantics. Both
+native/equivalence fields remain false; collision-modified CGID publication
+is prohibited. No runtime/game process was used.
+
 ## F-179 - Confirmed owned normalized collision provider bridge
 
 The production `--collision-scene-preflight` path now constructs each ready

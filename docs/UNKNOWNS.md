@@ -1,5 +1,21 @@
 # Prioritized unknowns
 
+## 2026-08-25 - Project-normalized legacy-ray placement boundary
+
+**Confirmed:** the opt-in collision-ray placement preflight routes ready
+compile-plan candidates through the owned normalized provider and the real
+`CompileBaseLandCell` query path. A project-authored fixture produced a
+deterministic rejection delta while preserving the terrain-only baseline.
+Explicit ray inputs and separate query/effect counters are emitted, and the
+mode cannot publish CGIDs.
+
+**Unknown:** the result does not establish native Skyrim/NGIO/Havok behavior,
+runtime body attachment or scene membership, collision-layer/filter meaning,
+primitive or MOPP behavior, cliff/phantom/texture/visual/neighborhood rules,
+collector ordering, or query equivalence. `native_scene_complete` and
+equivalence remain false. Any future collision-filtered generation requires a
+separate evidence milestone.
+
 ## 2026-08-25 - Project-normalized provider boundary
 
 **Confirmed:** a real compile-plan cell can now own a bounded normalized

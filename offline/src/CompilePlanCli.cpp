@@ -14,6 +14,7 @@ namespace ogc
 {
     namespace
     {
+        constexpr float kMaximumCollisionRaySetting = 1000000.0F;
         constexpr std::string_view kUsage =
             "Usage: offline_compile_plan [OPTIONS] PLUGIN...\n"
             "\n"
@@ -23,6 +24,12 @@ namespace ogc
             "      --compile-base-land             Enable base-LAND placement.\n"
             "      --collision-scene-preflight    Assemble bounded normalized direct-CELL\n"
             "                                      scenes for the compile jobs (no cache or CGIDs).\n"
+            "      --collision-ray-placement-preflight\n"
+            "                                      Query ready normalized scenes during base-LAND\n"
+            "                                      placement (requires all three ray settings below).\n"
+            "      --collision-ray-depth F          Explicit finite normalized ray depth (0..1000000).\n"
+            "      --collision-ray-height F         Explicit finite normalized ray height (0..1000000].\n"
+            "      --collision-layer-mask N        Explicit nonzero normalized collision-layer mask.\n"
             "      --generate-grass OUTPUT_GRASS_DIR\n"
             "                                      Generate CGID files (implies base-LAND).\n"
             "      --asset-source SPEC              Explicit loose=DIR or bsa=ARCHIVE source;\n"
@@ -121,6 +128,67 @@ namespace ogc
                     options.collisionScenePreflight = true;
                     options.compileBaseLand = true;
                     ++index;
+                    continue;
+                }
+                if (option == "--collision-ray-placement-preflight") {
+                    if (options.collisionRayPlacementPreflight) {
+                        return Invalid(
+                            index,
+                            "option --collision-ray-placement-preflight must not be repeated");
+                    }
+                    options.collisionRayPlacementPreflight = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--collision-ray-depth" ||
+                    option == "--collision-ray-height") {
+                    if (index + 1u >= arguments.size()) {
+                        return Invalid(
+                            index,
+                            "option " + std::string(option) +
+                                " requires a finite float value");
+                    }
+                    float value{};
+                    if (!ParseStrictNumber(arguments[index + 1u], value) ||
+                        !std::isfinite(value) || value < 0.0F ||
+                        value > kMaximumCollisionRaySetting ||
+                        (option == "--collision-ray-height" && value <= 0.0F)) {
+                        return Invalid(
+                            index,
+                            "invalid " + std::string(option) + " value");
+                    }
+                    auto& destination = option == "--collision-ray-depth" ?
+                        options.collisionRayDepth : options.collisionRayHeight;
+                    if (destination) {
+                        return Invalid(
+                            index,
+                            "option " + std::string(option) +
+                                " must not be repeated");
+                    }
+                    destination = value;
+                    index += 2u;
+                    continue;
+                }
+                if (option == "--collision-layer-mask") {
+                    if (index + 1u >= arguments.size()) {
+                        return Invalid(
+                            index,
+                            "option --collision-layer-mask requires a nonzero uint64 value");
+                    }
+                    std::uint64_t value{};
+                    if (!ParseStrictNumber(arguments[index + 1u], value) ||
+                        value == 0u) {
+                        return Invalid(
+                            index,
+                            "invalid --collision-layer-mask value");
+                    }
+                    if (options.collisionLayerMask) {
+                        return Invalid(
+                            index,
+                            "option --collision-layer-mask must not be repeated");
+                    }
+                    options.collisionLayerMask = value;
+                    index += 2u;
                     continue;
                 }
                 if (option == "--generate-grass") {
@@ -261,6 +329,29 @@ namespace ogc
                 return Invalid(
                     arguments.size(),
                     "--collision-scene-preflight cannot be combined with --generate-grass");
+            }
+            const bool hasCollisionRaySetting =
+                options.collisionRayDepth.has_value() ||
+                options.collisionRayHeight.has_value() ||
+                options.collisionLayerMask.has_value();
+            if (options.collisionRayPlacementPreflight &&
+                !options.collisionScenePreflight) {
+                return Invalid(
+                    arguments.size(),
+                    "--collision-ray-placement-preflight requires --collision-scene-preflight");
+            }
+            if (hasCollisionRaySetting &&
+                !options.collisionRayPlacementPreflight) {
+                return Invalid(
+                    arguments.size(),
+                    "collision ray settings require --collision-ray-placement-preflight");
+            }
+            if (options.collisionRayPlacementPreflight &&
+                (!options.collisionRayDepth || !options.collisionRayHeight ||
+                 !options.collisionLayerMask)) {
+                return Invalid(
+                    arguments.size(),
+                    "collision ray placement requires explicit depth, height, and layer mask settings");
             }
             if (options.collisionScenePreflight &&
                 (options.replaceExisting || options.resumeIdentical ||

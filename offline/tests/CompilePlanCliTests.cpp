@@ -41,6 +41,9 @@ namespace
                 Contains(helpText, "-h, --help") &&
                 Contains(helpText, "--version") &&
                 Contains(helpText, "--collision-scene-preflight") &&
+                Contains(helpText, "--collision-ray-placement-preflight") &&
+                Contains(helpText, "--collision-ray-depth") &&
+                Contains(helpText, "--collision-layer-mask") &&
                 Contains(helpText, "--resume-identical") &&
                 Contains(helpText, "--max-grass-types-per-texture") &&
                 Contains(helpText, "--max-grass-types-per-texure") &&
@@ -292,6 +295,92 @@ namespace
             policy.status == ogc::CompilePlanCliStatus::invalidInput &&
                 Contains(policy.error, "publication policy"),
             "collision scene preflight rejects publication-only policy");
+
+        const auto rayReady = Parse({
+            "--collision-scene-preflight",
+            "--collision-ray-placement-preflight",
+            "--collision-ray-depth", "5",
+            "--collision-ray-height", "7.5",
+            "--collision-layer-mask", "3",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            static_cast<bool>(rayReady) &&
+                rayReady.options.collisionRayPlacementPreflight &&
+                rayReady.options.collisionRayDepth == 5.0F &&
+                rayReady.options.collisionRayHeight == 7.5F &&
+                rayReady.options.collisionLayerMask == 3u,
+            "collision ray placement accepts explicit typed settings");
+
+        const auto missingRaySetting = Parse({
+            "--collision-scene-preflight",
+            "--collision-ray-placement-preflight",
+            "--collision-ray-depth", "5",
+            "--collision-ray-height", "7.5",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            missingRaySetting.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(missingRaySetting.error, "requires explicit"),
+            "collision ray placement requires all explicit settings");
+
+        const auto withoutScene = Parse({
+            "--collision-ray-placement-preflight",
+            "--collision-ray-depth", "5",
+            "--collision-ray-height", "7.5",
+            "--collision-layer-mask", "3",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            withoutScene.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(withoutScene.error, "requires --collision-scene-preflight"),
+            "collision ray placement requires the scene preflight mode");
+
+        const auto duplicate = Parse({
+            "--collision-scene-preflight",
+            "--collision-ray-placement-preflight",
+            "--collision-ray-depth", "5",
+            "--collision-ray-depth", "6",
+            "--collision-ray-height", "7.5",
+            "--collision-layer-mask", "3",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            duplicate.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(duplicate.error, "must not be repeated"),
+            "collision ray settings reject duplicate values");
+
+        for (const auto invalid : {
+                 Parse({
+                     "--collision-scene-preflight",
+                     "--collision-ray-placement-preflight",
+                     "--collision-ray-depth", "-1",
+                     "--collision-ray-height", "7.5",
+                     "--collision-layer-mask", "3",
+                     "--asset-source", "loose=/Data", "plugin.esm" }),
+                 Parse({
+                     "--collision-scene-preflight",
+                     "--collision-ray-placement-preflight",
+                     "--collision-ray-depth", "5",
+                     "--collision-ray-height", "nan",
+                     "--collision-layer-mask", "3",
+                     "--asset-source", "loose=/Data", "plugin.esm" }),
+                 Parse({
+                     "--collision-scene-preflight",
+                     "--collision-ray-placement-preflight",
+                     "--collision-ray-depth", "5",
+                     "--collision-ray-height", "7.5",
+                     "--collision-layer-mask", "0",
+                     "--asset-source", "loose=/Data", "plugin.esm" }),
+             }) {
+            Require(
+                invalid.status == ogc::CompilePlanCliStatus::invalidInput,
+                "collision ray settings reject nonfinite, out-of-range, and zero values");
+        }
     }
 
     void TestResumePolicy()

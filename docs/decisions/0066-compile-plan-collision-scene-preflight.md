@@ -53,6 +53,19 @@ existing physical/reference and load-order contracts.
   provider result;
   every result retains `native_scene_complete=false` and its unresolved blocker
   mask. No output run or private manifest is created in this mode.
+- Add the separately acknowledged
+  `--collision-ray-placement-preflight` extension. It is valid only with the
+  scene preflight and requires one each of explicit finite bounded ray depth,
+  positive bounded ray height, and nonzero collision-layer mask. Construct
+  `NgioCollisionSettings::WithNormalizedProviderPolicies()` with legacy ray,
+  ray enabled, cliffs disabled, empty texture/ignore/visual lists, and those
+  exact values; no native defaults are inferred.
+- For each provider-ready cell, retain the terrain-only baseline and run the
+  same `CompileBaseLandCell` candidate flow with `requireQuery` while the
+  move-only snapshot and query remain alive. Emit separate query/effect
+  counters and the accepted-instance delta. Non-ready cells are blocked and
+  unsupported/query-error outcomes fail closed with nonzero exit; no result
+  is a collision-filtered CGID candidate or native-equivalence claim.
 
 ## Consequences
 
@@ -61,7 +74,9 @@ classes without changing terrain-only planning or generation publication.
 The context still relies on project-normalized owner-space and direct-slice
 components. Native RNAM membership, shape families, primitive conversion,
 filter semantics, neighborhood scope, MOPP/Havok execution, and query
-equivalence remain unresolved.
+equivalence remain unresolved. The placement policy is project-normalized
+legacy-ray evidence only and does not connect capsule/phantom, texture,
+visual, cliff, or native runtime paths.
 
 ## Evidence
 
@@ -71,3 +86,12 @@ equivalence remain unresolved.
 - `offline/tests/CollisionScenePreflightTests.cpp`
 - `offline/tests/CollisionScenePreflightIntegration.cmake`
 - Existing direct-slice tests in `offline/tests/CollisionAuthoringInventoryTests.cpp`
+
+## Source context
+
+NGIO-NG commit `cae68b63291b221dc79d36dc2751da35735c3ed6` is cited at
+`src/Config.cpp:142-156` for source-visible ray settings, and
+`src/RaycastHelper.cpp:49-95,169-214,521-620` for collision masks, hit
+filtering, and ray construction. These are upstream source observations only;
+the project-normalized provider and explicit CLI values do not establish
+native settings, scene membership, Havok behavior, or equivalence.

@@ -1,5 +1,35 @@
 # Research log
 
+## 2026-08-25 - Project-normalized legacy-ray placement checkpoint
+
+**Confirmed:** the new opt-in `--collision-ray-placement-preflight` parser
+requires `--collision-scene-preflight` plus explicit finite depth, positive
+height, and nonzero layer-mask inputs. The production cell bridge retains the
+terrain-only baseline and invokes `CompileBaseLandCell` with
+`GrassSceneQueryPolicy::requireQuery` over the same ready owned provider and
+cell identity. It reports separate tested-candidate and scene-query counts,
+accepted-unchanged queries, accepted instances, rejected/relocated/
+unsupported/error outcomes, and the accepted-instance delta. Semantic
+provider non-readiness is blocked; operational scene/reference/query failures
+are failed and return nonzero without a completion event.
+
+**Confirmed synthetic result:** the project-owned scanned plugin plus
+in-memory NIF fixture produced 256 baseline accepted instances and, with
+depth `5`, height `7.5`, and mask `18446744073709551615`, 256 scene queries,
+125 accepted-unchanged query outcomes, 125 final accepted instances, and 131
+rejected candidates. The per-cell and summary events also bind the 256-instance
+baseline and signed delta over ready cells. Two CLI runs
+matched after normalizing only elapsed time and created no CGID/private output.
+
+**Confirmed source context, not equivalence:** NGIO-NG commit
+`cae68b63291b221dc79d36dc2751da35735c3ed6` shows serialized ray height/depth
+and collision-layer settings at `src/Config.cpp:142-156`, masks and body/base
+filtering at `src/RaycastHelper.cpp:49-95`, and CELL-world ray construction
+at `src/RaycastHelper.cpp:521-620` and `169-214`. The project uses only an
+explicit normalized legacy-ray policy over its own provider; these lines do
+not establish native scene membership, settings defaults, Havok behavior, or
+NGIO equivalence. No runtime/game process was used.
+
 ## 2026-08-25 - Owned normalized collision provider bridge
 
 **Confirmed:** every ready real compile-plan collision cell now passes through

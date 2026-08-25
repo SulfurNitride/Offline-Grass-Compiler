@@ -3,6 +3,27 @@
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
 
+## 2026-08-25 - Collision-ray placement preflight bridge
+
+- Added the opt-in `--collision-ray-placement-preflight` mode. It requires
+  explicit finite `--collision-ray-depth`, `--collision-ray-height`, and
+  nonzero `--collision-layer-mask` values and remains subordinate to
+  `--collision-scene-preflight`; generation, publication, and cache output are
+  still refused.
+- Ready cells now run the existing `CompileBaseLandCell` candidate flow with a
+  bounded `NgioCollisionSceneQuery` over the exact owned normalized provider,
+  while retaining the terrain-only baseline. Events report separate tested
+  candidates, scene queries, accepted-unchanged queries, accepted instances,
+  rejected/relocated/unsupported/error counts, and the accepted-instance delta.
+- The project-owned scanned-plugin/NIF fixture demonstrates a deterministic
+  collision effect (256 baseline instances versus 125 ray-aware instances,
+  131 rejected) through the real CLI event stream. This is only
+  `project-normalized-legacy-ray-placement`, always
+  `native_scene_complete=false`, and never authorizes collision-filtered CGIDs.
+- Per-cell and summary events include the terrain-only baseline accepted count
+  and signed accepted-instance delta over ready cells; operational scene and
+  reference statuses are classified before semantic blocking.
+
 ## 2026-08-25 - Owned normalized collision provider bridge
 
 - The real `--collision-scene-preflight` cell path now builds one move-only,

@@ -24,6 +24,15 @@ distinguishes semantic non-readiness from operational failure, and never
 publishes collision-modified CGIDs. Ready slices remain
 `project-normalized-direct-slice-provider` with `native_scene_complete=false`.
 
+The opt-in placement extension is recorded in
+[F-180](FINDINGS.md#f-180---confirmed-project-normalized-legacy-ray-placement-preflight),
+the [compile-plan experiment](experiments/compile-plan-collision-scene-preflight.md),
+and [ADR-0066](decisions/0066-compile-plan-collision-scene-preflight.md). It
+requires explicit normalized ray inputs and routes ready cells through the
+real base-LAND candidate compiler. Results are labeled only
+`project-normalized-legacy-ray-placement`; native/equivalence claims remain
+false and collision-modified CGID publication remains prohibited.
+
 **Historical/superseded schema-2 record:** the 2026-08-24 native
 reported-path/current-file attestation prerequisite is
 recorded in [F-173](FINDINGS.md#f-173---confirmed-historical-schema-2-native-main-module-path-attestation),

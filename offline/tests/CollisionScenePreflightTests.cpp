@@ -1,12 +1,14 @@
 #include "ogc/CollisionScenePreflight.h"
 #include "ogc/GrassSettings.h"
 #include "ogc/LoadOrder.h"
+#include "ogc/LandscapeRecords.h"
 #include "ogc/PluginScanner.h"
 
 #include <array>
 #include <cstdint>
 #include <bit>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -265,6 +267,17 @@ namespace
         return bytes;
     }
 
+    std::vector<std::byte> PlacementCell()
+    {
+        std::vector<std::byte> bytes;
+        const std::array<std::byte, 2u> flags{
+            std::byte{ 0u }, std::byte{ 0u } };
+        AppendSubrecord(bytes, Type("DATA"), flags);
+        const std::array<std::byte, 8u> coordinates{};
+        AppendSubrecord(bytes, Type("XCLC"), coordinates);
+        return bytes;
+    }
+
     std::vector<std::byte> BaseObject()
     {
         std::vector<std::byte> bytes;
@@ -294,11 +307,92 @@ namespace
         return bytes;
     }
 
+    std::vector<std::byte> PlacementReference()
+    {
+        std::vector<std::byte> bytes;
+        const std::array<std::byte, 4u> base{
+            std::byte{ 0x00 }, std::byte{ 0x03 }, std::byte{ 0x00 }, std::byte{ 0x00 } };
+        AppendSubrecord(bytes, Type("NAME"), base);
+        std::array<std::byte, 24u> transform{};
+        const std::array<float, 6u> values{
+            0.0F, -8192.0F, -16384.0F, 0.0F, 0.0F, 0.0F };
+        std::memcpy(transform.data(), values.data(), sizeof(values));
+        AppendSubrecord(bytes, Type("DATA"), transform);
+        const float scale = 4096.0F;
+        AppendSubrecord(
+            bytes,
+            Type("XSCL"),
+            std::as_bytes(std::span(&scale, 1u)));
+        return bytes;
+    }
+
     std::vector<std::byte> Landscape()
     {
         std::vector<std::byte> bytes;
         const std::array<std::byte, 4u> flags{};
         AppendSubrecord(bytes, Type("DATA"), flags);
+        return bytes;
+    }
+
+    std::vector<std::byte> PlacementLandscape()
+    {
+        std::vector<std::byte> bytes;
+        const std::array<std::byte, 4u> flags{};
+        AppendSubrecord(bytes, Type("DATA"), flags);
+        std::array<std::byte, 1096u> heights{};
+        AppendSubrecord(bytes, Type("VHGT"), heights);
+        std::array<std::byte, ogc::kLandscapeVertexCount * 3u> normals{};
+        for (std::size_t index = 0u; index < ogc::kLandscapeVertexCount; ++index) {
+            normals[index * 3u + 2u] = std::byte{ 127u };
+        }
+        AppendSubrecord(bytes, Type("VNML"), normals);
+        for (std::uint8_t quadrant = 0u;
+             quadrant < ogc::kLandscapeQuadrantCount;
+             ++quadrant) {
+            std::array<std::byte, 8u> layer{};
+            const std::uint32_t texture = 0x200u;
+            std::memcpy(layer.data(), &texture, sizeof(texture));
+            layer[4] = static_cast<std::byte>(quadrant);
+            AppendSubrecord(bytes, Type("BTXT"), layer);
+        }
+        return bytes;
+    }
+
+    std::vector<std::byte> PlacementGrass()
+    {
+        std::vector<std::byte> bytes;
+        const std::array<std::byte, 12u> bounds{};
+        AppendSubrecord(bytes, Type("OBND"), bounds);
+        const std::array<std::byte, 18u> model{
+            std::byte{ 'm' }, std::byte{ 'e' }, std::byte{ 's' }, std::byte{ 'h' },
+            std::byte{ 'e' }, std::byte{ 's' }, std::byte{ '/' }, std::byte{ 'g' },
+            std::byte{ 'r' }, std::byte{ 'a' }, std::byte{ 's' }, std::byte{ 's' },
+            std::byte{ '.' }, std::byte{ 'n' }, std::byte{ 'i' }, std::byte{ 'f' },
+            std::byte{ 0 }, std::byte{ 0 } };
+        AppendSubrecord(bytes, Type("MODL"), model);
+        std::array<std::byte, 32u> data{};
+        data[0] = std::byte{ 255u };
+        data[1] = std::byte{ 0u };
+        data[2] = std::byte{ 90u };
+        const float positionRange = 256.0F;
+        const float heightRange = 0.25F;
+        const float colorRange = 0.0F;
+        const float wavePeriod = 60.0F;
+        std::memcpy(data.data() + 12u, &positionRange, sizeof(positionRange));
+        std::memcpy(data.data() + 16u, &heightRange, sizeof(heightRange));
+        std::memcpy(data.data() + 20u, &colorRange, sizeof(colorRange));
+        std::memcpy(data.data() + 24u, &wavePeriod, sizeof(wavePeriod));
+        data[28] = std::byte{ 0u };
+        AppendSubrecord(bytes, Type("DATA"), data);
+        return bytes;
+    }
+
+    std::vector<std::byte> PlacementTexture()
+    {
+        std::vector<std::byte> bytes;
+        const std::array<std::byte, 4u> grass{
+            std::byte{ 0x00 }, std::byte{ 0x01 }, std::byte{ 0x00 }, std::byte{ 0x00 } };
+        AppendSubrecord(bytes, Type("GNAM"), grass);
         return bytes;
     }
 
@@ -369,6 +463,36 @@ namespace
         AppendGroup(cellChildren, 0x100u, 9u, placedRecords);
         cellRecords.insert(cellRecords.end(), cellChildren.begin(), cellChildren.end());
         AppendGroup(childRecords, 0x100u, 6u, cellRecords);
+        AppendGroup(bytes, 0x3Cu, 1u, childRecords);
+        return bytes;
+    }
+
+    std::vector<std::byte> MakePlacementPluginBytes()
+    {
+        std::vector<std::byte> bytes;
+        AppendRecord(
+            bytes, Type("TES4"), 0u, std::span<const std::byte>{});
+        AppendRecord(bytes, Type("GRAS"), 0x100u, PlacementGrass());
+        AppendRecord(bytes, Type("LTEX"), 0x200u, PlacementTexture());
+        AppendRecord(bytes, Type("STAT"), 0x300u, BaseObject());
+        std::vector<std::byte> childRecords;
+        AppendRecord(
+            childRecords, Type("WRLD"), 0x3Cu,
+            std::span<const std::byte>{});
+        std::vector<std::byte> cellRecords;
+        AppendRecord(cellRecords, Type("CELL"), 0x400u, PlacementCell());
+        std::vector<std::byte> placedRecords;
+        AppendRecord(
+            placedRecords, Type("REFR"), 0x1000u, PlacementReference());
+        std::vector<std::byte> landscapeRecords;
+        AppendRecord(
+            landscapeRecords, Type("LAND"), 0x500u, PlacementLandscape());
+        std::vector<std::byte> cellChildren;
+        AppendGroup(cellChildren, 0x400u, 8u, landscapeRecords);
+        AppendGroup(cellChildren, 0x400u, 9u, placedRecords);
+        cellRecords.insert(
+            cellRecords.end(), cellChildren.begin(), cellChildren.end());
+        AppendGroup(childRecords, 0x3Cu, 6u, cellRecords);
         AppendGroup(bytes, 0x3Cu, 1u, childRecords);
         return bytes;
     }
@@ -653,6 +777,39 @@ namespace
         }
         return EXIT_SUCCESS;
     }
+
+    int WriteCliPlacementFixture(const std::filesystem::path& root)
+    {
+        std::error_code error;
+        if (!std::filesystem::create_directories(
+                root / "assets" / "meshes", error) && error) {
+            std::cerr << "placement fixture directory creation failed: "
+                      << error.message() << '\n';
+            return EXIT_FAILURE;
+        }
+        const auto pluginPath = root / "fixture.esm";
+        const auto nifPath = root / "assets" / "meshes" / "ready.nif";
+        if (std::filesystem::exists(pluginPath) ||
+            std::filesystem::exists(nifPath)) {
+            std::cerr << "placement fixture output already exists\n";
+            return EXIT_FAILURE;
+        }
+        const auto pluginBytes = MakePlacementPluginBytes();
+        const auto nif = Nif();
+        std::ofstream plugin(pluginPath, std::ios::binary);
+        std::ofstream asset(nifPath, std::ios::binary);
+        if (!plugin || !asset) {
+            std::cerr << "placement fixture output open failed\n";
+            return EXIT_FAILURE;
+        }
+        plugin.write(
+            reinterpret_cast<const char*>(pluginBytes.data()),
+            static_cast<std::streamsize>(pluginBytes.size()));
+        asset.write(
+            reinterpret_cast<const char*>(nif.data()),
+            static_cast<std::streamsize>(nif.size()));
+        return plugin && asset ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
 }
 
 int main(int argc, char** argv)
@@ -661,12 +818,17 @@ int main(int argc, char** argv)
         return WriteCliFixture(argv[2], 1u);
     }
     if (argc == 3 && std::string_view(argv[1]) ==
+            "--write-cli-placement-fixture") {
+        return WriteCliPlacementFixture(argv[2]);
+    }
+    if (argc == 3 && std::string_view(argv[1]) ==
             "--write-cli-failure-fixture") {
         return WriteCliFixture(argv[2], 4097u);
     }
     if (argc != 1) {
         std::cerr << "usage: offline_collision_scene_preflight_tests "
-                     "[--write-cli-fixture DIR | --write-cli-failure-fixture DIR]\n";
+                     "[--write-cli-fixture DIR | --write-cli-placement-fixture DIR | "
+                     "--write-cli-failure-fixture DIR]\n";
         return EXIT_FAILURE;
     }
     TestScannedSnapshotIdentity();

@@ -1,5 +1,39 @@
 # Reproducible build report
 
+## 2026-08-25 - Collision-ray placement preflight bridge
+
+**Confirmed:** the focused parser, synthetic preflight, and real CLI integration
+tests pass 3/3. The integration repeats the project-owned scanned-plugin/NIF run,
+normalizes only elapsed timing, proves the explicit ray inputs and deterministic
+effect counters (256 baseline instances, 256 scene queries, 125
+accepted-unchanged query outcomes, 125 final accepted instances, 131
+rejected, delta `-131`, with the same baseline/delta in the summary), and
+recursively finds no `.cgid` or
+private output. Its 4097-reference provider-preflight case returns nonzero,
+reports per-cell ray status `failed` (not semantic `blocked`), and emits no
+completion event. No Skyrim, Wine, Proton, Gamescope, PE runtime, private
+capture, or modlist input was used.
+
+NGIO source context is pinned to commit
+`cae68b63291b221dc79d36dc2751da35735c3ed6`; the local audited files have
+SHA-256 `2b3de99ecfb040c7cd80a1f66349d3691db58d41e5d330c2597e2b346d8c5d5a`
+(`src/RaycastHelper.cpp`), `07db527e9edf070bf3ea2c17bcdc30d1b13c09603106a8abb54f0800b4e4c6d1`
+(`src/Config.cpp`), and
+`2f72f50900ed4d170b63db6bfa82f57540ac427596c1f28723011e9118edd654`
+(`include/GrassControl/Config.h`). These hashes and lines are source context,
+not native-equivalence evidence.
+
+Current bridge source hashes are:
+
+```text
+offline/include/ogc/CompilePlanCli.h 9f1152c075e8d7ea36517464688651b6b8215638577f2adfd8ed8732062395d9
+offline/src/CompilePlanCli.cpp 5a8959c0092c0319afd05c85697f81f5396bf734f679b10c15c9170356436b46
+offline/tools/CompilePlan.cpp ec17bb30cfdb6a8015a225be2307d4c2d932424804d36c1fff08d7d28f28b062
+offline/tests/CompilePlanCliTests.cpp 22155f09eb3970bbf248f5a4fc91c950a771a3da12f44242bca82720cf573e5a
+offline/tests/CollisionScenePreflightTests.cpp e61123cac3f88170da09093ee4c978beeb389adcf025b93015a5e99c314006ed
+offline/tests/CollisionScenePreflightIntegration.cmake 5894d99b06ffa7b64d66099d329cdbd533eef6e3bfc7f992e3afd0f5990bb6c7
+```
+
 ## 2026-08-25 - Owned normalized collision provider bridge
 
 **Confirmed:** fresh source builds completed with no more than four jobs:

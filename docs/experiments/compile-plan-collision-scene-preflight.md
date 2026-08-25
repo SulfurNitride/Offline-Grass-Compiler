@@ -52,9 +52,29 @@ scene are covered. CLI cell events expose provider readiness, one scene, and
 the bounded query workspace; repeated output remains deterministic apart from
 elapsed time.
 
+**Current placement extension (2026-08-25 / F-180):** the opt-in
+`--collision-ray-placement-preflight` mode requires explicit depth `5`, height
+`7.5`, and layer mask `18446744073709551615` in the project-owned driver.
+For the ready synthetic cell, the terrain-only baseline accepted 256 logical
+instances. The real collision-aware `CompileBaseLandCell` call queried 256
+candidates, recorded 125 accepted-unchanged query outcomes, and finished with
+125 accepted instances and 131 rejected candidates, for an accepted-instance
+delta of `-131`; the per-cell and summary events also report the baseline 256
+accepted instances and signed delta over ready cells. No relocation,
+unsupported, or query-error outcomes occurred.
+The driver repeats this stream deterministically apart from elapsed time and
+checks recursively for no CGID/private output. Operational scene/reference
+failures are classified before semantic blocking; the bounded 4097-reference
+case therefore reports failed/nonzero rather than blocked. This is labeled only
+`project-normalized-legacy-ray-placement`; it is not native/NGIO/Havok
+equivalence and does not authorize collision-filtered CGID generation.
+
 ## Boundary
 
 This is not a Skyrim runtime experiment. It does not prove native scene
 membership, RNAM merge, missing shape behavior, primitive/filter semantics,
 neighborhood scope, MOPP/Havok execution, query equivalence, or permission to
-publish collision-modified CGIDs. Those remain **Unknown**.
+publish collision-modified CGIDs. Those remain **Unknown**. The upstream source
+context is NGIO-NG commit `cae68b63291b221dc79d36dc2751da35735c3ed6`,
+`src/Config.cpp:142-156` and `src/RaycastHelper.cpp:49-95,169-214,521-620`;
+these lines are not proof of native settings or equivalence.

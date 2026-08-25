@@ -5,7 +5,7 @@ endif()
 # This CTest owns these exact build-test roots. Remove only them so repeated
 # invocations cannot consume stale fixture output; no caller-supplied parent or
 # wildcard is ever deleted.
-file(REMOVE_RECURSE "${ROOT}" "${ROOT}-failure")
+file(REMOVE_RECURSE "${ROOT}" "${ROOT}-placement" "${ROOT}-failure")
 file(MAKE_DIRECTORY "${ROOT}")
 execute_process(
     COMMAND "${WRITER}" --write-cli-fixture "${ROOT}"
@@ -96,6 +96,91 @@ if(private_files)
     message(FATAL_ERROR "collision preflight created private output: ${private_files}")
 endif()
 
+set(placement_root "${ROOT}-placement")
+file(MAKE_DIRECTORY "${placement_root}")
+execute_process(
+    COMMAND "${WRITER}" --write-cli-placement-fixture "${placement_root}"
+    RESULT_VARIABLE placement_writer_status
+    OUTPUT_VARIABLE placement_writer_stdout
+    ERROR_VARIABLE placement_writer_stderr
+)
+if(NOT placement_writer_status EQUAL 0)
+    message(FATAL_ERROR "placement fixture writer failed (${placement_writer_status}): ${placement_writer_stdout}${placement_writer_stderr}")
+endif()
+set(placement_plugin "${placement_root}/fixture.esm")
+set(placement_source "${placement_root}/assets")
+set(placement_one "${placement_root}/run-one.ndjson")
+set(placement_two "${placement_root}/run-two.ndjson")
+set(ray_args
+    --collision-scene-preflight
+    --collision-ray-placement-preflight
+    --collision-ray-depth 5
+    --collision-ray-height 7.5
+    --collision-layer-mask 18446744073709551615
+    --asset-source "loose=${placement_source}"
+    "${placement_plugin}")
+execute_process(
+    COMMAND "${COMPILER}" ${ray_args}
+    RESULT_VARIABLE placement_one_status
+    OUTPUT_FILE "${placement_one}"
+    ERROR_VARIABLE placement_one_stderr
+)
+if(NOT placement_one_status EQUAL 0)
+    message(FATAL_ERROR "first collision ray placement preflight failed (${placement_one_status}): ${placement_one_stderr}")
+endif()
+execute_process(
+    COMMAND "${COMPILER}" ${ray_args}
+    RESULT_VARIABLE placement_two_status
+    OUTPUT_FILE "${placement_two}"
+    ERROR_VARIABLE placement_two_stderr
+)
+if(NOT placement_two_status EQUAL 0)
+    message(FATAL_ERROR "second collision ray placement preflight failed (${placement_two_status}): ${placement_two_stderr}")
+endif()
+file(READ "${placement_one}" placement_first)
+file(READ "${placement_two}" placement_second)
+string(REGEX REPLACE "elapsed_seconds[^,}]*" "elapsed_seconds:0" placement_first_normalized "${placement_first}")
+string(REGEX REPLACE "elapsed_seconds[^,}]*" "elapsed_seconds:0" placement_second_normalized "${placement_second}")
+if(NOT placement_first_normalized STREQUAL placement_second_normalized)
+    message(FATAL_ERROR "repeated collision ray placement output is not deterministic")
+endif()
+foreach(required_placement
+    "\"event\":\"start\""
+    "\"collision_ray_placement_enabled\":true"
+    "\"collision_ray_depth\":5"
+    "\"collision_ray_height\":7.5"
+    "\"collision_layer_mask\":18446744073709551615"
+    "\"collision_ray_placement_policy\":\"project-normalized-legacy-ray-placement\""
+    "\"collision_ray_placement_status\":\"ready\""
+    "\"collision_ray_placement_ran\":true"
+    "\"collision_ray_scene_queries\":256"
+    "\"collision_ray_accepted_unchanged\":125"
+    "\"collision_ray_accepted_instances\":125"
+    "\"collision_ray_rejected\":131"
+    "\"collision_ray_baseline_accepted_instances\":256"
+    "\"collision_ray_accepted_instance_delta\":-131"
+    "\"ray_ready_cells\":1"
+    "\"ray_blocked_cells\":0"
+    "\"ray_failed_cells\":0"
+    "\"ray_baseline_accepted_instances\":256"
+    "\"ray_accepted_instance_delta\":-131"
+    "\"outcome\":\"completed\""
+    "\"native_scene_complete\":false"
+)
+    string(FIND "${placement_first}" "${required_placement}" placement_position)
+    if(placement_position LESS 0)
+        message(FATAL_ERROR "missing collision ray placement evidence ${required_placement}")
+    endif()
+endforeach()
+file(GLOB_RECURSE placement_cgid_files "${placement_root}/*.cgid")
+if(placement_cgid_files)
+    message(FATAL_ERROR "collision ray placement created CGID output: ${placement_cgid_files}")
+endif()
+file(GLOB_RECURSE placement_private_files "${placement_root}/private/*")
+if(placement_private_files)
+    message(FATAL_ERROR "collision ray placement created private output: ${placement_private_files}")
+endif()
+
 set(failure_root "${ROOT}-failure")
 set(failure_plugin "${failure_root}/fixture.esm")
 set(failure_source "${failure_root}/assets")
@@ -112,6 +197,10 @@ if(NOT failure_writer_status EQUAL 0)
 endif()
 execute_process(
     COMMAND "${COMPILER}" --collision-scene-preflight
+        --collision-ray-placement-preflight
+        --collision-ray-depth 5
+        --collision-ray-height 7.5
+        --collision-layer-mask 18446744073709551615
         --asset-source "loose=${failure_source}" "${failure_plugin}"
     RESULT_VARIABLE failure_status
     OUTPUT_FILE "${failure_output}"
@@ -127,6 +216,9 @@ foreach(required_failure
     "\"operational_failure\":true"
     "\"event\":\"collision-scene-preflight-outcome\""
     "\"status\":\"operational-failure\""
+    "\"collision_ray_placement_status\":\"failed\""
+    "\"collision_ray_placement_ran\":false"
+    "\"ray_failed_cells\":1"
 )
     string(FIND "${failure_text}" "${required_failure}" failure_position)
     if(failure_position LESS 0)
