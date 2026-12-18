@@ -275,6 +275,34 @@ namespace ogc
         return true;
     }
 
+    bool ApplyMissingHeightLandInitialization(
+        LandscapeRecord& landscape,
+        float defaultLandHeight) noexcept
+    {
+        // Heights are rebuilt as (offset + deltas) * 8; dividing by 8 is exact
+        // for every finite normal float, so the rebuilt height equals the
+        // engine's plane value bit for bit.
+        const float offset = defaultLandHeight / 8.0F;
+        if ((landscape.flags & 0x1u) != 0u ||
+            landscape.heightOffset || landscape.heightDeltas ||
+            landscape.normals || landscape.colors ||
+            !std::isfinite(defaultLandHeight) ||
+            offset * 8.0F != defaultLandHeight) {
+            return false;
+        }
+        landscape.heightOffset = offset;
+        landscape.heightDeltas.emplace();
+        landscape.heightDeltas->fill(0);
+        landscape.normals.emplace();
+        landscape.normals->fill(0);
+        for (std::size_t vertex = 0; vertex < kLandscapeVertexCount; ++vertex) {
+            (*landscape.normals)[vertex * 3 + 2] = 0x7Fu;
+        }
+        landscape.colors.emplace();
+        landscape.colors->fill(0xFFu);
+        return true;
+    }
+
     DecodeResult<CellRecord> DecodeCellRecord(
         std::span<const std::byte> payload,
         const PluginRecord& record)

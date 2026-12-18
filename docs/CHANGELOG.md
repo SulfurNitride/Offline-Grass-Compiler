@@ -1,5 +1,16 @@
 # Change log
 
+## 2026-12-18 - LAND without height data
+
+- LAND records with grass textures but no height data (DATA bit `0x1` clear,
+  no VHGT/VNML/VCLR) are placed on a flat surface at the worldspace default
+  land height, as the engine does
+  ([experiment](experiments/E-missing-height-land.md)). Previously only four
+  pinned Soul Cairn records were handled.
+- New `missing-height-land-worldspace` and `missing-height-land` events.
+- `scripts/run-engine-cell-trace.sh` accepts `OGC_CELL_TRACE_WORLD`.
+- Frostbound and vanilla output are byte-identical to before.
+
 ## 2026-12-18 - Missing grass models
 
 - A grass record whose model is in no asset source no longer stops the

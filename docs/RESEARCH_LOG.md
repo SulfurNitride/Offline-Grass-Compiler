@@ -1,5 +1,14 @@
 # Research log
 
+## 2026-12-18 - LAND without height data
+
+**Confirmed:** ID 18788 picks `-2048.0f` unless the CELL is exterior with a
+worldspace, in which case ID 20483 walks `kUseLandData` parents and returns
+DNAM land height `+0x210`. With a test plugin giving `BluePalaceWingWorld`'s
+seven height-less LANDs grass (default 1024), all seven engine cells were
+byte-identical to the compiler. Details in
+[the experiment](experiments/E-missing-height-land.md).
+
 ## 2026-12-18 - Missing grass model
 
 **Confirmed:** in ID `15372` a null shape for a parameter jumps past the

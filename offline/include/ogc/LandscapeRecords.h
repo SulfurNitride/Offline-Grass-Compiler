@@ -131,6 +131,15 @@ namespace ogc
     [[nodiscard]] bool ApplyConfirmedSoulCairnRuntimeInitialization(
         LandscapeRecord& landscape,
         const SoulCairnRuntimeInitializationContext& context) noexcept;
+    // ID 18788 (LAND loaded-data initializer, Skyrim 1.6.1170) writes the
+    // worldspace default land height (ID 20483) to every height, an up normal
+    // [0,0,127] and white colour to every vertex before the record's VHGT,
+    // VNML and VCLR are parsed. A LAND whose DATA bit 0x1 is clear and that
+    // has none of those subrecords keeps these values. Returns false and
+    // leaves the record unchanged for any other record.
+    [[nodiscard]] bool ApplyMissingHeightLandInitialization(
+        LandscapeRecord& landscape,
+        float defaultLandHeight) noexcept;
     [[nodiscard]] DecodeResult<CellRecord> DecodeCellRecord(
         std::span<const std::byte> payload,
         const PluginRecord& record);

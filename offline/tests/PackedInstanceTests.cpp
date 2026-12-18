@@ -4888,8 +4888,38 @@ namespace
     }
 }
 
+void TestMissingHeightLandInitialization()
+{
+    for (const float height : { 1024.0F, -2048.0F, 0.0F, -4940.19727F, 100.0F }) {
+        ogc::LandscapeRecord land{};
+        land.flags = 0x1Cu;
+        Require(ogc::ApplyMissingHeightLandInitialization(land, height),
+            "missing-height LAND initializes");
+        const auto heights = ogc::ReconstructLandscapeHeights(land);
+        Require(static_cast<bool>(heights), "initialized LAND reconstructs");
+        for (const auto value : heights.value) {
+            Require(value == height, "every height equals the WRLD default");
+        }
+        Require(land.normals && (*land.normals)[2] == 0x7Fu &&
+                (*land.normals)[0] == 0u && (*land.normals)[1] == 0u,
+            "normals point straight up");
+        Require(land.colors && (*land.colors)[0] == 0xFFu,
+            "colours are white");
+    }
+    ogc::LandscapeRecord heightFlag{};
+    heightFlag.flags = 0x1Du;
+    Require(!ogc::ApplyMissingHeightLandInitialization(heightFlag, 0.0F),
+        "DATA bit 0x1 set is not initialized");
+    ogc::LandscapeRecord withColors{};
+    withColors.flags = 0x1Cu;
+    withColors.colors.emplace();
+    Require(!ogc::ApplyMissingHeightLandInitialization(withColors, 0.0F),
+        "a LAND with VCLR is not initialized");
+}
+
 int main()
 {
+    TestMissingHeightLandInitialization();
     TestSpecialValues();
     TestCapturedRecord();
     TestCgidCodec();

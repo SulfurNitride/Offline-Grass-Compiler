@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <exception>
 #include <memory>
 #include <thread>
@@ -135,6 +136,9 @@ namespace
         std::size_t winningRecordIndex{};
         std::uint8_t soulCairnInitializationIndex{
             kNoSoulCairnInitialization};
+        // Set when the winning LAND has no height data and was initialized
+        // like ID 18788 does, with this worldspace default land height.
+        std::optional<float> missingHeightLandDefault;
         std::array<std::int32_t, 2> coordinates{};
         // Times NGIO's PrecacheGrass schedule makes the engine generate this
         // cell; each generation appends one CGID document.
@@ -1574,6 +1578,37 @@ int main(int argc, char** argv)
         worldspaceDefinitions.insert_or_assign(
             MakeKey(winner.key), std::move(definition));
     }
+    // ID 20483: follow the parent while it exists and PNAM bit 0x1
+    // (kUseLandData) is set, then read that WRLD's DNAM land height. A missing
+    // DNAM or an unresolved chain is reported, not defaulted.
+    const auto resolveDefaultLandHeight =
+        [&](const ogc::FormKey& start) -> std::optional<float> {
+        auto current = MakeKey(start);
+        for (std::size_t depth = 0; depth <= worldspaceDefinitions.size();
+             ++depth) {
+            const auto found = worldspaceDefinitions.find(current);
+            if (found == worldspaceDefinitions.end()) {
+                return std::nullopt;
+            }
+            const auto& record = found->second.record;
+            if (record.parent && (record.parent->flags & 0x1u) != 0u) {
+                if (!found->second.resolvedParent) {
+                    return std::nullopt;
+                }
+                current = MakeKey(*found->second.resolvedParent);
+                continue;
+            }
+            if (!record.landDefaults) {
+                return std::nullopt;
+            }
+            return record.landDefaults->landHeight;
+        }
+        return std::nullopt;
+    };
+    std::atomic<std::size_t> missingHeightLandCells{};
+    std::mutex missingHeightLandMutex;
+    std::map<Key, std::pair<std::size_t, float>> missingHeightLandByWorld;
+    std::atomic<std::size_t> missingHeightLandUnresolved{};
     for (const auto& winner : winners.value) {
         const auto& input = inputs[winner.pluginIndex];
         const auto& record = input.snapshot.Index().records[winner.recordIndex];
@@ -2057,6 +2092,28 @@ int main(int argc, char** argv)
                             }
                         }
                     }
+                    std::optional<float> missingHeightLandDefault;
+                    if (!soulCairnInitializationIndex &&
+                        !landscape.value.heightOffset &&
+                        !landscape.value.heightDeltas &&
+                        (landscape.value.flags & 0x1u) == 0u) {
+                        const auto defaultHeight =
+                            resolveDefaultLandHeight(*worldspace.value);
+                        if (defaultHeight &&
+                            ogc::ApplyMissingHeightLandInitialization(
+                                landscape.value,
+                                *defaultHeight)) {
+                            missingHeightLandDefault = *defaultHeight;
+                            ++missingHeightLandCells;
+                            const std::lock_guard lock(missingHeightLandMutex);
+                            auto& world = missingHeightLandByWorld[
+                                MakeKey(*worldspace.value)];
+                            ++world.first;
+                            world.second = *defaultHeight;
+                        } else {
+                            ++missingHeightLandUnresolved;
+                        }
+                    }
                     std::optional<std::size_t> worldspaceIndex;
                     const auto indexedWorldspace = worldspaceNodeIndexes.find(
                         MakeKey(*worldspace.value));
@@ -2104,6 +2161,7 @@ int main(int argc, char** argv)
                         job.soulCairnInitializationIndex =
                             *soulCairnInitializationIndex;
                     }
+                    job.missingHeightLandDefault = missingHeightLandDefault;
                     job.coordinates = *cellDefinition->second.record.coordinates;
                     job.worldspaceEditorId = std::move(worldspaceEditorId);
                     job.rawWorldspaceFlags = rawWorldspaceFlags;
@@ -2339,6 +2397,14 @@ int main(int argc, char** argv)
                         job.soulCairnInitializationIndex])) {
                 placementFailures[index] =
                     "planned Soul Cairn initialization was rejected on replay";
+                return;
+            }
+            if (job.missingHeightLandDefault &&
+                !ogc::ApplyMissingHeightLandInitialization(
+                    landscape.value,
+                    *job.missingHeightLandDefault)) {
+                placementFailures[index] =
+                    "planned missing-height LAND initialization was rejected on replay";
                 return;
             }
             placements[index] = ogc::CompileBaseLandCell(
@@ -2728,6 +2794,14 @@ int main(int argc, char** argv)
                 payload.bytes, record);
             if (!landscape) {
                 failed.error = landscape.error;
+                return failed;
+            }
+            if (job.missingHeightLandDefault &&
+                !ogc::ApplyMissingHeightLandInitialization(
+                    landscape.value,
+                    *job.missingHeightLandDefault)) {
+                failed.error =
+                    "planned missing-height LAND initialization was rejected";
                 return failed;
             }
             const auto worldspaceDefinition = worldspaceDefinitions.find(
@@ -4388,6 +4462,21 @@ int main(int argc, char** argv)
         if (collisionCgidAssemblyOperationalFailure) {
             return EXIT_FAILURE;
         }
+    }
+    for (const auto& [world, entry] : missingHeightLandByWorld) {
+        Emit(
+            "\"event\":\"missing-height-land-worldspace\",\"worldspace\":" +
+            JsonString(FormKeyText(ogc::FormKey{ world.first, world.second })) +
+            ",\"cells\":" + std::to_string(entry.first) +
+            ",\"default_land_height\":" + JsonFloat(entry.second));
+    }
+    if (missingHeightLandCells != 0u || missingHeightLandUnresolved != 0u) {
+        Emit(
+            "\"event\":\"missing-height-land\",\"initialized_cells\":" +
+            std::to_string(missingHeightLandCells.load()) +
+            ",\"unresolved_default_cells\":" +
+            std::to_string(missingHeightLandUnresolved.load()) +
+            ",\"policy\":\"worldspace-default-land-height\"");
     }
     for (std::size_t index = 0; index < inputs.size(); ++index) {
         if (const auto count = resolver.value.OutOfRangeReferences(index)) {

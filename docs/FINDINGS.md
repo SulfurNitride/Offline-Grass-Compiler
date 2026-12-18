@@ -1,5 +1,18 @@
 # Current findings
 
+## 2026-12-18 - LAND without height data is flat at the worldspace default
+
+**Status:** Confirmed by code and an engine test at a non-zero default.
+
+A LAND with DATA bit `0x1` clear and no VHGT/VNML/VCLR keeps the values ID
+18788 writes before parsing: every height equals the worldspace's DNAM default
+land height (following parents with `kUseLandData`, ID 20483), normals point
+up and colours are white. This generalizes F-061 beyond Soul Cairn. In an
+engine test at default height 1024, all seven such cells were byte-identical.
+The large test list now compiles completely: 16,066 files in about 14 s, with
+1,390 such cells initialized. See
+[the experiment](experiments/E-missing-height-land.md).
+
 ## 2026-12-18 - A grass type with a missing model is skipped, not drawn
 
 **Status:** Confirmed by code and an engine run.
@@ -11,11 +24,9 @@ and writes no type for it. The compiler now does the same and reports a
 hidden model affects match, and the rest are within run variation. See
 [the experiment](experiments/E-missing-grass-model.md).
 
-With LE models and missing models handled, the large test list now stops on
-499 cells whose winning LAND has grass textures but no `VHGT` height data
-(444 in `vominheim.esm`, 35 in `Gray Fox Cowl.esm`, 15 in `Skyrim.esm`, 4 in
-`Dawnguard.esm`, 1 in `maelstrom.esp`). **Unknown:** what the engine does with
-such a LAND.
+With LE models and missing models handled, the large test list next stopped
+on 499 cells whose winning LAND has grass textures but no `VHGT` height data.
+That is resolved in the entry above.
 
 ## 2026-12-18 - LE grass models keep their NiTriShapeData counts
 

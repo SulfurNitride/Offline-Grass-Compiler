@@ -56,8 +56,9 @@ mkdir -p "${overlay}/Data/Grass"
 [[ -n "${OGC_CELL_TRACE_SEED_GRASS:-}" ]] && cp -a "${OGC_CELL_TRACE_SEED_GRASS}/." "${overlay}/Data/Grass/"
 rm -f "${skse_logs%/Skyrim Special Edition/SKSE}/Skyrim.INI/SKSE/GrassOracle.log"
 
-leaf="Tamrielx$(printf '%04d' "${cell%,*}" | sed 's/^-/-/')y$(printf '%04d' "${cell#*,}")"
-echo "tracing Tamriel (${cell}); waiting for ${leaf}.cgid"
+world="${OGC_CELL_TRACE_WORLD:-Tamriel}"
+leaf="${world}x$(printf '%04d' "${cell%,*}" | sed 's/^-/-/')y$(printf '%04d' "${cell#*,}")"
+echo "tracing ${world} (${cell}); waiting for ${leaf}.cgid"
 (
     cd "${overlay}"
     exec env STEAM_COMPAT_DATA_PATH="${prefix_root}" STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_root}" \
