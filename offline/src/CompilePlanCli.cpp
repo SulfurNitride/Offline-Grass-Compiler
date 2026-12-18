@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <new>
 #include <string>
@@ -42,6 +44,7 @@ namespace ogc
             "      --collision-ray-depth F          Explicit finite normalized ray depth (0..1000000).\n"
             "      --collision-ray-height F         Explicit finite normalized ray height (0..1000000].\n"
             "      --collision-layer-mask N        Explicit nonzero normalized collision-layer mask.\n"
+            "  @FILE                              Read more arguments from FILE, one per line.\n"
             "      --threads N                     Worker threads for per-cell work (default:\n"
             "                                      one per hardware thread; 1 runs serially).\n"
             "      --self-check                    Recompute each cell's placement and assembly in\n"
@@ -568,16 +571,48 @@ namespace ogc
                 return ParseCompilePlanCliArguments(
                     std::span<const std::string_view>{});
             }
-            std::vector<std::string_view> arguments;
-            arguments.reserve(static_cast<std::size_t>(argc - 1));
+            // "@FILE" expands to FILE's lines, one argument per line (UTF-8;
+            // a leading BOM, CR line ends and empty lines are ignored). Windows
+            // limits a command line to 32,767 characters, which a large load
+            // order exceeds.
+            std::vector<std::string> storage;
             for (int index = 1; index < argc; ++index) {
                 if (argv[index] == nullptr) {
                     return Invalid(
                         static_cast<std::size_t>(index),
                         "invalid null argv entry");
                 }
-                arguments.emplace_back(argv[index]);
+                const std::string_view argument = argv[index];
+                if (argument.size() < 2u || argument.front() != '@') {
+                    storage.emplace_back(argument);
+                    continue;
+                }
+                std::ifstream file(
+                    std::filesystem::path(argument.substr(1)),
+                    std::ios::binary);
+                if (!file) {
+                    return Invalid(
+                        static_cast<std::size_t>(index),
+                        "could not read response file " +
+                            std::string(argument.substr(1)));
+                }
+                std::string line;
+                bool first = true;
+                while (std::getline(file, line)) {
+                    if (first && line.starts_with("\xEF\xBB\xBF")) {
+                        line.erase(0, 3);
+                    }
+                    first = false;
+                    if (!line.empty() && line.back() == '\r') {
+                        line.pop_back();
+                    }
+                    if (!line.empty()) {
+                        storage.push_back(std::move(line));
+                    }
+                }
             }
+            std::vector<std::string_view> arguments(
+                storage.begin(), storage.end());
             return ParseCompilePlanCliArguments(arguments);
         } catch (const std::bad_alloc&) {
             return AllocationFailure();

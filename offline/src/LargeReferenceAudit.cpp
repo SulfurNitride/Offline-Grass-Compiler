@@ -5,6 +5,7 @@
 #include <limits>
 #include <new>
 #include <ranges>
+#include <stdexcept>
 #include <tuple>
 #include <utility>
 

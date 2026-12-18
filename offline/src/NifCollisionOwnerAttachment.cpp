@@ -15,8 +15,6 @@ namespace ogc
 {
     namespace
     {
-        constexpr std::size_t kNoIndex =
-            (std::numeric_limits<std::size_t>::max)();
 
         [[nodiscard]] bool AddChecked(
             std::size_t left,

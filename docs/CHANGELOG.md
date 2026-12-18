@@ -2,6 +2,20 @@
 
 
 
+## 2026-12-18 - Windows build
+
+- `scripts/build-offline-windows.sh` cross-builds `offline_compile_plan.exe`,
+  `offline_cgid_corpus_compare.exe` and `offline_cgid_inspect.exe` for
+  Windows x64 ([ADR 0124](decisions/0124-windows-build-and-response-files.md)).
+- `@FILE` response files, needed because Windows limits a command line to
+  32,767 characters.
+- An embedded UTF-8 manifest on Windows.
+- The output-directory check accepts a junction above the `Grass` directory.
+- Portability fixes: two unused constants removed and a missing `<stdexcept>`
+  include added.
+- **Result:** under Wine, the Windows build's Frostbound output is
+  byte-identical to the Linux output.
+
 ## 2026-12-18 - Large load-order compile test (1,135 plugins)
 
 - New `scripts/mo2-compile-args.py INSTANCE PROFILE` prints

@@ -64,10 +64,26 @@ namespace ogc
                     return "output Grass path has a missing directory component";
                 }
                 if (std::filesystem::is_symlink(status)) {
-                    return "output Grass path contains a symbolic link";
+                    return "output Grass path contains a symbolic link: " +
+                        current.string();
                 }
+#if defined(_WIN32)
+                // A directory junction or volume mount point above the Grass
+                // directory is part of the location the user chose (Wine
+                // presents Unix mount points this way). The Grass directory
+                // itself must still be a plain directory.
+                if (status.type() == std::filesystem::file_type::junction &&
+                    position != componentCount) {
+                    if (!std::filesystem::is_directory(current, error) || error) {
+                        return "output Grass path has a junction that is not a directory: " +
+                            current.string();
+                    }
+                    continue;
+                }
+#endif
                 if (!std::filesystem::is_directory(status)) {
-                    return "output Grass path contains a non-directory component";
+                    return "output Grass path contains a non-directory component: " +
+                        current.string();
                 }
             }
             return {};
