@@ -2,6 +2,21 @@
 
 
 
+## 2026-12-18 - Tracing Tamriel (13,23)
+
+- **Method:**
+  1. Logged every candidate in the cell with a trace build.
+  2. Added a search mode that drops quadrants 0 and 1 and burns k draws
+     before quadrant 2.
+  3. Simulated quadrants 0 and 1 offline from the cell's VTXT alpha and the
+     seed-299 sequence. The simulator reproduces our 54 draws anchor by
+     anchor.
+- **Confirmed:** k = 61 reproduces all 14 engine instances, at every position.
+  Without the drop, our quadrants 0 and 1 use 54 draws.
+- **Inference:** the only model that fits is one accepted-but-unwritten
+  candidate in quadrants 0 or 1 (5 possible candidates). Details are in
+  FINDINGS.
+
 ## 2026-12-18 - Frostbound engine sweeps
 
 **Confirmed:** under Wine, a stale `Plugins.txt` left by the game shadowed the

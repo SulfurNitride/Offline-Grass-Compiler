@@ -343,7 +343,10 @@ plugin INIs.
 
 In the 4 remaining multi-document leaves, the differing document also differs
 between the engine runs. The one stable mismatch is `Tamrielx0013y0023` (see
-FINDINGS). Next step: trace that cell's candidate loop in the engine.
+FINDINGS). The compiler-side trace is done: the engine uses 7 more random
+draws in quadrants 0 and 1. Next step: log the engine's candidate loop for
+this cell (for example a small SKSE hook after the density test) to see which
+candidate takes the extra draws and why it is not written.
 
 ## Next experiments
 

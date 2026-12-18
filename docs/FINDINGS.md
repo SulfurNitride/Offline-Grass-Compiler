@@ -20,6 +20,16 @@
     Merethic grasses match);
   - `iMaxGrassTypesPerTexure` (15 gives the same bytes);
   - CELL quadrant flags (USSEP changes only XCLR).
+- **Traced (2026-12-18):** the engine's 14 instances are exactly our quadrant 2
+  candidates when quadrants 0 and 1 use 61 random draws before quadrant 2.
+  Ours use 54. No change to anchor activation (alpha > 0..39), density-grid
+  thresholds, alpha rounding, or draws per slope rejection gives 61.
+  **Inference:** among the cell's 42 density candidates, the only fit is that
+  exactly one candidate in quadrants 0 or 1 takes an accepted instance's three
+  draws (lighting, rotation, height) but is not written. There are 5 possible
+  candidates. All six of our rejections there are slopes of 24 to 31 degrees,
+  against a 20 degree maximum. Telling them apart needs an engine-side log of
+  the candidate loop.
 - **Method:** the engine reference loaded the profile's 190 plugins and its
   `[Grass]` and plugin INIs. Its SKSE plugins were NGIO 1.6.4, Address Library,
   SSE Engine Fixes and Crash Logger. Loose interface files, and the assets
