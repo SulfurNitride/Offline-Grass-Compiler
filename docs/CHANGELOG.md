@@ -2,6 +2,26 @@
 
 
 
+## 2026-12-18 - Large load-order compile test (1,135 plugins)
+
+- New `scripts/mo2-compile-args.py INSTANCE PROFILE` prints
+  `offline_compile_plan` inputs for an MO2 profile without building a symlink
+  view. It reads only the top level of each source folder, which takes 0.2 s
+  for a 1,135-plugin load order. On Frostbound it produces the same plugin list and the
+  same grass output as the hand-built command.
+- `FormIdResolver::ResolveReference` takes an `OutOfRangeMasterPolicy`.
+  `offline_compile_plan` uses `resolveToSource`: a reference whose master
+  index is past the plugin's masters resolves to the plugin itself, as record
+  FormIDs already did. Each plugin's count is reported in an
+  `out-of-range-master-references` event. Research tools keep the strict
+  default.
+- A WRLD parent that cannot be resolved is reported
+  (`worldspace-parent-unresolved`) and ignored when its PNAM flags are 0; it
+  is still fatal otherwise.
+- **Result:** the 1,135-plugin load order reaches grass-geometry resolution in 10.8 s and
+  then stops on Folkvangr's LE-format (stream 83) grass NIFs. The compiler
+  supports only SSE stream 100 (see FINDINGS).
+
 ## 2026-12-18 - Compile in parallel, place each cell once
 
 - `offline_compile_plan` places each cell's grass once instead of three times,

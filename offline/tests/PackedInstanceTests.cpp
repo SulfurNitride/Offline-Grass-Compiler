@@ -4717,9 +4717,22 @@ namespace
             static_cast<bool>(selfReference) &&
                 selfReference.value == ogc::FormKey{ "patch.esp", 0x12345u },
             "payload FormID resolves to source plugin after all masters");
-        Require(
-            !resolver.value.ResolveReference(2, 0x03012345u),
-            "payload FormID rejects an out-of-range full-plugin index");
+        {
+            // Gray Fox Cowl.esm links its own records through a removed
+            // master index; such references resolve to the source plugin
+            // and are counted.
+            Require(
+                !resolver.value.ResolveReference(2, 0x03012345u),
+                "payload FormID rejects an out-of-range full-plugin index by default");
+            const auto before = resolver.value.OutOfRangeReferences(2);
+            const auto outOfRange = resolver.value.ResolveReference(
+                2, 0x03012345u, ogc::OutOfRangeMasterPolicy::resolveToSource);
+            Require(
+                static_cast<bool>(outOfRange) &&
+                    outOfRange.value == ogc::FormKey{ "patch.esp", 0x12345u } &&
+                    resolver.value.OutOfRangeReferences(2) == before + 1u,
+                "out-of-range master index resolves to the source plugin and is counted");
+        }
         Require(
             !resolver.value.ResolveReference(2, 0xFE001ABCu),
             "payload FormID rejects the runtime light layout");

@@ -166,6 +166,9 @@ namespace ogc
                 nextIndex++,
             });
         }
+        result.value.outOfRangeReferences_ =
+            std::make_shared<std::vector<std::atomic<std::uint64_t>>>(
+                result.value.contexts_.size());
         result.value.snapshotDescriptor_ = BuildSnapshotDescriptor(
             result.value.contexts_,
             result.value.runtimeContexts_);
@@ -187,7 +190,8 @@ namespace ogc
 
     LoadOrderResult<std::optional<FormKey>> FormIdResolver::ResolveReference(
         std::size_t sourcePluginIndex,
-        std::uint32_t rawFormId) const
+        std::uint32_t rawFormId,
+        OutOfRangeMasterPolicy policy) const
     {
         LoadOrderResult<std::optional<FormKey>> result{};
         if (sourcePluginIndex >= contexts_.size()) {
@@ -200,11 +204,32 @@ namespace ogc
         const auto& context = contexts_[sourcePluginIndex];
         const auto index = (rawFormId & 0xFF000000u) >> 24u;
         if (index >= context.full.size()) {
-            result.error = "payload FormID master index lies outside source context";
+            if (policy == OutOfRangeMasterPolicy::reject || index >= 0xFEu) {
+                result.error =
+                    "payload FormID master index lies outside source context";
+                return result;
+            }
+            if (outOfRangeReferences_ &&
+                sourcePluginIndex < outOfRangeReferences_->size()) {
+                (*outOfRangeReferences_)[sourcePluginIndex].fetch_add(
+                    1, std::memory_order_relaxed);
+            }
+            result.value = FormKey{ context.current, rawFormId & 0x00FFFFFFu };
             return result;
         }
         result.value = FormKey{ context.full[index], rawFormId & 0x00FFFFFFu };
         return result;
+    }
+
+    std::uint64_t FormIdResolver::OutOfRangeReferences(
+        std::size_t sourcePluginIndex) const noexcept
+    {
+        if (!outOfRangeReferences_ ||
+            sourcePluginIndex >= outOfRangeReferences_->size()) {
+            return 0;
+        }
+        return (*outOfRangeReferences_)[sourcePluginIndex].load(
+            std::memory_order_relaxed);
     }
 
     LoadOrderResult<std::uint32_t> FormIdResolver::EncodeRuntimeFormId(

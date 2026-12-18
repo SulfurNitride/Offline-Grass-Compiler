@@ -2,6 +2,33 @@
 
 
 
+## 2026-12-18 - Large load order: real-modlist blockers
+
+**Status:** Confirmed blockers. The engine behaviour for two of them is
+Inference or Unknown.
+
+A private test profile has 1,135 plugins and 698 asset sources. Its
+GrassControl.ini enables the ray cast, Extend-grass-count and
+`Ensure-max-grass-types-setting = 7`, so an engine-matching compile is not a
+parity target for this list.
+
+1. **Out-of-range master indexes (Confirmed in data).** `Gray Fox Cowl.esm` has
+   two masters, but 8 LTEX GNAM links and 1 WRLD WNAM use index 03. Every
+   local ID matches one of the plugin's own records (`02xxxxxx`), so the
+   plugin was saved with a master that was later removed.
+   **Inference:** the engine treats such FormIDs as the plugin's own, as the
+   compiler already did for record FormIDs. The compiler now resolves them
+   that way and reports a count per plugin.
+2. **LE-format grass NIFs (Unknown engine behaviour).** Folkvangr ships 11
+   loose grass models in NIF stream 83, the Skyrim LE format. The compiler
+   reads triangle and vertex counts only from SSE stream 100
+   `BSTriShape`. How SSE counts an LE `NiTriShape` for the CGID type header
+   is not established. The compile stops instead of guessing.
+
+Of the 289 grass models in use, 116 are SSE loose files, 11 are LE loose
+files and 162 come from BSAs. The BSA models have not been checked yet,
+because the compile stops before reaching them.
+
 ## 2026-12-18 - Frostbound: every leaf the engine reproduces matches
 
 **Status:** Confirmed (three engine sweeps and an engine-side trace).

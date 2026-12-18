@@ -2,7 +2,9 @@
 
 #include "ogc/PluginScanner.h"
 
+#include <atomic>
 #include <cstddef>
+#include <memory>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -56,6 +58,17 @@ namespace ogc
         }
     };
 
+    // How ResolveReference treats a master index past the source plugin's
+    // own index (below the runtime-only FE/FF range).
+    enum class OutOfRangeMasterPolicy
+    {
+        reject,
+        // Resolve to the source plugin, as ResolveRecord does for records,
+        // and count it (Inference: the engine treats such FormIDs as the
+        // plugin's own).
+        resolveToSource,
+    };
+
     class FormIdResolver
     {
     public:
@@ -81,16 +94,23 @@ namespace ogc
             std::uint32_t rawFormId) const;
         [[nodiscard]] LoadOrderResult<std::optional<FormKey>> ResolveReference(
             std::size_t sourcePluginIndex,
-            std::uint32_t rawFormId) const;
+            std::uint32_t rawFormId,
+            OutOfRangeMasterPolicy policy = OutOfRangeMasterPolicy::reject) const;
         [[nodiscard]] LoadOrderResult<std::uint32_t> EncodeRuntimeFormId(
             const FormKey& key) const;
         [[nodiscard]] std::size_t PluginCount() const noexcept;
+        // References resolved under OutOfRangeMasterPolicy::resolveToSource,
+        // per source plugin.
+        [[nodiscard]] std::uint64_t OutOfRangeReferences(
+            std::size_t sourcePluginIndex) const noexcept;
         [[nodiscard]] std::string_view SnapshotDescriptor() const noexcept;
 
     private:
         std::vector<PluginContext> contexts_;
         std::vector<RuntimePluginContext> runtimeContexts_;
         std::string snapshotDescriptor_;
+        std::shared_ptr<std::vector<std::atomic<std::uint64_t>>>
+            outOfRangeReferences_;
     };
 
     [[nodiscard]] LoadOrderResult<PluginHeader> DecodePluginHeader(

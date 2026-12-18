@@ -1539,14 +1539,31 @@ int main(int argc, char** argv)
         if (worldspace.value.parent) {
             const auto parent = resolver.value.ResolveReference(
                 winner.pluginIndex,
-                worldspace.value.parent->worldspaceFormId);
-            if (!parent) {
+                worldspace.value.parent->worldspaceFormId,
+                ogc::OutOfRangeMasterPolicy::resolveToSource);
+            if (!parent && worldspace.value.parent->flags == 0) {
+                // A parent the world inherits nothing from (PNAM flags 0)
+                // cannot change its land, water or grass. Report the broken
+                // link and keep the world without a parent. Seen in
+                // Gray Fox Cowl.esm (mannyGFL, WNAM 03200000 with two masters).
+                Emit(
+                    "\"event\":\"worldspace-parent-unresolved\",\"plugin\":" +
+                    JsonString(input.snapshot.Header().name) +
+                    ",\"worldspace\":" + JsonString(FormKeyText(winner.key)) +
+                    ",\"editor_id\":" + JsonString(worldspace.value.editorId) +
+                    ",\"raw_parent_form_id\":" +
+                    std::to_string(worldspace.value.parent->worldspaceFormId) +
+                    ",\"parent_flags\":0,\"policy\":\"ignored-no-inherited-data\"");
+            }
+            else if (!parent) {
                 EmitError(
                     input.path.string() +
                     ": failed to resolve WRLD WNAM parent FormID");
                 return EXIT_FAILURE;
             }
-            definition.resolvedParent = std::move(parent.value);
+            else {
+                definition.resolvedParent = std::move(parent.value);
+            }
         }
         definition.record = std::move(worldspace.value);
         definition.source = ogc::SoulCairnSourceProvenance{
@@ -1652,7 +1669,8 @@ int main(int argc, char** argv)
         for (const auto rawGrass : texture.value.grasses) {
             const auto grass = resolver.value.ResolveReference(
                 winner.pluginIndex,
-                rawGrass);
+                rawGrass,
+                ogc::OutOfRangeMasterPolicy::resolveToSource);
             if (!grass) {
                 EmitError(input.path.string() + ": failed to resolve LTEX GNAM: " +
                     grass.error);
@@ -1806,10 +1824,12 @@ int main(int argc, char** argv)
             }
             const auto worldspace = resolver.value.ResolveReference(
                 winner.pluginIndex,
-                landscape.value.worldspaceFormId);
+                landscape.value.worldspaceFormId,
+                ogc::OutOfRangeMasterPolicy::resolveToSource);
             const auto cell = resolver.value.ResolveReference(
                 winner.pluginIndex,
-                landscape.value.cellFormId);
+                landscape.value.cellFormId,
+                ogc::OutOfRangeMasterPolicy::resolveToSource);
             if (!worldspace || !cell) {
                 EmitError(input.path.string() + ": failed to resolve LAND context");
                 return EXIT_FAILURE;
@@ -1839,7 +1859,8 @@ int main(int argc, char** argv)
                     ++effectiveTextureSlots;
                     const auto texture = resolver.value.ResolveReference(
                         winner.pluginIndex,
-                        layer->textureFormId);
+                        layer->textureFormId,
+                ogc::OutOfRangeMasterPolicy::resolveToSource);
                     if (!texture) {
                         textureResolutionError =
                             "failed to resolve LAND texture layer";
@@ -2366,7 +2387,8 @@ int main(int argc, char** argv)
             }
             const auto worldspace = resolver.value.ResolveReference(
                 winner.pluginIndex,
-                record.worldspaceFormId);
+                record.worldspaceFormId,
+                ogc::OutOfRangeMasterPolicy::resolveToSource);
             if (!worldspace || !worldspace.value) {
                 continue;
             }
@@ -4342,6 +4364,15 @@ int main(int argc, char** argv)
                 JsonString(collisionCgidAssemblyOperationalError)));
         if (collisionCgidAssemblyOperationalFailure) {
             return EXIT_FAILURE;
+        }
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+        if (const auto count = resolver.value.OutOfRangeReferences(index)) {
+            Emit(
+                "\"event\":\"out-of-range-master-references\",\"plugin\":" +
+                JsonString(inputs[index].snapshot.Header().name) +
+                ",\"references\":" + std::to_string(count) +
+                ",\"policy\":\"resolved-to-source-plugin-inference\"");
         }
     }
     Emit(
