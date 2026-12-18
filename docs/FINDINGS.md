@@ -2,9 +2,37 @@
 
 
 
+## 2026-12-18 - Frostbound: every leaf the engine reproduces matches
+
+**Status:** Confirmed (three engine sweeps and an engine-side trace).
+
+- **`Tamrielx0013y0023` is not a compiler difference.** A third sweep, run with
+  the GrassOracle hooks loaded and crashing at different points (3 launches,
+  not 4), wrote our 11 instances. The only difference is the uninitialised aux
+  field.
+- **Engine-side trace (GrassOracle Stage 1, filtered to seed 299):** the
+  engine's position, lighting, rotation and height draws, slope-passing
+  candidates and committed words for that cell equal our compiler's, draw for
+  draw. The same holds for the plain cell-load fixture and for NGIO resumed at
+  launch 4's first stop. Sweeps 1 and 2 crashed at the same points and both
+  wrote a 14-instance version. Which version the engine writes depends on the
+  session's launch history.
+- **Unknown:** the state that adds the 7 draws in those sessions.
+- **Three-run scoring:**
+
+  | Leaves | Count |
+  |---|---|
+  | All three runs agree (single-document) | 5,678, all match |
+  | Unstable, matching at least one run | 1,511 |
+  | Unstable, matching no run | 21 |
+  | Multi-document | 161 |
+
+  With only two runs, launch-history effects that happen to repeat can pass as
+  stable, so stable-leaf scoring should use runs that crash at different points.
+
 ## 2026-12-18 - The Frostbound engine corpus is reproduced on all but one repeatable leaf
 
-**Status:** Confirmed for 190-plugin Frostbound. One cell is Unknown.
+**Status:** Superseded the same day. The one exception is engine run variation (see above).
 
 - **Leaf set:** two engine sweeps and the compiler write the same 7,371 leaves,
   with no failed cells.

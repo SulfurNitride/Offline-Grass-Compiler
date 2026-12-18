@@ -2,6 +2,9 @@
 
 #include "ContextHook.h"
 
+#include <cstdio>
+#include <cstdlib>
+
 namespace grass_oracle
 {
     namespace
@@ -17,10 +20,60 @@ namespace grass_oracle
         constexpr std::uint32_t kLightingDrawReadyRva = 0x203EB5;
         constexpr std::uint32_t kRotationDrawReadyRva = 0x203F64;
         constexpr std::uint32_t kHeightDrawReadyRva = 0x2042BA;
-        constexpr std::size_t kEntryLimit = 16;
-        constexpr std::size_t kCandidateLimit = 128;
-        constexpr std::size_t kCommitLimit = 64;
-        constexpr std::size_t kPackingLimit = 64;
+        // GRASS_ORACLE_TRACE_LIMIT raises every per-hook log limit, so a
+        // whole loaded cell grid can be traced (default: the original
+        // Riverwood fixture limits).
+        std::size_t kEntryLimit = 16;
+        std::size_t kCandidateLimit = 128;
+        std::size_t kCommitLimit = 64;
+        std::size_t kPackingLimit = 64;
+        std::size_t kSeedLimit = 16;
+        // GRASS_ORACLE_FIXTURE_CELL="x,y" selects the Tamriel cell the
+        // fixture loads (default: Riverwood, 4,-12).
+        // GRASS_ORACLE_TRACE_SEED=N logs only while the hooking thread is
+        // generating a cell whose grass RNG seed is N (cellX * cellY).
+        std::uint32_t g_traceSeed = 0;
+        bool g_traceSeedSet = false;
+        thread_local bool t_traceThisCell = true;
+        std::int32_t g_fixtureCellX = 4;
+        std::int32_t g_fixtureCellY = -12;
+
+        void ReadTraceEnvironment()
+        {
+            char buffer[64]{};
+            const auto limitLength = GetEnvironmentVariableA(
+                "GRASS_ORACLE_TRACE_LIMIT", buffer, sizeof(buffer));
+            if (limitLength > 0 && limitLength < sizeof(buffer)) {
+                const auto limit =
+                    static_cast<std::size_t>(std::strtoull(buffer, nullptr, 10));
+                if (limit > 0) {
+                    kEntryLimit = kCandidateLimit = kCommitLimit =
+                        kPackingLimit = kSeedLimit = limit;
+                }
+            }
+            const auto seedLength = GetEnvironmentVariableA(
+                "GRASS_ORACLE_TRACE_SEED", buffer, sizeof(buffer));
+            if (seedLength > 0 && seedLength < sizeof(buffer)) {
+                g_traceSeed = static_cast<std::uint32_t>(
+                    std::strtoul(buffer, nullptr, 10));
+                g_traceSeedSet = true;
+            }
+            const auto cellLength = GetEnvironmentVariableA(
+                "GRASS_ORACLE_FIXTURE_CELL", buffer, sizeof(buffer));
+            if (cellLength > 0 && cellLength < sizeof(buffer)) {
+                int x = 0;
+                int y = 0;
+                if (std::sscanf(buffer, "%d,%d", &x, &y) == 2) {
+                    g_fixtureCellX = x;
+                    g_fixtureCellY = y;
+                }
+            }
+            SKSE::log::info(
+                "Stage1 trace settings: limit={} fixture-cell=({}, {})",
+                kCommitLimit,
+                g_fixtureCellX,
+                g_fixtureCellY);
+        }
 
         std::atomic<std::size_t> g_entryCount{ 0 };
         std::atomic<std::size_t> g_candidateCount{ 0 };
@@ -76,8 +129,8 @@ namespace grass_oracle
         void LoadRiverwoodFixture()
         {
             constexpr RE::FormID kTamrielWorldspace = 0x0000003C;
-            constexpr std::int32_t kRiverwoodCellX = 4;
-            constexpr std::int32_t kRiverwoodCellY = -12;
+            const std::int32_t kRiverwoodCellX = g_fixtureCellX;
+            const std::int32_t kRiverwoodCellY = g_fixtureCellY;
             auto* player = RE::PlayerCharacter::GetSingleton();
             auto* worldspace = RE::TESForm::LookupByID<RE::TESWorldSpace>(
                 kTamrielWorldspace);
@@ -172,6 +225,13 @@ namespace grass_oracle
                     return RE::BSEventNotifyControl::kContinue;
                 }
 
+                char noFixture[8]{};
+                if (GetEnvironmentVariableA(
+                        "GRASS_ORACLE_NO_FIXTURE", noFixture, sizeof(noFixture)) > 0) {
+                    SKSE::log::info(
+                        "Stage1 fixture disabled; hooks only (GRASS_ORACLE_NO_FIXTURE)");
+                    return RE::BSEventNotifyControl::kContinue;
+                }
                 ConfigureFixtureGrassSettings();
                 auto* tasks = SKSE::GetTaskInterface();
                 if (!tasks) {
@@ -341,6 +401,9 @@ namespace grass_oracle
 
         void OnLoopReady(CONTEXT& context)
         {
+            if (!t_traceThisCell) {
+                return;
+            }
             const auto sequence =
                 g_entryCount.fetch_add(1, std::memory_order_relaxed);
             if (sequence >= kEntryLimit) {
@@ -409,6 +472,9 @@ namespace grass_oracle
 
         void OnCandidateAccepted(CONTEXT& context)
         {
+            if (!t_traceThisCell) {
+                return;
+            }
             const auto sequence =
                 g_candidateCount.fetch_add(1, std::memory_order_relaxed);
             if (sequence >= kCandidateLimit) {
@@ -489,6 +555,9 @@ namespace grass_oracle
 
         void OnPackInput(CONTEXT& context)
         {
+            if (!t_traceThisCell) {
+                return;
+            }
             const auto sequence =
                 g_packInputCount.fetch_add(1, std::memory_order_relaxed);
             if (sequence >= kPackingLimit) {
@@ -521,6 +590,9 @@ namespace grass_oracle
 
         void OnOrientationReady(CONTEXT& context)
         {
+            if (!t_traceThisCell) {
+                return;
+            }
             const auto sequence =
                 g_orientationCount.fetch_add(1, std::memory_order_relaxed);
             if (sequence >= kPackingLimit) {
@@ -558,6 +630,9 @@ namespace grass_oracle
 
         void OnRecordCommitted(CONTEXT& context)
         {
+            if (!t_traceThisCell) {
+                return;
+            }
             const auto sequence =
                 g_commitCount.fetch_add(1, std::memory_order_relaxed);
             if (sequence >= kCommitLimit) {
@@ -612,9 +687,16 @@ namespace grass_oracle
 
         void OnRandomSeed(CONTEXT& context)
         {
+            if (g_traceSeedSet) {
+                t_traceThisCell =
+                    static_cast<std::uint32_t>(context.Rdx) == g_traceSeed;
+                if (!t_traceThisCell) {
+                    return;
+                }
+            }
             const auto sequence =
                 g_randomSeedCount.fetch_add(1, std::memory_order_relaxed);
-            if (sequence >= 16) {
+            if (sequence >= kSeedLimit) {
                 return;
             }
             SKSE::log::info(
@@ -627,6 +709,9 @@ namespace grass_oracle
 
         void OnPositionDrawsReady(CONTEXT& context)
         {
+            if (!t_traceThisCell) {
+                return;
+            }
             const auto sequence =
                 g_positionDrawCount.fetch_add(1, std::memory_order_relaxed);
             if (sequence >= kCandidateLimit) {
@@ -642,6 +727,9 @@ namespace grass_oracle
 
         void OnLightingDrawReady(CONTEXT& context)
         {
+            if (!t_traceThisCell) {
+                return;
+            }
             const auto sequence =
                 g_lightingDrawCount.fetch_add(1, std::memory_order_relaxed);
             if (sequence >= kCommitLimit) {
@@ -656,6 +744,9 @@ namespace grass_oracle
 
         void OnRotationDrawReady(CONTEXT& context)
         {
+            if (!t_traceThisCell) {
+                return;
+            }
             const auto sequence =
                 g_rotationDrawCount.fetch_add(1, std::memory_order_relaxed);
             if (sequence >= kCommitLimit) {
@@ -670,6 +761,9 @@ namespace grass_oracle
 
         void OnHeightDrawReady(CONTEXT& context)
         {
+            if (!t_traceThisCell) {
+                return;
+            }
             const auto sequence =
                 g_heightDrawCount.fetch_add(1, std::memory_order_relaxed);
             if (sequence >= kCommitLimit) {
@@ -685,6 +779,7 @@ namespace grass_oracle
 
     bool InstallInstrumentation(std::uintptr_t moduleBase)
     {
+        ReadTraceEnvironment();
         constexpr std::array<std::uint8_t, 6> entrySignature{
             0x33, 0xD2, 0x8B, 0xF2, 0x8B, 0xC2
         };

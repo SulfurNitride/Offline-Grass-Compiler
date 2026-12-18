@@ -2,6 +2,16 @@
 
 
 
+## 2026-12-18 - Engine-side cell trace
+
+- GrassOracle Stage 1 instrumentation gains four environment variables: a
+  fixture cell, a hooks-only mode for NGIO runs, a seed filter and a log
+  limit.
+- New `scripts/run-engine-cell-trace.sh` traces one Tamriel cell, through the
+  fixture or through NGIO resumed from a given `PrecacheGrass.txt`.
+- **Result:** Tamriel (13,23) is engine run variation, not a compiler
+  difference. With three engine runs, every stable Frostbound leaf matches.
+
 ## 2026-12-18 - Frostbound engine parity
 
 - `run-engine-reference-sweep.sh`:

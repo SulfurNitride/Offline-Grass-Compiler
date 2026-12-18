@@ -2,6 +2,27 @@
 
 
 
+## 2026-12-18 - Engine-side trace of Tamriel (13,23)
+
+**Method:** the GrassOracle Stage 1 hooks, rebuilt with
+`GRASS_ORACLE_FIXTURE_CELL`, `GRASS_ORACLE_NO_FIXTURE`, `GRASS_ORACLE_TRACE_SEED`
+and `GRASS_ORACLE_TRACE_LIMIT`. They were run through
+`scripts/run-engine-cell-trace.sh` and in a full sweep. The builder image now
+pairs clang 18.1 with MSVC STL 202503, so the build adds
+`/D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH`.
+
+**Confirmed:** four contexts produced our 11 instances, with every logged draw
+and committed word equal to the compiler's:
+- the direct cell-load fixture;
+- NGIO resumed at (14,24);
+- NGIO resumed at launch 4's first stop, with or without the hooks, and with
+  or without that launch's earlier grass files;
+- a full traced sweep.
+
+Sweeps 1 and 2, whose crashes fell at the same points, wrote 14.
+
+**Confirmed:** the three-run stable set has no mismatch (FINDINGS).
+
 ## 2026-12-18 - Tracing Tamriel (13,23)
 
 - **Method:**
