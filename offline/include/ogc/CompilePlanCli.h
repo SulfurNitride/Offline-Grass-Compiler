@@ -43,6 +43,11 @@ namespace ogc
         bool ngioAppendRegenerations{};
         bool duplicateLandLastLoaded{};
         std::int32_t ngioGridsToLoad{ 5 };
+        // Worker threads for per-cell work; 0 means one per hardware thread.
+        std::uint32_t threads{};
+        // Recompute placement and assembly in every stage and compare, as
+        // earlier versions always did.
+        bool selfCheck{};
         std::filesystem::path outputGrassDirectory;
         std::vector<std::string> assetSourceTexts;
         std::vector<std::filesystem::path> settingsPaths;

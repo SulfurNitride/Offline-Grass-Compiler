@@ -42,6 +42,10 @@ namespace ogc
             "      --collision-ray-depth F          Explicit finite normalized ray depth (0..1000000).\n"
             "      --collision-ray-height F         Explicit finite normalized ray height (0..1000000].\n"
             "      --collision-layer-mask N        Explicit nonzero normalized collision-layer mask.\n"
+            "      --threads N                     Worker threads for per-cell work (default:\n"
+            "                                      one per hardware thread; 1 runs serially).\n"
+            "      --self-check                    Recompute each cell's placement and assembly in\n"
+            "                                      every stage and require identical bytes.\n"
             "      --generate-grass OUTPUT_GRASS_DIR\n"
             "                                      Generate CGID files (implies base-LAND).\n"
             "      --asset-source SPEC              Explicit loose=DIR or bsa=ARCHIVE source;\n"
@@ -326,6 +330,26 @@ namespace ogc
                 }
                 if (option == "--ngio-task-grid") {
                     options.ngioTaskGrid = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--threads") {
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(index, "option --threads requires a value");
+                    }
+                    std::uint32_t threads{};
+                    if (!ParseStrictNumber(arguments[index + 1u], threads) ||
+                        threads > 1024u) {
+                        return Invalid(
+                            index,
+                            "option --threads requires an integer from 0 to 1024");
+                    }
+                    options.threads = threads;
+                    index += 2u;
+                    continue;
+                }
+                if (option == "--self-check") {
+                    options.selfCheck = true;
                     ++index;
                     continue;
                 }

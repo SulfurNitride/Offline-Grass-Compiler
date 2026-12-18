@@ -2,6 +2,16 @@
 
 
 
+## 2026-12-18 - Compile in parallel, place each cell once
+
+- `offline_compile_plan` places each cell's grass once instead of three times,
+  and runs placement, assembly and the NGIO schedule simulation on every
+  hardware thread ([ADR 0123](decisions/0123-single-placement-parallel-cells.md)).
+- New options: `--threads N` and `--self-check` (the old
+  recompute-and-compare path).
+- **Frostbound:** 23.7 s → 4.9 s, with identical output on 7,371 leaves.
+- **Vanilla:** 5.3 s, with identical output on 7,610 leaves.
+
 ## 2026-12-18 - Engine Matching mode
 
 - `offline_compile_plan --mode engine-matching` sets `--ngio-task-grid`,

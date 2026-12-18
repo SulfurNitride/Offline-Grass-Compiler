@@ -21,6 +21,10 @@
 #include "ogc/WorldspaceRecords.h"
 
 #include <algorithm>
+#include <atomic>
+#include <exception>
+#include <memory>
+#include <thread>
 #include <array>
 #include <bit>
 #include <chrono>
@@ -58,6 +62,54 @@ namespace
     constexpr std::size_t kMaxSoulCairnInitializationContexts = 4u;
 
     using Key = std::pair<std::string, std::uint32_t>;
+
+    // Runs body(0..count-1) on up to `threads` workers (0 = one per hardware
+    // thread). Each index is independent; callers write only to their own
+    // slot. The first exception is rethrown after every worker has stopped.
+    template <class Body>
+    void ParallelFor(std::size_t count, std::uint32_t threads, Body&& body)
+    {
+        std::size_t workers = threads != 0 ?
+            threads : std::max(1u, std::thread::hardware_concurrency());
+        workers = std::min(workers, count);
+        if (workers <= 1) {
+            for (std::size_t index = 0; index < count; ++index) {
+                body(index);
+            }
+            return;
+        }
+        std::atomic<std::size_t> next{ 0 };
+        std::atomic<bool> stop{ false };
+        std::exception_ptr failure;
+        std::atomic_flag failureClaimed = ATOMIC_FLAG_INIT;
+        {
+            std::vector<std::jthread> pool;
+            pool.reserve(workers);
+            for (std::size_t worker = 0; worker < workers; ++worker) {
+                pool.emplace_back([&] {
+                    while (!stop.load(std::memory_order_relaxed)) {
+                        const auto index =
+                            next.fetch_add(1, std::memory_order_relaxed);
+                        if (index >= count) {
+                            return;
+                        }
+                        try {
+                            body(index);
+                        } catch (...) {
+                            if (!failureClaimed.test_and_set()) {
+                                failure = std::current_exception();
+                            }
+                            stop.store(true, std::memory_order_relaxed);
+                            return;
+                        }
+                    }
+                });
+            }
+        }
+        if (failure) {
+            std::rethrow_exception(failure);
+        }
+    }
 
     struct PluginInput
     {
@@ -133,6 +185,12 @@ namespace
         std::uint64_t placementInstances{};
         std::uint64_t placementPayloadBytes{};
         std::vector<PlacementTypeSummary> placementTypeSummaries;
+        // Placement computed outside the plan loop (in parallel). Kept for
+        // assembly unless the job's placement inputs change afterwards.
+        bool placementDeferred{};
+        std::shared_ptr<const ogc::BaseLandCompileResult> placementResult;
+        // The assembled file, kept for publication.
+        std::shared_ptr<const ogc::CgidFile> assembledFile;
         std::string collisionRayPlacementStatus{ "not-requested" };
         std::string collisionRayPlacementError;
         bool collisionRayPlacementRan{};
@@ -1048,6 +1106,8 @@ int main(int argc, char** argv)
     const bool ngioAppendRegenerations = cli.ngioAppendRegenerations;
     const bool duplicateLandLastLoaded = cli.duplicateLandLastLoaded;
     const std::int32_t ngioGridsToLoad = cli.ngioGridsToLoad;
+    const std::uint32_t threads = cli.threads;
+    const bool selfCheck = cli.selfCheck;
     const auto typeDuplicationPolicy = cli.ngioExtendGrassCount ?
         ogc::CgidTypeDuplicationPolicy::ngioExtendGrassCount :
         ogc::CgidTypeDuplicationPolicy::stockEngine;
@@ -1649,6 +1709,70 @@ int main(int argc, char** argv)
     std::size_t missingCellCoordinates = 0;
     std::size_t missingContextReferences = 0;
     std::size_t landscapeCount = 0;
+    // Copies a placement's status, counters and per-type summaries into its
+    // job. Returns false if the payload size overflows.
+    const auto applyPlacementSummary =
+        [&](CellJob& job, const ogc::BaseLandCompileResult& placement) {
+            job.placementStatus = std::string(
+                BaseLandCompileStatusText(placement.status));
+            job.placementError = placement.error;
+            job.placementTypes = placement.encounteredGrasses.size();
+            job.placementParameterBatches = placement.parameterBatches.size();
+            job.placementCandidates = placement.counters.candidatesTested;
+            job.placementDensityPasses =
+                placement.counters.candidatesPassingDensity;
+            job.placementWaterRejected = placement.counters.waterRejected;
+            job.placementSlopeRejected = placement.counters.slopeRejected;
+            job.placementSceneQueries = placement.counters.sceneQueries;
+            job.placementSceneAcceptedUnchanged =
+                placement.counters.sceneAcceptedUnchanged;
+            job.placementSceneRejected = placement.counters.sceneRejected;
+            job.placementSceneRelocated = placement.counters.sceneRelocated;
+            job.placementSceneUnsupported =
+                placement.counters.sceneUnsupported;
+            job.placementSceneErrors = placement.counters.sceneErrors;
+            job.placementInstances = placement.counters.acceptedInstances;
+            constexpr std::uint64_t kPackedInstanceBytes =
+                ogc::kGrassInstanceHalfwordStride * sizeof(std::uint16_t);
+            if (job.placementInstances >
+                (std::numeric_limits<std::uint64_t>::max)() /
+                    kPackedInstanceBytes) {
+                return false;
+            }
+            job.placementPayloadBytes =
+                job.placementInstances * kPackedInstanceBytes;
+            job.placementTypeSummaries.clear();
+            job.placementTypeSummaries.reserve(
+                placement.encounteredGrasses.size());
+            for (const auto& encountered : placement.encounteredGrasses) {
+                PlacementTypeSummary summary{
+                    encountered.key,
+                    encountered.runtimeFormId,
+                    {},
+                    ogc::kPackedWordsFnv1a64Offset,
+                };
+                for (const auto& batch : placement.parameterBatches) {
+                    if (batch.grass == encountered.key &&
+                        batch.quadrant < summary.quadrantInstances.size()) {
+                        summary.quadrantInstances[batch.quadrant] +=
+                            batch.packedWords.size() /
+                            ogc::kGrassInstanceHalfwordStride;
+                        summary.packedDigest = ogc::UpdatePackedWordsFnv1a64(
+                            summary.packedDigest,
+                            batch.packedWords);
+                    }
+                }
+                job.placementTypeSummaries.push_back(std::move(summary));
+            }
+            if (generateGrass && !placement) {
+                job.assemblyStatus = "blocked-placement";
+                job.assemblyError = placement.error;
+            }
+            return true;
+        };
+    // Without collision preflight, placement needs only the job's own inputs,
+    // so it runs after the loop, in parallel.
+    const bool deferPlacement = compileBaseLand && !collisionScenePreflight;
     const auto planningStarted = std::chrono::steady_clock::now();
     for (std::size_t position = 0; position < winners.value.size(); ++position) {
         const auto& winner = winners.value[position];
@@ -1914,7 +2038,7 @@ int main(int argc, char** argv)
                     }
 
                     std::optional<ogc::BaseLandCompileResult> placement;
-                    if (compileBaseLand) {
+                    if (compileBaseLand && !deferPlacement) {
                         placement = ogc::CompileBaseLandCell(
                             ogc::LandscapeSurfaceCellView{
                                 *cellDefinition->second.record.coordinates,
@@ -1978,79 +2102,10 @@ int main(int argc, char** argv)
                     job.perTextureCappedAnchorLinks =
                         perTextureCappedAnchorLinks;
                     job.totalCappedAnchorLinks = totalCappedAnchorLinks;
-                    if (placement) {
-                        job.placementStatus = std::string(
-                            BaseLandCompileStatusText(placement->status));
-                        job.placementError = placement->error;
-                        job.placementTypes =
-                            placement->encounteredGrasses.size();
-                        job.placementParameterBatches =
-                            placement->parameterBatches.size();
-                        job.placementCandidates =
-                            placement->counters.candidatesTested;
-                        job.placementDensityPasses =
-                            placement->counters.candidatesPassingDensity;
-                        job.placementWaterRejected =
-                            placement->counters.waterRejected;
-                        job.placementSlopeRejected =
-                            placement->counters.slopeRejected;
-                        job.placementSceneQueries =
-                            placement->counters.sceneQueries;
-                        job.placementSceneAcceptedUnchanged =
-                            placement->counters.sceneAcceptedUnchanged;
-                        job.placementSceneRejected =
-                            placement->counters.sceneRejected;
-                        job.placementSceneRelocated =
-                            placement->counters.sceneRelocated;
-                        job.placementSceneUnsupported =
-                            placement->counters.sceneUnsupported;
-                        job.placementSceneErrors =
-                            placement->counters.sceneErrors;
-                        job.placementInstances =
-                            placement->counters.acceptedInstances;
-                        constexpr std::uint64_t kPackedInstanceBytes =
-                            ogc::kGrassInstanceHalfwordStride *
-                            sizeof(std::uint16_t);
-                        if (job.placementInstances >
-                            (std::numeric_limits<std::uint64_t>::max)() /
-                                kPackedInstanceBytes) {
-                            EmitError(
-                                "logical placement payload size overflowed");
-                            return EXIT_FAILURE;
-                        }
-                        job.placementPayloadBytes =
-                            job.placementInstances * kPackedInstanceBytes;
-                        job.placementTypeSummaries.reserve(
-                            placement->encounteredGrasses.size());
-                        for (const auto& encountered :
-                             placement->encounteredGrasses) {
-                            PlacementTypeSummary summary{
-                                encountered.key,
-                                encountered.runtimeFormId,
-                                {},
-                                ogc::kPackedWordsFnv1a64Offset,
-                            };
-                            for (const auto& batch :
-                                 placement->parameterBatches) {
-                                if (batch.grass == encountered.key &&
-                                    batch.quadrant <
-                                        summary.quadrantInstances.size()) {
-                                    summary.quadrantInstances[batch.quadrant] +=
-                                        batch.packedWords.size() /
-                                        ogc::kGrassInstanceHalfwordStride;
-                                    summary.packedDigest =
-                                        ogc::UpdatePackedWordsFnv1a64(
-                                            summary.packedDigest,
-                                            batch.packedWords);
-                                }
-                            }
-                            job.placementTypeSummaries.push_back(
-                                std::move(summary));
-                        }
-                        if (generateGrass && !*placement) {
-                            job.assemblyStatus = "blocked-placement";
-                            job.assemblyError = placement->error;
-                        }
+                    job.placementDeferred = deferPlacement;
+                    if (placement && !applyPlacementSummary(job, *placement)) {
+                        EmitError("logical placement payload size overflowed");
+                        return EXIT_FAILURE;
                     }
                     job.effectiveGrassLinks = std::move(effectiveGrassLinks);
                     if (collisionScenePreflight) {
@@ -2206,6 +2261,74 @@ int main(int argc, char** argv)
 
     const auto soulCairnInitializationSnapshot =
         std::move(soulCairnInitializationContexts);
+
+    if (deferPlacement) {
+        // The same inputs the plan loop used: the decoded LAND, the planned
+        // Soul Cairn initialization, the effective grass links and the water.
+        std::vector<std::optional<ogc::BaseLandCompileResult>> placements(
+            jobs.size());
+        std::vector<std::string> placementFailures(jobs.size());
+        ParallelFor(jobs.size(), threads, [&](std::size_t index) {
+            const auto& job = jobs[index];
+            if (!job.placementDeferred) {
+                return;
+            }
+            const auto& input = inputs[job.winningPluginIndex];
+            const auto& record =
+                input.snapshot.Index().records[job.winningRecordIndex];
+            const auto payload =
+                ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
+            if (!payload) {
+                placementFailures[index] = input.path.string() + ": " + payload.error;
+                return;
+            }
+            auto landscape = ogc::DecodeLandscapeRecord(payload.bytes, record);
+            if (!landscape) {
+                placementFailures[index] =
+                    input.path.string() + ": " + landscape.error;
+                return;
+            }
+            if (job.soulCairnInitializationIndex != kNoSoulCairnInitialization &&
+                !ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
+                    landscape.value,
+                    soulCairnInitializationSnapshot[
+                        job.soulCairnInitializationIndex])) {
+                placementFailures[index] =
+                    "planned Soul Cairn initialization was rejected on replay";
+                return;
+            }
+            placements[index] = ogc::CompileBaseLandCell(
+                ogc::LandscapeSurfaceCellView{
+                    job.coordinates,
+                    &landscape.value,
+                },
+                job.effectiveGrassLinks,
+                baseLandGrassDefinitions,
+                job.waterResolution,
+                compileSettings);
+        });
+        for (std::size_t index = 0; index < jobs.size(); ++index) {
+            auto& job = jobs[index];
+            if (!job.placementDeferred) {
+                continue;
+            }
+            if (!placementFailures[index].empty() || !placements[index]) {
+                EmitError(placementFailures[index].empty() ?
+                    "deferred placement did not run" : placementFailures[index]);
+                return EXIT_FAILURE;
+            }
+            if (!applyPlacementSummary(job, *placements[index])) {
+                EmitError("logical placement payload size overflowed");
+                return EXIT_FAILURE;
+            }
+            if (generateGrass && !selfCheck) {
+                job.placementResult =
+                    std::make_shared<const ogc::BaseLandCompileResult>(
+                        std::move(*placements[index]));
+            }
+            placements[index].reset();
+        }
+    }
     std::ranges::sort(jobs, [](const CellJob& left, const CellJob& right) {
         return std::tie(
                    left.worldspace.plugin,
@@ -2291,13 +2414,10 @@ int main(int argc, char** argv)
                 index);
         }
 
-        std::vector<CellJob> scheduled;
-        scheduled.reserve(jobs.size());
-        for (const auto& [worldKey, definition] : worldspaceDefinitions) {
-            const auto cells = existingCells.find(worldKey);
-            // Fixed Dimensions worlds (DATA 0x40) always load the square
-            // around WCTR. Confirmed on all 13 five-master 0x40 worlds with
-            // grass, KatariahWorld and FallowstoneCaveWorldEnd included.
+        // Fixed Dimensions worlds (DATA 0x40) always load the square
+        // around WCTR. Confirmed on all 13 five-master 0x40 worlds with
+        // grass, KatariahWorld and FallowstoneCaveWorldEnd included.
+        const auto fixedCenterOf = [](const WorldspaceDefinition& definition) {
             std::optional<std::array<std::int32_t, 2>> fixedCenterCell;
             if (definition.record.flags &&
                 (*definition.record.flags & ogc::kWorldspaceFixedDimensions) != 0 &&
@@ -2307,11 +2427,32 @@ int main(int argc, char** argv)
                     (*definition.record.fixedCenterCell)[1],
                 };
             }
-            const auto schedule = ogc::SimulateNgioWorldTaskSchedule(
-                cells == existingCells.end() ?
-                    std::set<std::array<std::int32_t, 2>>{} : cells->second,
+            return fixedCenterCell;
+        };
+        // Each world's schedule is independent; simulate them in parallel.
+        std::vector<const std::pair<const Key, WorldspaceDefinition>*>
+            worldOrder;
+        for (const auto& entry : worldspaceDefinitions) {
+            worldOrder.push_back(&entry);
+        }
+        const std::set<std::array<std::int32_t, 2>> noCells;
+        std::vector<ogc::NgioWorldTaskSchedule> schedules(worldOrder.size());
+        ParallelFor(worldOrder.size(), threads, [&](std::size_t index) {
+            const auto cells = existingCells.find(worldOrder[index]->first);
+            schedules[index] = ogc::SimulateNgioWorldTaskSchedule(
+                cells == existingCells.end() ? noCells : cells->second,
                 ngioGridsToLoad,
-                fixedCenterCell);
+                fixedCenterOf(worldOrder[index]->second));
+        });
+
+        std::vector<CellJob> scheduled;
+        scheduled.reserve(jobs.size());
+        for (std::size_t worldIndex = 0; worldIndex < worldOrder.size(); ++worldIndex) {
+            const auto& worldKey = worldOrder[worldIndex]->first;
+            const auto& definition = worldOrder[worldIndex]->second;
+            const auto cells = existingCells.find(worldKey);
+            const auto fixedCenterCell = fixedCenterOf(definition);
+            const auto& schedule = schedules[worldIndex];
             const auto generationsAt =
                 [&](const std::array<std::int32_t, 2>& cell) -> std::size_t {
                 const auto found = schedule.generations.find(cell);
@@ -2347,6 +2488,7 @@ int main(int argc, char** argv)
                             childCell->second->record.waterLevel,
                             worldspaceWaterNodes,
                             childIndex->second);
+                        clone.placementResult.reset();
                     } else if (childIndex != worldspaceNodeIndexes.end()) {
                         // No child CELL: the engine builds a temporary cell
                         // that has no XCLW of its own. Its water is the child
@@ -2357,6 +2499,7 @@ int main(int argc, char** argv)
                         clone.waterResolution = ogc::ResolveWorldspaceDefaultWater(
                             worldspaceWaterNodes,
                             childIndex->second);
+                        clone.placementResult.reset();
                     }
                     clone.ngioGenerations = generationsAt(cell);
                     scheduled.push_back(std::move(clone));
@@ -2509,6 +2652,15 @@ int main(int argc, char** argv)
         const auto assembleJob = [&](
                                       const CellJob& job,
                                       bool collisionAware) {
+            if (!collisionAware && job.placementResult) {
+                // The plan's placement for exactly these inputs.
+                return ogc::AssembleNgioLogicalCgid(
+                    *job.placementResult,
+                    resolvedGeometry,
+                    job.coordinates,
+                    ogc::CgidTriangleTotalPolicy::canonicalZero,
+                    typeDuplicationPolicy);
+            }
             ogc::LogicalCgidAssemblyResult failed;
             failed.status = ogc::LogicalCgidAssemblyStatus::invalidPlacement;
             if (job.winningPluginIndex >= inputs.size()) {
@@ -2722,6 +2874,47 @@ int main(int argc, char** argv)
         };
 
         const auto assemblyStarted = std::chrono::steady_clock::now();
+        struct AssemblyOutcome
+        {
+            ogc::LogicalCgidAssemblyResult assembled;
+            bool encodeOk{};
+            std::string encodeError;
+            // The encoded bytes are kept only for collision validation.
+            std::vector<std::byte> encodedBytes;
+            std::string sha256;
+        };
+        const auto assemblyWanted = [&](const CellJob& job) {
+            return !(collisionCgidAssemblyPreflight &&
+                       job.collisionRayPlacementStatus != "ready") &&
+                job.placementStatus == "ready";
+        };
+        const auto computeAssembly = [&](CellJob& job) {
+            AssemblyOutcome outcome;
+            outcome.assembled = assembleJob(job, collisionCgidAssemblyPreflight);
+            job.placementResult.reset();
+            if (outcome.assembled) {
+                auto encoded = ogc::EncodeCgid(outcome.assembled.file);
+                outcome.encodeOk = static_cast<bool>(encoded);
+                if (encoded) {
+                    outcome.sha256 = ogc::ComputeSha256(encoded.value);
+                    if (collisionCgidAssemblyPreflight) {
+                        outcome.encodedBytes = std::move(encoded.value);
+                    }
+                } else {
+                    outcome.encodeError = encoded.error;
+                }
+            }
+            return outcome;
+        };
+        // Collision assembly rebuilds collision scenes and stays serial.
+        std::vector<std::optional<AssemblyOutcome>> outcomes(jobs.size());
+        if (!collisionCgidAssemblyPreflight) {
+            ParallelFor(jobs.size(), threads, [&](std::size_t index) {
+                if (assemblyWanted(jobs[index])) {
+                    outcomes[index] = computeAssembly(jobs[index]);
+                }
+            });
+        }
         for (std::size_t index = 0; index < jobs.size(); ++index) {
             auto& job = jobs[index];
             if (collisionCgidAssemblyPreflight &&
@@ -2738,17 +2931,18 @@ int main(int argc, char** argv)
                 continue;
             }
             job.assemblyRan = true;
-            const auto assembled = assembleJob(
-                job,
-                collisionCgidAssemblyPreflight);
+            if (!outcomes[index]) {
+                outcomes[index] = computeAssembly(job);
+            }
+            auto& outcome = *outcomes[index];
+            const auto& assembled = outcome.assembled;
             job.assemblyStatus = std::string(
                 LogicalCgidAssemblyStatusText(assembled.status));
             job.assemblyError = assembled.error;
             if (assembled) {
-                const auto encoded = ogc::EncodeCgid(assembled.file);
-                if (!encoded) {
+                if (!outcome.encodeOk) {
                     job.assemblyStatus = "encode-failed";
-                    job.assemblyError = encoded.error;
+                    job.assemblyError = outcome.encodeError;
                 }
                 else {
                     job.assemblyTypes = assembled.counters.grassTypes;
@@ -2761,11 +2955,11 @@ int main(int argc, char** argv)
                     job.assemblyPatches = assembled.counters.patches;
                     job.assemblyInstances = assembled.counters.instances;
                     job.assemblyBytes = assembled.counters.measuredBytes;
-                    job.assemblySha256 = ogc::ComputeSha256(encoded.value);
+                    job.assemblySha256 = outcome.sha256;
                     if (collisionCgidAssemblyPreflight) {
                         const auto validation = ValidateInMemoryCgid(
                             assembled.file,
-                            encoded.value);
+                            outcome.encodedBytes);
                         job.assemblyMeasuredBytes =
                             validation.measuredBytes;
                         job.assemblyEncodedBytes =
@@ -2786,9 +2980,16 @@ int main(int argc, char** argv)
                     }
                     else {
                         job.publicationStatus = "validated";
+                        if (!selfCheck) {
+                            job.assembledFile =
+                                std::make_shared<const ogc::CgidFile>(
+                                    std::move(outcome.assembled.file));
+                        }
                     }
                 }
             }
+            job.placementResult.reset();
+            outcomes[index].reset();
             if ((index + 1u) % 256u == 0 || index + 1u == jobs.size()) {
                 const auto elapsed = SecondsSince(assemblyStarted);
                 Emit(
@@ -3274,8 +3475,27 @@ int main(int argc, char** argv)
                     job.publicationStatus.starts_with("omitted-native-")) {
                     continue;
                 }
-                const auto assembled = assembleJob(job, false);
-                if (!assembled) {
+                if (job.assembledFile &&
+                    !(resumeIdentical && job.preflightIdentical)) {
+                    // Assembled and encoded once in the assemble stage.
+                    const auto published = outputRun->Publish(
+                        job.worldspaceEditorId,
+                        job.coordinates[0],
+                        job.coordinates[1],
+                        *job.assembledFile,
+                        ngioAppendRegenerations ? job.ngioGenerations : 1u);
+                    if (published) {
+                        job.publicationStatus = "published";
+                        job.publishedPath =
+                            (outputRun->Directory() / published.filename).string();
+                    }
+                    else {
+                        job.publicationStatus = "write-failed";
+                        job.publicationError = published.error;
+                    }
+                    job.assembledFile.reset();
+                }
+                else if (const auto assembled = assembleJob(job, false); !assembled) {
                     job.publicationStatus = "repeat-assembly-failed";
                     job.publicationError = assembled.error;
                 }

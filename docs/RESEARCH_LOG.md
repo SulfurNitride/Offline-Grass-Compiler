@@ -2,6 +2,26 @@
 
 
 
+## 2026-12-18 - Parallel compile parity
+
+**Confirmed:** with the ADR 0123 changes, the Frostbound output is
+byte-identical (`diff -r`) to `frostbound-candidate-first` on all 7,371
+leaves. This holds in the default, `--threads 1` and `--self-check` modes.
+The NDJSON report is unchanged apart from progress and timing fields. Vanilla
+five-master output is byte-identical to `20261217-candidate-resolver` (7,610
+leaves). `ctest` passes 63 of 64. The failing `offline_f284b_bootstrap_tests`
+fails the same way without the change.
+
+| Frostbound stage | Before | After |
+|---|---|---|
+| Settings, asset sources, plugin read | 0.8 s | 0.8 s |
+| Scan | 0.6 s | 0.6 s |
+| Plan, including the NGIO schedule | 9.7 s | 2.5 s |
+| Assemble | 6.3 s | 0.3 s |
+| Write | 6.0 s | 0.5 s |
+| Reports | 0.2 s | 0.2 s |
+| **Total** | **23.7 s** | **4.9 s** |
+
 ## 2026-12-18 - Engine-side trace of Tamriel (13,23)
 
 **Method:** the GrassOracle Stage 1 hooks, rebuilt with
