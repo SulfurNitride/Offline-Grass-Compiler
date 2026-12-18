@@ -199,7 +199,8 @@ namespace ogc
         std::string_view worldspaceEditorId,
         std::int32_t cellX,
         std::int32_t cellY,
-        const CgidFile& file)
+        const CgidFile& file,
+        std::size_t documentCount)
     {
         ++progress_.filesAttempted;
         CgidOutputPublishResult result;
@@ -226,7 +227,8 @@ namespace ogc
         const auto published = WriteCgidFileAtomically(
             directory_ / filename.filename,
             file,
-            WriteModeForPolicy(policy_));
+            WriteModeForPolicy(policy_),
+            documentCount);
         if (!published) {
             return fail(published.error);
         }

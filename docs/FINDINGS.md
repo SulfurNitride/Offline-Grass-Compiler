@@ -2,6 +2,19 @@
 
 
 
+## 2026-12-18 - The five-master engine corpus is reproduced on every repeatable leaf
+
+**Confirmed:** the options are `--ngio-task-grid`,
+`--ngio-append-regenerations` and `--duplicate-land-last-loaded`. With them,
+the compiler writes the engine's exact leaf set: 7,610 leaves, with none
+missing and none extra. It matches every leaf on which two native runs agree:
+6,748 single-document and 169 multi-document leaves. The `instanceAux` field
+is uninitialised engine memory and is excluded. The 693 leaves that differ
+between native runs remain. The compiler matches one of the two runs on 605
+of them. Multi-document leaves come from the engine appending a document on
+every generation. Fixed Dimensions worlds always load the square around
+`WCTR` (see RESEARCH_LOG 2026-12-18).
+
 ## 2026-12-18 - The x-edge face normal is a deterministic engine quirk
 
 **Confirmed (decrypted 1.6.1170 code and corpus):** ID 18772 (`0x2AB450`)

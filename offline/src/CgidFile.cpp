@@ -408,22 +408,27 @@ namespace ogc
     CgidResult<std::size_t> WriteCgidFileAtomically(
         const std::filesystem::path& destination,
         const CgidFile& file,
-        CgidWriteMode mode)
+        CgidWriteMode mode,
+        std::size_t documentCount)
     {
         const auto encoded = EncodeCgid(file);
         if (!encoded) {
             return Failure("could not encode CGID: " + encoded.error);
         }
         return WriteEncodedCgidFileAtomically(
-            destination, file, encoded.value, mode);
+            destination, file, encoded.value, mode, documentCount);
     }
 
     CgidResult<std::size_t> WriteEncodedCgidFileAtomically(
         const std::filesystem::path& destination,
         const CgidFile& expectedFile,
         std::span<const std::byte> encodedBytes,
-        CgidWriteMode mode)
+        CgidWriteMode mode,
+        std::size_t documentCount)
     {
+        if (documentCount == 0) {
+            return Failure("a CGID leaf needs at least one document");
+        }
         if (const auto error = ValidateDestination(destination, mode);
             !error.empty()) {
             return Failure(error);
@@ -452,7 +457,12 @@ namespace ogc
         TemporaryFile temporary(temporaryPath);
 
         std::string writeError;
-        const bool wrote = WriteAll(stream, encodedBytes, writeError);
+        bool wrote = true;
+        for (std::size_t document = 0;
+             wrote && document < documentCount;
+             ++document) {
+            wrote = WriteAll(stream, encodedBytes, writeError);
+        }
         if (std::fclose(stream) != 0 && writeError.empty()) {
             writeError = "failed to close the temporary CGID";
         }
@@ -464,14 +474,25 @@ namespace ogc
         if (!reread) {
             return Failure("temporary CGID validation failed: " + reread.error);
         }
-        if (!std::equal(
-                reread.value.begin(),
-                reread.value.end(),
-                encodedBytes.begin(),
-                encodedBytes.end())) {
+        if (reread.value.size() != encodedBytes.size() * documentCount) {
             return Failure("temporary CGID reread differs from staged bytes");
         }
-        const auto decoded = DecodeCgid(reread.value);
+        for (std::size_t document = 0; document < documentCount; ++document) {
+            const auto begin = reread.value.begin() +
+                static_cast<std::ptrdiff_t>(document * encodedBytes.size());
+            if (!std::equal(
+                    begin,
+                    begin + static_cast<std::ptrdiff_t>(encodedBytes.size()),
+                    encodedBytes.begin(),
+                    encodedBytes.end())) {
+                return Failure("temporary CGID reread differs from staged bytes");
+            }
+        }
+        const std::vector<std::byte> firstDocument(
+            reread.value.begin(),
+            reread.value.begin() +
+                static_cast<std::ptrdiff_t>(encodedBytes.size()));
+        const auto decoded = DecodeCgid(firstDocument);
         if (!decoded) {
             CgidResult<std::size_t> result = Failure(
                 "temporary CGID decode failed: " + decoded.error);
@@ -479,15 +500,15 @@ namespace ogc
             return result;
         }
         const auto measured = MeasureCgid(decoded.value);
-        if (!measured || measured.value != reread.value.size()) {
+        if (!measured || measured.value != firstDocument.size()) {
             return Failure("temporary CGID measured size does not match file size");
         }
         const auto roundTrip = EncodeCgid(decoded.value);
-        if (!roundTrip || roundTrip.value != reread.value) {
+        if (!roundTrip || roundTrip.value != firstDocument) {
             return Failure("temporary CGID semantic round trip is not byte exact");
         }
         const auto expected = EncodeCgid(expectedFile);
-        if (!expected || expected.value != reread.value) {
+        if (!expected || expected.value != firstDocument) {
             return Failure("temporary CGID does not encode the expected semantic file");
         }
 

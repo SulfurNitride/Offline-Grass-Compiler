@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdlib>
 
 namespace ogc
 {
     NgioWorldTaskSchedule SimulateNgioWorldTaskSchedule(
         const std::set<std::array<std::int32_t, 2>>& existingCells,
-        std::int32_t gridsToLoad)
+        std::int32_t gridsToLoad,
+        std::optional<std::array<std::int32_t, 2>> fixedCenterCell)
     {
         constexpr std::int32_t side =
             kNgioTaskGridMaximum - kNgioTaskGridMinimum + 1;
@@ -73,16 +75,30 @@ namespace ogc
                 bestX + kNgioTaskGridMinimum,
                 bestY + kNgioTaskGridMinimum,
             };
-            if (!existingCells.contains(cell)) {
+            // In a Fixed Dimensions world, once the first visit has loaded the
+            // grid around WCTR, the cell lookup (ID 20460) also returns those
+            // grid cells that have no CELL record. Before the first visit it
+            // does not. Confirmed by the logged centre order of every
+            // five-master 0x40 world.
+            const bool inFixedGrid = fixedCenterCell &&
+                !result.centers.empty() &&
+                std::abs(cell[0] - (*fixedCenterCell)[0]) <= half &&
+                std::abs(cell[1] - (*fixedCenterCell)[1]) <= half;
+            if (!existingCells.contains(cell) && !inFixedGrid) {
                 remove(bestX, bestY);
                 --remaining;
                 continue;
             }
             result.centers.push_back(cell);
+            const auto loadedCenter = fixedCenterCell.value_or(cell);
             for (auto dx = -half; dx <= half; ++dx) {
                 for (auto dy = -half; dy <= half; ++dy) {
-                    result.loadedCells.insert(
-                        { cell[0] + dx, cell[1] + dy });
+                    const std::array<std::int32_t, 2> loaded{
+                        loadedCenter[0] + dx,
+                        loadedCenter[1] + dy,
+                    };
+                    result.loadedCells.insert(loaded);
+                    ++result.generations[loaded];
                     const auto x = bestX + dx;
                     const auto y = bestY + dy;
                     if (x < 0 || x >= side || y < 0 || y >= side ||

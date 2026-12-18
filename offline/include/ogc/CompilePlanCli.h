@@ -40,6 +40,8 @@ namespace ogc
         bool skipDuplicateDestinations{};
         bool ngioExtendGrassCount{};
         bool ngioTaskGrid{};
+        bool ngioAppendRegenerations{};
+        bool duplicateLandLastLoaded{};
         std::int32_t ngioGridsToLoad{ 5 };
         std::filesystem::path outputGrassDirectory;
         std::vector<std::string> assetSourceTexts;

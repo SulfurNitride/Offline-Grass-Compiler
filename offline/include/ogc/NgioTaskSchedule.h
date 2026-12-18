@@ -1,7 +1,10 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <map>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -18,6 +21,10 @@ namespace ogc
         std::vector<std::array<std::int32_t, 2>> centers;
         // Every cell inside a uGridsToLoad square around a center.
         std::set<std::array<std::int32_t, 2>> loadedCells;
+        // How many times each loaded cell was generated. With
+        // bGenerateGrassDataFiles the engine appends one CGID document per
+        // generation, so this is the document count of the leaf.
+        std::map<std::array<std::int32_t, 2>, std::size_t> generations;
     };
 
     // Reproduces GidFileWorldGenerateTask::FindBestTodo/RunOne
@@ -27,7 +34,14 @@ namespace ogc
     // (`existingCells` excludes it) is removed alone; otherwise its whole
     // square is marked done. Verified against the logged centers of all
     // five-master worldspaces in experiments/engine-reference-sweep.md.
+    //
+    // A Fixed Dimensions world (WRLD DATA 0x40) always loads the uGridsToLoad
+    // square around its WCTR cell, wherever the player is moved, and every
+    // visit generates that whole square again. Pass `fixedCenterCell` for
+    // such worlds. Confirmed on all 13 five-master 0x40 worlds with grass.
     [[nodiscard]] NgioWorldTaskSchedule SimulateNgioWorldTaskSchedule(
         const std::set<std::array<std::int32_t, 2>>& existingCells,
-        std::int32_t gridsToLoad);
+        std::int32_t gridsToLoad,
+        std::optional<std::array<std::int32_t, 2>> fixedCenterCell =
+            std::nullopt);
 }

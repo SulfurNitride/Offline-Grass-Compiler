@@ -398,6 +398,27 @@ namespace
         Require(
             CountDeliveryTemporaryFiles(directory.Path()) == 0,
             "create leaves no CGID temporary file");
+        {
+            const auto repeatedPath =
+                directory.Path() / "KatariahWorldx-011y0027.cgid";
+            const auto repeated = ogc::WriteCgidFileAtomically(
+                repeatedPath, source, ogc::CgidWriteMode::createNew, 3);
+            auto expectedBytes = encoded.value;
+            expectedBytes.insert(
+                expectedBytes.end(), encoded.value.begin(), encoded.value.end());
+            expectedBytes.insert(
+                expectedBytes.end(), encoded.value.begin(), encoded.value.end());
+            Require(repeated && repeated.value == expectedBytes.size() &&
+                    ReadTestFile(repeatedPath) == expectedBytes,
+                "CGID writer appends one document per engine generation");
+            Require(!ogc::WriteCgidFileAtomically(
+                        directory.Path() / "Tamrielx0000y0000.cgid",
+                        source,
+                        ogc::CgidWriteMode::createNew,
+                        0),
+                "CGID writer refuses zero documents");
+            std::filesystem::remove(repeatedPath);
+        }
 
         auto replacement = source;
         replacement.grassTypes.front().modelPath =
@@ -4482,6 +4503,34 @@ namespace
         Require(!full.centers.empty() &&
                 full.centers[0] == std::array<std::int32_t, 2>{ -62, -62 },
             "NGIO schedule picks the first full square in x-major order");
+        Require(pair.generations.at({ 0, 1 }) == 2 &&
+                pair.generations.at({ 0, 0 }) == 1,
+            "NGIO schedule counts one generation per covering square");
+
+        // EastEmpireWarehouse (DATA 0x43, WCTR (0,1), its 17 non-persistent
+        // Skyrim.esm CELL coordinates). NGIO's log has the
+        // centres (1,1), (-1,-2), (-2,3), (2,-2). (-2,3) has no CELL record;
+        // it is valid only because it lies in the loaded grid around WCTR.
+        // Every visit regenerates that grid, so each leaf has four documents.
+        const std::set<std::array<std::int32_t, 2>> warehouse{
+            { -1, -2 }, { -1, -1 }, { -1, 0 }, { -1, 1 }, { -1, 2 },
+            { 0, -1 }, { 0, 0 }, { 0, 1 }, { 0, 2 }, { 0, 3 },
+            { 1, -1 }, { 1, 0 }, { 1, 1 }, { 1, 2 }, { 1, 3 },
+            { 2, -2 }, { 2, -1 },
+        };
+        const auto fixed = ogc::SimulateNgioWorldTaskSchedule(
+            warehouse, 5, std::array<std::int32_t, 2>{ 0, 1 });
+        Require(fixed.centers ==
+                std::vector<std::array<std::int32_t, 2>>{
+                    { 1, 1 }, { -1, -2 }, { -2, 3 }, { 2, -2 } },
+            "Fixed Dimensions schedule reproduces NGIO's logged centres");
+        Require(fixed.loadedCells.size() == 25 &&
+                fixed.loadedCells.contains({ -2, -1 }) &&
+                fixed.loadedCells.contains({ 2, 3 }) &&
+                !fixed.loadedCells.contains({ 2, -2 }),
+            "Fixed Dimensions schedule loads only the square around WCTR");
+        Require(fixed.generations.at({ 0, 0 }) == 4,
+            "Fixed Dimensions schedule regenerates the square on every visit");
     }
 
     void TestGrassRandom()

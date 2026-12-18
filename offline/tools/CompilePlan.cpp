@@ -84,6 +84,9 @@ namespace
         std::uint8_t soulCairnInitializationIndex{
             kNoSoulCairnInitialization};
         std::array<std::int32_t, 2> coordinates{};
+        // Times NGIO's PrecacheGrass schedule makes the engine generate this
+        // cell; each generation appends one CGID document.
+        std::size_t ngioGenerations{ 1 };
         std::string worldspaceEditorId;
         std::optional<std::uint8_t> rawWorldspaceFlags;
         std::optional<std::uint16_t> cellFlags;
@@ -1042,6 +1045,8 @@ int main(int argc, char** argv)
     const bool skipDuplicateDestinations =
         cli.skipDuplicateDestinations;
     const bool ngioTaskGrid = cli.ngioTaskGrid;
+    const bool ngioAppendRegenerations = cli.ngioAppendRegenerations;
+    const bool duplicateLandLastLoaded = cli.duplicateLandLastLoaded;
     const std::int32_t ngioGridsToLoad = cli.ngioGridsToLoad;
     const auto typeDuplicationPolicy = cli.ngioExtendGrassCount ?
         ogc::CgidTypeDuplicationPolicy::ngioExtendGrassCount :
@@ -2289,10 +2294,28 @@ int main(int argc, char** argv)
         scheduled.reserve(jobs.size());
         for (const auto& [worldKey, definition] : worldspaceDefinitions) {
             const auto cells = existingCells.find(worldKey);
+            // Fixed Dimensions worlds (DATA 0x40) always load the square
+            // around WCTR. Confirmed on all 13 five-master 0x40 worlds with
+            // grass, KatariahWorld and FallowstoneCaveWorldEnd included.
+            std::optional<std::array<std::int32_t, 2>> fixedCenterCell;
+            if (definition.record.flags &&
+                (*definition.record.flags & ogc::kWorldspaceFixedDimensions) != 0 &&
+                definition.record.fixedCenterCell) {
+                fixedCenterCell = std::array<std::int32_t, 2>{
+                    (*definition.record.fixedCenterCell)[0],
+                    (*definition.record.fixedCenterCell)[1],
+                };
+            }
             const auto schedule = ogc::SimulateNgioWorldTaskSchedule(
                 cells == existingCells.end() ?
                     std::set<std::array<std::int32_t, 2>>{} : cells->second,
-                ngioGridsToLoad);
+                ngioGridsToLoad,
+                fixedCenterCell);
+            const auto generationsAt =
+                [&](const std::array<std::int32_t, 2>& cell) -> std::size_t {
+                const auto found = schedule.generations.find(cell);
+                return found == schedule.generations.end() ? 1u : found->second;
+            };
             const auto owner = landOwner(worldKey);
             std::size_t kept = 0;
             std::size_t omitted = 0;
@@ -2334,6 +2357,7 @@ int main(int argc, char** argv)
                             worldspaceWaterNodes,
                             childIndex->second);
                     }
+                    clone.ngioGenerations = generationsAt(cell);
                     scheduled.push_back(std::move(clone));
                     ++parentLand;
                 }
@@ -2347,6 +2371,8 @@ int main(int argc, char** argv)
                     }
                     if (schedule.loadedCells.contains(job.coordinates)) {
                         scheduled.push_back(job);
+                        scheduled.back().ngioGenerations =
+                            generationsAt(job.coordinates);
                         ++kept;
                     } else {
                         ++omitted;
@@ -2362,6 +2388,21 @@ int main(int argc, char** argv)
                 std::to_string(cells == existingCells.end() ?
                     0u : cells->second.size()) +
                 ",\"centers\":" + std::to_string(schedule.centers.size()) +
+                ",\"center_list\":[" + [&] {
+                    std::string list;
+                    for (const auto& center : schedule.centers) {
+                        if (!list.empty()) {
+                            list += ",";
+                        }
+                        list += "[" + std::to_string(center[0]) + "," +
+                            std::to_string(center[1]) + "]";
+                    }
+                    return list;
+                }() + "]" +
+                ",\"fixed_center_cell\":" + (fixedCenterCell ?
+                    "[" + std::to_string((*fixedCenterCell)[0]) + "," +
+                        std::to_string((*fixedCenterCell)[1]) + "]" :
+                    std::string("null")) +
                 ",\"loaded_cells\":" +
                 std::to_string(schedule.loadedCells.size()) +
                 ",\"land_owner\":" + (owner ? JsonString(FormKeyText(
@@ -2814,8 +2855,63 @@ int main(int argc, char** argv)
         std::size_t generationOmittedEmptyCells = 0;
         std::size_t generationOmittedNoGrassCells = 0;
         bool preflightReady = generationFailedCells == 0;
+        std::size_t generationSupersededLandCells = 0;
+        if (duplicateLandLastLoaded) {
+            // Two LAND records under one CELL map to one leaf. At Tamriel
+            // (-44,37) the engine used Dawnguard's LAND 222222 over
+            // Skyrim.esm's 0028DF (experiments/engine-reference-sweep.md), so
+            // the LAND from the latest-loaded plugin is kept. Inference: one
+            // non-empty corpus case supports the rule.
+            std::map<std::string, std::vector<std::size_t>> byLeaf;
+            for (std::size_t jobIndex = 0; jobIndex < jobs.size(); ++jobIndex) {
+                const auto filename = ogc::BuildGrassCacheFilename(
+                    jobs[jobIndex].worldspaceEditorId,
+                    jobs[jobIndex].coordinates[0],
+                    jobs[jobIndex].coordinates[1]);
+                if (filename) {
+                    byLeaf[FoldAsciiCase(filename.filename)].push_back(jobIndex);
+                }
+            }
+            for (const auto& [leaf, indexes] : byLeaf) {
+                if (indexes.size() < 2) {
+                    continue;
+                }
+                std::size_t latest = indexes.front();
+                bool tied = false;
+                for (const auto index : indexes) {
+                    if (index == latest) {
+                        continue;
+                    }
+                    if (jobs[index].winningPluginIndex >
+                        jobs[latest].winningPluginIndex) {
+                        latest = index;
+                        tied = false;
+                    } else if (jobs[index].winningPluginIndex ==
+                        jobs[latest].winningPluginIndex) {
+                        tied = true;
+                    }
+                }
+                if (tied) {
+                    continue;
+                }
+                for (const auto index : indexes) {
+                    if (index == latest) {
+                        continue;
+                    }
+                    jobs[index].publicationStatus =
+                        "omitted-native-superseded-land";
+                    jobs[index].publicationError =
+                        "LAND " + FormKeyText(jobs[latest].landscape) +
+                        " from a later plugin supplies this leaf";
+                    ++generationSupersededLandCells;
+                }
+            }
+        }
         for (std::size_t jobIndex = 0; jobIndex < jobs.size(); ++jobIndex) {
             auto& job = jobs[jobIndex];
+            if (job.publicationStatus == "omitted-native-superseded-land") {
+                continue;
+            }
             if (job.placementStatus != "ready" ||
                 job.assemblyStatus != "ready") {
                 job.publicationStatus = "blocked-preflight";
@@ -3113,6 +3209,8 @@ int main(int argc, char** argv)
             std::to_string(destinations.size()) +
             ",\"skipped_duplicate_destination_cells\":" +
             std::to_string(generationSkippedDuplicateCells) +
+            ",\"superseded_land_cells\":" +
+            std::to_string(generationSupersededLandCells) +
             ",\"omitted_empty_cells\":" +
             std::to_string(generationOmittedEmptyCells) +
             ",\"omitted_no_grass_cells\":" +
@@ -3211,7 +3309,9 @@ int main(int argc, char** argv)
                                 job.worldspaceEditorId,
                                 job.coordinates[0],
                                 job.coordinates[1],
-                                assembled.file);
+                                assembled.file,
+                                ngioAppendRegenerations ?
+                                    job.ngioGenerations : 1u);
                         if (published) {
                             job.publicationStatus =
                                 resumeIdentical && job.preflightIdentical ?

@@ -2,6 +2,44 @@
 
 
 
+## 2026-12-18 - Multi-document leaves, Fixed Dimensions worlds, duplicate LAND
+
+**Confirmed (corpus and NGIO-NG `dfe8d34` `src/GidFileCache.cpp:479-600`):**
+the engine appends one CGID document to a leaf each time it generates the
+cell. The two runs agree on the document count of all 200 multi-document
+leaves. NGIO's logged centres predict that count exactly:
+
+- **Ordinary worlds:** the count is the number of centres whose 5x5 square
+  covers the cell. This fits all 7,505 leaves outside Fixed Dimensions
+  worlds.
+- **Fixed Dimensions worlds** (`0x40`, all 13 such worlds with grass): every
+  leaf has one document per logged centre. Every leaf lies in the 5x5 square
+  around `WCTR`, even when the centre is far away, for example KatariahWorld
+  `WCTR` (-11,27) with centres (-11,25), (-11,29) and (0,0).
+
+The engine's leaf set in those worlds is exactly the square around `WCTR`.
+This removes the 61 extra leaves in KatariahWorld and FallowstoneCaveWorldEnd.
+
+**Confirmed (logged centre order):** in a Fixed Dimensions world, NGIO's cell
+lookup (ID 20460) also returns grid cells around `WCTR` that have no CELL
+record. It does so only after the first visit. Examples are
+EastEmpireWarehouse (-2,3), FrostmereCryptWorld (-2,2) and (-2,-1),
+KarthspireRedoubtWorld (34,2) and (30,1), and LabyrinthianWorld04 (-7,7) and
+(-4,7). Before the first visit the lookup does not return them:
+LabyrinthianWorld03, BlindCliffCaveWorld and LabyrinthianMazeWorld start at a
+real CELL. With this rule, the simulator reproduces NGIO's logged centres in
+exact order for all 49 worldspaces.
+
+**Confirmed (corpus):** per document, all 169 multi-document leaves on which
+the two runs agree match the compiler. In each of the 31 others, the document
+that differs from ours also differs between the two engine runs, so it is the
+engine's own non-repeatability.
+
+**Inference:** at a CELL with two LANDs, the engine uses the LAND from the
+latest-loaded plugin. Tamriel (-44,37) uses Dawnguard `222222`, not
+Skyrim.esm `0028DF`. It is the only non-empty case, and with the rule it
+matches.
+
 ## 2026-12-18 - Density sample float order closes the last three leaves
 
 **Confirmed (0x203A66-0x203B22, decrypted `.text`):** the candidate loop

@@ -62,7 +62,8 @@ namespace ogc
             std::string_view worldspaceEditorId,
             std::int32_t cellX,
             std::int32_t cellY,
-            const CgidFile& file);
+            const CgidFile& file,
+            std::size_t documentCount = 1);
 
         // Revalidates an existing resume candidate against freshly encoded
         // canonical bytes. This never writes and does not count as an attempt.

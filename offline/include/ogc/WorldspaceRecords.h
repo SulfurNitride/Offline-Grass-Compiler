@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 #include "ogc/GrassRecords.h"
 #include "ogc/PluginScanner.h"
 
@@ -16,6 +18,8 @@ namespace ogc
     inline constexpr std::uint16_t kWorldspaceParentUseWaterData = 1u << 3u;
     // Serialized WRLD DATA bit name; native CGID writer behavior is unverified.
     inline constexpr std::uint8_t kWorldspaceNoGrass = 1u << 7u;
+    // WRLD DATA 0x40, Fixed Dimensions: the engine loads the grid around WCTR.
+    inline constexpr std::uint8_t kWorldspaceFixedDimensions = 1u << 6u;
     inline constexpr float kCellWaterDefaultThreshold = 2147483600.0F;
 
     struct WorldspaceParentData
@@ -40,6 +44,8 @@ namespace ogc
         std::optional<std::uint32_t> lodWaterFormId;
         std::optional<float> lodWaterHeight;
         std::optional<WorldspaceLandDefaults> landDefaults;
+        // WCTR: the fixed-dimensions centre cell (int16 x, int16 y).
+        std::optional<std::array<std::int16_t, 2>> fixedCenterCell;
     };
 
     struct WorldspaceLargeReferenceCell

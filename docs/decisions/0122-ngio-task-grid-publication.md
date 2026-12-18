@@ -38,5 +38,9 @@ takes its CELL flags and water from the child's own CELL when one exists, and
 otherwise from the parent cell. This change removed the stable RiftenWorld
 type-count differences (stable matches rose to 6,589 of 6,747). Where no child
 CELL exists, the clone uses the child world's default water, following
-UseWaterData, as the engine does (17 corpus leaves confirm it). Fixed Dimensions worlds (`0x40`) are over-published
-by 61 leaves in the five-master corpus.
+UseWaterData, as the engine does (17 corpus leaves confirm it). Fixed Dimensions
+worlds (`0x40`) load the square around `WCTR`, which removed 61 over-published
+leaves. `--ngio-append-regenerations` is a separate opt-in. It repeats each
+document once per generation, which only matters for byte comparison with
+NGIO output, because the reader uses the first document. Plain
+`--ngio-task-grid` still writes one document per leaf.

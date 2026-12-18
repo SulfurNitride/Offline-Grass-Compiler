@@ -24,6 +24,7 @@ namespace ogc
         constexpr std::uint32_t kLodWater = 0x334D414Eu;
         constexpr std::uint32_t kLodWaterHeight = 0x344D414Eu;
         constexpr std::uint32_t kLandDefaults = 0x4D414E44u;
+        constexpr std::uint32_t kFixedCenterCell = 0x52544357u;
 
         template <class T>
         T Read(std::span<const std::byte> bytes, std::size_t offset) noexcept
@@ -162,6 +163,15 @@ namespace ogc
                     return result;
                 }
                 result.value.lodWaterHeight = Read<float>(data, 0);
+            } else if (subrecord.type == kFixedCenterCell) {
+                if (data.size() != sizeof(std::int16_t) * 2) {
+                    result.error = "WRLD WCTR must contain exactly two int16 values";
+                    return result;
+                }
+                result.value.fixedCenterCell = std::array<std::int16_t, 2>{
+                    Read<std::int16_t>(data, 0),
+                    Read<std::int16_t>(data, sizeof(std::int16_t)),
+                };
             } else if (subrecord.type == kLandDefaults) {
                 if (data.size() != sizeof(float) * 2) {
                     result.error = "WRLD DNAM must contain exactly two floats";

@@ -53,6 +53,11 @@ namespace ogc
             "      --ngio-task-grid                Publish only cells NGIO's PrecacheGrass\n"
             "                                      scheduler loads (uGridsToLoad 5), and build\n"
             "                                      UseLandData child worlds from parent LAND.\n"
+            "      --duplicate-land-last-loaded    When two LANDs map to one leaf, keep the one\n"
+            "                                      from the latest-loaded plugin (Inference).\n"
+            "      --ngio-append-regenerations     With --ngio-task-grid: write one document per\n"
+            "                                      time the schedule generates a cell, back to\n"
+            "                                      back, as the engine's appending writer does.\n"
             "      --ngio-extend-grass-count       Emulate NGIO Extend-grass-count=true: open a\n"
             "                                      duplicate type at 128 KiB staging. Default is\n"
             "                                      the stock engine (one type per shape).\n"
@@ -286,6 +291,16 @@ namespace ogc
                     ++index;
                     continue;
                 }
+                if (option == "--duplicate-land-last-loaded") {
+                    options.duplicateLandLastLoaded = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--ngio-append-regenerations") {
+                    options.ngioAppendRegenerations = true;
+                    ++index;
+                    continue;
+                }
                 if (option == "--ngio-task-grid") {
                     options.ngioTaskGrid = true;
                     ++index;
@@ -467,6 +482,7 @@ namespace ogc
                     options.allowUnverifiedNoGrassWorldspace ||
                     options.allowUnverifiedMissingLtex ||
                     options.skipDuplicateDestinations ||
+                    options.duplicateLandLastLoaded ||
                     options.ngioExtendGrassCount ||
                     (!options.assetSourceTexts.empty() &&
                         !options.collisionScenePreflight)) &&
@@ -474,6 +490,13 @@ namespace ogc
                 return Invalid(
                     arguments.size(),
                     "generation policy and asset options require --generate-grass");
+            }
+            if (options.ngioAppendRegenerations &&
+                (!options.ngioTaskGrid || options.resumeIdentical)) {
+                return Invalid(
+                    arguments.size(),
+                    "--ngio-append-regenerations requires --ngio-task-grid and "
+                    "cannot be combined with --resume-identical");
             }
             if (options.generateGrass && options.assetSourceTexts.empty()) {
                 return Invalid(

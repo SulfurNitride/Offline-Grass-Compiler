@@ -191,6 +191,7 @@ Scored only on those stable leaves, with both sides writing a single document:
 | + engine float order for grid centres | 6,727 / 6,747 (99.70 %) | 5,076 / 5,078 (99.96 %) |
 | + child-world default water for absent child CELLs | 6,744 / 6,747 (99.96 %) | 5,076 / 5,078 (99.96 %) |
 | + engine corner-weight order for density samples | 6,747 / 6,747 (100 %) | 5,078 / 5,078 (100 %) |
+| + Fixed Dimensions grid, appended regenerations, last-loaded duplicate LAND | 6,748 / 6,748 single-document and 169 / 169 multi-document (100 %), 7,610 leaves with none missing or extra | 5,079 / 5,079 (100 %) |
 
 The last row adds 414 child-world leaves to the comparable set, and they
 match. Of the 662 unstable leaves, the compiler reproduces one of the two
@@ -296,13 +297,20 @@ a deterministic stale-shadow-slot read in ID 18772. It fires at world X = 0
 when the cell's Y is at least 1. See FINDINGS 2026-12-18. The table below adds
 the result with this rule.
 
-### Open 4: Fixed Dimensions worlds
+### Resolved 4: Fixed Dimensions worlds and multi-document leaves
 
-KatariahWorld (45 extra leaves) and FallowstoneCaveWorldEnd (16 extra leaves)
-both have WRLD DATA `0x43` (`0x40` = Fixed Dimensions). The engine wrote fewer
-leaves than the scheduled squares cover, and they were not always in the first
-square. Many `0x40` worlds also have multi-document leaves. **Unknown:** how the
-loaded grid behaves in these worlds.
+**Confirmed.** In Fixed Dimensions worlds (WRLD DATA `0x40`), the engine
+always loads the 5x5 square around `WCTR` and regenerates it on every NGIO
+visit. After the first visit, NGIO's cell lookup also succeeds for that
+square's record-less cells. In other worlds, a cell is regenerated once for
+each scheduled square that covers it. Every generation appends a document.
+With `--ngio-append-regenerations`, every document count matches the engine
+(200 / 200). The simulated centres equal NGIO's log, in order, for all 49
+worlds.
+
+Per document, the 169 multi-document leaves that are stable across runs all
+match. Each of the other 31 has a document that differs between the two
+engine runs.
 
 ## Next experiments
 
@@ -310,7 +318,7 @@ loaded grid behaves in these worlds.
 2. Done: the x-edge branch is the face-normal rule at world X = 0 (ID 18772),
    not a race.
 3. Done: `--ngio-task-grid`.
-4. Explain the Fixed Dimensions (`0x40`) worlds.
+4. Done: Fixed Dimensions worlds use the `WCTR` square (see Resolved 4).
 5. Done: all 160 stable differences are resolved by:
    - the face-normal branch;
    - the grid-centre float order;
@@ -318,5 +326,7 @@ loaded grid behaves in these worlds.
    - the density-sample corner-weight order.
 
    Stable parity is 6,747 / 6,747.
-6. Explain the 662 non-repeatable leaves and the 191 multi-document leaves.
+6. Done: multi-document leaves (see Resolved 4), and Tamriel (-44,37) with
+   `--duplicate-land-last-loaded`.
+7. Explain the 693 non-repeatable leaves, or accept them as engine noise.
    Then repeat the sweep on the Frostbound list.

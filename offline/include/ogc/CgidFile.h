@@ -50,8 +50,13 @@ namespace ogc
     [[nodiscard]] CgidResult<std::size_t> WriteCgidFileAtomically(
         const std::filesystem::path& destination,
         const CgidFile& file,
-        CgidWriteMode mode = CgidWriteMode::createNew);
+        CgidWriteMode mode = CgidWriteMode::createNew,
+        std::size_t documentCount = 1);
 
+    // documentCount > 1 writes the same document back to back, as the engine
+    // does when bGenerateGrassDataFiles generates a cell again: its writer
+    // appends another document to the existing leaf.
+    //
     // This overload is the validated delivery boundary for callers that encode
     // or stream elsewhere. The supplied bytes must be the canonical encoding of
     // expectedFile or the temporary file is removed without publishing it.
@@ -59,5 +64,6 @@ namespace ogc
         const std::filesystem::path& destination,
         const CgidFile& expectedFile,
         std::span<const std::byte> encodedBytes,
-        CgidWriteMode mode = CgidWriteMode::createNew);
+        CgidWriteMode mode = CgidWriteMode::createNew,
+        std::size_t documentCount = 1);
 }

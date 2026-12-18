@@ -2,6 +2,23 @@
 
 
 
+## 2026-12-18 - Fixed Dimensions grid, regenerated documents, duplicate LAND
+
+- **`--ngio-task-grid`:** Fixed Dimensions worlds (WRLD DATA `0x40`) now
+  load the uGridsToLoad square around `WCTR`. After the first visit, the cells
+  of that square count as existing for NGIO's cell lookup. The simulator now
+  reproduces every NGIO-logged centre, in order, for all 49 worldspaces.
+- **New `--ngio-append-regenerations`:** writes one document per generation
+  of a cell, back to back, as the engine's appending writer does.
+- **New `--duplicate-land-last-loaded`:** keeps the LAND from the
+  latest-loaded plugin when two LANDs map to one leaf.
+- **WRLD decoding:** now reads `WCTR`.
+- **`CgidOutputRun::Publish` and `WriteCgidFileAtomically`:** accept a
+  document count.
+- **Result:** with all three options, the leaf set equals the engine's
+  (7,610, with nothing missing or extra). Every leaf on which the two engine
+  runs agree matches: 6,748 single-document and 169 multi-document leaves.
+
 ## 2026-12-18 - Engine corner-weight order for grass density samples
 
 `SampleGrassDensity` now weights the 3x3 density corners the way the engine
