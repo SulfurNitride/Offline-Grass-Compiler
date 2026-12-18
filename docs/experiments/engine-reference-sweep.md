@@ -186,6 +186,7 @@ Scored only on those stable leaves, with both sides writing a single document:
 | Stock type rule (ADR-0121) | 6,151 / 6,333 (97.13 %) | 4,983 / 5,079 |
 | + layer-5 alpha fix | 6,194 / 6,333 (97.81 %) | 5,021 / 5,078 (98.88 %) |
 | + `--ngio-task-grid` and native omission | 6,587 / 6,747 (97.63 %) | 5,021 / 5,078 (98.88 %) |
+| + child CELL water for cloned jobs | 6,589 / 6,747 (97.66 %) | 5,021 / 5,078 (98.88 %) |
 
 The last row adds 414 child-world leaves to the comparable set, and they
 match. Of the 662 unstable leaves, the compiler reproduces one of the two

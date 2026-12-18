@@ -2220,6 +2220,8 @@ int main(int argc, char** argv)
         // build UseLandData child worlds from their parent's LAND. Both rules
         // are confirmed by experiments/engine-reference-sweep.md.
         std::map<Key, std::set<std::array<std::int32_t, 2>>> existingCells;
+        std::map<std::tuple<Key, std::int32_t, std::int32_t>, const CellDefinition*>
+            childCellAt;
         for (const auto& winner : winners.value) {
             const auto& input = inputs[winner.pluginIndex];
             const auto& record =
@@ -2242,6 +2244,12 @@ int main(int argc, char** argv)
             }
             existingCells[MakeKey(*worldspace.value)].insert(
                 *definition->second.record.coordinates);
+            childCellAt.emplace(
+                std::make_tuple(
+                    MakeKey(*worldspace.value),
+                    (*definition->second.record.coordinates)[0],
+                    (*definition->second.record.coordinates)[1]),
+                &definition->second);
         }
 
         const auto landOwner = [&](const Key& start) -> std::optional<Key> {
@@ -2302,6 +2310,21 @@ int main(int argc, char** argv)
                     auto clone = jobs[source->second];
                     clone.worldspaceEditorId = definition.record.editorId;
                     clone.rawWorldspaceFlags = definition.record.flags;
+                    // The child's own CELL supplies the water level when it
+                    // has one; otherwise the parent cell's resolution stays.
+                    const auto childCell = childCellAt.find(
+                        std::make_tuple(worldKey, cell[0], cell[1]));
+                    const auto childIndex = worldspaceNodeIndexes.find(worldKey);
+                    if (childCell != childCellAt.end() &&
+                        childIndex != worldspaceNodeIndexes.end()) {
+                        clone.cellFlags = childCell->second->record.flags;
+                        clone.cellWaterLevel = childCell->second->record.waterLevel;
+                        clone.waterResolution = ogc::ResolveExteriorCellWater(
+                            childCell->second->record.flags,
+                            childCell->second->record.waterLevel,
+                            worldspaceWaterNodes,
+                            childIndex->second);
+                    }
                     scheduled.push_back(std::move(clone));
                     ++parentLand;
                 }

@@ -34,7 +34,8 @@ configuration.
 
 Matching the engine's leaf set now depends on modelling NGIO, which is a
 property of the user's pipeline, so the mode is opt-in. A cloned child job
-reuses the parent cell's water and CELL context. That is unverified, and it
-may explain the 9 remaining stable type-count differences in RiftenWorld and
-WhiterunDragonsreachWorld. Fixed Dimensions worlds (`0x40`) are over-published
+takes its CELL flags and water from the child's own CELL when one exists, and
+otherwise from the parent cell. This change removed the stable RiftenWorld
+type-count differences (stable matches rose to 6,589 of 6,747). Which CELL
+context the engine actually uses is otherwise unverified. Fixed Dimensions worlds (`0x40`) are over-published
 by 61 leaves in the five-master corpus.
