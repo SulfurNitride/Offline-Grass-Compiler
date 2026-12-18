@@ -1,5 +1,29 @@
 # Sources
 
+
+## 2026-12-17 - Engine reference sweep and external tool review
+
+- NGIO-NG `cae68b63291b221dc79d36dc2751da35735c3ed6`
+  [src/Hooks.cpp:340-382](https://github.com/DwemerEngineer/No-Grass-In-Objects-NG/blob/cae68b63291b221dc79d36dc2751da35735c3ed6/src/Hooks.cpp#L340-L382):
+  the duplicate-shape patch is gated by `Config::ExtendGrassCount`
+  ([ADR-0121](decisions/0121-stock-engine-type-duplication-default.md)).
+  The repository head reviewed is `d73491475a811bdf500a871c9b7d8d41d5560c37`.
+  Commit `e750671` (2026-10-15) replaces engine placement, so later NGIO
+  versions cannot serve as an engine oracle.
+- The reference DLL is NGIO-NG 1.6.4, sha256
+  `c63bc41fbf9c74ee11e2992fb5ea01890ad922d0e760301479a300f70d00a7c1`.
+  It is private and is not redistributed.
+- FasterNGIO `5a1bff6ad3e44b5b9c4b5acdd0663ae20860ca40` and TESWorld
+  `763aee7622b336e05bf33893a372e3382b2431a4`: a fast reimplementation that
+  is not engine-exact. Its Mersenne twist indexing diverges from the engine
+  from draw 624.
+- skyrim_decomp `62ae7fa987befdd18863dc1ec9f9a707c8db49a3` (game 1.7.104):
+  confirms the grass constants and the NoGrass gate. Its G06 full-width
+  modulo claim conflicts with runtime evidence in
+  [grass-rng-1.6.1170](research/grass-rng-1.6.1170.md).
+- lodlite `eaeb72c640a7b73a662972252753c2e35876606f`: LOD tooling. It
+  supplies no grass placement evidence.
+
 ## 2026-10-09 - Supplier probe and file-read semantics
 
 The [probe experiment](experiments/land-supplier-probe-v1.md) binds six new

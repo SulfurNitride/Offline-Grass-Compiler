@@ -1,5 +1,20 @@
 # Change log
 
+
+## 2026-12-17 - Engine reference sweep and stock type rule
+
+Added `scripts/run-engine-reference-sweep.sh`, an isolated, restartable
+five-master `PrecacheGrass` sweep driven by NGIO-NG 1.6.4 with every key set
+explicitly. Added `offline_cgid_corpus_compare`, which compares whole corpora
+leaf by leaf with aux-tolerant classes, and `tools/cgid_docs.py`, which splits
+multi-document leaves. Added the diagnostic
+`--skip-duplicate-destinations`. The assembler now defaults to the stock
+engine's one-type-per-shape rule, and `--ngio-extend-grass-count` restores the
+NGIO rule ([ADR-0121](decisions/0121-stock-engine-type-duplication-default.md)).
+Of the 6,960 leaves both sides wrote as a single document, 6,420 now match the
+native corpus (92.2 %; Tamriel 94.0 %). See the
+[experiment](experiments/engine-reference-sweep.md).
+
 ## 2026-10-09 - Build a native LAND supplier experiment
 
 Added the separate `land-supplier-v1` probe, typed reader/seek/payload wrappers,

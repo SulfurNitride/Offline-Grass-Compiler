@@ -1269,6 +1269,13 @@ add_executable(
 target_link_libraries(offline_cgid_inspect PRIVATE OfflineGrass::Core)
 target_compile_features(offline_cgid_inspect PRIVATE cxx_std_20)
 
+add_executable(
+    offline_cgid_corpus_compare
+    tools/CgidCorpusCompare.cpp
+)
+target_link_libraries(offline_cgid_corpus_compare PRIVATE OfflineGrass::Core)
+target_compile_features(offline_cgid_corpus_compare PRIVATE cxx_std_20)
+
 # This is a standalone, offline-only decoder for the bounded
 # TES::GetLandTexture interval. It is optional so the ordinary offline core
 # remains buildable without the pinned Zydis package; the F-282 validation

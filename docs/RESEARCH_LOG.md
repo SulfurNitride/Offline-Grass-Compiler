@@ -1,5 +1,31 @@
 # Research log
 
+
+## 2026-12-17 - Five-master native corpus and comparison
+
+**Confirmed:** a complete stock-engine corpus (7,610 leaves, 49 worldspaces)
+was captured with NGIO-NG 1.6.4 and `Extend-grass-count=false`. The engine
+wrote no duplicate types and no four-byte empty leaves. It appended another
+document to 115 leaves when it generated a cell again, and 6 of those second
+documents differ in content from the first. At x-edge vertices (columns 0
+and 32) the engine sometimes uses the VHGT triangle face normal instead of
+VNML; this explains 5,515 differing edge instances. **Refuted:** an
+unconditional x-edge face-normal rule (6,326 different leaves), and a rule
+based on whether the neighbour was outside the loaded tile. **Hypothesis:**
+the branch depends on the neighbour's load state at generation time. Child
+UseLandData worlds produce 535 native-only leaves, which are mostly identical
+to parent output. Details are in the
+[experiment](experiments/engine-reference-sweep.md).
+
+Also reviewed, pinned in SOURCES:
+- FasterNGIO `5a1bff6`: its Mersenne twist reads `state[(i+1)%624]`, so it
+  diverges from the engine from draw 624.
+- skyrim_decomp `62ae7fa`: its finding G06, that full-width draws use
+  `% 4294967295`, conflicts with this project's runtime-confirmed `tempered &
+  bound`.
+- lodlite `eaeb72c` and TESWorld `763aee7`.
+- NGIO-NG head `d734914`: placement replaced from `e750671` onward.
+
 ## 2026-10-09 - Prepare actual LAND supplier observation
 
 **Confirmed (additional derived instruction inspection):** an independent

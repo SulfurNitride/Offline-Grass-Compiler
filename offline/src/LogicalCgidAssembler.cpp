@@ -48,7 +48,8 @@ namespace ogc
         const BaseLandCompileResult& placement,
         std::span<const GrassGeometryMetadata> geometry,
         const std::array<std::int32_t, 2>& cellCoordinates,
-        CgidTriangleTotalPolicy triangleTotalPolicy)
+        CgidTriangleTotalPolicy triangleTotalPolicy,
+        CgidTypeDuplicationPolicy duplicationPolicy)
     {
         LogicalCgidAssemblyResult result;
         if (!placement) {
@@ -161,7 +162,9 @@ namespace ogc
                 const auto stagedBytes =
                     states[stateIndex].quadrantWords.size() *
                     sizeof(std::uint16_t);
-                if (stagedBytes < kNgioDuplicateTypeThresholdBytes) {
+                if (duplicationPolicy ==
+                        CgidTypeDuplicationPolicy::stockEngine ||
+                    stagedBytes < kNgioDuplicateTypeThresholdBytes) {
                     selectedState = stateIndex;
                     break;
                 }
@@ -204,6 +207,13 @@ namespace ogc
             if (!CanAppendGrassQuadrantInstances(
                     currentInstances,
                     newInstances)) {
+                if (duplicationPolicy ==
+                    CgidTypeDuplicationPolicy::stockEngine) {
+                    // Native AddInstances drops the whole append.
+                    ++result.counters.skippedAppendBatches;
+                    result.counters.skippedAppendInstances += newInstances;
+                    continue;
+                }
                 return Failure(
                     std::move(result),
                     LogicalCgidAssemblyStatus::parameterBatchTooLarge,
@@ -243,5 +253,17 @@ namespace ogc
         }
         result.status = LogicalCgidAssemblyStatus::ready;
         return result;
+    }
+
+    std::string_view CgidTypeDuplicationPolicyText(
+        CgidTypeDuplicationPolicy policy) noexcept
+    {
+        switch (policy) {
+        case CgidTypeDuplicationPolicy::stockEngine:
+            return "stock-engine";
+        case CgidTypeDuplicationPolicy::ngioExtendGrassCount:
+            return "ngio-extend-grass-count";
+        }
+        return "unknown";
     }
 }

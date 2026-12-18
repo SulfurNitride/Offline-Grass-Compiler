@@ -4335,12 +4335,40 @@ namespace
             densePlacement,
             geometry,
             { 0, 0 },
-            ogc::CgidTriangleTotalPolicy::canonicalZero);
+            ogc::CgidTriangleTotalPolicy::canonicalZero,
+            ogc::CgidTypeDuplicationPolicy::ngioExtendGrassCount);
         Require(
             duplicated && duplicated.file.grassTypes.size() == 2u &&
                 duplicated.counters.duplicateGrassTypes == 1u &&
                 duplicated.counters.instances == 8192u,
             "NGIO 128-KiB rule creates a lossless duplicate type");
+
+        auto belowBound = densePlacement;
+        belowBound.parameterBatches[1].packedWords.resize(
+            4095u * ogc::kGrassInstanceHalfwordStride);
+        const auto stockDense = ogc::AssembleNgioLogicalCgid(
+            belowBound,
+            geometry,
+            { 0, 0 },
+            ogc::CgidTriangleTotalPolicy::canonicalZero);
+        Require(
+            stockDense && stockDense.file.grassTypes.size() == 1u &&
+                stockDense.counters.duplicateGrassTypes == 0u &&
+                stockDense.counters.skippedAppendBatches == 0u &&
+                stockDense.counters.instances == 8191u,
+            "stock engine keeps one type per shape below the staging bound");
+
+        const auto stockOverflow = ogc::AssembleNgioLogicalCgid(
+            densePlacement,
+            geometry,
+            { 0, 0 },
+            ogc::CgidTriangleTotalPolicy::canonicalZero);
+        Require(
+            stockOverflow && stockOverflow.file.grassTypes.size() == 1u &&
+                stockOverflow.counters.skippedAppendBatches == 1u &&
+                stockOverflow.counters.skippedAppendInstances == 4096u &&
+                stockOverflow.counters.instances == 4096u,
+            "stock engine skips a whole append reaching 0x40000 bytes and counts it");
 
         auto oversizedPlacement = placement;
         oversizedPlacement.parameterBatches[0].packedWords.resize(
@@ -4349,12 +4377,13 @@ namespace
             oversizedPlacement,
             geometry,
             { 0, 0 },
-            ogc::CgidTriangleTotalPolicy::canonicalZero);
+            ogc::CgidTriangleTotalPolicy::canonicalZero,
+            ogc::CgidTypeDuplicationPolicy::ngioExtendGrassCount);
         Require(
             !oversized &&
                 oversized.status ==
                     ogc::LogicalCgidAssemblyStatus::parameterBatchTooLarge,
-            "logical CGID assembly never silently drops an oversized batch");
+            "NGIO assembly never silently drops an oversized batch");
 
         const auto missing = ogc::AssembleNgioLogicalCgid(
             placement,

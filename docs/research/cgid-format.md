@@ -208,6 +208,11 @@ entry at that point in traversal order. Native `AddInstances` has a separate
 strict `<0x40000` staging-buffer bound and skips an entire append that would
 reach or exceed it.
 
+The NGIO patch runs only under `Config::ExtendGrassCount`. With it off, the
+stock engine keeps one type per shape. The five-master reference sweep confirms
+this, and the assembler now defaults to that rule
+([ADR-0121](../decisions/0121-stock-engine-type-duplication-default.md)).
+
 ## Captured fixture result
 
 The private Tamriel file contains 7 grass types, 29 patches, and 7,781 packed

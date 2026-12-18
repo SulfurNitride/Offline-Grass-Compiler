@@ -148,6 +148,8 @@ namespace
         std::string assemblyError;
         std::size_t assemblyTypes{};
         std::size_t assemblyDuplicateTypes{};
+        std::size_t assemblySkippedAppendBatches{};
+        std::uint64_t assemblySkippedAppendInstances{};
         std::size_t assemblyPatches{};
         std::uint64_t assemblyInstances{};
         std::size_t assemblyBytes{};
@@ -1036,6 +1038,11 @@ int main(int argc, char** argv)
         cli.allowUnverifiedNoGrassWorldspace;
     const bool allowUnverifiedMissingLtex =
         cli.allowUnverifiedMissingLtex;
+    const bool skipDuplicateDestinations =
+        cli.skipDuplicateDestinations;
+    const auto typeDuplicationPolicy = cli.ngioExtendGrassCount ?
+        ogc::CgidTypeDuplicationPolicy::ngioExtendGrassCount :
+        ogc::CgidTypeDuplicationPolicy::stockEngine;
     const auto& outputGrassDirectory = cli.outputGrassDirectory;
     const auto& assetSourceTexts = cli.assetSourceTexts;
     const auto& settingsPaths = cli.settingsPaths;
@@ -2351,7 +2358,8 @@ int main(int argc, char** argv)
                         placement,
                         resolvedGeometry,
                         job.coordinates,
-                        ogc::CgidTriangleTotalPolicy::canonicalZero);
+                        ogc::CgidTriangleTotalPolicy::canonicalZero,
+                        typeDuplicationPolicy);
                 }
                 if (hasSoulCairnInitialization) {
                     failed.error =
@@ -2501,7 +2509,8 @@ int main(int argc, char** argv)
                 placement,
                 resolvedGeometry,
                 job.coordinates,
-                ogc::CgidTriangleTotalPolicy::canonicalZero);
+                ogc::CgidTriangleTotalPolicy::canonicalZero,
+                typeDuplicationPolicy);
         };
 
         const auto assemblyStarted = std::chrono::steady_clock::now();
@@ -2537,6 +2546,10 @@ int main(int argc, char** argv)
                     job.assemblyTypes = assembled.counters.grassTypes;
                     job.assemblyDuplicateTypes =
                         assembled.counters.duplicateGrassTypes;
+                    job.assemblySkippedAppendBatches =
+                        assembled.counters.skippedAppendBatches;
+                    job.assemblySkippedAppendInstances =
+                        assembled.counters.skippedAppendInstances;
                     job.assemblyPatches = assembled.counters.patches;
                     job.assemblyInstances = assembled.counters.instances;
                     job.assemblyBytes = assembled.counters.measuredBytes;
@@ -2630,6 +2643,8 @@ int main(int argc, char** argv)
         }
     if (generateGrass) {
         std::map<std::string, std::size_t> destinations;
+        std::vector<std::size_t> skippedDuplicatePriors;
+        std::size_t generationSkippedDuplicateCells = 0;
         bool preflightReady = generationFailedCells == 0;
         for (std::size_t jobIndex = 0; jobIndex < jobs.size(); ++jobIndex) {
             auto& job = jobs[jobIndex];
@@ -2668,6 +2683,20 @@ int main(int argc, char** argv)
             }
             const auto [existing, inserted] = destinations.emplace(
                 FoldAsciiCase(filename.filename), jobIndex);
+            if (!inserted && skipDuplicateDestinations) {
+                // Diagnostic opt-in: publish neither LAND for this leaf and
+                // keep every other destination. The leaf is reported, never
+                // silently resolved.
+                const auto priorIndex = existing->second;
+                job.publicationStatus = "skipped-duplicate-destination";
+                job.publicationError =
+                    "LAND " + FormKeyText(job.landscape) + " and LAND " +
+                    FormKeyText(jobs[priorIndex].landscape) +
+                    " map to one CGID leaf; native winner unverified";
+                skippedDuplicatePriors.push_back(priorIndex);
+                ++generationSkippedDuplicateCells;
+                continue;
+            }
             if (!inserted) {
                 const auto& prior = jobs[existing->second];
                 job.publicationStatus = "duplicate-destination";
@@ -2880,6 +2909,25 @@ int main(int argc, char** argv)
             }
         }
 
+        for (const auto priorIndex : skippedDuplicatePriors) {
+            auto& prior = jobs[priorIndex];
+            if (prior.publicationStatus == "skipped-duplicate-destination") {
+                continue;
+            }
+            const auto filename = ogc::BuildGrassCacheFilename(
+                prior.worldspaceEditorId,
+                prior.coordinates[0],
+                prior.coordinates[1]);
+            if (filename) {
+                destinations.erase(FoldAsciiCase(filename.filename));
+            }
+            prior.publicationStatus = "skipped-duplicate-destination";
+            prior.publicationError =
+                "LAND " + FormKeyText(prior.landscape) +
+                " shares its CGID leaf with another LAND; native winner unverified";
+            ++generationSkippedDuplicateCells;
+        }
+
         if (!preflightReady) {
             for (auto& job : jobs) {
                 if (job.publicationStatus == "validated") {
@@ -2896,6 +2944,8 @@ int main(int argc, char** argv)
             std::to_string(jobs.size()) +
             ",\"unique_destinations\":" +
             std::to_string(destinations.size()) +
+            ",\"skipped_duplicate_destination_cells\":" +
+            std::to_string(generationSkippedDuplicateCells) +
             ",\"failed_cells\":" +
             std::to_string(generationFailedCells) +
             ",\"blocked_cells\":" +
@@ -2917,6 +2967,8 @@ int main(int argc, char** argv)
                 allowUnverifiedNoGrassWorldspace ?
                     "write-nonempty-cgid-explicit-opt-in" :
                     "reject-unverified-no-grass-worldspace") +
+            ",\"type_duplication_policy\":" + JsonString(std::string(
+                ogc::CgidTypeDuplicationPolicyText(typeDuplicationPolicy))) +
             ",\"missing_ltex_policy\":" + JsonString(
                 allowUnverifiedMissingLtex ?
                     "allow-unresolved-ltex-explicit-opt-in" :
@@ -2947,6 +2999,9 @@ int main(int argc, char** argv)
             const auto publicationStarted = std::chrono::steady_clock::now();
             for (std::size_t index = 0; index < jobs.size(); ++index) {
                 auto& job = jobs[index];
+                if (job.publicationStatus == "skipped-duplicate-destination") {
+                    continue;
+                }
                 const auto assembled = assembleJob(job, false);
                 if (!assembled) {
                     job.publicationStatus = "repeat-assembly-failed";
@@ -3475,6 +3530,10 @@ int main(int argc, char** argv)
             std::to_string(job.assemblyTypes) +
             ",\"assembly_duplicate_types\":" +
             std::to_string(job.assemblyDuplicateTypes) +
+            ",\"assembly_skipped_append_batches\":" +
+            std::to_string(job.assemblySkippedAppendBatches) +
+            ",\"assembly_skipped_append_instances\":" +
+            std::to_string(job.assemblySkippedAppendInstances) +
             ",\"assembly_patches\":" +
             std::to_string(job.assemblyPatches) +
             ",\"assembly_instances\":" +

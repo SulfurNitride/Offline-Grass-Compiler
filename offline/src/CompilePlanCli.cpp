@@ -46,6 +46,11 @@ namespace ogc
             "      --allow-unverified-no-grass-worldspace\n"
             "                                      Opt into nonempty CGIDs in NoGrass worlds.\n"
             "      --allow-unverified-missing-ltex  Opt into cells with unresolved LTEX links.\n"
+            "      --skip-duplicate-destinations   Diagnostic: write neither LAND when two map\n"
+            "                                      to one CGID leaf; publish all other cells.\n"
+            "      --ngio-extend-grass-count       Emulate NGIO Extend-grass-count=true: open a\n"
+            "                                      duplicate type at 128 KiB staging. Default is\n"
+            "                                      the stock engine (one type per shape).\n"
             "      --settings-ini FILE             Read an explicit settings file; repeatable.\n"
             "      --min-grass-size N              Override iMinGrassSize with int32 N.\n"
             "      --max-grass-types-per-texture N Override the grass-type limit with int32 N.\n"
@@ -276,6 +281,16 @@ namespace ogc
                     ++index;
                     continue;
                 }
+                if (option == "--ngio-extend-grass-count") {
+                    options.ngioExtendGrassCount = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--skip-duplicate-destinations") {
+                    options.skipDuplicateDestinations = true;
+                    ++index;
+                    continue;
+                }
                 if (option == "--settings-ini") {
                     if (IsValueMissing(arguments, index)) {
                         return Invalid(
@@ -441,6 +456,8 @@ namespace ogc
                     options.allowUnverifiedEmptyCgid ||
                     options.allowUnverifiedNoGrassWorldspace ||
                     options.allowUnverifiedMissingLtex ||
+                    options.skipDuplicateDestinations ||
+                    options.ngioExtendGrassCount ||
                     (!options.assetSourceTexts.empty() &&
                         !options.collisionScenePreflight)) &&
                 !options.generateGrass) {

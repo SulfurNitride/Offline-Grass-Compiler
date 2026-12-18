@@ -1,5 +1,24 @@
 # Current findings
 
+
+## 2026-12-17 - Stock engine parity measured on a full five-master corpus
+
+**Confirmed:** with NGIO `Extend-grass-count=false`, the engine writes one type
+per grass shape. The compiler's earlier unconditional NGIO duplicate-type rule
+was wrong for stock output, and stock is now the default
+([ADR-0121](decisions/0121-stock-engine-type-duplication-default.md)).
+Of the 6,960 leaves both sides wrote as a single document, 6,420 match the
+native corpus (aux ignored).
+
+**Confirmed:** native output for a cell is not a pure function of plugin data.
+Some cells generated twice in one run changed content. Some x-edge instances
+take a face-normal branch that is context dependent. Byte parity is therefore
+defined only for context-stable cells.
+
+**Confirmed:** the engine wrote no four-byte empty leaves. It does write
+parent-LAND leaves for UseLandData child worlds. See the
+[experiment](experiments/engine-reference-sweep.md).
+
 ## 2026-10-09 - Loaded LAND heights include a separate offset
 
 **Confirmed (derived assembly):** the native terrain reader truncates each

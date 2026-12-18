@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace ogc
 {
@@ -25,6 +26,17 @@ namespace ogc
         canonicalZero,
     };
 
+    // Which writer owns grass-type (shape) selection. The stock engine keeps one
+    // shape per GRAS and its AddInstances skips any append that would reach the
+    // 0x40000-byte quadrant staging bound. NGIO-NG with Extend-grass-count=true
+    // (pinned cae68b63 src/Hooks.cpp:340-382) instead opens a duplicate shape
+    // once staging reaches 0x20000 bytes.
+    enum class CgidTypeDuplicationPolicy
+    {
+        stockEngine,
+        ngioExtendGrassCount,
+    };
+
     enum class LogicalCgidAssemblyStatus
     {
         ready,
@@ -40,6 +52,8 @@ namespace ogc
     {
         std::size_t grassTypes{};
         std::size_t duplicateGrassTypes{};
+        std::size_t skippedAppendBatches{};
+        std::uint64_t skippedAppendInstances{};
         std::size_t patches{};
         std::uint64_t instances{};
         std::size_t measuredBytes{};
@@ -65,5 +79,10 @@ namespace ogc
         const BaseLandCompileResult& placement,
         std::span<const GrassGeometryMetadata> geometry,
         const std::array<std::int32_t, 2>& cellCoordinates,
-        CgidTriangleTotalPolicy triangleTotalPolicy);
+        CgidTriangleTotalPolicy triangleTotalPolicy,
+        CgidTypeDuplicationPolicy duplicationPolicy =
+            CgidTypeDuplicationPolicy::stockEngine);
+
+    [[nodiscard]] std::string_view CgidTypeDuplicationPolicyText(
+        CgidTypeDuplicationPolicy policy) noexcept;
 }
