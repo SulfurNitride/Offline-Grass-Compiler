@@ -1,7 +1,7 @@
 # Experiment: five-master engine reference sweep
 
-Date: 2026-12-17. Status: complete native corpus captured; compiler compared;
-two engine behaviours resolved, three remain open.
+Date: 2026-12-17. Status: two native corpora captured. Stable-leaf parity is
+97.6 % (Tamriel 98.9 %). Five behaviours are resolved and two remain open.
 
 ## Question
 
@@ -170,12 +170,98 @@ example 7 in WhiterunWorld and 16 in FallowstoneCaveWorldEnd. NGIO logged 21
 WhiterunWorld tile centres, so the cells were visited and produced nothing.
 **Unknown:** why.
 
+## Follow-up: repeat run and stable-leaf scoring
+
+A second sweep, `20261217-engine-sweep-five-master-run2`, used the same
+configuration. It took 3 launches and wrote the same 7,610 leaves. Comparing
+run 1 with run 2 (aux ignored): 6,757 leaves are identical or aux-only, 662
+differ, and 191 are multi-document on one side. **Confirmed:** the stock engine
+is not reproducible for about 9 % of leaves. The meaningful byte-parity target
+is therefore the set of leaves that agree across both runs.
+
+Scored only on those stable leaves, with both sides writing a single document:
+
+| Compiler state | Stable leaves matched | Tamriel |
+|---|---:|---:|
+| Stock type rule (ADR-0121) | 6,151 / 6,333 (97.13 %) | 4,983 / 5,079 |
+| + layer-5 alpha fix | 6,194 / 6,333 (97.81 %) | 5,021 / 5,078 (98.88 %) |
+| + `--ngio-task-grid` and native omission | 6,587 / 6,747 (97.63 %) | 5,021 / 5,078 (98.88 %) |
+
+The last row adds 414 child-world leaves to the comparable set, and they
+match. Of the 662 unstable leaves, the compiler reproduces one of the two
+engine outputs in 555.
+
+### Resolved 2: ATXT layer 5 never activates
+
+**Confirmed.** Every checked stable type-count mismatch in Tamriel had an extra
+type, usually RockGrass `00048749`, with 5–16 instances. Each one sat in a
+quadrant with an ATXT layer-5 texture (LTEX `00000AE4`): cells (-3,-22) q3,
+(-10,-1) q0, (-25,9) q3 and (26,-23) q3. The native alpha setter `0x2A56C0`
+rejects layer >= 5 ([land-supplier-probe-v1](land-supplier-probe-v1.md)), so
+that slot's alpha stays zero and never exceeds the activation threshold of 25.
+`ExpandLandscapeAlphaPlane` now leaves layer-5 alpha at zero. Stable interior
+position divergences fell from 26 to 7.
+
+### Resolved 3: NGIO's task grid decides which leaves exist
+
+**Confirmed.** `SimulateNgioWorldTaskSchedule` ports `FindBestTodo` and `RunOne`
+from pinned NGIO-NG `cae68b6` `src/GidFileCache.cpp:487-617`. The greedy pick is
+the first remaining coordinate in [-64,64]², x-major, with the most remaining
+coordinates in its 5×5 square. A coordinate whose cell lookup (ID 20026) fails
+is removed alone. Existence is modelled as "a non-persistent CELL record with
+XCLC". The port reproduces the logged centres exactly and in order for Tamriel
+(456), DLC2SolstheimWorld (676), DLC01SoulCairn (409), DLC01Boneyard (22),
+MarkarthWorld (9), SolitudeWorld (6), WindhelmWorld (9), RiftenWorld (5) and
+KatariahWorld (3). Including the persistent (0,0) CELL produced one extra
+Markarth centre.
+
+**Confirmed.** For the UseLandData child worlds SolitudeWorld, WindhelmWorld,
+RiftenWorld, WhiterunDragonsreachWorld and WindhelmPitWorldspace, the native
+leaf set equals the cells in the scheduled 5×5 squares whose parent (Tamriel)
+output is non-empty. There are no false positives and no misses, 543 leaves in
+total. The leaves also contain parent-LAND grass even where the child has its
+own LAND. With `--ngio-task-grid` the compiler publishes only scheduled
+cells, clones the parent job for UseLandData children, and leaves the child's
+own LAND jobs out. The leaf-set differences fall from 535 reference-only and
+45,104 candidate-only to 1 and 61.
+
+### Resolved 4: duplicate LAND at Tamriel (-44,37)
+
+**Confirmed (size and instance count; aux differs).** Both native runs wrote a
+1,715-byte, 46-instance document. That equals the project assembly of
+Dawnguard LAND `skyrim.esm:222222`, not the empty Skyrim LAND `0028DF`
+([destination collisions](five-master-land-destination-collisions.md)). The
+second conflict, at (-43,36), is empty either way, and the engine wrote no leaf.
+
+### Refined open 1: the x-edge face normal is a load-timing race
+
+Tabulating which normal the engine used at x-edge vertices, against each cell's
+offset (dx,dy) from its tile centre, gives the same picture in both runs. The
+face normal appears **only** on the seam between tile column dx=0 and dx=+1: at
+the east edge of dx=0 cells and the west edge of dx=+1 cells, in every row. It
+affects about 5 % of the sensitive cells on that seam. Cells on the tile edge,
+whose neighbour lies outside the tile, always use VNML. In
+`DLC01Boneyardx-001y0001` the switch happens partway along one edge. Together
+with the regenerated documents that changed content, this points to a
+neighbour-LAND load-state race rather than a data rule (**Inference**).
+Keeping VNML matches the engine in the other ~95 % of seam cells.
+
+### Open 4: Fixed Dimensions worlds
+
+KatariahWorld (45 extra leaves) and FallowstoneCaveWorldEnd (16 extra leaves)
+both have WRLD DATA `0x43` (`0x40` = Fixed Dimensions). The engine wrote fewer
+leaves than the scheduled squares cover, and they were not always in the first
+square. Many `0x40` worlds also have multi-document leaves. **Unknown:** how the
+loaded grid behaves in these worlds.
+
 ## Next experiments
 
-1. Re-run the sweep with an identical configuration. Diff the two native
-   corpora to measure how much is non-deterministic, and freeze the leaves
-   that are stable across runs as the byte-parity target.
+1. Done: see the repeat-run section above.
 2. Instrument the x-edge normal branch: log the neighbour LAND state and the
    branch ID 18774 takes for one Boneyard cell.
-3. Model NGIO's tile schedule for child-world publication; test it against the
-   535 reference-only leaves.
+3. Done: `--ngio-task-grid`.
+4. Explain the Fixed Dimensions (`0x40`) worlds.
+5. Work through the remaining 160 stable differences under `--ngio-task-grid`.
+   By first divergence: 116 x-edge orientation (the race above), 18 interior
+   position, 10 type count (7 in RiftenWorld and 2 in WhiterunDragonsreachWorld,
+   which suggests child-world water or CELL context), and 16 edge position.

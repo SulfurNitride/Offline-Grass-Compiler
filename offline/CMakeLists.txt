@@ -126,6 +126,7 @@ add_library(
     src/GrassRandom.cpp
     src/LoadOrder.cpp
     src/LogicalCgidAssembler.cpp
+    src/NgioTaskSchedule.cpp
     src/NativeCapsuleRay.cpp
     src/NativeCapsulePlacement.cpp
     src/NifNativeCapsulePlacementDiagnostic.cpp

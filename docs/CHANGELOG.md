@@ -1,6 +1,19 @@
 # Change log
 
 
+
+## 2026-12-17 - Repeat sweep, layer-5 alpha, NGIO task grid
+
+A second native sweep shows that about 9 % of stock leaves differ between
+identical runs, so parity is now scored on leaves that agree across both runs.
+ATXT layer-5 alpha now stays zero, as the native setter leaves it. The new
+`--ngio-task-grid` option ports NGIO's scheduler to choose which leaves exist,
+and builds UseLandData child worlds from parent LAND
+([ADR-0122](decisions/0122-ngio-task-grid-publication.md)). On stable leaves
+the compiler matches 6,587 of 6,747 (97.6 %; Tamriel 98.9 %). The leaf sets
+differ by only 62 leaves. See the
+[experiment](experiments/engine-reference-sweep.md).
+
 ## 2026-12-17 - Engine reference sweep and stock type rule
 
 Added `scripts/run-engine-reference-sweep.sh`, an isolated, restartable

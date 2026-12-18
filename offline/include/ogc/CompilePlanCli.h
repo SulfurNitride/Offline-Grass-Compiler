@@ -39,6 +39,8 @@ namespace ogc
         bool allowUnverifiedMissingLtex{};
         bool skipDuplicateDestinations{};
         bool ngioExtendGrassCount{};
+        bool ngioTaskGrid{};
+        std::int32_t ngioGridsToLoad{ 5 };
         std::filesystem::path outputGrassDirectory;
         std::vector<std::string> assetSourceTexts;
         std::vector<std::filesystem::path> settingsPaths;

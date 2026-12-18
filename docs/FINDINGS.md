@@ -1,6 +1,22 @@
 # Current findings
 
 
+
+## 2026-12-17 - Byte parity is defined on reproducible leaves; NGIO decides the leaf set
+
+**Confirmed:** two identical stock sweeps disagree on about 9 % of leaves, so
+the stock engine is not a deterministic oracle. On leaves that are stable
+across runs, the compiler now matches 97.6 % (Tamriel 98.9 %). Most of the
+remainder is a seam-local x-edge normal race (**Inference**).
+
+**Confirmed:** ATXT layer-5 alpha is never written natively, so its grass
+never activates.
+
+**Confirmed:** which leaves exist is decided by NGIO's greedy 5×5 scheduler,
+which the compiler now ports. UseLandData child worlds take parent-LAND
+grass. See [ADR-0122](decisions/0122-ngio-task-grid-publication.md) and the
+[experiment](experiments/engine-reference-sweep.md).
+
 ## 2026-12-17 - Stock engine parity measured on a full five-master corpus
 
 **Confirmed:** with NGIO `Extend-grass-count=false`, the engine writes one type

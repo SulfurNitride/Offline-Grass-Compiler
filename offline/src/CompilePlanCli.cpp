@@ -50,6 +50,9 @@ namespace ogc
             "      --allow-unverified-missing-ltex  Opt into cells with unresolved LTEX links.\n"
             "      --skip-duplicate-destinations   Diagnostic: write neither LAND when two map\n"
             "                                      to one CGID leaf; publish all other cells.\n"
+            "      --ngio-task-grid                Publish only cells NGIO's PrecacheGrass\n"
+            "                                      scheduler loads (uGridsToLoad 5), and build\n"
+            "                                      UseLandData child worlds from parent LAND.\n"
             "      --ngio-extend-grass-count       Emulate NGIO Extend-grass-count=true: open a\n"
             "                                      duplicate type at 128 KiB staging. Default is\n"
             "                                      the stock engine (one type per shape).\n"
@@ -280,6 +283,11 @@ namespace ogc
                 }
                 if (option == "--allow-unverified-missing-ltex") {
                     options.allowUnverifiedMissingLtex = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--ngio-task-grid") {
+                    options.ngioTaskGrid = true;
                     ++index;
                     continue;
                 }

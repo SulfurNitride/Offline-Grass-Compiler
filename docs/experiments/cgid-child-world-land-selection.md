@@ -3,6 +3,18 @@
 Date: 2026-09-12. Status: serialized/project comparison confirmed; native
 loaded LAND association and CGID writer behavior unknown.
 
+
+## 2026-12-17 runtime result
+
+**Confirmed (runtime, NGIO-NG 1.6.4 PrecacheGrass):** in UseLandData child
+worlds the native leaves contain the parent's (Tamriel's) grass, even at
+coordinates where the child has its own LAND. For SolitudeWorld cells with
+their own LAND, the native leaf matches the project's Tamriel leaf and not
+the project's SolitudeWorld leaf. The leaf set is exactly the scheduled NGIO
+squares with non-empty parent output. This matches the static prediction
+above. `--ngio-task-grid` implements it
+([ADR-0122](../decisions/0122-ngio-task-grid-publication.md)).
+
 ## 2026-10-09 static advance
 
 **Confirmed (derived static):** LAND binding helper `0x2A76F0` sets mask

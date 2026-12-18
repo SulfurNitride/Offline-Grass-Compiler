@@ -12,6 +12,7 @@
 #include "ogc/LandscapeSurface.h"
 #include "ogc/LoadOrder.h"
 #include "ogc/LogicalCgidAssembler.h"
+#include "ogc/NgioTaskSchedule.h"
 #include "ogc/PackedInstance.h"
 #include "ogc/PlacedReferenceRecords.h"
 #include "ogc/PluginScanner.h"
@@ -4397,6 +4398,41 @@ namespace
             "logical CGID assembly requires resolved mesh metadata");
     }
 
+    void TestNgioTaskSchedule()
+    {
+        const auto none = ogc::SimulateNgioWorldTaskSchedule({}, 5);
+        Require(none.centers.empty() && none.loadedCells.empty(),
+            "NGIO schedule visits nothing without cells");
+
+        const auto single = ogc::SimulateNgioWorldTaskSchedule({ { 0, 0 } }, 5);
+        Require(single.centers.size() == 1 &&
+                single.centers[0] == std::array<std::int32_t, 2>{ 0, 0 },
+            "NGIO schedule centers the only existing cell");
+        Require(single.loadedCells.size() == 25 &&
+                single.loadedCells.contains({ -2, -2 }) &&
+                single.loadedCells.contains({ 2, 2 }),
+            "NGIO schedule loads the uGridsToLoad square");
+
+        // (0,3) lies outside the radius-2 square around (0,0), so it gets its
+        // own visit; the two squares share rows y=1 and y=2.
+        const auto pair = ogc::SimulateNgioWorldTaskSchedule(
+            { { 0, 0 }, { 0, 3 } }, 5);
+        Require(pair.centers.size() == 2, "NGIO schedule visits both cells");
+        Require(pair.loadedCells.size() == 40, "NGIO squares overlap by 2 rows");
+
+        // A full grid is covered by non-overlapping squares from (-62,-62).
+        std::set<std::array<std::int32_t, 2>> all;
+        for (std::int32_t x = -64; x <= 64; ++x) {
+            for (std::int32_t y = -64; y <= 64; ++y) {
+                all.insert({ x, y });
+            }
+        }
+        const auto full = ogc::SimulateNgioWorldTaskSchedule(all, 5);
+        Require(!full.centers.empty() &&
+                full.centers[0] == std::array<std::int32_t, 2>{ -62, -62 },
+            "NGIO schedule picks the first full square in x-major order");
+    }
+
     void TestGrassRandom()
     {
         ogc::GrassRandom random(0xFFFFFFE4u);
@@ -4731,6 +4767,7 @@ int main()
     TestGrassDensityGrid();
     TestBaseLandCompiler();
     TestLogicalCgidAssembler();
+    TestNgioTaskSchedule();
     TestGrassRandom();
     TestLoadOrderResolution();
     TestIgnoredRecordResolution();

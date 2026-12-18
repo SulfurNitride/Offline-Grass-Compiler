@@ -1,6 +1,23 @@
 # Research log
 
 
+
+## 2026-12-17 - Repeat sweep, scheduler port, layer-5 alpha
+
+**Confirmed:**
+- An identical second sweep differs from the first in 662 leaves (aux
+  ignored), and in 191 more one side is multi-document.
+- ATXT layer 5 never activates, as the native setter predicts.
+- A port of NGIO's `FindBestTodo` reproduces every logged tile centre for
+  nine worldspaces, including all 456 in Tamriel.
+- UseLandData child-world leaves are parent-LAND grass for every cell in the
+  scheduled squares with non-empty parent output.
+- At Tamriel (-44,37) the engine used Dawnguard LAND `222222`.
+
+**Inference:** the x-edge face normal is a neighbour-LAND load race. It
+occurs only on the seam between tile columns dx=0 and dx=+1, in about 5 % of
+cells there. **Unknown:** how Fixed Dimensions worlds load their grid.
+
 ## 2026-12-17 - Five-master native corpus and comparison
 
 **Confirmed:** a complete stock-engine corpus (7,610 leaves, 49 worldspaces)

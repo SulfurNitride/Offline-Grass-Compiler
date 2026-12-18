@@ -1,0 +1,40 @@
+# ADR 0122: opt-in NGIO task-grid publication
+
+Date: 2026-12-17. Status: accepted.
+
+## Context
+
+The compiler publishes one leaf per winning LAND. The engine, driven by NGIO's
+`PrecacheGrass` scheduler, writes leaves only for the cells it loads. For
+UseLandData child worldspaces those leaves hold parent-LAND grass, including
+for coordinates where the child has no CELL. The five-master reference sweep
+confirms both rules (see
+[engine-reference-sweep](../experiments/engine-reference-sweep.md)). A port of
+NGIO's scheduler reproduces every logged tile centre in order.
+
+## Decision
+
+Add `SimulateNgioWorldTaskSchedule` (a pure function of the existing,
+non-persistent CELL coordinates and `uGridsToLoad`) and the
+`offline_compile_plan --ngio-task-grid` option. When the option is set:
+
+- jobs outside the scheduled squares are dropped;
+- a worldspace whose parent chain uses UseLandData drops its own LAND jobs.
+  For every loaded cell it gets a clone of the land owner's job at the same
+  coordinates, carrying the child's editor ID (the leaf name) and WRLD flags;
+- each worldspace emits an `ngio-task-grid` event with its centres, loaded
+  cells, kept and omitted jobs, and parent-LAND jobs;
+- `ngio_direct_task_grid_status` reports `applied`.
+
+Without the option, behaviour is unchanged: every winning LAND job is
+published. `uGridsToLoad` is fixed at 5, the value used in the reference
+configuration.
+
+## Consequences
+
+Matching the engine's leaf set now depends on modelling NGIO, which is a
+property of the user's pipeline, so the mode is opt-in. A cloned child job
+reuses the parent cell's water and CELL context. That is unverified, and it
+may explain the 9 remaining stable type-count differences in RiftenWorld and
+WhiterunDragonsreachWorld. Fixed Dimensions worlds (`0x40`) are over-published
+by 61 leaves in the five-master corpus.

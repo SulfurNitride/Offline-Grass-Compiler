@@ -12,6 +12,7 @@
 #include "ogc/LandscapeGrass.h"
 #include "ogc/LoadOrder.h"
 #include "ogc/LogicalCgidAssembler.h"
+#include "ogc/NgioTaskSchedule.h"
 #include "ogc/NgioCollisionConfig.h"
 #include "ogc/NgioCollisionSceneQuery.h"
 #include "ogc/PluginScanner.h"
@@ -48,6 +49,7 @@
 namespace
 {
     constexpr std::uint32_t kCell = 0x4C4C4543u;
+    constexpr std::uint32_t kRecordPersistentFlag = 0x400u;
     constexpr std::uint32_t kGrass = 0x53415247u;
     constexpr std::uint32_t kLandscape = 0x444E414Cu;
     constexpr std::uint32_t kLandscapeTexture = 0x5845544Cu;
@@ -1040,6 +1042,8 @@ int main(int argc, char** argv)
         cli.allowUnverifiedMissingLtex;
     const bool skipDuplicateDestinations =
         cli.skipDuplicateDestinations;
+    const bool ngioTaskGrid = cli.ngioTaskGrid;
+    const std::int32_t ngioGridsToLoad = cli.ngioGridsToLoad;
     const auto typeDuplicationPolicy = cli.ngioExtendGrassCount ?
         ogc::CgidTypeDuplicationPolicy::ngioExtendGrassCount :
         ogc::CgidTypeDuplicationPolicy::stockEngine;
@@ -1249,7 +1253,8 @@ int main(int argc, char** argv)
         "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\","
         "\"worldspace_scope\":\"all-winning-primary-land-jobs\","
         "\"ngio_worldspace_filter_status\":\"not-applied\","
-        "\"ngio_direct_task_grid_status\":\"not-applied\"");
+        "\"ngio_direct_task_grid_status\":" +
+            std::string(ngioTaskGrid ? "\"applied\"" : "\"not-applied\""));
     if (generateGrass || collisionScenePreflight ||
         collisionCgidAssemblyPreflight) {
         for (const auto& source : assetSources.specifications) {
@@ -2210,6 +2215,135 @@ int main(int argc, char** argv)
     });
     EmitLandSupplierConflicts(jobs, inputs, cellDefinitions);
 
+    if (ngioTaskGrid) {
+        // Publish exactly the cells NGIO's PrecacheGrass scheduler loads, and
+        // build UseLandData child worlds from their parent's LAND. Both rules
+        // are confirmed by experiments/engine-reference-sweep.md.
+        std::map<Key, std::set<std::array<std::int32_t, 2>>> existingCells;
+        for (const auto& winner : winners.value) {
+            const auto& input = inputs[winner.pluginIndex];
+            const auto& record =
+                input.snapshot.Index().records[winner.recordIndex];
+            if (winner.deleted || record.type != kCell ||
+                (record.flags & kRecordPersistentFlag) != 0 ||
+                record.worldspaceFormId == 0) {
+                continue;
+            }
+            const auto definition = cellDefinitions.find(MakeKey(winner.key));
+            if (definition == cellDefinitions.end() ||
+                !definition->second.record.coordinates) {
+                continue;
+            }
+            const auto worldspace = resolver.value.ResolveReference(
+                winner.pluginIndex,
+                record.worldspaceFormId);
+            if (!worldspace || !worldspace.value) {
+                continue;
+            }
+            existingCells[MakeKey(*worldspace.value)].insert(
+                *definition->second.record.coordinates);
+        }
+
+        const auto landOwner = [&](const Key& start) -> std::optional<Key> {
+            auto current = start;
+            for (std::size_t depth = 0;
+                 depth <= worldspaceDefinitions.size();
+                 ++depth) {
+                const auto found = worldspaceDefinitions.find(current);
+                if (found == worldspaceDefinitions.end()) {
+                    return std::nullopt;
+                }
+                const auto& record = found->second.record;
+                if (!record.parent ||
+                    (record.parent->flags &
+                        ogc::kWorldspaceParentUseLandData) == 0) {
+                    return current;
+                }
+                if (!found->second.resolvedParent) {
+                    return std::nullopt;
+                }
+                current = MakeKey(*found->second.resolvedParent);
+            }
+            return std::nullopt;
+        };
+
+        std::map<std::tuple<Key, std::int32_t, std::int32_t>, std::size_t>
+            jobByCell;
+        for (std::size_t index = 0; index < jobs.size(); ++index) {
+            jobByCell.emplace(
+                std::make_tuple(
+                    MakeKey(jobs[index].worldspace),
+                    jobs[index].coordinates[0],
+                    jobs[index].coordinates[1]),
+                index);
+        }
+
+        std::vector<CellJob> scheduled;
+        scheduled.reserve(jobs.size());
+        for (const auto& [worldKey, definition] : worldspaceDefinitions) {
+            const auto cells = existingCells.find(worldKey);
+            const auto schedule = ogc::SimulateNgioWorldTaskSchedule(
+                cells == existingCells.end() ?
+                    std::set<std::array<std::int32_t, 2>>{} : cells->second,
+                ngioGridsToLoad);
+            const auto owner = landOwner(worldKey);
+            std::size_t kept = 0;
+            std::size_t omitted = 0;
+            std::size_t parentLand = 0;
+            std::size_t missingParentLand = 0;
+            if (owner && *owner != worldKey) {
+                for (const auto& cell : schedule.loadedCells) {
+                    const auto source = jobByCell.find(
+                        std::make_tuple(*owner, cell[0], cell[1]));
+                    if (source == jobByCell.end()) {
+                        ++missingParentLand;
+                        continue;
+                    }
+                    auto clone = jobs[source->second];
+                    clone.worldspaceEditorId = definition.record.editorId;
+                    clone.rawWorldspaceFlags = definition.record.flags;
+                    scheduled.push_back(std::move(clone));
+                    ++parentLand;
+                }
+                for (const auto& job : jobs) {
+                    omitted += MakeKey(job.worldspace) == worldKey;
+                }
+            } else {
+                for (const auto& job : jobs) {
+                    if (MakeKey(job.worldspace) != worldKey) {
+                        continue;
+                    }
+                    if (schedule.loadedCells.contains(job.coordinates)) {
+                        scheduled.push_back(job);
+                        ++kept;
+                    } else {
+                        ++omitted;
+                    }
+                }
+            }
+            Emit(
+                "\"event\":\"ngio-task-grid\",\"worldspace\":" +
+                JsonString(FormKeyText(ogc::FormKey{
+                    worldKey.first, worldKey.second })) +
+                ",\"editor_id\":" + JsonString(definition.record.editorId) +
+                ",\"existing_cells\":" +
+                std::to_string(cells == existingCells.end() ?
+                    0u : cells->second.size()) +
+                ",\"centers\":" + std::to_string(schedule.centers.size()) +
+                ",\"loaded_cells\":" +
+                std::to_string(schedule.loadedCells.size()) +
+                ",\"land_owner\":" + (owner ? JsonString(FormKeyText(
+                    ogc::FormKey{ owner->first, owner->second })) :
+                    std::string("null")) +
+                ",\"kept_jobs\":" + std::to_string(kept) +
+                ",\"omitted_jobs\":" + std::to_string(omitted) +
+                ",\"parent_land_jobs\":" + std::to_string(parentLand) +
+                ",\"loaded_cells_without_parent_land\":" +
+                std::to_string(missingParentLand));
+        }
+        jobs = std::move(scheduled);
+    }
+
     std::size_t generationFailedCells = generateGrass ?
         missingCellCoordinates + missingContextReferences : 0u;
     std::size_t generationBlockedCells = 0;
@@ -2980,7 +3114,8 @@ int main(int argc, char** argv)
                     "reject-unverified-missing-ltex") +
             ",\"worldspace_scope\":\"all-winning-primary-land-jobs\","
             "\"ngio_worldspace_filter_status\":\"not-applied\","
-            "\"ngio_direct_task_grid_status\":\"not-applied\"");
+            "\"ngio_direct_task_grid_status\":" +
+            std::string(ngioTaskGrid ? "\"applied\"" : "\"not-applied\""));
 
         if (preflightReady) {
             auto prepared = ogc::PrepareCgidOutputRun(
@@ -3950,7 +4085,8 @@ int main(int argc, char** argv)
         "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\","
         "\"worldspace_scope\":\"all-winning-primary-land-jobs\","
         "\"ngio_worldspace_filter_status\":\"not-applied\","
-        "\"ngio_direct_task_grid_status\":\"not-applied\","
+        "\"ngio_direct_task_grid_status\":" +
+        std::string(ngioTaskGrid ? "\"applied\"," : "\"not-applied\",") +
         "\"elapsed_seconds\":" + std::to_string(SecondsSince(started)));
     return (compileBaseLand &&
         (placementFailedCells != 0 || missingCellCoordinates != 0 ||
