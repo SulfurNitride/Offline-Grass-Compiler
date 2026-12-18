@@ -27,6 +27,10 @@ namespace ogc
         FormKey key;
         const GrassRecord* record{};
         std::uint32_t runtimeFormId{};
+        // The model is in no asset source. The engine's per-parameter loop
+        // (ID 15372) skips a parameter whose shape lookup returns null before
+        // drawing any random numbers or appending a type entry.
+        bool modelMissing{};
     };
 
     struct BaseLandCompileSettings
@@ -64,6 +68,7 @@ namespace ogc
     {
         std::size_t anchors{};
         std::size_t parameterRuns{};
+        std::size_t missingModelParameterRuns{};
         std::size_t activeTextureSlots{};
         std::size_t inactiveAlphaTextureSlots{};
         std::size_t inactiveAlphaLinks{};

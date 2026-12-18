@@ -1,5 +1,22 @@
 # Current findings
 
+## 2026-12-18 - A grass type with a missing model is skipped, not drawn
+
+**Status:** Confirmed by code and an engine run.
+
+When a grass type's model is in no asset source, the engine keeps the
+parameter's place in each patch's selection but draws no random numbers for it
+and writes no type for it. The compiler now does the same and reports a
+`missing-grass-model` event. In the engine test, 452 of the 455 cells the
+hidden model affects match, and the rest are within run variation. See
+[the experiment](experiments/E-missing-grass-model.md).
+
+With LE models and missing models handled, the large test list now stops on
+499 cells whose winning LAND has grass textures but no `VHGT` height data
+(444 in `vominheim.esm`, 35 in `Gray Fox Cowl.esm`, 15 in `Skyrim.esm`, 4 in
+`Dawnguard.esm`, 1 in `maelstrom.esp`). **Unknown:** what the engine does with
+such a LAND.
+
 ## 2026-12-18 - LE grass models keep their NiTriShapeData counts
 
 **Status:** Confirmed for two models by an engine-side trace; Inference for

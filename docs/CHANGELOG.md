@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-18 - Missing grass models
+
+- A grass record whose model is in no asset source no longer stops the
+  compile. The parameter is skipped as the engine does, and a
+  `missing-grass-model` event names the record and model path
+  ([experiment](experiments/E-missing-grass-model.md)).
+- Frostbound output is byte-identical to before; it has two such records,
+  neither used by any cell.
+
 ## 2026-12-18 - LE grass models
 
 - Grass models in the Skyrim LE NIF format (stream 83, `NiTriShape` or

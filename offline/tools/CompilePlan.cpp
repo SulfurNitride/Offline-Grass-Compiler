@@ -1606,11 +1606,34 @@ int main(int argc, char** argv)
                     FormKeyText(formKey) + ": " + runtimeFormId.error);
                 return EXIT_FAILURE;
             }
+            bool modelMissing = false;
+            if (generateGrass) {
+                // Only a model that resolves cleanly to "not found" is
+                // skipped; invalid paths and read errors still fail below.
+                const auto normalized =
+                    ogc::NormalizeGrassModelVirtualPath(grass.model);
+                if (normalized) {
+                    const auto asset = ogc::ResolveGrassModelAsset(
+                        normalized.path,
+                        assetSources.sources);
+                    if (asset.status == ogc::AssetReadStatus::notFound) {
+                        modelMissing = true;
+                        Emit(
+                            "\"event\":\"missing-grass-model\",\"grass\":" +
+                            JsonString(FormKeyText(formKey)) +
+                            ",\"model_path\":" +
+                            JsonString(normalized.path) +
+                            ",\"policy\":\"skip-parameter\""
+                            ",\"evidence\":\"engine-tested\"");
+                    }
+                }
+            }
             baseLandGrassDefinitions.push_back(
                 ogc::BaseLandGrassDefinition{
                     formKey,
                     &grass,
                     runtimeFormId.value,
+                    modelMissing,
                 });
         }
     }

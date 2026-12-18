@@ -1,5 +1,14 @@
 # Research log
 
+## 2026-12-18 - Missing grass model
+
+**Confirmed:** in ID `15372` a null shape for a parameter jumps past the
+candidate routine to the next parameter (`0x140201910` to `0x140201B2F`). An
+engine run with `ComplexGrassSnow.nif` hidden matched the compiler's skip in
+Tamriel (13,23) exactly and in 452 of the 455 affected cells. Runs with
+GrassOracle loaded disturb NGIO and are not usable for cache comparisons.
+Details in [the experiment](experiments/E-missing-grass-model.md).
+
 ## 2026-12-18 - LE grass model counts
 
 **Confirmed:** a GrassOracle hook at RVA `0x2047E3` (ID `15383`) logged the

@@ -294,6 +294,12 @@ namespace ogc
                         &parameter.grass);
                 }
                 const auto* definition = definitionPosition->second;
+                if (definition->modelMissing) {
+                    // The parameter keeps its slot in the selection, but
+                    // nothing is drawn or emitted for it.
+                    ++result.counters.missingModelParameterRuns;
+                    continue;
+                }
                 const auto& grass = *definition->record;
                 if (grass.data.waterState > 7u ||
                     !std::isfinite(grass.data.positionRange) ||
