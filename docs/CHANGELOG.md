@@ -2,6 +2,14 @@
 
 
 
+## 2026-12-18 - Engine Matching mode
+
+- `offline_compile_plan --mode engine-matching` sets `--ngio-task-grid`,
+  `--ngio-append-regenerations`, `--duplicate-land-last-loaded` and
+  `--skip-duplicate-destinations`, the flags the engine-parity results were
+  measured with. A Frostbound rerun through the mode (23.4 s) is identical to
+  the verified candidate on all 7,371 files.
+
 ## 2026-12-18 - Engine-side cell trace
 
 - GrassOracle Stage 1 instrumentation gains four environment variables: a

@@ -21,6 +21,12 @@ namespace ogc
             "Options:\n"
             "  -h, --help                         Show this help and exit.\n"
             "      --version                      Show the compiler version and exit.\n"
+            "      --mode engine-matching          Reproduce the stock engine's grass caches as\n"
+            "                                      NGIO's PrecacheGrass sweep writes them: sets\n"
+            "                                      --ngio-task-grid, --ngio-append-regenerations,\n"
+            "                                      --duplicate-land-last-loaded and\n"
+            "                                      --skip-duplicate-destinations. Needs\n"
+            "                                      --generate-grass.\n"
             "      --compile-base-land             Enable base-LAND placement.\n"
             "      --collision-scene-preflight    Assemble bounded normalized direct-CELL\n"
             "                                      scenes for the compile jobs (no cache or CGIDs).\n"
@@ -289,6 +295,23 @@ namespace ogc
                 if (option == "--allow-unverified-missing-ltex") {
                     options.allowUnverifiedMissingLtex = true;
                     ++index;
+                    continue;
+                }
+                if (option == "--mode") {
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(index, "option --mode requires a value");
+                    }
+                    const std::string_view mode = arguments[index + 1u];
+                    if (mode != "engine-matching") {
+                        return Invalid(
+                            index,
+                            "unknown --mode value (supported: engine-matching)");
+                    }
+                    options.ngioTaskGrid = true;
+                    options.ngioAppendRegenerations = true;
+                    options.duplicateLandLastLoaded = true;
+                    options.skipDuplicateDestinations = true;
+                    index += 2u;
                     continue;
                 }
                 if (option == "--duplicate-land-last-loaded") {
