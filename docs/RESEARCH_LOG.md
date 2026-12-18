@@ -2,6 +2,16 @@
 
 
 
+## 2026-12-18 - x-edge normal race: decision code ruled out
+
+The pinned skyrim_decomp does not reconstruct the grass surface queries. The
+captured 1.6.1170 bodies show that the normal choice in ID 18772 is
+deterministic for real coordinates. Every differing x-edge instance lies inside
+its own cell, which rules out the cell-state-gated neighbour fallback
+(IDs 13344-13346). The new hypothesis is that the engine rewrites shared-edge
+LAND normals when a neighbour attaches. Details are in
+[engine-reference-sweep](experiments/engine-reference-sweep.md).
+
 ## 2026-12-17 - Repeat sweep, scheduler port, layer-5 alpha
 
 **Confirmed:**

@@ -247,6 +247,43 @@ with the regenerated documents that changed content, this points to a
 neighbour-LAND load-state race rather than a data rule (**Inference**).
 Keeping VNML matches the engine in the other ~95 % of seam cells.
 
+### Refined open 1, part 2: the surface query is not the source (2026-12-18)
+
+The pinned skyrim_decomp (`62ae7fa`, game 1.7.104) only name-maps
+`TESGrassManager::GenerateLayerInstances` (`0x209020`). It does not
+reconstruct the surface queries or LAND normal handling, so it cannot answer
+this. The 1.6.1170 bodies captured from memory in
+`captures/private/20260821T022421Z/GrassOracle.log` (`.text` is encrypted on
+disk) were disassembled instead.
+
+- **Confirmed:** the candidate function (`0x203810`) tries ID 18754
+  (`0x2A9390`, an inclusive own-cell extent check) and then ID 18772
+  (`0x2AB450`). Only if 18754 rejects the point does it take the fallback
+  chain `0x19FFC0` / `0x1A0100` / `0x1A0240` (IDs 13344-13346). That chain
+  floors XY to a cell, looks the cell up through the global TES
+  (`0x19E5F0`), requires cell state byte `+0x44` in 3..7, and tail-calls LAND
+  functions `0x2AA920`, `0x2ABF60` and `0x2AAE30`. `0x2AAE30` is not captured.
+- **Confirmed:** every differing x-edge instance in the stable corpus lies
+  inside its own cell (6,724 inside within 64 units of an x edge; 0 outside
+  differ in x). So the cell-state-gated fallback is **not** the source.
+- **Confirmed:** in 18772, the VNML branch (`0x2ADDD0`) is taken when two
+  computations of the selected vertex's world X and Y compare equal
+  (`0x2AB7DA`-`0x2AB7FF`). One sum adds the float at the caller's first
+  shadow slot (`[rsp+0x140]`) before this function writes it. 18754 always
+  stores the cell's integer Y there (`0x2A9409`). As a float that is 0, a
+  denormal, or NaN (negative Y; `ucomiss` treats NaN as equal). For real
+  coordinates the test therefore always passes, and the branch is
+  deterministic. Vertex positions come from `0x2ADCF0`, which uses only the
+  index, a quadrant table and loaded heights.
+- **Hypothesis (new lead):** the race is in the data, not the decision. The
+  engine may rewrite the shared-edge entries of `LoadedLandData::Normals`
+  (`+0x3AD4`) when the x-neighbour attaches. Grass generated before that
+  rewrite sees file VNML; grass generated after it sees recomputed normals.
+  This fits the seam-only, run-to-run, x-edge-only pattern and the 298 edge
+  instances that match neither VNML nor a single face normal. Test: dump the
+  LAND's column-0/32 normals before and after the neighbour attaches, or
+  capture `0x2AAE30` and the LAND attach path.
+
 ### Open 4: Fixed Dimensions worlds
 
 KatariahWorld (45 extra leaves) and FallowstoneCaveWorldEnd (16 extra leaves)

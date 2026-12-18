@@ -2,6 +2,13 @@
 
 
 
+## 2026-12-18 - x-edge normal analysis
+
+Recorded a disassembly of the captured surface-query bodies. The x-edge normal
+difference does not come from the query's decision code or from its neighbour
+fallback. It is now attributed to the edge normal data the engine reads
+(Hypothesis).
+
 ## 2026-12-17 - Repeat sweep, layer-5 alpha, NGIO task grid
 
 A second native sweep shows that about 9 % of stock leaves differ between
