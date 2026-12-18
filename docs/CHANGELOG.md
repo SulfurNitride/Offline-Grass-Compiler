@@ -2,6 +2,12 @@
 
 
 
+## 2026-12-18 - Decrypted code dump
+
+Added `scripts/dump-decrypted-text.py`. It dumps the decrypted 1.6.1170 code
+section from a running game into `captures/private/`, so engine functions no
+longer have to be captured one at a time.
+
 ## 2026-12-18 - x-edge normal analysis
 
 Recorded a disassembly of the captured surface-query bodies. The x-edge normal

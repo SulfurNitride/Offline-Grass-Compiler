@@ -2,6 +2,19 @@
 
 
 
+## 2026-12-18 - Full decrypted 1.6.1170 code section
+
+`scripts/dump-decrypted-text.py` launches SkyrimSE.exe without SKSE in the
+private sweep prefix. It reads the SteamStub-decrypted `.text` (RVA `0x1000`,
+`0x174D938` bytes) from process memory and writes a decrypted PE copy to
+`captures/private/20261218-text-dump/` (ignored, not redistributed).
+**Confirmed:** all 21 GrassOracle ranges in
+`captures/private/20260821T022421Z/GrassOracle.log` match the dump byte for
+byte. The dump's `.text` SHA-256 is
+`47dc979b8d48e33149c66a073c77cc6603026d16668bbe1c03060cbd61b9d4d8`. Any 1.6.1170
+function can now be disassembled offline, with
+`objdump -d --start-address=0x140XXXXXX`.
+
 ## 2026-12-18 - x-edge normal race: decision code ruled out
 
 The pinned skyrim_decomp does not reconstruct the grass surface queries. The
