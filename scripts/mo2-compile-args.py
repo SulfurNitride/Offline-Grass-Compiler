@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Print offline_compile_plan inputs for an MO2 profile, as a JSON list.
+"""Print offline_compile_plan inputs for an MO2 profile.
+
+The default output is one argument per line, ready for
+`offline_compile_plan @FILE`; --json prints a JSON list instead.
 
 Reads only the top level of each source folder, so it is fast on large
 modlists and writes nothing. Sources resolve as MO2's VFS does: overwrite,
@@ -16,7 +19,7 @@ Output arguments:
   settings      the profile's Skyrim.ini, SkyrimPrefs.ini and SkyrimCustom.ini
                 (profile-local INIs), then "<plugin>.ini" files in load order.
 
-Usage: mo2-compile-args.py INSTANCE PROFILE > args.json
+Usage: mo2-compile-args.py [--json] INSTANCE PROFILE > inputs.txt
 """
 import configparser
 import json
@@ -65,6 +68,9 @@ def archive_lists(ini_paths):
 
 
 def main(argv):
+    as_json = len(argv) > 1 and argv[1] == "--json"
+    if as_json:
+        argv = argv[:1] + argv[2:]
     if len(argv) != 3:
         print(__doc__, file=sys.stderr)
         return 2
@@ -149,7 +155,10 @@ def main(argv):
         if path:
             args += ["--settings-ini", str(path)]
 
-    print(json.dumps(args + plugins))
+    if as_json:
+        print(json.dumps(args + plugins))
+    else:
+        sys.stdout.write("".join(line + "\n" for line in args + plugins))
     print(f"{len(plugins)} plugins, {args.count('--asset-source')} asset sources, "
           f"{args.count('--settings-ini')} settings files", file=sys.stderr)
     return 0

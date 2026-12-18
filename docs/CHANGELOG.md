@@ -2,6 +2,22 @@
 
 
 
+## 2026-12-18 - v1.0.0
+
+- First release: Engine Matching mode for Windows and Linux x64.
+- The README is now a short description; the previous README moved to
+  `docs/RESEARCH_HISTORY.md`.
+- License: GPL-3.0.
+- Compiler version 1.0.0.
+- `scripts/mo2-compile-args.py` prints one argument per line by default (for
+  `@FILE`); `--json` keeps the JSON list.
+- **Linux build:** made in the Ubuntu 24.04 builder image, with zlib and lz4
+  from vcpkg and libstdc++ linked statically. It needs glibc 2.38.
+- **Verification:** both release binaries are byte-identical to the verified
+  Frostbound candidate (7,371 leaves). The Windows binary was run under Wine.
+  The Linux binary is also byte-identical to the vanilla candidate (7,610
+  leaves).
+
 ## 2026-12-18 - Windows build
 
 - `scripts/build-offline-windows.sh` cross-builds `offline_compile_plan.exe`,
