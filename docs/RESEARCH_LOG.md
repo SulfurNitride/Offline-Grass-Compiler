@@ -2,6 +2,26 @@
 
 
 
+## 2026-12-18 - Frostbound engine sweeps
+
+**Confirmed:** under Wine, a stale `Plugins.txt` left by the game shadowed the
+sweep's new lowercase `plugins.txt`, so every mod plugin loaded as inactive.
+The game rewrote the file with no `*` entries. That capture (only masters and
+Creation Club content, 7,610 leaves, the same names as vanilla) is kept as
+`captures/private/20261218-engine-sweep-frostbound-plugins-inactive`. The
+sweep now deletes every case variant first.
+
+**Confirmed (Crash Logger):** without the modlist's SKSE plugins, the game
+crashed while loading heads, at the player (`HairMaleNord01`), Dragonborn
+Reavers and Redoran Guards (`BSStringPool::Release` in
+`BSFaceGenModelExtraData`), and in Scaleform text display. With SSE Engine
+Fixes and Crash Logger loaded, and the face, hair and loose-interface assets
+left out, the sweep finished in 4 launches. Both runs had no failed cells.
+
+**Confirmed:** across the two runs 6,745 of 6,746 stable single-document
+leaves match the compiler, and no multi-document leaf has a stable difference.
+**Unknown:** why `Tamrielx0013y0023` differs. See FINDINGS.
+
 ## 2026-12-18 - Frostbound: first full compile
 
 **Confirmed (Frostbound plugin bytes):** `Merethic Grasslands.esp` has TES4

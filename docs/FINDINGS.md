@@ -2,6 +2,31 @@
 
 
 
+## 2026-12-18 - The Frostbound engine corpus is reproduced on all but one repeatable leaf
+
+**Status:** Confirmed for 190-plugin Frostbound. One cell is Unknown.
+
+- **Leaf set:** two engine sweeps and the compiler write the same 7,371 leaves,
+  with no failed cells.
+- **Single-document leaves:** 6,746 are stable across both engine runs, and
+  6,745 of them match (Tamriel 5,010 of 5,011).
+- **Multi-document leaves:** 159 of 173 match both runs and 10 match one. In
+  the other 4, the differing document also differs between the two engine runs.
+- **The exception:** `Tamrielx0013y0023` (MilitaryCampWinterhold). Both engine
+  runs write 14 instances there and we write 11, every one at a different
+  position. Already ruled out:
+  - LAND overrides in the cell or its 8 neighbours (all Skyrim.esm);
+  - GRAS parameters (1,224 of 1,225 other stable leaves with the same two
+    Merethic grasses match);
+  - `iMaxGrassTypesPerTexure` (15 gives the same bytes);
+  - CELL quadrant flags (USSEP changes only XCLR).
+- **Method:** the engine reference loaded the profile's 190 plugins and its
+  `[Grass]` and plugin INIs. Its SKSE plugins were NGIO 1.6.4, Address Library,
+  SSE Engine Fixes and Crash Logger. Loose interface files, and the assets
+  (not plugins) of the face and hair mods, were left out. Without the
+  modlist's own SKSE plugins those crash the game while it loads heads and
+  menus, and none of them can affect grass.
+
 ## 2026-12-18 - The five-master engine corpus is reproduced on every repeatable leaf
 
 **Confirmed:** the options are `--ngio-task-grid`,

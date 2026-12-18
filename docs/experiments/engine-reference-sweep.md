@@ -312,6 +312,39 @@ Per document, the 169 multi-document leaves that are stable across runs all
 match. Each of the other 31 has a document that differs between the two
 engine runs.
 
+## Frostbound (190 plugins)
+
+**Inputs:**
+- `OGC_SWEEP_DATA_VIEW` from `build-mo2-data-overlay.py --exclude-interface`,
+  plus `--exclude-mod-assets` for each face and hair mod: Nordic Faces (and its
+  FaceGen Addons and Eye Cubemap), Expressive Facegen Morphs, Expressive Facial
+  Animation (Male and Female), Vanilla Hair Remake, Vanilla Hair Flow Maps and
+  CS - Hair Specular;
+- the profile's `Skyrim.ccc` and `[Grass]` section;
+- `OGC_SWEEP_EXTRA_SKSE` with SSE Engine Fixes and Crash Logger.
+
+**Runs:** each run took 4 launches and about 15 minutes.
+
+**Compiler flags:**
+- `--ngio-task-grid`
+- `--ngio-append-regenerations`
+- `--duplicate-land-last-loaded`
+- `--skip-duplicate-destinations`
+
+The compiler gets all 190 plugins, every loose-mesh source, the BSAs and the
+plugin INIs.
+
+| | Leaves | Matching |
+|---|---|---|
+| Leaf set | 7,371 | exact |
+| Stable single-document | 6,746 | 6,745 |
+| Unstable single-document | 464 | 405 match one run |
+| Multi-document | 173 | 159 match both runs, 10 match one |
+
+In the 4 remaining multi-document leaves, the differing document also differs
+between the engine runs. The one stable mismatch is `Tamrielx0013y0023` (see
+FINDINGS). Next step: trace that cell's candidate loop in the engine.
+
 ## Next experiments
 
 1. Done: see the repeat-run section above.

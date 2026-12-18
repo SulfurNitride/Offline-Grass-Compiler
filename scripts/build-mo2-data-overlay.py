@@ -20,7 +20,22 @@ Also writes, next to Data:
   loose-sources.txt  source folders that hold loose meshes, highest priority
                    first (tools that refuse symlinks read these directly).
 
-Usage: build-mo2-data-overlay.py INSTANCE PROFILE OUTPUT
+Usage: build-mo2-data-overlay.py [--exclude-actor-assets] [--exclude-mod NAME]...
+                                 INSTANCE PROFILE OUTPUT
+
+--exclude-interface leaves out loose interface/ files (menus and fonts); UI
+mods that expect their own SKSE plugins crash Scaleform without them.
+
+--exclude-mod-assets NAME keeps a mod's plugins but leaves out every other file,
+its archives included, so the load order is unchanged.
+
+--exclude-mod leaves out one enabled mod folder. Use it only for a mod without
+plugins whose assets cannot affect grass.
+
+--exclude-actor-assets leaves out loose meshes/actors and textures/actors.
+They cannot affect grass. Without the modlist's own SKSE plugins, Frostbound's
+hair and face assets crash the game while it loads the player in Soul Cairn
+(CrashLogger: BSFixedString in QueuedHead, HairMaleNord01).
 """
 import os
 import shutil
@@ -35,8 +50,16 @@ def read_lines(path):
     return [line.rstrip("\r\n") for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines()]
 
 
+EXCLUDE_ACTOR_ASSETS = False
+EXCLUDE_INTERFACE = False
+
+
 def excluded(relative):
     lowered = relative.lower().replace("\\", "/")
+    if EXCLUDE_ACTOR_ASSETS and lowered.startswith(("meshes/actors/", "textures/actors/")):
+        return True
+    if EXCLUDE_INTERFACE and lowered.startswith("interface/"):
+        return True
     parts = lowered.split("/")
     if parts[-1] == "meta.ini" and len(parts) == 1:
         return True
@@ -48,6 +71,24 @@ def excluded(relative):
 
 
 def main(argv):
+    global EXCLUDE_ACTOR_ASSETS, EXCLUDE_INTERFACE
+    excluded_mods = set()
+    asset_free_mods = set()
+    while len(argv) > 1 and argv[1].startswith("--"):
+        if argv[1] == "--exclude-actor-assets":
+            EXCLUDE_ACTOR_ASSETS = True
+            argv = argv[:1] + argv[2:]
+        elif argv[1] == "--exclude-interface":
+            EXCLUDE_INTERFACE = True
+            argv = argv[:1] + argv[2:]
+        elif argv[1] == "--exclude-mod-assets" and len(argv) > 2:
+            asset_free_mods.add(argv[2])
+            argv = argv[:1] + argv[3:]
+        elif argv[1] == "--exclude-mod" and len(argv) > 2:
+            excluded_mods.add(argv[2])
+            argv = argv[:1] + argv[3:]
+        else:
+            break
     if len(argv) != 4:
         print(__doc__, file=sys.stderr)
         return 2
@@ -58,6 +99,8 @@ def main(argv):
     enabled = [line[1:] for line in read_lines(profile / "modlist.txt") if line.startswith("+")]
     sources = [("stock game", stock_data)]
     for name in reversed(enabled):
+        if name in excluded_mods:
+            continue
         folder = instance / "mods" / name
         if not folder.is_dir():
             print(f"missing enabled mod folder: {name}", file=sys.stderr)
@@ -72,6 +115,10 @@ def main(argv):
                 path = Path(directory) / file
                 relative = path.relative_to(root).as_posix()
                 if excluded(relative):
+                    continue
+                if name in asset_free_mods and not (
+                    "/" not in relative and relative.lower().endswith((".esp", ".esm", ".esl"))
+                ):
                     continue
                 winners[relative.lower()] = (relative, name, path)
 

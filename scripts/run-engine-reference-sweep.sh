@@ -20,6 +20,9 @@
 #   OGC_SWEEP_CCC            Skyrim.ccc to use (default: an empty one)
 #   OGC_SWEEP_EXTRA_INI      INI text appended to the generated Skyrim.ini,
 #                            e.g. a modlist's [Grass] section
+#   OGC_SWEEP_EXTRA_SKSE     colon-separated SKSE/Plugins folders whose files
+#                            are copied next to NGIO (e.g. Engine Fixes and
+#                            Crash Logger, to keep a large modlist stable)
 set -euo pipefail
 
 die() { echo "engine-reference-sweep: $*" >&2; exit 1; }
@@ -105,6 +108,13 @@ done
 
 cp -f "${ngio_dll}" "${overlay}/Data/SKSE/Plugins/NGIO-NG.dll"
 cp -f "${address_lib}" "${overlay}/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin"
+if [[ -n "${OGC_SWEEP_EXTRA_SKSE:-}" ]]; then
+    IFS=: read -r -a extra_skse <<< "${OGC_SWEEP_EXTRA_SKSE}"
+    for folder in "${extra_skse[@]}"; do
+        [[ -d "${folder}" ]] || die "missing SKSE folder: ${folder}"
+        cp -f "${folder}"/* "${overlay}/Data/SKSE/Plugins/"
+    done
+fi
 cat > "${overlay}/Data/SKSE/Plugins/GrassControl.ini" <<'INI'
 [Debug]
 Debug-Log-Enable = true
@@ -168,10 +178,14 @@ cp -f "${project_root}/config/test/SkyrimPrefs.ini" "${ini_dir}/SkyrimPrefs.ini"
 # Plugin list for the game's own loader: masters only, no Creation Club.
 appdata="${prefix_root}/pfx/drive_c/users/steamuser/AppData/Local/Skyrim Special Edition"
 mkdir -p "${appdata}"
+# Wine matches file names case-insensitively, and the game writes Plugins.txt
+# on exit. A stale Plugins.txt next to a new plugins.txt shadowed it once, and
+# every mod plugin loaded as inactive. Remove every case variant first.
+find "${appdata}" -maxdepth 1 -iname plugins.txt -delete
 if [[ -n "${data_view}" ]]; then
-    cp -f "${data_view}/plugins.txt" "${appdata}/plugins.txt"
+    cp -f "${data_view}/plugins.txt" "${appdata}/Plugins.txt"
 else
-    printf '%s\n' ${plugins} | sed 's/^/*/' > "${appdata}/plugins.txt"
+    printf '%s\n' ${plugins} | sed 's/^/*/' > "${appdata}/Plugins.txt"
 fi
 
 ngio_log="${documents}/My Games/Skyrim Special Edition/SKSE/NGIO-NG.log"
@@ -182,6 +196,7 @@ mkdir -p "${capture}/launches"
     echo "plugins: ${plugins}"
     sha256sum "${source_game}/SkyrimSE.exe" "${ngio_dll}" "${address_lib}" \
         "${overlay}/Data/SKSE/Plugins/GrassControl.ini" "${ini_dir}/Skyrim.ini" "${ini_dir}/SkyrimPrefs.ini"
+    sha256sum "${overlay}/Data/SKSE/Plugins/"*.dll
     if [[ -n "${data_view}" ]]; then
         echo "data view: ${data_view}"
         sha256sum "${data_view}/plugins.txt" "${data_view}/load-order.txt" "${data_view}/manifest.tsv"
@@ -210,6 +225,8 @@ for launch in $(seq 1 "${max_launches}"); do
     launcher=$!
     last_progress="$(wc -l < "${overlay}/PrecacheGrass.txt")"
     idle=0
+    crash_marker="${capture}/launches/${launch}-started"
+    touch "${crash_marker}"
     while kill -0 "${launcher}" 2>/dev/null || pgrep -f 'SkyrimSE.exe' >/dev/null; do
         sleep 10
         if [[ -f "${ngio_log}" ]] && grep -q "finished successfully" "${ngio_log}"; then
@@ -222,6 +239,14 @@ for launch in $(seq 1 "${max_launches}"); do
         else
             idle=0
             last_progress="${now}"
+        fi
+        # A crash logger writes its report and may then leave the game hung.
+        crash_log="$(find "${ngio_log%/*}" -maxdepth 1 -name 'crash-*.log' -newer "${crash_marker}" | head -1)"
+        if [[ -n "${crash_log}" ]]; then
+            sleep 2
+            cp -f "${crash_log}" "${capture}/launches/${launch}-$(basename "${crash_log}")"
+            echo "  crash report ${crash_log##*/}; restarting"
+            break
         fi
         # NGIO's own freeze check is 90 s; give the engine more before restarting.
         if (( idle >= 300 )); then

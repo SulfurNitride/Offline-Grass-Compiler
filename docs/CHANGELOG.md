@@ -2,6 +2,19 @@
 
 
 
+## 2026-12-18 - Frostbound engine parity
+
+- `run-engine-reference-sweep.sh`:
+  - deletes every case variant of `Plugins.txt` before writing it;
+  - copies extra SKSE plugin folders from `OGC_SWEEP_EXTRA_SKSE`;
+  - hashes every loaded DLL;
+  - restarts as soon as a crash log appears.
+- `build-mo2-data-overlay.py` gains `--exclude-interface`,
+  `--exclude-mod-assets` (keeps the plugins) and `--exclude-mod`.
+- **Frostbound result:** 6,745 of 6,746 stable single-document leaves match,
+  every multi-document leaf matches at least one engine run, and the leaf set
+  is exact (7,371).
+
 ## 2026-12-18 - Frostbound compiles: FormID master indexes, lenient BSA names, MO2 view
 
 - **File FormIDs:** these now resolve against one combined master list (MAST
