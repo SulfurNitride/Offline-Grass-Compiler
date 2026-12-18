@@ -372,6 +372,13 @@ namespace ogc
                 result.error = "LAND alpha layer lies outside 0..5";
                 return result;
             }
+            // The native alpha setter (0x2A56C0) rejects layer >= 5, so a
+            // layer-5 ATXT keeps its texture slot but its alpha stays zero.
+            // The five-master engine reference sweep confirms the slot never
+            // activates (experiments/engine-reference-sweep.md).
+            if (layer.layerNumber >= kLandscapeNativeAlphaWritableLayers) {
+                continue;
+            }
             for (const auto& alpha : layer.alpha) {
                 if (alpha.position >= kLandscapeAlphaCount) {
                     result.error = "LAND alpha position lies outside 0..288";

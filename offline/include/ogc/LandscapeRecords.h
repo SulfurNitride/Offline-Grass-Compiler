@@ -21,6 +21,7 @@ namespace ogc
         kLandscapeAlphaSide * kLandscapeAlphaSide;
     inline constexpr std::size_t kLandscapeQuadrantCount = 4;
     inline constexpr std::size_t kLandscapeAlphaLayerCount = 6;
+    inline constexpr std::size_t kLandscapeNativeAlphaWritableLayers = 5;
     inline constexpr std::size_t kLandscapeAlphaPlaneSize =
         kLandscapeQuadrantCount * kLandscapeAlphaCount *
         kLandscapeAlphaLayerCount;

@@ -1344,8 +1344,8 @@ namespace
         const auto sixthPlane = ogc::ExpandLandscapeAlphaPlane(sixthLayer);
         Require(static_cast<bool>(sixthPlane), "LAND sixth alpha expansion");
         Require(
-            sixthPlane.value[alphaOffset + 4] == 255,
-            "LAND sixth alpha byte");
+            sixthPlane.value[alphaOffset + 4] == 0,
+            "LAND sixth alpha byte stays zero like the native setter");
 
         auto invalidLayer = landscape.value;
         invalidLayer.layers[1].layerNumber = 6;
