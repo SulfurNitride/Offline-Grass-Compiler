@@ -2,6 +2,46 @@
 
 
 
+## 2026-12-18 - Density sample float order closes the last three leaves
+
+**Confirmed (0x203A66-0x203B22, decrypted `.text`):** the candidate loop
+samples the 3x3 density grid as follows:
+
+- `sx = (2 / dim) * (i + 0.5)` and `sy = (2 / dim) * (j + 0.5)`, with
+  `fx = sx - trunc(sx)` and the same for `fy`;
+- `row0 = (1 - fx) * d[k] + d[k+1] * fx`, then `row0 *= 1 - fy`;
+- `row1 = (1 - fx) * d[k+3] + d[k+4] * fx`, then `row1 *= fy`;
+- the threshold is `trunc((row0 + row1) * 32768)`. The candidate passes when
+  `Draw(0x7FFF) < threshold`.
+
+The compiler used `std::lerp`, which rounds differently.
+
+**Confirmed (trace and corpus):** take Tamriel (-9,28), anchor 147,
+RockGrassWater01, 8x8 grid, column 4 row 3. Density cells are
+`20 * 0.01F = 0.199999988`, and the density draw is 1535. The `std::lerp`
+threshold is exactly 1536, so the candidate passed. The engine's order gives
+0.0468749963 and a threshold of 1535, so the engine rejects it. The engine then
+accepts row 7 with the shifted draws. The total draw count is unchanged, so the
+neighbours stayed in sync and only one instance differed. This earlier looked
+like an unexplained relocation.
+
+The earlier forced reject was placed after the position draws, which is why it
+desynced. Tamriel (23,-16) and DLC2SolstheimWorld (17,2) were the same
+borderline flip.
+
+**Confirmed:** with the fix, stable-leaf parity is 6,747 / 6,747, and Tamriel is
+5,078 / 5,078. The unrelated classes are unchanged:
+
+- 1 reference-only leaf;
+- 61 candidate-only leaves (Fixed Dimensions worlds);
+- 9 stable undecodable leaves;
+- 191 multi-document leaves.
+
+**Confirmed (NGIO-NG source):** the 1.6.4 tag is commit `dfe8d34`. Its
+`src/Hooks.cpp` installs the candidate-loop patch only when `Config::RayCast` or
+`Config::GrassCliffs` is set. With both off, NGIO does not touch candidate
+placement.
+
 ## 2026-12-18 - Child-world water for absent CELLs
 
 **Confirmed (corpus):** 17 of the last 20 stable differences were UseLandData

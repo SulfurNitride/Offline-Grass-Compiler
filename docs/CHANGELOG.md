@@ -2,6 +2,14 @@
 
 
 
+## 2026-12-18 - Engine corner-weight order for grass density samples
+
+`SampleGrassDensity` now weights the 3x3 density corners the way the engine
+does at `0x203A66-0x203B22`, instead of using `std::lerp`. The order is
+`(1 - fx) * a + b * fx` per row, then `row0 * (1 - fy) + row1 * fy`.
+Stable-leaf parity is now 6,747 / 6,747 (100 %), and Tamriel is
+5,078 / 5,078.
+
 ## 2026-12-18 - Child-world default water for absent child CELLs
 
 Under `--ngio-task-grid`, a parent-LAND clone with no child CELL now uses the

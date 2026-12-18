@@ -347,17 +347,19 @@ namespace ogc
         const auto y0 = static_cast<std::size_t>(std::floor(gridY));
         const auto x1 = (std::min)(x0 + 1, kGrassDensitySide - 1);
         const auto y1 = (std::min)(y0 + 1, kGrassDensitySide - 1);
+        // 0x203A66-0x203B22: the engine weights each corner explicitly,
+        // (1 - fx) * a + b * fx per row, then row0 * (1 - fy) + row1 * fy.
+        // std::lerp rounds differently and flips borderline density draws.
         const float tx = gridX - static_cast<float>(x0);
         const float ty = gridY - static_cast<float>(y0);
-        const float firstRow = std::lerp(
-            density[y0 * kGrassDensitySide + x0],
-            density[y0 * kGrassDensitySide + x1],
-            tx);
-        const float secondRow = std::lerp(
-            density[y1 * kGrassDensitySide + x0],
-            density[y1 * kGrassDensitySide + x1],
-            tx);
-        return std::lerp(firstRow, secondRow, ty);
+        const float inverseX = 1.0F - tx;
+        float firstRow = inverseX * density[y0 * kGrassDensitySide + x0];
+        firstRow += density[y0 * kGrassDensitySide + x1] * tx;
+        firstRow *= 1.0F - ty;
+        float secondRow = inverseX * density[y1 * kGrassDensitySide + x0];
+        secondRow += density[y1 * kGrassDensitySide + x1] * tx;
+        secondRow *= ty;
+        return firstRow + secondRow;
     }
 
     std::optional<GrassCandidate2D> EvaluateGrassCandidate2D(

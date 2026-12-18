@@ -190,6 +190,7 @@ Scored only on those stable leaves, with both sides writing a single document:
 | + face-normal branch at world X = 0, Y ≥ 1 | 6,704 / 6,747 (99.36 %) | 5,071 / 5,078 (99.86 %) |
 | + engine float order for grid centres | 6,727 / 6,747 (99.70 %) | 5,076 / 5,078 (99.96 %) |
 | + child-world default water for absent child CELLs | 6,744 / 6,747 (99.96 %) | 5,076 / 5,078 (99.96 %) |
+| + engine corner-weight order for density samples | 6,747 / 6,747 (100 %) | 5,078 / 5,078 (100 %) |
 
 The last row adds 414 child-world leaves to the comparable set, and they
 match. Of the 662 unstable leaves, the compiler reproduces one of the two
@@ -306,11 +307,16 @@ loaded grid behaves in these worlds.
 ## Next experiments
 
 1. Done: see the repeat-run section above.
-2. Instrument the x-edge normal branch: log the neighbour LAND state and the
-   branch ID 18774 takes for one Boneyard cell.
+2. Done: the x-edge branch is the face-normal rule at world X = 0 (ID 18772),
+   not a race.
 3. Done: `--ngio-task-grid`.
 4. Explain the Fixed Dimensions (`0x40`) worlds.
-5. Work through the remaining 160 stable differences under `--ngio-task-grid`.
-   By first divergence: 116 x-edge orientation (the race above), 18 interior
-   position, 10 type count (7 in RiftenWorld and 2 in WhiterunDragonsreachWorld,
-   which suggests child-world water or CELL context), and 16 edge position.
+5. Done: all 160 stable differences are resolved by:
+   - the face-normal branch;
+   - the grid-centre float order;
+   - child-world default water;
+   - the density-sample corner-weight order.
+
+   Stable parity is 6,747 / 6,747.
+6. Explain the 662 non-repeatable leaves and the 191 multi-document leaves.
+   Then repeat the sweep on the Frostbound list.

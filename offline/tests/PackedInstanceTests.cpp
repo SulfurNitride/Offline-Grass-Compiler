@@ -3301,6 +3301,23 @@ namespace
             ogc::SampleGrassDensity(capturedMask, -1.0F, 3.0F) == 0.0F,
             "grass density grid clamps bounds");
 
+        // Tamriel (-9,28) RockGrassWater01 column 4 row 3 of an 8x8 grid:
+        // the engine's explicit corner weights give 0.0468749963 (threshold
+        // 1535); std::lerp gave exactly 0.046875 (threshold 1536) and accepted
+        // a density draw of 1535 that the engine rejects.
+        // Grass density 20 scales to 20 * 0.01F = 0.199999988F.
+        constexpr float active = 20.0F * ogc::kGrassDensityScale;
+        constexpr ogc::GrassDensityGrid tamrielMask{
+            0.0F, active, active,
+            0.0F, 0.0F, active,
+            0.0F, active, active,
+        };
+        Require(
+            static_cast<std::int32_t>(
+                ogc::SampleGrassDensity(tamrielMask, 1.125F, 0.875F) *
+                ogc::kGrassDensityDrawScale) == 1535,
+            "grass density sample uses the engine's corner-weight order");
+
         constexpr ogc::NormalizedTextureGrid normalizedCoverage{
             0.0F, 0.0F, 1.0F,
             0.0F, 1.0F, 1.0F,

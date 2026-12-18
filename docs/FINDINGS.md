@@ -15,8 +15,10 @@ load: the only writers are the initializer and two VNML copy loops. This
 replaces the earlier "load race" inference. With the rule, stable-leaf parity
 is 6,704 / 6,747 (99.36 %), and Tamriel is 5,071 / 5,078 (99.86 %). With the engine's
 float order for grid centres, these rise to 6,727 (99.70 %) and 5,076. With child-world
-default water for absent child CELLs, the total is 6,744 / 6,747 (99.96 %). Three
-single-flip cases remain (Unknown).
+default water for absent child CELLs, the total is 6,744 / 6,747 (99.96 %). With the
+engine's corner-weight order for the density sample (`0x203A66-0x203B22`), the
+stable reproducible set is byte-identical: 6,747 / 6,747, and Tamriel 5,078 / 5,078
+(Confirmed). The last three were density draws that `std::lerp` passed by one.
 
 ## 2026-12-17 - Byte parity is defined on reproducible leaves; NGIO decides the leaf set
 
