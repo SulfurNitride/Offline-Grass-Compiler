@@ -158,7 +158,12 @@ loaded, so publishing them requires modelling that tile schedule.
 
 ### Open 3: publication policy
 
-**Confirmed.** The engine wrote no four-byte empty leaves. That refutes the
+**Confirmed, now applied.** The engine wrote no four-byte empty leaves, and
+none in NoGrass worlds (WhiterunWorld and LabyrinthianWorld03 explain 8 of the
+29 leaves only the compiler wrote). Both are now the compiler default (statuses
+`omitted-native-empty` and `omitted-native-no-grass`).
+
+Original observation: the engine wrote no four-byte empty leaves. That refutes the
 compiler's opt-in empty-cell document as stock behaviour for this pipeline.
 **Confirmed.** 29 non-empty compiler leaves have no native counterpart, for
 example 7 in WhiterunWorld and 16 in FallowstoneCaveWorldEnd. NGIO logged 21

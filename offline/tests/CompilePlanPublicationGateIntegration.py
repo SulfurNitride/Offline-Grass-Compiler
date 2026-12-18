@@ -547,6 +547,24 @@ def main() -> None:
         )
         require(not grass.exists(), "missing WRLD DATA leaves Grass directory absent")
 
+        code, rows, grass = run_case(
+            compiler, root, "empty-native-omission", baseline, ()
+        )
+        # The stock-engine reference sweep writes no leaf for empty cells.
+        require(code == 0, "empty cells are omitted by default")
+        preflight = events(rows, "generation-preflight")[0]
+        require(preflight["failed_cells"] == 0, "empty omission is not a failure")
+        require(preflight["omitted_empty_cells"] == 13, "13 empty omissions")
+        require(
+            Counter(row["publication_status"] for row in events(rows, "cell"))
+            == {"omitted-native-empty": 13},
+            "every empty cell is reported as omitted",
+        )
+        require(
+            not grass.exists() or not any(grass.iterdir()),
+            "empty omission writes no leaf",
+        )
+
         model = grass_model_nif()
         clear_world = nonempty_worldspace_plugin(fixture, 0)
         flagged_world = nonempty_worldspace_plugin(fixture, 0x80)
@@ -609,22 +627,28 @@ def main() -> None:
         require(len(list(grass.iterdir())) == 1, "one out-of-grid project leaf")
 
         code, rows, grass = run_case(
-            compiler, root, "no-grass-refusal", flagged_world, (), model
+            compiler, root, "no-grass-native-omission", flagged_world, (), model
         )
-        require(code == 1, "NoGrass flags refuse nonempty publication")
-        check_preflight(rows, failed=1, blocked=0, cells=1)
+        # The stock-engine reference sweep writes no leaf in NoGrass worlds.
+        require(code == 0, "NoGrass flags omit the leaf by default")
+        preflight = events(rows, "generation-preflight")[0]
+        require(preflight["failed_cells"] == 0, "omission is not a failure")
+        require(preflight["omitted_no_grass_cells"] == 1, "one NoGrass omission")
+        require(preflight["unique_destinations"] == 0, "omitted leaf has no destination")
         flagged_cell = events(rows, "cell")[0]
         require(flagged_cell["raw_worldspace_flags"] == 0x80, "NoGrass raw bit")
         require(
-            flagged_cell["publication_status"]
-            == "unverified-no-grass-worldspace-policy",
-            "NoGrass policy status",
+            flagged_cell["publication_status"] == "omitted-native-no-grass",
+            "NoGrass omission status",
         )
         require(
             flagged_cell["assembly_sha256"] == control_cell["assembly_sha256"],
             "NoGrass alone leaves the project assembly unchanged",
         )
-        require(not grass.exists(), "NoGrass refusal leaves Grass directory absent")
+        require(
+            not grass.exists() or not any(grass.iterdir()),
+            "NoGrass omission writes no leaf",
+        )
 
         code, rows, grass = run_case(
             compiler,

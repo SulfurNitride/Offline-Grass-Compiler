@@ -3,6 +3,17 @@
 Date: 2026-09-12. Status: offline conflict confirmed; native writer policy
 unknown; publication gated by default.
 
+
+## 2026-12-17 runtime result
+
+**Confirmed (runtime, stock engine + NGIO-NG 1.6.4):** the
+[engine reference sweep](engine-reference-sweep.md) logged 21 visited tile
+centres in WhiterunWorld (WRLD DATA `0x89`) and wrote no leaf. Nor did it write
+one in LabyrinthianWorld03 (`0xC3`), even though the compiler assembles
+nonempty grass for 7 and 1 cells there. The compiler now omits NoGrass-world
+leaves by default, with status `omitted-native-no-grass`.
+`--allow-unverified-no-grass-worldspace` still forces them.
+
 ## 2026-10-09 static advance
 
 **Confirmed (derived static):** a CELL transition reads WRLD NoGrass through

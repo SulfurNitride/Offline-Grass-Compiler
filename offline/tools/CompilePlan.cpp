@@ -2645,6 +2645,8 @@ int main(int argc, char** argv)
         std::map<std::string, std::size_t> destinations;
         std::vector<std::size_t> skippedDuplicatePriors;
         std::size_t generationSkippedDuplicateCells = 0;
+        std::size_t generationOmittedEmptyCells = 0;
+        std::size_t generationOmittedNoGrassCells = 0;
         bool preflightReady = generationFailedCells == 0;
         for (std::size_t jobIndex = 0; jobIndex < jobs.size(); ++jobIndex) {
             auto& job = jobs[jobIndex];
@@ -2734,27 +2736,26 @@ int main(int argc, char** argv)
                 preflightReady = false;
                 continue;
             }
-            if (job.assemblyTypes == 0 &&
-                !allowUnverifiedEmptyCgid) {
-                job.publicationStatus = "unverified-empty-cgid-policy";
-                job.publicationError =
-                    "zero-type cells require explicit "
-                    "--allow-unverified-empty-cgid";
-                ++generationFailedCells;
-                generationEstimateComplete = false;
-                preflightReady = false;
-            }
-            if (job.assemblyTypes != 0 &&
-                job.rawWorldspaceFlags &&
+            // The stock engine reference sweep (experiments/
+            // engine-reference-sweep.md) wrote no leaf for 27,333 visited
+            // zero-type cells and none in NoGrass worldspaces. The defaults
+            // therefore omit those leaves; the opt-ins still force a file.
+            const bool omitEmpty =
+                job.assemblyTypes == 0 && !allowUnverifiedEmptyCgid;
+            const bool omitNoGrass =
+                !omitEmpty &&
+                job.assemblyTypes != 0 &&
                 (*job.rawWorldspaceFlags & ogc::kWorldspaceNoGrass) != 0 &&
-                !allowUnverifiedNoGrassWorldspace) {
-                job.publicationStatus = "unverified-no-grass-worldspace-policy";
-                job.publicationError =
-                    "nonempty CGID in WRLD DATA NoGrass worldspace requires "
-                    "explicit --allow-unverified-no-grass-worldspace";
-                ++generationFailedCells;
-                generationEstimateComplete = false;
-                preflightReady = false;
+                !allowUnverifiedNoGrassWorldspace;
+            if (omitEmpty || omitNoGrass) {
+                job.publicationStatus = omitEmpty ?
+                    "omitted-native-empty" : "omitted-native-no-grass";
+                job.publicationError.clear();
+                generationEstimatedBytes -= job.assemblyBytes;
+                destinations.erase(FoldAsciiCase(filename.filename));
+                ++(omitEmpty ? generationOmittedEmptyCells :
+                    generationOmittedNoGrassCells);
+                continue;
             }
         }
 
@@ -2946,6 +2947,10 @@ int main(int argc, char** argv)
             std::to_string(destinations.size()) +
             ",\"skipped_duplicate_destination_cells\":" +
             std::to_string(generationSkippedDuplicateCells) +
+            ",\"omitted_empty_cells\":" +
+            std::to_string(generationOmittedEmptyCells) +
+            ",\"omitted_no_grass_cells\":" +
+            std::to_string(generationOmittedNoGrassCells) +
             ",\"failed_cells\":" +
             std::to_string(generationFailedCells) +
             ",\"blocked_cells\":" +
@@ -2962,11 +2967,11 @@ int main(int argc, char** argv)
             ",\"empty_cell_policy\":" + JsonString(
                 allowUnverifiedEmptyCgid ?
                     "write-four-byte-cgid-explicit-opt-in" :
-                    "reject-unverified-empty-cgid") +
+                    "omit-leaf-native") +
             ",\"no_grass_worldspace_policy\":" + JsonString(
                 allowUnverifiedNoGrassWorldspace ?
                     "write-nonempty-cgid-explicit-opt-in" :
-                    "reject-unverified-no-grass-worldspace") +
+                    "omit-leaf-native") +
             ",\"type_duplication_policy\":" + JsonString(std::string(
                 ogc::CgidTypeDuplicationPolicyText(typeDuplicationPolicy))) +
             ",\"missing_ltex_policy\":" + JsonString(
@@ -2999,7 +3004,8 @@ int main(int argc, char** argv)
             const auto publicationStarted = std::chrono::steady_clock::now();
             for (std::size_t index = 0; index < jobs.size(); ++index) {
                 auto& job = jobs[index];
-                if (job.publicationStatus == "skipped-duplicate-destination") {
+                if (job.publicationStatus == "skipped-duplicate-destination" ||
+                    job.publicationStatus.starts_with("omitted-native-")) {
                     continue;
                 }
                 const auto assembled = assembleJob(job, false);

@@ -165,6 +165,8 @@ finished=0
 for launch in $(seq 1 "${max_launches}"); do
     stamp="$(date -u +%H%M%S)"
     echo "launch ${launch} at ${stamp}: $(wc -l < "${overlay}/PrecacheGrass.txt") progress entries, $(find "${overlay}/Data/Grass" -name '*.cgid' | wc -l) caches"
+    # A previous launch's log may already say "finished successfully".
+    rm -f "${ngio_log}"
     (
         cd "${overlay}"
         exec "${proton_env[@]}" "${proton_dir}/proton" run ./skse64_loader.exe

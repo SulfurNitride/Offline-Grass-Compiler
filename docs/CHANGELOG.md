@@ -14,6 +14,9 @@ NGIO rule ([ADR-0121](decisions/0121-stock-engine-type-duplication-default.md)).
 Of the 6,960 leaves both sides wrote as a single document, 6,420 now match the
 native corpus (92.2 %; Tamriel 94.0 %). See the
 [experiment](experiments/engine-reference-sweep.md).
+By default the compiler now writes no leaf for empty cells or for NoGrass
+worldspaces. Both were confirmed against the native corpus. The two
+`--allow-unverified-*` options still force a file.
 
 ## 2026-10-09 - Build a native LAND supplier experiment
 

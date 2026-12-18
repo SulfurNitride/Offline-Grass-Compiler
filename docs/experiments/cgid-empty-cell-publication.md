@@ -2,6 +2,17 @@
 
 Date: 2026-09-12. Status: designed, not executed on the current host.
 
+
+## 2026-12-17 runtime result
+
+**Confirmed (runtime, stock engine + NGIO-NG 1.6.4):** the five-master
+[engine reference sweep](engine-reference-sweep.md) visited 27,333 cells for
+which the compiler assembles zero types, and wrote no leaf for any of them.
+It wrote no four-byte document anywhere. This matches the static inference
+above. The compiler now omits zero-type leaves by default, with status
+`omitted-native-empty`. `--allow-unverified-empty-cgid` still writes the
+four-byte document for users who want it.
+
 ## 2026-10-09 static advance
 
 **Confirmed (derived static):** grass caller `0x201610` checks the type-array
