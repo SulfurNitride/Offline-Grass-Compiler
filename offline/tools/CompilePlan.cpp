@@ -28,7 +28,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -2311,7 +2310,7 @@ int main(int argc, char** argv)
                     clone.worldspaceEditorId = definition.record.editorId;
                     clone.rawWorldspaceFlags = definition.record.flags;
                     // The child's own CELL supplies the water level when it
-                    // has one; otherwise the parent cell's resolution stays.
+                    // has one.
                     const auto childCell = childCellAt.find(
                         std::make_tuple(worldKey, cell[0], cell[1]));
                     const auto childIndex = worldspaceNodeIndexes.find(worldKey);
@@ -2322,6 +2321,16 @@ int main(int argc, char** argv)
                         clone.waterResolution = ogc::ResolveExteriorCellWater(
                             childCell->second->record.flags,
                             childCell->second->record.waterLevel,
+                            worldspaceWaterNodes,
+                            childIndex->second);
+                    } else if (childIndex != worldspaceNodeIndexes.end()) {
+                        // No child CELL: the engine builds a temporary cell
+                        // that has no XCLW of its own. Its water is the child
+                        // world's default, following UseWaterData, and not
+                        // the parent CELL's level. Confirmed on 17 corpus
+                        // leaves in RiftenWorld, SolitudeWorld,
+                        // WhiterunDragonsreachWorld and WindhelmPitWorldspace.
+                        clone.waterResolution = ogc::ResolveWorldspaceDefaultWater(
                             worldspaceWaterNodes,
                             childIndex->second);
                     }
