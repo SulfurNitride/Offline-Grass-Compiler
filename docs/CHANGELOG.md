@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-18 - v1.0.1
+
+- Compiler version 1.0.1, with the three engine-verified fixes below: LE grass
+  models, grass types whose model is missing, and LAND without height data.
+- `scripts/build-offline-linux.sh` makes the Linux release build (zlib, lz4
+  and OpenSSL libcrypto linked statically; needs glibc 2.38).
+- **Verification:** the Linux binary is byte-identical to the verified
+  Frostbound (7,371 leaves) and vanilla (7,610 leaves) candidates; the Windows
+  binary, run under Wine, is byte-identical on Frostbound.
+
 ## 2026-12-18 - LAND without height data
 
 - LAND records with grass textures but no height data (DATA bit `0x1` clear,
