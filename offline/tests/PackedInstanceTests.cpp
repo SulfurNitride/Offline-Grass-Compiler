@@ -3034,6 +3034,40 @@ namespace
                 firstSurface.value.usedDefaultColor,
             "missing primary VCLR uses confirmed opaque white");
 
+        // ID 18772 takes the face-normal branch only at world X = 0 in a
+        // cell with Y >= 1 (the stale cell-Y shadow slot, 0x2AB7B1).
+        ogc::LandscapeRecord slopedLandscape{};
+        slopedLandscape.heightOffset = 0.0F;
+        slopedLandscape.heightDeltas.emplace();
+        slopedLandscape.heightDeltas->fill(0);
+        for (std::size_t row = 0; row < ogc::kLandscapeSide; ++row) {
+            (*slopedLandscape.heightDeltas)[row * ogc::kLandscapeSide + 1] = 1;
+        }
+        slopedLandscape.normals.emplace();
+        for (std::size_t vertex = 0; vertex < ogc::kLandscapeVertexCount; ++vertex) {
+            (*slopedLandscape.normals)[vertex * 3 + 2] = 127;
+        }
+        const auto faceBranch = ogc::ComposePrimaryLandscapeSurface(
+            slopedLandscape, { 0, 1 }, { 10.0F, 4101.0F });
+        Require(
+            static_cast<bool>(faceBranch) &&
+                faceBranch.value.usedFaceNormalBranch &&
+                std::fabs(faceBranch.value.faceNormal[0] + 0.0623782873F) < 1e-6F &&
+                faceBranch.value.faceNormal[1] == 0.0F &&
+                std::fabs(faceBranch.value.faceNormal[2] - 0.998052597F) < 1e-6F &&
+                faceBranch.value.smoothNormal == faceBranch.value.faceNormal,
+            "world X = 0 with cell Y >= 1 uses the triangle face normal");
+        const auto negativeY = ogc::ComposePrimaryLandscapeSurface(
+            slopedLandscape, { 0, -1 }, { 10.0F, -4091.0F });
+        const auto otherX = ogc::ComposePrimaryLandscapeSurface(
+            slopedLandscape, { 1, 1 }, { 4106.0F, 4101.0F });
+        Require(
+            static_cast<bool>(negativeY) && !negativeY.value.usedFaceNormalBranch &&
+                negativeY.value.smoothNormal ==
+                    std::array<float, 3>{ 0.0F, 0.0F, 1.0F } &&
+                static_cast<bool>(otherX) && !otherX.value.usedFaceNormalBranch,
+            "negative cell Y and nonzero world X keep the selected VNML");
+
         ogc::LandscapeRecord maximumSurfaceLandscape{};
         maximumSurfaceLandscape.heightOffset = 10.0F;
         maximumSurfaceLandscape.heightDeltas.emplace();

@@ -106,6 +106,79 @@ namespace ogc
             firstFromSecond *= kInverseSpacing;
             return first - firstFromSecond;
         }
+
+        // ID 18772 (0x2AB450) picks the selected VNML only when two float
+        // sums of the selected vertex's world X and Y compare equal
+        // (0x2AB7DA-0x2AB7FF). Each sum also adds the dword left in the
+        // caller's first shadow slot. ID 18754 stores the owning cell's
+        // integer Y there (0x2A9409), so the engine adds those bits as a
+        // float. Negative Y gives NaN, which ucomiss treats as equal, and
+        // Y = 0 gives +0. Positive Y gives a positive denormal, which only
+        // changes a sum that is exactly zero. The test therefore fails, and
+        // the face-normal branch runs, exactly when the selected vertex lies
+        // at world X = 0 in a cell with Y >= 1. World Y = 0 cannot fail
+        // because there Y = 0 adds +0.
+        bool SelectsFaceNormalBranch(
+            const LandscapeGrassDescriptor& descriptor,
+            const std::array<std::int32_t, 2>& cellCoordinates) noexcept
+        {
+            if (cellCoordinates[1] < 1) {
+                return false;
+            }
+            const std::int64_t worldX =
+                static_cast<std::int64_t>(cellCoordinates[0]) * 4096 +
+                ((descriptor.quadrant & 1u) != 0u ? 2048 : 0) +
+                static_cast<std::int64_t>(
+                    descriptor.selectedPosition % kLandscapeAlphaSide) * 128;
+            return worldX == 0;
+        }
+
+        // Face normal from 0x2ABD32-0x2ABED8: a = p0 - p1 and b = p0 - p2 over
+        // the three triangle vertices. The cross-product order depends on
+        // whether oddSquare equals alternateTriangle (descriptor bytes +0x4C
+        // and +0x4D). The result is normalized by one reciprocal; a length at
+        // or below 1e-6 gives zero.
+        std::array<float, 3> ComposeTriangleFaceNormal(
+            const std::array<float, 3>& heights,
+            const LandscapeGrassDescriptor& descriptor) noexcept
+        {
+            std::array<float, 3> x{};
+            std::array<float, 3> y{};
+            for (std::size_t index = 0; index < 3; ++index) {
+                const auto position = descriptor.trianglePositions[index];
+                x[index] = static_cast<float>(
+                    (position % kLandscapeAlphaSide) * 128u);
+                y[index] = static_cast<float>(
+                    (position / kLandscapeAlphaSide) * 128u);
+            }
+            const float ax = x[0] - x[1];
+            const float ay = y[0] - y[1];
+            const float az = heights[0] - heights[1];
+            const float bx = x[0] - x[2];
+            const float by = y[0] - y[2];
+            const float bz = heights[0] - heights[2];
+            float nx{};
+            float ny{};
+            float nz{};
+            if (descriptor.oddSquare == descriptor.alternateTriangle) {
+                nx = by * az - bz * ay;
+                ny = bz * ax - bx * az;
+                nz = bx * ay - by * ax;
+            } else {
+                nx = bz * ay - by * az;
+                ny = bx * az - bz * ax;
+                nz = by * ax - bx * ay;
+            }
+            float squaredLength = ny * ny;
+            squaredLength += nx * nx;
+            squaredLength += nz * nz;
+            const float length = std::sqrt(squaredLength);
+            if (!(length > 1.0e-6F)) {
+                return {};
+            }
+            const float inverseLength = 1.0F / length;
+            return { nx * inverseLength, ny * inverseLength, nz * inverseLength };
+        }
     }
 
     PrimaryLandscapeSurfaceResult ComposePrimaryLandscapeSurface(
@@ -187,6 +260,15 @@ namespace ogc
             *landscape.normals,
             *selectedVertexIndex);
         result.value.faceNormal = result.value.smoothNormal;
+        if (SelectsFaceNormalBranch(*descriptor, cellCoordinates)) {
+            // The candidate copies this second output over its normal before
+            // the slope test and orientation (0x203E3D).
+            result.value.faceNormal = ComposeTriangleFaceNormal(
+                triangleHeights,
+                *descriptor);
+            result.value.smoothNormal = result.value.faceNormal;
+            result.value.usedFaceNormalBranch = true;
+        }
         if (landscape.colors) {
             result.value.color = SampleSelectedColor(
                 *landscape.colors,

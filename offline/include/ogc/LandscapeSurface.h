@@ -33,6 +33,7 @@ namespace ogc
         std::array<float, 3> faceNormal{};
         std::array<float, 4> color{};
         bool usedDefaultColor{};
+        bool usedFaceNormalBranch{};
     };
 
     struct PrimaryLandscapeSurfaceResult

@@ -2,6 +2,19 @@
 
 
 
+## 2026-12-18 - The x-edge face normal is a deterministic engine quirk
+
+**Confirmed (decrypted 1.6.1170 code and corpus):** ID 18772 (`0x2AB450`)
+picks the selected VNML only if two float sums of the selected vertex's world
+position compare equal. Each sum also adds the stale dword in the caller's
+first shadow slot. ID 18754 stores the owning cell's integer Y there. The
+equality therefore fails only at world X = 0 in cells with Y ≥ 1. There the
+candidate uses the normalized triangle face normal for both the slope test and
+the orientation (`0x203E3D`). The engine never rewrites LAND normals after
+load: the only writers are the initializer and two VNML copy loops. This
+replaces the earlier "load race" inference. With the rule, stable-leaf parity
+is 6,704 / 6,747 (99.36 %), and Tamriel is 5,071 / 5,078 (99.86 %).
+
 ## 2026-12-17 - Byte parity is defined on reproducible leaves; NGIO decides the leaf set
 
 **Confirmed:** two identical stock sweeps disagree on about 9 % of leaves, so

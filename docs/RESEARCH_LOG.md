@@ -2,6 +2,20 @@
 
 
 
+## 2026-12-18 - x-edge face normal explained
+
+Searching the decrypted code for `LoadedLandData::Normals` (`+0x3AD4`) found
+the following writers:
+- the initializer at `0x2ACFF2`, which sets (0, 0, 127);
+- two VNML copy loops at `0x2A3B3E` and `0x2A7D91`;
+- two setters, `0x2ADF50` and `0x2ADFB0`, that nothing references.
+
+So no normal is rewritten when a neighbour loads. The trigger for the face
+normal is instead a stale stack read in ID 18772. Both the trigger and the
+face-normal formula are now in `LandscapeSurface.cpp`, and a unit test covers
+them. Stable mismatches dropped from 158 to 43. Most of the rest lie in cells
+next to the negative axes (x = -1 or y = -1).
+
 ## 2026-12-18 - Full decrypted 1.6.1170 code section
 
 `scripts/dump-decrypted-text.py` launches SkyrimSE.exe without SKSE in the

@@ -187,6 +187,7 @@ Scored only on those stable leaves, with both sides writing a single document:
 | + layer-5 alpha fix | 6,194 / 6,333 (97.81 %) | 5,021 / 5,078 (98.88 %) |
 | + `--ngio-task-grid` and native omission | 6,587 / 6,747 (97.63 %) | 5,021 / 5,078 (98.88 %) |
 | + child CELL water for cloned jobs | 6,589 / 6,747 (97.66 %) | 5,021 / 5,078 (98.88 %) |
+| + face-normal branch at world X = 0, Y ≥ 1 | 6,704 / 6,747 (99.36 %) | 5,071 / 5,078 (99.86 %) |
 
 The last row adds 414 child-world leaves to the comparable set, and they
 match. Of the 662 unstable leaves, the compiler reproduces one of the two
@@ -283,6 +284,14 @@ disk) were disassembled instead.
   instances that match neither VNML nor a single face normal. Test: dump the
   LAND's column-0/32 normals before and after the neighbour attaches, or
   capture `0x2AAE30` and the LAND attach path.
+
+### Refined open 1, part 3: resolved (2026-12-18)
+
+**Refuted:** "the engine rewrites shared-edge normals when a neighbour
+attaches". The decrypted code has no such writer. **Confirmed:** the branch is
+a deterministic stale-shadow-slot read in ID 18772. It fires at world X = 0
+when the cell's Y is at least 1. See FINDINGS 2026-12-18. The table below adds
+the result with this rule.
 
 ### Open 4: Fixed Dimensions worlds
 

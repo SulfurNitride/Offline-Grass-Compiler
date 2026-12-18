@@ -2,6 +2,13 @@
 
 
 
+## 2026-12-18 - Engine face-normal branch at world X = 0
+
+Primary LAND surfaces now use the triangle face normal when the selected
+vertex is at world X = 0 and the cell's Y is at least 1, as the engine does.
+Stable-leaf parity rose from 97.66 % to 99.36 % (Tamriel from 98.88 % to
+99.86 %).
+
 ## 2026-12-18 - Decrypted code dump
 
 Added `scripts/dump-decrypted-text.py`. It dumps the decrypted 1.6.1170 code
