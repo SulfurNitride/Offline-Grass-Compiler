@@ -2,6 +2,18 @@
 
 
 
+## 2026-12-18 - Engine float order for candidate grid positions
+
+Candidate sample centres now use the engine's order:
+- X is `(h + h) × (i + 0.5)`;
+- Y is `2 × ((j + 0.5) × h)`;
+- the patch base is added before the jitter.
+
+The previous `i × cw + h` rounded differently for non-power-of-two widths and
+moved some stored half-floats by one unit, mostly next to the negative axes.
+Stable-leaf parity is now 6,727 / 6,747 (99.70 %), and Tamriel is
+5,076 / 5,078.
+
 ## 2026-12-18 - Engine face-normal branch at world X = 0
 
 Primary LAND surfaces now use the triangle face normal when the selected

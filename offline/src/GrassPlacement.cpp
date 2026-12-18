@@ -417,8 +417,18 @@ namespace ogc
             jitter *= kGrassUnsignedDrawScale;
             jitter -= 0.5F;
             jitter *= grid.cellWidth;
-            float packed = static_cast<float>(index) * grid.cellWidth;
-            packed += grid.halfCellWidth;
+            // 0x203A46-0x203AB9: the sample centre is (index + 0.5) as an
+            // accumulated float. X multiplies it by (h + h). Y multiplies by h
+            // and then doubles. The patch base is added before the jitter.
+            const float centre = static_cast<float>(index) + 0.5F;
+            float packed{};
+            if (axis == 0) {
+                packed = grid.halfCellWidth + grid.halfCellWidth;
+                packed *= centre;
+            } else {
+                packed = centre * grid.halfCellWidth;
+                packed += packed;
+            }
             packed += patchBase[axis];
             packed += jitter;
             packed -= blockOrigin[axis];

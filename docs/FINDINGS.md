@@ -13,7 +13,8 @@ candidate uses the normalized triangle face normal for both the slope test and
 the orientation (`0x203E3D`). The engine never rewrites LAND normals after
 load: the only writers are the initializer and two VNML copy loops. This
 replaces the earlier "load race" inference. With the rule, stable-leaf parity
-is 6,704 / 6,747 (99.36 %), and Tamriel is 5,071 / 5,078 (99.86 %).
+is 6,704 / 6,747 (99.36 %), and Tamriel is 5,071 / 5,078 (99.86 %). With the engine's
+float order for grid centres, these rise to 6,727 (99.70 %) and 5,076.
 
 ## 2026-12-17 - Byte parity is defined on reproducible leaves; NGIO decides the leaf set
 

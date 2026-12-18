@@ -2,6 +2,16 @@
 
 
 
+## 2026-12-18 - Candidate grid float order
+
+**Confirmed (0x203A46-0x203AB9, 0x203B7F-0x203BD2):** the engine forms the
+sample centre as an accumulated `index + 0.5` and multiplies it by `h + h` for
+X. For Y it multiplies by `h` and then doubles the product. It adds the patch
+base, then the jitter, then subtracts the block origin before the binary16
+round trip. The binary16 encoder (`0xE19360`) rounds the magnitude to nearest
+even and handles the sign separately. The residual one-unit differences came
+from the old `i × cw + h` order.
+
 ## 2026-12-18 - x-edge face normal explained
 
 Searching the decrypted code for `LoadedLandData::Normals` (`+0x3AD4`) found
