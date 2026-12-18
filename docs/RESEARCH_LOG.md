@@ -1,5 +1,15 @@
 # Research log
 
+## 2026-12-18 - LE grass model counts
+
+**Confirmed:** a GrassOracle hook at RVA `0x2047E3` (ID `15383`) logged the
+shape the engine instances for each grass model. With two LE models placed in
+the private sweep game, both appeared as `BSTriShape` with the triangle and
+vertex counts of their `NiTriShapeData` (8/16 and 62/92). The stream-83 layout
+was established by decoding all 24 local LE grass models to exact block sizes.
+Frostbound and vanilla output are unchanged. Details in
+[the experiment](experiments/E-LE-grass-geometry-counts.md).
+
 
 
 ## 2026-12-18 - Parallel compile parity

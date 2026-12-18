@@ -20,6 +20,9 @@ namespace grass_oracle
         constexpr std::uint32_t kLightingDrawReadyRva = 0x203EB5;
         constexpr std::uint32_t kRotationDrawReadyRva = 0x203F64;
         constexpr std::uint32_t kHeightDrawReadyRva = 0x2042BA;
+        // ID 15383: rbx = the loaded grass model's root children[0], used
+        // directly as the shape whose +0x158/+0x15A counts size CGID groups.
+        constexpr std::uint32_t kGrassShapeRva = 0x2047E3;
         // GRASS_ORACLE_TRACE_LIMIT raises every per-hook log limit, so a
         // whole loaded cell grid can be traced (default: the original
         // Riverwood fixture limits).
@@ -553,6 +556,49 @@ namespace grass_oracle
                 *flags);
         }
 
+        std::string RttiName(std::uintptr_t object)
+        {
+            // MSVC x64: vtable[-1] is the complete object locator; its +0x0C
+            // is the image-relative TypeDescriptor, whose name is at +0x10.
+            const auto vtable = Read<std::uintptr_t>(object).value_or(0);
+            const auto locator = vtable ?
+                Read<std::uintptr_t>(vtable - sizeof(std::uintptr_t)).value_or(0) : 0;
+            const auto typeRva = locator ?
+                Read<std::uint32_t>(locator + 0x0C).value_or(0) : 0;
+            const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+            if (!typeRva) {
+                return "<unknown>";
+            }
+            const auto name = base + typeRva + 0x10;
+            std::string text;
+            for (std::size_t index = 0; index < 96; ++index) {
+                const auto ch = Read<char>(name + index);
+                if (!ch || *ch == '\0') {
+                    break;
+                }
+                text.push_back(*ch);
+            }
+            return text;
+        }
+
+        void OnGrassShape(CONTEXT& context)
+        {
+            const auto shape = static_cast<std::uintptr_t>(context.Rbx);
+            const auto triangles = Read<std::uint16_t>(shape + 0x158);
+            const auto vertices = Read<std::uint16_t>(shape + 0x15A);
+            const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+            const auto vtable = Read<std::uintptr_t>(shape).value_or(0);
+            SKSE::log::info(
+                "Stage1 grass-shape thread={} shape=0x{:X} type={} vtable=+0x{:X} "
+                "triangles={} vertices={}",
+                GetCurrentThreadId(),
+                shape,
+                RttiName(shape),
+                vtable > base ? vtable - base : 0,
+                triangles ? static_cast<int>(*triangles) : -1,
+                vertices ? static_cast<int>(*vertices) : -1);
+        }
+
         void OnPackInput(CONTEXT& context)
         {
             if (!t_traceThisCell) {
@@ -826,6 +872,10 @@ namespace grass_oracle
         const auto lightingDrawAddress = moduleBase + kLightingDrawReadyRva;
         const auto rotationDrawAddress = moduleBase + kRotationDrawReadyRva;
         const auto heightDrawAddress = moduleBase + kHeightDrawReadyRva;
+        constexpr std::array<std::uint8_t, 7> grassShapeSignature{
+            0x48, 0x8B, 0x83, 0x28, 0x01, 0x00, 0x00
+        };
+        const auto grassShapeAddress = moduleBase + kGrassShapeRva;
         if (!SignatureMatches(entryAddress, entrySignature) ||
             !SignatureMatches(candidateAddress, candidateSignature) ||
             !SignatureMatches(packInputAddress, packInputSignature) ||
@@ -838,7 +888,8 @@ namespace grass_oracle
             !SignatureMatches(positionDrawAddress, positionDrawSignature) ||
             !SignatureMatches(lightingDrawAddress, lightingDrawSignature) ||
             !SignatureMatches(rotationDrawAddress, rotationDrawSignature) ||
-            !SignatureMatches(heightDrawAddress, heightDrawSignature)) {
+            !SignatureMatches(heightDrawAddress, heightDrawSignature) ||
+            !SignatureMatches(grassShapeAddress, grassShapeSignature)) {
             SKSE::log::critical(
                 "Stage1 signature validation failed; no hooks installed");
             return false;
@@ -901,7 +952,12 @@ namespace grass_oracle
                 heightDrawAddress,
                 static_cast<int>(heightDrawSignature.size()),
                 OnHeightDrawReady,
-                -static_cast<int>(heightDrawSignature.size()))) {
+                -static_cast<int>(heightDrawSignature.size())) ||
+            !context_hook::Install(
+                grassShapeAddress,
+                static_cast<int>(grassShapeSignature.size()),
+                OnGrassShape,
+                -static_cast<int>(grassShapeSignature.size()))) {
             SKSE::log::critical("Stage1 hook installation failed");
             return false;
         }

@@ -31,7 +31,8 @@ matches one of them. NGIO's in-game generation of the same list takes about
 
 **Not supported yet:**
 - NGIO's ray cast (object avoidance), which is stage 2.
-- Grass models in the old Skyrim LE NIF format.
+- Skinned or triangle-strip grass models in the old Skyrim LE NIF format
+  (ordinary LE `NiTriShape` models are supported).
 - An MO2 or Vortex plugin. v1 is command-line only.
 
 Anything the compiler cannot reproduce exactly is reported in its output

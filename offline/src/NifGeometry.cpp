@@ -17,6 +17,11 @@ namespace ogc
         constexpr std::uint32_t kSseFileVersion = 0x14020007u;
         constexpr std::uint32_t kSseUserVersion = 12u;
         constexpr std::uint32_t kSseStreamVersion = 100u;
+        // Skyrim LE (Oldrim) assets share version 20.2.0.7/user 12 but use
+        // Bethesda stream 83 and legacy NiTriShape + NiTriShapeData geometry.
+        constexpr std::uint32_t kLeStreamVersion = 83u;
+        constexpr std::uint16_t kLeVectorHasUv = 0x0001u;
+        constexpr std::uint16_t kLeVectorHasTangents = 0x1000u;
         constexpr std::uint8_t kLittleEndian = 1u;
         constexpr std::uint32_t kNoReference = 0xFFFFFFFFu;
         constexpr std::uint32_t kMaximumBlocks = 1024u * 1024u;
@@ -279,7 +284,10 @@ namespace ogc
         [[nodiscard]] bool IsSupportedRootType(
             std::string_view type) noexcept
         {
-            return type == "NiNode" || type == "BSFadeNode";
+            // BSLeafAnimNode adds no serialized fields to NiNode; ParseRoot's
+            // exact-size check still rejects any layout that differs.
+            return type == "NiNode" || type == "BSFadeNode" ||
+                type == "BSLeafAnimNode";
         }
 
         [[nodiscard]] NifGeometryResult ParseGeometry(
@@ -414,6 +422,132 @@ namespace ogc
         }
     }
 
+    namespace
+    {
+        [[nodiscard]] bool IsSupportedLegacyGeometryType(
+            std::string_view type) noexcept
+        {
+            return type == "NiTriShape" || type == "BSLODTriShape";
+        }
+
+        // Stream-83 NiTriShape/BSLODTriShape: the NiAVObject prefix matches
+        // stream 100, followed by data/skin references, the 20.2.0.7 material
+        // arrays, and shader/alpha property references.
+        [[nodiscard]] NifGeometryResult ParseLegacyShape(
+            std::span<const std::byte> block,
+            std::string_view type,
+            std::uint32_t blockCount,
+            std::uint32_t stringCount,
+            std::uint32_t& dataIndex)
+        {
+            Cursor cursor(block);
+            std::uint32_t skinIndex{};
+            std::uint32_t materialCount{};
+            std::size_t materialBytes{};
+            std::uint8_t materialNeedsUpdate{};
+            if (!ReadObjectNetPrefix(cursor, blockCount, stringCount) ||
+                !cursor.Skip(56u) ||
+                !ReadReference(cursor, blockCount) ||
+                !cursor.Read(dataIndex) ||
+                !cursor.Read(skinIndex) ||
+                !cursor.Read(materialCount) ||
+                materialCount > kMaximumBlocks ||
+                !MultiplyChecked(materialCount, 8u, materialBytes) ||
+                !cursor.Skip(materialBytes) ||
+                !cursor.Skip(4u) ||
+                !cursor.Read(materialNeedsUpdate) ||
+                !ReadReference(cursor, blockCount) ||
+                !ReadReference(cursor, blockCount) ||
+                (type == "BSLODTriShape" && !cursor.Skip(12u)) ||
+                !cursor.AtEnd()) {
+                return Failure(
+                    NifGeometryStatus::malformedGeometry,
+                    "legacy NiTriShape block does not match its declared size");
+            }
+            if (dataIndex == kNoReference || dataIndex >= blockCount) {
+                return Failure(
+                    NifGeometryStatus::malformedGeometry,
+                    "legacy NiTriShape has no NiTriShapeData reference");
+            }
+            if (skinIndex != kNoReference) {
+                return Failure(
+                    NifGeometryStatus::unsupportedGeometryType,
+                    "skinned legacy NiTriShape grass is not supported");
+            }
+            return { NifGeometryStatus::ready, {}, {} };
+        }
+
+        [[nodiscard]] bool SkipElements(
+            Cursor& cursor,
+            std::size_t count,
+            std::size_t elementBytes) noexcept
+        {
+            std::size_t bytes{};
+            return MultiplyChecked(count, elementBytes, bytes) &&
+                cursor.Skip(bytes);
+        }
+
+        // Stream-83 NiTriShapeData. Every field is walked so the parse must
+        // end exactly at the block size; counts are not guessed from a tail.
+        [[nodiscard]] NifGeometryResult ParseLegacyShapeData(
+            std::span<const std::byte> block,
+            std::uint16_t& triangleCount,
+            std::uint16_t& vertexCount)
+        {
+            Cursor cursor(block);
+            std::uint32_t groupId{};
+            std::uint8_t keepFlags{};
+            std::uint8_t compressFlags{};
+            std::uint8_t hasVertices{};
+            std::uint16_t vectorFlags{};
+            std::uint32_t materialCrc{};
+            std::uint8_t hasNormals{};
+            std::uint8_t hasColors{};
+            std::uint16_t consistency{};
+            std::uint32_t additionalData{};
+            std::uint32_t trianglePoints{};
+            std::uint8_t hasTriangles{};
+            std::uint16_t matchGroupCount{};
+            const auto malformed = [] {
+                return Failure(
+                    NifGeometryStatus::malformedGeometry,
+                    "legacy NiTriShapeData does not match its declared size");
+            };
+            if (!cursor.Read(groupId) || !cursor.Read(vertexCount) ||
+                !cursor.Read(keepFlags) || !cursor.Read(compressFlags) ||
+                !cursor.Read(hasVertices) || hasVertices > 1u ||
+                (hasVertices && !SkipElements(cursor, vertexCount, 12u)) ||
+                !cursor.Read(vectorFlags) || !cursor.Read(materialCrc) ||
+                !cursor.Read(hasNormals) || hasNormals > 1u ||
+                (hasNormals && !SkipElements(cursor, vertexCount, 12u)) ||
+                (hasNormals && (vectorFlags & kLeVectorHasTangents) != 0u &&
+                    !SkipElements(cursor, vertexCount, 24u)) ||
+                !cursor.Skip(16u) ||
+                !cursor.Read(hasColors) || hasColors > 1u ||
+                (hasColors && !SkipElements(cursor, vertexCount, 16u)) ||
+                ((vectorFlags & kLeVectorHasUv) != 0u &&
+                    !SkipElements(cursor, vertexCount, 8u)) ||
+                !cursor.Read(consistency) || !cursor.Read(additionalData) ||
+                !cursor.Read(triangleCount) || !cursor.Read(trianglePoints) ||
+                !cursor.Read(hasTriangles) || hasTriangles > 1u ||
+                (hasTriangles && !SkipElements(cursor, triangleCount, 6u)) ||
+                !cursor.Read(matchGroupCount)) {
+                return malformed();
+            }
+            for (std::uint16_t group = 0; group < matchGroupCount; ++group) {
+                std::uint16_t count{};
+                if (!cursor.Read(count) || !SkipElements(cursor, count, 2u)) {
+                    return malformed();
+                }
+            }
+            if (!cursor.AtEnd() || hasVertices != 1u || hasTriangles != 1u ||
+                trianglePoints != 3u * static_cast<std::uint32_t>(triangleCount)) {
+                return malformed();
+            }
+            return { NifGeometryStatus::ready, {}, {} };
+        }
+    }
+
     NifGeometryResult DecodeSseGrassNifGeometry(
         std::span<const std::byte> bytes)
     {
@@ -446,11 +580,13 @@ namespace ogc
         }
         if (fileVersion != kSseFileVersion ||
             userVersion != kSseUserVersion ||
-            streamVersion != kSseStreamVersion) {
+            (streamVersion != kSseStreamVersion &&
+                streamVersion != kLeStreamVersion)) {
             return Failure(
                 NifGeometryStatus::unsupportedVersion,
-                "only SSE NIF 20.2.0.7 user 12 stream 100 is supported");
+                "only NIF 20.2.0.7 user 12 stream 100 (SSE) or 83 (LE) is supported");
         }
+        const bool legacy = streamVersion == kLeStreamVersion;
         if (endian != kLittleEndian) {
             return Failure(
                 NifGeometryStatus::unsupportedEndian,
@@ -604,6 +740,43 @@ namespace ogc
         }
 
         const auto& childType = blockTypes[blockTypeIndices[childIndex]];
+        if (legacy) {
+            if (!IsSupportedLegacyGeometryType(childType)) {
+                return Failure(
+                    NifGeometryStatus::unsupportedGeometryType,
+                    "LE NiNode childRefs[0] is not an NiTriShape or BSLODTriShape");
+            }
+            std::uint32_t dataIndex{};
+            if (auto shape = ParseLegacyShape(
+                    blockSpan(childIndex), childType, blockCount, stringCount,
+                    dataIndex);
+                !shape) {
+                return shape;
+            }
+            if (blockTypes[blockTypeIndices[dataIndex]] != "NiTriShapeData") {
+                return Failure(
+                    NifGeometryStatus::unsupportedGeometryType,
+                    "LE NiTriShape data block is not NiTriShapeData");
+            }
+            NifGeometryMetadata metadata{};
+            if (auto data = ParseLegacyShapeData(
+                    blockSpan(dataIndex), metadata.triangleCount,
+                    metadata.vertexCount);
+                !data) {
+                return data;
+            }
+            metadata.childBlockIndex = childIndex;
+            metadata.rootBlockType = rootType;
+            metadata.blockType = childType;
+            if (metadata.triangleCount == 0u || metadata.vertexCount == 0u) {
+                return {
+                    NifGeometryStatus::emptyGeometry,
+                    std::move(metadata),
+                    "grass geometry has a zero triangle or vertex count",
+                };
+            }
+            return { NifGeometryStatus::ready, std::move(metadata), {} };
+        }
         if (!IsSupportedGeometryType(childType)) {
             return Failure(
                 NifGeometryStatus::unsupportedGeometryType,

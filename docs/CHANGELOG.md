@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-18 - LE grass models
+
+- Grass models in the Skyrim LE NIF format (stream 83, `NiTriShape` or
+  `BSLODTriShape` with `NiTriShapeData`) are now supported, using counts
+  verified against the engine
+  ([experiment](experiments/E-LE-grass-geometry-counts.md)).
+- `BSLeafAnimNode` is accepted as a grass model root.
+- GrassOracle logs each grass shape's type and counts (hook at `0x2047E3`).
+- Frostbound and vanilla output are byte-identical to before.
+
 
 
 ## 2026-12-18 - v1.0.0

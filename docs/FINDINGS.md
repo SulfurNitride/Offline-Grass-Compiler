@@ -1,5 +1,17 @@
 # Current findings
 
+## 2026-12-18 - LE grass models keep their NiTriShapeData counts
+
+**Status:** Confirmed for two models by an engine-side trace; Inference for
+the rest of the same shape types.
+
+When the engine loads a Skyrim LE (stream 83) grass model, it converts the
+`NiTriShape` or `BSLODTriShape` to `BSTriShape` and keeps the
+`NiTriShapeData` triangle and vertex counts at `+0x158/+0x15A`, which is where
+CGID group capacity reads them. The compiler now reads LE grass models; all 24
+LE grass models in the local modlists decode exactly. See
+[the experiment](experiments/E-LE-grass-geometry-counts.md).
+
 
 
 ## 2026-12-18 - Large load order: real-modlist blockers
@@ -19,11 +31,13 @@ parity target for this list.
    **Inference:** the engine treats such FormIDs as the plugin's own, as the
    compiler already did for record FormIDs. The compiler now resolves them
    that way and reports a count per plugin.
-2. **LE-format grass NIFs (Unknown engine behaviour).** Folkvangr ships 11
-   loose grass models in NIF stream 83, the Skyrim LE format. The compiler
-   reads triangle and vertex counts only from SSE stream 100
-   `BSTriShape`. How SSE counts an LE `NiTriShape` for the CGID type header
-   is not established. The compile stops instead of guessing.
+2. **LE-format grass NIFs (resolved, see the entry above).** Folkvangr ships
+   11 loose grass models in NIF stream 83, the Skyrim LE format. The compiler
+   now reads them. With that fixed, the compile next stops on a grass record
+   in `TheBawbsWardenOfTheCoast.esp` whose model,
+   `landscape\grass\EWpLake07.nif`, is in none of the asset sources, including
+   the mod's own BSA. **Unknown:** what the engine does with a grass type
+   whose model is missing.
 
 Of the 289 grass models in use, 116 are SSE loose files, 11 are LE loose
 files and 162 come from BSAs. The BSA models have not been checked yet,

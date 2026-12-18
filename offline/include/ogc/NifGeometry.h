@@ -51,6 +51,12 @@ namespace ogc
     // block-zero NiNode/BSFadeNode childRefs[0]; no graph search or fallback is
     // applied. BSFadeNode is the serialization-identical NiNode subclass used
     // by all stock Skyrim-plus-Update winning GRAS models.
+    //
+    // Skyrim LE stream-83 input is also accepted when childRefs[0] is an
+    // unskinned NiTriShape or BSLODTriShape whose data is NiTriShapeData; the
+    // counts are NiTriShapeData's triangle and vertex counts, which the engine
+    // keeps when it converts the shape to BSTriShape at load (engine trace,
+    // docs/experiments/E-LE-grass-geometry-counts.md).
     [[nodiscard]] NifGeometryResult DecodeSseGrassNifGeometry(
         std::span<const std::byte> bytes);
 }

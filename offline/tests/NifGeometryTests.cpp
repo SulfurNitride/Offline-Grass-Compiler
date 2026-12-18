@@ -156,7 +156,9 @@ namespace
         return bytes;
     }
 
-    SyntheticNif BuildNif(std::vector<SyntheticBlock> blocks)
+    SyntheticNif BuildNif(
+        std::vector<SyntheticBlock> blocks,
+        std::uint32_t streamVersion = 100u)
     {
         SyntheticNif result;
         AppendText(result.bytes, kHeader);
@@ -166,7 +168,7 @@ namespace
         AppendLittle<std::uint32_t>(
             result.bytes,
             static_cast<std::uint32_t>(blocks.size()));
-        AppendLittle<std::uint32_t>(result.bytes, 100u);
+        AppendLittle<std::uint32_t>(result.bytes, streamVersion);
         for (std::size_t index = 0; index < 3u; ++index) {
             AppendLittle<std::uint8_t>(result.bytes, 1u);
             AppendLittle<std::uint8_t>(result.bytes, 0u);
@@ -300,6 +302,141 @@ namespace
             unsupported.status ==
                 ogc::NifGeometryStatus::unsupportedGeometryType,
             "supported shape elsewhere does not replace child zero");
+    }
+
+    // Stream-83 (Skyrim LE) NiTriShape/BSLODTriShape with materials.
+    std::vector<std::byte> BuildLegacyShape(
+        std::string_view type,
+        std::uint32_t dataIndex,
+        std::uint32_t skinIndex = kNoReference)
+    {
+        std::vector<std::byte> bytes;
+        AppendLittle(bytes, kNoReference);
+        AppendLittle<std::uint32_t>(bytes, 0u);
+        AppendLittle(bytes, kNoReference);
+        AppendBytes(bytes, 56u);
+        AppendLittle(bytes, kNoReference);
+        AppendLittle(bytes, dataIndex);
+        AppendLittle(bytes, skinIndex);
+        AppendLittle<std::uint32_t>(bytes, 1u);
+        AppendBytes(bytes, 8u);
+        AppendLittle<std::uint32_t>(bytes, 0u);
+        AppendLittle<std::uint8_t>(bytes, 0u);
+        AppendLittle(bytes, kNoReference);
+        AppendLittle(bytes, kNoReference);
+        if (type == "BSLODTriShape") {
+            AppendBytes(bytes, 12u);
+        }
+        return bytes;
+    }
+
+    std::vector<std::byte> BuildLegacyShapeData(
+        std::uint16_t triangles,
+        std::uint16_t vertices,
+        std::uint16_t vectorFlags,
+        bool colors,
+        std::uint16_t matchGroups)
+    {
+        std::vector<std::byte> bytes;
+        AppendLittle<std::uint32_t>(bytes, 0u);
+        AppendLittle(bytes, vertices);
+        AppendLittle<std::uint16_t>(bytes, 0u);
+        AppendLittle<std::uint8_t>(bytes, 1u);
+        AppendBytes(bytes, std::size_t{ vertices } * 12u);
+        AppendLittle(bytes, vectorFlags);
+        AppendLittle<std::uint32_t>(bytes, 0x15C7DEE3u);
+        AppendLittle<std::uint8_t>(bytes, 1u);
+        AppendBytes(bytes, std::size_t{ vertices } * 12u);
+        if ((vectorFlags & 0x1000u) != 0u) {
+            AppendBytes(bytes, std::size_t{ vertices } * 24u);
+        }
+        AppendBytes(bytes, 16u);
+        AppendLittle<std::uint8_t>(bytes, colors ? 1u : 0u);
+        if (colors) {
+            AppendBytes(bytes, std::size_t{ vertices } * 16u);
+        }
+        if ((vectorFlags & 0x0001u) != 0u) {
+            AppendBytes(bytes, std::size_t{ vertices } * 8u);
+        }
+        AppendLittle<std::uint16_t>(bytes, 0u);
+        AppendLittle(bytes, kNoReference);
+        AppendLittle(bytes, triangles);
+        AppendLittle<std::uint32_t>(bytes, std::uint32_t{ triangles } * 3u);
+        AppendLittle<std::uint8_t>(bytes, 1u);
+        AppendBytes(bytes, std::size_t{ triangles } * 6u);
+        AppendLittle(bytes, matchGroups);
+        for (std::uint16_t group = 0; group < matchGroups; ++group) {
+            AppendLittle<std::uint16_t>(bytes, 2u);
+            AppendBytes(bytes, 4u);
+        }
+        return bytes;
+    }
+
+    void TestLegacyStreamGeometry()
+    {
+        const std::array children{ std::uint32_t{ 1u } };
+        for (const std::string type : { "NiTriShape", "BSLODTriShape" }) {
+            for (const std::uint16_t flags : { std::uint16_t{ 0x0001u },
+                     std::uint16_t{ 0x1001u } }) {
+                for (const bool colors : { false, true }) {
+                    const auto fixture = BuildNif({
+                        { "BSLeafAnimNode", BuildRoot(children) },
+                        { type, BuildLegacyShape(type, 2u) },
+                        { "NiTriShapeData",
+                            BuildLegacyShapeData(62u, 92u, flags, colors, 1u) },
+                    }, 83u);
+                    const auto result =
+                        ogc::DecodeSseGrassNifGeometry(fixture.bytes);
+                    Require(
+                        result && result.metadata.triangleCount == 62u &&
+                            result.metadata.vertexCount == 92u &&
+                            result.metadata.blockType == type &&
+                            result.metadata.childBlockIndex == 1u,
+                        "LE stream-83 shape data yields exact counts");
+                }
+            }
+        }
+
+        const auto skinned = BuildNif({
+            { "BSFadeNode", BuildRoot(children) },
+            { "NiTriShape", BuildLegacyShape("NiTriShape", 2u, 3u) },
+            { "NiTriShapeData", BuildLegacyShapeData(8u, 16u, 1u, false, 0u) },
+            { "NiSkinInstance", {} },
+        }, 83u);
+        Require(
+            ogc::DecodeSseGrassNifGeometry(skinned.bytes).status ==
+                ogc::NifGeometryStatus::unsupportedGeometryType,
+            "skinned LE grass is rejected");
+
+        auto trailing = BuildLegacyShapeData(8u, 16u, 1u, false, 0u);
+        trailing.push_back(std::byte{});
+        const auto malformed = BuildNif({
+            { "BSFadeNode", BuildRoot(children) },
+            { "NiTriShape", BuildLegacyShape("NiTriShape", 2u) },
+            { "NiTriShapeData", trailing },
+        }, 83u);
+        Require(
+            ogc::DecodeSseGrassNifGeometry(malformed.bytes).status ==
+                ogc::NifGeometryStatus::malformedGeometry,
+            "LE shape data must end exactly at its block size");
+
+        const auto modernInLegacy = BuildNif({
+            { "BSFadeNode", BuildRoot(children) },
+            { "BSTriShape", BuildShape("BSTriShape", 54u, 47u) },
+        }, 83u);
+        Require(
+            ogc::DecodeSseGrassNifGeometry(modernInLegacy.bytes).status ==
+                ogc::NifGeometryStatus::unsupportedGeometryType,
+            "stream 83 does not accept BSTriShape");
+
+        const auto otherStream = BuildNif({
+            { "BSFadeNode", BuildRoot(children) },
+            { "BSTriShape", BuildShape("BSTriShape", 54u, 47u) },
+        }, 130u);
+        Require(
+            ogc::DecodeSseGrassNifGeometry(otherStream.bytes).status ==
+                ogc::NifGeometryStatus::unsupportedVersion,
+            "other Bethesda streams remain unsupported");
     }
 
     void TestStockRootSubclassLayout()
@@ -529,6 +666,7 @@ int main()
     TestSupportedFamilyAndVariablePrefixes();
     TestExactFirstChildSelection();
     TestStockRootSubclassLayout();
+    TestLegacyStreamGeometry();
     TestExplicitStructuralFailures();
     TestGeometryConsistencyAndBounds();
     TestOrderedGrassGeometryCatalog();
