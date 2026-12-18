@@ -2,6 +2,25 @@
 
 
 
+## 2026-12-18 - Frostbound compiles: FormID master indexes, lenient BSA names, MO2 view
+
+- **File FormIDs:** these now resolve against one combined master list (MAST
+  order, then the plugin itself), whatever the light (ESL) status. The earlier
+  separated light-master lists failed on `Merethic Grasslands.esp`, a light
+  plugin with four full masters, and would have misresolved any plugin with a
+  light master. Runtime FormID encoding (`0xFE`) is unchanged.
+- **BSA reader:** accepts unused trailing bytes in the file-name block, as the
+  engine does (Frostbound `UHDAP - MusicHQ.bsa`).
+- **Soul Cairn missing-VHGT initializer:** still applies when a later plugin
+  overrides the CELL or WRLD. The LAND must still be Dawnguard's, and the WRLD
+  values are still checked.
+- **New `scripts/build-mo2-data-overlay.py`:** builds a symlink view of an MO2
+  profile's Data folder, with its load order and loose-mesh sources.
+- **`run-engine-reference-sweep.sh`:** accepts `OGC_SWEEP_DATA_VIEW`,
+  `OGC_SWEEP_CCC` and `OGC_SWEEP_EXTRA_INI`.
+- **Result:** the Frostbound profile (190 plugins) compiles in about 24 s, to
+  7,371 leaves. Five-master output is byte-identical to before.
+
 ## 2026-12-18 - Fixed Dimensions grid, regenerated documents, duplicate LAND
 
 - **`--ngio-task-grid`:** Fixed Dimensions worlds (WRLD DATA `0x40`) now

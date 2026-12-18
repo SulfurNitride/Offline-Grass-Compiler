@@ -6290,7 +6290,13 @@ before it constructs grass parameters.
 
 ## F-034 - Skyrim record identity separates full and light master lists
 
-**Status:** Confirmed by pinned Mutagen source, synthetic tests, and the local
+**Status:** Refuted for plugin file data (2026-12-18). Skyrim SE files index
+one combined MAST list followed by the plugin itself, whatever the light status.
+Frostbound's `Merethic Grasslands.esp` (light, four full masters) links its own
+GRAS records as `0x04xxxxxx`. The separated `0xFE` layout below applies only to
+runtime FormIDs. The original text is kept for history:
+
+**Former status:** Confirmed by pinned Mutagen source, synthetic tests, and the local
 `Skyrim.esm`/`Update.esm` pass
 
 Full FormIDs use the top byte as an index and retain a 24-bit local ID. Light

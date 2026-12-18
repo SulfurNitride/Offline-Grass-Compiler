@@ -97,25 +97,21 @@ namespace ogc
             return output;
         }
 
+        // Plugin files store every FormID against one combined list: the TES4
+        // MAST entries in order, then the plugin itself. A light (ESL) master
+        // or a light current plugin still takes its position in that list;
+        // the 0xFE light layout exists only at runtime. A record-header index
+        // past the list names the current plugin (injected records).
         FormKey ResolveWithContext(
             const FormIdResolver::PluginContext& context,
             std::uint32_t rawFormId)
         {
-            const bool isSmall =
-                (rawFormId & 0xFF000000u) == kSmallFormMarker;
-            const auto index = isSmall ?
-                ((rawFormId & 0x00FFF000u) >> 12u) :
-                ((rawFormId & 0xFF000000u) >> 24u);
-            const auto localId = isSmall ?
-                (rawFormId & 0x00000FFFu) :
-                (rawFormId & 0x00FFFFFFu);
-            const auto& list = isSmall ? context.small : context.full;
+            const auto index = (rawFormId & 0xFF000000u) >> 24u;
             return FormKey{
-                index < list.size() ? list[index] : context.current,
-                localId,
+                index < context.full.size() ? context.full[index] : context.current,
+                rawFormId & 0x00FFFFFFu,
             };
-        }
-    }
+        }    }
 
     LoadOrderResult<FormIdResolver> FormIdResolver::Create(
         std::span<const PluginHeader> plugins)
@@ -149,13 +145,9 @@ namespace ogc
                         masterName;
                     return result;
                 }
-                auto& list = found->second->style == PluginStyle::small ?
-                    context.small : context.full;
-                list.push_back(NormalizePluginName(found->second->name));
+                context.full.push_back(NormalizePluginName(found->second->name));
             }
-            auto& currentList = plugin.style == PluginStyle::small ?
-                context.small : context.full;
-            currentList.push_back(context.current);
+            context.full.push_back(context.current);
             result.value.contexts_.push_back(std::move(context));
 
             auto& nextIndex = plugin.style == PluginStyle::small ?
@@ -206,22 +198,12 @@ namespace ogc
             return result;
         }
         const auto& context = contexts_[sourcePluginIndex];
-        const bool isSmall =
-            (rawFormId & 0xFF000000u) == kSmallFormMarker;
-        const auto index = isSmall ?
-            ((rawFormId & 0x00FFF000u) >> 12u) :
-            ((rawFormId & 0xFF000000u) >> 24u);
-        const auto localId = isSmall ?
-            (rawFormId & 0x00000FFFu) :
-            (rawFormId & 0x00FFFFFFu);
-        const auto& list = isSmall ? context.small : context.full;
-        if (index >= list.size()) {
-            result.error = isSmall ?
-                "payload FormID small-plugin index lies outside source context" :
-                "payload FormID full-plugin index lies outside source context";
+        const auto index = (rawFormId & 0xFF000000u) >> 24u;
+        if (index >= context.full.size()) {
+            result.error = "payload FormID master index lies outside source context";
             return result;
         }
-        result.value = FormKey{ list[index], localId };
+        result.value = FormKey{ context.full[index], rawFormId & 0x00FFFFFFu };
         return result;
     }
 

@@ -14,7 +14,15 @@
 #   OGC_SWEEP_PROTON         Proton directory (default: GE-Proton10-34)
 #   OGC_SWEEP_PLUGINS        space-separated master list (default: five masters)
 #   OGC_SWEEP_MAX_LAUNCHES   restart budget (default 60)
+#   OGC_SWEEP_DATA_VIEW      directory from scripts/build-mo2-data-overlay.py:
+#                            its Data replaces the master-only Data, and its
+#                            plugins.txt becomes the game's plugin list
+#   OGC_SWEEP_CCC            Skyrim.ccc to use (default: an empty one)
+#   OGC_SWEEP_EXTRA_INI      INI text appended to the generated Skyrim.ini,
+#                            e.g. a modlist's [Grass] section
 set -euo pipefail
+
+die() { echo "engine-reference-sweep: $*" >&2; exit 1; }
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source_game="${project_root}/Skyrim Special Edition"
@@ -27,11 +35,16 @@ ngio_dll="${OGC_SWEEP_NGIO_DLL:?set OGC_SWEEP_NGIO_DLL to an NGIO-NG 1.6.x DLL}"
 address_lib="${OGC_SWEEP_ADDRESS_LIB:-${HOME}/.local/share/fluorine/Frostbound/mods/Address Library/SKSE/Plugins/versionlib-1-6-1170-0.bin}"
 plugins="${OGC_SWEEP_PLUGINS:-Skyrim.esm Update.esm Dawnguard.esm HearthFires.esm Dragonborn.esm}"
 max_launches="${OGC_SWEEP_MAX_LAUNCHES:-60}"
+data_view="${OGC_SWEEP_DATA_VIEW:-}"
+ccc_source="${OGC_SWEEP_CCC:-}"
+extra_ini="${OGC_SWEEP_EXTRA_INI:-}"
+if [[ -n "${data_view}" ]]; then
+    [[ -d "${data_view}/Data" && -f "${data_view}/plugins.txt" ]] || die "invalid data view: ${data_view}"
+    plugins="$(tr -d '\r' < "${data_view}/load-order.txt" | tr '\n' ' ')"
+fi
 
 expected_exe_sha256="c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9"
 expected_address_lib_sha256="c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452"
-
-die() { echo "engine-reference-sweep: $*" >&2; exit 1; }
 
 [[ "$(sha256sum "${source_game}/SkyrimSE.exe" | cut -d' ' -f1)" == "${expected_exe_sha256}" ]] ||
     die "SkyrimSE.exe is not the audited 1.6.1170 executable"
@@ -62,10 +75,23 @@ while IFS= read -r -d '' entry; do
     [[ -e "${overlay}/${name}" || -L "${overlay}/${name}" ]] || ln -s "${entry}" "${overlay}/${name}"
 done < <(find "${source_game}" -mindepth 1 -maxdepth 1 -print0)
 # An empty Skyrim.ccc keeps Creation Club content out of the load order.
-: > "${overlay}/Skyrim.ccc"
+if [[ -n "${ccc_source}" ]]; then
+    cp -f "${ccc_source}" "${overlay}/Skyrim.ccc"
+else
+    : > "${overlay}/Skyrim.ccc"
+fi
 
+if [[ -n "${data_view}" ]]; then
+    # Data: every top-level entry of the MO2 view except SKSE and Grass,
+    # which this run controls.
+    while IFS= read -r -d '' entry; do
+        name="$(basename "${entry}")"
+        case "${name,,}" in skse|grass) continue ;; esac
+        [[ -e "${overlay}/Data/${name}" || -L "${overlay}/Data/${name}" ]] || ln -s "${entry}" "${overlay}/Data/${name}"
+    done < <(find "${data_view}/Data" -mindepth 1 -maxdepth 1 -print0)
+fi
 # Data: only the selected masters and their archives, plus the vanilla archives.
-for plugin in ${plugins}; do
+[[ -n "${data_view}" ]] || for plugin in ${plugins}; do
     [[ -f "${source_game}/Data/${plugin}" ]] || die "missing master ${plugin}"
     ln -sf "${source_game}/Data/${plugin}" "${overlay}/Data/${plugin}"
     stem="${plugin%.*}"
@@ -73,7 +99,7 @@ for plugin in ${plugins}; do
         [[ -e "${archive}" ]] && ln -sf "${archive}" "${overlay}/Data/$(basename "${archive}")"
     done
 done
-for archive in "${source_game}/Data/Skyrim - "*.bsa; do
+[[ -n "${data_view}" ]] || for archive in "${source_game}/Data/Skyrim - "*.bsa; do
     ln -sf "${archive}" "${overlay}/Data/$(basename "${archive}")"
 done
 
@@ -137,11 +163,16 @@ cp -f "${project_root}/config/test/SkyrimPrefs.ini" "${ini_dir}/SkyrimPrefs.ini"
 {
     cat "${project_root}/config/test/Skyrim.ini"
     printf '\n[General]\nsIntroSequence=\n\n[Bethesda.net]\nbEnablePlatform=0\n'
+    [[ -z "${extra_ini}" ]] || printf '\n%s\n' "${extra_ini}"
 } > "${ini_dir}/Skyrim.ini"
 # Plugin list for the game's own loader: masters only, no Creation Club.
 appdata="${prefix_root}/pfx/drive_c/users/steamuser/AppData/Local/Skyrim Special Edition"
 mkdir -p "${appdata}"
-printf '%s\n' ${plugins} | sed 's/^/*/' > "${appdata}/plugins.txt"
+if [[ -n "${data_view}" ]]; then
+    cp -f "${data_view}/plugins.txt" "${appdata}/plugins.txt"
+else
+    printf '%s\n' ${plugins} | sed 's/^/*/' > "${appdata}/plugins.txt"
+fi
 
 ngio_log="${documents}/My Games/Skyrim Special Edition/SKSE/NGIO-NG.log"
 run_id="${OGC_SWEEP_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-engine-sweep}"
@@ -151,7 +182,12 @@ mkdir -p "${capture}/launches"
     echo "plugins: ${plugins}"
     sha256sum "${source_game}/SkyrimSE.exe" "${ngio_dll}" "${address_lib}" \
         "${overlay}/Data/SKSE/Plugins/GrassControl.ini" "${ini_dir}/Skyrim.ini" "${ini_dir}/SkyrimPrefs.ini"
-    for plugin in ${plugins}; do sha256sum "${source_game}/Data/${plugin}"; done
+    if [[ -n "${data_view}" ]]; then
+        echo "data view: ${data_view}"
+        sha256sum "${data_view}/plugins.txt" "${data_view}/load-order.txt" "${data_view}/manifest.tsv"
+    else
+        for plugin in ${plugins}; do sha256sum "${source_game}/Data/${plugin}"; done
+    fi
     echo "proton: ${proton_dir}"
 } > "${capture}/inputs.txt"
 

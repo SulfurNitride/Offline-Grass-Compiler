@@ -206,16 +206,15 @@ namespace ogc
     bool IsConfirmedSoulCairnRuntimeInitializationContext(
         const SoulCairnRuntimeInitializationContext& context) noexcept
     {
+        // The engine's LAND initializer (ID 18788) runs for every LAND before
+        // VHGT is parsed, so a later plugin overriding the CELL or WRLD does
+        // not change the initialized surface. Only the LAND itself must still
+        // come from Dawnguard. The WRLD values checked below must still hold
+        // in the winning override (Frostbound overrides these records).
         if (!PluginNameEquals(context.landscapeKey.plugin, kDawnguard) ||
             !PluginNameEquals(context.worldspaceKey.plugin, kDawnguard) ||
             !PluginNameEquals(context.cellKey.plugin, kDawnguard) ||
             !PluginNameEquals(context.landscapeSource.plugin, kDawnguard) ||
-            !PluginNameEquals(context.worldspaceSource.plugin, kDawnguard) ||
-            !PluginNameEquals(context.cellSource.plugin, kDawnguard) ||
-            context.landscapeSource.pluginIndex !=
-                context.worldspaceSource.pluginIndex ||
-            context.landscapeSource.pluginIndex !=
-                context.cellSource.pluginIndex ||
             context.worldspaceKey.localId != kSoulCairnWorldspace ||
             (context.rawWorldspaceFormId & 0x00FFFFFFu) !=
                 kSoulCairnWorldspace ||

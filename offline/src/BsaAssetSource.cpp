@@ -621,7 +621,12 @@ namespace ogc
                     "'");
             }
         }
-        if (cursor != fileNamesEnd) {
+        // Some third-party packers declare a larger file-name block than the
+        // names use (Frostbound's "UHDAP - MusicHQ.bsa": 7,657 of 11,632
+        // bytes). The engine reads the names in sequence and ignores the
+        // rest of the block, so unused trailing bytes are accepted. A name
+        // that runs past the block is still rejected above.
+        if (cursor > fileNamesEnd) {
             return CreateFailure("BSA file-name byte total disagrees with header");
         }
 

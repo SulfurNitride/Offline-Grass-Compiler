@@ -2,6 +2,28 @@
 
 
 
+## 2026-12-18 - Frostbound: first full compile
+
+**Confirmed (Frostbound plugin bytes):** `Merethic Grasslands.esp` has TES4
+flag `0x200` and masters Skyrim, Update, Dawnguard and Dragonborn. Its LTEX
+GNAM links are `0x04000xxx`, which is master position 4, the plugin itself.
+This refutes F-034's separated full and light master lists for file data. In
+Skyrim SE plugin files, light status does not change the MAST index. Only
+runtime FormIDs use `0xFE`.
+
+**Confirmed (Frostbound archive):** `UHDAP - MusicHQ.bsa` declares a
+file-name block of 11,632 bytes, but its 263 names use 7,657. The game loads
+this archive, so the reader accepts the unused tail.
+
+**Confirmed:** Frostbound's Soul Cairn LANDs `00C0D9`, `00C143`, `00C0CD` and
+`00C0CE` are still Dawnguard's records without VHGT. Only the CELL or WRLD
+winner moved to a later plugin.
+
+**Inference:** the profile's `Merethic Grasslands.ini` plugin INI loads after
+`Skyrim.ini`. It sets `iMinGrassSize=65` and `iMaxGrassTypesPerTexure=11`,
+overriding the profile's 40 and 15. The compiler reads the INIs in that order.
+The engine sweep will confirm it.
+
 ## 2026-12-18 - Multi-document leaves, Fixed Dimensions worlds, duplicate LAND
 
 **Confirmed (corpus and NGIO-NG `dfe8d34` `src/GidFileCache.cpp:479-600`):**

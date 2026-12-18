@@ -1594,7 +1594,8 @@ int main(int argc, char** argv)
                 winner.pluginIndex,
                 rawGrass);
             if (!grass) {
-                EmitError(input.path.string() + ": failed to resolve LTEX GNAM");
+                EmitError(input.path.string() + ": failed to resolve LTEX GNAM: " +
+                    grass.error);
                 return EXIT_FAILURE;
             }
             if (!grass.value ||

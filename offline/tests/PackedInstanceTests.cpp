@@ -1480,15 +1480,22 @@ namespace
         auto bad = makeContext(fixtures[0]);
         bad.landscapeSource.plugin = "Other.esp";
         requireRejected(bad, "rejects non-Dawnguard winning LAND source");
-        bad = makeContext(fixtures[0]);
-        bad.cellSource.plugin = "Override.esp";
-        requireRejected(bad, "rejects non-Dawnguard winning CELL source");
-        bad = makeContext(fixtures[0]);
-        bad.worldspaceSource.plugin = "Override.esp";
-        requireRejected(bad, "rejects non-Dawnguard winning WRLD source");
-        bad = makeContext(fixtures[0]);
-        bad.cellSource.pluginIndex = 3;
-        requireRejected(bad, "rejects mismatched winning source indexes");
+        // A later plugin may override the CELL or WRLD (Frostbound does):
+        // the engine's initializer still runs on Dawnguard's LAND.
+        for (const auto& overridden : {
+                 [&] { auto context = makeContext(fixtures[0]);
+                       context.cellSource.plugin = "Override.esp";
+                       context.cellSource.pluginIndex = 3;
+                       return context; }(),
+                 [&] { auto context = makeContext(fixtures[0]);
+                       context.worldspaceSource.plugin = "Override.esp";
+                       context.worldspaceSource.pluginIndex = 4;
+                       return context; }() }) {
+            auto candidate = makeLandscape(fixtures[0]);
+            Require(ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
+                        candidate, overridden),
+                "Soul Cairn initializer accepts overridden CELL or WRLD sources");
+        }
         bad = makeContext(fixtures[0]);
         bad.worldspaceLandHeightBits = 0x3F800000u;
         requireRejected(bad, "rejects changed WRLD DNAM height");
@@ -4617,24 +4624,27 @@ namespace
             static_cast<bool>(baseKey) &&
                 baseKey.value == ogc::FormKey{ "skyrim.esm", 0x48749u },
             "full-master FormID resolves case-insensitive master name");
+        // On disk, every FormID indexes one combined list: MAST order, then
+        // the plugin itself. A light master keeps its MAST position; the 0xFE
+        // light layout is runtime-only.
         const auto smallKey = ogc::ResolveRecordFormKey(
-            headers[2], headers, 0xFE000ABCu);
+            headers[2], headers, 0x01000ABCu);
         Require(
             static_cast<bool>(smallKey) &&
                 smallKey.value == ogc::FormKey{ "example.esl", 0xABCu },
-            "small-master FormID resolves separated index");
+            "light master FormID uses its MAST position");
         const auto selfKey = ogc::ResolveRecordFormKey(
-            headers[2], headers, 0x01012345u);
+            headers[2], headers, 0x02012345u);
         Require(
             static_cast<bool>(selfKey) &&
                 selfKey.value == ogc::FormKey{ "patch.esp", 0x012345u },
-            "originating full plugin follows full masters");
+            "originating plugin follows all masters");
         const auto smallSelfKey = ogc::ResolveRecordFormKey(
-            headers[1], headers, 0xFE000800u);
+            headers[1], headers, 0x01000800u);
         Require(
             static_cast<bool>(smallSelfKey) &&
                 smallSelfKey.value == ogc::FormKey{ "example.esl", 0x800u },
-            "originating small plugin follows small masters");
+            "originating light plugin follows its masters");
         const auto injectedKey = ogc::ResolveRecordFormKey(
             headers[0], headers, 0xFF123456u);
         Require(
@@ -4654,11 +4664,31 @@ namespace
             static_cast<bool>(fullReference) &&
                 fullReference.value == ogc::FormKey{ "skyrim.esm", 0x48749u },
             "full payload FormID resolves through source master context");
-        const auto lightReference = resolver.value.ResolveReference(2, 0xFE000ABCu);
+        const auto lightReference = resolver.value.ResolveReference(2, 0x01000ABCu);
         Require(
             static_cast<bool>(lightReference) &&
                 lightReference.value == ogc::FormKey{ "example.esl", 0xABCu },
-            "light payload FormID resolves through separated master context");
+            "light master payload FormID uses its MAST position");
+        Require(!resolver.value.ResolveReference(2, 0xFE000ABCu),
+            "runtime light FormID layout is not a file reference");
+        // Merethic Grasslands.esp: a light plugin with four full masters
+        // links its own GRAS records as 0x04xxxxxx.
+        const std::array lightSelfHeaders{
+            ogc::PluginHeader{ "Skyrim.esm", ogc::PluginStyle::full, {} },
+            ogc::PluginHeader{ "Update.esm", ogc::PluginStyle::full, { "Skyrim.esm" } },
+            ogc::PluginHeader{ "Dawnguard.esm", ogc::PluginStyle::full, { "Skyrim.esm" } },
+            ogc::PluginHeader{ "Dragonborn.esm", ogc::PluginStyle::full, { "Skyrim.esm" } },
+            ogc::PluginHeader{
+                "Merethic Grasslands.esp",
+                ogc::PluginStyle::small,
+                { "Skyrim.esm", "Update.esm", "Dawnguard.esm", "Dragonborn.esm" } },
+        };
+        const auto lightSelfResolver = ogc::FormIdResolver::Create(lightSelfHeaders);
+        const auto lightSelf = lightSelfResolver.value.ResolveReference(4, 0x0400085Cu);
+        Require(
+            static_cast<bool>(lightSelf) &&
+                lightSelf.value == ogc::FormKey{ "merethic grasslands.esp", 0x85Cu },
+            "light plugin references itself after its full masters");
         const auto baseRuntime = resolver.value.EncodeRuntimeFormId(
             ogc::FormKey{ "Skyrim.esm", 0x48749u });
         Require(
@@ -4682,17 +4712,17 @@ namespace
             !resolver.value.EncodeRuntimeFormId(
                 ogc::FormKey{ "Absent.esp", 1u }),
             "runtime FormID rejects an unknown origin plugin");
-        const auto selfReference = resolver.value.ResolveReference(2, 0x01012345u);
+        const auto selfReference = resolver.value.ResolveReference(2, 0x02012345u);
         Require(
             static_cast<bool>(selfReference) &&
                 selfReference.value == ogc::FormKey{ "patch.esp", 0x12345u },
-            "payload FormID resolves to source plugin after full masters");
+            "payload FormID resolves to source plugin after all masters");
         Require(
-            !resolver.value.ResolveReference(2, 0x02012345u),
+            !resolver.value.ResolveReference(2, 0x03012345u),
             "payload FormID rejects an out-of-range full-plugin index");
         Require(
             !resolver.value.ResolveReference(2, 0xFE001ABCu),
-            "payload FormID rejects an out-of-range small-plugin index");
+            "payload FormID rejects the runtime light layout");
         Require(
             !resolver.value.ResolveReference(headers.size(), 0x00048749u),
             "out-of-range source plugin index rejected");
