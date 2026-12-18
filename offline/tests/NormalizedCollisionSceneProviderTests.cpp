@@ -81,6 +81,19 @@ namespace
         return request;
     }
 
+    NgioCastRequest CapsuleRequest(float start = -1.0F, float end = 1.0F,
+        float radius = 0.1F)
+    {
+        NgioCastRequest request{};
+        request.shape = NgioCastShape::capsule;
+        request.start = { 0.25F, 0.25F, start };
+        request.end = { 0.25F, 0.25F, end };
+        request.capsuleRadius = radius;
+        request.verticalSpan = std::abs(end - start);
+        request.halfExtents = { radius, radius, request.verticalSpan * 0.5F };
+        return request;
+    }
+
     NormalizedCollisionSceneDefinition Definition(
         const GrassSceneCellIdentity& identity,
         std::span<const CollisionTriangle> triangles,
@@ -394,11 +407,45 @@ namespace
         NormalizedCollisionSceneProvider provider;
         Require(static_cast<bool>(provider.Build(definitions)),
             "owner and active scenes build");
-        const auto phantom = provider.QueryPhantom(owner, NgioCastRequest{});
+        auto unsupportedBox = NgioCastRequest{};
+        unsupportedBox.shape = NgioCastShape::box;
+        const auto phantom = provider.QueryPhantom(owner, unsupportedBox);
         Require(phantom.status == NgioProviderStatus::unsupported &&
                     phantom.reportedIdentity != nullptr &&
                     *phantom.reportedIdentity == owner,
-            "phantom query is explicit unsupported for known owner");
+            "box phantom query is explicit unsupported for known owner");
+        std::array hitTriangles{ Triangle(1u, 1u, 0.0F) };
+        std::array hitBodies{ Body(1u, 0u) };
+        const std::array hitDefinitions{ Definition(owner, hitTriangles,
+            hitBodies) };
+        Require(static_cast<bool>(provider.Build(hitDefinitions)),
+            "capsule scene builds");
+        const auto capsule = provider.QueryPhantom(owner, CapsuleRequest());
+        Require(capsule.status == NgioProviderStatus::ready &&
+                    capsule.hits.size() == 1u && capsule.hits[0].bodyId == 1u &&
+                    capsule.hits[0].collectorOrder == 1u &&
+                    capsule.narrowPhaseCandidateCount == 1u &&
+                    capsule.hits[0].geometryKind ==
+                        NgioHitGeometryKind::phantomBodyPair,
+                "capsule phantom returns a pair-only body hit");
+        Require(capsule.hits[0].fraction == 0.0F &&
+                    capsule.hits[0].position == std::array<float, 3>{} &&
+                    capsule.hits[0].normal == std::array<float, 3>{},
+                "pair-only phantom does not invent contact geometry");
+        auto independentSpan = CapsuleRequest();
+        independentSpan.verticalSpan = 3.0F;
+        independentSpan.halfExtents[2] = 1.5F;
+        const auto independentSpanQuery = provider.QueryPhantom(
+            owner, independentSpan);
+        Require(independentSpanQuery.status == NgioProviderStatus::ready &&
+                    independentSpanQuery.hits.size() == 1u,
+            "endpoint-authoritative capsule accepts a redundant rounded span");
+        auto separated = CapsuleRequest(2.0F, 3.0F, 0.1F);
+        const auto noHit = provider.QueryPhantom(owner, separated);
+        Require(noHit.status == NgioProviderStatus::noHit,
+            "capsule phantom separated from triangle returns no-hit");
+        Require(noHit.narrowPhaseCandidateCount == 0u,
+            "capsule broad phase reports zero narrow-phase candidates on separation");
         const auto texture = provider.SampleLandscapeTexture(
             owner, { 0.0F, 0.0F, 0.0F });
         Require(texture.status == NgioProviderStatus::unsupported &&
@@ -413,6 +460,120 @@ namespace
             Identity(99), 1u, { 0.0F, 0.0F, 0.0F });
         Require(unknownVisual.status == NgioProviderStatus::unsupported,
             "unknown visual scene does not become empty scene");
+    }
+
+    void TestExactAreaAdmissionAndRayEndpointIntegration()
+    {
+        const auto identity = Identity(14);
+        auto triangle = Triangle(1u, 1u, 0.0F);
+        triangle.vertices = { CollisionVec3{ 0x1p100F, 0x1p100F, 0.0F },
+            CollisionVec3{}, CollisionVec3{ 1.0F, 0.0F, 0.0F } };
+        triangle.bounds = { {}, { 0x1p100F, 0x1p100F, 0.0F } };
+        std::array triangles{ triangle };
+        std::array bodies{ Body(1u, 0u) };
+        const std::array definitions{ Definition(identity, triangles, bodies) };
+        NormalizedCollisionSceneProvider provider;
+        Require(static_cast<bool>(provider.Build(definitions)),
+            "provider admits a nonzero-area triangle whose binary64 normal collapsed");
+        auto ray = RayRequest(-1.0F, 1.0F);
+        ray.start[0] = ray.end[0] = 0.5F;
+        const auto rayHit = provider.QueryRay(identity, ray);
+        Require(rayHit.status == NgioProviderStatus::ready && rayHit.hits.size() == 1u &&
+                    rayHit.hits[0].fraction == 0.5F,
+            "newly admitted exact-area geometry has a correct ray contact");
+        auto capsule = CapsuleRequest(-1.0F, 1.0F, 0.125F);
+        capsule.start[0] = capsule.end[0] = 0.5F;
+        const auto capsuleHit = provider.QueryPhantom(identity, capsule);
+        Require(capsuleHit.status == NgioProviderStatus::ready && capsuleHit.hits.size() == 1u,
+            "newly admitted exact-area geometry has a capsule body pair");
+
+        triangles[0].vertices = { CollisionVec3{}, CollisionVec3{ 0, 1, 0 }, CollisionVec3{ -1, 0, 0 } };
+        triangles[0].bounds = { { -1, 0, 0 }, { 0, 1, 0 } };
+        Require(static_cast<bool>(provider.Build(definitions)), "vertex endpoint scene builds");
+        ray.start = { -49, -1, 1 };
+        ray.end = {};
+        const auto endpoint = provider.QueryRay(identity, ray);
+        Require(endpoint.status == NgioProviderStatus::ready && endpoint.hits.size() == 1u &&
+                    endpoint.hits[0].fraction == 1.0F && endpoint.hits[0].position == ray.end,
+            "provider retains an inclusive vertex endpoint through conservative slabs");
+    }
+
+    void TestCapsulePairDedupOrderingAndOverflow()
+    {
+        const auto identity = Identity(12);
+        std::array triangles{
+            Triangle(2u, 2u, 0.0F), Triangle(1u, 8u, 0.0F),
+            Triangle(2u, 1u, 0.0F) };
+        std::array bodies{ Body(2u, 0u), Body(1u, 0u) };
+        const std::array definitions{ Definition(identity, triangles, bodies) };
+        NormalizedCollisionSceneProvider provider;
+        Require(static_cast<bool>(provider.Build(definitions)),
+            "multi-body capsule scene builds");
+        const auto first = provider.QueryPhantom(identity, CapsuleRequest());
+        Require(first.status == NgioProviderStatus::ready &&
+                    first.hits.size() == 2u && first.hits[0].bodyId == 1u &&
+                    first.hits[1].bodyId == 2u &&
+                    first.narrowPhaseCandidateCount == 3u &&
+                    first.hits[0].geometryKind ==
+                        NgioHitGeometryKind::phantomBodyPair &&
+                    first.hits[1].collectorOrder == 2u,
+                "phantom pairs are deduplicated and sorted by stable body ID");
+        const auto second = provider.QueryPhantom(identity, CapsuleRequest());
+        Require(second.status == NgioProviderStatus::ready &&
+                    second.hits.size() == first.hits.size() &&
+                    second.hits[0].bodyId == first.hits[0].bodyId &&
+                    second.hits[1].bodyId == first.hits[1].bodyId,
+                "repeated phantom workspace results are deterministic");
+
+        NormalizedCollisionProviderLimits capped{};
+        capped.maximumQueryHits = 1u;
+        NormalizedCollisionSceneProvider limited;
+        Require(static_cast<bool>(limited.Build(definitions, capped)),
+            "capped multi-body capsule scene builds");
+        const auto overflow = limited.QueryPhantom(identity, CapsuleRequest());
+        Require(overflow.status == NgioProviderStatus::unsupported &&
+                    overflow.hits.empty() && overflow.bodies.empty(),
+                "phantom pair overflow fails without partial results");
+    }
+
+    void TestCapsuleExactBoundaryIntegration()
+    {
+        const auto identity = Identity(13);
+        auto thin = Triangle(1u, 1u, 0.0F);
+        thin.vertices = { CollisionVec3{ 0.0F, 0.0F, 0.0F },
+            CollisionVec3{ 32768.0F, 1.0F, 0.0F },
+            CollisionVec3{ 65536.0F, 2.0F + 0x1p-20F, 0.0F } };
+        thin.bounds = { {}, { 65536.0F, 2.0F + 0x1p-20F, 0.0F } };
+        std::array triangles{ thin };
+        std::array bodies{ Body(1u, 0u) };
+        const std::array definitions{ Definition(identity, triangles, bodies) };
+        NormalizedCollisionSceneProvider provider;
+        Require(static_cast<bool>(provider.Build(definitions)), "thin crossing scene builds");
+        auto crossing = CapsuleRequest(-1.0F, 1.0F, 0x1p-20F);
+        crossing.start = { -32768.0F, -1.0F - 0x1p-10F, 0.0F };
+        crossing.end = { 98304.0F, 3.0F + 0x1p-11F, 0.0F };
+        const auto crossingHit = provider.QueryPhantom(identity, crossing);
+        Require(crossingHit.status == NgioProviderStatus::ready && crossingHit.hits.size() == 1u &&
+                    crossingHit.hits[0].bodyId == 1u && crossingHit.narrowPhaseCandidateCount == 1u,
+            "BVH and filtered capsule kernel retain nearly parallel coplanar crossing");
+
+        constexpr float length = 234.382537841796875F;
+        constexpr float radius = 33.0634765625F;
+        triangles[0].vertices = { CollisionVec3{}, CollisionVec3{ length, 0.0F, 0.0F },
+            CollisionVec3{ 0.0F, length, 0.0F } };
+        triangles[0].bounds = { {}, { length, length, 0.0F } };
+        Require(static_cast<bool>(provider.Build(definitions)), "nonintegral tangent scene builds");
+        auto tangent = CapsuleRequest(-1.0F, 1.0F, radius);
+        tangent.start = { 46.876506805419921875F, 46.876506805419921875F, radius };
+        tangent.end = { 70.31475830078125F, 70.31475830078125F, radius };
+        const auto tangentHit = provider.QueryPhantom(identity, tangent);
+        Require(tangentHit.status == NgioProviderStatus::ready && tangentHit.hits.size() == 1u,
+            "provider keeps the exact inclusive nonintegral face tangent");
+        tangent.capsuleRadius = std::nextafter(radius, 0.0F);
+        tangent.halfExtents[0] = tangent.halfExtents[1] = tangent.capsuleRadius;
+        const auto separated = provider.QueryPhantom(identity, tangent);
+        Require(separated.status == NgioProviderStatus::noHit && separated.hits.empty(),
+            "provider rejects one binary32 radius step below exact tangency");
     }
 
     NgioCollisionSettings RaySettings()
@@ -495,9 +656,47 @@ namespace
         phantomSettings.rayCastMode = NgioRayCastMode::capsule;
         NgioCollisionSceneQuery phantomQuery(
             owner, active, &provider, phantomSettings);
-        const auto unsupported = phantomQuery.Evaluate(Candidate(grass));
-        Require(unsupported.status == GrassSceneQueryStatus::unsupported,
-            "phantom mode fails closed at normalized ray-only provider");
+        const auto phantomAccepted = phantomQuery.Evaluate(Candidate(grass));
+        Require(phantomAccepted.status == GrassSceneQueryStatus::accepted,
+            "capsule phantom no-hit accepts at normalized provider");
+    }
+
+    void TestBinary32EndpointAuthoritativeCapsuleIntegration()
+    {
+        const auto owner = Identity(22);
+        const auto active = Identity(23);
+        constexpr float z = 4.4666357F;
+        constexpr float depth = 6.4542613F;
+        constexpr float height = 5.5946178F;
+        const auto start = z - depth;
+        const auto end = z + height;
+        const auto span = depth + height;
+        Require(static_cast<double>(end) - static_cast<double>(start) !=
+                    static_cast<double>(span),
+            "binary32 regression values preserve the independent span rounding");
+
+        std::array ownerTriangles{ Triangle(7u, 1u, z) };
+        std::array ownerBodies{ Body(7u, 5u, Key("Base.esp", 7u)) };
+        std::array<CollisionTriangle, 0> activeTriangles{};
+        std::array<NgioBodyMetadata, 0> activeBodies{};
+        std::array definitions{
+            Definition(owner, ownerTriangles, ownerBodies),
+            Definition(active, activeTriangles, activeBodies) };
+        NormalizedCollisionSceneProvider provider;
+        Require(static_cast<bool>(provider.Build(definitions)),
+            "binary32 endpoint regression scene builds");
+
+        const FormKey grass = Key("Grass.esp", 9u);
+        auto settings = RaySettings();
+        settings.rayCastMode = NgioRayCastMode::capsule;
+        settings.rayDepth = depth;
+        settings.rayHeight = height;
+        NgioCollisionSceneQuery query(owner, active, &provider, settings);
+        auto candidate = Candidate(grass);
+        candidate.terrainPosition[2] = z;
+        const auto result = query.Evaluate(candidate);
+        Require(result.status == GrassSceneQueryStatus::rejected,
+            "endpoint-authoritative binary32 capsule reaches provider overlap");
     }
 
     void TestRepeatedQueries()
@@ -530,7 +729,11 @@ int main()
     TestOwnershipAndDeterminism();
     TestValidationAndBounds();
     TestUnsupportedOperationsAndIdentityRouting();
+    TestCapsulePairDedupOrderingAndOverflow();
+    TestExactAreaAdmissionAndRayEndpointIntegration();
+    TestCapsuleExactBoundaryIntegration();
     TestNgioRayIntegration();
+    TestBinary32EndpointAuthoritativeCapsuleIntegration();
     TestRepeatedQueries();
     std::cout << "normalized collision scene provider tests passed\n";
 }

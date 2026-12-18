@@ -143,7 +143,24 @@ namespace ogc
             nullptr,
             {},
             {},
-            "collision scene preflight snapshot is moved from" };
+            "collision scene preflight snapshot is moved from",
+            std::nullopt };
+    }
+
+    NgioHitBatchResult CollisionScenePreflightCellSnapshot::QueryPhantom(
+        const GrassSceneCellIdentity& identity,
+        const NgioCastRequest& request) const
+    {
+        if (owned_ && owned_->provider) {
+            return owned_->provider->QueryPhantom(identity, request);
+        }
+        return {
+            NgioProviderStatus::unsupported,
+            nullptr,
+            {},
+            {},
+            "collision scene preflight snapshot is moved from",
+            std::nullopt };
     }
 
     namespace

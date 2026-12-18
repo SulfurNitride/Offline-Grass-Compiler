@@ -68,6 +68,18 @@ fi
 observer_scope_bootstrap "${script_path}" "$@"
 observer_scope_validate_and_hold || exit 1
 source "${project_root}/scripts/observer-process-lifecycle.sh"
+collision_prelaunch_helper="${project_root}/scripts/observer-collision-prelaunch-setup.sh"
+if [[ ! -f "${collision_prelaunch_helper}" || -L "${collision_prelaunch_helper}" ||
+    "$(realpath -e -- "${collision_prelaunch_helper}" 2>/dev/null || true)" != "${collision_prelaunch_helper}" ]]; then
+    echo "authenticated collision profile loader is missing or non-canonical" >&2
+    exit 1
+fi
+source "${collision_prelaunch_helper}"
+export -f observer_collision_prelaunch_run_verified_profile \
+    observer_collision_prelaunch_child_capture_keep_fd \
+    observer_collision_prelaunch_child_boundary_safe \
+    observer_exec_without_sensitive_fds_except \
+    observer_close_sensitive_fds_except
 observer_enable_cgroup_scope || {
     echo "authenticated scoped cleanup boundary could not be enabled" >&2
     exit 1
@@ -107,6 +119,7 @@ cmdline_shape_validator="${OGC_LARGE_REF_CMDLINE_SHAPE_VALIDATOR:-${project_root
 root_trigger_validator="${OGC_LARGE_REF_ROOT_TRIGGER_VALIDATOR:-${project_root}/tools/validate_large_ref_root_trigger_identity.py}"
 census_tool="${OGC_LARGE_REF_ROOT_CENSUS:-${project_root}/tools/large_ref_root_census.py}"
 profile_attestor="${OGC_SELECTED_PROTON_PROFILE_ATTESTOR:-${project_root}/tools/attest_selected_proton_profile.py}"
+expected_profile_attestor_sha256="d165c78f805617fdac3d7843522917c918112415fde8bfeefbf59a6a5f1f0dcd"
 cleanup_evidence_writer="${OGC_CLEANUP_EVIDENCE_WRITER:-${project_root}/tools/write_observer_cleanup_failure.py}"
 address_source="${GRASS_ORACLE_ADDRESS_LIBRARY_SOURCE:-${runtime_private}/game-overlay/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin}"
 config_ini="${project_root}/config/test/Skyrim.ini"
@@ -156,8 +169,14 @@ for profile_input in "${proton_bin}" "${wineserver_bin}" "${wine64_bin}" \
         exit 1
     fi
 done
-if [[ ! -f "${profile_attestor}" || -L "${profile_attestor}" ]]; then
+if [[ ! -f "${profile_attestor}" || -L "${profile_attestor}" ||
+    "$(realpath -e -- "${profile_attestor}" 2>/dev/null || true)" != "${profile_attestor}" ]]; then
     echo "selected Proton profile attestor is missing or symlinked" >&2
+    exit 1
+fi
+profile_attestor_sha256="$(sha256sum "${profile_attestor}" | cut -d' ' -f1)"
+if [[ "${profile_attestor_sha256}" != "${expected_profile_attestor_sha256}" ]]; then
+    echo "selected Proton profile attestor does not match the pinned digest" >&2
     exit 1
 fi
 export OGC_SELECTED_PROTON_SCRIPT="${proton_bin}"
@@ -193,7 +212,8 @@ verify_proton_inputs()
     # descriptors, rechecks device/inode/mode/size and pathname identity, and
     # retains those descriptors through the wrapped Proton exec. The shell's
     # canonical precheck is only an outer input-containment gate.
-    python3 "${profile_attestor}" --verify-only
+    observer_collision_prelaunch_run_verified_profile \
+        "${profile_attestor}" "${profile_attestor_sha256}" --verify-only
 }
 verify_steam_client_root && verify_proton_inputs || {
     echo "Steam client or Proton identity changed before setup" >&2
@@ -474,7 +494,10 @@ export STEAM_COMPAT_DATA_PATH="${prefix_root}" WINEPREFIX="${prefix_pfx}"
 export STEAM_COMPAT_CLIENT_INSTALL_PATH="${steam_client}" STEAM_COMPAT_APP_ID=489830
 export SteamAppId=489830 SteamGameId=489830
 observer_run_tagged_helper prefix-initialization \
-    "${profile_attestor}" run cmd.exe /c exit ||
+    bash -c \
+        'OBSERVER_SENSITIVE_FDS=""; export OBSERVER_SENSITIVE_FDS; observer_collision_prelaunch_run_verified_profile "$@"' \
+        large-ref-profile "${profile_attestor}" "${profile_attestor_sha256}" \
+        run cmd.exe /c exit ||
     prefix_initialization_status=$?
 if [[ "${OBSERVER_TAGGED_HELPER_TIMED_OUT:-0}" != 1 ]]; then
     if ! observer_finalize_tagged_helper_diagnostic; then
@@ -649,7 +672,9 @@ write_registry_and_verify()
             python3 - "${runtime_directory_fd}" "${runtime_directory_device}" \
         "${runtime_directory_inode}" "${prefix_directory_fd}" \
         "${prefix_directory_device}" "${prefix_directory_inode}" \
-        "${profile_attestor:-${proton_bin}}" "${windows_overlay}" <<'PY'
+        "${profile_attestor:-${proton_bin}}" \
+        "${profile_attestor_sha256}" \
+        "${windows_overlay}" <<'PY'
 import os
 import re
 import stat
@@ -662,8 +687,9 @@ expected_inode = int(sys.argv[3])
 prefix_fd = int(sys.argv[4])
 prefix_device = int(sys.argv[5])
 prefix_inode = int(sys.argv[6])
-proton = sys.argv[7]
-expected_path = sys.argv[8]
+profile_source = sys.argv[7]
+profile_hash = sys.argv[8]
+expected_path = sys.argv[9]
 registry_key = r"HKLM\Software\Wow6432Node\Bethesda Softworks\Skyrim Special Edition"
 registry_directory_name = "ogc-registry"
 query_script_name = "query-installed-path.cmd"
@@ -728,9 +754,15 @@ seed_fd = os.open(
 seed_info = os.fstat(seed_fd)
 if not stat.S_ISREG(seed_info.st_mode):
     raise SystemExit(2)
+profile_command = [
+    "bash", "-c",
+    'OBSERVER_SENSITIVE_FDS=""; export OBSERVER_SENSITIVE_FDS; '
+    'observer_collision_prelaunch_run_verified_profile "$@"',
+    "large-ref-profile", profile_source, profile_hash,
+]
 try:
     add = subprocess.run(
-        [proton, "run", "reg.exe", "add", registry_key, "/v", "installed path",
+        profile_command + ["run", "reg.exe", "add", registry_key, "/v", "installed path",
          "/t", "REG_SZ", "/d", expected_path, "/f"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
         close_fds=True, pass_fds=())
@@ -740,7 +772,7 @@ try:
     # never interpolated into Windows command text; the script's fixed key,
     # value, and output path are re-attested after execution below.
     query = subprocess.run(
-        [proton, "run", "cmd.exe", "/d", "/s", "/c",
+        profile_command + ["run", "cmd.exe", "/d", "/s", "/c",
          r"call C:\ogc-registry\query-installed-path.cmd"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
         close_fds=True, pass_fds=())
@@ -917,7 +949,8 @@ gamescope_output="${runtime_root}/gamescope.log"
     cd "${overlay_game}"
     "${proton_env[@]}" "${gamescope_bin}" --backend headless --output-width 854 --output-height 480 \
         --nested-width 854 --nested-height 480 --nested-refresh 30 -- \
-        "${proton_env[@]}" bash "${launcher}" "${profile_attestor}" "${overlay_game}" "${oracle_log_hint}"
+        "${proton_env[@]}" bash "${launcher}" "${profile_attestor}" \
+        "${profile_attestor_sha256}" "${overlay_game}" "${oracle_log_hint}"
 ) >"${gamescope_output}" 2>&1 &
 launcher_pid="$!"
 launcher_starttime="$(observer_process_starttime "${launcher_pid}" || true)"

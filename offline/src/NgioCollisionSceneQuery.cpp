@@ -587,6 +587,7 @@ namespace ogc
         struct BatchView
         {
             bool noHit{};
+            bool pairOnly{};
             std::span<const NgioRawHit> hits;
             std::span<const NgioBodyMetadata> bodies;
         };
@@ -628,7 +629,8 @@ namespace ogc
             const GrassSceneCellIdentity& expected,
             std::size_t maximumHits,
             std::size_t maximumBodies,
-            std::string_view operation)
+            std::string_view operation,
+            bool phantom)
         {
             if (!IsValidProviderStatus(result.status)) {
                 return { false, Failure(GrassSceneQueryStatus::unsupported,
@@ -663,7 +665,7 @@ namespace ogc
                                       " marked a nonempty result as no-hit"),
                         {} };
                 }
-                return { true, {}, { true, {}, {} } };
+                return { true, {}, { true, false, {}, {} } };
             }
             if (result.hits.empty() || result.bodies.empty()) {
                 return { false, Failure(GrassSceneQueryStatus::unsupported,
@@ -693,12 +695,17 @@ namespace ogc
             }
             std::uint64_t previousOrder = 0u;
             bool first = true;
+            bool pairOnly = false;
             for (const auto& hit : result.hits) {
                 if (hit.bodyId == 0u || !HasBody(result.bodies, hit.bodyId) ||
-                    !IsFinite(hit.fraction) || hit.fraction < 0.0F ||
-                    hit.fraction > 1.0F || !IsFinite(hit.position) ||
-                    !IsFinite(hit.normal) ||
-                    (!first && hit.collectorOrder <= previousOrder)) {
+                    (!first && hit.collectorOrder <= previousOrder) ||
+                    (phantom && hit.geometryKind !=
+                        NgioHitGeometryKind::phantomBodyPair) ||
+                    (!phantom && hit.geometryKind !=
+                        NgioHitGeometryKind::rayContact) ||
+                    (!phantom && (!IsFinite(hit.fraction) ||
+                        hit.fraction < 0.0F || hit.fraction > 1.0F ||
+                        !IsFinite(hit.position) || !IsFinite(hit.normal)))) {
                     return { false, Failure(GrassSceneQueryStatus::unsupported,
                                   std::string(operation) +
                                       " returned malformed hit identity or geometry"),
@@ -706,8 +713,10 @@ namespace ogc
                 }
                 previousOrder = hit.collectorOrder;
                 first = false;
+                pairOnly = hit.geometryKind ==
+                    NgioHitGeometryKind::phantomBodyPair;
             }
-            return { true, {}, { false, result.hits, result.bodies } };
+            return { true, {}, { false, pairOnly, result.hits, result.bodies } };
         }
 
         struct Reduction
@@ -731,7 +740,8 @@ namespace ogc
             const BatchView& batch,
             bool ignoreCliffs,
             bool supportMode,
-            bool selectFirst)
+            bool selectFirst,
+            bool pairOnly)
         {
             Reduction result{};
             double selectedFraction = 0.0;
@@ -775,14 +785,18 @@ namespace ogc
                     continue;
                 }
                 if (!result.hasHit ||
-                    (!selectFirst && static_cast<double>(hit.fraction) <
-                        selectedFraction)) {
-                    selectedFraction = static_cast<double>(hit.fraction);
+                    (!selectFirst && !pairOnly &&
+                        static_cast<double>(hit.fraction) < selectedFraction)) {
+                    if (!pairOnly) {
+                        selectedFraction = static_cast<double>(hit.fraction);
+                    }
                     result.selected = i;
                 }
-                if (!result.hasHit || static_cast<double>(hit.position[2]) >
-                        highestZ) {
-                    highestZ = static_cast<double>(hit.position[2]);
+                if (!result.hasHit || pairOnly ||
+                    static_cast<double>(hit.position[2]) > highestZ) {
+                    if (!pairOnly) {
+                        highestZ = static_cast<double>(hit.position[2]);
+                    }
                     result.highest = i;
                 }
                 result.hasHit = true;
@@ -824,7 +838,8 @@ namespace ogc
             const auto query = phantom ? provider.QueryPhantom(scene, request) :
                                          provider.QueryRay(scene, request);
             const auto batch = ValidateBatch(query, scene, settings.maximumHits,
-                settings.maximumBodies, phantom ? "phantom query" : "ray query");
+                settings.maximumBodies, phantom ? "phantom query" : "ray query",
+                phantom);
             if (!batch.valid) {
                 return { false, batch.failure, {}, {} };
             }
@@ -832,7 +847,7 @@ namespace ogc
                 return { true, {}, {}, batch.batch };
             }
             const auto reduction = Reduce(settings, batch.batch, ignoreCliffs,
-                supportMode, selectFirst);
+                supportMode, selectFirst, batch.batch.pairOnly);
             if (!reduction.valid) {
                 return { false, reduction.failure, {}, batch.batch };
             }
@@ -1171,14 +1186,15 @@ namespace ogc
             }
             const auto raw = provider.QueryRay(active, upward);
             const auto batch = ValidateBatch(raw, active, settings.maximumHits,
-                settings.maximumBodies, "upward cliff ray");
+                settings.maximumBodies, "upward cliff ray", false);
             if (!batch.valid) {
                 return { false, batch.failure, false, {}, {}, false };
             }
             if (batch.batch.noHit) {
                 return { true, {}, false, candidate.terrainPosition[2], {}, false };
             }
-            const auto reduction = Reduce(settings, batch.batch, false, true, false);
+            const auto reduction = Reduce(settings, batch.batch, false, true, false,
+                false);
             if (!reduction.valid) {
                 return { false, reduction.failure, false, {}, {}, false };
             }

@@ -60,11 +60,22 @@ candidate-bearing exterior slices containing 2,866 reference bodies and
 1,337 successful slices retain native-merge-unknown and zero claim native
 completeness.
 
-The first failing condition classifies 6,468 incomplete cells as 1,266
+The current first-failure order classifies 6,469 incomplete cells as 1,267
 physical-state blocked, 236 asset-unavailable, and 4,966 owner/shape
 unavailable. Thirty-eight referenced cells lack the required exterior identity
-and one cell exceeds the current bounded triangle policy. These are diagnostic
-cell classifications, not counts of every failing reference in each cell.
+and no cell reaches a resource limit. The earlier census reported one
+resource-limited cell with 15,172 references, but that cell already had
+physical attachment blockers. These are diagnostic cell classifications, not
+counts of every failing reference in each cell.
+
+The 2026-09-12 refusal-order amendment checks the validated CELL's physical
+blockers and exterior identity before applying the 4,096-reference cap.
+Unsupported cells now report the reason they cannot form a direct slice;
+eligible oversized cells still refuse before per-reference geometry work.
+This supersedes both the initial triangle-limit interpretation and the
+intermediate reference-limit classification for the blocked stock cell. See
+`offline/src/NifCollisionCellScene.cpp:233-270` and the
+[controlled experiment](../experiments/nif-collision-direct-cell-scene.md).
 
 The next generation integration may use these slices only behind an explicit
 incomplete-scene gate. Native RNAM merge/membership, missing shape families,

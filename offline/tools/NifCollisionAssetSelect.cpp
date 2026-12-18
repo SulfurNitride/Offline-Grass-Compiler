@@ -8,6 +8,8 @@
 #include "ogc/NifCollisionCellScene.h"
 #include "ogc/PhysicalReferenceIndex.h"
 #include "ogc/NifCollisionOwnerAttachment.h"
+#include "ogc/NifNestedCapsulePlacementDiagnostic.h"
+#include "ogc/NifNativeCapsulePlacementDiagnostic.h"
 #include "ogc/NifCollisionReferencePlacement.h"
 #include "ogc/NifCollisionReferencePlacementJson.h"
 #include "ogc/PlacedReferenceRecords.h"
@@ -106,6 +108,7 @@ namespace
         std::optional<std::filesystem::path> privateReferencePlacementManifest;
         bool cellSceneCensus{};
         bool catalogOnly{};
+        bool nestedCapsulePlacementDiagnostic{};
         bool help{};
         bool version{};
         std::vector<std::filesystem::path> plugins;
@@ -151,6 +154,8 @@ namespace
             "  --private-reference-placement-manifest PATH\n"
             "  --cell-scene-census (measure bounded normalized direct slices;\n"
             "                       never claims native scene completeness)\n"
+            "  --nested-capsule-placement-diagnostic (emit bounded project-\n"
+            "                       normalized nested-capsule aggregates only)\n"
             "  --catalog-only (emit bounded catalog aggregates and skip authoring;\n"
             "                mutually exclusive with all private-output options)\n";
     }
@@ -391,6 +396,22 @@ namespace
             error = "--catalog-only cannot be combined with --cell-scene-census";
             return false;
         }
+        if (arguments.nestedCapsulePlacementDiagnostic &&
+            arguments.catalogOnly) {
+            error = "--nested-capsule-placement-diagnostic cannot be combined with --catalog-only";
+            return false;
+        }
+        if (arguments.nestedCapsulePlacementDiagnostic &&
+            arguments.cellSceneCensus) {
+            error = "--nested-capsule-placement-diagnostic cannot be combined with --cell-scene-census";
+            return false;
+        }
+        if (arguments.nestedCapsulePlacementDiagnostic &&
+            (arguments.privateManifest || arguments.privateReferenceManifest ||
+             arguments.privateReferencePlacementManifest)) {
+            error = "--nested-capsule-placement-diagnostic cannot be combined with private output";
+            return false;
+        }
         return true;
     }
 
@@ -413,6 +434,8 @@ namespace
                 result.version = true;
             } else if (value == "--catalog-only") {
                 result.catalogOnly = true;
+            } else if (value == "--nested-capsule-placement-diagnostic") {
+                result.nestedCapsulePlacementDiagnostic = true;
             } else if (value == "--cell-scene-census") {
                 result.cellSceneCensus = true;
             } else if (value == "--asset-source") {
@@ -1165,6 +1188,73 @@ int main(int argc, char** argv)
                       << catalog.catalog.Storage().estimatedOwnedBytes << "}\n";
             return EXIT_SUCCESS;
         }
+        if (arguments.nestedCapsulePlacementDiagnostic) {
+            const auto nested =
+                ogc::BuildNifNestedCapsulePlacementDiagnostic(catalog.catalog);
+            if (!nested) {
+                std::cerr << "nested capsule placement diagnostic failed: "
+                          << nested.error << '\n';
+                return EXIT_FAILURE;
+            }
+            const auto& counts = nested.index.Counters();
+            const auto& storage = nested.index.Storage();
+            std::cout
+                << "{\"diagnostic_schema\":11,\"event\":\"nif-nested-capsule-placement-diagnostic\""
+                << ",\"contract\":"
+                << JsonString(
+                       ogc::kNifNestedCapsulePlacementDiagnosticContract)
+                << ",\"assets\":" << counts.assets
+                << ",\"ready\":" << counts.ready
+                << ",\"ready_with_semantic_blockers\":"
+                << counts.readyWithSemanticBlockers
+                << ",\"refused\":" << counts.refused
+                << ",\"asset_unavailable\":" << counts.assetUnavailable
+                << ",\"owner_count_mismatch\":" << counts.ownerCountMismatch
+                << ",\"owner_chain_not_ready\":" << counts.ownerChainNotReady
+                << ",\"primitive_chain_not_ready\":"
+                << counts.primitiveChainNotReady
+                << ",\"primitive_shape_unsupported\":"
+                << counts.primitiveShapeUnsupported
+                << ",\"owner_path_unavailable\":"
+                << counts.ownerPathUnavailable
+                << ",\"owner_path_malformed\":" << counts.ownerPathMalformed
+                << ",\"non_nested_path\":" << counts.nonNestedPath
+                << ",\"unsupported_path_transform\":"
+                << counts.unsupportedPathTransform
+                << ",\"shared_composition_failure\":"
+                << counts.sharedCompositionFailure
+                << ",\"unsupported_composed_rotation\":"
+                << counts.unsupportedComposedRotation
+                << ",\"invalid_block_identity\":"
+                << counts.invalidBlockIdentity
+                << ",\"target_owner_mismatch\":"
+                << counts.targetOwnerMismatch
+                << ",\"capsule_target_null\":"
+                << counts.capsuleTargetNull
+                << ",\"capsule_target_owner\":"
+                << counts.capsuleTargetOwner
+                << ",\"capsule_target_other_reachable_av_object\":"
+                << counts.capsuleTargetOtherReachableAvObject
+                << ",\"capsule_target_other_av_object\":"
+                << counts.capsuleTargetOtherAvObject
+                << ",\"invalid_capsule\":" << counts.invalidCapsule
+                << ",\"invalid_rigid_translation\":"
+                << counts.invalidRigidTranslation
+                << ",\"placement_refused\":" << counts.placementRefused
+                << ",\"combined_semantic_blocker_mask\":"
+                << static_cast<std::uint32_t>(
+                       counts.combinedSemanticBlockerMask)
+                << ",\"owned_bytes\":" << storage.estimatedOwnedBytes
+                << "}\n";
+            return EXIT_SUCCESS;
+        }
+        const auto capsulePlacementDiagnostic =
+            ogc::BuildNifNativeCapsulePlacementDiagnostic(catalog.catalog);
+        if (!capsulePlacementDiagnostic) {
+            std::cerr << "native capsule placement diagnostic failed: "
+                      << capsulePlacementDiagnostic.error << '\n';
+            return EXIT_FAILURE;
+        }
         const auto enableState = ogc::EnableStateAuthoringGraph::Create(
             references.value,
             winningIndex.value);
@@ -1375,7 +1465,11 @@ int main(int argc, char** argv)
 
         const auto& counts = catalog.catalog.Counters();
         const auto& authoringCounts = authoring.inventory.Counters();
-        std::cout << "{\"diagnostic_schema\":7,\"event\":\"collision-asset-selection\""
+        const auto& capsulePlacementCounts =
+            capsulePlacementDiagnostic.index.Counters();
+        const auto& capsulePlacementStorage =
+            capsulePlacementDiagnostic.index.Storage();
+        std::cout << "{\"diagnostic_schema\":10,\"event\":\"collision-asset-selection\""
                   << ",\"cmsd_transform_convention\":"
                   << JsonString(ogc::kNormalizedNifCompressedMeshTransform)
                   << ",\"reference_body_identity_contract\":"
@@ -1569,7 +1663,56 @@ int main(int argc, char** argv)
                   << ",\"authoring_input_bytes\":"
                   << authoringCounts.inputBytes
                   << ",\"authoring_owned_bytes\":"
-                  << authoring.inventory.Storage().estimatedOwnedBytes << "}\n";
+                  << authoring.inventory.Storage().estimatedOwnedBytes
+                  << ",\"bounded_capsule_placement_candidate_assets\":"
+                  << capsulePlacementCounts.assets
+                  << ",\"bounded_capsule_placement_candidate_ready\":"
+                  << capsulePlacementCounts.ready
+                  << ",\"bounded_capsule_placement_candidate_refused\":"
+                  << capsulePlacementCounts.refused
+                  << ",\"bounded_capsule_placement_candidate_asset_unavailable\":"
+                  << capsulePlacementCounts.assetUnavailable
+                  << ",\"bounded_capsule_placement_candidate_owner_count_mismatch\":"
+                  << capsulePlacementCounts.ownerCountMismatch
+                  << ",\"bounded_capsule_placement_candidate_owner_chain_not_ready\":"
+                  << capsulePlacementCounts.ownerChainNotReady
+                  << ",\"bounded_capsule_placement_candidate_primitive_chain_not_ready\":"
+                  << capsulePlacementCounts.primitiveChainNotReady
+                  << ",\"bounded_capsule_placement_candidate_primitive_shape_unsupported\":"
+                  << capsulePlacementCounts.primitiveShapeUnsupported
+                  << ",\"bounded_capsule_placement_candidate_owner_path_unavailable\":"
+                  << capsulePlacementCounts.ownerPathUnavailable
+                  << ",\"bounded_capsule_placement_candidate_owner_path_malformed\":"
+                  << capsulePlacementCounts.ownerPathMalformed
+                  << ",\"bounded_capsule_placement_candidate_unsupported_ancestor_transform\":"
+                  << capsulePlacementCounts.unsupportedAncestorTransform
+                  << ",\"bounded_capsule_placement_candidate_unsupported_owner_rotation\":"
+                  << capsulePlacementCounts.unsupportedOwnerRotation
+                  << ",\"bounded_capsule_placement_candidate_invalid_block_identity\":"
+                  << capsulePlacementCounts.invalidBlockIdentity
+                  << ",\"bounded_capsule_placement_candidate_target_owner_mismatch\":"
+                  << capsulePlacementCounts.targetOwnerMismatch
+                  << ",\"bounded_capsule_placement_candidate_capsule_target_null\":"
+                  << capsulePlacementCounts.capsuleTargetNull
+                  << ",\"bounded_capsule_placement_candidate_capsule_target_owner\":"
+                  << capsulePlacementCounts.capsuleTargetOwner
+                  << ",\"bounded_capsule_placement_candidate_capsule_target_other_reachable_av_object\":"
+                  << capsulePlacementCounts.capsuleTargetOtherReachableAvObject
+                  << ",\"bounded_capsule_placement_candidate_capsule_target_other_av_object\":"
+                  << capsulePlacementCounts.capsuleTargetOtherAvObject
+                  << ",\"bounded_capsule_placement_candidate_invalid_capsule\":"
+                  << capsulePlacementCounts.invalidCapsule
+                  << ",\"bounded_capsule_placement_candidate_invalid_rigid_translation\":"
+                  << capsulePlacementCounts.invalidRigidTranslation
+                  << ",\"bounded_capsule_placement_candidate_placement_refused\":"
+                  << capsulePlacementCounts.placementRefused
+                  << ",\"bounded_capsule_placement_candidate_ready_with_semantic_blockers\":"
+                  << capsulePlacementCounts.readyWithSemanticBlockers
+                  << ",\"bounded_capsule_placement_candidate_combined_semantic_blocker_mask\":"
+                  << static_cast<std::uint32_t>(
+                         capsulePlacementCounts.combinedSemanticBlockerMask)
+                  << ",\"bounded_capsule_placement_candidate_owned_bytes\":"
+                  << capsulePlacementStorage.estimatedOwnedBytes << "}\n";
         return EXIT_SUCCESS;
     } catch (const std::bad_alloc&) {
         std::cerr << "offline_nif_collision_asset_select: allocation failure\n";

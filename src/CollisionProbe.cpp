@@ -10,6 +10,7 @@
 #include <cmath>
 #include <limits>
 #include <new>
+#include <xmmintrin.h>
 
 // CommonLibSSE-NG commit e5c8fe320ff65df5af5ddb697e77d12f17cc5a8d
 // supplies the exact layout that is only forward-declared by the project's
@@ -53,6 +54,11 @@ namespace grass_oracle
         RE::NiPointer<RE::NiNode> g_retainedModel;
         bool g_privateMotionWindow{};
         bool g_privateSetRotationExperiment{};
+        bool g_privateSetRotationTraceDiscriminator{};
+        bool g_privateSetRotationM00Discriminator{};
+        bool g_privateSetRotationBranchTriad{};
+        std::string g_privateSetRotationBranch;
+        std::string g_privateSetRotationBranchRole;
         bool g_privateSetRotationAbiObserver{};
 
         constexpr std::uint32_t kSetRotationImplementationRva = 0x0BE65D0u;
@@ -150,6 +156,28 @@ namespace grass_oracle
             capture.nativeRigidMotionSetRotationAbiObserverPostGprRoles.fill(0u);
             capture.nativeRigidMotionSetRotationAbiObserverEntryXmmBits.fill(0u);
             capture.nativeRigidMotionSetRotationAbiObserverPostXmmBits.fill(0u);
+        }
+
+        void ClearSetRotationEvidence(CaptureRecord& capture)
+        {
+            capture.nativeRigidMotionSetRotationTraceDiscriminatorPresent = false;
+            capture.nativeRigidMotionSetRotationTraceDiscriminatorObservationKind.clear();
+            capture.nativeRigidMotionSetRotationM00DiscriminatorPresent = false;
+            capture.nativeRigidMotionSetRotationM00DiscriminatorObservationKind.clear();
+            capture.nativeRigidMotionSetRotationConstantOperandsPresent = false;
+            capture.nativeRigidMotionSetRotationConstantOperandsObservationKind.clear();
+            capture.nativeRigidMotionSetRotationConstantOperandsSectionKind.clear();
+            capture.nativeRigidMotionSetRotationConstantOperandRvas.fill(0u);
+            capture.nativeRigidMotionSetRotationConstantOperandDigests = {};
+            capture.nativeRigidMotionSetRotationConstantOperandBits.fill(0u);
+            capture.nativeRigidMotionSetRotationMxcsrPresent = false;
+            capture.nativeRigidMotionSetRotationMxcsrObservationKind.clear();
+            capture.nativeRigidMotionSetRotationMxcsrBoundaryPre.fill(0u);
+            capture.nativeRigidMotionSetRotationMxcsrBoundaryPost.fill(0u);
+            capture.nativeRigidMotionSetRotationMxcsrIdentityResetPre.fill(0u);
+            capture.nativeRigidMotionSetRotationMxcsrIdentityResetPost.fill(0u);
+            capture.nativeRigidMotionSetRotationMxcsrSamplePre.fill(0u);
+            capture.nativeRigidMotionSetRotationMxcsrSamplePost.fill(0u);
         }
 
 #if defined(_WIN32)
@@ -410,6 +438,51 @@ namespace grass_oracle
             return true;
         }
 
+        bool IsReadOnlyImageRange(
+            std::uintptr_t address,
+            std::size_t size)
+        {
+            if (address == 0u || size == 0u || address > UINTPTR_MAX - size) {
+                return false;
+            }
+            const auto end = address + size;
+            auto cursor = address;
+            while (cursor < end) {
+                MEMORY_BASIC_INFORMATION region{};
+                if (VirtualQuery(
+                        reinterpret_cast<const void*>(cursor),
+                        &region,
+                        sizeof(region)) != sizeof(region)) {
+                    return false;
+                }
+                const auto protection = region.Protect & 0xFFu;
+                const bool readable =
+                    protection == PAGE_READONLY ||
+                    protection == PAGE_EXECUTE_READ;
+                if (region.State != MEM_COMMIT || region.Type != MEM_IMAGE ||
+                    (region.Protect & (PAGE_GUARD | PAGE_NOACCESS)) != 0 ||
+                    !readable) {
+                    return false;
+                }
+                const auto regionBase = reinterpret_cast<std::uintptr_t>(
+                    region.BaseAddress);
+                if (regionBase > UINTPTR_MAX - region.RegionSize) {
+                    return false;
+                }
+                const auto regionEnd = regionBase + region.RegionSize;
+                if (regionEnd <= cursor) {
+                    return false;
+                }
+                cursor = regionEnd;
+            }
+            return true;
+        }
+
+        bool IsInRange(
+            std::uintptr_t address,
+            std::uintptr_t begin,
+            std::uintptr_t end);
+
         template <class VariantArray>
         bool VtableMatchesAt(
             const void* object,
@@ -438,7 +511,75 @@ namespace grass_oracle
             std::uintptr_t textEnd{};
             std::uintptr_t writableTextBegin{};
             std::uintptr_t writableTextEnd{};
+            std::uintptr_t rdataBegin{};
+            std::uintptr_t rdataEnd{};
         };
+
+        bool CaptureSetRotationConstantOperands(
+            const ModuleBounds& module,
+            CaptureRecord& capture,
+            std::string& error)
+        {
+            if (module.base == 0u || module.rdataBegin == 0u ||
+                module.rdataEnd <= module.rdataBegin) {
+                error = "SetRotation constant section is unavailable";
+                return false;
+            }
+            for (std::size_t index = 0u;
+                 index < collision_probe::kSetRotationConstantOperandCount;
+                 ++index) {
+                const auto rva = collision_probe::kSetRotationConstantOperandRvas[index];
+                if (module.base > UINTPTR_MAX - rva) {
+                    error = "SetRotation constant RVA overflows module address";
+                    return false;
+                }
+                const auto address = module.base + rva;
+                if (address > UINTPTR_MAX - 16u ||
+                    !IsInRange(address, module.rdataBegin, module.rdataEnd) ||
+                    !IsInRange(
+                        address + 15u,
+                        module.rdataBegin,
+                        module.rdataEnd) ||
+                    !IsReadOnlyImageRange(address, 16u)) {
+                    error = "SetRotation constant is not a read-only image range";
+                    return false;
+                }
+                std::array<std::byte, 16u> before{};
+                std::array<std::byte, 16u> after{};
+                std::memcpy(before.data(), reinterpret_cast<const void*>(address),
+                            before.size());
+                if (!IsInRange(address, module.rdataBegin, module.rdataEnd) ||
+                    !IsInRange(
+                        address + 15u,
+                        module.rdataBegin,
+                        module.rdataEnd) ||
+                    !IsReadOnlyImageRange(address, 16u)) {
+                    error = "SetRotation constant range changed between reads";
+                    return false;
+                }
+                std::memcpy(after.data(), reinterpret_cast<const void*>(address),
+                            after.size());
+                if (before != after) {
+                    error = "SetRotation constant changed during two-phase read";
+                    return false;
+                }
+                std::memcpy(
+                    capture.nativeRigidMotionSetRotationConstantOperandBits
+                        .data() + index * collision_probe::kSetRotationConstantOperandWordCount,
+                    before.data(),
+                    before.size());
+                capture.nativeRigidMotionSetRotationConstantOperandRvas[index] = rva;
+                capture.nativeRigidMotionSetRotationConstantOperandDigests[index] =
+                    collision_probe::Sha256Hex(std::span<const std::byte>(
+                        before.data(), before.size()));
+            }
+            capture.nativeRigidMotionSetRotationConstantOperandsPresent = true;
+            capture.nativeRigidMotionSetRotationConstantOperandsObservationKind =
+                "verified-set-rotation-constant-operands";
+            capture.nativeRigidMotionSetRotationConstantOperandsSectionKind =
+                "rdata-readonly-image";
+            return true;
+        }
 
 #if defined(_WIN32)
         struct AbiObserverMemoryState
@@ -731,7 +872,9 @@ namespace grass_oracle
             if (base == 0u) {
                 return std::nullopt;
             }
-            ModuleBounds bounds{ base, base, 0u, 0u, 0u, 0u };
+            ModuleBounds bounds{};
+            bounds.base = base;
+            bounds.end = base;
             const auto addSegment = [&](REL::Segment::Name name,
                                          std::uintptr_t& segmentBegin,
                                          std::uintptr_t& segmentEnd) {
@@ -755,9 +898,12 @@ namespace grass_oracle
                 REL::Segment::textw,
                 bounds.writableTextBegin,
                 bounds.writableTextEnd);
+            addSegment(
+                REL::Segment::rdata,
+                bounds.rdataBegin,
+                bounds.rdataEnd);
             for (const auto name : {
                      REL::Segment::idata,
-                     REL::Segment::rdata,
                      REL::Segment::data,
                      REL::Segment::pdata,
                      REL::Segment::tls,
@@ -2871,7 +3017,11 @@ namespace grass_oracle
                     return false;
                 }
                 if (capture.modelPath ==
-                    collision_probe::kCapsulePine04FixturePath) {
+                        collision_probe::kCapsulePine04FixturePath ||
+                    g_privateSetRotationTraceDiscriminator ||
+                    g_privateSetRotationM00Discriminator ||
+                    (g_privateSetRotationBranchTriad &&
+                     g_privateSetRotationBranch != "control")) {
                     auto* mutableRigid = const_cast<RE::hkpRigidBody*>(
                         nativeRigid);
                     auto* mutableMotion = static_cast<RE::hkpMotion*>(
@@ -2903,6 +3053,14 @@ namespace grass_oracle
                         return false;
                     }
                     if (!CaptureSetRotationQuaternionHelper(
+                            *module,
+                            capture,
+                            error)) {
+                        capture.status = CaptureStatus::unreadable;
+                        return false;
+                    }
+                    if (g_privateSetRotationExperiment &&
+                        !CaptureSetRotationConstantOperands(
                             *module,
                             capture,
                             error)) {
@@ -2976,8 +3134,19 @@ namespace grass_oracle
                             nativeRigid->world == nullptr &&
                             nativeRigid->userData == originalUserData &&
                             nativeRigid->collidable.shape == rootShape &&
-                            VtableMatchesAt(
+                                VtableMatchesAt(
                                 rootShape, RE::VTABLE_hkpCapsuleShape);
+                    };
+                    const auto invokeSetRotation = [&](const RE::hkQuaternion& rotation,
+                                                       std::uint32_t* pre,
+                                                       std::uint32_t* post) {
+                        if (pre != nullptr && post != nullptr) {
+                            *pre = _mm_getcsr();
+                            setRotation(mutableMotion, rotation);
+                            *post = _mm_getcsr();
+                        } else {
+                            setRotation(mutableMotion, rotation);
+                        }
                     };
                     RE::hkQuaternion identityRotation{};
                     identityRotation.vec.quad =
@@ -2988,15 +3157,32 @@ namespace grass_oracle
                         capture.nativeRigidMotionQuaternion0Bits.data(),
                         sizeof(originalRotation));
                     if (g_privateSetRotationExperiment) {
+                        capture.nativeRigidMotionSetRotationMxcsrPresent = true;
+                        capture.nativeRigidMotionSetRotationMxcsrObservationKind =
+                            "verified-set-rotation-mxcsr-owner-thread";
                         captureOutputMatrix(
                             capture.nativeRigidMotionSetRotationExperimentOriginalMatrixBits);
                     }
-                    setRotation(mutableMotion, identityRotation);
+                    invokeSetRotation(
+                        identityRotation,
+                        g_privateSetRotationExperiment ?
+                            &capture.nativeRigidMotionSetRotationMxcsrBoundaryPre[0] :
+                            nullptr,
+                        g_privateSetRotationExperiment ?
+                            &capture.nativeRigidMotionSetRotationMxcsrBoundaryPost[0] :
+                            nullptr);
                     captureResetState(
                         capture.nativeRigidMotionIdentityResetRotationBits,
                         capture.nativeRigidMotionIdentityResetQuaternion0Bits,
                         capture.nativeRigidMotionIdentityResetQuaternion1Bits);
-                    setRotation(mutableMotion, originalRotation);
+                    invokeSetRotation(
+                        originalRotation,
+                        g_privateSetRotationExperiment ?
+                            &capture.nativeRigidMotionSetRotationMxcsrBoundaryPre[1] :
+                            nullptr,
+                        g_privateSetRotationExperiment ?
+                            &capture.nativeRigidMotionSetRotationMxcsrBoundaryPost[1] :
+                            nullptr);
                     captureResetState(
                         capture.nativeRigidMotionRestoredRotationBits,
                         capture.nativeRigidMotionRestoredQuaternion0Bits,
@@ -3015,7 +3201,10 @@ namespace grass_oracle
                             collision_probe::kSetRotationExperimentInputQuaternionBits.begin() +
                             4u *
                                 collision_probe::kSetRotationExperimentQuaternionLaneCount;
-                        if (!std::equal(
+                        if (!g_privateSetRotationTraceDiscriminator &&
+                            !g_privateSetRotationM00Discriminator &&
+                            !g_privateSetRotationBranchTriad &&
+                            !std::equal(
                                 originalCorpusBegin,
                                 originalCorpusBegin +
                                     collision_probe::kSetRotationExperimentQuaternionLaneCount,
@@ -3027,6 +3216,40 @@ namespace grass_oracle
                         }
                         capture.nativeRigidMotionSetRotationExperimentPresent =
                             true;
+                        capture.nativeRigidMotionSetRotationTraceDiscriminatorPresent =
+                            g_privateSetRotationTraceDiscriminator;
+                        capture.nativeRigidMotionSetRotationTraceDiscriminatorObservationKind =
+                            g_privateSetRotationTraceDiscriminator ?
+                                "verified-trace-positive-owner-rotation" :
+                                "";
+                        capture.nativeRigidMotionSetRotationM00DiscriminatorPresent =
+                            g_privateSetRotationM00Discriminator;
+                        capture.nativeRigidMotionSetRotationM00DiscriminatorObservationKind =
+                            g_privateSetRotationM00Discriminator ?
+                                std::string(
+                                    collision_probe::kControlledM00ObservationKind) :
+                                "";
+                        capture.nativeRigidMotionSetRotationBranchTriadPresent =
+                            g_privateSetRotationBranchTriad;
+                        capture.nativeRigidMotionSetRotationBranchTriadRole =
+                            g_privateSetRotationBranchRole;
+                        // The CLI uses the explicit ``control`` selector, but
+                        // the native envelope reserves an absent branch
+                        // marker for that final stock control.  Keep the
+                        // transport selector closed while emitting the
+                        // contract's canonical absence representation.
+                        const auto emittedBranch =
+                            g_privateSetRotationBranch == "control" ?
+                                std::string{} : g_privateSetRotationBranch;
+                        capture.nativeRigidMotionSetRotationBranchTriadBranch =
+                            emittedBranch;
+                        if (!emittedBranch.empty()) {
+                            capture.nativeRigidMotionSetRotationBranchTriadObservationKind =
+                                "verified-schema25-largest-diagonal-" +
+                                emittedBranch + "-owner-rotation";
+                            capture.nativeRigidMotionSetRotationBranchTriadMatrixBits =
+                                capture.collisionOwnerWorldRotationBits;
+                        }
                         capture.nativeRigidMotionSetRotationExperimentObservationKind =
                             "verified-set-rotation-output";
                         capture.nativeRigidMotionSetRotationExperimentSampleCount =
@@ -3034,6 +3257,19 @@ namespace grass_oracle
                                 collision_probe::kSetRotationExperimentSampleCount);
                         capture.nativeRigidMotionSetRotationExperimentInputQuaternionBits =
                             collision_probe::kSetRotationExperimentInputQuaternionBits;
+                        capture.nativeRigidMotionSetRotationRangeNonaliasPresent = true;
+                        capture.nativeRigidMotionSetRotationRangeNonaliasObservationKind =
+                            std::string(
+                                collision_probe::kSetRotationRangeNonaliasObservationKind);
+                        capture.nativeRigidMotionSetRotationRangeNonaliasSampleCount =
+                            static_cast<std::uint32_t>(
+                                collision_probe::kSetRotationExperimentSampleCount);
+                        capture.nativeRigidMotionSetRotationRangeNonaliasSourceRangeBytes =
+                            static_cast<std::uint32_t>(
+                                collision_probe::kSetRotationSourceRangeBytes);
+                        capture.nativeRigidMotionSetRotationRangeNonaliasDestinationRangeBytes =
+                            static_cast<std::uint32_t>(
+                                collision_probe::kSetRotationDestinationRangeBytes);
 #if defined(_WIN32)
                         bool abiObserverInstalled = false;
                         if (g_privateSetRotationAbiObserver) {
@@ -3260,7 +3496,56 @@ namespace grass_oracle
                                 kSetRotationPostCallRva;
                         }
 #endif
+                        const auto observeRangeNonalias =
+                            [&capture](const void* sourceAddress,
+                                       const std::size_t sourceBytes,
+                                       const void* destinationAddress,
+                                       const std::size_t destinationBytes,
+                                       const bool preCall) {
+                                const auto sourceBegin = reinterpret_cast<std::uintptr_t>(
+                                    sourceAddress);
+                                const auto destinationBegin = reinterpret_cast<std::uintptr_t>(
+                                    destinationAddress);
+                                const auto endOf = [](const std::uintptr_t begin,
+                                                      const std::size_t bytes,
+                                                      std::uintptr_t& end) {
+                                    if (bytes >
+                                        std::numeric_limits<std::uintptr_t>::max() - begin) {
+                                        return false;
+                                    }
+                                    end = begin + bytes;
+                                    return true;
+                                };
+                                std::uintptr_t sourceEnd = 0u;
+                                std::uintptr_t destinationEnd = 0u;
+                                if (!endOf(sourceBegin, sourceBytes, sourceEnd) ||
+                                    !endOf(destinationBegin, destinationBytes,
+                                           destinationEnd)) {
+                                    ++capture.nativeRigidMotionSetRotationRangeNonaliasOverflowRejectCount;
+                                    ++capture.nativeRigidMotionSetRotationRangeNonaliasRefusalCount;
+                                    return false;
+                                }
+                                if (sourceBegin < destinationEnd &&
+                                    destinationBegin < sourceEnd) {
+                                    ++capture.nativeRigidMotionSetRotationRangeNonaliasOverlapRejectCount;
+                                    ++capture.nativeRigidMotionSetRotationRangeNonaliasRefusalCount;
+                                    return false;
+                                }
+                                if (preCall) {
+                                    ++capture.nativeRigidMotionSetRotationRangeNonaliasPreAcceptedCount;
+                                } else {
+                                    ++capture.nativeRigidMotionSetRotationRangeNonaliasPostAcceptedCount;
+                                }
+                                return true;
+                            };
                         bool experimentValid = true;
+                        if (sizeof(RE::hkQuaternion) !=
+                                collision_probe::kSetRotationSourceRangeBytes ||
+                            sizeof(motionTransform.rotation) !=
+                                collision_probe::kSetRotationDestinationRangeBytes) {
+                            ++capture.nativeRigidMotionSetRotationRangeNonaliasRefusalCount;
+                            experimentValid = false;
+                        }
                         for (std::size_t sample = 0u;
                              sample <
                                  collision_probe::kSetRotationExperimentSampleCount;
@@ -3268,7 +3553,10 @@ namespace grass_oracle
                             // Re-establish a common known state before each
                             // corpus input so no sample inherits arithmetic
                             // state from its predecessor.
-                            setRotation(mutableMotion, identityRotation);
+                            invokeSetRotation(
+                                identityRotation,
+                                &capture.nativeRigidMotionSetRotationMxcsrIdentityResetPre[sample],
+                                &capture.nativeRigidMotionSetRotationMxcsrIdentityResetPost[sample]);
                             experimentValid = experimentValid &&
                                 motionInvariantsHold();
                             if (!experimentValid) {
@@ -3289,7 +3577,24 @@ namespace grass_oracle
                                     std::addressof(experimentInput));
                             }
 #endif
-                            setRotation(mutableMotion, experimentInput);
+                            experimentValid = observeRangeNonalias(
+                                std::addressof(experimentInput),
+                                sizeof(experimentInput),
+                                std::addressof(motionTransform.rotation),
+                                sizeof(motionTransform.rotation),
+                                true);
+                            if (experimentValid) {
+                                invokeSetRotation(
+                                    experimentInput,
+                                    &capture.nativeRigidMotionSetRotationMxcsrSamplePre[sample],
+                                    &capture.nativeRigidMotionSetRotationMxcsrSamplePost[sample]);
+                                experimentValid = observeRangeNonalias(
+                                    std::addressof(experimentInput),
+                                    sizeof(experimentInput),
+                                    std::addressof(motionTransform.rotation),
+                                    sizeof(motionTransform.rotation),
+                                    false);
+                            }
 #if defined(_WIN32)
                             if (g_privateSetRotationAbiObserver) {
                                 g_abiObserverState->currentSample = kInvalidAbiObserverSample;
@@ -3325,7 +3630,10 @@ namespace grass_oracle
                         }
                         // Restoration is unconditional after the last
                         // observation, including a malformed output path.
-                        setRotation(mutableMotion, originalRotation);
+                        invokeSetRotation(
+                            originalRotation,
+                            &capture.nativeRigidMotionSetRotationMxcsrBoundaryPre[2],
+                            &capture.nativeRigidMotionSetRotationMxcsrBoundaryPost[2]);
                         captureResetState(
                             capture.nativeRigidMotionRestoredRotationBits,
                             capture.nativeRigidMotionRestoredQuaternion0Bits,
@@ -3403,6 +3711,7 @@ namespace grass_oracle
                             if (g_privateSetRotationAbiObserver) {
                                 ClearAbiObserverEvidence(capture);
                             }
+                            ClearSetRotationEvidence(capture);
                             if (error.empty()) {
                                 error =
                                     "native SetRotation experiment failed to preserve motion state";
@@ -3674,6 +3983,13 @@ namespace grass_oracle
             CaptureRecord capture{};
             capture.modelPath = modelPath;
             capture.status = CaptureStatus::ready;
+            capture.nativeRigidMotionSetRotationBranchTriadPresent =
+                g_privateSetRotationBranchTriad;
+            capture.nativeRigidMotionSetRotationBranchTriadRole =
+                g_privateSetRotationBranchRole;
+            capture.nativeRigidMotionSetRotationBranchTriadBranch =
+                g_privateSetRotationBranch == "control" ?
+                    std::string{} : g_privateSetRotationBranch;
             capture.rootPresent = static_cast<bool>(model);
             if (!model) {
                 capture.status = CaptureStatus::unsupportedType;
@@ -3788,12 +4104,46 @@ namespace grass_oracle
             }
         }
 
+        void EmitPrivateSetRotationConstants(const CaptureRecord& capture)
+        {
+            if (!capture.nativeRigidMotionSetRotationConstantOperandsPresent) {
+                SKSE::log::critical(
+                    "Private SetRotation constant emission lacks attested operands");
+                return;
+            }
+            constexpr char digits[] = "0123456789ABCDEF";
+            for (std::size_t operand = 0u;
+                 operand < collision_probe::kSetRotationConstantOperandCount;
+                 ++operand) {
+                std::array<std::byte, 16u> bytes{};
+                std::memcpy(
+                    bytes.data(),
+                    capture.nativeRigidMotionSetRotationConstantOperandBits.data() +
+                        operand * collision_probe::kSetRotationConstantOperandWordCount,
+                    bytes.size());
+                std::string encoded;
+                encoded.reserve(bytes.size() * 2u);
+                for (const auto value : bytes) {
+                    const auto byte = std::to_integer<std::uint8_t>(value);
+                    encoded.push_back(digits[byte >> 4u]);
+                    encoded.push_back(digits[byte & 0x0Fu]);
+                }
+                SKSE::log::info(
+                    "Private motion SetRotation constant 0x{:08X}: {}",
+                    capture.nativeRigidMotionSetRotationConstantOperandRvas[operand],
+                    encoded);
+            }
+        }
+
         void RunCapture()
         {
             try {
                 const auto capture = CaptureModel(g_modelPath, g_retainedModel);
                 if (g_privateMotionWindow) {
                     EmitPrivateMotionWindow();
+                }
+                if (g_privateSetRotationExperiment) {
+                    EmitPrivateSetRotationConstants(capture);
                 }
                 EmitCapture(capture);
             } catch (const std::bad_alloc&) {
@@ -3891,6 +4241,130 @@ namespace grass_oracle
             static_cast<DWORD>(experimentValue.size()));
         g_privateSetRotationExperiment =
             experimentLength == 1u && experimentValue[0] == '1';
+        std::array<char, 2> traceValue{};
+        const auto traceLength = GetEnvironmentVariableA(
+            "GRASS_ORACLE_PRIVATE_SET_ROTATION_TRACE_DISCRIMINATOR",
+            traceValue.data(),
+            static_cast<DWORD>(traceValue.size()));
+        g_privateSetRotationTraceDiscriminator =
+            traceLength == 1u && traceValue[0] == '1';
+        if (g_privateSetRotationTraceDiscriminator) {
+            g_privateSetRotationExperiment = true;
+        }
+        std::array<char, 2> m00Value{};
+        const auto m00Length = GetEnvironmentVariableA(
+            "GRASS_ORACLE_PRIVATE_SET_ROTATION_M00_DISCRIMINATOR",
+            m00Value.data(),
+            static_cast<DWORD>(m00Value.size()));
+        g_privateSetRotationM00Discriminator =
+            m00Length == 1u && m00Value[0] == '1';
+        if (g_privateSetRotationM00Discriminator) {
+            g_privateSetRotationExperiment = true;
+        }
+        std::array<char, 64> branchModeValue{};
+        const auto branchModeLength = GetEnvironmentVariableA(
+            "GRASS_ORACLE_PRIVATE_SET_ROTATION_BRANCH_TRIAD",
+            branchModeValue.data(),
+            static_cast<DWORD>(branchModeValue.size()));
+        if (branchModeLength >= branchModeValue.size() ||
+            (branchModeLength == 1u && branchModeValue[0] != '0' &&
+             branchModeValue[0] != '1')) {
+            SKSE::log::critical(
+                "Collision loader probe rejected a malformed schema25 mode");
+            return false;
+        }
+        g_privateSetRotationBranchTriad =
+            branchModeLength == 1u && branchModeValue[0] == '1';
+        std::array<char, 64> branchValue{};
+        const auto branchLength = GetEnvironmentVariableA(
+            "GRASS_ORACLE_PRIVATE_SET_ROTATION_BRANCH",
+            branchValue.data(),
+            static_cast<DWORD>(branchValue.size()));
+        if (branchLength >= branchValue.size()) {
+            SKSE::log::critical(
+                "Collision loader probe rejected a truncated schema25 branch");
+            return false;
+        }
+        if (branchLength != 0u) {
+            g_privateSetRotationBranch.assign(
+                branchValue.data(), branchLength);
+        }
+        if (g_privateSetRotationBranchTriad &&
+            g_privateSetRotationBranch.empty()) {
+            SKSE::log::critical(
+                "Collision loader probe rejected a missing schema25 branch");
+            return false;
+        }
+        if (g_privateSetRotationBranchTriad &&
+            g_privateSetRotationBranch != "m00" &&
+            g_privateSetRotationBranch != "m11" &&
+            g_privateSetRotationBranch != "m22" &&
+            g_privateSetRotationBranch != "control") {
+            SKSE::log::critical(
+                "Collision loader probe rejected an unknown schema25 branch");
+            return false;
+        }
+        if (!g_privateSetRotationBranchTriad &&
+            !g_privateSetRotationBranch.empty()) {
+            SKSE::log::critical(
+                "Collision loader probe rejected an unbound schema25 branch");
+            return false;
+        }
+        if (g_privateSetRotationBranchTriad &&
+            (g_privateSetRotationTraceDiscriminator ||
+             g_privateSetRotationM00Discriminator)) {
+            SKSE::log::critical(
+                "Collision loader probe rejected overlapping schema25 rotation modes");
+            return false;
+        }
+        std::array<char, 160> roleValue{};
+        const auto roleLength = GetEnvironmentVariableA(
+            "GRASS_ORACLE_PRIVATE_SET_ROTATION_BRANCH_ROLE",
+            roleValue.data(),
+            static_cast<DWORD>(roleValue.size()));
+        if (roleLength >= roleValue.size()) {
+            SKSE::log::critical(
+                "Collision loader probe rejected a truncated schema25 role");
+            return false;
+        }
+        if (roleLength != 0u) {
+            g_privateSetRotationBranchRole.assign(roleValue.data(), roleLength);
+        }
+        if (g_privateSetRotationBranchTriad &&
+            g_privateSetRotationBranch != "control") {
+            g_privateSetRotationExperiment = true;
+        }
+        if (g_privateSetRotationBranchTriad &&
+            g_privateSetRotationBranchRole.empty()) {
+            SKSE::log::critical(
+                "Collision loader probe rejected a missing schema25 role");
+            return false;
+        }
+        if (g_privateSetRotationBranchTriad) {
+            const auto roleMatches =
+                g_privateSetRotationBranch == "control" ?
+                    g_privateSetRotationBranchRole ==
+                        "20260826-schema25-pine05-control-01" :
+                g_privateSetRotationBranchRole ==
+                        ("20260826-schema25-" + g_privateSetRotationBranch +
+                         "-run-01") ||
+                g_privateSetRotationBranchRole ==
+                        ("20260826-schema25-" + g_privateSetRotationBranch +
+                         "-run-02") ||
+                g_privateSetRotationBranchRole ==
+                        ("20260826-schema25-" + g_privateSetRotationBranch +
+                         "-run-03");
+            if (!roleMatches) {
+                SKSE::log::critical(
+                    "Collision loader probe rejected a schema25 role outside the closed order");
+                return false;
+            }
+        }
+        if (!g_privateSetRotationBranchTriad && !g_privateSetRotationBranchRole.empty()) {
+            SKSE::log::critical(
+                "Collision loader probe rejected an unbound schema25 role");
+            return false;
+        }
         std::array<char, 2> abiObserverValue{};
         const auto abiObserverLength = GetEnvironmentVariableA(
             "GRASS_ORACLE_PRIVATE_SET_ROTATION_ABI_OBSERVER",

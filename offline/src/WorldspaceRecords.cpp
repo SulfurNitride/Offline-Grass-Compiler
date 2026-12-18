@@ -15,6 +15,7 @@ namespace ogc
     namespace
     {
         constexpr std::uint32_t kEditorId = 0x44494445u;
+        constexpr std::uint32_t kWorldspaceData = 0x41544144u;
         constexpr std::uint32_t kWorldspace = 0x444C5257u;
         constexpr std::uint32_t kLargeReferences = 0x4D414E52u;
         constexpr std::uint32_t kParentWorldspace = 0x4D414E57u;
@@ -124,6 +125,13 @@ namespace ogc
                 subrecord.dataSize);
             if (subrecord.type == kEditorId) {
                 result.value.editorId = ReadString(data);
+            } else if (subrecord.type == kWorldspaceData) {
+                if (data.size() != sizeof(std::uint8_t) ||
+                    result.value.flags.has_value()) {
+                    result.error = "WRLD DATA must occur once and contain exactly one byte";
+                    return result;
+                }
+                result.value.flags = Read<std::uint8_t>(data, 0);
             } else if (subrecord.type == kParentWorldspace) {
                 if (data.size() != sizeof(std::uint32_t)) {
                     result.error = "WRLD WNAM must contain exactly one FormID";

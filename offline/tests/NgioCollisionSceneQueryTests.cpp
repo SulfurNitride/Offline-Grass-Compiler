@@ -1,4 +1,5 @@
 #include "ogc/NgioCollisionSceneQuery.h"
+#include "ogc/NgioCollisionConfig.h"
 
 #include <algorithm>
 #include <array>
@@ -26,6 +27,14 @@ namespace
     FormKey Key(std::string plugin, std::uint32_t id)
     {
         return { std::move(plugin), id };
+    }
+
+    constexpr std::uint32_t Type(std::string_view value) noexcept
+    {
+        return static_cast<std::uint32_t>(value[0]) |
+            (static_cast<std::uint32_t>(value[1]) << 8u) |
+            (static_cast<std::uint32_t>(value[2]) << 16u) |
+            (static_cast<std::uint32_t>(value[3]) << 24u);
     }
 
     GrassSceneCellIdentity Identity(std::int32_t x)
@@ -58,7 +67,7 @@ namespace
         GrassSceneCellIdentity owner = Identity(1);
         GrassSceneCellIdentity active = Identity(2);
         Batch ordinaryRay;
-        Batch ordinaryPhantom;
+        mutable Batch ordinaryPhantom;
         Batch upward;
         std::array<Batch, 4> supports;
         Batch falseCliff;
@@ -138,6 +147,9 @@ namespace
         {
             ++phantomCalls;
             castRequests.push_back(request);
+            for (auto& hit : ordinaryPhantom.hits) {
+                hit.geometryKind = NgioHitGeometryKind::phantomBodyPair;
+            }
             return MakeBatch(identity, ordinaryPhantom);
         }
 
@@ -291,6 +303,108 @@ namespace
         const auto unresolvedPolicy = query.Evaluate(candidate);
         Require(unresolvedPolicy.status == GrassSceneQueryStatus::unsupported,
             "unresolved endpoint/backface semantics must fail closed");
+    }
+
+    NgioCollisionConfigBindingResult BoundQuerySettings(
+        std::string_view ignoredGrass,
+        std::string_view ignoredBase,
+        std::string_view cliffs,
+        bool cliffsEnabled)
+    {
+        const std::string text =
+            "[RayCastConfig]\n"
+            "Ray-cast-enabled=true\n"
+            "Ray-cast-height=150\n"
+            "Ray-cast-depth=5\n"
+            "Ray-cast-collision-layers=0\n";
+        auto fullText = text + "Ray-cast-ignore-forms=" +
+            std::string(ignoredBase) + "\nRay-cast-texture-forms=\n" +
+            "Ray-cast-ignore-grass-forms=" + std::string(ignoredGrass) +
+            "\nRay-cast-texture-width=5\nGrass-cliffs-enabled=" +
+            (cliffsEnabled ? "true" : "false") +
+            "\nGrass-cliffs-forms=" + std::string(cliffs) +
+            "\nRay-cast-mode=1\nRay-cast-width=0\n"
+            "Ray-cast-width-multiplier=0.3\n";
+        const auto config = ResolveNgioCollisionConfig({
+            "bound-query.ini", fullText });
+        Require(static_cast<bool>(config), "bound query config resolves");
+        std::array headers{
+            PluginHeader{ "Fixture.esm", PluginStyle::full, {} },
+        };
+        std::array indexes{ PluginIndex{} };
+        indexes[0].records.push_back({ Type("GRAS"), 4u, 0u });
+        indexes[0].records.push_back({ Type("STAT"), 10u, 0u });
+        indexes[0].records.push_back({ Type("STAT"), 20u, 0u });
+        const auto resolver = FormIdResolver::Create(headers);
+        Require(static_cast<bool>(resolver), "bound query resolver creates");
+        const std::array winners{
+            ResolvedRecord{ { "fixture.esm", 4u }, 0u, 0u, false },
+            ResolvedRecord{ { "fixture.esm", 10u }, 0u, 1u, false },
+            ResolvedRecord{ { "fixture.esm", 20u }, 0u, 2u, false },
+        };
+        const auto winning = WinningRecordIndex::Create(
+            winners, indexes, resolver.value);
+        Require(static_cast<bool>(winning), "bound query winning index creates");
+        return BindNgioCollisionConfig(
+            config.value, headers, resolver.value, winning.value);
+    }
+
+    void TestBoundSettingsReachSceneQuery()
+    {
+        const auto grass = Key("fixture.esm", 4u);
+        const auto base = Key("fixture.esm", 10u);
+        const auto cliff = Key("fixture.esm", 20u);
+
+        auto ignoredGrass = BoundQuerySettings("4:FIXTURE.ESM", {}, {}, false);
+        Require(static_cast<bool>(ignoredGrass),
+            "bound ignored-grass query settings create");
+        auto ignoredGrassOwner = std::move(*ignoredGrass.value);
+        Fixture ignoredGrassFixture;
+        auto ignoredGrassQuery = NgioCollisionSceneQuery(
+            ignoredGrassFixture.owner, ignoredGrassFixture.active,
+            &ignoredGrassFixture, ignoredGrassOwner.View());
+        Require(ignoredGrassQuery.Evaluate(Candidate(grass)).status ==
+                    GrassSceneQueryStatus::accepted &&
+                ignoredGrassFixture.queriedScenes.empty(),
+            "bound ignored-grass setting skips provider querying");
+
+        auto ignoredBase = BoundQuerySettings({}, "A:fixture.esm", {}, false);
+        Require(static_cast<bool>(ignoredBase),
+            "bound ignored-base query settings create");
+        auto ignoredBaseOwner = std::move(*ignoredBase.value);
+        Fixture ignoredBaseFixture;
+        AddHit(ignoredBaseFixture.ordinaryPhantom,
+            Hit(1u, 1u, 0.2F, 2.0F), Body(1u, base));
+        auto baseCandidate = Candidate(grass);
+        baseCandidate.objectBounds = GrassObjectBounds{
+            { -10, -10, 0 }, { 10, 10, 1 } };
+        auto ignoredBaseQuery = NgioCollisionSceneQuery(
+            ignoredBaseFixture.owner, ignoredBaseFixture.active,
+            &ignoredBaseFixture, ignoredBaseOwner.View());
+        Require(ignoredBaseQuery.Evaluate(baseCandidate).status ==
+                    GrassSceneQueryStatus::accepted &&
+                ignoredBaseFixture.phantomCalls == 1u,
+            "bound ignored-base setting filters an otherwise rejecting pair");
+
+        auto boundCliff = BoundQuerySettings({}, {}, "14:fixture.esm", true);
+        Require(static_cast<bool>(boundCliff),
+            "bound cliff query settings create");
+        auto boundCliffOwner = std::move(*boundCliff.value);
+        Fixture cliffFixture;
+        AddHit(cliffFixture.ordinaryPhantom,
+            Hit(1u, 1u, 0.2F, 2.0F), Body(1u, cliff));
+        AddHit(cliffFixture.upward,
+            Hit(1u, 1u, 0.2F, 100.0F, { 0.0F, 0.0F, -1.0F }), Body(1u, cliff));
+        for (auto& support : cliffFixture.supports) {
+            AddHit(support, Hit(1u, 1u, 0.4F, 100.0F), Body(1u, cliff));
+        }
+        auto cliffQuery = NgioCollisionSceneQuery(
+            cliffFixture.owner, cliffFixture.active, &cliffFixture,
+            boundCliffOwner.View());
+        const auto cliffResult = cliffQuery.Evaluate(Candidate(grass));
+        Require(cliffResult.status == GrassSceneQueryStatus::relocated &&
+                cliffFixture.phantomCalls == 1u && cliffFixture.rayCalls == 5u,
+            "bound cliff setting reaches upward and support-ray routing");
     }
 
     void TestTextureOrderAndSceneRoles()
@@ -505,6 +619,40 @@ namespace
         const auto zeroYSpan = query.Evaluate(candidate);
         Require(zeroYSpan.status == GrassSceneQueryStatus::unsupported,
             "source-selected zero Y span must fail closed rather than use fallback");
+    }
+
+    void TestPairOnlyFirstBodyVisualRouting()
+    {
+        Fixture fixture;
+        const auto grass = Key("Grass.esp", 4u);
+        const auto firstBase = Key("First.esp", 30u);
+        const auto secondBase = Key("Second.esp", 31u);
+        const std::array<std::string_view, 1> ignoredNames{ "shape" };
+        const std::array<NgioVisualShapeRule, 1> rules{
+            NgioVisualShapeRule{ firstBase, ignoredNames, {}, {}, false } };
+        auto settings = RaySettings();
+        settings.rayCastMode = NgioRayCastMode::capsule;
+        settings.visualRules = rules;
+        // Both bodies are accepted pair-only results. The first accepted
+        // body is the project-defined stable order used for ordinary visual
+        // routing; no unavailable phantom contact geometry is consulted.
+        AddHit(fixture.ordinaryPhantom,
+            Hit(1u, 10u, 0.0F, 100.0F), Body(1u, firstBase));
+        AddHit(fixture.ordinaryPhantom,
+            Hit(2u, 11u, 0.0F, -100.0F), Body(2u, secondBase));
+        NgioCollisionSceneQuery query(fixture.owner, fixture.active,
+            &fixture, settings);
+        const auto first = query.Evaluate(Candidate(grass));
+        Require(first.status == GrassSceneQueryStatus::accepted &&
+                    fixture.visualCalls.size() == 1u &&
+                    fixture.visualCalls[0].first == 1u,
+            "pair-only visual routing selects the first accepted body");
+        fixture.visualCalls.clear();
+        const auto repeated = query.Evaluate(Candidate(grass));
+        Require(repeated.status == GrassSceneQueryStatus::accepted &&
+                    fixture.visualCalls.size() == 1u &&
+                    fixture.visualCalls[0].first == 1u,
+            "repeated pair-only routing preserves project first-body order");
     }
 
     std::unique_ptr<NgioCollisionSceneQuery> BuildOwnedSettingsQuery(
@@ -854,6 +1002,23 @@ namespace
         const auto nonfinite = query.Evaluate(Candidate(grass));
         Require(nonfinite.status == GrassSceneQueryStatus::unsupported,
             "nonfinite provider hit must fail closed");
+
+        fixture = Fixture{};
+        auto pairOnlyGeometry = Hit(1u, 1u,
+            std::numeric_limits<float>::quiet_NaN(),
+            std::numeric_limits<float>::quiet_NaN(),
+            { std::numeric_limits<float>::quiet_NaN(),
+                std::numeric_limits<float>::quiet_NaN(),
+                std::numeric_limits<float>::quiet_NaN() });
+        AddHit(fixture.ordinaryPhantom, pairOnlyGeometry,
+            Body(1u, Key("Base.esp", 10u)));
+        auto capsuleSettings = settings;
+        capsuleSettings.rayCastMode = NgioRayCastMode::capsule;
+        query = NgioCollisionSceneQuery(fixture.owner, fixture.active,
+            &fixture, capsuleSettings);
+        const auto pairOnly = query.Evaluate(Candidate(grass));
+        Require(pairOnly.status == GrassSceneQueryStatus::rejected,
+            "pair-only phantom hit must not consume unavailable geometry");
     }
 
     void TestProviderOwnedIdentityPointers()
@@ -879,9 +1044,11 @@ int main()
 {
     try {
         TestValidationAndIgnoredGrass();
+        TestBoundSettingsReachSceneQuery();
         TestTextureOrderAndSceneRoles();
         TestReductionAndFiltering();
         TestVisualRulesAndDimensions();
+        TestPairOnlyFirstBodyVisualRouting();
         TestOwnedSettingsAndBoundedIndexes();
         TestCliffRelocationAndForceFit();
         TestCliffSelectionAndSupportFailures();

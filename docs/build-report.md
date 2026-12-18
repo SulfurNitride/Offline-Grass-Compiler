@@ -1,5 +1,3865 @@
 # Reproducible build report
 
+## 2026-10-09 - Ignored-record admission and stock planning regression
+
+The existing `build/offline-sep12` GNU 16.2.1 Release tree rebuilt successfully.
+All 61 portable CTests pass in 18.20 seconds with `-LE pinned-host`; no new
+host-specific or game run is claimed. Core and CLI tests cover the Ignored
+override correction and TOFT refusal. All 52,533 five-master planning events
+match the prior source-provenance checkpoint after removing only progress ETA
+and final elapsed time. Counts remain 52,183 cells and two LAND conflicts,
+with zero publication attempts. Exact commands, source/binary hashes and private
+logs are pinned in the [report](research/rea-record-admission-and-world-index.md).
+
+## 2026-09-07 - Exact collision geometry validation
+
+Latest follow-up: finite contact-publication bounds pass 246,528 additional
+ray policy comparisons across all four host rounding modes, including 4,000
+maximum-coordinate inputs per mode. Both query APIs retain the reduced
+endpoint/interior witnesses. The rebuilt portable suite still passes 54/54
+(5.49 seconds), and the six analytic Python tests pass. See the contact
+diagnostic follow-up in the [ray experiment](experiments/normalized-ray-exact-classification.md).
+The updated Clang ASan/UBSan BVH tests pass, as do 61,632 upward-rounding
+comparisons on both the sanitizer build and the overridden global-fast-math
+build. The latter's four focused collision CTests also pass after this repair.
+
+**Confirmed:** GCC 16.2.1 Release builds successfully with the environment
+described below. The expanded portable suite passes **54/54**, including
+independent capsule and ray reference tests; one `pinned-host` namespace test
+is explicitly excluded. The complete extended samples pass 103,846 capsule
+cases and 506,560 ray policy comparisons with no mismatches.
+
+Clang 22.1.8 ASan/UBSan passes focused BVH tests, 5,846 capsule cases, and 74,560
+ray policy comparisons. Both samples include 3,000 mixed-coordinate inputs.
+Analytic tests and fixed C++ checks cover inclusive/excluded endpoints, exact
+binary32 fraction midpoint rounding, all four host rounding modes, nonzero
+triangle area under vertex permutation, and provider integration. Numerical
+inputs and hashes are in the
+[capsule](experiments/normalized-capsule-exact-distance.md) and
+[ray](experiments/normalized-ray-exact-classification.md) experiments.
+
+```bash
+.cache/ogc-tooling/bin/ctest --test-dir build/offline-cachyos \
+  --output-on-failure -LE pinned-host --parallel 4
+python3 tests/test_normalized_capsule_exact_distance.py \
+  --probe build/offline-cachyos/offline_collision_capsule_probe \
+  --random-count 100000 --mixed-count 3000
+python3 tests/test_normalized_ray_exact_classification.py \
+  --probe build/offline-cachyos/offline_collision_ray_probe \
+  --random-count 20000 --mixed-count 3000
+```
+
+The sanitizer executables were compiled from the focused test/probe sources
+and `CollisionCapsule.cpp` or `CollisionBvh.cpp`, plus `CollisionGeometry.cpp`,
+using `-std=c++20 -O1 -g -Wall -Wextra -Wpedantic -Werror -ffp-contract=off
+-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer`.
+No game assets, runtime launch, or native engine-equivalence assertion is
+part of these results. The host-specific Python baseline failures below remain
+separate and have not been relabeled as passes.
+
+Strict FP flags now propagate to core consumers and executable linkage. The
+separate `build/offline-fast-flags-check` tree, configured with
+`-DCMAKE_CXX_FLAGS=-ffast-math`, passes all four focused collision CTests,
+4,102 capsule cases and 29,632 ray policy comparisons under the project
+override. The final normal build-helper run passes 54/54 portable tests.
+Synthetic routing checks also pass for spaced tool/build paths, explicit
+generator selection, the retained `VCPKG_ROOT` toolchain, and job-limit refusal.
+The helper's CTest directory/no-tests options are present in the
+[CMake 3.24.4 documentation](https://github.com/Kitware/CMake/blob/451d1c8b6ccf2ebca0885ef05d9c65da33630411/Help/manual/ctest.1.rst#L418);
+the executed build uses 3.31.6.
+The [scene timing experiment](experiments/normalized-collision-scene-timing.md)
+records the separate provider benchmark and its limits.
+
+## 2026-09-07 - Portable CachyOS restart
+
+**Confirmed:** fresh Release build with GCC 16.2.1, Python 3.14.7, CMake
+3.31.6, zlib 1.3.1, OpenSSL 3.6.4, and the retained Zydis 4.1.1 install.
+Initial CTest: 51/52, with one host-dependent bootstrap SIGSEGV following an
+expected Bubblewrap identity refusal. Rebuilt portable CTest: **52/52**,
+including the new standalone sealed-snapshot test; the `pinned-host` namespace
+test is separately classified and excluded. Production helper pins and launch
+gate remain unchanged.
+
+```bash
+scripts/build-offline.sh --cmake .cache/ogc-tooling/bin/cmake \
+  --build-dir build/offline-cachyos \
+  -- -DCMAKE_PREFIX_PATH="$PWD/build/native-zydis/x64-linux"
+```
+
+`bash -n scripts/build-offline.sh` and its help path pass. The focused Python
+F-284B/runner/v8 baseline ran 58 tests with six failed native-entry assertions
+caused by the new host helper identity. Those tests still use the historical
+`build/offline` artifact; this report does not reclassify them as passed.
+No runtime or live user-manager proof ran.
+
+## 2026-09-01 - F-284C production-shaped sealed staging boundary
+
+**Confirmed (explicit opt-in live build):** the test-linked staging executor
+authenticates the fixed 12-label private/artifact set, carries it with the
+accepted 23 joined descriptors through the actual systemd 259 user manager,
+executes the authenticated held bwrap, and enters the real service-cgroup /
+descriptor-broker lock path. It creates fresh descriptor-rooted runtime and
+capture leaves under the exact private parents, stages/re-verifies the fixed
+surface, and runs shared exact-prefix scan/cleanup against one inert child.
+Two distinct units completed with `runtime_launched:false`,
+`staging_integration:true`, `retry_performed:false`, exact leaf removal,
+collection, client reap, EOF, and no hostile startup marker. The proof is
+opt-in and absent from default CTest; native public launch remains gate 0.
+
+Current canonical Release bootstrap: 77,624 bytes, mode `0755`, SHA-256
+`10fd0190b1fb17bed38030e0adde5b65ba9d6bc2dd4fbf255799e8118e8f31df`, no ELF
+Build ID; path-distinct clean Release builds are byte-identical. Current
+manifest: 9,976 bytes / SHA-256
+`12be71ea304f469591ad43eb6089700523ceace687e89261d0006b608fa9ba3f`.
+Current lifecycle and descriptor-I/O source pins are
+`aeebc310b8ddaebec5295388d0904650407dc09aafff2a18d0857ef6335a21be` and
+`080a1978d189fa93461291609e5de007a388d356a14de617612fd7fd36fea401`.
+The fixture-only shell wrapper is 4,868 bytes /
+`d20b2f207698c7bb81001ca864384ac28b727ba5bad145c9d82c757d04b862a4`.
+The broad host execution surfaces remain trusted and unsealed; production
+runtime cgroup/prefix cleanup, loaded-code attestation, and private-input
+compatibility remain Unknown.
+
+## Historical/superseded - 2026-08-31 - F-284B joined manager-to-bwrap sealed lifecycle proof
+
+**Confirmed (explicit opt-in synthetic live build):** the test-linked native
+core now joins native sealed snapshots, local systemd 259 manager admission,
+and authenticated held `/usr/bin/bwrap`. Its service receives exactly 23
+fixed descriptors with name-set digest
+`2f769fdb4ef60b77dfa2b7a713de276f4b3456e79d90b09cc9b0919844103b0a`, verifies
+the 22 sealed project inputs and held bwrap bytes/mode/size/SHA, and runs the
+actual sealed `f284b_fixture_lifecycle` in private tmpfs roots. The lifecycle
+creates and scans the synthetic `/prefix/data/prefix`, proves zero survivors,
+and emits fixed completion/timeout descendant markers from inside the joined
+namespace. The terminal is deterministic with `runtime_launched:false` and
+explicit role classes.
+
+Two normal plus completion and timeout opt-in units passed after public-tree
+mutation and retained hostile startup fixtures: no marker ran, lifecycle output
+stayed exact, the client was reaped, output reached EOF, and exact unit
+collection returned `not-found`. Four additional joined prefix failure modes
+(child-before-ready, stall-before-release, no-done, scanner-failure) crossed
+the same chain and returned typed refusal with no final lifecycle terminal or
+FIFO residue; they are distinct from the generic service output-holder
+timeout. Joined malformed-map/high-FD cases refused before manager I/O.
+The joined hostile-marker callback uses real Bash/Python/exported-function
+fixtures retained through collection, and private ready/release/done FIFOs
+order prefix scanning after child readiness and direct reap. Every FIFO is
+opened by the parent before child creation and all failure paths use bounded
+termination/reap cleanup.
+Default offline CTest remains hermetic; the live executable is not registered.
+Host `/usr`, `/bin`, `/lib*`, `/etc`, Python, systemd, and bwrap are broad
+trusted-host execution surfaces, not sealed or confidential. Production
+runtime wiring, cgroup/prefix cleanup, loaded attestation, and runtime
+compatibility remain **Unknown**; gate `0` remains closed.
+
+Current source pins: joined verifier 7,767 /
+`e3fb73e193bb3f26d19a37ab980a7e5605461fa3f65f4791bb3c657630d1ec32`, joined
+launcher 1,345 /
+`74c2309b92ef319338b4e9c1c0b78d47f614fd0103df7cf1028a2540cfc8a48b`, runner
+26,877 /
+`18e91dcbd29b2a751fa55684bd3c9c79c4e8d8bb325eb528c976932b7cabcfa4`,
+normalizer 12,222 /
+`75f46a66fff1a57d351a06673b5d1cbf41c554b32626ee41f99b052ab8222654`, and
+manifest 9,976 /
+`c610f7d58eec7f496e7a624aaa7e3a77c97e7a31e39481cdc8d26569ec02b63a`;
+the fixed lifecycle and shell-runner pins are respectively
+`8a69df289a114ef1dc64d033f4da7b9e5423e5aa00e7b59ab8e7b56fa0c163e7` and
+`2a7ec76a35d155658271902fbd8770b91efffc27df77a627c0b26f04551fd9e2`.
+The historical/superseded checkpoint Release bootstrap was 73,528 bytes, mode
+`0755`, SHA-256
+`aef54b166849828bfc10fec1c29a3b96df41a52bdc3173b5b6be8356a9f99958`, with no
+ELF Build ID; path-distinct Release builds are byte-identical.
+
+## Historical/superseded - 2026-08-31 - F-284B live-but-inert user-manager transport proof
+
+**Confirmed (opt-in synthetic live):** Release configure/build now includes
+the unregistered `offline_f284b_user_manager_transport_tests` executable. Its
+native/test-linked transport snapshots the manifest plus all 20 fixed
+components, retains the sealed descriptors through manager admission, and
+uses authenticated held `/usr/bin/systemd-run`/`systemctl` clients to create
+one unique `Type=exec` transient user service. The manager opens repeated
+`OpenFile=/proc/<caller-pid>/fd/N:<fixed-name>:read-only` sources; the service
+verifier receives exactly 22 ordered LISTEN descriptors and reports the fixed
+name-set SHA-256
+`a944c42347b352e656d7ec42678471a2752a678f0c9034bc15cc96e5ef2aa5a6`, all
+four seals, exact identities, and `runtime_launched=false`.
+
+The opt-in proof ran twice with distinct PID/random units. Public synthetic
+files were mutated after snapshot and actual hostile Bash/Python startup
+fixtures remained present; no marker executed. Negative missing/duplicate/
+reordered/swapped/extra/unsealed/wrong-size/wrong-digest/unregistered,
+stale-source, and invalid-unit cases refused without manager I/O. Both live
+runs reaped the client, observed output EOF, and verified exact post-run
+`not-found` collection. The unit uses bounded start/stop/runtime limits,
+`KillMode=control-group`, `--collect`, private tmp/network, protected
+home/system, no new privileges, and restrictive umask. Host `/usr`, `/bin`,
+`/lib*`, `/etc`, systemd clients, and Python remain trusted read-only host
+surfaces, not sealed project inputs or a confidentiality sandbox.
+Fixed service fixtures also cover normal forked-child completion and a
+bounded outliving output-holder timeout; exact-unit cleanup precedes accepted
+EOF and leaves no proof child.
+
+Default offline CTest remains `52/52`; focused F-284B/runner/v8 remains
+`58/58`; direct native remains `0/0/3` and wrapper `2/2/3`. The historical
+checkpoint canonical Release artifact was 73,528 bytes, mode `0755`, SHA-256
+`e1c4798e61a697e02757f8f852de610edec76c6acf50cf983f56be050f068cb5`, with no
+ELF Build ID and byte-identical path-distinct builds. No runtime, systemd
+runtime target, Steam, Proton, Wine, Gamescope, Skyrim, Fluorine, private
+input, private run root, or unrelated user unit was accessed.
+
+## Historical/superseded - 2026-08-31 - F-284B sealed lifecycle migration build
+
+**Confirmed (offline/process-free):** Release configure/build includes the
+test-linked authenticated sealed lifecycle executor. Its actual bwrap proof
+runs the existing fixture entry from the fixed 20-component sealed map and
+executes/sources only fixed sealed roles after the native snapshot barrier.
+The historical/superseded `build/offline/ogc_f284b_bootstrap` artifact was
+73,528 bytes,
+mode `0755`, SHA-256
+`e1c4798e61a697e02757f8f852de610edec76c6acf50cf983f56be050f068cb5`, with no
+ELF Build ID; path-distinct clean Release builds are byte-identical. Native
+and configured CTest pass `1/1` and `52/52`; focused F-284B/runner/v8 is
+`58/58` under the available Python unittest discovery. The shell wrapper is
+fixture-only and public actions remain typed refusals `2/2/3`; native launch
+remains gate `0`.
+
+This proof is not production helper/lifecycle wiring or runtime cleanup. The
+broad read-only host interpreter surfaces are not sealed or confidential.
+No runtime, user-systemd, Steam, Proton, Wine, Gamescope, Skyrim, private
+root, or proprietary input was launched or inspected.
+
+## Historical/superseded - 2026-08-31 F-284B Phase 2 native namespace proof build
+
+**Confirmed (offline/process-free):** the Release native target now contains
+the authenticated-FD namespace command and bounded test-only executor. The
+test-linked core executes the installed root-owned bwrap 0.11.0 helper through
+`/proc/self/fd/N`; the production ELF still exposes only admission actions
+and gate-0 launch refusal. The inert proof passed with sealed manifest/20
+component mounts, private tmpfs roots, broad trusted-host read-only `/usr`,
+`/bin`, `/lib`, `/lib64`, `/etc`, `/proc`, and `/dev` execution surfaces (not
+sealed and not a confidentiality sandbox), read-only checks, hostile-startup
+fixtures, high-FD closure, substitution/refusal, and descendant EOF/process-
+group timeout/reap barriers. This verifies sealed snapshots only and does not
+claim production helper/lifecycle migration or production cgroup/prefix
+cleanup.
+The authenticated builder itself emits only the closed
+`/sealed/<single-safe-name>` destination grammar; nested/traversal,
+host/runtime, duplicate, and unsealed overlays are refused before command
+construction.
+The historical checkpoint canonical Release artifact was 73,528 bytes, mode
+`0755`, SHA-256
+`14ad73698feb95eb936c321383dc6663eb577df5e01e89a7cdf91c87588e8010`, with no
+ELF Build ID; two clean path-distinct Release builds are byte-identical.
+Native/configured CTest are `1/1` and `52/52`; focused F-284B/runner/v8 is
+`58/58`. Built binaries remain ignored and are not repository material.
+
+## Historical/superseded - 2026-08-31 F-284B canonical native clean bootstrap and sealed snapshots
+
+**Historical/superseded (offline/process-free):** the canonical Release artifact
+`build/offline/ogc_f284b_bootstrap` is 72,952 bytes, mode `0755`, SHA-256
+`70baa88b410c59bc0dd1a9b44097263b904909e9ab11b6a88e6759eb27866a14`, with no
+ELF Build ID. Two clean path-distinct Release builds are byte-identical, and
+the native/configured offline CTest targets pass `1/1` and `52/52`. The
+artifact is ignored build output;
+no binary is repository material. The shell wrapper is fixture-only and public
+actions typed-refuse without probing the ELF. Historical source identities at
+that checkpoint were
+runner 4,867 bytes /
+`11da5a7bd5bd9c224ef0447f832d6e9972125ca59ab334b3c6843fd806d71fcc`,
+packet 20,825 bytes /
+`d2dd2c72198e8339ff6424d7d775d980b0ca3d2d502004b37fd514bcd71fdd54`, lifecycle
+95,336 bytes /
+`b98acfd2f886a27f7cf225b5a9929b9a63743c06cc73f24d7959fa34ed1cb714`, and
+manifest 9,975 bytes /
+`28c418ce9d1b4f88169dfefc893663f2867b6c365980fbbfa0e1017e80679499`.
+
+All subsequent same-day F-284B build/identity entries are retained as
+historical/superseded evidence; they are not current artifact authority.
+
+## Historical/superseded - F-284B native clean bootstrap and sealed snapshots
+
+**Historical/superseded evidence (offline/process-free):** configured offline CTest was
+`52/52`,
+including native bootstrap CTest `1/1`. The standalone Linux bootstrap is
+37,792 bytes, mode `0755`, SHA-256
+`dd9311e0e387400e6047e6ff64e2e44ed59b500be1b3e06e92f2b09bacae091f`, Build ID
+`63e44d0fe2b76f9f4e722e32650424c6def9f818`. It is ignored build output and
+is not a plugin/package dependency. OpenSSL Crypto was found at the pinned
+host development interface; no Windows/plugin rebuild was needed. Existing
+plugin identities remain DLL
+`3747bfcddc61bdcf8c1fd4010ff8a927f5a46056fb0ad9887514e3d731441f1b` and ZIP
+`6c9b2be34d6ebad1e4eccb93f945f6568b4d1fc90933b76636fbcecc5b7cbdba`.
+
+No runtime, systemd, or private-root process was launched. Namespace
+execution remains **Unknown**.
+Then-current historical shell/packet/manifest identities were respectively 7,319 bytes /
+`0ee8945867f4e029630301b069957eaf2b7ace994814e40cc349bb0bf02b730a`, 17,476
+bytes / `bb17879f5997c7915aac0f23d4784bcc3eef7f4628c70aae5e1221927724cc44`,
+and 9,975 bytes /
+`13bb4a71b9363428c8a799e063dfc7dad9204c638eb4889093141364e1baff93`.
+The held lifecycle is 95,336 bytes /
+`23e773eee3f7c7b75498fc0b0d1bb112a51b6d7f667738da5d65c3befbb37c46`.
+
+## Historical/superseded - 2026-08-31 F-284B consolidated held-surface correction
+
+**Confirmed (offline/process-free):** no native or Windows rebuild was
+needed; this correction only changed shell/Python/docs/tests. Current
+identities are lifecycle `95314` bytes / SHA-256
+`9a206951bb662ff87735258443fd8fc61f03a44cd65e7a2b51267f7f46d6f311`, shell
+runner `6966` / `267fc8d7ecab42b36bb7e8931c8118637285e699a31ba82c1bb330e0afe3b281`,
+packet `17476` /
+`bb17879f5997c7915aac0f23d4784bcc3eef7f4628c70aae5e1221927724cc44`, and
+manifest `9975` /
+`c094a054b032464efc26e439ff2f6925768d88465627118cac9f4544a1639ed9`.
+The existing plugin identities remain DLL `3747bfcddc61bdcf8c1fd4010ff8a927f5a46056fb0ad9887514e3d731441f1b`
+and ZIP `6c9b2be34d6ebad1e4eccb93f945f6568b4d1fc90933b76636fbcecc5b7cbdba`.
+
+Focused F-284B/runner/v8 is `56/56`; shared observer tests are `99/99` with
+one opt-in real-scope skip; offline CTest is `51/51`; synthetic-only broad
+selection is `820/820` with six ordinary skips. The selection excluded
+`tests.test_get_land_texture_static_ir`,
+`tests.test_get_land_texture_zydis_ir`,
+`tests.test_get_land_texture_pe_correspondence`, and
+`tests.test_land_texture_selection_v7` to prevent private-path LAND
+validation, in addition to the five fully qualified prohibited live systemd
+IDs listed in the current CHANGELOG entry. No runtime or user-systemd service
+was launched. A prior broad selection read a private versionlib path
+read-only, with no mutation; its result is superseded. Older same-day F-284B
+build/count entries below are historical and superseded by this current packet
+record.
+
+## Historical/superseded - 2026-08-31 F-284B registered descriptor-I/O broker continuation
+
+**Confirmed (offline/process-free):** the inner F-284B lock continuation now
+uses the descriptor-I/O FD already registered by `f284b_hold_project_helpers`
+and revalidates its manifest identity before invoking `lock-exec`. The
+unregistered duplicate-hold path is removed. A broker integration regression
+proves registered descriptor execution after FD sanitization and closure of
+an unrelated inherited descriptor. No native or Windows rebuild was needed;
+the existing DLL and ZIP identities remain unchanged.
+
+The lifecycle is `71629` bytes,
+`fa74c440f9a68ef5886a7d03485677094e2e9c5c54dcb7cf1c540f4c2bf3b434`; runner
+`6887` bytes,
+`423e69b14cbe27700c1c7e30c3332d4b12126f1070faa42b74384781eb462d6c`; and
+manifest `9975` bytes,
+`5bdfc59105bdabc75aa355dfc6373f64f47b9392268a2416a722ebf827fb8082`.
+Focused F-284B is `34/34`, combined process-free coverage `187/187` with one
+opt-in real-scope skip, safe Python discovery `880/880` with 15 skips after
+excluding five prohibited live user-systemd RNAM tests, and offline CTest
+`51/51`. The readonly gate is `0`; no runtime or user-systemd service ran.
+
+## Historical/superseded - 2026-08-31 F-284B held-FD scanner and child-boundary validation
+
+**Confirmed (offline/process-free):** no native or Windows rebuild was needed
+for this Python/shell/test-only correction. Existing DLL mode `0755`, size
+`1527296`, SHA-256
+`3747bfcddc61bdcf8c1fd4010ff8a927f5a46056fb0ad9887514e3d731441f1b` and ZIP
+mode `0644`, size `522312`, SHA-256
+`6c9b2be34d6ebad1e4eccb93f945f6568b4d1fc90933b76636fbcecc5b7cbdba` remain
+unchanged. The descriptor broker is `24516` bytes,
+`1cfbe376323825e919d36bc9600bdbd31b912481fc06cb93e56a00d8c0866759`; the
+capture helper is `20951` bytes,
+`b4767e041566fbfbb1b4e3660747279def5520a32c92d24bb54183d8a4590409`; the
+lifecycle is `71083` bytes,
+`a909d749e1cd6ac2a34104654f46cb0779906772de741ce5f46d992aea32b570`; the
+shell runner is `6887` bytes,
+`0b324e8208f87806173a74b436a8c8cf299824dad3eb60e0e9d6e62f99b7261a`; and the
+9975-byte manifest is
+`1b77702461cc168ca045732ce6bb8fc45613c496fe8328e47989ec1ed94f8f76`.
+
+Focused F-284B is `33/33`; combined process-free observer/LAND/F-284B is
+`186/186` with one opt-in real-scope test skipped; safe Python discovery is
+`879/879` with 15 skips after explicitly excluding five prohibited live
+user-systemd RNAM tests; offline CTest is `51/51`. Bash syntax, Python
+compilation/compileall, and `git diff --check` pass. The launch gate remains
+literal `0`; no runtime, user-systemd harness, private root, or retry was
+performed. Live manager/Proton behavior remains Unknown.
+
+## Historical/superseded - 2026-08-31 F-284B final descriptor-helper identity refresh
+
+**Confirmed (process-free):** no native or Windows rebuild was needed. The
+existing DLL remains mode `0755`, size `1527296`, SHA-256
+`3747bfcddc61bdcf8c1fd4010ff8a927f5a46056fb0ad9887514e3d731441f1b`; the ZIP
+remains mode `0644`, size `522312`, SHA-256
+`6c9b2be34d6ebad1e4eccb93f945f6568b4d1fc90933b76636fbcecc5b7cbdba`.
+The final 9720-byte manifest SHA-256 is
+`aa217cfe413ddd96d381d003eb71aae3fa0f39460b4a3848786d3632991c3664`.
+The descriptor broker is 16533 bytes,
+`c9041d64f119c1ca58e4d8208d7845499d76d48116e7345b6aa42035651665e9`; the
+lifecycle is 58257 bytes,
+`3a0cbb46d2fe1fa096db886501c622b066bb3f92c286e3d2863709b4932883cf`; and
+the shell runner is 6887 bytes,
+`3590b214c9ca412da133521bde1660a96a06151704df68e737023ad461afc315`.
+Focused F-284B/F-284/v8 is `43/43`; safe discovery is `870/870` with 15
+skips and five prohibited live tests excluded; offline CTest is `51/51`.
+No runtime or user-systemd harness was launched.
+
+## Historical/superseded - 2026-08-31 F-284B held-source repair
+
+**Confirmed (process-free):** this shell/Python-only repair did not change
+native inputs, so no Windows/plugin rebuild was performed. Existing DLL
+identity is mode `0755`, size `1527296`, SHA-256
+`3747bfcddc61bdcf8c1fd4010ff8a927f5a46056fb0ad9887514e3d731441f1b`; the
+existing ZIP is mode `0644`, size `522312`, SHA-256
+`6c9b2be34d6ebad1e4eccb93f945f6568b4d1fc90933b76636fbcecc5b7cbdba`.
+
+At that historical checkpoint, packet preflight reported 19 components, 11 inputs, and manifest
+SHA-256 `aa217cfe413ddd96d381d003eb71aae3fa0f39460b4a3848786d3632991c3664`.
+The descriptor broker is 16533 bytes, SHA-256
+`c9041d64f119c1ca58e4d8208d7845499d76d48116e7345b6aa42035651665e9`;
+the lifecycle is 58257 bytes, SHA-256
+`3a0cbb46d2fe1fa096db886501c622b066bb3f92c286e3d2863709b4932883cf`;
+and the shell runner is 6887 bytes, SHA-256
+`3590b214c9ca412da133521bde1660a96a06151704df68e737023ad461afc315`.
+
+Focused F-284B is `24/24`; prior combined configured offline CTest remains
+`51/51`. No runtime or user-systemd harness was launched; fresh broad CTest
+targets not present in the configured tree are not counted as passed.
+
+## Historical/superseded - 2026-08-31 F-284B pre-root admission correction
+
+**Confirmed (process-free):** no native or Windows rebuild was needed for this
+shell/Python-only repair. Existing plugin/package identities remain DLL mode
+`0755`, size `1527296`, SHA-256
+`3747bfcddc61bdcf8c1fd4010ff8a927f5a46056fb0ad9887514e3d731441f1b`, and ZIP
+mode `0644`, size `522312`, SHA-256
+`6c9b2be34d6ebad1e4eccb93f945f6568b4d1fc90933b76636fbcecc5b7cbdba`.
+
+The current F-284B manifest is 9720 bytes, mode `0644`, SHA-256
+`aa217cfe413ddd96d381d003eb71aae3fa0f39460b4a3848786d3632991c3664`; shell
+authority is 6887 bytes, mode `0755`, SHA-256
+`3590b214c9ca412da133521bde1660a96a06151704df68e737023ad461afc315`; and
+the lifecycle library is 58257 bytes, mode `0644`, SHA-256
+`3a0cbb46d2fe1fa096db886501c622b066bb3f92c286e3d2863709b4932883cf`.
+The runner-outcome writer is mode `0755`, size `3923`, SHA-256
+`ddda09975eb43c23d34b8bddfbb4e220e3c6297c27bab39fb975f52daab9482a`.
+Focused F-284B/F-284/v8 tests are `43/43`; shell syntax and Python
+compilation pass. No runtime or user-systemd harness was launched.
+
+The post-capture failure finalizer is covered process-free for setup refusal,
+missing/invalid native logs, terminal publication failure, and envelope
+publication failure. After exactly-once measured cleanup, no durable native
+terminal yields malformed runner plus lifecycle records; a durable terminal
+followed by later publication failure yields runner-only typed failure and no
+lifecycle. Safe Python discovery is `868/868` with 16 skips after explicitly
+excluding five prohibited user-systemd/real-scope harness tests. Existing
+offline CTest is `51/51`; the fresh schema-8 CTest subset is `3/3`.
+
+## Historical/superseded - 2026-08-31 F-284 schema-8 offline boundary
+
+**Confirmed (process-free):** the schema-8 Python contract, strict parser,
+descriptor-rooted fake runner, and pure native memory gate were validated
+without starting a runtime. The nominal `--launch` action is explicitly
+refused before root creation: its Python process-group draft has not been
+hosted by the reviewed cgroup plus dedicated-prefix scanner/cleanup boundary
+used by the LAND runners. The repository's pinned
+`localhost/grass-oracle-builder:latest` image rebuilt the Windows plugin and
+package in `build/validation-win-f284` with `/work` mounted and all build
+parallelism capped at four. New source inputs still require the lifecycle
+integration and independent review before launch.
+
+Focused Python tests are `18/18` (7 parser/contract and 11 runner); the
+standalone native gate test passes under `-Wall -Wextra -Wpedantic -Werror`
+and its fresh CMake/CTest target is `1/1`; the focused schema-8 CTest subset
+(`runner`, `v8`, and `contract`) is `3/3`. The test
+boundaries cover complete/mismatch/refused parser values, LF/CRLF/truncation,
+namespace/schema rejection, owner-exclusive publication, fresh roots, lock
+contention, and fake no-native publication. The full-runner fake regression
+executes all five fake modes, enumerates every regular capture artifact, and
+feeds each artifact to production validation and publication; all refuse and
+no native terminal/envelope is created. Production integration remains false.
+
+The safe repository-wide Python discovery run is `846/846` with `16` skips;
+the four user-systemd RNAM tests were explicitly excluded because running that
+host harness is prohibited for this milestone. No prohibited runtime or
+systemd harness was launched. Existing offline CTest remains `51/51` (the
+configured build tree predates the new top-level schema-8 target). A fresh
+host-side configure cannot compile the plugin because Windows SDK headers are
+not installed, but the pinned container build above supplied that toolchain;
+no cross-built test executable was launched. An attempted broad fresh host
+CTest run is not claimed: it passed the 15 available tests and reported six
+older native targets `Not Run` because their executables were absent. The
+reported native counts are therefore the focused fresh target `1/1` and the
+existing configured offline tree `51/51` only.
+
+The previous package digest shown in historical sections is not the F-284
+contract identity: the native mode now binds stable contract digest
+`959ef846e388f9c4424778fa80856dc075540fb4ad6687dfdaaaa7cdf384bf1d`. The
+future reviewed boundary will place the exact post-build DLL digest
+`3747bfcddc61bdcf8c1fd4010ff8a927f5a46056fb0ad9887514e3d731441f1b` in the
+envelope; no self-referential file hash is used. The package is mode `0644`,
+size `522312`, SHA-256
+`6c9b2be34d6ebad1e4eccb93f945f6568b4d1fc90933b76636fbcecc5b7cbdba`; its
+embedded DLL matches the mode `0755`, size `1527296` plugin byte-for-byte.
+The launch-review manifest binds these build identities and component source
+identities; it is 1485 bytes with SHA-256
+`1bde451e1afe870f83231f9f89e8c959472696cdd91982ba48ed9ae017601a4a`.
+
+The post-test source hardening was also checked process-free: native page
+admission now requires main-module `MEM_IMAGE` allocation ownership, the
+disabled real path binds the canonical stock-image/plugin digests before any
+future roots, and helper stdout/stderr are polled through capped temporary
+files with bounded timeouts. The pinned Windows build completed, but the
+cgroup/prefix lifecycle integration remains before any launch consideration;
+the new DLL/ZIP identities are build identities only.
+
+## 2026-08-31 - F-283 offline PE correspondence audit
+
+**Confirmed (process-free):** F-283 is a Python/CMake test boundary and does
+not modify the release plugin. The explicit image/Address Library inputs were
+authenticated twice with byte-identical outputs. The target is raw-backed;
+preferred-base mapping preserves the interval digest
+`5ae6d9a94760dc218c98c2029709029048d4e8badd062f5eddde21bb6bfb2c3e`; the
+relocation audit counted `967` blocks, `169714` records, and zero target
+overlaps. The canonical spec is 3820 bytes, SHA-256
+`022e1d8ba52efa410f622ce35c19fe0bb5ccee53f5c7787cf6e8318981764459`.
+
+Focused F-283 Python tests pass `9/9`; offline CTest passes `51/51`; safe full
+Python discovery passes `832/832` with 11 environment-gated skips. No runtime,
+systemd, Steam/Proton/Wine/Gamescope,
+run-03, or private evidence mutation occurred. No Windows/plugin rebuild is
+needed because only offline Python/CMake/docs inputs changed. Existing
+package identities remain unchanged: DLL mode `0755`, size `1516032`,
+SHA-256 `e5cd8f13e4be2ec6bd2f62f32f0efb73d635a6cf43dd70e5218b0f0477b69360`;
+ZIP mode `0644`, size `518116`, SHA-256
+`d81595c960fc212f506ad8226d18158b27027dc969c6b30004323cf33ca0823b`, with
+the embedded DLL hash matching. The result is scoped static evidence, not a
+live loaded-byte attestation; production integration remains false.
+
+## 2026-08-31 - F-282A authenticated descriptor hash and representation finding
+
+**Confirmed (offline build):** strict F-282 native targets rebuild with the
+bounded in-process SHA-256 implementation. The generated helper is mode
+`0755`, size `429176`, SHA-256
+`94d3cccdc39810200e3d1ae8c4e7ca4b24ac812bfef30af5757e092fd22c2831`; it is
+ignored and not a release artifact. Production descriptor tests include a
+sealed project-authored noncanonical 349-byte vector asserted as canonical;
+the helper refuses `expected-hash` with zero facts.
+
+**Confirmed (process-free real input):** repeated authenticated analyses are
+byte-identical and still return `decode-failed` at offset `4`, with zero CFG
+facts. The authenticated on-disk interval is not a valid contiguous x64
+function body at offset `4`; this is not a Zydis coverage defect. **Unknown:**
+on-disk/loaded-code representation, DRM/packing/transformation, or Address
+Library meaning. No correspondence audit was started; independent review is
+required first.
+
+**Confirmed (validation):** focused F-282 tests pass `9/9`; the F-282 CTest
+boundary remains `2/2`; the existing offline CTest remains `48/48`; and the
+safe Python suite remains `823/823` with 11 prohibited user-systemd skips.
+No Windows/plugin rebuild is needed because release plugin inputs are
+unchanged. Existing DLL/ZIP identities remain unchanged as recorded below.
+
+## 2026-08-31 - F-282 initial sealed-input Zydis recovery (superseded by F-282A)
+
+**Confirmed (offline build):** with the pinned Zydis package supplied through
+`CMAKE_PREFIX_PATH`, the F-282 helper/test target builds under strict
+warnings-as-errors and no more than four jobs. The helper is generated under
+the ignored build tree, mode `0755`, size `424880`, SHA-256
+`52ca369a52b55320b5435c80f7677166721b72db0fcd764344340fa829820e82`; it is
+not a release/plugin artifact. Existing DLL/ZIP identities are unchanged:
+DLL mode `0755`, size `1516032`, SHA-256
+`e5cd8f13e4be2ec6bd2f62f32f0efb73d635a6cf43dd70e5218b0f0477b69360`; ZIP
+mode `0644`, size `518116`, SHA-256
+`d81595c960fc212f506ad8226d18158b27027dc969c6b30004323cf33ca0823b` with
+the embedded DLL hash matching.
+
+**Confirmed (process-free validation):** the F-282 CTest boundary passes `2/2`
+(`offline_land_texture_zydis_tests` and its Python integration test); the
+focused Python suite passes `8/8` with explicit static inputs and the combined
+F-281/F-282 static suite passes `29/29`. Safe full Python discovery passes
+`822/822` with `11` skips; only prohibited user-systemd harnesses are
+excluded. Two authenticated supervisor runs
+are byte-identical and yield Zydis `decode-failed` at offset `4`, zero CFG
+facts, and `production_integration=false`. Isolated Python CLI imports, helper
+identity/size/seal checks, malformed/oversized output, schema mutations, and
+bounded timeout/overflow paths are covered. No runtime or prohibited host
+harness was launched, and no private/proprietary/generated content is tracked.
+
+**Unknown:** runtime compatibility, loaded-code correspondence, helper roles,
+and all selector semantics remain unobserved. No Windows/package rebuild is
+required because the plugin and package inputs did not change.
+
+## 2026-08-31 - F-281A authenticated GetLandTexture static decoder
+
+**Confirmed (offline):** no native source, DLL, ZIP, fixture, or runtime
+artifact changed. The explicit stock image and Address Library identities,
+Address Library mapping, and exact 349-byte `.pdata` interval were reproduced
+by `tools/get_land_texture_static_ir.py`; the interval SHA-256 is
+`5ae6d9a94760dc218c98c2029709029048d4e8badd062f5eddde21bb6bfb2c3e`.
+
+**Confirmed (process-free validation):** the canonical static spec validates
+twice identically, and focused static tests pass `21/21`. The analyzer
+authenticates `/usr/bin/objdump`, executes it through a held descriptor, and
+feeds it an owner-only sealed memfd of the authenticated image. The sealed
+input is revalidated after the child boundary. Its bounded listing is refused
+as `decoder-undecodable-instruction`; evaluator output is typed
+`selection=not-admitted` with `production_integration=false`. No executable
+bytes, Address Library records, private paths, or raw disassembly are tracked.
+The held decoder identity is root-owned mode `0755`, size `469808`, SHA-256
+`b947cc7fae5e951ca6009bbc72889a35d2af7a832416de0489c607c7598472b2`.
+Existing native CTest
+and packaged artifact identities are unchanged; a Windows rebuild is not
+needed for this Python/docs-only milestone. No runtime was launched.
+
+The tracked canonical spec is 2,643 bytes, SHA-256
+`d0f4267954785a3776050614122d15b86cba744ceaeadb881138671c2578d617`; its
+three new tool identities are analyzer
+`7172a08dca4f1deadcb4e5c2454adb371bf4cf74ab762c7310545350c3cd2dbe`,
+validator `9f98353518926f9293cdf525ba1f382df6d54961360bc4f3d0ff9ca1f9cdc310`,
+and evaluator
+`ff02252e41a49dd210d1b23f3b2900d3933c787ce1b4d75af360c9b03581e703`.
+The safe Python discovery run is `814/814` with 11 skips: prohibited
+user-systemd harnesses were disabled and existing environment-gated tests
+remained skipped; no prohibited harness was run.
+The existing package remains DLL mode `0755`, size `1516032`, SHA-256
+`e5cd8f13e4be2ec6bd2f62f32f0efb73d635a6cf43dd70e5218b0f0477b69360`, and
+ZIP mode `0644`, size `518116`, SHA-256
+`d81595c960fc212f506ad8226d18158b27027dc969c6b30004323cf33ca0823b` with
+the matching embedded DLL.
+
+**Unknown:** runtime compatibility and all selector/helper semantics remain
+unobserved. The next smallest question is newly reviewed function-local
+decoder/control-flow recovery; no run-03 is justified.
+
+## 2026-08-31 - F-280 run-02 refusal and production framing repair
+
+**Confirmed (retained private evidence):** exactly one reviewed `run-02`
+command exited `1` after `25.479` seconds; no retry occurred. The native raw
+log is mode `0600`, size `1173`, SHA-256
+`8f79d93bb691e6a9ee68c4e32ace83331a0d4574b1de2b63a3db8882ef7b0718`.
+Setup telemetry is mode `0600`, size `151`, SHA-256
+`14b180eac27532c559e29d935958692fe84290ba8877271ca88252653b8a7f98`.
+The Proton log is mode `0600`, size `338876`, SHA-256
+`d931af1c7267739e3130ff8ad3d60c17b9dde64e3ca913868316cc101cebb91c`;
+Gamescope is mode `0600`, size `0`, with the standard empty-file SHA-256.
+No relevant survivor was observed. The retained roots were read only.
+
+**Confirmed (process-free):** the production normalizer now checks the
+bounded v7 spdlog startup/active/admitted framing, exact identity fields,
+role, order, uniqueness, timestamp/level, complete LF/CRLF records, and a
+required final LF. Unknown or mutated v7 namespace text/events and truncated
+records refuse. The retained raw log validates read-only through both
+`--terminal` and `--refusal-envelope` modes and normalizes to status `refused`, failure
+`unexpected-texture-provenance-anonymous-content-other-refused`, repetition
+2, and zero observations. JSON-only synthetic fixtures use explicit
+`--json-only-test`; the real launch path does not.
+
+**Confirmed (validation):** focused v7 tests pass `24/24`; the combined v6/v7
+parser regression passes `35/35`; native CTest remains `48/48`. The safe
+Python suite passed `771/771` with seven skips; only the prohibited
+user-systemd harness tests were excluded. No v7 test failed.
+Shell syntax, compileall/py_compile, diff, and tracking/privacy checks are
+recorded below after this repair. Native inputs
+were unchanged, so no Windows rebuild is required and existing DLL/ZIP
+identities remain unchanged. No runtime was launched or retried.
+
+**Conclusion/Unknown:** this is bounded refusal/provenance evidence only.
+The final inexpensive content route is closed for this fixture; anonymous
+content bytes/source and general selection behavior remain Unknown. No
+run-03 is recommended without a new hypothesis.
+
+## 2026-08-31 - F-279 descriptor-rooted child boundary and finalizer status repair
+
+**Confirmed:** no native C++ or packaged artifact inputs changed, so no
+Windows rebuild is required. The existing DLL remains mode `0755`, size
+`1516032`, SHA-256
+`e5cd8f13e4be2ec6bd2f62f32f0efb73d635a6cf43dd70e5218b0f0477b69360`; the ZIP
+remains mode `0644`, size `518116`, SHA-256
+`d81595c960fc212f506ad8226d18158b27027dc969c6b30004323cf33ca0823b`, with
+the same embedded DLL hash. The fixture, manifest, and three 136-byte DDS
+identities are unchanged.
+
+**Confirmed (process-free):** focused v7 tests pass `23/23`, covering
+descriptor-rooted public-leaf swaps across staging/child/publication windows,
+terminal and envelope collision/error status codes, exact descriptor-rooted
+activation containment, malformed fallback rc `4`, and terminal-first
+publication. Full Python discovery passes `792/792` with seven skips. Bash
+syntax, compileall/py_compile, and diff checks pass; existing native offline
+CTest remains `48/48`. No runtime was launched or retained private root
+modified. Descriptor-rooted Proton/Skyrim
+compatibility remains Unknown.
+
+## 2026-08-31 - F-278 role-bound roots and descriptor-authenticated publication
+
+**Confirmed:** native C++ and packaged artifact inputs were not changed. No
+Windows rebuild is required. The existing DLL remains mode `0755`, size
+`1516032`, SHA-256
+`e5cd8f13e4be2ec6bd2f62f32f0efb73d635a6cf43dd70e5218b0f0477b69360`; the ZIP
+remains mode `0644`, size `518116`, SHA-256
+`d81595c960fc212f506ad8226d18158b27027dc969c6b30004323cf33ca0823b`, with
+the same embedded DLL hash. The v7 ESP, manifest, and three 136-byte DDS
+identities are unchanged.
+
+**Confirmed (process-free):** focused v7 coverage is `21/21`, including role
+binding, fresh-root creation/hold replacement refusal, descriptor/device/inode
+authentication, terminal collision, and outcome/lifecycle fault injection.
+The full Python discovery suite is `790/790` with seven skips. Existing native
+offline CTest remains `48/48`; the helper and shell/writer changes do not alter
+native inputs. Bash syntax, Python compileall/py_compile, and diff checks pass.
+No runtime or retained private root was touched; runtime behavior remains
+Unknown and independent review is still required.
+
+## 2026-08-31 - F-277 aftermath and process-free failure-boundary repair
+
+**Confirmed:** the repair changed only v7 shell/Python lifecycle tooling and
+tests; native C++ inputs and the packaged artifact inputs are unchanged. No
+Windows rebuild is required. Existing identities remain: DLL mode `0755`,
+size `1516032`, SHA-256
+`e5cd8f13e4be2ec6bd2f62f32f0efb73d635a6cf43dd70e5218b0f0477b69360`; ZIP
+mode `0644`, size `518116`, SHA-256
+`d81595c960fc212f506ad8226d18158b27027dc969c6b30004323cf33ca0823b`, with
+matching embedded DLL hash. The three deterministic DDS identities and
+121344-byte ESP identity are unchanged.
+
+**Confirmed (offline):** focused v7 fake lifecycle and finalizer tests cover
+early child exit/no native log, timeout/missing log, invalid log,
+terminal-first runner publication, cleanup/survivor fields, and no retry;
+XDG projection is compared with the frozen v6 source. No Skyrim, Proton, Wine,
+Steam, Gamescope, or runtime process was launched. Runtime behavior remains
+Unknown and another independent review is required.
+
+Validation counts: focused v7 `17/17`; full Python discovery `786/786` with
+seven skips; native offline CTest `48/48`; `bash -n`, Python `compileall`, and
+`git diff --check` passed. No native or Windows rebuild was needed because C++
+and packaged artifact inputs were unchanged.
+
+Follow-up validation: focused v7 `17/17` after the real-child reap/status
+repair. The existing DLL, ZIP, ESP, manifest, and three DDS identities remain
+unchanged; no native or Windows rebuild was needed. The real-equivalent test
+uses only a project-owned nonzero child and proves stale-status replacement and
+null on unavailable identity. No runtime was launched.
+
+## 2026-08-31 - F-276 v7 shared lock/telemetry repair (process-free)
+
+**Confirmed:** no native source or artifact inputs changed, so the existing
+v7 Windows DLL/ZIP identities remain valid. The v7 runner now uses the exact
+v2/v6 `runtime/private/.land-v2-native.lock` protocol and passes its held
+capture descriptor/device/inode facts through the shared setup publisher.
+Focused v7 contention/telemetry tests passed `14/14`; the v7, v6, and shared
+prelaunch bridge set passed `99/99`; the combined v2-v7/lifecycle set passed
+`200/200` with one skip; and the full Python suite passed `783/783` with seven
+skips. All passed without launching a runtime. Runtime behavior remains
+**Unknown**.
+
+## 2026-08-31 - F-275 v7 authenticated overlay/lifecycle repair (process-free)
+
+**Confirmed (offline validation):** the v7 shell now binds a future real child
+to a fresh owner-only game overlay and dedicated prefix. The overlay validator
+authenticates source executable links, the v7 fixture, all three generated
+136-byte DDS files, GrassOracle.dll, Address Library, and the exact
+five-master-plus-fixture `Plugins.txt`. The real command uses the exact
+contract-derived environment and the v6 Gamescope/headless launcher; it does
+not invoke a source loader against detached runtime Data.
+
+**Confirmed (process-free validation):** focused v7 tests passed `12/12`, the
+prefix scanner/cgroup tests passed `79/79` with one explicit skip, and the
+full Python discovery passed `781/781` with seven explicit skips. They
+cover contract exhaustiveness, detached Data/stale activation rejection,
+fresh-root safeguards, complete/refused/malformed terminal paths, outliving
+descendants, timeout, and unrelated lookalike processes. `bash -n` and Python
+compilation passed. No Skyrim, Proton, Wine, Steam, Gamescope, or runtime
+process was launched.
+
+The real setup-only path also reuses the v6 authenticated private-prefix
+registry add/readback boundary, with no v6 overlay rewrite. This remains
+process-free evidence of invocation wiring only; runtime registry behavior is
+**Unknown**.
+
+**Artifact identity (unchanged):** `GrassOracle.dll` mode `0755`, size
+`1516032`, SHA-256
+`e5cd8f13e4be2ec6bd2f62f32f0efb73d635a6cf43dd70e5218b0f0477b69360`; ZIP mode
+`0644`, size `518116`, SHA-256
+`d81595c960fc212f506ad8226d18158b27027dc969c6b30004323cf33ca0823b`, with
+the embedded DLL hash matching. Runtime behavior remains **Unknown** and the
+future real run remains independently review-gated.
+
+The real setup pins the selected Proton/Gamescope/profile/launcher/Wine
+dependencies by exact path, size, SHA-256, and mode, including the observed
+0555 mode of the two ntdll inputs. Proton-created prefix directories are
+checked with the reviewed no-group/other-write invariant.
+
+## 2026-08-29 - F-272 v6 retained-run closeout and finalization repair
+
+**Confirmed (retained runtime, not a build):** exactly one authorized v6
+`run-01` exited `1` after approximately `23.8` seconds. Cleanup and retention
+were both `0`; no in-scope process survived and no retry occurred. The raw
+log is mode `0600`, size `1143`, SHA-256
+`f7d589ca8f71a44e5393d2eb6a21a1ec7f51a9395bea8ee075a97db17aaaa872`; the
+Proton log is mode `0600`, size `344652`, SHA-256
+`913493d28c34d6cbf7c7b0de7714c7031d82c3a52a2d663e844beaff1b474c29`.
+Prelaunch is mode `0600`, size `150`, SHA-256
+`6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891`; the
+NativeRunOutcome is mode `0600`, size `182`, SHA-256
+`2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`.
+The outcome is stale `admission`/`staged-surface-failed`; no typed terminal or
+envelope was published by the retained run, and its private capture/runtime
+were not modified.
+
+**Confirmed (bounded result):** the raw schema-6 terminal validates offline as
+status `refused`, observation count `0`, case/point `2/2`, pointer `other`,
+nested ID `zero-form-id`, and nested source `no-or-empty-source`. This rules
+out controlled nested TXST pointer/reference and fixture-source provenance
+for this fixture/run only. It does not prove clone/synthesis behavior, content
+values/assets, or engine selection.
+
+**Confirmed (offline repair validation):** the v6 finalizer now validates the
+terminal first, then uses complete-log validation for complete runs or the
+dedicated strict `--refusal-envelope` operation for the exact nested
+diagnostic refusal. It publishes valid refused terminal/envelope artifacts
+individually with owner-only exclusive writes and records a truthful nonzero
+`terminal`/`valid-terminal-refused`/`failed` native outcome with zero
+observations. Generic/malformed/cross-version logs remain
+`native-log`/`native-log-refused` and publish neither typed artifact. The two
+individual writes are atomic/exclusive; no multi-file transaction is claimed.
+No v2-v5 finalization code was changed. The current v6 artifact remains mode
+`0755`, size `1485312`, SHA-256
+`568b75d00781028b48c561abeef4811573a537ade7d86e140dd82944f7f4eb0a`, and its
+package remains mode `0644`, size `509952`, SHA-256
+`e6042b880e754beab94244f4dd223d3a0e43e7644add1bbd36839aedaffd6443`.
+
+**Design only (next boundary):** v7 content provenance is not implemented.
+The pinned xEdit/Mutagen/CommonLib sources establish TXST texture slots and
+LTEX TNAM, but not safe runtime loading/preservation of missing-path synthetic
+content. A future project-owned, asset-free content fingerprint requires that
+loadability proof first; a match would establish only nested TXST-content
+provenance, not FormID/pointer identity or LAND selection.
+
+## 2026-08-29 - F-272 v0.3.75 v6 nested texture-set provenance diagnostic
+
+**Confirmed (offline build):** the pinned `grass-oracle-builder` built the
+dedicated v0.3.75 v6 probe in
+`build/validation-win-land-v6` with manifest installation disabled and
+parallelism `4`. The v6 contract binds the exact frozen v5 fixture (size
+`121242`, SHA-256
+`0eed3d974ef3592ce4c8f0f7f176d6b46144a0ed2a2f54e60153a98552319db8`) and
+manifest SHA-256
+`67f62cb2580ea642f7b875afa6a623febe1661aa8d27f309015c9410a2030ed9`.
+The PE64 DLL is mode `0755`, size `1485312`, SHA-256
+`568b75d00781028b48c561abeef4811573a537ade7d86e140dd82944f7f4eb0a`; the
+package is mode `0644`, size `509952`, SHA-256
+`e6042b880e754beab94244f4dd223d3a0e43e7644add1bbd36839aedaffd6443`, and
+contains the same DLL bytes. No runtime was launched.
+
+Build command (maximum four jobs):
+
+```text
+podman run --rm -v "$PWD:/work:Z" -v "$PWD/.cache/vcpkg:/root/.cache/vcpkg:Z" -v skyrim-preloader-vcpkg-cache:/vcpkg-cache -e OGC_BUILD_DIR=/work/build/validation-win-land-v6 -e OGC_DIST_DIR=/work/build/validation-win-land-v6/dist -e OGC_VCPKG_INSTALLED_DIR=/work/build/vcpkg_installed grass-oracle-builder
+```
+
+**Confirmed (offline validation):** the v6 focused suite passed `11/11`; the
+v2-v6 LAND focused set passed `55/55`. The compiled nested-provenance helper
+CTest passed `1/1`. Current full Python discovery passed `769` tests,
+including `762` successful non-skipped tests and `7` explicit skips. The prior
+v5 checkpoint was `758` tests (`751` successful non-skipped and `7` skips).
+Shell,
+Python compilation, artifact/package inner-hash, and diff checks were run
+without launching a runtime during the build/validation portion. The single
+retained v6 run and its post-run repair are documented above; no additional
+v6 retry is authorized.
+
+**Confirmed (offline repair validation):** the v6 publication regression
+exercises an exact raw-log-shaped valid refusal through the actual normalizer
+CLI and process-free lifecycle finalizer. It verifies terminal-first ordering,
+the strict refusal-envelope operation, owner-only exclusive publication of
+both typed outputs, and `terminal` / `valid-terminal-refused` / `failed` with a
+nonzero body and clean cleanup/retention. Generic, malformed, cross-version,
+bad-mapping, and raw-field inputs publish no typed artifact and remain
+`native-log` / `native-log-refused`; complete CLI normalization remains green.
+The native source-array helper CTest and Python model cover an existing
+one-entry array with a null sole source as `no-or-empty-source`. The dedicated
+artifact was rebuilt after the earlier native correction and is unchanged in
+this repair; the v2-v5 runners were not changed.
+
+## 2026-08-28 - F-271 v0.3.74 LAND texture-set provenance differential
+
+**Confirmed (retained run):** the reviewed v0.3.73 v4 run failed closed on
+`unexpected-texture-provenance-anonymous-fingerprint-refused` with zero
+observations. Capture `captures/private/land-v4-run-01-20260828T223200Z` and
+matching runtime are retained privately. Outcome SHA-256
+`2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`, raw
+`56113a8aebba9f33b9fc18eff555524631f684d65e67b8e7878e07b8283e5b95`, Proton
+`acf1969030c4021e42a61c06d40be9f762eb1b3fbcea71d3d735ab98158f41cc`, and
+empty Gamescope `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+are bounded identities; raw logs are not copied.
+
+**Confirmed (offline):** schema evidence from pinned xEdit
+`93cc0bc5a1251936c3c7859eee3150eda12a62d7`, Mutagen
+`8c353751dfe442d5bfa943f142543a2416b624e8`, and CommonLib
+`b93280e832f263dbef44e44cbe2936622a02f91a` supports a minimal asset-free TXST
+OBND with omitted texture slots and optional LTEX TNAM. The v5 fixture is
+size `121242`, SHA-256
+`0eed3d974ef3592ce4c8f0f7f176d6b46144a0ed2a2f54e60153a98552319db8`; manifest
+SHA-256 `67f62cb2580ea642f7b875afa6a623febe1661aa8d27f309015c9410a2030ed9`.
+All v4 WRLD/CELL/LAND bytes and land payloads are preserved. No runtime was
+launched; engine acceptance and selection semantics remain Unknown.
+
+**Confirmed (offline build):** the pinned `grass-oracle-builder` built current
+project/plugin version `0.3.74` in `build/validation-win-land-v5` with
+manifest installation disabled and parallelism `4`. The PE64 DLL is mode
+`0755`, size `1482240`, SHA-256
+`10da5bc08250e91ac0e47a47fcd93cf17ef143306e3814bfc953994cc340c003`; package
+is mode `0644`, size `508733`, SHA-256
+`ad2c9ecf533b21093f273a885537a714e836e72d4882fdb4a3d1b1fec97d1e3a`.
+The package contains the same DLL hash. The v5 runner pins only this current
+artifact and v5 fixture; historical v3/v4 pins remain unchanged. The build
+phase itself launched no runtime; the separately authorized retained run is
+recorded below.
+
+Build command (maximum four jobs):
+
+```text
+podman run --rm -v "$PWD:/work:Z" -v "$PWD/.cache/vcpkg:/root/.cache/vcpkg:Z" -v skyrim-preloader-vcpkg-cache:/vcpkg-cache -e OGC_BUILD_DIR=/work/build/validation-win-land-v5 -e OGC_DIST_DIR=/work/build/validation-win-land-v5/dist -e OGC_VCPKG_INSTALLED_DIR=/work/build/vcpkg_installed grass-oracle-builder
+```
+
+**Confirmed (offline validation):** v5 focused tests passed `10/10`; v4 and v5
+combined tests passed `20/20`. Full discovery passed `758` tests with `751`
+successful non-skipped tests and `7` explicit skips.
+The executable production parser CTest
+`offline_land_texture_selection_fixture_v5_round_trip` passed `1/1`, including
+exact TXST FormID-map/TNAM target checks, duplicate/missing/out-of-range/high-
+byte negatives, and a truncated-fixture refusal. The v4→v5 centralized byte
+allowlist passed complete WRLD/CELL/LAND/BTXT/ATXT/VTXT header/payload mutation
+negatives. The historical v5 artifact was rebuilt after the native null/ambiguous
+classification repair; prior v5 artifact hashes are superseded. No additional
+runtime was launched during this validation.
+
+**Confirmed (retained runtime, separate from this build):** exactly one
+authorized v5 `run-01` reached lifecycle, main-menu, and v5 fixture/plugin
+admission, then failed closed at case/point `2/2` with status `refused`,
+`observation_count=0`, and
+`unexpected-texture-provenance-anonymous-texture-set-refused`. Capture
+`captures/private/land-v5-run-01-20260829T043047Z` and matching runtime are
+retained privately. Exit was `1` after approximately 24.4 seconds; cleanup
+and retention statuses were `0`; no in-scope process survived; no run-02/03
+was performed. Prelaunch mode `0600`, size `150`, SHA-256
+`6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891`;
+NativeRunOutcome mode `0600`, size `182`, SHA-256
+`2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`; raw
+plugin log mode `0600`, size `991`, SHA-256
+`a7bf43d4720daa1c38667b32619461a433ede8031173c84fcd68c0b3cc88ff0d`; Proton
+log mode `0600`, size `345297`, SHA-256
+`4b13c9b966bf51f4993492cc2196cb76c81b3e5f1b7adab38c5a6831f96e57e7`.
+**Confirmed (bounded interpretation):** the returned object was zero-FormID,
+no/empty-source, and non-null textureSet, but did not uniquely match a
+controlled fixture TXST pointer. Direct TXST-pointer and prior direct
+SNAM-copy hypotheses are rejected for these fixtures/runs; nested provenance,
+cloning, and engine selection remain **Unknown**.
+
+## Historical 2026-08-28 - F-270 v0.3.73 LAND scalar-fingerprint diagnostic
+
+**Confirmed (retained run, not a build result):** the reviewed v0.3.72
+v3-provenance run reached the v3 admission and `PointReady` gates, then
+failed closed before publication on a non-null zero-FormID/no-source texture
+in the definition array. Its terminal was
+`unexpected-texture-provenance`, observation count `0`, case/point `2/2`,
+definition/layer masks `0/0`, and definition/layer counts
+`null=0,fixture=0,unexpected=4` / `null=24,fixture=0,unexpected=0`.
+Capture and private runtime identifiers are retained under the approved
+`captures/private/land-v3-provenance-run-01-20260828T214200Z` and matching
+`runtime/private/` root. Bounded identities are Prelaunch SHA-256
+`6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891`, outcome
+`2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`, raw
+`004090f870bcd34532bb76db2e70271205bf3a75716c15ccf6f032108234b811`, Proton
+`06ef1c9a5a32f13d205257bbea01496b43757e94d34bc4a04baf45e1d825606a`, and
+empty gamescope `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+These are **Confirmed** bounded facts; clone/substitution is a **Hypothesis**,
+low-ID causality an **Inference**, and engine selection **Unknown**.
+
+**Confirmed (offline schema and implementation):** pinned xEdit commit
+`93cc0bc5a1251936c3c7859eee3150eda12a62d7:Core/wbDefinitionsTES5.pas:8000-8015`,
+Mutagen commit
+`8c353751dfe442d5bfa943f142543a2416b624e8:LandscapeTexture.xml:3-19`, and
+CommonLibSSE-NG commit
+`274b463677936660797b6ada518258fe5e235f3a:include/RE/T/TESLandTexture.h:40-50`
+support one-byte LTEX SNAM/`TextureSpecularExponent`. v4 uses only K0/K1/K2
+values `17/34/51`, with no asset/path references or expected engine labels.
+The exact v3→v4 structural regression retains complete record/group headers,
+keeps every CELL/LAND/WRLD record and BTXT/ATXT/VTXT payload byte unchanged,
+and allows only the LTEX group-size and three LTEX record-size fields required
+by three SNAM insertions, plus the exact version-label bytes. Independent mutations of record/group headers,
+LAND/DATA, BTXT, ATXT, and VTXT are rejected. The v4 normalizer
+accepts only schema-4 current identities, direct-form or unique anonymous
+fingerprint labels, and fixed refusal codes; raw pointer/FormID/source/path
+fields are refused.
+
+**Confirmed (offline build):** the pinned `grass-oracle-builder` built the
+historical project/plugin version `0.3.73` in the separate
+`build/validation-win-land-v4` tree with manifest installation disabled and
+parallelism `4`. The v4 fixture is size `120999`, SHA-256
+`a50ce7405cb0d9783c5f2c48bb9dca5be31678dc89b38e61f08bd5f4843cad81`; manifest
+SHA-256 `0d08508d699b0d8357bd6f75368724de8a9cea87c1aa6a6727e2d8860c347179`.
+The PE64 DLL is mode `0755`, size `1480704`, SHA-256
+`720cc1cb40da59315824770ff6b8237a32d7463c8f28076745671461c0d9d4aa`; package
+is mode `0644`, size `507944`, SHA-256
+`be4d07efae6fecab28a40518f665269b42b122b61ef38eb100046515b4c73375`.
+The historical v4 runner pins this DLL and v4 fixture only; frozen v3 artifact/pins remain
+unchanged. No runtime was launched.
+
+Exact build command (the container's `scripts/build.sh`, capped at four jobs):
+
+```text
+podman run --rm -v "$PWD:/work:Z" -v "$PWD/.cache/vcpkg:/root/.cache/vcpkg:Z" -v skyrim-preloader-vcpkg-cache:/vcpkg-cache \
+  -e OGC_BUILD_DIR=/work/build/validation-win-land-v4 \
+  -e OGC_DIST_DIR=/work/build/validation-win-land-v4/dist \
+  -e OGC_VCPKG_INSTALLED_DIR=/work/build/vcpkg_installed grass-oracle-builder
+```
+
+**Confirmed (offline validation):** v4 Python tests passed **10/10** and the
+combined focused LAND suites passed **86/86**. Offline production-parser CTest
+passed all four LAND fixture round trips (v1, frozen v2, v3, and v4). Full
+Python discovery completed `Ran 748 tests`, with **741 successful
+non-skipped tests** and **7 explicit skips** (`OK (skipped=7)`). Bash syntax,
+Python compilation, and `git diff --check` also passed. No runtime was
+launched.
+
+## 2026-08-28 - F-269 v0.3.72 LAND provenance diagnostic
+
+**Confirmed (offline):** the pinned `grass-oracle-builder` completed the
+dedicated `build/validation-win-land-v3-provenance` build with manifest
+installation disabled and parallelism `4`. The frozen v3 fixture was reused
+without byte changes (120978 bytes, fixture SHA-256
+`587ddc3df5226385f091cc05ed45f2235fbc072051b16c121ce85ac3b0d502a2`, semantic
+SHA-256 `975ea29adce8f65caa5fd039b85e4ff8a85cf282573d7d46b4e3bb3ad0e90890`).
+The v0.3.72 PE64 DLL is mode `0755`, size `1490944`, mtime
+`2026-08-28 21:30:36 -0500`, SHA-256
+`a9db4e7e6e3deeed4c287a20698656cfc7b620191f7afaf64c4ddb12bc8656c3`; the
+package is mode `0644`, size `511061`, SHA-256
+`cc9a229e966d3b22ed7a0e50295de96bfbea822a1dff0b251cccd07fef33eabb`.
+The current provenance runner pins this DLL and retains the global
+`runtime/private/.land-v2-native.lock`; historical v3 bytes/pins are not
+overwritten.
+
+**Confirmed (offline tests):** the v3 provenance suite passed `10/10`; the
+frozen v3 differential suite passed `7/7`; the combined LAND-focused suites
+passed `76/76`. Coverage includes every closed
+ID/source/loaded relation, exact point mapping, 4/24 aggregate counts and
+masks, negative raw-identity/enum/sum cases, cross-version rejection, and
+runner identity/static checks. The full Python discovery completed
+`Ran 738 tests`, with 731 successful non-skipped tests and 7
+explicit skips (`OK (skipped=7)`). The directly affected v2 static suite and
+all other non-skipped tests were green; no failure was classified as
+unrelated. No runtime was launched and no private log bytes were copied.
+
+**Confirmed (retained run, not a build result):** the single reviewed v0.3.71
+v3 run reached `PointReady`, then failed closed on
+`unexpected-texture-pointer` with zero observations. Retained capture is
+`captures/private/land-v3-run-01-20260828T210000Z` with its matching private
+runtime root. `PrelaunchSetup.json` is mode `0600`, size `150`, SHA-256
+`6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891` and
+`NativeRunOutcome.json` is mode `0600`, size `182`, SHA-256
+`2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`; raw
+plugin-log SHA-256
+`13bc27b3958b2437bb156dbaf9634eff65dc1f2416bd00e0ad5eabb44bc10656`; Proton
+log SHA-256
+`10459adc1c36cf188dd9c7f4c4d42c56a176d0f9b0aef53dfc64559257ca35ae`, and
+empty `gamescope.log` is mode `0600`, size `0`, SHA-256
+`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+The exact source/provenance and engine selection remain **Unknown**. One new
+provenance `run-01` requires independent review; no runtime was launched here.
+
+## 2026-08-28 - F-268 v3 LAND differential build
+
+**Confirmed (offline):** the pinned builder completed the dedicated v3 build
+in `build/validation-win-land-v3` with manifest installation disabled and
+parallelism `4`. CMake built `18/18` steps, including
+`src/LandTextureSelectionProbeV3.cpp`, and created the package. PE64 DLL:
+mode `0755`, size `1479168`, SHA-256
+`255518d66370228978b1b502b19de97f0b8c08048ca8bce7ac429054f5e22843`.
+Package: size `507255`, SHA-256
+`8e0bc4ef0a8da3eabf0273b8b9b90b0f2a15e2a2e03a3f964cbb9c7d730729dd`.
+The v3 fixture is 120978 bytes with semantic SHA-256
+`975ea29adce8f65caa5fd039b85e4ff8a85cf282573d7d46b4e3bb3ad0e90890` and
+artifact SHA-256
+`587ddc3df5226385f091cc05ed45f2235fbc072051b16c121ce85ac3b0d502a2`.
+The v3 runner shares the historical/global
+`runtime/private/.land-v2-native.lock` with the frozen v2 runner; a synthetic
+held-lock test rejects admission before capture/runtime creation with no
+runtime-action marker. The v2-to-v3 byte proof independently derives the
+structural allowlist, requires exactly 54 changed offsets (19 version labels,
+5 record headers, 2 group labels, and 28 texture references), and rejects a
+mutated CELL payload.
+The focused v3 suite passed 7 tests; the combined focused LAND Python suites
+passed 66/66. Offline production-parser CTest passed all 3 LAND fixture round
+trips (v1, frozen v2, and v3). Full Python discovery completed
+`Ran 728 tests in 60.560s`, with 721 successful non-skipped tests and 7
+explicit skips (`OK (skipped=7)`). No runtime was launched.
+
+## 2026-08-28 - F-267 worldspace diagnostic and v0.3.70 LAND artifact
+
+- **Confirmed (retained run):** the reviewed v0.3.69 run reached the LAND
+  lifecycle/main-menu wait, then failed closed before any query with
+  `fixture-worldspace-refused` and zero observations. The bounded
+  `NativeRunOutcome.json` is mode `0600`, size `182`, SHA-256
+  `2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`;
+  the private plugin log is mode `0600`, size `958`, SHA-256
+  `1b3ffaf26ea07ef260199f31544057766f9e8fb39f4647e531c09aadd3847f11`.
+- **Confirmed (offline build):** project/plugin version `0.3.70` was built
+  only in `build/validation-win-land-v2` by the pinned
+  `grass-oracle-builder` with manifest installation disabled and maximum
+  parallelism 4. The ignored PE64 DLL is mode `0755`, size `1479168`, mtime
+  `2026-08-28 20:08:35 -0500`, SHA-256
+  `b4e3183bcb5dec2b65c6b57ae4765f77ffb8161bb54b6dc44ebccae1d49af46a`.
+  `GrassOracle-0.3.70.zip` is size `507241`, SHA-256
+  `5b6efc8e1832e4d3c10229e47006bcfa5bae3db14edf47ff638ee79904406b58`.
+  The earlier provisional v0.3.70 hashes
+  (`18173bb3fb8f1617bc97a581b577ee5050be48c06c013ac715f1609b1f820ea6` and
+  `d0ab2152a730647a480c55c801d601448efa54142360ddece1f2e9a49e34d07d`) were
+  superseded by the source-array correction.
+  The historical v0.3.68/v0.3.69 and collision artifacts were not overwritten.
+- **Confirmed (offline diagnostics):** the probe now distinguishes five
+  record-resolution branches (lookup, type, local ID, first-source owner,
+  additional-source/override) using fixed identity-free codes. The current
+  producer/consumer refusal vocabulary contains exactly 204 admission codes;
+  the default live normalizer rejects the two generic historical codes. Its
+  separate trusted-digest compatibility API accepts only the two documented
+  retained terminal records. Pinned CommonLib/xEdit/Mutagen research did not prove a
+  WRLD correction, so the fixture remains unchanged and admission fail-closed.
+- Focused LAND suites (`tests.test_land_texture_selection_experiment`,
+  `tests.test_land_texture_selection_fixture`,
+  `tests.test_land_texture_selection_fixture_v2`,
+  `tests.test_land_texture_selection_v2_native_staging`, and
+  `tests.test_land_texture_selection_v2_runner`): **59 tests passed**.
+  Full Python discovery (`python3 -m unittest discover -s tests -p
+  'test_*.py' -q`): **719 tests**, **712 passed**, **7 skipped**; every
+  non-skipped test passed. The skips are explicit opt-in or unavailable
+  built-probe checks. No Proton, Wine, Gamescope, Skyrim, or SKSE runtime was
+  launched.
+
+## 2026-08-28 - Superseded F-267 fixture-admission diagnostics and v0.3.69 LAND artifact
+
+
+- The retained fresh v0.3.68 run reached the lifecycle gate and main-menu
+  wait, then refused before its first `GetLandTexture` query with
+  `observation_count=0` and `fixture-admission-refused`. Its typed
+  `NativeRunOutcome.json` is mode `0600`, size `182`, SHA-256
+  `2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`,
+  `admission` / `staged-surface-failed`, body `1`, cleanup `0`, retention `0`.
+  This is no longer treated as a generic unexplained admission result, but
+  offline evidence still does not identify the failing engine condition.
+- The retained private raw-log identity is mode `0600`, size `957`, SHA-256
+  `d25765914032c6f34f0828050ec274714e23fd1789ca7a9565544530c6ba99da`;
+  the private Proton log is mode `0600`, size `344547`, SHA-256
+  `907991880e4db180472f90fce5ea76affa730a7c537368afc071b6024e78b130`.
+  RADV detection and a Gamescope WSI swapchain are Confirmed; empty
+  `gamescope.log` is mode `0600`, size `0`. Display-bridge causality remains
+  Inference. Private raw log contents are not reproduced.
+- `AdmitFixture` remains strict. Its formerly umbrella failure branches now
+  map to a closed identity-free vocabulary covering plugin lookup/identity/
+  list/index, worldspace, each texture, each indexed cell lookup/coordinates/
+  exterior, and each indexed LAND lookup/parent condition. The normalizer
+  refuses any failure value outside its closed vocabulary.
+- The closed vocabulary was checked against the fixture's reachable producer
+  branches: 80 current admission codes are accepted, with LAND branches only
+  at indexes `0-10,12-13`; index `11` intentionally has no LAND and both
+  corresponding refusal codes are rejected.
+- Bumped project/plugin version to `0.3.69` and rebuilt only the dedicated
+  ignored tree with the pinned `grass-oracle-builder`, existing compatible
+  vcpkg prefix, manifest installation disabled, and maximum parallelism 4.
+  The PE64 `build/validation-win-land-v2/GrassOracle.dll` is mode `0755`, size
+  `1472512`, mtime `2026-08-28 19:28:48 -0500`, SHA-256
+  `48ded1a4fa63d5c2364cb82302adc84006123220088208772852c103238d6ea5`.
+  `GrassOracle-0.3.69.zip` is size `505871`, SHA-256
+  `58fb99b20f9f424de0e7c03725af314bf513bf989ea6e5e5b9f9f3ea0bfc8b12`.
+  The historical collision artifact remains unchanged.
+- Focused LAND runner/staging suites: **36 tests passed**. Full Python
+  discovery (`python3 -m unittest discover -s tests -p 'test_*.py' -q`):
+  **718 tests**, **711 passed** and **7 skipped**; every non-skipped test
+  passed. The skips are explicit opt-in or unavailable built-probe checks.
+- `python3 -m unittest` emitted only the expected bounded refusal/fixture
+  diagnostics while exercising negative paths; no test failure was hidden or
+  classified as unrelated.
+- No Proton/Wine/Gamescope/Skyrim runtime was launched in this milestone.
+
+## 2026-08-28 - F-267 dedicated versioned LAND artifact and child bridge
+
+- Bumped project/plugin version to `0.3.68` and built with the existing
+  `grass-oracle-builder` image, `OGC_BUILD_DIR=/work/build/validation-win-land-v2`,
+  `OGC_DIST_DIR=/work/build/validation-win-land-v2/dist`,
+  `OGC_VCPKG_INSTALLED_DIR=/work/build/vcpkg_installed`, and
+  `VCPKG_MANIFEST_INSTALL=OFF`; all build parallelism remained capped at 4.
+  The resulting PE64 `build/validation-win-land-v2/GrassOracle.dll` is mode
+  `0755`, size `1468928`, mtime `2026-08-28 19:05:33 -0500`, SHA-256
+  `7739bff0d2efb8f1fddcb682c90e49464edb329f704449d538bc08eeaecf914b`.
+  `GrassOracle-0.3.68.zip` is size `505003`, SHA-256
+  `787595bb1026f526876732f33ac25b4640e402f994d8f40117c5bae3babfc6c8`.
+- The historical `build/validation-win-release/GrassOracle.dll` remains
+  unchanged at SHA-256
+  `d0a601f97bbac2699fdb1a0efe848474ec53e8e973f2d45fbc315b2d323e00be`.
+  The LAND runner now points only to the dedicated artifact and keeps the
+  historical collision/large-ref pins unchanged.
+- Repaired Gamescope handoff: one explicit leading `env -i` allowlist reuses
+  `proton_env`, and `/usr/bin/bash` is invoked directly after `--`; the child
+  no longer performs a second environment reset. The fake harness covers
+  generated display/session variables, required Proton/profile/LAND variables,
+  hostile sentinel refusal, and sensitive-FD closure. No runtime was launched.
+- Focused LAND suites (`tests.test_land_texture_selection_v2_runner` and
+  `tests.test_land_texture_selection_v2_native_staging`): **34/34 passed**.
+- Full Python discovery (`python3 -m unittest discover -s tests -p
+  'test_*.py' -v`): **717 tests**, with **710 passed** and **7 skipped**;
+  every non-skipped test passed. The skipped tests are explicit opt-in or
+  unavailable built-probe checks, not failures.
+
+## 2026-08-28 - F-267 authorized fresh run-01 result
+
+- Exactly one reviewer-authorized sanitized command was invoked (no retry; no
+  roles `02`/`03`). It exited **1**. Capture:
+  `captures/private/land-v2-run-01-steamclient-20260828T235024Z`; runtime:
+  `runtime/private/land-v2-run-01-steamclient-20260828T235024Z`.
+- Prefix setup completed: `PrelaunchSetup.json` mode `0600`, size `150`,
+  SHA-256 `6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891`,
+  typed child status `0`, `staging-preconditions` / `setup-complete`.
+  Staged `.steam/sdk64/steamclient.so` is mode `0600`, size `46,520,512`,
+  SHA-256 `abd32eb3d963afb1b137c8a0e856a3f85e1d35cd50c1429e386fa238b0298ab7`;
+  staged `.steam/sdk32/steamclient.so` is mode `0600`, size `48,880,896`,
+  SHA-256 `79555cd1250c461119e4b0bab346618874def255c4a046e7e0be8bbd69d2fc8b`.
+- The retained private `GrassOracle.log` is 188 bytes, mode `0600`, SHA-256
+  `5cd1042e0bb430d1b5aa9afc97999a88acb2990c3caccdac6e1ee593a36be129` and
+  records plugin `v0.3.67` refusing unsupported
+  `GRASS_ORACLE_MODE=land-texture-v2` on runtime `1.6.1170.0`. This confirms
+  Skyrim/SKSE plugin startup but not v2 scheduler execution. The capture's
+  `NativeRunOutcome.json` is mode `0600`, size `180`, SHA-256
+  `2a3cac07fa7a242eb45096e7ad150c415c0d85c5111d13616f0d6b9690f5c848`, typed
+  `native-log` / `native-log-missing`; empty `gamescope.log` is mode `0600`.
+- The final private Proton log header is `Command: ['./skse64_loader.exe']`;
+  it records SkyrimSE.exe, the SKSE loader/DLL, steam_api64.dll, Steam client,
+  and GrassOracle.dll loading, followed by GrassOracle.dll unloading. It also
+  records no graphics driver, D3D11 swap-chain creation failure, and a Skyrim
+  access violation at RVA `0xE4CC81`.
+- Strict terminal normalization exited **2** with
+  `bounded-contract-failure`. No terminal, raw held log, observations, or
+  canonical LAND output was published. Post-run census found zero matching
+  user units and zero matching runner/Skyrim/SKSE/Gamescope/Wine/Proton
+  processes. This is a typed plugin-version/mode boundary, not LAND evidence.
+- **Confirmed (executed revision; provenance boundary):** the runner revision
+  used by this retained run started Gamescope with an allowlisted environment
+  and then put an inner `env -i` at the front of the child argv. The repository
+  does not retain an immutable snapshot or digest of that executed revision,
+  so this historical fact is intentionally not cited to current mutable source
+  lines. **Hypothesis/Unknown (causal effect):** that reset may have cleared
+  Gamescope-provided display variables, consistent with the graphics failures
+  but not proven by the empty Gamescope log. The current checkpoint above
+  records the subsequent authenticated allowlisted bridge repair; no runtime
+  rerun was authorized by this historical entry.
+- Post-run offline validation (no runtime launch):
+  `python3 -m unittest tests.test_land_texture_selection_v2_runner
+  tests.test_land_texture_selection_v2_native_staging -q`: **32/32 passed**;
+  `python3 -m py_compile` for the runner/tests, `bash -n` for both observer
+  scripts, and `git diff --check`: **passed**. The previously completed full
+  Python discovery remains **715 tests: 708 passed, 7 skipped**.
+
+## 2026-08-28 - F-267 hermetic Steam-client staging boundary
+
+- Rechecked canonical Steam-client source identity read-only. The linux64
+  source is exactly `46,520,512` bytes with SHA-256
+  `abd32eb3d963afb1b137c8a0e856a3f85e1d35cd50c1429e386fa238b0298ab7`; the
+  linux32 source is exactly `48,880,896` bytes with SHA-256
+  `79555cd1250c461119e4b0bab346618874def255c4a046e7e0be8bbd69d2fc8b`.
+  No proprietary bytes were copied into the repository or test fixtures.
+- `python3 -m unittest tests.test_land_texture_selection_v2_runner
+  tests.test_land_texture_selection_v2_native_staging -q`: **32/32 passed**.
+  Synthetic tests cover exact private HOME paths, owner-only/exclusive staged
+  files, exact size/hash, source and destination descriptor/path identity,
+  missing/wrong-size/wrong-hash/symlink/mutating sources, collisions,
+  namespace/root substitutions, post-stage mutation, failure residue, phase ordering,
+  and the unchanged normal Proton `run` argv. `python3 -m py_compile` and
+  `bash -n scripts/run-oracle-land-texture-v2-isolated.sh` passed.
+- Failure-residue adversarial tests replaced each newly-created `.steam`,
+  `sdk64`, and `sdk32` directory at the failure point; all replacements
+  survived. Staging performs no pathname unlink/rmdir, avoiding the
+  identity-check-then-delete race; partial owner-only output is retained.
+- The shell runner revalidates the staged Steam-client surface before prefix
+  initialization, before registry add/query, immediately before launch, and
+  after cleanup before normalization. This is offline launch readiness only;
+  no Proton/Wine/Gamescope/Skyrim process was launched.
+- The shared prefix probe now has a semantic fake-child test for the exact
+  six-argument `run cmd.exe /d /s /c 'exit /b 0'` payload. This command-status
+  hardening is separate from the native Steam-client staging diagnosis.
+- Full Python discovery (`python3 -m unittest discover -s tests -p
+  'test_*.py' -q`) ran **715 tests: 708 passed, 7 skipped** (all non-skipped
+  tests passed). No runtime was launched.
+
+## 2026-08-28 - F-267 run-01 rerun prefix-initialization refusal
+
+- The one authorized fresh `run-01` rerun exited **1** in prefix
+  initialization with child status `3`; `NativeRunOutcome` is
+  `admission` / `admission-failed`. Cleanup status was `0`, so no cleanup
+  marker was required. The retained private Proton log records Wine
+  headless-window/RPC startup failures after `cmd.exe /c exit`.
+- Exact process and transient-unit census was empty. No Skyrim/LAND terminal,
+  native observations, or normalized artifact was accepted. No rerun or
+  second role was attempted.
+
+## 2026-08-28 - F-267 run-01 refusal and profile diagnostic-FD repair
+
+- The single authorized absolute-path `run-01` command exited **1** after
+  private Proton prefix/profile setup. It wrote bounded private
+  `PrelaunchSetup.json` (`profile-attestation` /
+  `child-status-unavailable`), `NativeRunOutcome.json` (`cleanup-failed`),
+  and `CleanupFailure.json` (`cleanup-signal` / `signal-failed`). No native
+  LAND terminal or normalized artifact was produced; the private runtime was
+  retained and no matching runtime process remained in the post-run census.
+- The shared prelaunch helper now carries its diagnostic FD through leading
+  `env -i`/`/usr/bin/env -i` profile arrays. Focused profile/prelaunch tests:
+  **73 passed**; the three-test diagnostic subset also passed. `bash -n` for
+  the helper passed. No runtime rerun was performed after this repair.
+
+## 2026-08-28 - F-267 evidence/publication split and scope hardening
+
+- Full Python discovery: **701 passed, 7 skipped**.
+- Focused cgroup/cleanup/runtime-capture subset: **107 passed, 1 skipped**;
+  LAND validation/publication tests are included in discovery.
+- `bash -n`, `compileall`, and `git diff --check` passed. No runtime was
+  launched; standard/LZ4 CTest was not rerun for this shell/Python-only change.
+
+## 2026-08-28 - F-267 authentication-chain propagation
+
+- `python3 -m unittest discover -s tests -p 'test_*.py' -q`: **698 tests
+  passed**, **7 skipped**.
+- The current authenticated dependency chain is recorded in `docs/SOURCES.md`.
+  No Skyrim, SKSE, Wine, Proton, Gamescope, registry, prefix, or modlist
+  operation was launched or performed.
+
+## 2026-08-28 - F-267 typed native-outcome integration repair
+
+- `python3 -m unittest tests.test_collision_native_outcome
+  tests.test_land_texture_selection_v2_runner
+  tests.test_land_texture_selection_v2_native_staging -q`: **38/38 passed**. Coverage
+  includes lifecycle-EXIT publication for both F-267 admission reasons and all
+  LAND post-launch failure classifications. The active outcome-writer pin is
+  SHA-256 `4e1387232a88acfb936f16f40962021dc7533a6ea6669d45bee5952d572f8d0b`.
+- No Skyrim, SKSE, Wine, Proton, Gamescope, registry, or prefix process was
+  launched.
+
+## 2026-08-28 - F-267 launch admission regression repair
+
+- The explicit `--launch --admission-test` shell harness passed with hostile
+  inherited scanner variables and created no runtime root or process. The
+  focused runner suite now includes this valid-launch regression boundary and
+  its offline-mode rejection; no runtime tool was invoked.
+
+## 2026-08-28 - F-267 offline launch-boundary review repairs
+
+- `python3 -m unittest tests.test_land_texture_selection_v2_runner
+  tests.test_land_texture_selection_v2_native_staging -q`: **24/24 passed**.
+  The focused harnesses exercise launch override refusal, hostile-environment
+  clearing, staged replacement refusal, exact lock serialization, and
+  process-free preflight/stage-only. Full Python discovery passed **696 tests** with
+  **7 skipped**.
+- `scripts/build-offline.sh`: standard build and CTest **43/43 passed**.
+  `cmake --build build/offline-lz4 --parallel 4 && ctest --test-dir
+  build/offline-lz4 --output-on-failure`: LZ4 CTest **43/43 passed**.
+  `bash -n scripts/run-oracle-land-texture-v2-isolated.sh`,
+  `python3 -m compileall -q tools tests`, and `git diff --check` passed.
+- No Skyrim, SKSE, Wine, Proton, Gamescope, registry, or prefix process was
+  launched. The audited Release DLL remains SHA-256
+  `d0a601f97bbac2699fdb1a0efe848474ec53e8e973f2d45fbc315b2d323e00be`.
+
+## 2026-08-28 - F-267 offline LAND runner launch-readiness
+
+- Added the dedicated one-role `scripts/run-oracle-land-texture-v2-isolated.sh`.
+  `--preflight` and `--stage-only` were exercised without starting any
+  Skyrim/Proton/Wine/Gamescope process or creating a prefix. The explicit
+  `--launch` path is guarded and reuses the reviewed cgroup, prelaunch, and
+  exact-prefix cleanup helpers.
+- Held identity admission now covers the audited executable, SKSE loader,
+  Release DLL, exact private Address Library, selected Proton profile inputs,
+  attestor, and headless launcher. Stage-only generated the exact 120,978-byte
+  v2 ESP, copied the Release DLL exclusively, and wrote the exact six-entry
+  dedicated `Plugins.txt` list in a synthetic owner-only destination.
+- Added strict complete/refused terminal detection, bounded native-log holding,
+  and offline runner tests. Focused LAND runner/staging tests pass **17/17**;
+  no runtime or native evidence was produced. Full Python discovery passes
+  **688 tests** (7 skipped); standard and LZ4 offline CTest each pass
+  **43/43**; compileall and `git diff --check` also pass.
+
+## 2026-08-28 - Opt-in v2 LAND probe and no-launch staging boundary
+
+- Added the separately gated `GRASS_ORACLE_MODE=land-texture-v2` native probe,
+  bounded owner-only mixed-log extractor/normalizer/analyzer, and offline `--preflight` /
+  `--stage-only` runner. The global plugin entrypoint validates the actual
+  module version exactly as `1.6.1170.0`; the native source binds exact v2
+  artifact identities as caller-provided assertions and admits loaded plugin
+  structure/ownership. It cannot cryptographically read loaded ESP bytes. The
+  runner externally hashes generated bytes before exclusive staging.
+- Stage-only output is a directly usable, pre-created overlay: the synthetic
+  ESP is written to `Data/OgcLandTextureSelectionFixtureV2.esp` and the DLL to
+  `Data/SKSE/Plugins/GrassOracle.dll`. No directories are recursively created,
+  and no existing output is overwritten.
+- Focused native-contract/normalizer/staging tests pass **6/6**; the combined
+  v1/v2 fixture/analyzer replay passes **10/10**. The mixed-log, lifecycle,
+  and probe-namespace adversarial additions are included in the focused suite.
+  V2 fixture-only preflight
+  reports 120,978 bytes and artifact SHA-256
+  `220613629772ca70efb90421bd670404dc399103bcefb273b29f2428483b4bb8`.
+  Native execution, runtime input, private logs, and profile/modlist access
+  were not performed. Standard and LZ4 offline CTest each pass **43/43**;
+  full Python discovery passes **678 tests** (7 skipped), with compileall and
+  `git diff --check` passing.
+- The 600-operation native limit is a scheduled-task budget, not a
+  one-task-per-frame claim; lifecycle timing remains **Unknown**. Runtime
+  acceptance and `GetLandTexture` semantics remain **Unknown/refused**.
+- At `kDataLoaded`, the probe queues a lifecycle-await task and checks public
+  `UI::IsMenuOpen`, covering an already-open menu or a missed callback; no
+  readiness event eventually produces a bounded typed refusal. Duplicate menu
+  callbacks are idempotent.
+- The current Windows-targeted Release GrassOracle container build completed
+  through DLL link and package creation with the new CommonLib calls. A
+  separately configured Debug tree compiled every GrassOracle translation unit,
+  including `LandTextureSelectionProbe.cpp`, but its link is unavailable in the
+  pinned container because `msvcrtd.lib`/`msvcprtd.lib` are absent and the
+  release CommonLib library reports `_ITERATOR_DEBUG_LEVEL=0` versus Debug
+  objects' value 2. No PE was launched.
+
+## 2026-08-28 - Versioned v2 LAND staging-candidate fixture
+
+- V2 manifest SHA-256 is
+  `e6566d71fb7eab65dfa3cf356421916ba0452dfca9cbc51bd3d28ce0656a0671`;
+  generator identity is `ogc-land-texture-selection-plugin-fixture-v2` and
+  artifact identity is `ogc-land-texture-selection-plugin-v2`.
+- Two fresh generations are byte-identical at 120,978 bytes with artifact
+  SHA-256 `220613629772ca70efb90421bd670404dc399103bcefb273b29f2428483b4bb8`.
+  The candidate contains 13 unique case CELLs, one adjacent neighbor CELL,
+  13 LANDs, one WRLD, three LTEXs, four type-5 sub-blocks, and flat VNML/VHGT/
+  VCLR arrays, all-289 full-alpha/tie VTXT coverage, and signed `[0,0,127]`
+  VNML vectors (31 non-TES4 records in TES4 HEDR). Focused v2 Python tests pass
+  **5/5** and the production-parser
+  integration test passes **1/1**; tamper refusal and raw canonical hierarchy
+  are included.
+- V1 replay checks retain the prior semantic/artifact identities and hashes.
+  V2 supersedes v1 only for staging suitability; v1 remains historical
+  parser-only evidence.
+- Existing canonical capsule/list fixture hashes remain unchanged: placement
+  `b1f9297af6822093cdf94804d3f1ce48bc84ac778f391b5289d52ff997b57ce5`,
+  assembly `e493708be3c37cd9f48b6e07223a64f938bad45da176c9cc3b17ecd1e60faaec`,
+  strict bound-list `4a2c5ef5396855084f8792046f2606d2f5dbe09da6c70dca0b3d55feb761766f`,
+  and logical assembly `8206ce76eab92c30fc6eb1e96fd537087b06e3323586f4c74bc309dcbacc4f0a`.
+- Standard and LZ4 CTest suites each pass **43/43**, including the v2
+  generator/parser round-trip. Full Python discovery passes **672 tests**
+  (7 skipped), with Python compileall and `git diff --check` also passing.
+- V2 uses explicit nullable BTXT/ATXT references and omits VTEX entirely.
+  Existing pinned xEdit/Mutagen declarations justify serialized shape only;
+  native acceptance and GetLandTexture selection remain Unknown. Native
+  staging still lacks an authorized emitter, private runtime mapping, and
+  controlled launch/observation path.
+
+## 2026-08-28 - Offline LAND plugin fixture materialization
+
+- The accepted F-263 manifest remains bound to semantic SHA-256
+  `c197a707f4b0f53ead2390b871b005b9f9e9216870e286a7305b631d0a2d3180`.
+  `tools/generate_land_texture_selection_fixture.py` deterministically emits
+  an uncompressed project-authored TES4 fixture with 13 case CELLs, two
+  adjacent-boundary support CELLs, three LTEX records, and 14 LAND records;
+  the missing-LAND case has no LAND record.
+- Two fresh generations are byte-identical at 3,432 bytes with artifact
+  SHA-256 `76e9b1ae63ec038c36a946349e434c2c679491d247ddb0386b32e67727852f97`.
+  Focused Python generator tests pass **5/5** and the C++ integration test
+  passes **1/1**, validating exact bytes with the production scanner, TES4,
+  WRLD, CELL, LTEX, LAND, and raw-subrecord decoders. Adversarial coverage
+  includes semantic digest/shape mismatch, existing targets, final symlinks,
+  relative destinations, oversized output, duplicate declarations, and
+  missing LAND.
+- `cmake --build build/offline --parallel 4` and
+  `ctest --test-dir build/offline --output-on-failure --parallel 4` pass
+  (**42/42**). The LZ4 equivalents also pass (**42/42**). Python discovery
+  passes **667 tests** with **7 skipped**; `compileall` and `git diff --check`
+  pass. Existing canonical capsule fixture hashes remain unchanged:
+  placement `b1f9297af6822093cdf94804d3f1ce48bc84ac778f391b5289d52ff997b57ce5`,
+  assembly `e493708be3c37cd9f48b6e07223a64f938bad45da176c9cc3b17ecd1e60faaec`,
+  strict bound-list `4a2c5ef5396855084f8792046f2606d2f5dbe09da6c70dca0b3d55feb761766f`,
+  and logical assembly `8206ce76eab92c30fc6eb1e96fd537087b06e3323586f4c74bc309dcbacc4f0a`.
+- The `texture_reference` null case is explicitly parser-structural: the
+  generator emits VTEX=0 with BTXT=K0, but F-263 does not establish VTEX as
+  the native `GetLandTexture` source. Native null-selection testing requires a
+  new manifest revision and evidence-backed field mapping.
+- This is project/offline parser evidence only. No expected native answer,
+  Skyrim/Wine/Proton/Steam launch, modlist/private input, runtime capture,
+  compiler LAND sampler, generated plugin binary, CGID, or publication path
+  was tracked or used. Native staging still lacks an authorized emitter and
+  private runtime FormID-to-label mapping.
+
+## 2026-08-28 - Offline LAND texture-selection experiment contract
+
+- The public manifest contains 13 bounded cases and three future observation
+  repetitions. Its canonical payload SHA-256 is
+  `c197a707f4b0f53ead2390b871b005b9f9e9216870e286a7305b631d0a2d3180`.
+- Focused analyzer/contract tests pass **11/11**. The positive synthetic
+  observation set contains 75 normalized records; all labels, coordinates,
+  line order, and repetition identities are validated. The analyzer emits
+  bounded decisions for base/null, alpha, tie/order, quadrant/grid/CELL
+  boundaries, duplicates, and the ordered five-point vector.
+- This is offline contract evidence only. No plugin bytes, runtime emitter,
+  native launch, private input, compiler LAND sampler, or publication path was
+  added. Full build/test matrices and the existing canonical capsule fixtures
+  remain governed by their prior entries below.
+
+## 2026-08-28 - Strict load-order-bound NGIO FormID lists
+
+- Added the post-load-order owned FormKey binder and deferred CLI wiring.
+  Standard and LZ4 full builds and CTest matrices passed **41/41** with
+  `--parallel 4`; focused binder/config/integration checks also passed.
+- The canonical empty-list capsule fixture remains unchanged at 10,093 raw
+  bytes/10,085 normalized bytes with SHA-256
+  `b1f9297af6822093cdf94804d3f1ce48bc84ac778f391b5289d52ff997b57ce5` for
+  placement and 12,033/12,025 bytes with SHA-256
+  `e493708be3c37cd9f48b6e07223a64f938bad45da176c9cc3b17ecd1e60faaec` for
+  assembly. The strict bound-list fixture is 11,500 raw/11,492 normalized
+  bytes with SHA-256
+  `4a2c5ef5396855084f8792046f2606d2f5dbe09da6c70dca0b3d55feb761766f`.
+  All fixture lines parse with Python stdlib JSON; publication/output remain
+  false and no CGID/private/staging artifact is created.
+- This is a project-normalized identity/order policy. Native list
+  multiplicity/order, texture sampling, Havok/native scene equivalence, and
+  production collision-CGID publication remain Unknown/refused.
+- Focused repair coverage also passed for exact load-order snapshot identity:
+  same-count reordered/altered headers and a same-count foreign winning index
+  fail closed before lookup; 4,096 duplicate input entries bind and dedup,
+  while 4,097 is transactional refusal. The moved bound owner was exercised
+  through the normalized scene query's ignored-grass, ignored-base, and cliff
+  routing branches. These are project-normalized tests only.
+
+## 2026-08-28 - Endpoint-authoritative capsule repair
+
+- Removed exact binary64 endpoint-Z/span equality while retaining finite,
+  positive-span, radius, endpoint, and half-extents validation. Standard and
+  LZ4 full matrices passed 41/41 after the repair.
+- The actual normalized provider/query regression uses binary32
+  `z=4.4666357f`, `depth=6.4542613f`, and `height=5.5946178f`; numeric,
+  multi-node BVH/AABB, shuffled-order, and pair-only routing coverage passed.
+- Canonical fixture behavior remained unchanged: 125/256 placement instances,
+  125 assembled instances, no publication/artifacts, and logical assembly
+  digest `8206ce76eab92c30fc6eb1e96fd537087b06e3323586f4c74bc309dcbacc4f0a`
+  over 4,148 bytes. This remains project-normalized evidence only.
+- Its two placement outputs were each 10,093 bytes and matched after elapsed
+  normalization at 10,085 bytes with SHA-256
+  `b1f9297af6822093cdf94804d3f1ce48bc84ac778f391b5289d52ff997b57ce5`.
+  Its two assembly outputs were each 12,033 bytes and matched after elapsed
+  normalization at 12,025 bytes with SHA-256
+  `e493708be3c37cd9f48b6e07223a64f938bad45da176c9cc3b17ecd1e60faaec`.
+  All 17/20 lines parsed with Python stdlib JSON.
+
+## 2026-08-28 - Project-normalized NGIO mode-one capsule phantom
+
+- Standard build and full CTest passed after adding the project-normalized
+  capsule phantom slice: **41/41** with `--parallel 4`. The LZ4 build and full
+  CTest also passed **41/41** with `--parallel 4`.
+- Python discovery passed **651 tests** with **7 skipped**; `compileall` and
+  `git diff --check` passed.
+- One initial Python invocation saw a transient user-systemd graph-harness
+  control-entry race in an unrelated pre-frozen test; the isolated test and a
+  complete repeat both passed with the counts above.
+- The canonical synthetic fixture repeated scene preflight, capsule placement,
+  and optional in-memory logical CGID assembly with byte-identical NDJSON
+  after elapsed-time normalization and byte-identical stderr. It parsed every
+  line with Python stdlib, retained 125/256 placement instances, and wrote no
+  CGID, private, staging, or publication output. The logical assembly digest
+  is `8206ce76eab92c30fc6eb1e96fd537087b06e3323586f4c74bc309dcbacc4f0a`
+  over 4,148 encoded bytes.
+- Provider batches expose the bounded BVH narrow-phase candidate count for
+  diagnostic work accounting; it is not a native performance measurement.
+- This evidence is project-normalized only. Havok narrowphase/tolerance,
+  native scene membership/ordering, and production collision-CGID publication
+  remain Unknown/refused; no Skyrim/Wine/Proton/Steam/modlist/private or
+  proprietary input was used.
+
+## 2026-08-28 - Explicit NGIO collision-settings resolution boundary
+
+- Standard validation: `cmake --build build/offline --parallel 4` passed;
+  `ctest --test-dir build/offline --output-on-failure --parallel 4` passed
+  **41/41**.
+- LZ4 validation: `cmake --build build/offline-lz4 --parallel 4` passed;
+  `ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4`
+  passed **41/41**.
+- Python validation: `python3 -m unittest discover -s tests -p 'test_*.py'
+  -q` ran **651 tests**, passed with **7 skipped**; bounded syntax validation
+  `python3 -m compileall -q tools tests` passed.
+- The bounded CLI integration fixture invokes
+  `offline_compile_plan --collision-scene-preflight
+  --collision-ray-placement-preflight --grass-control-ini FILE` twice. The
+  pinned NGIO mode-defect refusal has the canonical 32-byte input SHA-256
+  `bd0500d1362363545e8d5aab8a0902e2ea8dc925decb86c0b08b3ae3ab6de9f5`;
+  stdout and stderr compare byte-for-byte, and the fixture directory retains
+  only its test-owned `GrassControl.ini` and empty `Data/` directory.
+- This is offline/static evidence only: Skyrim, Wine/Proton/Steam, runtime
+  providers, installed modlists, private captures, proprietary inputs, and
+  production collision-CGID publication were not used or authorized. The
+  declared/effective mismatch fixture remains fail-closed; the strict
+  effective mode-one capsule subset is admitted only by the newer F-260
+  boundary, while manual explicit normalized legacy-ray settings remain a
+  separate admitted preflight path.
+
+## 2026-08-26 - Serialized capsule target-owner identity contract
+
+- Added the shared allocation-free owner/block validator and typed
+  `target-owner-mismatch` counter to both capsule diagnostics. Null and exact
+  selected-owner targets are admitted; different valid AV targets refuse.
+- Versioned aggregate output to direct schema 10 and nested schema 11. The
+  catalog-only schema 3 output remains unchanged. Parser-backed tests cover
+  target lanes, all block/edge identity mismatches, counter partitioning, and
+  zero refusal outputs.
+- LZ4 two-master command (run twice per mode):
+
+  ```text
+  build/offline-lz4/offline_nif_collision_asset_select \
+    --asset-source "bsa=Skyrim Special Edition/Data/Skyrim - Meshes1.bsa" \
+    --asset-source "bsa=Skyrim Special Edition/Data/Skyrim - Meshes0.bsa" \
+    "Skyrim Special Edition/Data/Skyrim.esm" \
+    "Skyrim Special Edition/Data/Update.esm"
+  ```
+
+  Direct schema 10 repeated stdout SHA-256:
+  `252b525594b6546c3b08bfbcc81f8260589e75dac599b629842898671a621ed6`.
+  Nested schema 11 used the same command with
+  `--nested-capsule-placement-diagnostic` and repeated stdout SHA-256
+  `e113692a85fe42a53638cc60967a346b5ec3acc784540c9d42969ace7a501d01`.
+  Both repetitions compared byte-for-byte.
+  Reconstructed old-gate comparison hashes are direct schema 8
+  `66c499a58d1948697b226975af7ef823e8aed4d6dd28abf5d925c45a099b6362` and
+  nested schema 9
+  `8f60ab1005e4989e1b7ac2ab66ad993e5ddc86bbeec581ec6d5252186a72849b`;
+  these are derived from the normalized new run, not a retained old/raw run.
+- Exact stock target census in the 48 sole-owner capsule assets: null 0,
+  exact selected owner 48, other root-reachable AV 0, other decoded AV 0,
+  typed target-owner mismatch 0. Direct before/after was
+  `ready=0, invalid_block_identity=48` to `ready=15,
+  unsupported_owner_rotation=33`; nested was
+  `invalid_block_identity=27, non_nested_path=21` to
+  `unsupported_path_transform=27, non_nested_path=21`.
+- Standard and LZ4 builds use at most four jobs. Runtime, modlist, private
+  capture, proprietary input, provider, collision query, and CGID paths were
+  not used.
+
+## 2026-08-26 - Nested compatibility and typed-refusal counter repairs
+
+- Restored exact v2 owner-attachment overflow/non-finite-path failure output
+  while preserving the shared v3 composition result, and added focused
+  regression assertions for status, error text, and failing-path behavior.
+- Added parser-owned synthetic metadata lanes for every constructible nested
+  v3 refusal status. Main, repeated, and path-limited results now assert
+  `assets == ready + refused`, typed refusal sum `== refused`, blocker
+  retention on ready entries, and all-zero placement/no composition on
+  refusals. The strict signed-permutation gate leaves
+  `sharedCompositionFailure` defensive/unreachable.
+
+```text
+focused_owner_attachment_test             passed
+focused_catalog_test                      passed
+focused_cli_integration (schema 3/8/9)    4/4 passed
+offline_ctest_standard                    38/38 passed
+offline_ctest_lz4                         38/38 passed
+full_python_discovery                     651 passed, 7 skipped
+py_compile_compileall                     passed
+frozen_certificate_replay                 passed (canonical result/hash unchanged)
+frozen_m00_and_branch_replay              passed (canonical outputs unchanged)
+tracked_private_proprietary               0
+git_diff_check                            passed
+runtime_runs                              0
+production_integration                    false
+```
+
+No runtime, modlist, private capture, proprietary asset, CommonLib build, or
+production/native integration was used. The existing top-level CommonLib
+cache remains unavailable/pre-existing and was not modified.
+
+## 2026-08-26 - Nested project-normalized capsule composition diagnostic
+
+- Added the shared `ComposeNifNormalizedOwnerTransform` seam and routed the
+  existing owner attachment plus v3 nested capsule diagnostic through it.
+- Parser-backed catalog tests pass exact nested cancellation to identity and
+  order-sensitive composition to positive-Z quarter-turn; reversed order,
+  identity-only path, negative zero, reflection, translation, and scale gates
+  refuse with typed statuses. Existing catalog and owner-attachment tests
+  retain their prior results.
+- The selector's opt-in `--nested-capsule-placement-diagnostic` schema 9 emits
+  deterministic aggregate counts and blocker masks only. The integration
+  runs it twice and preserves schema 3/schema 8 behavior. Runtime, staging,
+  modlists, private captures, provider, and CGID paths were not used.
+- Local validation used `cmake -S offline -B build-nested-offline -G 'Unix
+  Makefiles' -DBUILD_TESTING=ON`, `cmake --build build-nested-offline -j4`,
+  and `ctest --test-dir build-nested-offline --output-on-failure --parallel 4`:
+  all 38/38 CTest tests passed, including parser-backed catalog, owner
+  attachment, CLI integration, schema-3, schema-8, and schema-9 checks.
+  `git diff --check`, `python3 -m compileall -q tools tests`, and the tracked
+  private/proprietary filename scan also passed. The repository's pre-existing
+  top-level build cache points at `/work/build` and was not modified.
+
+## 2026-08-26 - Schema-25 native branch-triad source chain (offline/static)
+
+The separately versioned native emitter, contract, held reader/validator,
+private derivative writer, and isolated runner branch mode are implemented.
+The native runtime was not launched in this implementation pass; the runtime
+capture count and production flag therefore remain zero/false.
+
+```text
+native_contract_cpp_sha256      461f376734fce0c8819d7acb0e0be536c58af627b483b5eadd42492802955e41
+native_probe_cpp_sha256         b6cc1bd2e0ae2eb6ff093f34f45bbb67d92d204850617015c5286fc51b35be35
+schema25_reader_sha256          6f9bcf573187b8a4307be296bf9e652f96c0b5472741fd2a43df5a62c7c9d9ff
+held_validator_sha256           3552b32e17a3bda40e9a5460c7c96d09d5ab49d0638e1ef088f41b178319a28d
+private_patcher_sha256          5aa2d135e3ccd4fa2c02a304ebb846fb993a88e119c7d7f6c927d49e402f0442
+schema25_manifest_writer_sha256 9e8c87f0c0d6371044a2cf1fc437ba30407180f5132305ea813a965423c1bad5
+schema25_analyzer_sha256        31c3f8e64b860300a22df2cc6393f7775e1033f332c71714a9dd12795d377e76
+isolated_runner_sha256          c2d946bf2be6608d7e3f21a2dce9cb365b72c92ea650c8b04c7c3381d409b6df
+schema25_plugin_sha256          d0a601f97bbac2699fdb1a0efe848474ec53e8e973f2d45fbc315b2d323e00be
+schema25_plugin_size             1441792
+base_source_size                57395
+base_source_sha256              971d90c50208ebc4cb32d4f2ff7665e30bdaeda3163ecd25066dd33677114bd3
+derivative_hashes               m00=8e90fbc8f14d15053844484d1280ce0d8f9e2e1065f974dfebeb51e4620a2093
+                                m11=a1182423fca79ee35b4884b4c1bab35ae913926c82bbeb04dddcc1f39d4fa5c0
+                                m22=773dc4e836129146b5b03d4d2cdf73ad695c8397c437731396710173baec6b4a
+focused_source_chain_tests     18/18 passed
+cpp_contract_test              1/1 passed
+shell_syntax_and_mode_tests   passed
+runtime_runs                   0
+native_captures                0
+production_integration        false
+tracked_private_proprietary   0
+```
+
+The hashes above identify project source or ignored private identities only;
+no proprietary bytes are tracked or printed. Full build, CTest, Python
+discovery, and the setup-only selected-Proton gate passed; full staging and
+runtime remain deferred because their audited input is inside the prohibited
+modlist.
+
+Offline gates completed for this chain:
+
+```text
+cmake --build build/offline --parallel 4                         passed
+ctest --test-dir build/offline --output-on-failure --parallel 4   38/38 passed
+cmake --build build/offline-lz4 --parallel 4                     passed
+ctest --test-dir build/offline-lz4 --output-on-failure --parallel 4 38/38 passed
+python3 -m unittest discover -s tests -p 'test_*.py' -q          651 passed, 7 skipped
+python3 -m py_compile tools/*.py tests/*.py                     passed
+python3 -m compileall -q tools tests                              passed
+bash -n scripts/run-oracle-collision-isolated.sh                  passed
+bash tests/test_oracle_collision_modes.sh                         passed
+git diff --check                                                  passed
+schema25 setup-only runner                                         success
+setup_sha256                                                       14b180eac27532c559e29d935958692fe84290ba8877271ca88252653b8a7f98
+```
+
+The setup-only diagnostic used the selected Proton profile and produced only
+the private `PrelaunchSetup.json`; it did not read either user modlist or
+launch Skyrim. The generic staging-only diagnostic was not run because its
+address-library input is inside the explicitly deferred user modlist.
+
+The pinned Windows builder (`localhost/grass-oracle-builder:latest`, image ID
+`f0aba35807e4393777aa1ecd017b3a59f011b057a4eb08963328496d280669d5`, digest
+`sha256:55e7e2d5a87947428d369ef1608962ac7736b13e3d9af767ffcb3b19cdc8120a`)
+rebuilt the release plugin and `package_mod` with `VCPKG_MAX_CONCURRENCY=4`,
+`CMAKE_BUILD_PARALLEL_LEVEL=4`, and `--parallel 4`. The ignored output is
+1,441,792 bytes, SHA-256
+`d0a601f97bbac2699fdb1a0efe848474ec53e8e973f2d45fbc315b2d323e00be`; the
+package is 494,596 bytes, SHA-256
+`9ab30ff26c4a6c0eac0dc0d1190b5ffa0fb978b21088029e80ae42d3abbfb242`, and its
+embedded DLL has the same hash.
+
+## 2026-08-26 - Schema-25 branch-triad offline prerequisite (historical pre-source-chain)
+
+This milestone added only Python offline selector/contract artifacts. No C++
+source, CMake target, plugin/package rebuild, staging, runtime launch, or
+capture was performed because the frozen runtime path has no schema-25
+emitter/reader or closed patcher.
+
+```text
+selector_source_sha256       d16446d8ccb4ec4f48c82b69784e0ca1bec7e980dc7a537deeabbef30b6db567
+selector_math_sha256          9eccef39836ba533c7ac0c5e237ecce7784324a4dd62ed0f04aa305ae53ee20e
+selector_spec_sha256          99b25d859bd83048e98974ec5c90bab50d1d012d3e6fc783912fea3859867e9a
+contract_source_sha256        beb2d24fbbdbcf50d937308f90cb20eab6e0a54f65d77e1e3ff5a028121de632
+contract_spec_sha256          095cc0a4d5d1ccb4a7f5d12eed2a29df6c0c1bf117d59343ad553629a94a2084
+candidate_source_sha256       9d9edfe59ce405167e682ececff6cc3c1ba04803dd73765509198d7d564a680a
+summarizer_source_sha256      659668216eeb3ad68df716948781f3b6e0d87a7d82a4b15cc14a1479e7802144
+analyzer_source_sha256        0aeff66dca1c4ac1a1f047ab00a645e2ac9684a69c4b5c3e0797290c4ec0f131
+patcher_source_sha256         23022959f7b22ad90eb70b11003149447f2bbc947e5c08fa01f42766abbd64f7
+selector_result_sha256        a6f32ee3a5b82852c1e53915c1943def5ecf94af829313f53fc6b46ba6a1499b
+attempts                      12636
+rotation_valid                10402
+branch_candidates             m00=2204 m11=2048 m22=2160
+domain_refused                m00=8198 m11=8354 m22=8242
+semantic_classes_each         6
+minimum_competitor_ulp        1
+focused_python_tests         19/19 passed
+full_python_discovery        644 ran, 7 skipped, 0 failures
+canonical_selector_replays   2 byte-identical
+runtime_runs                  0
+native_captures               0
+production_integration       false
+tracked_private_proprietary  0
+```
+
+The result is **Confirmed** only as offline public branch-input selection. The
+schema-25 native prerequisite remains **Unknown/refused**.
+
+## 2026-08-26 - Schema-24 m00 binary32 equivalence certificate
+
+This offline-only milestone added no C++/CMake target and performed no native
+rebuild or runtime launch. The certificate authenticates its versioned spec and
+clean-room integer/rational math dependency, then proves arithmetic/output
+equivalence over the explicit common root domain.
+
+```text
+certificate_source_sha256  c8c9854c883ac3f48257bbe88c8be0d17d7fdd5ff94f8a82bf5e196dc71afaa1
+math_source_sha256         1247e50b9360ff38f5c5a7293c237f7c457fd76181c9b0aa9c071f87c8d2cf73
+spec_sha256                599c1db92c6efa343aef45cd9aba2624f532eb09a6b5c547e71937b6615ec82a
+root_words_admitted        2097152001
+boundary_case_count        1251
+significand_scan_count     8388608
+reciprocal_relations       exact=1 lower=4194554 upper=4194053 tie-even=0 tie-odd=0
+result_sha256              9428fa5868b28a01869a5d4614957a587f45014285933eb3c86e57bf45a312ff
+focused_python_tests       6/6 passed
+full_python_discovery      625 ran, 7 skipped, 0 failures
+py_compile_compileall      passed
+offline_cmake_build        passed (parallel=4)
+offline_ctest               38/38 passed
+frozen_search_replay       passed (canonical result/hash unchanged)
+tracked_private_proprietary 0
+git_diff_check              passed
+runtime_runs               0
+production_integration     false
+```
+
+The result is **Confirmed** project arithmetic/output equivalence only over
+the stated positive finite-normal root domain and RN-ties-even/MXCSR
+assumptions. Native internal operation order remains **Unknown** but is
+output-irrelevant in-domain. Full repository Python/CMake replay is recorded
+below after validation.
+
+## 2026-08-26 - Bounded offline m00 sequence-order search
+
+No native rebuild or runtime launch was performed for this offline-only
+milestone. The fixed search used integer binary32 arithmetic and a
+project-authored public rotation corpus.
+
+```text
+search_seed               1592639717
+attempt_bound             8192
+accepted_bound            512
+attempts                  3513
+valid_rotations           2657
+safe_pairs                512
+equivalent_pairs          512
+separated_pairs           0
+domain_refused_pairs      0
+corpus_sha256              dc32f561aaff43018ac5be5964d6431ba2d5ececc8d9516309acb79525b2c20f
+spec_sha256                b278fd9dd4af49e1492ea031b5e776faac4a309f1ef0475d1eed9e3cbbe650b4
+search_source_sha256       3d138ae9c614c3b96df64616ae592d9c22001d7590396b0cfb89fa4d7a54d6c5
+runtime_runs               0
+production_integration    false
+```
+
+The canonical JSON result digest (without a trailing newline) is
+`4385daa3b32ddcc2a10d1808c39ff0479f11c8d1ddbc51c7e187007b0560e4ae`.
+The no-separator result is bounded diagnostic evidence and does not select a
+native operation order.
+
+## 2026-08-26 - Schema-24 m00 retained exact-three/control result
+
+The rebuilt plugin completed three ordered schema-24 m00 roles and one schema-23
+pine05 absence control. Held validation accepted all four roots with terminal
+success and cleanup/retention `0/0/0`; no later m00 runtime is authorized.
+The versioned schema-24 candidate source adds two explicit m00 operation-order
+diagnostics while authenticating the frozen legacy candidate source.
+
+```text
+m00_capture_schema       24 (control schema23, strict m00 absence)
+candidate_family          36
+candidate_exact_count     2
+candidate_result          owner-rotation-m00-candidate-refused / sequence-order-ambiguous
+candidate_result_sha256   8ea671c449ad637ad4c4a61559830bdae6c6373ede37d165aa43478644a93f53
+exact_semantic_classes    1 (candidate_semantic_unique=true)
+source_identity_sha256    e70b543a9cd20ad59da2148989fa0ac8c16a408532f38854b0235aaa4e59c5ab
+manifest_identity_sha256  10b81a8596a442e7b076f4393dd6021461cb5c0bc0ceb1f629988c37a3eb8f28
+log_identity_sha256       7087b6a510f58371ab4acf3a405c6e87f45fea6d9186c2c83877fed3413859f3
+m00_analyzer_sha256       d11babca032487214763f6e26d3b724ae4db52d25e11a4a3ed7a08c11a2badb6
+m00_candidate_sha256      93bf441ed59c302c46a57a4ccd89c9b52858ecb8b35b00dc989cdbaf76307e7c
+production_integration    false
+```
+
+The two m00-specific candidate sequences each matched 12/12 quaternion and
+27/27 motion lanes across the three repeated records and collapse to one
+output class, so the result is deliberately not admitted: the retained corpus
+does not distinguish their operation order.
+This is diagnostic evidence only; no general matrix conversion or collision,
+CGID, provider, or production behavior is claimed.
+
+## 2026-08-26 - Schema-24 m00 rebuild after stale-artifact refusal (historical; F-250 supersedes)
+
+The first original m00 role stopped with a held schema/target refusal because
+the previously pinned 1,428,992-byte DLL was a schema-23 artifact. The failed
+role is retained and excluded; no later original role was run. Using the
+existing pinned builder (`localhost/grass-oracle-builder:latest`, image digest
+`sha256:55e7e2d5a87947428d369ef1608962ac7736b13e3d9af767ffcb3b19cdc8120a`),
+the plugin and package were rebuilt with `VCPKG_MAX_CONCURRENCY=4`,
+`CMAKE_BUILD_PARALLEL_LEVEL=4`, and `cmake --build ... --parallel 4`.
+
+```text
+plugin_size_bytes 1431040
+plugin_sha256     400112f112e27d1388eca868a29a9205ccdd2e24b0884b52753ff2205c38c766
+package_sha256    2da72436b453b95ea62b6e793d1cd733f31f80cd97f1369e6752ac35d3ceb4f1
+offline_ctest     38/38
+python_discovery  604 ran, 7 skipped, no failures
+```
+
+The schema24 runner, held validator, and m00 analyzer require the rebuilt
+plugin identity. Replacement roles use the fresh `m00-rebuild-typed-phase`
+names; F-250 records their later held result. The stale role remains excluded.
+
+## 2026-08-26 - Schema-24 largest-diagonal-m00 discriminator preflight (superseded by F-250)
+
+The separate schema-24 m00 contract and aggregate-only analyzer are implemented
+and tested offline. The accepted public matrix is finite, scale-one,
+strictly `m00`-largest, and trace-non-positive. Its synthetic 36-candidate
+partition digest is
+`b22b03a1f33b8fd6a67a6972186cc360f24c5a4296dc0489227a9bf3d4e3fb8a`.
+
+```text
+schema24_role_series       3 m00 roles + 1 pine05 control (held and complete)
+candidate_family            36
+native_evidence             two exact m00 candidates; uniqueness refused
+production_integration      false
+```
+
+The focused m00 Python contract suite passed 7/7, the configured offline C++
+CTest suite passed 38/38 after registration of the m00 test (the C++ contract
+test was also compiled and passed directly), and the relevant collision-mode
+shell suite passed. Schema22/23 hashes and the prior schema23 replay remain
+unchanged. Native branch selection, candidate uniqueness, and lane agreement
+are **Unknown/refused** pending review and a staging-only preflight.
+
+## 2026-08-26 - Catalog-derived direct-capsule placement diagnostic
+
+The offline catalog now feeds a separate immutable diagnostic index. It
+evaluates each decoded asset once in catalog order and retains only typed
+status plus value-owned placement data. Ready entries require one exact direct
+capsule chain, coherent block identities, a contiguous no-composition owner
+path, exact supported owner rotation, bit-identical positive capsule radii,
+finite fields, and positive-zero serialized translation padding. Refused
+entries retain no derived output.
+
+Full collision selection emits aggregate-only bounded-candidate placement fields
+under schema 8, including primitive semantic-blocker count/OR aggregates; the
+early `--catalog-only` schema 3 output remains byte/contract unchanged.
+The parser-backed synthetic catalog test passed for identity, positive-Z,
+trace-positive, all 288 one-bit mutations, typed owner/path/radius/translation
+refusals, semantic-blocker propagation, and transactional limits. The
+executable collision-preflight integration test also passed its repeated
+schema-8 selector and schema-3 catalog-only checks. No runtime, capture,
+provider, compile plan, CGID, or GUI behavior was run or changed.
+The configured offline CTest suite passed 37/37 tests; the parser-backed
+catalog executable and selector integration are included in that count.
+The source-level reachability guard is also registered in this suite.
+
+```text
+diagnostic_contract                 nif-catalog-to-native-capsule-placement-diagnostic-v2
+catalog_test                        offline_nif_collision_asset_catalog_tests
+full_output_schema                  8
+catalog_only_schema                 3 (unchanged)
+ready_synthetic_entries             3
+typed_refusal_synthetic_entries    4
+production_integration              false
+```
+
+Source pins are recorded in ADR-0079 and SOURCES. General owner conversion,
+nested composition, native scene semantics, collision/provider behavior, and
+production/CGID equivalence remain **Unknown/refused**.
+
+## 2026-08-26 - Exact trace-positive owner-matrix bridge (offline)
+
+The isolated native owner bridge now accepts one exact public trace-positive
+row-major matrix, evaluates the reviewed reciprocal binary32 operation order,
+and routes the resulting XYZW words through the owned SetRotation v2 bridge.
+Identity and positive-Z quarter-turn behavior is unchanged. The 288 single-bit
+mutation cases refuse before arithmetic, and unsupported matrices return no
+derived words. No runtime, capture, or game command was executed.
+
+```text
+owner_bridge_contract                 native-owner-rotation-to-set-rotation-bridge-v2
+numeric_bridge_contract               set-rotation-numeric-bridge-f32-v2
+parity_aggregate                       4 quaternion lanes / 9 motion lanes
+parity_digest                          1c9c058ff46d6c4f
+```
+
+The test-only C++ probe hashes its actual accepted result; the authenticated
+Python controller verifies the candidate tool through held no-follow
+descriptors before compiling its bytes, then derives the reciprocal reference
+and a distinct divide-by-rounded-scale competitor in memory. The probe,
+controller, and authenticated candidate source are pinned by these current
+source hashes:
+
+```text
+offline/include/ogc/NativeOwnerRotationBridge.h f15b9a14837e10328fe7a66ec4762d2422110bdb4ec7946551bbbda8614f58d4
+offline/src/NativeOwnerRotationBridge.cpp       09b02be8265534f2770ccedd600cac87bcce7d44db0b9af79acedcd734db5776
+offline/include/ogc/NativeCapsulePlacement.h    e8b12eff62e79e928e88764a02d082b97bd6d9e534e42c89953f5f2518e48f12
+offline/src/NativeCapsulePlacement.cpp          3f560ee82763279278800cdbaee6bc64b4bc1f9d17ff594238e4fe5dbb151aea
+offline/include/ogc/SetRotationNumericBridge.h  d7500c5cbea5df89f0f8eb5f320c91e03611aaffd57ac31e7721b95fe5d1c024
+offline/src/SetRotationNumericBridge.cpp        50c2d31da6241fb810adcc43bdd3d2fafb8dc26295d17f0e1c13f06abb305762
+offline/tests/NativeCapsuleRayTests.cpp         d07df82a4afc19b6e1596e580572db19ab24f4869a1a672919a64df1155012da
+offline/tests/SetRotationNumericBridgeTests.cpp ec67d8fdd1bf6915d89208c60af5a02cd898b9b48cb485f4bf8caeadae9521af
+offline/tests/NativeOwnerRotationBridgeProbe.cpp 8e4ba31327c7e1f8e58cc5449b4cd993d00197cc6d0551445db10e4a7d315717
+tests/test_native_owner_rotation_bridge_parity.py 50179a0473150dda42123bb6b62e948d875fcdb470c952f221180cff45d4ceed
+tools/admit_owner_rotation_candidates.py          b4892a2c49842b40d95abd4023edf8ad46c2c4b82fce2dd2b1ba715fb56023c0
+offline/CMakeLists.txt                          8f59e009e3c271aeebb6ff753d62a49387a0d3dade0b150bb50356940d3f5763
+```
+
+Focused CTest coverage is 3/3 for capsule placement, numeric primitives, and
+the C++/Python owner parity probe; the complete configured suite is 36/36.
+Python discovery ran 595 tests with 7 skips and no failures. The bridge remains an exact-matrix
+diagnostic only; generalized conversion, native ownership/composition,
+collision/provider behavior, and production/CLI/CGID equivalence are
+**Unknown/refused**.
+
+## 2026-08-26 - Typed-phase exact-three/control candidate result
+
+Exactly three fresh typed-phase controlled trace runs and one fresh typed-phase
+pine05 control completed sequentially after held validation. All runner exits
+were 0; the three trace records passed held validation flags `0 1 1`, and the
+control passed flags `0 0 0`. Setup/outcome artifact SHA-256 identities were
+`6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891` and
+`a8f183e08a8efa5e328f5dbf8cf5e02693fe57152183973a335b0f6449200e8e`.
+
+The bounded analyzer result was `trace-positive-owner-rotation-candidate-unique`:
+`reciprocal-trace-positive` matched 12/12 quaternion and 27/27 motion lanes,
+while `divide-by-rounded-scale-trace` matched 9/12 and 15/27; both had zero
+refused records. The result digest is
+`107e38659e873b7630a1873aeeb9d47c9f186d61d6920de98e06df825146fa7a`; the
+source-identity digest is
+`49952af5ee00a6c4363c06a8aa537136df3fe584eb84f7cc1881fc7d7617460f`.
+Cleanup was clean after every run with no owned survivor, failure artifact, or
+`ogc` unit. This is Confirmed only for the pinned runtime/plugin and one
+public trace-positive matrix; native general conversion, ownership/composition,
+collision, CGID, and production equivalence remain Unknown/refused.
+
+## 2026-08-26 - Preceding controlled-model staging-only live confirmation and typed-phase role reset (superseded by exact-three/control result)
+
+Exactly one fresh
+`--prelaunch-staging-only --stage-controlled-owner-model` invocation for the
+pine05 fixture exited 0 after selected-Proton setup/profile, fresh-prefix
+initialization, registry add/readback, controlled-model staging, authenticated
+setup publication, and cleanup-before-retention. It exited before Gamescope,
+the headless launcher, a Proton game launch, or Skyrim.
+
+```text
+prelaunch_setup_artifact_bytes  150
+prelaunch_setup_artifact_sha256 6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891
+controlled_model_sha256         2ca6649a02b1e3edb4a8075c449a176ae08d983f482199e106741b32d4df40b1
+staged_plugin_sha256             8ad6324e7fe9c4eae457d8fefaa64379de149b0ab6b726aacfc404afe6e6fcb0
+staged_address_library_sha256    c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452
+controlled_trace_analyzer_sha256 73cac9bbf524a595e90f5b2da14b36398619de6e12160a96a0a1d9011a6827f0
+controlled_trace_test_source_sha256 52adf278ce1fcaa48dc720f41288e5db784f6b827f044745889ff7b1c40665ed
+```
+
+The setup record is the canonical owner-only
+`staging-preconditions/success/child_status=0/reason=setup-complete` tuple.
+No `NativeRunOutcome`, `CleanupFailure`, native/capture artifact, manifest,
+or game-launch artifact was produced; no owned runner/launcher/game process
+or unit remained. This confirms the controlled staging/setup/no-game boundary
+only and does not identify the suppressed phase of the retained
+post-staging-01 failure. Native/schema23 conversion, collision, CGID, and
+production behavior remain **Unknown/refused**. F-244 subsequently records the
+completed typed-phase exact-three/control sequence.
+
+## 2026-08-26 - Typed-phase role migration (offline/static)
+
+The closed analyzer role series is now
+`20260826-owner-rotation-trace-typed-phase-01`, `-02`, `-03`, and
+`20260826-owner-rotation-trace-typed-phase-pine05-control-01`. Original,
+`retry-*`, and `post-staging-*` names reject before evidence evaluation. The
+source SHA-256 is
+`73cac9bbf524a595e90f5b2da14b36398619de6e12160a96a0a1d9011a6827f0`.
+The four new roots were absent during the read-only audit; no runtime or
+capture command ran for this identity-only repair.
+
+## 2026-08-26 - Typed setup publisher phases and controlled-model staging-only path (offline/static)
+
+The authenticated setup publisher now distinguishes the sensitive-FD boundary,
+source authentication/loader, and publisher execution/write phases with fixed
+internal statuses 120/121/122. The prelaunch helper serializes only the
+corresponding allowlisted launch reasons and retains the generic fallback for
+unexpected failures. `--stage-controlled-owner-model` is valid only with
+`--prelaunch-staging-only`; an offline full-shaped fixture drives the real
+controlled-model staging child through authenticated setup publication and
+proves no launch sentinel. No runtime or capture command was run for this
+repair.
+
+```text
+collision_runner_source_sha256       19238b9ba0a114ed05cfcb30ed6bc24d844db317ad11052229345c2d4defa719
+publisher_lifecycle_source_sha256    bf62356bb6498513a5332d728ba4ec9c38741a70c30cdeb83ffa92ec730ba53f
+prelaunch_helper_source_sha256       1c51a927c455b2ade2ebd920fa46cadf6bae3a43a11dbb22d52a989d1aafaee6
+prelaunch_setup_writer_sha256        86fabb4ff6d658890c3879a609862f403e84b7f8cfba860af98437c8548f5b39
+native_outcome_writer_sha256         2358d8abbd235e233185579888054b4b6540eb626cf37809b0d7c2899d45b2dc
+corpus_validator_source_sha256       c3186fb8b703847b09ee3aed0b5c3328a05cb85e725fa4e82bfc447d9b3733a6
+static_ir_source_sha256              bcc081c9df5770f640bae8fcb848d48be6a772dc9747d0874f091fb1ccb84752
+static_spec_sha256                   b312315ca5eb2555caa4506fc239f0f6029f8b4beca1dc17223e3832106dd409
+admission_source_sha256              d03a10f6c978fd581f90d26a93071c43f509d1347cbea1df62d39f2f75270ff8
+candidate_source_sha256              b4892a2c49842b40d95abd4023edf8ad46c2c4b82fce2dd2b1ba715fb56023c0
+numeric_source_sha256                0db9e21635b8ebffe96d9aebb5007c537785691e19d1d6059644030fea6f0797
+numeric_spec_sha256                  f0adb84b977187d508745f663d24246df9a2100dd95c8fad576d3597aaabd352
+adapter_source_sha256                cc390c16268301a3be671f2dee0f082ee5b2bd9126643fdf219b76a94f2048a8
+compare_source_sha256                3285c7122fdc725f2dbc11747c3a2b6accd9e4376497c25ef285d37ae0894f3c
+internal_evaluator_source_sha256     2867fee0700512b5f71e440fc2a6b68bf7e8d93712e038f229a926f066adb165
+historical_controlled_trace_analyzer_sha256 9300de16289e1028faf709141977b414e95b85d57c8f656d783cb5b16ff8cd8b
+```
+
+Focused prelaunch/native tests ran 84 tests and the collision-mode shell
+harness passed. Full Python discovery ran 589 tests with 6 skips; CTest passed
+35/35 and the four relevant shell harnesses passed. The separately retained
+post-staging-01 live result remains
+`launch/telemetry-publication-failed`, body/cleanup/retention 125/0/0, with
+the suppressed phase Unknown. The controlled-model staging-only result is
+  recorded in the current entry above. F-244 subsequently records the completed
+  typed-phase exact-three/control sequence.
+
+## 2026-08-26 - Historical post-staging schema-23 trace-role migration (superseded by typed-phase reset)
+
+At that historical checkpoint the controlled-trace analyzer accepted only the
+fresh exact `post-staging-*` role sequence. The retained original and
+`retry-*` roots were historical failure evidence and were rejected before
+evaluation. Those names are now retired because post-staging-01 is retained
+failure evidence; the typed-phase role series is recorded in the current
+entry above.
+
+```text
+historical_controlled_trace_analyzer_sha256 c498dbd75080000cd5f6d24ceefe720062417ce2b2dc40e36ee997bb1898c38d
+controlled_trace_test_source_sha256 e3313acd9a44091c828bac289e7fab98fb0c0bd188c62bd99ce2a3cb95e3e355
+```
+
+This was an offline identity-only repair. No runtime or capture command was
+run; schema 23, the plugin/emitter, validator semantics, candidate formulas,
+and exact-three/control ordering are unchanged. It was superseded by the
+typed-phase role reset after post-staging-01 became retained failure evidence.
+
+## 2026-08-26 - Preceding live staging-only boundary confirmation (one approved run)
+
+One fresh approved `--prelaunch-staging-only` run exited 0 after the full
+normal prelaunch staging/setup path. Canonical setup publication and cleanup
+preceded retention; the branch exited before Gamescope/headless/Proton game
+launch and produced no native terminal artifact.
+
+```text
+prelaunch_setup_artifact_bytes  150
+prelaunch_setup_artifact_sha256 6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891
+staged_plugin_sha256             8ad6324e7fe9c4eae457d8fefaa64379de149b0ab6b726aacfc404afe6e6fcb0
+staged_address_library_sha256    c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452
+staged_skyrim_ini_sha256         f768ae9431893d7e06d1f40a627b649e4d2450d1a31a8341755fbcd7ef2ed6cf
+staged_skyrimprefs_ini_sha256    a28875337fa5fec511d99a325fef97c5081af874de059fde468597ae9b307a03
+native_outcome_test_source_sha256 44002c7388a366a560d267c4869cae4b828ab76d4e2d903c113192bf047e5f06
+```
+
+The setup record is schema 1,
+`staging-preconditions/success/child_status=0/reason=setup-complete`, and
+strict canonical readback passed. The retained isolated private prefix had
+one registry match; no global registry-absence claim is made. No owned
+runner/game process or unit and no `CleanupFailure` artifact remained. The
+command emitted no terminal text, which does not override the canonical
+exit/artifact/cleanup result. The prior telemetry-publication child cause
+remains **Unknown**; F-243 separately confirms controlled-model staging.
+Schema23/native conversion, collision, and CGID remain **Unknown/refused**.
+F-244 subsequently records the completed typed-phase exact-three/control
+sequence. No second runtime command was run in this preceding checkpoint.
+
+Offline validation after the live checkpoint: `python3 -m unittest
+tests.test_collision_prelaunch_setup tests.test_collision_native_outcome -q`
+ran 80 tests; the four relevant shell harnesses, Python compile/compileall,
+shell syntax, local documentation-link, `git diff --check`, and tracked
+private-file audit passed. No additional runtime command was run.
+
+## 2026-08-26 - Full prelaunch staging-only boundary (offline/static)
+
+The isolated runner now has a mutually exclusive
+`--prelaunch-staging-only` mode. It follows full prelaunch staging and
+authenticated setup publication, then proves cleanup before retention and
+exits before Gamescope/headless launch. Setup publication failures retain the
+typed `launch/telemetry-publication-failed` outcome; successful staging-only
+runs publish no native success artifact.
+
+```text
+collision_runner_source_sha256       d91a391232b5a4438da60dc6d8175c71e59cf64437bffebe5ba36e29fd7f434c
+publisher_lifecycle_source_sha256    2f8cb98914468c559b9d49f1c6f14eb54a0500e9c922e586c0100721071d6d8c
+prelaunch_helper_source_sha256       7ef20c8d80a8387b07e91e2424f52e46d8ad1aa5180912a7ef887dd14abb30e6
+mode_harness_sha256                   8d582aff204219d627dfbdde23f6c86ef7552d1472818f4d66b2bbfc9d7c2e9f
+prelaunch_test_source_sha256          407d274f3d5caacc1b547653f342a6301048dfb9b5327b633ea4a6b373a5e583
+```
+
+Focused prelaunch/native tests for the static checkpoint ran 79 tests and the
+collision-mode shell harness passed. The current focused packet adds the
+signal-finalizer regression (80 tests); the live result is recorded above.
+
+## 2026-08-26 - Authenticated telemetry publisher repair (offline/static)
+
+The setup and native outcome writers are now loaded from authenticated
+in-memory bytes at publication time. The shared loader enforces canonical
+absolute non-symlink regular input, owner-safe mode, O_NOFOLLOW/CLOEXEC,
+4 MiB maximum size, held/path identity revalidation, exact lowercase SHA-256,
+and source-descriptor closure before compile/exec. Only the held capture
+directory descriptor is intentionally retained across this boundary. The
+runner and sourced shell helpers remain reviewed local trusted launch code,
+not immutable same-UID self-authentication.
+
+```text
+prelaunch_setup_writer_sha256  86fabb4ff6d658890c3879a609862f403e84b7f8cfba860af98437c8548f5b39
+native_outcome_writer_sha256   121d0fcd64e105242b1d139cbd8eedb49dc9c8381eefc86e5aa7461f9ec773dc
+publisher_lifecycle_source_sha256  6ca19bd138cf91863385b83467f07aeb6be3eaacf65efb3bb064f3d012db1da1
+publisher_prelaunch_helper_sha256  a65cdb7b6f9d5d5aaba3bf126fb3c9b14e0c5bf1b05aeafb1606417fa3d2211f
+```
+
+Focused prelaunch/native/lifecycle tests (including deterministic source
+mutation, replacement, hash, symlink, mode, oversize, and FD-boundary cases)
+pass (75 tests); full Python discovery ran 580 tests with 6 skips; CTest
+passed 35/35. No runtime or capture command was run; setup-only success and the one
+typed retry refusal remain unchanged.
+
+## 2026-08-26 - Setup-only pass and typed retry refusal
+
+One fresh setup-only diagnostic passed with bounded
+`registry-readback/success/setup-only-complete` status and child status 0;
+setup-only intentionally published no native capture. One fresh retry-series
+controlled trace then exited 125 and published only a bounded native outcome:
+`stage=launch`, `reason=telemetry-publication-failed`,
+`body/cleanup/retention=125/0/0`. No second trace or stock-control run was
+made. Cleanup left zero owned survivors and no cleanup-failure artifact.
+The exact private child cause remains Unknown; no raw output is retained here.
+
+```text
+setup_only_artifact_bytes   151
+setup_only_artifact_sha256  14b180eac27532c559e29d935958692fe84290ba8877271ca88252653b8a7f98
+retry_outcome_bytes         188
+retry_outcome_sha256        801e4e7a308ce6d28342a502b87c382862722d428b2a2384e161ea6bcd41c946
+```
+
+## 2026-08-26 - Exit-125 prelaunch telemetry repair (offline/static)
+
+Control-flow inspection and a bounded temporary failing-writer fixture
+confirmed that setup publication failures could previously leave the native
+outcome at its initial `launch-failed` category. The prelaunch helper now
+marks `telemetry-publication-failed`; the native outcome writer and lifecycle
+accept only that fixed category at the launch stage. Focused prelaunch/native
+tests pass, and dependent schema22/static source pins were updated. No build
+or runtime retry was performed for this repair.
+
+```text
+native_outcome_writer_sha256  121d0fcd64e105242b1d139cbd8eedb49dc9c8381eefc86e5aa7461f9ec773dc
+schema22_validator_sha256     6c6bab854dc1442947618b3faaa02e092d777c279d1b35a7cd4ca2b40fb9a93b
+controlled_trace_analyzer     5f35ce85786a1e5b8528ed77baa0178bf9abe7a0b87b68cc6ea8ade65e17124a
+```
+
+The analyzer and dependent numeric/static readers were then rebound to the
+current authenticated pin chain after the telemetry writer change. The
+focused packet ran 149 tests with 2 skips; the complete Python discovery then
+ran 573 tests with 6 skips, and CTest passed 35/35. This did not alter schema22
+or create schema23 runtime evidence.
+
+```text
+controlled_trace_analyzer     5f35ce85786a1e5b8528ed77baa0178bf9abe7a0b87b68cc6ea8ade65e17124a
+admission_source               f9e601171d3e91dd0b52bb927e516bd0c9f334ba0a0e33fc47043ac1f095abbb
+numeric_source                 b85b6ba8a4505cd1b482bfc5485e7213a1518aa15d4c69f85fc62611858eeee2
+numeric_spec                   77f56e1a08414739696b434c08e152294ab6362d5d25e2c94970a31f16428ddd
+static_ir_spec                 6bbdda1dfc81b916f53bbf77bd8789de20ef8a4f84ab4a685df892cf91acc28a
+numeric_certificate             f406691ab8035ff047512258832040b274ed215e994ea9fb9636adf86605374e
+bridge_comparator               4988c698460ca9af97d8074ad2087146df91fa2d23d0c142ee615e23405a39c4
+```
+
+## 2026-08-26 - Schema-23 controlled trace run 01 (launch refusal)
+
+After the offline schema-23 preflight and pinned plugin build, exactly one
+authorized first controlled trace attempt was made. It ended with outer
+status 125 and bounded native outcome `body=125/cleanup=0/retention=0`,
+reason `launch-failed`, before a valid setup or capture artifact was
+published. Cleanup proved no owned runner/Skyrim/Wine/Proton survivor; the
+failure root remains ignored/private. No retry, later trace, or stock-control
+run was made. Candidate agreement is therefore **Unknown/refused**.
+The final offline packet before that attempt ran 571 Python tests with 6
+skips, CTest 35/35, the affected shell harnesses, and the tracked-private
+audit with zero tracked private files.
+
+## 2026-08-26 - Historical schema-23 controlled trace preflight (offline/static; superseded by exact-three/control result)
+
+The collision capture contract now emits schema 23 for the new controlled
+trace role and fresh stock control. Schema 22 remains frozen historical input;
+its held validator still reproduces `capture_schema=22` and normalized digest
+`4be2779f3652f8ce67c0daefea7b50cd1cdb6e048a7bb5d3c09706f037675154`.
+
+The pinned Windows builder completed with `VCPKG_MAX_CONCURRENCY=4` and
+`cmake --build ... --parallel 4`. The resulting schema-23 plugin is 1,428,992
+bytes with SHA-256
+`8ad6324e7fe9c4eae457d8fefaa64379de149b0ab6b726aacfc404afe6e6fcb0`.
+Offline CTest remains 35/35. One runtime attempt had been refused as
+reported above; that preceding checkpoint had no valid schema-23
+runtime/capture evidence. F-244 subsequently records the exact-three/control
+candidate result. The broader native conversion and production boundaries
+remain **Unknown/refused**.
+
+## 2026-08-26 - Exact rational owner-rotation competitors (offline)
+
+The final-only textbook and direct component-sqrt/copysign candidates now use
+exact rational input expressions and integer midpoint-square binary32 rounding.
+Final-only exact-rational zero canonicalizes to positive zero; direct copysign
+preserves the sign bit from each exact binary32 skew subtraction, including
+negative zero.
+The unchanged retained analyzer result is fail-closed: 7 groups, 21 runs,
+q0/q1 7/7, 34 candidates, exact candidates 0,
+`owner-rotation-conversion-refused/no-exact-candidate`.
+
+```text
+tool_sha256                 15a3fdac0655a11ede7c08db21162e7468115c2f32ac89100cb0beaec6a38286
+spec_sha256                 858d4a0cecafc025aa3fc0eacd14e490bb44689d86dc605d51a1539c5e80db56
+candidate_summary_sha256    bece91caa5dc57b0b7c6fc9bfd069b7aeaf828b2d7c029c9f1281dcf2c2a6d2d
+historical_f133_reference   745e21011d90b03eb13bbc201c8a1d239a7c924a5112a6a2df66a826a4a99189
+production_integration      false
+```
+
+Focused validation: 18 owner-rotation candidate tests passed, including the
+F-133 reciprocal trace candidate and all
+three direct negative-zero skew sources and 256 deterministic non-boundary
+sqrt-ratio comparisons; the full Python
+discovery later ran 561 tests with 4 skips and no failures. The exact-result
+taxonomy is `no-exact-candidate` for zero, corpus-bounded for one, and
+`multiple-exact-candidates` refusal for more than one.
+
+## 2026-08-26 - Pre-F-133 duplicate-root admission hardening (offline)
+
+The owner-rotation discriminator now requires the exact canonical `-01/-02/-03`
+root set for every role and globally distinct held identities for all 21 roots
+before record or candidate evaluation. Focused duplicate-path, suffix, and
+held-inode tests pass. The canonical read-only aggregate remains unchanged:
+7 groups, 21 runs, q0/q1 7/7, candidate family 33, exact candidates 0,
+`owner-rotation-conversion-refused/no-exact-candidate`.
+
+## 2026-08-26 - Pre-F-133 owner-world rotation candidate discriminator (offline)
+
+The retained role analyzer ran read-only over seven declared schema-12/13/14
+groups, three runs per group. All 21 role records passed held descriptor,
+legacy manifest, exact fixture/schema/readiness, finite matrix/quaternion,
+native-motion, q0/q1, and exact-three gates. The capped candidate result was
+fail-closed: 33 candidates, zero exact candidates, q0/q1 agreement 7/7,
+`owner-rotation-conversion-refused`, `no-exact-candidate`.
+
+```text
+tool                         tools/admit_owner_rotation_candidates.py
+candidate_spec               f2175e5543c51093b3c7af9a613d12fc28bb6a342053f21f3df273959d00d141
+admission_arithmetic_source  37f93b6940652532e21b3cf402983e7c48ebb9348bbda192ffe4fdbeb9c3b1ac
+groups                       7
+runs                         21
+q0_q1_agreement              7/7
+candidate_family             33
+exact_candidates              0
+status                       owner-rotation-conversion-refused
+refusal                      no-exact-candidate
+candidate_summary_sha256    48c0355edbbfe45c02bf84f237114c8701a4a7d986c1e7ff1db56645d437c659
+manifest_identity_sha256   7c33efd6a9a94bd3009448423c08aaad84d6b8ed43936ade392a98f3aa59be66
+role_log_identity_sha256   ec460c0bdf3ca319d80dfd6031e94b2f3fa0452723e32dbce2fadee4f0ea7903
+production_integration       false
+```
+
+The final-only-rounding and direct-component-sqrt/copysign entries are exact
+closed competitors using rational expressions and integer midpoint-square
+rounding. Their zero exact result is included in the corpus rejection; no host
+floating-point approximation is used.
+No runtime or capture command was run.
+
+## 2026-08-26 - Bounded owner rotation to owned bridge seam (offline)
+
+The offline core was rebuilt with `NativeOwnerRotationBridge`. The focused
+capsule CTest passes exact identity and positive-Z quarter-turn owner lookup,
+quaternion labels, padded-column positive-zero validation, bridge output bits,
+and fail-closed mutation/refusal cases. Existing placement fields and
+translation behavior remain bit-for-bit unchanged. No runtime or capture
+command was run.
+
+```text
+owner_bridge_contract       native-owner-rotation-to-set-rotation-bridge-v1
+accepted_owner_inputs       2 (identity, positive-Z quarter turn)
+motion_words                9 exposed from 12 padded bridge words
+padding_lanes               [3,7,11] exact positive zero
+production_integration      false
+```
+
+Hashes:
+
+```text
+offline/include/ogc/NativeOwnerRotationBridge.h  4533ff8de480fdbb06c864b18bc40efad5690c24dd5b531db3f24097c2143c62
+offline/src/NativeOwnerRotationBridge.cpp        6fb1440183fafc5b40ac34f14ca5ef490861405d0c80c62f81510d1c8c72d8c2
+offline/src/NativeCapsulePlacement.cpp           3f560ee82763279278800cdbaee6bc64b4bc1f9d17ff594238e4fe5dbb151aea
+offline/tests/NativeCapsuleRayTests.cpp          5e0deece21db7b9929785d0837c7450ef9eeccaa6aa78c306a68652cd8a109f8
+```
+
+## 2026-08-26 - Numeric bridge v2 and exact schema-22 comparison (offline)
+
+The owned C++ bridge and compare probe were rebuilt offline with no runtime or
+capture command. Contract v2 changes only the reviewed numeric domain: finite
+normal-or-signed-zero inputs with exact component bound `abs<=2`, no nonzero
+subnormal intermediates, graph/output envelope `17`, and conservative ceiling
+`32`. The compare controller pins the probe binary internally and uses
+descriptor passing without a parent inheritable-bit flip.
+
+```text
+contract                    set-rotation-numeric-bridge-f32-v2
+input_policy                finite normal or signed zero, abs <= 2
+intermediate_policy         finite normal or signed zero; nonzero subnormal refused
+output_envelope             abs <= 17; conservative ceiling 32
+records                     39 (3 runs x 13 samples)
+lanes                       468
+matched_lanes               468
+refused_records             0
+mismatched_records          0
+comparison_sha256           6d973808c8f698f48e1b284367dbf3032d9438348633ae2b74ece22a9b938053
+production_integration      false
+```
+
+Offline validation after the v2 repair: all 35 CTest tests passed, 573 Python
+discovery tests ran with 6 skips, the three focused shell safety
+harnesses passed, and the descriptor-bound fake-valid-protocol probe test
+refused before execution. No runtime or capture command was run.
+
+Hashes:
+
+```text
+offline/include/ogc/SetRotationNumericBridge.h  77fb54a46c908f703e434935b60bf89aa350da4a8bcf42b6e1489bfe1f80596b
+offline/src/SetRotationNumericBridge.cpp       2ffc1ef2510f450a10258dd802e91a40e491810bbef3773bd5c2d7f58b5da082
+tools/set_rotation_numeric_domain.py            b85b6ba8a4505cd1b482bfc5485e7213a1518aa15d4c69f85fc62611858eeee2
+tools/set_rotation_numeric_domain_spec.json     77f56e1a08414739696b434c08e152294ab6362d5d25e2c94970a31f16428ddd
+numeric_certificate_sha256                      f406691ab8035ff047512258832040b274ed215e994ea9fb9636adf86605374e
+offline/tests/SetRotationNumericBridgeCompareProbe.cpp d096509b7be955f05677ce56d80c05555568903ce156f8672258351f65d70428
+tools/compare_set_rotation_bridge.py                 4988c698460ca9af97d8074ad2087146df91fa2d23d0c142ee615e23405a39c4
+tests/test_set_rotation_numeric_bridge_compare.py    24c27f17ff0a88a2f7748c130b810f7b223472457935b91524fcbdc8634e0398
+build/offline/offline_set_rotation_numeric_bridge_compare_probe 29a50d2cb22e14ff05bf9c50aaf19aeacd7bfc427e6b9114a4f8eb58b24e8858
+```
+
+The earlier `432/468` checkpoint was a component-bound refusal under v1, not
+an intermediate-subnormal diagnosis. The v2 result is numeric source-to-owned-
+bridge evidence only and does not establish native ownership, engine behavior,
+collision semantics, or production equivalence.
+
+## 2026-08-26 - Superseded v1 schema-22 C++ bridge comparison (offline)
+
+The development-only comparator was configured and built without a runtime or
+capture command. It authenticates the existing exact-four schema-22 admission,
+keeps the 39 private source/output records in memory, and executes the probe
+through a held descriptor. Its stdin grammar is fixed-width ASCII and capped;
+its output contains only bounded statuses and aggregate counts.
+
+```text
+probe_target                 offline_set_rotation_numeric_bridge_compare_probe
+probe_binary_sha256          e7d8f3e49257a6b43c0d2d1328e3edd858764d50a70ddeb1db7a80b073fe8623
+probe_source_sha256          e4db1ac3830a64ce18d0e881bd6f09d4500799cd959a84550e3e4f55eb34d113
+controller_sha256            aac32aa281cb9ee2b579acacc482abe1f822caea369ff5565dc37f325130252e
+test_sha256                  c05a7ac0d678a34b19148db8c64bb70625053ac1ca69b5d20b2a99f23a1e6445
+cmake_sha256                 6be37cea813d41dc0c8d19c00e459129437c37043f992a5f246b25bafb91656b
+records                      39 (3 runs x 13 samples)
+lanes                        468
+matched_lanes                432
+refused_records              3
+mismatched_records           0
+comparison_sha256             4f1cf986f96b02f25fad22fab7e7067270b53131dcf7e497ed5f1877852ad3d7
+status                       compare-only-refused
+refusal                      bridge-corpus-comparison-refused
+```
+
+The three bounded refusals were one final sample in each pine04 run and were
+classified by the v1 bridge as `inputComponentOutOfSupportedDomain` under its
+`abs<=1` policy; they were not proven intermediate-subnormal events. This
+historical checkpoint is superseded by the v2 comparison above, which admits
+the exact `abs<=2` inputs. No output words or private values were emitted.
+
+The focused CTest `offline_set_rotation_numeric_bridge_compare` passes its
+synthetic success, mismatch, refusal, malformed-protocol, and executable
+authentication cases. The final offline validation packet reports 35/35 CTest
+tests and 542 Python tests with 3 skips.
+
+## 2026-08-26 - Tracked C++/Python bridge parity v2 (offline)
+
+The project-owned C++ numeric bridge was configured and built in the existing
+offline CMake tree with no runtime or capture command. It is included in
+`offline_grass_core` but no existing production path invokes it. The bridge
+uses fixed integer limbs and returns output by value; no Python or private
+artifact is a runtime dependency.
+
+```text
+contract                    set-rotation-numeric-bridge-f32-v2
+input_words                 4 (16 bytes)
+output_words                12 (48 bytes)
+arithmetic                  integer bit operations, binary32 nearest-even
+input_policy                finite normal or signed zero, abs <= 2
+intermediate_policy         finite normal or signed zero; nonzero subnormal refused
+output_envelope             abs <= 17; conservative ceiling 32
+production_integration      false
+```
+
+Source hashes:
+
+```text
+offline/include/ogc/SetRotationNumericBridge.h  77fb54a46c908f703e434935b60bf89aa350da4a8bcf42b6e1489bfe1f80596b
+offline/src/SetRotationNumericBridge.cpp       2ffc1ef2510f450a10258dd802e91a40e491810bbef3773bd5c2d7f58b5da082
+offline/tests/SetRotationNumericBridgeTests.cpp 5f91b081188291de6d33ec657eda6d13e2a22119df3017b025ef2e098667c1cc
+offline/tests/SetRotationNumericBridgeProbe.cpp 119e16ecff2be4adc52fea4285c802dbdd5dd177173d6b790dfb36863e727c1e
+tests/test_set_rotation_numeric_bridge_parity.py e120217d6332362069af8bbd2f2918d7ff3fe54f8c46c46a09d9083f0c2cdb55
+offline/CMakeLists.txt                          272ef85116d7a203d054028f2762c52f61892bc431e826051e6d8b56236f99e5
+numeric_spec_sha256                             12a96df3bd6f87ac21aa922cad99f6d20609b3b33f3f9005b62dc7a6f3eb57aa
+numeric_certificate_sha256                      98fb98a414ffcca4b163bd473c1fc8fe8e2b885a81a1dbbeb69c05a127340eed
+```
+
+Offline validation:
+
+```text
+cmake -S offline -B build/offline -DBUILD_TESTING=ON                 # passed
+cmake --build build/offline --parallel 4 --target offline_set_rotation_numeric_bridge_tests  # passed
+cmake --build build/offline --parallel 4                            # passed
+ctest --test-dir build/offline --output-on-failure -R offline_set_rotation_numeric_bridge_tests # 1 passed
+ctest --test-dir build/offline --output-on-failure                          # 35 passed
+ctest --test-dir build/offline --output-on-failure -R offline_set_rotation_numeric_bridge_parity # 1 passed
+python3 -m unittest discover -s tests -p 'test_*.py'                    # 549 ran, 4 skipped
+```
+
+The named parity CTest reports exactly 500 records from seed `0x13579bdf`:
+
+```text
+accepted                  133
+refused                   367
+corpus_sha256             996ee2b6c6e95da6c3a2e45eacca461fc3ccf42a5fbe54daabceefc0d0c6b893
+status_sha256             71efac75de466df285bbdffed9f4f8341d932eac861283ffb07b081b65cb2be8
+accepted_output_sha256    92b3c98d7956e9a3647bb73245e4242e1914857f165a969c2d86e420e5b4316b
+```
+
+The ten fixed records cover deliberate boundary/refusal cases; the
+remaining 490 records are generated by the tracked LCG. The C++ probe emits
+only bounded status/input/output records; the harness never prints the full
+corpus. This is cross-language parity, not an independent Python proof; the
+independent Fraction fixtures remain in the focused bridge test.
+
+The focused CTest covers public oracle parity, signed zero, cancellation,
+component/nonfinite/subnormal refusal, deterministic normal-finite vectors,
+and the owned fixed-size result contract. Native source mapping, object
+ownership, complete engine semantics, collision/provider/compile-plan/CLI/
+CGID behavior, and production equivalence remain **Unknown/refused**.
+
+## 2026-08-26 - Superseded v1 general numeric SetRotation safe-domain certificate (offline)
+
+The new certificate and disconnected numeric seam were validated without a
+runtime or capture command. It authenticates the tracked numeric artifact and
+static helper specification, proves the exact 40-instruction operation order,
+and derives the finite magnitude envelope below. The evaluator remains
+diagnostic-only and is not imported by production.
+
+```text
+certificate_status             numeric-domain-proven
+scope                          diagnostic-numeric-only
+input_domain                   finite-binary32-four-words-abs-component-at-most-one
+signed_zero                    allowed
+nonzero_subnormal_policy       input-and-every-intermediate-or-output-refused
+rounding                       binary32-nearest-even-per-arithmetic-instruction
+fma_reassociation              forbidden
+max_abs_envelope               5
+envelope_ceiling               8
+certificate_sha256             e1d1c74765468205c8a252132b3ff711baa00db83e10f8c40cc67fade1643f43
+```
+
+Current artifact/tool hashes:
+
+```text
+tools/set_rotation_numeric_domain.py      dc5c3c5b640347380d89819e80228ef0819aa3f1a4ca5a8948a01cd0c1d3b7c6
+tools/set_rotation_numeric_domain_spec.json c4fd733c897cf12467cb5200559c73d9f13b10a03e2618031ddc820c108577a7
+tests/test_set_rotation_numeric_domain.py 71223ac83c3348fc200fc1b1bed4a1929abc47451969185a97b275b07139c637
+```
+
+Offline validation:
+
+```text
+python3 -m unittest tests.test_set_rotation_numeric_domain -q  # 13 passed
+python3 -m unittest tests.test_set_rotation_numeric_domain tests.test_set_rotation_semantic_admission tests.test_set_rotation_static_ir tests.test_set_rotation_adapter  # 60 passed
+python3 -m unittest discover -s tests -p 'test_*.py'  # 530 passed, 1 skipped
+bash tests/test_oracle_collision_modes.sh  # passed
+bash tests/test_observer_process_lifecycle.sh  # passed
+bash tests/test_oracle_ownership_cleanup.sh  # passed
+python3 -m py_compile tools/set_rotation_numeric_domain.py tests/test_set_rotation_numeric_domain.py  # passed
+python3 -m compileall -q tools tests  # passed
+git diff --check  # passed
+```
+
+The exact operational domain is the input component bound plus successful
+finite-normal-or-zero execution. Native ownership, complete engine semantics,
+collision/provider/CLI/CGID behavior, and production integration remain
+**Unknown/refused**.
+
+## 2026-08-26 - Schema-22 corpus-bounded semantic admission (offline)
+
+The accepted schema-22 exact-four set was read and authenticated without a
+runtime launch or capture mutation. The admission command returned
+`semantic-admission-corpus-bounded` with `evaluator_admissible=true`, scope
+`schema22-exact-13-corpus-only`, `468/468` model lanes, and unique candidates.
+The observed range group is the explicit controlled-corpus join to the
+authenticated adapter/layout proof; it is not inferred from static code.
+
+```text
+normalized_summary_sha256  4be2779f3652f8ce67c0daefea7b50cd1cdb6e048a7bb5d3c09706f037675154
+source_identity_sha256     67a54525393c2722d7b84f404c1a0cdef8a4977bb171f5c4ecdad2be9482112f
+range_evidence_sha256     6d06357058aa08f00a984805ce7d5095b048847df0adfe9d015aeeaac4dbcad8
+operation_trace_sha256    7582800ea776304628e6f5b07863540fb6286e6ea894afd3860eddb234cfe49b
+candidate_comparison_sha256 ca081923e37c36d6db6609c1ad6934c3303c1a2595926ff41524d9f5d11219c8
+adapter_proof_sha256      e101981ae17f9bf492e9b16bad814139a97bd2b5d7cdf25ffdbc7495a5e08e13
+proof_digest              ea7eb5d213f15a37dac6339a1980c0de722d86f27fa02bd6787db5b7017eddf7
+```
+
+Current authenticated source pins:
+
+```text
+tools/admit_set_rotation_semantics.py  37f93b6940652532e21b3cf402983e7c48ebb9348bbda192ffe4fdbeb9c3b1ac
+tools/set_rotation_internal_evaluator.py  8461d14816803b3052294baa5cc3ce7b624e2552ac92b0a8fe72e9dfea28b176
+tools/set_rotation_static_ir.py  dab6ca79258ee97d2935540dac7fc6493baf74dd31010a4d57db512d20ed2098
+tools/set_rotation_static_ir_spec.json  c272ef57e8843236f71bc2fb63c2b56628bfa94a8fad2ba9088a65a49b44bbe1
+tools/analyze_set_rotation_adapter.py  719960ad2eab265e367d00677aba45b0cd29bc4d71e7572e1dd00c4e2c4b44e3
+```
+
+The evaluator accepts only exact membership in the thirteen captured input
+tuples and refuses forged proof flags, missing adapter evidence, arbitrary
+inputs, and one-bit mutations. It remains disconnected from production,
+provider, collision, compile-plan, CLI, and CGID code. General/native
+ownership and semantics remain **Unknown/refused**.
+
+## 2026-08-26 - Schema-22 exact-three pine04 plus pine05 control result
+
+The exact-four held validator was run after three distinct pine04
+experiment-only records and one distinct pine05 control were available. It
+returned `capture_schema=22`, `pine04_runs=3`, `agreement=true`, and
+`absence_verified=true`.
+
+```text
+normalized_summary_sha256  4be2779f3652f8ce67c0daefea7b50cd1cdb6e048a7bb5d3c09706f037675154
+source_identity_sha256     67a54525393c2722d7b84f404c1a0cdef8a4977bb171f5c4ecdad2be9482112f
+pine04-1 log               94690a78ec666897e318bab36d5c6e943411a33137a8d944998a3d22da901b15
+pine04-1 manifest          e957815753dc01a3ddca2faa56da53fa7b2aaea0d893206a94358c536daf3b4d
+pine04-2 log               76a1a38d5f01ea3bfaeac7557b8155bc237166febdafabe549bc49c7e9f25e94
+pine04-2 manifest          4aa7c881d2dea7e584440bca963452027d8b697b4ebddcdf3c1e320773f23abc
+pine04-3 log               f45514e3ec70fc5e1d78dabcb1a33a98b39b985f1cff13f12c001a5361878bdc
+pine04-3 manifest          93954f2a2f77ab4b4befd2d2aee9970b4e2a43d943b5a92442dc820087eb2580
+pine05-control log         72a18d1241545a4fa674b2c79994856d065f4ab5ba740f69c168b4ce42c67162
+pine05-control manifest    cc5f3a1086f6c48049adefbfd1a9c42e57d13a6085751d01d2a9c168613bd4c4
+```
+
+The three pine04 runs have exact range evidence (13, 16/48, 13/13,
+zero rejects), constants/MXCSR presence, ABI absence, and valid restoration;
+the pine05 control has complete experiment/range/constants/MXCSR/target/helper/
+ABI absence. Setup and terminal outcome artifacts are canonical successes with
+`0/0/0` body/cleanup/retention. No cleanup failure, registry remnant, owned
+survivor, or `ogc-*` unit remains.
+
+Operationally, the first collection attempt reached the control before A3;
+the control was not repeated. A3 was collected once in a fresh leaf, after
+which this validator accepted the exact four roots. No semantic admission or
+evaluator promotion was run.
+
+## 2026-08-26 - Schema-22 Phase-B pine04 experiment result (one run)
+
+One authorized command was run exactly once:
+
+```text
+scripts/run-oracle-collision-isolated.sh meshes/landscape/trees/treepineforest04.nif captures/private/20260826-collision-pine04-schema22-phaseb-01 --capture-motion-set-rotation-experiment
+```
+
+The command exited `0`. The fresh ignored pine04 root is owner-only mode
+`0700`; canonical `GrassOracle.log`, `Skyrim.ini`, `SkyrimPrefs.ini`,
+`SHA256SUMS`, `PrelaunchSetup.json`, and `NativeRunOutcome.json` artifacts are
+owner-only mode `0600`. Held validation accepted schema 22, ready status, the
+exact fixture, the fixed range kind, 13 samples, source/destination sizes
+16/48, pre/post `13/13`, zero overlap/overflow/refusal, constants/MXCSR
+presence, ABI-observer absence, and restoration invariants.
+
+```text
+log_sha256       94690a78ec666897e318bab36d5c6e943411a33137a8d944998a3d22da901b15
+manifest_sha256  e957815753dc01a3ddca2faa56da53fa7b2aaea0d893206a94358c536daf3b4d
+setup_sha256     6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891
+outcome_sha256   a8f183e08a8efa5e328f5dbf8cf5e02693fe57152183973a335b0f6449200e8e
+semantic_digest  30b25c565b0f05e13c04ecde2245f2d73805c7b62c7b50d7d9744bdc04fde188
+one_run_summary  4be2779f3652f8ce67c0daefea7b50cd1cdb6e048a7bb5d3c09706f037675154
+source_identity  67a54525393c2722d7b84f404c1a0cdef8a4977bb171f5c4ecdad2be9482112f
+cleanup_status   0
+retention_status 0
+```
+
+No `CleanupFailure`, registry transport remnant, owned Skyrim/oracle process,
+or `ogc-*` unit remained. This is one-run supporting evidence only; exact-
+three pine04 agreement and pine05 absence remain **Unknown/pending**. No
+semantic promotion or production integration occurred.
+
+## 2026-08-26 - Schema-22 Phase-B Windows plugin rebuild and pin preflight
+
+This was an offline build/package checkpoint. No Skyrim, Proton, Wine,
+Gamescope, deployment, profile mutation, or capture command was run.
+
+The existing pinned builder was inspected before use:
+
+```text
+image: localhost/grass-oracle-builder:latest
+image-id: f0aba35807e4393777aa1ecd017b3a59f011b057a4eb08963328496d280669d5
+image-digest: sha256:55e7e2d5a87947428d369ef1608962ac7736b13e3d9af767ffcb3b19cdc8120a
+```
+
+The build used `VCPKG_MAX_CONCURRENCY=4`,
+`CMAKE_BUILD_PARALLEL_LEVEL=4`, and
+`cmake --build /work/build/validation-win-release --parallel 4`; the
+`package_mod` target completed afterward. The produced ignored artifacts are:
+
+```text
+podman run --rm -v "$PWD:/work:Z" -v "$PWD/.cache/vcpkg:/root/.cache/vcpkg:Z" \
+  -v skyrim-preloader-vcpkg-cache:/vcpkg-cache -w /work \
+  --entrypoint bash localhost/grass-oracle-builder:latest -lc \
+  'set -euo pipefail; export VCPKG_MAX_CONCURRENCY=4; \
+   export CMAKE_BUILD_PARALLEL_LEVEL=4; \
+   cmake --build /work/build/validation-win-release --parallel 4'
+podman run --rm -v "$PWD:/work:Z" -v "$PWD/.cache/vcpkg:/root/.cache/vcpkg:Z" \
+  -v skyrim-preloader-vcpkg-cache:/vcpkg-cache -w /work \
+  --entrypoint bash localhost/grass-oracle-builder:latest -lc \
+  'set -euo pipefail; export VCPKG_MAX_CONCURRENCY=4; \
+   export CMAKE_BUILD_PARALLEL_LEVEL=4; \
+   cmake --build /work/build/validation-win-release --target package_mod --parallel 4'
+```
+
+The builder reported only its existing clang-cl warning that
+`/Zc:preprocessor` is unused; no schema-22 source warning or compiler/linker
+error was reported. This pre-existing toolchain-flag warning is retained as a
+review residual and was not changed in this pin-only checkpoint.
+
+```text
+build/validation-win-release/GrassOracle.dll       1427456  f2aed6201be7ea15c12984f96b0e4871c9040efb1138b554e2bda15e27dac47b
+build/validation-win-release/GrassOracle-0.3.67.zip 489449  4ace83b5dae872992cfb6eb50e32897477d4357a674361b8ed30536efb64ed2a
+```
+
+The embedded `SKSE/Plugins/GrassOracle.dll` has the same DLL digest. The
+collision runner, manifest publisher, held-capture validator, and evidence-set
+validator now bind the rebuilt DLL digest and reject the historical
+`65ae0ae6...` identity; the Address Library identity is unchanged. Runtime
+schema-22 range evidence remains **Unknown/pending**, and the evaluator stays
+refused.
+
+The post-build authenticated source pins are:
+
+```text
+tools/validate_collision_capture.py      4f661ba6e0d0abe9978d6c3c7a78063664c26fed97a51cf435d34e260d00d298
+tools/write_collision_capture_manifest.py 47049c5a44c9ac11fda6308e31ea2de6916e666d118418835b2535054d97004f
+tools/validate_collision_evidence_set.py 643dfe864f739e40b2f4b0c83e4ceda359766d7db9fdcc2e326e6e4412403077
+tools/set_rotation_static_ir.py          1be24c050ac63b16c6d5d0e6b5e3945e0a7a699673d2cad37d0e529defa2f365
+tools/set_rotation_static_ir_spec.json   b91036c2f602e31e2b8b25a8c63755f1b48d04c80a851e5ae06b9a85ad7c8136
+tools/analyze_set_rotation_adapter.py    31cb2054768f5d230c07553d4962ff1aaf9d0373353be02412d7c1720c32667d
+tools/admit_set_rotation_semantics.py    c4f5884fe0eb6c00ddc7093a3734f8906d2d02bed64480c44a8fdb0e9a8b23a6
+scripts/run-oracle-collision-isolated.sh c815fb3e498fae497f43c71e1f136b5f42b7af5d0a7978e99a05cb755874cb9e
+```
+
+## 2026-08-26 - Schema-22 Phase-A caller-local range contract (offline/static; historical pre-rebuild checkpoint)
+
+No Skyrim, Proton, Wine, Gamescope, native runner, or capture command was
+executed. Schema 22 was implemented and checked offline. The standalone C++
+contract test compiled with `-std=c++20 -Wall -Wextra -Werror` and passed;
+Python focused schema/evidence/adapter tests passed. A full CMake configure
+could not proceed because the CommonLibSSE package is not installed in this
+environment.
+
+The contract requires the fixed range kind, 13 samples, source/destination
+sizes 16/48, 13 pre/post accepted checks, and zero overlap/overflow/refusal;
+the entire group is absent/zero/empty for pine05/non-experiment records.
+Stale schema-21 records are refused. No address-derived value is serialized.
+
+The following hashes are retained as the Phase-A checkpoint record; the
+post-build authenticated source pins are listed above.
+
+```text
+src/CollisionProbeContract.h             372df22dbf5b1527897f948b7a4d95276953f7d3e91ee3dba206828d8ee79a88
+src/CollisionProbeContract.cpp           f29b090252cdf61add8eae452e41f65afe98bfc882503e890ce20ddd0a536701
+src/CollisionProbe.cpp                   4f77f28c06fc1743178c31e794b82a18cfdcc7317c4a904c1dded10caa7b81df
+tests/CollisionProbeContractTests.cpp    277d8cc584d17e32878839fb20b4a58451902497ed4f0b8ca7a1993e85ba463c
+tools/summarize_collision_capture.py     f68c51f4f366e28b6e7c468949a132ff0fa2b07c4c207b2f832053890b0c01b1
+tools/validate_collision_capture.py      a9638fa1d393520e29733c176841967d896d6bc6fc679dc754032e3ba5bac0ff
+tools/validate_collision_evidence_set.py 8f61e37fbec3f694b07ac9d65e605808abd70d0ad004d18205d11be2fce5f2eb
+tools/admit_set_rotation_semantics.py    808eb414367505b0381a96051d116d5f305c4c1474546dcc56199b0a931b7f71
+tools/analyze_set_rotation_adapter.py    66d12278f13efb0ad856edefa821856e2af15b8769097a7e821dae5f53f267ea
+tools/set_rotation_static_ir.py          a3584480d9973323a17586c38b66f31c45b202fd05138b8a7951862915e4f8c7
+tools/set_rotation_static_ir_spec.json   d6a164a87597d7174858aedb630aa3d209c3da930c81a169286c74bee2fe2ef9
+scripts/run-oracle-collision-isolated.sh 2b134c4af3cacb3d634f59dddf600325c28335fb05ec1ec636e9d33850fefc9f
+```
+
+The runtime result is **Unknown/pending**. The next gate is one reviewed
+experiment-only schema-22 pine04 run, then fresh exact-three pine04 and pine05
+absence validation; evaluator and production collision/CGID paths remain
+refused.
+
+## 2026-08-26 - Independent exact binary32 sqrt/division validation (offline/static)
+
+No runtime or capture command was executed. The sqrt/division tests now use a
+structurally independent exact-rational oracle: square-root uses an exact
+significand bracket and compares `4*S` against `D*(2*q+1)^2`, while division
+compares the exact quotient against adjacent binary32 midpoints. Explicit
+midpoint parity, carry/exponent, signed-zero, normal-limit, refusal, and
+fixed-seed random-normal tests pass. Production tools were unchanged.
+
+```text
+tools/analyze_set_rotation_adapter.py          ddb7ae5f5fa9b975f48b9e11cbc080c6202aee36fa192fc29559ace08fb06a9f
+tools/admit_set_rotation_semantics.py          9dfdaa24217ca63aa86cc48652cdb96193325532b0d34a71e856072331ad782a
+tests/test_set_rotation_adapter.py             6b06938eea01bcf25fcb981762d98d31500756aa3fecce58f9a5b4b0a62ea652
+tests/test_set_rotation_semantic_admission.py  dab06fd549c08fc247983098db8a1481db748dfdeb70c137b4fe242c8a7484c8
+```
+
+Focused adapter/semantic tests remain `30/30`; the four-root read-only
+admission remains `468/468`, unique candidates, evaluator false, refusal
+`source-destination-nonalias-unproven`.
+
+## 2026-08-26 - Descriptor-bound adapter/layout and exact numeric hardening (offline/static)
+
+No Proton, Wine, Gamescope, Skyrim, native runner, or capture command was
+executed. The read-only four-root admission with the retained historical
+adapter window remains `status=semantic-admission-refused`,
+`evaluator_admissible=false`, `model_agreement=true`, and `468/468`; refusal is
+`source-destination-nonalias-unproven`. Adapter status is
+`adapter-attribution-closed-controlled-path`, with bounded layout digest
+`f128ea43f2382e70a35391e9399a8899343697df5993160830621a3effb5c3a9` and
+adapter proof digest `d2cca8830e4f2ff1e43d8591660c1fddbf84a318f95f9a78ae486a2ca899fc81`.
+Caller provenance remains
+`caller-supplied-rdx-adapter-origin-unproven`; native source/workspace
+non-alias and general engine ownership remain Unknown.
+
+The historical adapter log is pinned to
+`cf772b3f140ce0ae7b45f0593ea5895c162b5972c8b96a239913599ac9101cea`, and its
+descriptor-bound six-entry manifest is pinned to
+`772b4db1ccbf7248a9ddf746cc7915af60dd5db8fbb233811ecc9a955a25fd01`.
+CommonLib layout is derived from five exact header pins recorded in F-215 and
+the top-level SOURCES entry; no unauthenticated CommonLib commit claim is
+emitted. Decoder input is a sealed memfd and output is streamed under a fixed
+cap/timeout.
+
+The closed candidate report remains unique: normalize-first mismatches are
+`80/80/80` and normalize-first-transposed mismatches are `91/91/91`, with all
+other named competitors stable and nonzero. Exact binary32 square-root/division
+reference and differential tests cover nearest-even midpoint ties, signed zero,
+normal limits, refusal states, and a deterministic finite corpus. MXCSR bit 7
+is classified as an exception mask; only bits outside the 16-bit register are
+reserved/refused.
+
+```text
+tools/analyze_set_rotation_adapter.py      ddb7ae5f5fa9b975f48b9e11cbc080c6202aee36fa192fc29559ace08fb06a9f
+tools/admit_set_rotation_semantics.py      9dfdaa24217ca63aa86cc48652cdb96193325532b0d34a71e856072331ad782a
+tests/test_set_rotation_adapter.py         6b06938eea01bcf25fcb981762d98d31500756aa3fecce58f9a5b4b0a62ea652
+tests/test_set_rotation_semantic_admission.py 315f6c034817894f065097c73e6516583fc9b456e9cfa345da9bbbb595262d11
+tools/analyze_loaded_window.py              a89fcb8cf961d10e84132774879c1cefdc91bb93ac142717363ab814be532c25
+tools/validate_collision_evidence_set.py   dbbcff72cb2c37892a564d0b0de258a94c436fda569fe88ba3fef43b6fe76339
+tools/set_rotation_static_ir.py            0ae8fa860e35f8f100d1c6f4173fa1b1d7c36e3b6f5d0939f3b549f09267cc99
+tools/set_rotation_static_ir_spec.json     3c51c011e31afbf5a8460d2b744ecde5423f918cfe0f31328f2eb06b41b412ba
+tools/set_rotation_internal_evaluator.py   803bf35a1a73ac7f217bf113b7ea380f777ce5d19351565600bacfac5b1eb44b
+```
+
+Focused adapter/semantic tests pass `30/30` at this checkpoint. Full Python
+discovery passes `509` tests with one skip; the four offline shell harnesses,
+syntax, compile, documentation, diff, and tracked-private audits are included
+in the final validation packet.
+
+## 2026-08-26 - SetRotation adapter attribution and normalize-first rejection (offline/static, superseded hash checkpoint)
+
+No Proton, Wine, Gamescope, Skyrim, native runner, or capture command was
+executed. The admission command was run read-only against the approved
+four-root set, once without the optional historical adapter proof and once
+with the authenticated retained adapter window. With the adapter proof the
+bounded result is `schema=1`, `status=semantic-admission-refused`,
+`evaluator_admissible=false`, `model_agreement=true`, `468/468`,
+`adapter_attribution=adapter-attribution-closed-controlled-path`, and
+`external_capture_output_attribution=layout-and-source-bound-controlled-path`.
+The refusal remains `source-destination-nonalias-unproven`: source/local-role
+distinction is not native pointer inequality or general engine ownership.
+
+The exact leaf adapters are `[0xB32870,0xB3287F)` (15 bytes,
+`bb1e504d0bb3013b4dbc5493786c3acae4e309c63ea08fc771f0c838bb441435`) and
+`[0xBE65B0,0xBE65C2)` (18 bytes,
+`6c84bed1cf8f62cf7005ee667e0c08cbec36c688c71bc4766e1ee47d13401b78`). The
+adapter analyzer source is authenticated at the hash below and itself pins
+the decoder at `a89fcb8cf961d10e84132774879c1cefdc91bb93ac142717363ab814be532c25`.
+The bounded adapter proof digest is
+`66f4bcd3f76f65c984132bd27d2bc601358c10e73459508f78ab1489ba943e55`.
+
+The complete candidate report is `unique=true` with digest
+`ca081923e37c36d6db6609c1ad6934c3303c1a2595926ff41524d9f5d11219c8`.
+Normalize-first misses `[80,80,80]` lanes and normalize-first-transposed
+misses `[91,91,91]`; layout, lane, slot, arithmetic, MOVHLPS, SHUFPS, and
+sign-mask alternatives also miss nonzero lanes on every run. The proof digest
+is `17aff84283e4ad1c02bb25de0f3507b3113f9291dc9e63d93c1941662b87ea7a`.
+These are bounded corpus rejection results, not semantic or production
+promotion. No private raw values, captures, proprietary binaries, hook, or
+production/provider/collision/CGID linkage was added.
+
+The unchanged public aggregate digests remain constant classification
+`421eef8a1a87931240d9e76cc8fc304c79dd89a3834d927d88d9b192f8bcd1bf`, MXCSR
+classification `d8c09684f882d1f2cdd1cdffae699d9a55abdd2facc09990f2057aea93c00f6`,
+candidate output `d19a312ab55dc675253ae9df5e5e155a91952d737936ec3beab58f2e616e72d9`,
+and operation trace `7582800ea776304628e6f5b07863540fb6286e6ea894afd3860eddb234cfe49b`.
+
+```text
+tools/analyze_set_rotation_adapter.py      1b3d09751d7a64cbdce4f2478348b84841d9a0aa2dc84773fa2094e38dc57ce1
+tools/admit_set_rotation_semantics.py      2420b2f196f7893d35e520968fb5c7f9f57aa11d3e52cda6e6045aeadecd9e13
+tests/test_set_rotation_adapter.py         a483da1809bac9320288d001b21961b5e0379c2ed70af6d127034f7c30cc4579
+tests/test_set_rotation_semantic_admission.py 2a684daace06888c2dd19fbff73c26f63e924250f17c8f66286025e5bcf1bf9a
+tools/set_rotation_static_ir.py            0ae8fa860e35f8f100d1c6f4173fa1b1d7c36e3b6f5d0939f3b549f09267cc99
+tools/set_rotation_static_ir_spec.json     3c51c011e31afbf5a8460d2b744ecde5423f918cfe0f31328f2eb06b41b412ba
+tools/set_rotation_internal_evaluator.py  803bf35a1a73ac7f217bf113b7ea380f777ce5d19351565600bacfac5b1eb44b
+```
+
+Focused adapter/semantic tests pass 24/24; full Python discovery passes 503
+tests with one skip. The four offline shell harnesses, `py_compile`,
+`compileall`, `bash -n`, `git diff --check`, and tracked-private audit pass.
+
+## 2026-08-26 - Normalized SetRotation helper IR and evaluator refusal (offline/static)
+
+No Proton, Wine, Gamescope, Skyrim, native runner, or private capture command
+was executed. The approved exact-three/control identity digests are bound by
+the new normalized static-helper verifier. Its deterministic result is
+`status=structural-only-refused`, `evaluator_admissible=false`, and
+`production_integration=false`; refusal reason is
+`constant-semantic-association-and-mxcsr-domain-unproven`.
+
+The verifier now authenticates the canonical decoder source
+`tools/analyze_loaded_window.py` at SHA-256
+`a89fcb8cf961d10e84132774879c1cefdc91bb93ac142717363ab814be532c25` and the
+corpus validator source `tools/validate_collision_evidence_set.py` at SHA-256
+`dbbcff72cb2c37892a564d0b0de258a94c436fda569fe88ba3fef43b6fe76339` through
+held no-follow descriptors. Schema-21 authenticates the three ordered
+same-image constant operands privately; their words/digests are not tracked,
+and mathematical semantic association remains Unknown.
+
+```text
+tools/set_rotation_static_ir.py          0ae8fa860e35f8f100d1c6f4173fa1b1d7c36e3b6f5d0939f3b549f09267cc99
+tools/set_rotation_static_ir_spec.json   3c51c011e31afbf5a8460d2b744ecde5423f918cfe0f31328f2eb06b41b412ba
+tools/set_rotation_internal_evaluator.py 803bf35a1a73ac7f217bf113b7ea380f777ce5d19351565600bacfac5b1eb44b
+tests/test_set_rotation_static_ir.py     7017900988c3b9baca60335cb1a2c62d33ab332e1858099df96c70add36c9a86
+```
+
+The verifier pins helper RVA/range `0xA89B70..0xA89C07`, 151-byte digest
+`09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885`, caller
+RVA/range `0xBE65D0..0xBE665B`, 139-byte digest
+`6d073f4fd0ecf1691f73a7e1bff4d78bd5581ca1bca6c928a5fddc4ed4c2dc54`, operand
+RVAs `0x193B300`, `0x193AF40`, `0x193B310`, direct call `0xBE65FE`, and
+post-call `0xBE6603`. Focused static tests passed 11/11. The evaluator seam
+accepts signed zero, refuses non-finite/nonzero-subnormal inputs, consumes at
+most five iterable items, and performs no arithmetic. Full Python discovery
+passed 479 tests with one skip. The four offline shell harnesses, syntax,
+compile, documentation-link, diff, deterministic-rerun, and tracked-private
+audits passed. No C++ rebuild is applicable because no C++ source changed.
+
+## 2026-08-26 - Approved schema-21 SetRotation evidence set
+
+The exact four role-labeled ignored roots were independently reviewed and
+validated read-only with `tools/validate_collision_evidence_set.py`; no capture
+was modified and no new Proton/Wine/Gamescope/Skyrim command was launched in
+this documentation checkpoint. The validator source SHA-256 is
+`dbbcff72cb2c37892a564d0b0de258a94c436fda569fe88ba3fef43b6fe76339`.
+
+Bounded result: schema 1, event
+`collision-loader-set-rotation-evidence-set`, `pine04_runs=3`,
+`agreement=true`, `absence_verified=true`, normalized-summary SHA-256
+`4153dd9f93b77dab7ebcd22acc52ce9a9d9e469ac2c60a4549a55a3d776fbee8`, and
+source-identity SHA-256
+`be6b7abfc487047b660cebc21ed46abec2026cc3bf5099057bca15e14a1b9e9e`.
+Common audited identity pins: GrassOracle
+`65ae0ae6f1218aee1be6f28c602f636f5a47333bbd53e9dd55bffa7198b28e6e` and
+Address Library
+`c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`.
+All four setup artifacts share SHA-256
+`6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891`; all
+four terminal outcomes share SHA-256
+`a8f183e08a8efa5e328f5dbf8cf5e02693fe57152183973a335b0f6449200e8e`.
+
+Per-role bounded artifact digests:
+
+```text
+pine04-1 log       6cd916c8798c37fb76a79c150245c916d963b5336a4e2a5b7983aeae95f54de0
+pine04-1 manifest  ca9670864ffb3101b911a9bdbe0ebe0ab3914f3a50bfd0c80bfa811288c39c26
+pine04-2 log       f2a37081922f651e3170130674b00e355c644b0baf5377cc9fab1da1b0a00cd1
+pine04-2 manifest  15eb8145694cbb372e9edbf6e58324513f83d5ed104eb60d1cc07dacb1933ec8
+pine04-3 log       c9385421f8855d483c6eda8ae579f5b8ca8ece446c724e2190b47069c5e9799a
+pine04-3 manifest  dcc43c14b02c46083225138ba420cab8bd0d3069de3d6be2f0ac4d964a23ea9c
+pine05-control log 900cda8855d5d7f128d5c60ca7ff3be7a7a2ea2fc6665751dd449f9745efd16f
+pine05-control manifest b101cab8314c64af20fe9cfa396b708ae03f72cbe5c4ce78a579aaf02aa8b60b
+```
+
+The confirmed claim is limited to repeatable normalized schema-21 SetRotation
+experiment evidence for the controlled pine04 fixture and SetRotation absence
+in pine05. External `hkpMotion`, rigid-body/collision/CGID behavior, engine
+ownership, complete SetRotation semantics, and general semantic equivalence
+remain **Unknown**. The next admitted work is disconnected normalized
+static-helper IR and a clean-room bit-level internal evaluator. No private
+captures, raw constants, proprietary binaries, or Address Library data were
+added.
+
+## 2026-08-26 - Explicit experiment-only ABI exclusion (offline/static)
+
+No Proton, Wine, Gamescope, Skyrim, native runner, or private capture command
+was executed. The held schema-21 validator now rejects every normalized
+ABI-observer field unless it is false/zero/empty. The collision runner uses
+`env -u GRASS_ORACLE_PRIVATE_SET_ROTATION_ABI_OBSERVER` so inherited caller
+state cannot enable the rejected observer hook.
+
+```text
+tools/validate_collision_capture.py  b7b35e611192361fa3965f52ef5eb92603e5cfd4c2d007f1cf0386c53e98b973
+scripts/run-oracle-collision-isolated.sh  09929aaacc15af351f4a67ebb06f85898bb6f6511158aa0618eedf58412ff489
+tests/test_collision_capture_validation.py  9699df266610e6314f2ac15cdd0cb40e73a0c390eb91eaeb19340be24395f147
+tests/test_oracle_collision_modes.sh  fedf9e08c208db75f3af4eeb74f9dba389b3cd2eaf67d86792ec77eb44265848
+```
+
+Focused collision/profile/setup/launcher/lifecycle tests: 217 passed. Full
+Python discovery: 468 passed, 1 skipped. All four offline collision shell
+suites, syntax, compile, pin, private-artifact, and diff checks passed. This
+was the pre-evidence static checkpoint; F-210 records the later narrow set
+approval.
+
+## 2026-08-26 - Publish-then-validate held capture boundary (offline/static)
+
+No Proton, Wine, Gamescope, Skyrim, native runner, or private capture command
+was executed. Semantic admission now consumes the descriptor-published log
+through `tools/validate_collision_capture.py`; the validator authenticates the
+existing summarizer source from bounded bytes. Actual plugin/staged-plugin and
+Address Library hashes are checked against audited values before publication.
+
+```text
+tools/write_collision_capture_manifest.py  2673a53c20387f4a74d35dba999905d51741795a3c89c03ad4950a425f4ba1fc
+tools/validate_collision_capture.py  b7b35e611192361fa3965f52ef5eb92603e5cfd4c2d007f1cf0386c53e98b973
+tools/summarize_collision_capture.py  3551245a363115b7c4a6a0e0aa0ad7f2fb12a296daefd25ac8112b38a24766dd
+scripts/run-oracle-collision-isolated.sh  09929aaacc15af351f4a67ebb06f85898bb6f6511158aa0618eedf58412ff489
+tests/test_collision_capture_manifest.py  f519f37f0b60202c7f7ba02f2797885568ef70bb156adface97fe66ea28b091c
+tests/test_collision_capture_validation.py  9699df266610e6314f2ac15cdd0cb40e73a0c390eb91eaeb19340be24395f147
+tests/test_oracle_collision_modes.sh  fedf9e08c208db75f3af4eeb74f9dba389b3cd2eaf67d86792ec77eb44265848
+```
+
+Focused collision/profile/setup/launcher/lifecycle tests: 215 passed. Full
+Python discovery: 466 passed, 1 skipped. All four offline collision shell
+suites, syntax, compile, pin, private-artifact, and diff checks passed. This
+earlier static checkpoint predates the approved set recorded in F-210.
+
+## 2026-08-26 - Descriptor-bound final capture publication (offline/static)
+
+No Proton, Wine, Gamescope, Skyrim, native runner, or private capture command
+was executed. The runner's final real-artifact and closed-manifest publication
+now uses held runtime/capture directory descriptors and an authenticated
+bounded in-memory helper. It performs no pathname `cd`, redirect, append, or
+`cmake -E copy` for these outputs; publication failure precedes successful
+native terminal telemetry. Optional diagnostic outputs remain outside the
+six-entry evidence-set manifest.
+
+```text
+tools/write_collision_capture_manifest.py  2673a53c20387f4a74d35dba999905d51741795a3c89c03ad4950a425f4ba1fc
+scripts/run-oracle-collision-isolated.sh  801137f61264439d81a7b3dccef1a648511186f459188503974a90e68c93c9a1
+scripts/observer-collision-prelaunch-setup.sh  3f72487391b9b743c5a4cbaa7e3345cf3f2be6391c6250a82582b4d62a208df3
+tests/test_collision_capture_manifest.py  f519f37f0b60202c7f7ba02f2797885568ef70bb156adface97fe66ea28b091c
+tests/test_collision_native_outcome.py  79a8e36ae31fb1de3fe50d8d18f95cec07056d848170a816e228a20f17609f1f
+tests/test_oracle_collision_modes.sh  616dbf2e8aad3b82c83464c6976af6b051d76c910248a6896dbe7aea8957895b
+```
+
+Focused collision/profile/setup/launcher/lifecycle tests — 211 passed; full
+Python discovery passed 462 with one existing skip. The four relevant offline shell suites, shell syntax,
+compile checks, and diff checks passed. This earlier static checkpoint
+predates the approved set recorded in F-210.
+
+## 2026-08-26 - Experiment-only schema-21 evidence-set admission (offline/static)
+
+No Proton, Wine, Gamescope, Skyrim, native runner, or private capture command
+was executed. The ABI-observer shell option now refuses before setup with the
+bounded `unwind_metadata_unproven` reason. The new validator is source-hash
+authenticated and compiles only bounded bytes in memory; the runner exports no
+ABI-observer environment after refusal:
+
+```text
+tools/validate_collision_evidence_set.py  dbbcff72cb2c37892a564d0b0de258a94c436fda569fe88ba3fef43b6fe76339
+tools/summarize_collision_capture.py  3551245a363115b7c4a6a0e0aa0ad7f2fb12a296daefd25ac8112b38a24766dd
+tools/write_collision_prelaunch_setup.py  86fabb4ff6d658890c3879a609862f403e84b7f8cfba860af98437c8548f5b39
+tools/write_collision_native_outcome.py  c3d6e05727e9a4c92fd97cfcd734ce5fe1dc179931234bc034bb9d5d49c1e71b
+tests/test_collision_evidence_set.py  f8be869246d282903eaa78823fb3d5ce659e2c7c7fe4baa44c49990c9b680a4f
+scripts/run-oracle-collision-isolated.sh  cf0bc67bb32669384a273f5be205cd20de90518d08b5e7280a33a87468329d52
+```
+
+The validator requires exactly three distinct pine04 experiment roots and one
+pine05 control, canonical full-run setup/outcome records, the runner's three
+real manifest files plus three identity-only labels, exact-three comparator
+agreement, pinned plugin/Address Library identities, and no ABI evidence. Its
+result contains only role identities, artifact digests, and an aggregate
+source-identity digest. At this earlier static checkpoint the live set had not
+yet been collected; F-210 records the later narrow approval.
+
+Offline validation for this boundary: full Python discovery — 453 passed, 1
+skipped; focused evidence-set/profile/setup/lifecycle tests — 202 passed; all four
+offline collision shell suites, shell syntax, Python compileall, and
+`git diff --check` passed. No runtime command was executed.
+
+## 2026-08-25 - Native terminal outcome telemetry (offline/static)
+
+No Proton, Wine, Gamescope, Skyrim, or native runner command was executed for
+this change. The new strict artifact writer is pinned by the current source
+SHA-256 below and is covered by descriptor-bound behavioral tests:
+
+```text
+tools/write_collision_native_outcome.py  c3d6e05727e9a4c92fd97cfcd734ce5fe1dc179931234bc034bb9d5d49c1e71b
+scripts/observer-collision-runner-lifecycle.sh  3997355dae4090062467a2afbf3829cb1a13d98a0e736db765953a37f1bead64
+scripts/observer-process-lifecycle.sh  a9f8379b4a629c37520ab9abea1cd7b2f044f5771cf75f4ae8d3c2546b379a6e
+scripts/run-oracle-collision-isolated.sh  1d65ce2dbc01d3fc8cfb7b1283d98b5c8260dd7b3fc986885a832d7170d6f326
+tests/test_collision_native_outcome.py  0304264b23853777651fe7db94ebbd3be0ea2fc4c53b0bff6db3d9ba55b7a0a6
+```
+
+`NativeRunOutcome.json` is schema 1, owner-only, <=1024 bytes, and records
+only allowlisted stage/reason values with bounded body, cleanup, and retention
+statuses. The retained preflight-05 result predates it; its native admission
+refusal remains `unwind_metadata_unproven`, and its outer status plus
+authoritative cleanup/retention remain **Unknown**.
+
+Validation for this static change: `python3 -m unittest discover -s tests -p
+'test*.py'` — 437 passed, 1 skipped; focused setup/lifecycle/outcome tests —
+79 passed; all four offline shell suites passed; `bash -n`, `compileall`, and
+`git diff --check` passed. The first full discovery had one transient existing
+systemd snapshot failure; its isolated test passed and the clean rerun passed.
+
+## 2026-08-26 - Full-mode pine04 preflight-05 refusal
+
+The one approved fresh full-mode pine04 command reached setup success but did
+not publish native capture evidence. `PrelaunchSetup.json` is schema 1,
+`staging-preconditions/success`, child status 0, reason `setup-complete`,
+150 bytes, SHA-256
+`6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891`, mode
+0600. The private schema-21 log was bounded-reader-valid for the exact pine04
+fixture but had status `unreadable`; normalized validation refused the
+ABI-observer/reset contract. No public summary, capture log, or `SHA256SUMS`
+exists. Plugin/Address Library staged identities matched source identities.
+The retained private native log is 20,695 bytes with SHA-256
+`e22bdd0ff7235c67dc1929683b8d75cbf14ec404217644d258ba0074b1ab1036`; its raw
+contents remain unpublished.
+
+No `CleanupFailure.json`, registry transport object, CGID output, or exact-
+prefix process command was observed, and no `ogc-*` systemd unit remained;
+authoritative cleanup publication and the numeric outer status are **Unknown**
+because the terminal session ended without returning them. No retry was run.
+
+## 2026-08-25 - Offline full staging transaction and large-reference profile validation
+
+The active full-mode staging path now uses one bounded descriptor-relative
+transaction for overlay links, fresh Grass, plugin/Address Library copies,
+prefix directories/configuration, and log reset. It retains only the held
+runtime and prefix descriptors, refuses substitutions and existing names, and
+does not recursively remove fresh-root content. The large-reference runner
+pins its profile-attestor override to
+`d165c78f805617fdac3d7843522917c918112415fde8bfeefbf59a6a5f1f0dcd` and routes
+verify-only and tagged prefix initialization through the authenticated
+in-memory loader; its registry command helper uses the same loader rather than
+passing the attestor pathname to a Python subprocess.
+
+Focused staging/profile/large-reference admission tests pass (432 Python tests
+pass with one existing skip); no runtime command ran. Preflight-04 remains
+generic **Unknown**.
+
+Current boundary source hashes:
+
+```text
+scripts/observer-collision-prelaunch-setup.sh  cb580770120da0376d3ed8b26e775c0c3d60bfad392b4f346ddb88b58cecdd60
+scripts/run-oracle-large-ref-merge-isolated.sh 6f7dbdde6697c984558453967db8f9d6e099262b8e233bc8cd39e41e4f030b1c
+tools/attest_selected_proton_profile.py        d165c78f805617fdac3d7843522917c918112415fde8bfeefbf59a6a5f1f0dcd
+```
+
+## 2026-08-25 - Offline descriptor-relative staging validation
+
+The GrassOracle.dll and Address Library copies were hardened without Proton,
+Wine, Gamescope, Skyrim, or native runtime execution. A held runtime-root FD
+is the only registered sensitive descriptor retained by the staging child;
+the copier opens the overlay directory chain relative to that FD, authenticates
+source bytes and expected hashes, creates exclusive owner-safe destinations,
+and verifies fsync/readback/identity invariants. Fault tests cover source and
+destination substitution, directory substitution, source mutation, identity
+mismatch, and sensitive-FD closure.
+
+Focused staging tests: `python3 -m unittest tests.test_collision_prelaunch_setup -q`
+passes (57 tests); selected-Proton plus setup tests pass (72 tests). The
+retained preflight-04 generic artifact remains **Unknown** at substage level;
+no retry was performed.
+
+## 2026-08-25 - Offline typed staging boundary validation
+
+The full-mode staging boundary was validated without Proton, Wine, Gamescope,
+Skyrim, or any native runtime command. The parent now owns canonical overlay
+plugin and Address Library destination paths; an exact-source temporary
+reproduction verified both hashes and consumed those paths under `set -u`.
+Injected root/Data enumeration/link, copy, identity, sanitization,
+config/directory, and log-reset faults map to bounded status categories. Raw
+staging streams are suppressed and unknown statuses fail closed before the
+Gamescope branch.
+
+Focused validation:
+
+```text
+python3 -m unittest tests.test_collision_prelaunch_setup -q  # 57 passed
+bash -n scripts/observer-collision-prelaunch-setup.sh \
+  scripts/run-oracle-collision-isolated.sh                  # passed
+python3 -m py_compile tests/test_collision_prelaunch_setup.py \
+  tools/write_collision_prelaunch_setup.py                  # passed
+```
+
+Current source hashes for this boundary:
+
+```text
+scripts/observer-collision-prelaunch-setup.sh  bb2f6bb4305661e19f08fed426bf1b7adead70a2d4f41bbc868154186fbd4c5d
+tools/write_collision_prelaunch_setup.py       86fabb4ff6d658890c3879a609862f403e84b7f8cfba860af98437c8548f5b39
+scripts/run-oracle-collision-isolated.sh       cfb1a3c5fde163a061d3c4924267fdc3c320520eaf636fc910e710ef699fe3db
+```
+
+The retained full-mode preflight-04 artifact remains the exact generic
+`staging-preconditions/failed/child_status=1` refusal; its earliest substage
+is **Unknown** and no retry was performed.
+
+## 2026-08-26 - Full-mode pine04 preflight-04 refusal
+
+Exactly one approved full-mode command was run:
+
+```text
+scripts/run-oracle-collision-isolated.sh \
+  meshes/landscape/trees/treepineforest04.nif \
+  captures/private/20260826-collision-pine04-schema21-preflight-04 \
+  --capture-motion-set-rotation-abi-observer                  # exit 1
+```
+
+The current typed artifact is schema 1, 163 bytes, mode 0600, SHA-256
+`bc61815c9f77d323cadbcd36f3781d118efea67f0146e7bdc88ae4b818cc1502`, with
+`stage=staging-preconditions`, `status=failed`, `child_status=1`, and
+`reason=staging-preconditions-failed`. Writer validation passed.
+
+No native `GrassOracle.log`, schema-21 summary/public record, Gamescope log,
+Skyrim INI, `SHA256SUMS`, process-ownership/loaded-window artifact, or
+candidate output exists. The runtime root is preserved as failure evidence;
+zero dedicated-prefix survivors and no `CleanupFailure.json` were observed.
+Overlay game links were created, but GrassOracle and Address Library
+destination files are absent, so no staging identity is accepted. The private
+Proton log was not read or summarized. Native constants/RVAs/digests/words,
+MXCSR boundaries, ABI/helper/target contracts, and fixture evidence remain
+Unknown. No retry or other mode ran.
+
+Read-only source hashes were GrassOracle.dll
+`65ae0ae6f1218aee1be6f28c602f636f5a47333bbd53e9dd55bffa7198b28e6e` and
+Address Library
+`c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`;
+there is no overlay destination to validate.
+
+Read-only source hashes were GrassOracle.dll
+`65ae0ae6f1218aee1be6f28c602f636f5a47333bbd53e9dd55bffa7198b28e6e` and
+Address Library
+`c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`;
+there is no overlay destination to validate.
+
+## 2026-08-26 - Fresh setup-06 prelaunch setup-only evidence
+
+Exactly one approved command was run:
+
+```text
+scripts/run-oracle-collision-isolated.sh \
+  meshes/landscape/trees/treepineforest04.nif \
+  captures/private/20260825-collision-prelaunch-setup-06 \
+  --prelaunch-setup-only
+```
+
+The bounded artifact is schema 1, 151 bytes, mode 0600, and SHA-256
+`14b180eac27532c559e29d935958692fe84290ba8877271ca88252653b8a7f98`.
+Its exact state is `registry-readback/success`, `child_status=0`,
+`setup-only-complete`; current writer readback validation passed. The fresh
+runtime root `collision-loader-20260826T025146Z-82562` is retained after
+cleanup-before-retention; no cleanup failure marker, dedicated-prefix
+survivor, or `ogc-registry` script/output/directory remains.
+
+The capture contains only `PrelaunchSetup.json` plus a private Proton log.
+No native capture/log/schema, Gamescope, Skyrim, plugin, Address Library,
+overlay `Data`, full-mode launch, pine05, comparator, or candidate work
+occurred. The private Proton log was not read, retained in tracked evidence,
+or summarized.
+
+The tool session did not expose a separate final shell exit field; the typed
+success and lifecycle state are consistent with normal runner exit 0. Setup-05
+remains **Unknown**. This checkpoint does not authorize native/runtime claims.
+
+## 2026-08-25 - Mandatory profile proof and registry validation gate (static)
+
+**Confirmed:** configured profile diagnostic pipes are mandatory. Verify-only
+requires one exact `profile-status=attested` line; executable wrapper paths
+require one exact `profile-status=profile-attested` line before child status
+attribution. Empty, duplicate, malformed, oversized, unknown, or mismatched
+protocols fail closed as `profile-status-unavailable`. The attestor propagates
+descriptor inheritable/write/close failures and does not launch Proton after a
+failed positive-marker emission. Raw profile/Proton/query streams remain
+suppressed, and registry output is not consumed before profile proof.
+
+Validation completed without Proton/Wine/Gamescope/Skyrim/native runtime:
+
+```text
+python3 -m unittest tests.test_selected_proton_profile tests.test_collision_prelaunch_setup -q
+  68 passed
+python3 -m unittest discover -s tests -q
+  427 passed, 1 skipped
+bash tests/test_observer_prefix_cleanup.sh
+bash tests/test_observer_process_lifecycle.sh
+bash tests/test_oracle_collision_modes.sh
+bash tests/test_oracle_ownership_cleanup.sh
+  all passed
+bash -n scripts/*.sh; py_compile; compileall; git diff --check
+  passed
+```
+
+Current source pins used by the collision runner:
+
+```text
+tools/attest_selected_proton_profile.py d165c78f805617fdac3d7843522917c918112415fde8bfeefbf59a6a5f1f0dcd
+tools/run_collision_registry_transport.py 5e304114bd1b466b70e2696846cb0d5875efd82736d7a62ce5f36ccc8ebfddd0
+tools/validate_collision_registry_query.py 3967bc3af8685e90fbe12f9cd2a9572324ce24d532f46aa9a10bc6f844c0fca1
+```
+
+Setup-05 remains **Unknown**. A fresh setup-06 run is not authorized by this
+static change; lead review must approve it separately.
+
+## 2026-08-25 - Typed profile diagnostics and authenticated full launcher (static)
+
+**Confirmed:** the selected-Proton attestor now emits a bounded allowlisted
+status line over a close-before-exec descriptor. The authenticated shell and
+transport loaders force that descriptor CLOEXEC while profile code runs, and
+the attestor closes it after writing `attested` or `profile-attested`. Profile
+source/input refusal categories remain path/argv/stream-free. A
+`profile-attested` marker keeps later Proton command status distinct from
+profile failure. The exact five read-only selected-Proton witness FDs remain
+the only intentional profile descriptors crossing Proton exec.
+
+**Confirmed:** `PrelaunchSetup.json` accepts profile-stage protocol categories
+only with `status=failed` and `child_status=null`; prefix-missing,
+registry/staging, and success combinations are rejected. Full-mode
+`launch-headless-fixture.sh` receives the pinned profile source digest and
+loads/compiles authenticated bytes in memory after bounded
+`O_NOFOLLOW|O_CLOEXEC` read/hash/identity checks. No direct profile-attestor
+pathname exec remains in the collision handoff.
+
+Validation completed without Proton/Wine/Gamescope/Skyrim/native runtime:
+
+```text
+python3 -m unittest tests.test_selected_proton_profile tests.test_collision_prelaunch_setup -v
+  62/62 passed
+python3 -m unittest discover -s tests -q
+  421 passed, 1 skipped
+bash tests/test_observer_prefix_cleanup.sh
+bash tests/test_observer_process_lifecycle.sh
+bash tests/test_oracle_collision_modes.sh
+bash tests/test_oracle_ownership_cleanup.sh
+  all passed
+bash -n scripts/*.sh
+python3 -m py_compile tools/attest_selected_proton_profile.py \
+  tools/run_collision_registry_transport.py tools/write_collision_prelaunch_setup.py \
+  tests/test_selected_proton_profile.py tests/test_collision_prelaunch_setup.py
+python3 -m compileall -q tools scripts tests
+git diff --check
+  passed
+```
+
+Current source pins used by the collision runner:
+
+```text
+tools/attest_selected_proton_profile.py 0e072ed1205481b045f702a23a6ed7078db2f13c630ba2db0031f9499c66c441
+tools/run_collision_registry_transport.py 75c98c74c4c0290ace6e0d351aad3db0f65e3a3f8a14f3080289f0f8582ad0c6
+tools/validate_collision_registry_query.py 3967bc3af8685e90fbe12f9cd2a9572324ce24d532f46aa9a10bc6f844c0fca1
+```
+
+Setup-05 remains **Unknown**; no fresh setup-only or runtime run is
+recommended until the lead reviews this static evidence and explicitly
+authorizes one.
+
+## 2026-08-25 - Remove redundant pre-capture profile re-exec (static)
+
+**Confirmed:** removed the pre-cgroup whole-runner profile-source re-exec and
+`OGC_COLLISION_PROFILE_*` protocol. The authenticated in-memory profile loader
+now runs after capture/cgroup setup for verification, prefix initialization,
+registry add, and query production. Profile failures after that boundary
+publish typed `profile-attestation` telemetry.
+
+```text
+python3 -m unittest tests.test_collision_prelaunch_setup -q  # 48/48 passed
+python3 -m unittest discover -s tests -q                    # 416 passed, 1 skipped
+python3 -m unittest tests.test_selected_proton_profile -q    # 9/9 passed
+shell collision/lifecycle/ownership suites                 # passed
+```
+
+No runtime command or C++ rebuild was run. Setup-05's early refusal remains
+Unknown and is not retroactively attributed to the removed re-exec.
+
+Source hashes after this repair:
+
+```text
+scripts/run-oracle-collision-isolated.sh 05b8b25c71551effe5e6fa9d323cbb9aa7bb9552a7e79e87dc4ad21ad56d5b2c
+scripts/observer-collision-prelaunch-setup.sh 45a3c7e044528b0d580c6b38eb3e002bec75f9487b35f0a696ba45bee0f276b3
+tools/write_collision_prelaunch_setup.py c71b1ca208025d58864f3800809181c0f12421be4415a49a360dc62401b8e3a7
+tests/test_collision_prelaunch_setup.py 38ced758d24a537d0dc68fc88e433b5e32178fb35143c08b8c481e862cb371be
+```
+
+## 2026-08-25 - Fresh setup-05 prelaunch refusal
+
+```text
+scripts/run-oracle-collision-isolated.sh \
+  meshes/landscape/trees/treepineforest04.nif \
+  captures/private/20260825-collision-prelaunch-setup-05 \
+  --prelaunch-setup-only                                  # exit 1
+```
+
+**Confirmed:** the requested capture directory remained absent and no new
+runtime root was observed after this one invocation. No `PrelaunchSetup.json`,
+artifact SHA, validator category, raw query output, plugin/Address Library or
+overlay staging, Gamescope, Skyrim, native capture, pine05, comparator,
+candidate, or exact project-owned unit remained. No retry was performed.
+
+**Unknown:** no durable stage/child-status/reason was emitted, so this result
+cannot be assigned to empty, oversize, wrong-value, transport-cleanup, or
+success. No source files changed and no C++ rebuild was needed.
+
+## 2026-08-25 - Authenticated-byte source loaders for collision preflight (static)
+
+**Confirmed:** production transport/validator/profile source execution now
+uses fixed child-boundary loaders. Each loader opens a canonical bounded source
+with `O_NOFOLLOW|O_CLOEXEC`, checks pathname/descriptor identity, reads and
+hashes the exact bytes against the runner pin, rechecks identity, closes the
+source FD, and only then compiles the verified bytes. The transport loads the
+validator from verified in-memory bytes; no production Bash transport or
+validator source-FD redirection remains. No runtime command was run.
+
+Commands/results:
+
+```text
+python3 -m unittest tests.test_collision_prelaunch_setup -q  # 47/47 passed
+python3 -m unittest discover -s tests -q                    # 415 passed, 1 skipped
+bash tests/test_oracle_collision_modes.sh                  # passed
+bash tests/test_observer_prefix_cleanup.sh                  # passed
+bash tests/test_observer_process_lifecycle.sh               # passed
+bash tests/test_oracle_ownership_cleanup.sh                 # passed
+bash -n scripts/observer-collision-prelaunch-setup.sh \
+  scripts/run-oracle-collision-isolated.sh                    # passed
+python3 -m py_compile tools/run_collision_registry_transport.py \
+  tests/test_collision_prelaunch_setup.py                       # passed
+python3 -m compileall -q tools scripts tests/test_collision_prelaunch_setup.py \
+  tests/test_selected_proton_profile.py                          # passed
+git diff --check                                             # passed
+```
+
+Source hashes are refreshed after the final source edits below. The fixed
+command's same-UID pathname mutation window and selected Proton final
+pathname-to-exec race remain **Unknown**; no immutable loaded-runtime
+provenance is claimed. No C++/CMake rebuild was needed.
+
+Final source hashes for this checkpoint:
+
+```text
+tools/run_collision_registry_transport.py 13e9f9a65bc284e634511bab5d22f1012fb244aaaf6d585b8a4e99982097113c
+scripts/observer-collision-prelaunch-setup.sh dac04c1a5a8de5f305f37626d7eb1205fa81a874cdf627e704a89fb9653d9b31
+scripts/run-oracle-collision-isolated.sh b29dc41e3c253e399a372cd5386f6af8c4f1a00397724ec7c0aff31bb47263eb
+tools/validate_collision_registry_query.py 3967bc3af8685e90fbe12f9cd2a9572324ce24d532f46aa9a10bc6f844c0fca1
+tools/attest_selected_proton_profile.py 81fa373ffc3ded20847be75d3892331ad604284346e926e5ccb9ba9f92d3af98
+tests/test_collision_prelaunch_setup.py cb9f8f49a8629c73486e86df0dda39de1c6fd21f6f256596ea089c65990f8af6
+```
+
+## 2026-08-25 - Held-source authentication for collision preflight (static)
+
+**Confirmed:** the collision runner now opens the profile-attestor source with
+`O_NOFOLLOW` in a pre-private-root re-exec, holds and hash-checks that source
+descriptor, and reuses it for profile verification and transport. Transport,
+validator, and profile source bytes are bounded and SHA-256 rechecked. The
+profile source descriptor is closed before the attestor invokes Proton, and
+transport/validator descriptors do not reach the Proton child. No runtime
+command was run.
+
+Commands/results:
+
+```text
+python3 -m unittest tests.test_collision_prelaunch_setup -q   # 43/43 passed
+python3 -m unittest tests.test_selected_proton_profile -q     # 9/9 passed
+python3 -m unittest discover -s tests -q                      # 411 passed, 1 skipped
+bash tests/test_oracle_collision_modes.sh                    # passed
+bash tests/test_observer_prefix_cleanup.sh                   # passed
+bash tests/test_observer_process_lifecycle.sh                # passed
+bash tests/test_oracle_ownership_cleanup.sh                  # passed
+bash -n scripts/observer-collision-prelaunch-setup.sh \
+  scripts/run-oracle-collision-isolated.sh                    # passed
+python3 -m py_compile tools/attest_selected_proton_profile.py \
+  tools/run_collision_registry_transport.py \
+  tests/test_selected_proton_profile.py \
+  tests/test_collision_prelaunch_setup.py                      # passed
+python3 -m compileall -q tools scripts tests/test_selected_proton_profile.py \
+  tests/test_collision_prelaunch_setup.py                       # passed
+git diff --check                                             # passed
+```
+
+The fixed-command same-UID pathname mutation window remains an **Unknown**;
+pre/post descriptor re-attestation does not prove the exact bytes executed.
+No C++/CMake rebuild was needed.
+
+Source hashes for this static checkpoint:
+
+```text
+tools/attest_selected_proton_profile.py 81fa373ffc3ded20847be75d3892331ad604284346e926e5ccb9ba9f92d3af98
+tools/run_collision_registry_transport.py 12be20e000cc5bab46e14293fc59cd96737483dc253106af0945e75b82d6de5a
+tools/validate_collision_registry_query.py 3967bc3af8685e90fbe12f9cd2a9572324ce24d532f46aa9a10bc6f844c0fca1
+scripts/observer-collision-prelaunch-setup.sh 95d75d5b80823919780dd13e5266d0a4d662e975a15fa4c40c5107574d190125
+scripts/run-oracle-collision-isolated.sh 184d02df9fbbe30aa6435b5cdb1ab252dfcc037caddf03d51fe57913e5cb69b4
+tests/test_selected_proton_profile.py b979aee26ddfe6f008947f26be30951d09266e06d8b9d6bcd43583ac625394bd
+tests/test_collision_prelaunch_setup.py f55ba679f6f0c08c61e573ca6b5f0294d55deab486cf9322b433ab8bccc897d3
+docs/decisions/0068-collision-prelaunch-setup-boundary.md ce5dbb23c7dc585d6f4ece4ea7ba14e4a4c5f14d517aec641923864214b8fc64
+docs/experiments/collision-prelaunch-setup-telemetry.md fe3471945f85c9a7fdfe5a9798ec4add6fa00fe5ea364202d07c16c2e9abc211
+```
+
+## 2026-08-25 - Hardened fixed-command collision transport (static)
+
+**Confirmed:** the repair rechecks exact registry-directory, script, and
+output identities before every cleanup deletion, leaves replacements/renamed
+directories untouched, and reports cleanup failure without claiming raw query
+deletion. Transport/validator sources are bounded held descriptors with
+SHA-256 gates before use and after the operation. The status protocol is
+bounded to 512 bytes; over-cap query data is never read. Prefix initialization,
+registry add, and query production invoke the exact selected-Proton attestor;
+the collision runner has no global raw-argv Skyrim preflight. No runtime
+command was run.
+
+Commands/results:
+
+```text
+python3 -m unittest -v tests/test_collision_prelaunch_setup.py  # 40/40 passed
+python3 -m unittest -v tests/test_selected_proton_profile.py    # 9/9 passed
+python3 -m unittest discover -s tests -q                       # 408 passed, 1 skipped
+bash tests/test_oracle_collision_modes.sh                       # passed
+bash tests/test_observer_prefix_cleanup.sh                      # passed
+bash tests/test_observer_process_lifecycle.sh                   # passed
+bash tests/test_oracle_ownership_cleanup.sh                     # passed
+bash -n scripts/observer-process-lifecycle.sh \
+  scripts/observer-collision-prelaunch-setup.sh \
+  scripts/run-oracle-collision-isolated.sh                       # passed
+python3 -m py_compile tools/run_collision_registry_transport.py \
+  tests/test_collision_prelaunch_setup.py                        # passed
+python3 -m compileall -q tools scripts tests/test_collision_prelaunch_setup.py # passed
+git diff --check                                               # passed
+```
+
+No C++/CMake rebuild was needed. Final source/test hashes for this static
+repair:
+
+```text
+tools/run_collision_registry_transport.py 617e5d0b22c3073b8f7325c5f61c9bd5afdf68e32691c7128dfafa4c2149bdae
+scripts/observer-collision-prelaunch-setup.sh 9a44931ce64701f417bdea0126a38d194d72e9e911cfc9d8bbb4a0d0a6396d31
+scripts/observer-process-lifecycle.sh 70232b16cf9d7241e93cf18f5c40232bc8528aa9475aabb811cf34b4b99899e3
+scripts/run-oracle-collision-isolated.sh 9b74826f365cf0e468b38c37d5737ff539eacd8047e72dfa9d98ea288094caa3
+tests/test_collision_prelaunch_setup.py 23ec88f62cd0e1553ece252ede6faf75c2f8d754a12b88ff9b4c0ad3c72103fd
+tools/validate_collision_registry_query.py 3967bc3af8685e90fbe12f9cd2a9572324ce24d532f46aa9a10bc6f844c0fca1
+tools/write_collision_prelaunch_setup.py fbf500eada96c26909111214680426cc85398767180c7e439e29b6b7a3b35bc8
+docs/decisions/0068-collision-prelaunch-setup-boundary.md 9f967c697d305a4436060e78defa3ce03d979604c114b2a6f90728b9152380d8
+docs/experiments/collision-prelaunch-setup-telemetry.md 91008d093c841ebb27eb07077f8b9905c03eb710835bd7b59d58d4f935e33f4a
+```
+
+No runtime command was run and no private/proprietary artifact was added to
+the tracked tree.
+
+## 2026-08-25 - Fixed command-file registry transport (static)
+
+**Confirmed:** collision setup now uses a fresh descriptor-bound fixed command
+and output file under `drive_c/ogc-registry`, with held prefix/drive/directory/
+file identity checks, a 65,536-byte cap, suppressed producer/validator output,
+and descriptor-relative cleanup plus absence proof. Only the numeric transport
+protocol reaches the shell. No runtime command was run for this change.
+
+Commands/results:
+
+```text
+python3 -m unittest tests.test_collision_prelaunch_setup -q  # 29/29 passed
+python3 -m unittest discover -s tests -q                    # 397 passed, 1 skipped
+bash tests/test_oracle_collision_modes.sh                  # passed
+bash tests/test_observer_prefix_cleanup.sh                  # passed
+bash tests/test_observer_process_lifecycle.sh               # passed
+bash tests/test_oracle_ownership_cleanup.sh                 # passed
+bash -n scripts/observer-process-lifecycle.sh \
+  scripts/observer-collision-prelaunch-setup.sh \
+  scripts/run-oracle-collision-isolated.sh                  # passed
+python3 -m py_compile tools/run_collision_registry_transport.py \
+  tools/validate_collision_registry_query.py \
+  tools/write_collision_prelaunch_setup.py \
+  tests/test_collision_prelaunch_setup.py                    # passed
+python3 -m compileall -q tools scripts tests/test_collision_prelaunch_setup.py # passed
+git diff --check                                            # passed
+```
+
+Source/test hashes:
+
+```text
+tools/run_collision_registry_transport.py 951137173a4ad88c241302912f65c7b348be3bbcca6f9ee7270166fd12d73cb1
+scripts/observer-collision-prelaunch-setup.sh ba781d56caafc6533f0e1919f2cd4fa6a99c25ef03f06564d7b44e2079e45aef
+scripts/observer-process-lifecycle.sh 5073c9e003ceeca20a4ea7a94567994959abd62d51edfa233a8a0888222296ec
+scripts/run-oracle-collision-isolated.sh 5756963657a1926bf03f3f0bfdecd9b6d6b464ed272f1c78accd2c4875959ae2
+tools/validate_collision_registry_query.py 3967bc3af8685e90fbe12f9cd2a9572324ce24d532f46aa9a10bc6f844c0fca1
+tools/write_collision_prelaunch_setup.py fbf500eada96c26909111214680426cc85398767180c7e439e29b6b7a3b35bc8
+tests/test_collision_prelaunch_setup.py 661841389c5f317c34de0b3af7e68eba34d74e34bf98b17b2456b7ba40da05cc
+docs/decisions/0068-collision-prelaunch-setup-boundary.md 15c97dc1a7590526591b06816bf893dee06ab15c38e314210532df856beb0e6d
+docs/experiments/collision-prelaunch-setup-telemetry.md 84e8162286096e4e6ad7757a631d763a2c6aae2a6e9009f4f329a363ebf6dead
+```
+
+No C++/CMake rebuild was needed; no private/proprietary artifact was added to
+the tracked tree.
+
+## 2026-08-25 - Fresh setup-04 empty-stream discriminator
+
+**Confirmed:** exactly one approved fresh `pine04 --prelaunch-setup-only`
+command reached registry readback and exited 1. The current artifact records
+`registry-readback`, `failed`, `child_status=null`, and
+`registry-query-empty` (validator status 3); SHA-256 is
+`b684f686467664cac62f43c316f599b184cfe9e1b1a3a1b5f5bb9752bb6a20c5`.
+No plugin or Address Library staging, overlay `Data`, Gamescope, Skyrim, or
+native capture occurred. No `CleanupFailure.json` or exact project-owned unit
+remained; the ignored runtime root is retained as failure evidence. This does
+not establish successful readback or retention, and no retry was made. The
+ignored capture root is `captures/private/20260825-collision-prelaunch-setup-04`
+and the fresh runtime root is
+`runtime/private/collision-loader-20260825T094629Z-2187161`.
+
+## 2026-08-25 - Split empty/oversize registry telemetry (static)
+
+**Confirmed:** status 3/reason `registry-query-empty` and status 9/reason
+`registry-query-oversize` are now distinct. Empty requires producer 0;
+oversize permits producer 0 or 141. Historical combined artifacts remain
+readable only through the explicit legacy validator; the descriptor-bound
+writer rejects that pre-split reason before publication. No runtime command
+was run for this change.
+
+Focused setup tests passed 23/23; full Python discovery passed 391 tests with
+1 skipped. Shell mode, syntax, Python compilation, compileall, and diff checks
+passed. No C++/CMake inputs changed.
+
+Source/test hashes:
+
+```text
+tools/validate_collision_registry_query.py 3967bc3af8685e90fbe12f9cd2a9572324ce24d532f46aa9a10bc6f844c0fca1
+scripts/observer-collision-prelaunch-setup.sh 9a1fb9296a1d915b6bb91eff46b4a9651782c51986fe1a41bd8d907209ccc6a2
+tools/write_collision_prelaunch_setup.py 666ce109250cd388704cfbfcd6a549a0272fd9f0d7126a31ee304b9c4f174f60
+tests/test_collision_prelaunch_setup.py d461acb42be2e8d1706c030f8ba7d161753fe0a242ffb15330e5195046ee5744
+```
+
+## 2026-08-25 - Historical setup-03 categorical verification
+
+**Confirmed historical evidence:** setup-03 was run with:
+
+```text
+scripts/run-oracle-collision-isolated.sh \
+  meshes/landscape/trees/treepineforest04.nif \
+  captures/private/20260825-collision-prelaunch-setup-03 \
+  --prelaunch-setup-only
+```
+
+It exited 1 at registry readback. The independently readable owner-only
+pre-split artifact records `registry-readback`, `failed`, `child_status=null`,
+and `registry-query-empty-or-oversize`; SHA-256 is
+`51b135650139955a78122d4cea8d55b2b8be22cc203417ad9628f4faf9f3781e`.
+No plugin or Address Library staging, overlay `Data`, Gamescope, Skyrim, or
+native capture occurred. No cleanup-failure marker or project-owned unit was
+observed. The ignored runtime/capture remain failure evidence, not final
+retention proof. This is not a current split-category result; empty versus
+over-cap is **Unknown**, and no runtime was run for the current static repair.
+Read-only static inspection of the retained prefix found one target key
+section, one well-formed string value row, and an exact overlay-identity
+comparison. The retained log exposed only bounded mention counts; no raw
+registry or query text was copied.
+
+## 2026-08-25 - Categorical registry-readback telemetry (static repair)
+
+**Confirmed:** the validator/setup repair was tested without runtime launch.
+The focused collision setup suite passed 21/21; the mode matrix passed;
+`bash -n`, Python compilation, and `git diff --check` passed. No C++ or CMake
+inputs changed, so no offline rebuild was required. The retained setup-02
+artifact predates this taxonomy and remains the generic refusal with SHA-256
+`e75aa97736135cc2ebd9200f72b47309736b83aa055e573f84b3fc76d65ad6d8`.
+Full Python discovery passed 389 tests with 1 skipped.
+
+Source/test hashes:
+
+```text
+tools/validate_collision_registry_query.py dacead0d805bb624a0dafc06cdd64b73c6d42772e7383eee3af50b317d62e689
+scripts/observer-collision-prelaunch-setup.sh 24ab8bc1a30d4e32c75f6831ad9555bdb9b00ce858e9d0ca34cb37219a5931ca
+tools/write_collision_prelaunch_setup.py 85efee63881a9f9fd8f3634200e62c69c3da8e1fc7a88112b0f43a52b0909899
+tests/test_collision_prelaunch_setup.py 65a0bf1cdff6c88880879f75b41d2de111b051912a4fddc7dd7062509053e2d8
+tests/test_oracle_collision_modes.sh 2975160b65f1b71d748505a92a0d8259dd31820042a1f6a5994cf07c092577ea
+```
+
+No runtime retry was performed, and no categorical cause is assigned to the
+retained artifact.
+
+## 2026-08-25 - Post-hardening setup-only verification
+
+**Confirmed:** exactly one approved fresh verification was run with:
+
+```text
+scripts/run-oracle-collision-isolated.sh \
+  meshes/landscape/trees/treepineforest04.nif \
+  captures/private/20260825-collision-prelaunch-setup-02 \
+  --prelaunch-setup-only
+```
+
+It reached the registry query stage; the bounded exact-row validator rejected
+the stream; category **Unknown**. The independently validated
+owner-only artifact records `registry-readback`, `failed`,
+`child_status=null`, and `registry-readback-failed`; its SHA-256 is
+`e75aa97736135cc2ebd9200f72b47309736b83aa055e573f84b3fc76d65ad6d8`.
+The raw query pipe is not retained. The dedicated prefix and empty overlay
+remain ignored failure evidence. No plugin or Address Library was staged;
+Gamescope, Skyrim, and native capture were not started. No cleanup-failure
+marker was emitted and no project-owned unit was present during post-run
+inspection; this failed result is not promoted as final retention proof. No
+second verification or retry was made.
+
+## 2026-08-25 - Collision prelaunch setup telemetry and lifecycle repair
+
+**Confirmed implementation:** the isolated collision runner now shares a
+bounded prefix/registry setup helper and writes an owner-only,
+descriptor-bound `PrelaunchSetup.json`. Its setup-only mode stops after
+registry readback; no plugin or Address Library staging, Gamescope, Skyrim, or
+native capture is reachable. Child boundaries close the registered sensitive
+descriptors before external setup/staging commands.
+
+The earlier pre-hardening setup-only command was:
+
+```text
+scripts/run-oracle-collision-isolated.sh \
+  meshes/landscape/trees/treepineforest04.nif \
+  captures/private/20260825-collision-prelaunch-setup-01 \
+  --prelaunch-setup-only
+```
+
+Its `reg.exe query` returned zero and the pre-hardening artifact recorded
+`registry-readback` success, but the query value was not retained or validated;
+this is not accepted readback evidence under the repaired contract. It then
+exited 1 because retention was attempted before exact-prefix cleanup. The
+retained owner-only marker records stage `runtime-retain-precondition`, reason
+`retain-precondition`, cleanup status 0, retention status 1, and scoped
+ownership. The runner now requires exact bounded value validation and runs
+`observer_runner_cleanup 0` before retention. A later post-hardening
+verification is recorded in the current section above; it also failed closed
+at registry readback, so no accepted setup-only or native evidence exists.
+The retained runtime/capture are ignored failure evidence and were not deleted.
+
+Focused validation after the repair:
+
+```text
+python3 -m unittest tests.test_collision_prelaunch_setup \
+  tests.test_prefix_initialization_diagnostic \
+  tests.test_observer_cleanup_evidence \
+  tests.test_observer_prefix_process_scan tests.test_large_ref_admission -q
+  -- 88 tests passed
+bash tests/test_observer_process_lifecycle.sh
+  -- passed
+bash tests/test_observer_prefix_cleanup.sh
+  -- passed
+bash tests/test_oracle_collision_modes.sh
+  -- passed
+bash -n scripts/observer-collision-prelaunch-setup.sh \
+  scripts/observer-collision-runner-lifecycle.sh \
+  scripts/run-oracle-collision-isolated.sh
+  -- passed
+python3 -m unittest discover -s tests -p 'test_*.py' -q
+  -- earlier checkpoint: 381 tests passed, 1 skipped
+```
+
+The existing cgroup discoverability residual remains **Unknown** for a
+descendant that migrates before the first membership snapshot or deliberately
+enters another user-systemd unit. The later post-hardening verification is
+recorded above; no additional runtime retry followed this static taxonomy
+repair.
+
+Source hashes for this repair:
+
+```text
+scripts/run-oracle-collision-isolated.sh 3f2c2f092393bd21ae03c6c36f07704b0bb301591050b45bfd4dcee730f59e18
+scripts/observer-collision-prelaunch-setup.sh 24ab8bc1a30d4e32c75f6831ad9555bdb9b00ce858e9d0ca34cb37219a5931ca
+scripts/observer-collision-runner-lifecycle.sh a61814f09ec36ece022304321cbd55395d6b82c476d08ef42ca2a9895f167b42
+tools/write_collision_prelaunch_setup.py 85efee63881a9f9fd8f3634200e62c69c3da8e1fc7a88112b0f43a52b0909899
+tools/validate_collision_registry_query.py dacead0d805bb624a0dafc06cdd64b73c6d42772e7383eee3af50b317d62e689
+tests/test_collision_prelaunch_setup.py 65a0bf1cdff6c88880879f75b41d2de111b051912a4fddc7dd7062509053e2d8
+tests/test_oracle_collision_modes.sh 2975160b65f1b71d748505a92a0d8259dd31820042a1f6a5994cf07c092577ea
+```
+
+## 2026-08-25 - Schema-21 SetRotation constant/MXCSR evidence gate
+
+**Confirmed implementation:** `src/CollisionProbe.cpp` now performs the
+same-image three-operand read-only rdata gate and owner-thread MXCSR capture;
+the schema, C++ validator, Python validator/comparator, private runner checks,
+and project-authored tests are updated in lockstep. Two fresh isolated pine04
+preflights were run after these changes. Both native probes emitted schema-21
+`ready` records whose retained private runtime logs passed normalized
+validation. Both runners exited nonzero during exact-prefix cleanup before
+transactional log publication. The second refusal has a durable owner-only
+marker with stage `cleanup-prefix-scan`, reason `scan-failed`, and statuses
+`1/1`; the first predates this telemetry. No accepted artifact or private
+evidence hash is reported, and the exact-three comparator was not run. A
+read-only reproduction against the exact retry prefix showed the unscoped
+scanner refusing an unreadable same-UID `/proc/*/environ`; the original
+stderr was not retained, so this is the reproduced failure mechanism rather
+than retroactive proof of the first refusal's exact process. The runner now
+bootstraps the existing transient project cgroup and passes its held identity
+to exact-prefix cleanup scanning. The one separately authorized post-repair
+`preflight-03` attempt reached dedicated Proton prefix/registry setup and
+exited status 1 before plugin or Address Library staging, Gamescope/Skyrim
+launch, or native capture. Its fresh runtime root remains retained by the
+failure-evidence policy; the fresh capture contains only the bounded Proton
+log and no cleanup-failure marker. No separate retention-status artifact was
+emitted, so this attempt is not promoted as final containment proof. The
+inner failure stage was not durably reported, so no narrower cause is claimed.
+No further runtime validation or launch was run.
+The bounded scope remains an **Unknown residual** for descendants that leave
+the cgroup before the first membership snapshot or intentionally launch into
+another user-systemd unit; membership revalidation, pidfd checks, unit
+collection, and zero in-scope survivor proof do not claim impossible
+containment.
+
+Focused checks passed:
+
+```text
+python3 -m unittest tests.test_observer_cleanup_evidence \
+  tests.test_observer_cgroup_scope tests.test_observer_prefix_process_scan \
+  tests.test_summarize_collision_capture -q
+  -- 104 tests passed, 1 skipped
+g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -Isrc \
+  src/CollisionProbeContract.cpp tests/CollisionProbeContractTests.cpp \
+  -o /tmp/grass-oracle-collision-contract && /tmp/grass-oracle-collision-contract
+  -- All collision probe contract tests passed
+python3 -m py_compile tools/summarize_collision_capture.py \
+  tests/test_summarize_collision_capture.py tools/write_observer_cleanup_failure.py \
+  tests/test_observer_cleanup_evidence.py -- passed
+bash tests/test_observer_prefix_cleanup.sh -- passed
+bash -n scripts/observer-cgroup-scope.sh scripts/observer-process-lifecycle.sh \
+  scripts/observer-collision-runner-lifecycle.sh \
+  scripts/run-oracle-collision-isolated.sh -- passed
+python3 -m unittest discover -s tests -p 'test_*.py' -q
+  -- 368 tests passed, 1 skipped
+git diff --check -- passed
+```
+
+Current source hashes:
+
+```text
+src/CollisionProbe.cpp de99393779f253fdc8ae6eed52de7b5950d254ffcdcf0d1b256f813d25a2a2cb
+src/CollisionProbeContract.cpp 8726ad383dbdd30638d76b0e47606c64a4f09da2bac320ac1cf87f4cd54930ef
+src/CollisionProbeContract.h 14febdd9bbcb862d11885c759d235059d3dffefb470208e499ab5b269f2f8150
+tools/summarize_collision_capture.py 184db44d6a0298f1872a0556900251a5501e2f92c07ffb1c707019d5dfab607b
+tests/CollisionProbeContractTests.cpp d37b2205b54d641e3cb72e9c2195fbf783b91a37a7097e5fb2fa0a8f32ce4030
+tests/test_summarize_collision_capture.py efae131be842db811cd9230b016fdbe3f0cff4c523d9c31021b314dece553e75
+scripts/run-oracle-collision-isolated.sh edc4090fbba992a428a05b61e3abff3effe94a4f2fc29c975f694b7bb17a869d
+scripts/observer-collision-runner-lifecycle.sh a61814f09ec36ece022304321cbd55395d6b82c476d08ef42ca2a9895f167b42
+scripts/observer-process-lifecycle.sh 82a33b5c6507ac2afd5358d7df17203649a1b359b5884ac55c5b2fea4095589e
+tools/write_observer_cleanup_failure.py b59b3ddd5f057724869f6a29c46edf282b2dfad8548d7318aa38f7cfcb2f8692
+tests/test_observer_cleanup_evidence.py 5144d28d53164bf5ebd6b9b863648ea3a69662730398b9bb18fdc6c1d0a0e33a
+tests/test_observer_prefix_process_scan.py fd0c7f925decc228b6efb3823a9dd8632526d21432a954907ae0056a50da5824
+build/validation-win-debug/GrassOracle.dll 7d4500d4b0e26ea2f416c4cd5279babd2528da36a73252a18c647d3ce0f5e79b
+build/validation-win-release/GrassOracle.dll 65ae0ae6f1218aee1be6f28c602f636f5a47333bbd53e9dd55bffa7198b28e6e
+build/validation-win-release/GrassOracle-0.3.67.zip 54b700d01c22fc9602c4670b5d0c03a52cfe6fb0f88f9fb825b144063aa77a1d
+```
+
+The exact three constant values, semantic associations, external entry
+ownership, and MXCSR/FTZ/DAZ/rounding/exception safe-domain proof remain
+**Unknown**. No candidate or production/provider/compile-plan/CGID wiring was
+added. Current validation is **Confirmed**: both offline trees built and
+passed 32/32 CTests with `--parallel 4`; the pinned Windows Debug/Release
+trees rebuilt and Release packaging completed with four-job caps; the six
+applicable Python CTests passed in the Release tree while its five PE tests
+were not executed on Linux. Full Python discovery passed 368 tests with one
+skip. The earlier two schema-21 preflights did launch the isolated
+Proton/Skyrim fixture, but the separately authorized post-repair `preflight-03`
+attempt stopped before staging and native launch. The retained runtime roots,
+cleanup marker, and bounded Proton logs are ignored private failure evidence;
+no accepted SetRotation artifact, three-run set, pine05 control, or candidate
+promotion exists.
+
 ## 2026-08-25 - SetRotation helper static ABI promotion audit
 
 **Confirmed:** review inspected the three existing ignored in-process logs
@@ -5443,3 +9303,53 @@ Release B
 `bea6cf1852bc78651b16cd84308611673d0f975ee1ce0d2ce0d7f6e5cc6c82f2`.
 The controlled artifact remains bound to the explicitly recorded pre-repair
 release hashes above; no second Proton run was made.
+# 2026-08-31 - v7 TX00 content-fingerprint offline validation
+
+**Confirmed:** v7 fixture/asset and process-free contract validation completed.
+The semantic manifest is
+`7bd68b1e1fb62e8213acee417716e0128080a6034d6fa0fa62a83fe66cb86f57`; the
+ESP artifact is 121344 bytes,
+`833f21c193e5ed789583a9e80ffb5226a514facea0a57f28e2d9a2ced8f30953`. Generated
+DDS identities are 136 bytes each: K0
+`1805c8774fd5de590a9691956199a803e00206f3b2fcffb4e503e055a34fa889`, K1
+`fb18961aad6a39f4c885592094c879a507909760390079bae637ad12a925925d`, and K2
+`a6da9ebe23ac57945e2553114663a7689419c7c8565f2827d6175d3f8e8aec2e`.
+
+Commands run offline:
+
+    python3 -m unittest -v tests.test_land_texture_selection_v7  # 12/12 passed
+    python3 -m unittest discover -s tests -p 'test_*.py' -v  # 781 passed, 7 skipped
+    scripts/run-oracle-land-texture-v7-isolated.sh run-01 /tmp/unused-capture --preflight  # exit 0
+    scripts/run-oracle-land-texture-v7-isolated.sh run-01 TEMP --launch --runtime-root TEMP --admission-test  # exit 0
+    scripts/run-oracle-land-texture-v7-isolated.sh run-01 TEMP --launch --runtime-root TEMP  # exit 3 review gate
+    scripts/run-oracle-land-texture-v7-isolated.sh run-02 CAPTURE --launch --fake-child complete --runtime-root RUNTIME  # exit 0
+    scripts/run-oracle-land-texture-v7-isolated.sh run-02 CAPTURE --launch --fake-child refused --runtime-root RUNTIME  # exit 1
+    scripts/run-oracle-land-texture-v7-isolated.sh run-02 CAPTURE --launch --fake-child malformed --runtime-root RUNTIME  # exit 1
+    g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -Isrc \
+      src/NestedLandTextureContentProvenance.cpp \
+      tests/NestedLandTextureContentProvenanceTests.cpp \
+      -o /tmp/ogc-v7-content-tests && /tmp/ogc-v7-content-tests
+    cmake -S offline -B build/offline-v7-make -G 'Unix Makefiles' -DBUILD_TESTING=ON
+    cmake --build build/offline-v7-make --parallel 4 \
+      --target offline_land_texture_selection_fixture_v7_parser_tests
+    ctest --test-dir build/offline-v7-make --output-on-failure \
+      -R land_texture_selection_fixture_v7  # 1/1 passed
+
+    cmake --build build/offline-v7-make --parallel 4                  # passed
+    ctest --test-dir build/offline-v7-make --output-on-failure \
+      --parallel 4                                                    # 48/48 passed
+
+The Windows validation command was the pinned `grass-oracle-builder` image
+with `OGC_BUILD_DIR=/work/build/validation-win-land-v7`,
+`OGC_DIST_DIR=/work/build/validation-win-land-v7/dist`, and
+`OGC_VCPKG_INSTALLED_DIR=/work/build/vcpkg_installed`; it completed with four
+build jobs.
+
+The pinned Windows builder also produced `build/validation-win-land-v7/GrassOracle.dll`
+mode `0755`, size `1516032`, SHA-256
+`e5cd8f13e4be2ec6bd2f62f32f0efb73d635a6cf43dd70e5218b0f0477b69360`, and
+`dist/GrassOracle-0.3.76.zip` mode `0644`, size `518116`, SHA-256
+`d81595c960fc212f506ad8226d18158b27027dc969c6b30004323cf33ca0823b`.
+The ZIP contains only `SKSE/Plugins/GrassOracle.dll`, whose embedded hash is
+the DLL hash above. No runtime launch was performed; one future v7 run still
+requires independent review.

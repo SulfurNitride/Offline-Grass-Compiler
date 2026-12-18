@@ -4,6 +4,209 @@
   controlled-context RNG, candidate XY, slope, and water constraints complete
 - Priority: P0
 
+## 2026-09-12 current-host logical placement regression
+
+**Confirmed (controlled offline stock inputs):** the fresh CachyOS Release
+`offline_compile_plan --compile-base-land` binary processed the ordered
+`Skyrim.esm`, `Update.esm` pair twice with no `--generate-grass` option. Each
+run emitted 15,648 ready cell events across 34 worldspaces, tested 88,939,406
+candidates, accepted 13,600,394 instances, and reported 435,212,608 logical
+payload bytes. The target Tamriel LAND `skyrim.esm:00A772` again reported
+42,452 candidates, 7,781 accepted instances, seven types, and 248,992 logical
+payload bytes. Both runs reported `files_published=0`; target assembly and
+publication statuses were `not-requested`. No game process was launched.
+
+The 15,648 complete `cell` NDJSON lines are byte-identical between runs,
+SHA-256 `bc13c484d17bb796b735ce45d1ef84d7ab375036e8e08e2a0b66cb7a1580a3c7`.
+The target subset consisting of `landscape`, placement status/candidates/
+instances/types/type summaries/payload bytes, assembly status, and publication
+status has canonical sorted-key compact-JSON SHA-256
+`dfb1dca559061acb5f5438a63a0573ee7b7e623a52d7aa7642c91164223a1088`.
+The complete summaries differ only in `elapsed_seconds`. This reproduces the
+historical logical counts. The separate target-CGID comparison below tests
+serialized output against the retained native fixture.
+
+The local input SHA-256 values are `Skyrim.esm` =
+`2bbc77fdec35a70ef96b710f8c525e50a1db9e63e11a391a0eb9ee8f56d36107`
+and `Update.esm` =
+`c1795e0a1218da45dbfd523f064f1857b42805c49714c46091e75277e525aed9`.
+The Release CLI SHA-256 is
+`2f0ac6881451f5314fa248be89bd0d3e5e7f0e37e9676a1e6d2a8a9691519ed9`;
+the uncommitted working tree is based on commit
+`af4543d997b5d1cf996e8ee5d3aa5c6adb3887a0`. Raw game-derived NDJSON
+remains only under ignored `captures/private/`.
+
+Reproduce from the repository root with those local inputs:
+
+```bash
+build/offline-sep12/offline_compile_plan --compile-base-land \
+  'Skyrim Special Edition/Data/Skyrim.esm' \
+  'Skyrim Special Edition/Data/Update.esm' \
+  > captures/private/sep12-base-land-two-master.ndjson
+```
+
+The `--compile-base-land` diagnostic path is selected in
+`offline/src/CompilePlanCli.cpp:128-135`; generation requires the separate
+`--generate-grass` option at lines 226-233 and is not part of this check.
+
+### Current-host primary-terrain CGID publication check
+
+**Confirmed (controlled offline stock inputs and private output):** a
+create-new run with the same ordered ESMs, `Skyrim - Meshes1.bsa` before
+`Skyrim - Meshes0.bsa`, and explicit `--allow-unverified-empty-cgid` published
+15,648 regular CGID leaves in a fresh ignored `captures/private/` Grass
+directory. The complete event reports 15,648 attempted/published files,
+zero failures, 438,678,257 published bytes, and 13,600,394 placement
+instances. The target LAND output is 250,410 bytes with seven grass types,
+29 patches, and 7,781 instances.
+Of the published leaves, 9,854 are four-byte zero-type documents; their
+native publication policy is the separate
+[empty-cell experiment](cgid-empty-cell-publication.md).
+
+An eight-worker read-only pass reopened every published leaf using
+`offline_cgid_inspect`. All 15,648 decoded, measured to their file size,
+and re-encoded byte-for-byte. Their aggregate is 21,465 grass types,
+62,174 patches, 13,600,394 instances, and 438,678,257 bytes. The sorted
+`sha256 + two spaces + relative leaf name + newline` manifest is SHA-256
+`f11a00ebdf6b2998f20e4721472164da0e88fb0d7504abec3fe8f4f5365b9dac`,
+exactly the historical 0.2.0/0.2.1 project-output manifest recorded in
+`docs/build-report.md:8484-8486,8947-8950`. This establishes current-host
+byte identity with that project-generated corpus. It does not repeat a
+native writer run or independently validate empty-cell behavior.
+
+The Release `offline_compile_plan` used for that run has SHA-256
+`2f0ac6881451f5314fa248be89bd0d3e5e7f0e37e9676a1e6d2a8a9691519ed9`;
+the strict inspector binary SHA-256 is
+`149209cd3fa89bbb73a5deadd71e62700f06e6148ccb55a03e9ca17d24f41a5e`.
+The mesh input SHA-256 values are `Skyrim - Meshes1.bsa` =
+`49cc83cd6592a676481d62c8483657ac94aa51fc15c66b1a35a8f5fcbb870880`
+and `Skyrim - Meshes0.bsa` =
+`3bcb3e42edb00aa63a06af43a6a5a092029632e9a3fdd2c90fced0cc07db5c7d`;
+the ESM hashes are recorded above. Only the `captures/private/` output
+contains game-derived CGIDs. No Skyrim, NGIO, or other game process ran.
+
+Reproduce from the repository root using a fresh absolute private directory:
+
+```bash
+build/offline-sep12/offline_compile_plan \
+  --generate-grass "$PWD/captures/private/sep12-base-land-generated/Grass" \
+  --allow-unverified-empty-cgid \
+  --allow-unverified-no-grass-worldspace \
+  --allow-unverified-missing-ltex \
+  --asset-source 'bsa=Skyrim Special Edition/Data/Skyrim - Meshes1.bsa' \
+  --asset-source 'bsa=Skyrim Special Edition/Data/Skyrim - Meshes0.bsa' \
+  'Skyrim Special Edition/Data/Skyrim.esm' \
+  'Skyrim Special Edition/Data/Update.esm' \
+  > captures/private/sep12-base-land-generated/generation.ndjson
+```
+
+The output root must not already contain those leaves; create-new policy
+will refuse rather than overwrite. The current compiler also requires the
+separate NoGrass-worldspace opt-in for eight nonempty jobs and the separate
+missing-LTEX opt-in for 37 CWTestHold jobs; the original publication predates
+both gates. These opt-ins make no claim about native
+empty cache documents, NoGrass writer behavior, or
+collision-modified output. The previous native fixture's allocator-derived
+triangle-total exception remains a separate historical comparison boundary.
+
+### Current-host target comparison with the retained native fixture
+
+**Confirmed (private fixture and newly published target):** the August 17
+native `Tamrielx0002y-014.cgid` has SHA-256
+`f0e1d1cefd6357074e1c9f95404e0c685ecfa941d8e4992eaf384437b8fbfa1c`;
+the September 12 project output has SHA-256
+`782b2e6b682a11c5107695427415de63360f46bec2c14dbeb81018e4491a285e`.
+Both are 250,410 bytes with seven types, 29 patches, and 7,781 instances.
+A fresh structural pass over both encodings locates all patch `instanceAux`
+fields by the framing in `offline/src/Cgid.cpp:93-184,340-415` (local source
+SHA-256 `482686e386b60616ba5464fdad3145aacd626eb662962db8082495fe847877c2`).
+Exactly 36 bytes differ, occupying the entire four-byte `instanceAux` field
+of nine patches; the new output has canonical zero in those fields. Clearing
+all 29 `instanceAux` fields in both files makes them byte-identical, with
+normalized SHA-256
+`782b2e6b682a11c5107695427415de63360f46bec2c14dbeb81018e4491a285e`.
+No type metadata, bounds, instance counts, strides, or packed instance words
+differ. This independently repeats the earlier target structural comparison
+using newly generated bytes and the retained native capture, not a new game
+run. The constructor-uninitialized nature and unresolved load/render policy
+of native triangle-total residue are documented in the August 17
+`CGID triangle-total constructor omission` research-log entry. The native
+fixture and new CGID remain only under ignored `captures/private/`.
+
+### Current-host all-existing resume check
+
+**Confirmed (read-only reuse of the private project corpus):** after the
+create-new publication above, a current Release run over the same ordered
+ESMs/BSAs and output root with `--resume-identical` and explicit
+`--allow-unverified-empty-cgid` reported 15,648 preflight-identical files,
+zero missing files, 438,678,257 identical bytes, and zero preflight failures.
+Every cell ended `reused-identical`; the complete event reports 15,648 reused,
+zero attempted/published/failed files, zero revalidation failures, and
+438,678,257 reused bytes. The sorted filename/file-hash manifest remained
+`f11a00ebdf6b2998f20e4721472164da0e88fb0d7504abec3fe8f4f5365b9dac`.
+A sorted metadata digest over each filename, device, inode, size, nanosecond
+mtime, and nanosecond ctime was
+`ac50b2e55046cf2fbdc58ff972b92927c3930530ad556316fb8af3cb2aa911c9`
+both before and after. This establishes no observed replacement or metadata
+mutation during the all-existing current-host run. It does not test hostile
+concurrent writes or native Skyrim resume semantics.
+
+**Confirmed (one-missing mixed resume):** a fresh ignored private Grass
+directory received reflink copies of the 15,648 project-generated leaves.
+After removing only its copy of `Tamrielx0002y-014.cgid`, preflight found
+15,647 exact existing files (438,427,847 bytes) and one missing file, with
+438,678,257 exact planned bytes and zero failures. Completion reported
+15,647 reused, one attempted/published, zero failed/revalidation-failed,
+438,427,847 reused bytes, and 250,410 published bytes. The new target SHA-256
+is `782b2e6b682a11c5107695427415de63360f46bec2c14dbeb81018e4491a285e`,
+identical to the original project output. The full sorted content manifest is
+again `f11a00ebdf6b2998f20e4721472164da0e88fb0d7504abec3fe8f4f5365b9dac`.
+For the 15,647 reused files, the sorted
+filename/device/inode/size/mtime/ctime digest was
+`e3dd09e21b713f2beed03b3572bbbc09fbcaacaee191d873f3a9b3994cdf4df2`
+both before and after. Reflinks gave this experiment independent destination
+inodes without copying game-derived output into tracked files. This verifies
+one controlled missing-file path, not concurrent-race or native resume rules.
+
+**Confirmed (post-diagnostic-change all-existing regression):** after changing
+only the duplicate-destination error to include source-plugin names, the
+Release CLI SHA-256 at that diagnostic revision
+`432ee120d6cd87a2c50584947e32154d0cd23f1ae91d131ab4b805640e0c71b9`
+again found 15,648 identical existing destinations, zero missing or failed
+preflight files, and 438,678,257 identical bytes. It reused all 15,648,
+attempted/published/failed zero, and had no revalidation failures. A sorted
+filename/device/inode/size/mtime_ns/ctime_ns SHA-256 using tab-separated rows
+was `92e49e3c4e8a9725731d7aff829a2bc45dd03bb5889c73782d04593ceeea9697`
+immediately before and after; this is a fresh row encoding, separate from the
+earlier metadata digest above. The private NDJSON SHA-256 is
+`7774b0c1878df66a70506a448fe03e40600c1cb1f20643c763e9a96fa1c21e48`.
+This confirms the provenance diagnostic did not alter the all-existing
+offline resume path. It adds no native resume evidence.
+
+The earlier rebuilt Release CLI SHA-256 for the first two resume runs is
+`18010e25a0b97c5cbd8467cd867172ebc3f07b0e99417b354f0e55a495c9e919`.
+The input hashes are pinned above. Reproduce on a previously completed
+identical private output root:
+
+```bash
+build/offline-sep12/offline_compile_plan \
+  --generate-grass "$PWD/captures/private/sep12-base-land-generated/Grass" \
+  --resume-identical --allow-unverified-empty-cgid \
+  --allow-unverified-no-grass-worldspace \
+  --allow-unverified-missing-ltex \
+  --asset-source 'bsa=Skyrim Special Edition/Data/Skyrim - Meshes1.bsa' \
+  --asset-source 'bsa=Skyrim Special Edition/Data/Skyrim - Meshes0.bsa' \
+  'Skyrim Special Edition/Data/Skyrim.esm' \
+  'Skyrim Special Edition/Data/Update.esm' \
+  > captures/private/sep12-base-land-generated/resume-identical.ndjson
+```
+
+For the mixed case, copy the completed private `Grass` directory to a fresh
+private sibling with `cp -a --reflink=always`, remove only that sibling's
+`Tamrielx0002y-014.cgid`, and run the same command with the sibling as output
+root. The original corpus is left intact. The retained experiment output is
+`captures/private/sep12-base-land-mixed-resume/resume-identical.ndjson`.
+
 ## Stage 0 - loaded-code capture
 
 `GrassOracle` version `0.2.0` implements a non-invasive prerequisite probe for

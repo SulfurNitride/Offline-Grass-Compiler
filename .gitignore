@@ -5,6 +5,7 @@
 /artifacts/
 /captures/private/
 /runtime/private/
+.land-v2-native.lock
 /Skyrim Special Edition/
 *.user
 *.log

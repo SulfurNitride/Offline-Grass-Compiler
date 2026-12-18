@@ -115,6 +115,10 @@ namespace ogc
     {
         std::uint32_t blockIndex{};
         std::uint32_t targetPointerReference{};
+        // Serialized graph fact only: when the target pointer is non-null,
+        // the decoder records whether that AV block is root-reachable. This
+        // does not imply runtime ownership, attachment, or scene membership.
+        bool targetPointerReachableAvObject{};
         std::uint16_t flags{};
         std::uint32_t bodyChildReference{};
     };

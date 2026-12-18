@@ -1,5 +1,8 @@
 #include "ogc/CollisionBvh.h"
 
+#include "CollisionExactRay.h"
+#include "CollisionIntervalArithmetic.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -18,13 +21,14 @@ namespace ogc
 
         struct WideRay
         {
+            CollisionRay source{};
             WideVec3 start{};
             WideVec3 direction{};
         };
 
         struct WideHit
         {
-            double fraction{};
+            float fraction{};
             CollisionVec3 position{};
             CollisionVec3 normal{};
         };
@@ -79,24 +83,6 @@ namespace ogc
                 left[0] - right[0],
                 left[1] - right[1],
                 left[2] - right[2] };
-        }
-
-        [[nodiscard]] WideVec3 Cross(
-            const WideVec3& left,
-            const WideVec3& right) noexcept
-        {
-            return {
-                left[1] * right[2] - left[2] * right[1],
-                left[2] * right[0] - left[0] * right[2],
-                left[0] * right[1] - left[1] * right[0] };
-        }
-
-        [[nodiscard]] double Dot(
-            const WideVec3& left,
-            const WideVec3& right) noexcept
-        {
-            return left[0] * right[0] + left[1] * right[1] +
-                left[2] * right[2];
         }
 
         [[nodiscard]] bool IsFinite(const WideVec3& value) noexcept
@@ -157,6 +143,7 @@ namespace ogc
                 }
                 return result;
             }
+            result.ray.source = ray;
             result.ray.start = ToWide(ray.start);
             const auto end = ToWide(ray.end);
             result.ray.direction = Subtract(end, result.ray.start);
@@ -181,37 +168,29 @@ namespace ogc
             const CollisionAabb& bounds,
             const WideRay& ray) noexcept
         {
+            // Broad-phase bounds may over-admit, but must never discard an
+            // exact endpoint/edge hit through rounded slab division.
+            detail::CollisionIntervalArithmetic arithmetic;
             AabbIntersection result{ true, 0.0, 1.0 };
             for (std::size_t axis = 0u; axis < 3u; ++axis) {
-                const auto direction = ray.direction[axis];
-                if (direction == 0.0) {
-                    if (ray.start[axis] <
-                            static_cast<double>(bounds.minimum[axis]) ||
-                        ray.start[axis] >
-                            static_cast<double>(bounds.maximum[axis])) {
-                        result.hit = false;
-                        return result;
+                const auto start = arithmetic.FromBinary32(ray.source.start[axis]);
+                const auto end = arithmetic.FromBinary32(ray.source.end[axis]);
+                const auto direction = arithmetic.Subtract(end, start);
+                const auto minimum = arithmetic.FromBinary32(bounds.minimum[axis]);
+                const auto maximum = arithmetic.FromBinary32(bounds.maximum[axis]);
+                if (!arithmetic.Valid()) return { true, 0.0, 1.0 };
+                if (direction.IsZero()) {
+                    if (start.upper < minimum.lower || start.lower > maximum.upper) {
+                        return { false, 0.0, 1.0 };
                     }
                     continue;
                 }
-                const auto inverse = 1.0 / direction;
-                auto near =
-                    (static_cast<double>(bounds.minimum[axis]) -
-                     ray.start[axis]) *
-                    inverse;
-                auto far =
-                    (static_cast<double>(bounds.maximum[axis]) -
-                     ray.start[axis]) *
-                    inverse;
-                if (!IsFinite(inverse) || !IsFinite(near) || !IsFinite(far)) {
-                    result.hit = false;
-                    return result;
-                }
-                if (near > far) {
-                    std::swap(near, far);
-                }
-                result.minimum = std::max(result.minimum, near);
-                result.maximum = std::min(result.maximum, far);
+                auto near = arithmetic.Divide(arithmetic.Subtract(minimum, start), direction);
+                auto far = arithmetic.Divide(arithmetic.Subtract(maximum, start), direction);
+                if (!arithmetic.Valid()) return { true, 0.0, 1.0 };
+                if (direction.upper < 0.0) std::swap(near, far);
+                result.minimum = (std::max)(result.minimum, near.lower);
+                result.maximum = (std::min)(result.maximum, far.upper);
                 if (result.minimum > result.maximum) {
                     result.hit = false;
                     return result;
@@ -220,119 +199,21 @@ namespace ogc
             return result;
         }
 
-        [[nodiscard]] bool EndpointAllowed(
-            double fraction,
-            CollisionEndpointPolicy policy) noexcept
-        {
-            if (fraction < 0.0 || fraction > 1.0) {
-                return false;
-            }
-            switch (policy) {
-            case CollisionEndpointPolicy::inclusive:
-                return true;
-            case CollisionEndpointPolicy::excludeStart:
-                return fraction != 0.0;
-            case CollisionEndpointPolicy::excludeEnd:
-                return fraction != 1.0;
-            case CollisionEndpointPolicy::exclusive:
-                return fraction != 0.0 && fraction != 1.0;
-            case CollisionEndpointPolicy::unknown:
-                return false;
-            }
-            return false;
-        }
-
         [[nodiscard]] TriangleIntersection IntersectTriangle(
             const CollisionTriangle& triangle,
             const WideRay& ray,
             const CollisionRayQueryOptions& options) noexcept
         {
-            TriangleIntersection result{};
-            const auto vertexZero = ToWide(triangle.vertices[0]);
-            const auto edgeOne = Subtract(
-                ToWide(triangle.vertices[1]), vertexZero);
-            const auto edgeTwo = Subtract(
-                ToWide(triangle.vertices[2]), vertexZero);
-            const auto pVector = Cross(ray.direction, edgeTwo);
-            const auto determinant = Dot(edgeOne, pVector);
-            if (!IsFinite(determinant)) {
+            const auto exact = detail::CollisionExactRay(ray.source, triangle).Evaluate(options);
+            TriangleIntersection result;
+            if (exact.overflow) {
                 result.status = InternalQueryStatus::arithmeticOverflow;
-                return result;
+            } else if (exact.unrepresentableEndpoint) {
+                result.status = InternalQueryStatus::unsupported;
+            } else if (exact.hit) {
+                result.hit = true;
+                result.result = { exact.fraction, exact.position, exact.normal };
             }
-            if (options.backfacePolicy == CollisionBackfacePolicy::frontFaceOnly) {
-                // The front face is the side whose outward normal opposes the
-                // segment direction. With this Moller-Trumbore arrangement,
-                // that is determinant > 0.
-                if (determinant <= 0.0) {
-                    return result;
-                }
-            } else if (determinant == 0.0) {
-                // Parallel and coplanar segments are intentionally not
-                // classified as a hit; no engine coplanar rule is asserted.
-                return result;
-            }
-
-            const auto inverseDeterminant = 1.0 / determinant;
-            if (!IsFinite(inverseDeterminant)) {
-                result.status = InternalQueryStatus::arithmeticOverflow;
-                return result;
-            }
-            const auto toVertex = Subtract(ray.start, vertexZero);
-            const auto firstBarycentric = Dot(toVertex, pVector) *
-                inverseDeterminant;
-            if (!IsFinite(firstBarycentric) || firstBarycentric < 0.0 ||
-                firstBarycentric > 1.0) {
-                return result;
-            }
-            const auto qVector = Cross(toVertex, edgeOne);
-            const auto secondBarycentric = Dot(ray.direction, qVector) *
-                inverseDeterminant;
-            if (!IsFinite(secondBarycentric) || secondBarycentric < 0.0 ||
-                firstBarycentric + secondBarycentric > 1.0) {
-                return result;
-            }
-            const auto fraction = Dot(edgeTwo, qVector) * inverseDeterminant;
-            if (!IsFinite(fraction) || !EndpointAllowed(
-                    fraction, options.endpointPolicy)) {
-                return result;
-            }
-
-            const auto normal = Cross(edgeOne, edgeTwo);
-            const auto normalSquared = Dot(normal, normal);
-            if (!IsFinite(normalSquared) || normalSquared <= 0.0) {
-                result.status = InternalQueryStatus::arithmeticOverflow;
-                return result;
-            }
-            const auto normalLength = std::sqrt(normalSquared);
-            if (!IsFinite(normalLength) || normalLength == 0.0) {
-                result.status = InternalQueryStatus::arithmeticOverflow;
-                return result;
-            }
-            const auto positionWide = std::array<double, 3>{
-                ray.start[0] + ray.direction[0] * fraction,
-                ray.start[1] + ray.direction[1] * fraction,
-                ray.start[2] + ray.direction[2] * fraction };
-            const auto normalWide = std::array<double, 3>{
-                normal[0] / normalLength,
-                normal[1] / normalLength,
-                normal[2] / normalLength };
-            if (!IsFinite(positionWide) || !IsFinite(normalWide)) {
-                result.status = InternalQueryStatus::arithmeticOverflow;
-                return result;
-            }
-            result.result.fraction = fraction;
-            for (std::size_t axis = 0u; axis < 3u; ++axis) {
-                result.result.position[axis] =
-                    static_cast<float>(positionWide[axis]);
-                result.result.normal[axis] =
-                    static_cast<float>(normalWide[axis]);
-                if (!std::isfinite(result.result.position[axis]) ||
-                    !std::isfinite(result.result.normal[axis])) {
-                    result.status = InternalQueryStatus::arithmeticOverflow;
-                    return result;
-                }
-            }
-            result.hit = true;
             return result;
         }
 
@@ -757,6 +638,8 @@ namespace ogc
                         result.status =
                             TranslateInternalStatus(intersection.status);
                         result.error =
+                            intersection.status == InternalQueryStatus::unsupported ?
+                            "collision hit fraction cannot represent the requested endpoint policy" :
                             "collision triangle query arithmetic overflowed";
                         return result;
                     }
@@ -764,7 +647,7 @@ namespace ogc
                         continue;
                     }
                     CollisionHit hit{};
-                    hit.fraction = static_cast<float>(intersection.result.fraction);
+                    hit.fraction = intersection.result.fraction;
                     hit.position = intersection.result.position;
                     hit.normal = intersection.result.normal;
                     hit.key = triangle.key;
@@ -816,6 +699,112 @@ namespace ogc
         return result;
     }
 
+    CollisionQueryResult CollisionBvh::QueryAabb(
+        const CollisionAabb& bounds,
+        std::span<std::uint32_t> output) const
+    {
+        CollisionQueryResult result{};
+        if (!built_) {
+            result.status = CollisionQueryStatus::unsupported;
+            result.error =
+                "collision BVH has not completed a successful build";
+            return result;
+        }
+        const auto validation = [&bounds]() noexcept {
+            for (const auto& axis : bounds.minimum) {
+                if (!std::isfinite(axis)) {
+                    return false;
+                }
+            }
+            for (const auto& axis : bounds.maximum) {
+                if (!std::isfinite(axis)) {
+                    return false;
+                }
+            }
+            return bounds.minimum[0] <= bounds.maximum[0] &&
+                bounds.minimum[1] <= bounds.maximum[1] &&
+                bounds.minimum[2] <= bounds.maximum[2];
+        }();
+        if (!validation) {
+            result.status = CollisionQueryStatus::invalidInput;
+            result.error = "collision BVH AABB is non-finite or inverted";
+            return result;
+        }
+        if (nodes_.empty()) {
+            result.status = CollisionQueryStatus::noHit;
+            return result;
+        }
+        const auto overlaps = [&bounds](const CollisionAabb& other) noexcept {
+            return other.maximum[0] >= bounds.minimum[0] &&
+                other.minimum[0] <= bounds.maximum[0] &&
+                other.maximum[1] >= bounds.minimum[1] &&
+                other.minimum[1] <= bounds.maximum[1] &&
+                other.maximum[2] >= bounds.minimum[2] &&
+                other.minimum[2] <= bounds.maximum[2];
+        };
+        std::array<std::uint32_t, kMaximumTraversalStack> stack{};
+        std::size_t stackSize = 1u;
+        stack[0] = 0u;
+        while (stackSize != 0u) {
+            const auto nodeIndex = stack[--stackSize];
+            if (nodeIndex >= nodes_.size()) {
+                result.status = CollisionQueryStatus::resourceLimit;
+                result.error = "collision BVH node reference is out of range";
+                return result;
+            }
+            const auto& node = nodes_[nodeIndex];
+            if (!overlaps(node.bounds)) {
+                continue;
+            }
+            if (node.IsLeaf()) {
+                if (static_cast<std::size_t>(node.first) + node.count >
+                    primitiveOrder_.size()) {
+                    result.status = CollisionQueryStatus::resourceLimit;
+                    result.error =
+                        "collision BVH leaf primitive range is out of range";
+                    return result;
+                }
+                for (std::size_t offset = 0u; offset < node.count; ++offset) {
+                    const auto primitive = primitiveOrder_[node.first + offset];
+                    if (primitive >= triangles_.size()) {
+                        result.status = CollisionQueryStatus::resourceLimit;
+                        result.error =
+                            "collision BVH primitive reference is out of range";
+                        return result;
+                    }
+                    if (!overlaps(triangles_[primitive].bounds)) {
+                        continue;
+                    }
+                    if (result.totalHitCount !=
+                        std::numeric_limits<std::size_t>::max()) {
+                        ++result.totalHitCount;
+                    }
+                    if (result.hitCount < output.size()) {
+                        output[result.hitCount++] = primitive;
+                    }
+                }
+                continue;
+            }
+            if (node.left >= nodes_.size() || node.right >= nodes_.size() ||
+                stackSize + 2u > stack.size()) {
+                result.status = CollisionQueryStatus::resourceLimit;
+                result.error = "collision BVH traversal stack is exhausted";
+                return result;
+            }
+            stack[stackSize++] = node.right;
+            stack[stackSize++] = node.left;
+        }
+        if (result.totalHitCount == 0u) {
+            result.status = CollisionQueryStatus::noHit;
+        } else if (result.totalHitCount > output.size()) {
+            result.status = CollisionQueryStatus::outputTooSmall;
+            result.error = "collision AABB output span is too small";
+        } else {
+            result.status = CollisionQueryStatus::ready;
+        }
+        return result;
+    }
+
     CollisionQueryResult QueryCollisionTrianglesBruteForce(
         std::span<const CollisionTriangle> triangles,
         const CollisionRay& ray,
@@ -850,14 +839,16 @@ namespace ogc
                 IntersectTriangle(triangles[index], wideRay, options);
             if (intersection.status != InternalQueryStatus::ready) {
                 result.status = TranslateInternalStatus(intersection.status);
-                result.error = "collision triangle query arithmetic overflowed";
+                result.error = intersection.status == InternalQueryStatus::unsupported ?
+                            "collision hit fraction cannot represent the requested endpoint policy" :
+                            "collision triangle query arithmetic overflowed";
                 return result;
             }
             if (!intersection.hit) {
                 continue;
             }
             CollisionHit hit{};
-            hit.fraction = static_cast<float>(intersection.result.fraction);
+            hit.fraction = intersection.result.fraction;
             hit.position = intersection.result.position;
             hit.normal = intersection.result.normal;
             hit.key = triangles[index].key;

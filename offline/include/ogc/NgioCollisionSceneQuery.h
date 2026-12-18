@@ -36,6 +36,12 @@ namespace ogc
         std::string error;
     };
 
+    enum class NgioHitGeometryKind : std::uint8_t
+    {
+        rayContact,
+        phantomBodyPair,
+    };
+
     struct NgioRawHit
     {
         // Zero is reserved for a missing body identity.  The provider must
@@ -45,6 +51,9 @@ namespace ogc
         float fraction{};
         std::array<float, 3> position{};
         std::array<float, 3> normal{};
+        // Ray hits carry contact geometry. Phantom hits carry only the
+        // source-observed body/collector pair; their geometry is unavailable.
+        NgioHitGeometryKind geometryKind{ NgioHitGeometryKind::rayContact };
     };
 
     struct NgioBodyMetadata
@@ -68,6 +77,11 @@ namespace ogc
         std::span<const NgioRawHit> hits;
         std::span<const NgioBodyMetadata> bodies;
         std::string error;
+        // Populated only by the normalized capsule provider after its
+        // bounded BVH broad phase. This is a diagnostic work count, not a
+        // native/Havok performance claim; null means that no such metric is
+        // available for this result.
+        std::optional<std::size_t> narrowPhaseCandidateCount;
     };
 
     struct NgioTextureSampleResult

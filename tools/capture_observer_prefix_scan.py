@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import hashlib
 import os
 import re
 import stat
@@ -61,6 +62,53 @@ def is_directory(mode: int) -> bool:
 
 def is_regular(mode: int) -> bool:
     return stat.S_ISREG(mode)
+
+
+def digest_fd(fd: int, size: int) -> str:
+    """Hash a held file without changing its shared open-file offset."""
+    digest = hashlib.sha256()
+    offset = 0
+    try:
+        while offset < size:
+            chunk = os.pread(fd, min(65536, size - offset), offset)
+            if not chunk:
+                fail("held scanner descriptor ended before its bound")
+            digest.update(chunk)
+            offset += len(chunk)
+    except OSError as error:
+        fail(f"held scanner descriptor cannot be hashed: {error}")
+    if offset != size:
+        fail("held scanner descriptor hash size is incomplete")
+    return digest.hexdigest()
+
+
+def held_script_fd(path: str) -> int | None:
+    """Return a current-process retained script FD, never another /proc PID."""
+    match = re.fullmatch(r"/proc/self/fd/([0-9]+)", path)
+    if match is None:
+        return None
+    fd = int(match.group(1), 10)
+    if fd < 3 or fd > 1048575:
+        fail("held scanner descriptor is outside its bounded range")
+    try:
+        info = os.fstat(fd)
+        shown = os.stat(path, follow_symlinks=True)
+    except OSError as error:
+        fail(f"held scanner descriptor is unavailable: {error}")
+    expected_size = os.environ.get("F284B_PREFIX_SCANNER_SIZE", "")
+    expected_sha = os.environ.get("F284B_PREFIX_SCANNER_SHA256", "")
+    if (not is_regular(info.st_mode) or info.st_uid != os.getuid() or
+            stat.S_IMODE(info.st_mode) != 0o644 or
+            (info.st_dev, info.st_ino) != (shown.st_dev, shown.st_ino)):
+        fail("held scanner descriptor identity is invalid")
+    if os.environ.get("F284B_DESCRIPTOR_MODE", "0") == "1":
+        if (not re.fullmatch(r"[1-9][0-9]{0,7}", expected_size) or
+                not re.fullmatch(r"[0-9a-f]{64}", expected_sha) or
+                info.st_size != int(expected_size, 10)):
+            fail("held scanner descriptor binding is incomplete")
+        if digest_fd(fd, info.st_size) != expected_sha:
+            fail("held scanner descriptor digest changed")
+    return fd
 
 
 def close_inherited_fds(keep_fds: tuple[int, ...]) -> None:
@@ -308,7 +356,10 @@ def run_capture(args: argparse.Namespace) -> tuple[int, int, bytes]:
         helper_pid, helper_starttime = verify_capture_helper_identity(args)
     else:
         helper_pid = helper_starttime = None
-    if not os.path.isabs(args.scanner) or os.path.islink(args.scanner) or not os.path.isfile(args.scanner):
+    scanner_fd = held_script_fd(args.scanner)
+    if scanner_fd is None and (not os.path.isabs(args.scanner) or
+                               os.path.islink(args.scanner) or
+                               not os.path.isfile(args.scanner)):
         fail("scanner path is not a real regular file")
 
     capture_fd, original = open_anonymous_capture(args.runtime_fd)
@@ -345,7 +396,9 @@ def run_capture(args: argparse.Namespace) -> tuple[int, int, bytes]:
                     str(helper_starttime),
                 ]
             )
-        scanner_pass_fds = () if args.cgroup_fd is None else (args.cgroup_fd,)
+        scanner_pass_fds = [] if args.cgroup_fd is None else [args.cgroup_fd]
+        if scanner_fd is not None:
+            scanner_pass_fds.append(scanner_fd)
         process = subprocess.Popen(
             scanner_args,
             stdout=subprocess.PIPE,
@@ -452,6 +505,9 @@ def main(argv: list[str]) -> int:
         fail("runtime directory descriptor is outside the inherited-FD boundary")
     verify_runtime_directory(args.runtime_fd, args.runtime_device, args.runtime_inode)
     keep_fds = [args.runtime_fd]
+    scanner_fd = held_script_fd(args.scanner)
+    if scanner_fd is not None:
+        keep_fds.append(scanner_fd)
     if args.cgroup_fd is not None:
         if args.cgroup_fd < 3 or args.trusted_pid is None or args.trusted_pid <= 0:
             fail("scoped scanner descriptor identity is outside its bounds")

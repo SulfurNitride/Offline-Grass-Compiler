@@ -231,11 +231,6 @@ namespace ogc
                 return result;
             }
             result.counters.references = authoringReferences.size();
-            if (authoringReferences.size() > limits.maximumReferences) {
-                SetFailure(result, NifCollisionCellSceneStatus::resourceLimit,
-                    0u, 0u, "direct cell scene reference count exceeds policy");
-                return result;
-            }
             result.unresolvedPhysicalBlockers =
                 authoringCell->effectiveBlockers;
             if (HasBlockerOtherThanNativeMergeUnknown(
@@ -262,6 +257,11 @@ namespace ogc
                     NifCollisionCellSceneStatus::unsupportedCellIdentity,
                     0u, 0u,
                     "direct cell scene FormKey identity is unavailable");
+                return result;
+            }
+            if (authoringReferences.size() > limits.maximumReferences) {
+                SetFailure(result, NifCollisionCellSceneStatus::resourceLimit,
+                    0u, 0u, "direct cell scene reference count exceeds policy");
                 return result;
             }
             result.identity = {

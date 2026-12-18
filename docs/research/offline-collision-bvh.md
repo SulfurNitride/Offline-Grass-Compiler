@@ -2,7 +2,7 @@
 
 - Status: Geometry/query primitive implemented; native scene conversion remains
   unsupported
-- Date: 2026-08-20
+- Date: 2026-09-07 (updated from the 2026-08-20 boundary)
 
 ## Evidence boundary
 
@@ -41,7 +41,8 @@ axis by largest centroid extent with X/Y/Z tie order, stable-sorts each split by
 centroid and identity, and emits pre-order nodes with deterministic leaf
 primitive order. Query traversal uses a bounded local stack, while hit output is
 sorted by strict fraction then stable identity. `QueryCollisionTrianglesBruteForce`
-is the acceleration-independent differential reference path. A BVH is not
+checks acceleration parity while sharing the predicates. Independent exact
+`Fraction` tests now check geometry and fraction rounding as well. A BVH is not
 query-ready until a complete build succeeds; default-constructed and
 post-failure instances return `unsupported` rather than treating missing
 geometry as empty space.
@@ -51,10 +52,13 @@ explicitly request `MakeNormalizedCollisionRayQueryOptions()` for the bounded
 normalized convention (inclusive segment endpoints and two-sided triangles), or
 choose `excludeStart`, `excludeEnd`, `exclusive`, and `frontFaceOnly` directly.
 Unknown and invalid enum representations return
-`CollisionQueryStatus::unsupported`; they are never guessed. Internal geometry
-and intersection arithmetic uses IEEE binary64 `double` with compile-time radix/
-precision checks, while public coordinates and hit fields remain float32. This
-provides a cross-toolchain numeric contract but does not claim Havok numeric
-equivalence. Queries return finite hit fraction, position, normalized geometric
-normal, and stable triangle identity. They do not reproduce NGIO's independent
-hit-object and maximum-Z fields.
+`CollisionQueryStatus::unsupported`; they are never guessed. Shared area and
+ray plane/edge/endpoint classification use bounded exact integer arithmetic for
+binary32 inputs. Outward-rounded binary64 interval slabs are conservative; an
+uncertain enclosure retains the candidate. Published fractions are certified
+binary32 round-to-nearest/ties-to-even of the exact parameter. Exact interior
+hits whose fraction cannot express a requested excluded endpoint are explicitly
+unsupported. Position and normalized geometric normal remain approximate
+diagnostics. See [ADR 0108](../decisions/0108-exact-ray-boundaries-and-triangle-area.md)
+for bounds, rounding, and evidence. This does not claim Havok numeric equivalence
+or reproduce NGIO's independent hit-object and maximum-Z fields.

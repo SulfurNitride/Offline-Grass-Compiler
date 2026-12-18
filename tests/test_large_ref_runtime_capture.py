@@ -913,8 +913,28 @@ class LargeReferenceRuntimeCaptureTests(unittest.TestCase):
         self.assertIn("os.lseek(fd, 0, os.SEEK_SET)", runner)
         self.assertIn('sleep "${OBSERVER_ROOT_RENDEZVOUS_SETTLE_SECONDS:-2}"', runner)
         launcher = (ROOT / "scripts" / "launch-headless-fixture.sh").read_text(encoding="utf-8")
-        self.assertIn('exec "${proton_bin}" run ./skse64_loader.exe', launcher)
+        self.assertIn('exec python3 - "${profile_attestor}" "${profile_attestor_sha256}"', launcher)
+        self.assertIn("O_NOFOLLOW", launcher)
+        self.assertIn("O_CLOEXEC", launcher)
+        self.assertNotIn('exec "${profile_attestor}"', launcher)
         self.assertNotIn("large-ref-merge-admission", launcher)
+
+    def test_large_ref_profile_attestor_uses_pinned_in_memory_loader(self) -> None:
+        source = RUNNER.read_text(encoding="utf-8")
+        helper = (ROOT / "scripts" / "observer-collision-prelaunch-setup.sh").read_text(
+            encoding="utf-8"
+        )
+        expected = "d165c78f805617fdac3d7843522917c918112415fde8bfeefbf59a6a5f1f0dcd"
+        self.assertIn(f'expected_profile_attestor_sha256="{expected}"', source)
+        self.assertIn('profile_attestor_sha256="$(sha256sum "${profile_attestor}"', source)
+        self.assertIn('profile_attestor_sha256}" != "${expected_profile_attestor_sha256}', source)
+        self.assertIn("observer_collision_prelaunch_run_verified_profile", source)
+        self.assertIn("observer_collision_prelaunch_child_capture_keep_fd", source)
+        self.assertIn("O_NOFOLLOW | os.O_CLOEXEC", helper)
+        self.assertNotIn('python3 "${profile_attestor}" --verify-only', source)
+        self.assertNotIn('"${profile_attestor}" run cmd.exe /c exit', source)
+        self.assertIn("bash -c", source)
+        self.assertIn("OBSERVER_SENSITIVE_FDS=\"\"", source)
 
     def test_linux_census_is_test_only_oracle_infrastructure(self) -> None:
         cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")

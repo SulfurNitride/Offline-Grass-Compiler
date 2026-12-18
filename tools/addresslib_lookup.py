@@ -21,8 +21,9 @@ def read_value(stream: io.BytesIO, fmt: str) -> int:
     return int(struct.unpack(fmt, value)[0])
 
 
-def decode(path: Path) -> tuple[tuple[int, int, int, int], dict[int, int]]:
-    stream = io.BytesIO(path.read_bytes())
+def decode(path: Path | io.BytesIO) -> tuple[tuple[int, int, int, int], dict[int, int]]:
+    """Decode a path or an already authenticated bounded byte stream."""
+    stream = path if isinstance(path, io.BytesIO) else io.BytesIO(path.read_bytes())
     format_version = read_value(stream, "<i")
     if format_version not in (1, 2):
         raise ValueError(f"unsupported Address Library format {format_version}")
@@ -92,4 +93,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

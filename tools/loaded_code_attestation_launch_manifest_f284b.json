@@ -1,0 +1,278 @@
+{
+  "artifact": {
+    "contract_sha256": "959ef846e388f9c4424778fa80856dc075540fb4ad6687dfdaaaa7cdf384bf1d",
+    "dll_mode": 493,
+    "dll_sha256": "3747bfcddc61bdcf8c1fd4010ff8a927f5a46056fb0ad9887514e3d731441f1b",
+    "dll_size": 1527296,
+    "id": "ogc-loaded-code-attestation-probe-v1",
+    "zip_mode": 420,
+    "zip_sha256": "6c9b2be34d6ebad1e4eccb93f945f6568b4d1fc90933b76636fbcecc5b7cbdba",
+    "zip_size": 522312
+  },
+  "components": {
+    "project-cgroup-scope-python": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "scripts/observer-cgroup-scope.py",
+      "sha256": "b8a1cf9bd2ddcc385ee554abac2944c4ff7a9f28451baf46f28379a39b723175",
+      "size": 6082
+    },
+    "project-cgroup-scope-shell": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "scripts/observer-cgroup-scope.sh",
+      "sha256": "4527a18244803ec9d642b7cf0c49bdb0c043f77f545bf9bbee612a6331d4b75f",
+      "size": 12957
+    },
+    "project-contract": {
+      "kind": "project-source",
+      "mode": 493,
+      "path": "tools/loaded_code_attestation_experiment.py",
+      "sha256": "c0eff55f6e0dbfe16a1ca4e7db547037f5c8ee443b25591caa66090ce39c662c",
+      "size": 9828
+    },
+    "project-contract-spec": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "tools/loaded_code_attestation_experiment_v8_spec.json",
+      "sha256": "019d5f3e055222d2f090c32889884658815eb78f3cb4d58c9471b14e2c3c5015",
+      "size": 1674
+    },
+    "project-f284b-lifecycle": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "scripts/observer-loaded-code-attestation-f284b-lifecycle.sh",
+      "sha256": "aeebc310b8ddaebec5295388d0904650407dc09aafff2a18d0857ef6335a21be",
+      "size": 141264
+    },
+    "project-fake-child": {
+      "kind": "project-source",
+      "mode": 493,
+      "path": "tools/fake_loaded_code_attestation_v8_child.py",
+      "sha256": "6a9edcf995381556092e304f7f7bed3a2f7e28256714f8d29d5bc131de36c075",
+      "size": 2468
+    },
+    "project-land-private-root": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "scripts/observer-land-private-root.sh",
+      "sha256": "596c1641729369c3ef85f69ee977e4a32c473661bc17ec18dd76b16db24b1e6f",
+      "size": 1407
+    },
+    "project-lifecycle": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "scripts/observer-process-lifecycle.sh",
+      "sha256": "a9ece057055c470d4bcd9443442a7b36de30b2d3b57d1b0ec8b549aaba626fad",
+      "size": 71230
+    },
+    "project-lifecycle-writer": {
+      "kind": "project-source",
+      "mode": 493,
+      "path": "tools/write_loaded_code_attestation_lifecycle.py",
+      "sha256": "5aec4e05c259772e3ac276127e1e9f178a43a4f396cd686e5aabe0854221813e",
+      "size": 3485
+    },
+    "project-manifest-packet": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "tools/loaded_code_attestation_launch_packet_f284b.py",
+      "sha256": "bdc70035f37b4823258d26bdeff97e6f311a5d1b81c05a4b3ad3537d4dee2d13",
+      "size": 22850
+    },
+    "project-native-probe": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "src/LandTextureSelectionProbeV8.cpp",
+      "sha256": "a33e8118353d647304579664a88807cfd9a8f5305629ac75f19c3da464c603a7",
+      "size": 14887
+    },
+    "project-normalizer": {
+      "kind": "project-source",
+      "mode": 493,
+      "path": "tools/normalize_loaded_code_attestation_v8.py",
+      "sha256": "75f46a66fff1a57d351a06673b5d1cbf41c554b32626ee41f99b052ab8222654",
+      "size": 12222
+    },
+    "project-prefix-scanner": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "scripts/observer-prefix-process-scan.py",
+      "sha256": "c12058f5b9c9ef145e36854d88188b8ee586dd8da3490b9bdc026ab65eaeb590",
+      "size": 38602
+    },
+    "project-prefix-scan-capture": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "tools/capture_observer_prefix_scan.py",
+      "sha256": "b4767e041566fbfbb1b4e3660747279def5520a32c92d24bb54183d8a4590409",
+      "size": 20951
+    },
+    "project-root-helper": {
+      "kind": "project-source",
+      "mode": 493,
+      "path": "tools/hold_land_texture_root.py",
+      "sha256": "d388ad455f9d4cbcb482211d4696d005e0e616426b7a1f5b616d5662ae1bb53f",
+      "size": 3417
+    },
+    "project-runner": {
+      "kind": "project-source",
+      "mode": 493,
+      "path": "tools/run_loaded_code_attestation_v8.py",
+      "sha256": "18e91dcbd29b2a751fa55684bd3c9c79c4e8d8bb325eb528c976932b7cabcfa4",
+      "size": 26877
+    },
+    "project-runner-outcome-writer": {
+      "kind": "project-source",
+      "mode": 493,
+      "path": "tools/write_loaded_code_attestation_runner_outcome.py",
+      "sha256": "ddda09975eb43c23d34b8bddfbb4e220e3c6297c27bab39fb975f52daab9482a",
+      "size": 3923
+    },
+    "project-shell-runner": {
+      "kind": "project-source",
+      "mode": 493,
+      "path": "scripts/run-oracle-loaded-code-attestation-isolated.sh",
+      "sha256": "f15b09b94b5302ebddb81fd825767e9c4daa8ef66074049cf0883582790c5407",
+      "size": 4868
+    },
+    "project-validator": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "tools/validate_loaded_code_attestation_launch_manifest_v8.py",
+      "sha256": "3b2da472aacda2480654476316b299e72d6763c05ffec0ae7008687be914eefc",
+      "size": 3016
+    },
+    "project-descriptor-io": {
+      "kind": "project-source",
+      "mode": 420,
+      "path": "tools/f284b_descriptor_io.py",
+      "sha256": "080a1978d189fa93461291609e5de007a388d356a14de617612fd7fd36fea401",
+      "size": 27187
+    }
+  },
+  "contract": "ogc-loaded-code-attestation-staging-v1",
+  "inputs": {
+    "input-address-library": {
+      "kind": "private-runtime-input",
+      "mode": 420,
+      "sha256": "c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452",
+      "size": 795129,
+      "source_label": "private-address-library"
+    },
+    "input-gamescope": {
+      "kind": "private-runtime-input",
+      "mode": 493,
+      "sha256": "b08862cc5da88a4b46f4364623f5dbfc67f5250bad622b80aac9b967048e5082",
+      "size": 3396272,
+      "source_label": "private-gamescope"
+    },
+    "input-ntdll-unix": {
+      "kind": "private-runtime-input",
+      "mode": 365,
+      "sha256": "fd63e771b1c4bbe65cea6bb5a0c672c0c686ccf1efa5ac01cff40319651fd7a3",
+      "size": 725048,
+      "source_label": "private-ntdll-unix"
+    },
+    "input-ntdll-windows": {
+      "kind": "private-runtime-input",
+      "mode": 365,
+      "sha256": "99baec776c2574f97d3f0ae28328afe17500cb79f04c3ed95e0d744cfcb5de4f",
+      "size": 1121318,
+      "source_label": "private-ntdll-windows"
+    },
+    "input-proton": {
+      "kind": "private-runtime-input",
+      "mode": 493,
+      "sha256": "f07e19d289a4c7a1a9047bb123a2f630b54ceef1ee2ba0d96d1990a68055635e",
+      "size": 88099,
+      "source_label": "private-proton-script"
+    },
+    "input-skse-loader": {
+      "kind": "private-runtime-input",
+      "mode": 420,
+      "sha256": "730c2743f6871fbaeb8606c1d3b7a55feca045c3d74858a41b0c6d03cd989fbc",
+      "size": 225792,
+      "source_label": "private-skse-loader"
+    },
+    "input-skyrim-image": {
+      "kind": "private-runtime-input",
+      "mode": 493,
+      "sha256": "c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9",
+      "size": 37157144,
+      "source_label": "private-skyrim-image"
+    },
+    "input-steamclient32": {
+      "kind": "private-runtime-input",
+      "mode": 493,
+      "sha256": "79555cd1250c461119e4b0bab346618874def255c4a046e7e0be8bbd69d2fc8b",
+      "size": 48880896,
+      "source_label": "private-steamclient32"
+    },
+    "input-steamclient64": {
+      "kind": "private-runtime-input",
+      "mode": 493,
+      "sha256": "abd32eb3d963afb1b137c8a0e856a3f85e1d35cd50c1429e386fa238b0298ab7",
+      "size": 46520512,
+      "source_label": "private-steamclient64"
+    },
+    "input-wine64": {
+      "kind": "private-runtime-input",
+      "mode": 493,
+      "sha256": "0dd90716479b5c3ae302b537547decdaee43ebd308dd6aa1e2216e2ed5875f35",
+      "size": 16904,
+      "source_label": "private-wine64"
+    },
+    "input-wineserver": {
+      "kind": "private-runtime-input",
+      "mode": 493,
+      "sha256": "e41020169d5e5b2d15f65d4eb7a89c6a8542f7b90c696ff8a49af4d97bb42149",
+      "size": 729712,
+      "source_label": "private-wineserver"
+    }
+  },
+  "launch": "closed-until-independent-review",
+  "lifecycle": {
+    "cgroup_bootstrap": "scripts/observer-cgroup-scope.sh",
+    "cgroup_validator": "scripts/observer-cgroup-scope.py",
+    "cleanup": "bounded-cgroup-and-prefix-zero-survivor-proof",
+    "ownership": "held-cgroup-plus-exact-prefix-pidfd",
+    "prefix_scanner": "scripts/observer-prefix-process-scan.py",
+    "process_lifecycle": "scripts/observer-process-lifecycle.sh",
+    "systemd_mode": "future-reviewed-user-service-only"
+  },
+  "mode": "loaded-code-attestation-v8",
+  "overlay": {
+    "activation": "none",
+    "address_library_location": "overlay-root/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin",
+    "binding": "descriptor-rooted-private-overlay",
+    "environment": "env-i-exact-allowlist-with-bounded-xdg",
+    "game_location": "overlay-root/SkyrimSE.exe",
+    "loader_location": "overlay-root/skse64_loader.exe",
+    "plugin_location": "overlay-root/Data/SKSE/Plugins/GrassOracle.dll",
+    "source_tree_mutation": false
+  },
+  "production_integration": false,
+  "publication": {
+    "envelope": "LoadedCodeEnvelope.json",
+    "lifecycle": "LoadedCodeLifecycle.json",
+    "native_fake_separation": true,
+    "raw_log": "descriptor-rooted-private-capture/GrassOracle.raw.log",
+    "retry_performed": false,
+    "terminal": "LoadedCodeTerminal.json",
+    "terminal_first": true
+  },
+  "repetition": 1,
+  "retry_performed": false,
+  "role": "loaded-code-01",
+  "runtime": "1.6.1170.0",
+  "schema": 2841,
+  "target": {
+    "address_library_id": 13348,
+    "adjacent_id": 13349,
+    "adjacent_rva": 1705408,
+    "disk_sha256": "5ae6d9a94760dc218c98c2029709029048d4e8badd062f5eddde21bb6bfb2c3e",
+    "rva": 1705040,
+    "size": 349
+  }
+}

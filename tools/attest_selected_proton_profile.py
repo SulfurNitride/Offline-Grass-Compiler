@@ -46,10 +46,74 @@ EXPECTED_HASHES = {
 MAX_INPUT_BYTES = 512 * 1024 * 1024
 MAX_AGGREGATE_BYTES = 1024 * 1024 * 1024
 READ_CHUNK_BYTES = 64 * 1024
+DIAGNOSTIC_ENV = "OGC_PROFILE_DIAGNOSTIC_FD"
+MAX_DIAGNOSTIC_BYTES = 512
+DIAGNOSTIC_CATEGORIES = frozenset({
+    "attested",
+    "profile-attested",
+    "source-path-refused",
+    "source-open-refused",
+    "source-identity-refused",
+    "source-hash-refused",
+    "selected-profile-refused",
+    "loader-compile-refused",
+    "command-status-unavailable",
+})
 
 
 class ProfileError(ValueError):
     """A fail-closed selected-Proton profile refusal."""
+
+    def __init__(self, message: str, category: str = "selected-profile-refused"):
+        super().__init__(message)
+        if category not in DIAGNOSTIC_CATEGORIES:
+            raise ValueError("profile diagnostic category is not allowlisted")
+        self.category = category
+
+
+def _emit_diagnostic(category: str) -> bool:
+    """Write one bounded status line and close the diagnostic descriptor.
+
+    The descriptor is supplied only by an authenticated caller.  A malformed
+    or unavailable descriptor is deliberately treated as no protocol rather
+    than turning an arbitrary exception or path into retained diagnostics.
+    """
+    if category not in DIAGNOSTIC_CATEGORIES:
+        return False
+    value = os.environ.get(DIAGNOSTIC_ENV)
+    # The protocol is optional for legacy callers.  Once the parent configures
+    # the descriptor, however, a positive marker is mandatory and every FD or
+    # write failure must fail closed.
+    if value is None:
+        return True
+    if not value.isdigit():
+        return False
+    fd = int(value, 10)
+    if fd < 3 or fd > 1_048_575:
+        return False
+    payload = f"profile-status={category}\n".encode("ascii")
+    if len(payload) > MAX_DIAGNOSTIC_BYTES:
+        return False
+    success = False
+    try:
+        os.set_inheritable(fd, True)
+        offset = 0
+        while offset < len(payload):
+            count = os.write(fd, payload[offset:])
+            if count <= 0:
+                break
+            offset += count
+        success = offset == len(payload)
+    except OSError:
+        success = False
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            success = False
+        if success:
+            os.environ.pop(DIAGNOSTIC_ENV, None)
+    return success
 
 
 def profile_digest(hashes: Mapping[str, str]) -> str:
@@ -118,7 +182,9 @@ def _verify_descriptor(
 ) -> str:
     before = os.fstat(fd)
     _bounded_regular(before, name)
-    path_before = os.stat(path, follow_symlinks=False)
+    path_before = os.lstat(path)
+    if stat.S_ISLNK(path_before.st_mode) or os.path.realpath(path) != path:
+        raise ProfileError(f"{name} namespace is not canonical during {phase}")
     if (path_before.st_dev, path_before.st_ino, path_before.st_mode,
             path_before.st_size) != (before.st_dev, before.st_ino,
                                       before.st_mode, before.st_size):
@@ -128,7 +194,9 @@ def _verify_descriptor(
     if (after.st_dev, after.st_ino, after.st_mode, after.st_size) != (
             before.st_dev, before.st_ino, before.st_mode, before.st_size):
         raise ProfileError(f"{name} descriptor changed during {phase} hashing")
-    path_after = os.stat(path, follow_symlinks=False)
+    path_after = os.lstat(path)
+    if stat.S_ISLNK(path_after.st_mode) or os.path.realpath(path) != path:
+        raise ProfileError(f"{name} namespace changed after {phase} hashing")
     if (path_after.st_dev, path_after.st_ino, path_after.st_mode,
             path_after.st_size) != (before.st_dev, before.st_ino,
                                      before.st_mode, before.st_size):
@@ -234,7 +302,8 @@ def _environment_paths() -> dict[str, str]:
 
 
 def main(argv: list[str]) -> int:
-    verify_only = bool(argv and argv[0] == "--verify-only")
+    verify_only = argv == ["--verify-only"]
+    malformed_verify_only = bool(argv and argv[0] == "--verify-only" and not verify_only)
     proton_arguments = [] if verify_only else argv
     try:
         paths = _environment_paths()
@@ -243,20 +312,30 @@ def main(argv: list[str]) -> int:
             expected_profile_id=os.environ.get("OGC_SELECTED_PROTON_PROFILE_ID", ""),
             expected_profile_digest=os.environ.get("OGC_SELECTED_PROTON_PROFILE_SHA256", ""),
         )
+        if malformed_verify_only:
+            for _, fd in descriptors:
+                os.close(fd)
+            _emit_diagnostic("selected-profile-refused")
+            return 125
         if verify_only:
             for _, fd in descriptors:
                 os.close(fd)
-            return 0
+            return 0 if _emit_diagnostic("attested") else 125
         # The descriptors intentionally stay open across exec. The path-based
         # exec is revalidated immediately above, but cannot be made atomic with
         # the pathname lookup; this residual TOCTOU is documented and bounded.
+        if not _emit_diagnostic("profile-attested"):
+            for _, fd in descriptors:
+                os.close(fd)
+            return 125
         os.execv(paths["proton_script"], [paths["proton_script"], *proton_arguments])
     except ProfileError as error:
-        print(f"selected Proton profile refused: {error}", file=sys.stderr)
+        _emit_diagnostic(error.category)
+        print("selected Proton profile refused", file=sys.stderr)
         return 1
-    except OSError as error:
-        print(f"selected Proton execution failed: {error}", file=sys.stderr)
-        return 1
+    except OSError:
+        _emit_diagnostic("command-status-unavailable")
+        return 125
     return 1
 
 

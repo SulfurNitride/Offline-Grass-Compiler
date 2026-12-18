@@ -7,7 +7,7 @@
 namespace ogc
 {
     inline constexpr std::string_view kNativeCapsulePlacementCandidateContract =
-        "ae-1.6.1170-capsule-owner-identity-or-positive-z-quarter-turn-serialized-rigid-translation-placement-candidate-v3";
+        "ae-1.6.1170-capsule-owner-identity-positive-z-quarter-turn-or-trace-positive-public-matrix-serialized-rigid-translation-placement-candidate-v4";
 
     enum class NativeCapsulePlacementStatus : std::uint8_t
     {
@@ -23,9 +23,9 @@ namespace ogc
         std::array<float, 4> vertexB{};
         float radius{};
         std::array<float, 4> serializedRigidTranslation{};
-        // Ni row-major owner-world rotation. Only exact identity and the exact
-        // positive-Z quarter turn are inside the bounded native-equivalent
-        // placement domain.
+        // Ni row-major owner-world rotation. The bounded diagnostic accepts
+        // exact identity, positive-Z quarter turn, and one separately named
+        // trace-positive public matrix; no general conversion is implied.
         std::array<float, 9> ownerWorldRotation{};
     };
 
@@ -47,8 +47,8 @@ namespace ogc
 
     // Mixed-source bounded candidate established by controlled native output:
     // unchanged local capsule fields, copied serialized rigid translation XYZ,
-    // and two exact owner-world rotation inputs producing their captured
-    // native motion rotations. Serialized rigid quaternion is deliberately
+    // and three exact owner-world rotation inputs producing their bounded
+    // diagnostic motion rotations. Serialized rigid quaternion is deliberately
     // not an input. This is not a general matrix conversion, owner transform/
     // composition, or scene-placement contract.
     [[nodiscard]] NativeCapsulePlacementResult

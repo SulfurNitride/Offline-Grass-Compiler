@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import importlib.util
 import errno
 import os
@@ -17,12 +19,23 @@ SPEC.loader.exec_module(SCAN)
 
 
 class RecordingPidfdBackend:
-    def __init__(self, events: list[object], *, send_error: BaseException | None = None):
+    def __init__(
+        self,
+        events: list[object],
+        *,
+        open_error: BaseException | None = None,
+        send_error: BaseException | None = None,
+        close_error: BaseException | None = None,
+    ):
         self.events = events
+        self.open_error = open_error
         self.send_error = send_error
+        self.close_error = close_error
 
     def open(self, pid: int) -> int:
         self.events.append(("open", pid))
+        if self.open_error is not None:
+            raise self.open_error
         return 91
 
     def send(self, pidfd: int, signal_number: int) -> None:
@@ -32,6 +45,23 @@ class RecordingPidfdBackend:
 
     def close(self, pidfd: int) -> None:
         self.events.append(("close", pidfd))
+        if self.close_error is not None:
+            raise self.close_error
+
+
+class RefusingCgroup:
+    def contains(self, pid: int) -> bool:
+        raise SCAN.ScanError("private cgroup refusal for pid")
+
+
+class SequencedCgroup:
+    """Return a controlled membership sequence for signal race tests."""
+
+    def __init__(self, memberships: list[bool]):
+        self.memberships = iter(memberships)
+
+    def contains(self, pid: int) -> bool:
+        return next(self.memberships)
 
 
 class UnsupportedPidfdBackend:
@@ -105,6 +135,16 @@ class ObserverPrefixProcessScanTests(unittest.TestCase):
             payload += f"STEAM_COMPAT_DATA_PATH={data}\0".encode()
         process.joinpath("environ").write_bytes(payload)
 
+    def held_cgroup(self, pids: list[int]) -> tuple[SCAN.HeldCgroup, int]:
+        cgroup_path = self.root / "held-cgroup"
+        cgroup_path.mkdir(exist_ok=True)
+        cgroup_path.joinpath("cgroup.procs").write_text(
+            "".join(f"{pid}\n" for pid in pids), encoding="ascii"
+        )
+        fd = os.open(cgroup_path, os.O_RDONLY | os.O_DIRECTORY)
+        info = os.fstat(fd)
+        return SCAN.HeldCgroup(fd, info.st_dev, info.st_ino), fd
+
     def test_scan_exact_and_unrelated_prefix(self) -> None:
         self.write_process(101)
         unrelated_data = self.root / "other" / "compatdata"
@@ -114,6 +154,71 @@ class ObserverPrefixProcessScanTests(unittest.TestCase):
             self.proc, os.getuid(), str(self.runtime), str(self.data), str(self.prefix)
         )
         self.assertEqual(found, [("101", 42)])
+
+    def test_scoped_scan_ignores_unreadable_unrelated_proc_entry(self) -> None:
+        self.write_process(119)
+        unrelated = self.proc / "999"
+        unrelated.mkdir()
+        unrelated.joinpath("environ").mkdir()
+        cgroup, fd = self.held_cgroup([119])
+        try:
+            found = SCAN.scan(
+                self.proc,
+                os.getuid(),
+                str(self.runtime),
+                str(self.data),
+                str(self.prefix),
+                cgroup=cgroup,
+            )
+        finally:
+            os.close(fd)
+        self.assertEqual(found, [("119", 42)])
+
+    def test_scoped_scan_refuses_unreadable_in_scope_member(self) -> None:
+        self.write_process(120)
+        unreadable = self.proc / "121"
+        unreadable.mkdir()
+        unreadable.joinpath("status").write_text(
+            f"Uid:\t{os.getuid()}\t{os.getuid()}\t{os.getuid()}\t{os.getuid()}\n",
+            encoding="ascii",
+        )
+        unreadable.joinpath("stat").write_text(
+            "121 (test process) S " + " ".join(str(index) for index in range(1, 20)) + "\n",
+            encoding="ascii",
+        )
+        unreadable.joinpath("environ").mkdir()
+        cgroup, fd = self.held_cgroup([120, 121])
+        try:
+            with self.assertRaises(SCAN.ScanError):
+                SCAN.scan(
+                    self.proc,
+                    os.getuid(),
+                    str(self.runtime),
+                    str(self.data),
+                    str(self.prefix),
+                    cgroup=cgroup,
+                )
+        finally:
+            os.close(fd)
+
+    def test_scoped_snapshot_boundary_does_not_claim_pre_snapshot_descendant(self) -> None:
+        self.write_process(122)
+        # A process that is absent from the first held cgroup.procs snapshot
+        # is deliberately not discoverable by this bounded scanner. This is
+        # a documented residual, not evidence of complete containment.
+        cgroup, fd = self.held_cgroup([])
+        try:
+            found = SCAN.scan(
+                self.proc,
+                os.getuid(),
+                str(self.runtime),
+                str(self.data),
+                str(self.prefix),
+                cgroup=cgroup,
+            )
+        finally:
+            os.close(fd)
+        self.assertEqual(found, [])
 
     def test_verify_starttime_mismatch_fails_closed(self) -> None:
         self.write_process(103, starttime=77)
@@ -235,6 +340,97 @@ class ObserverPrefixProcessScanTests(unittest.TestCase):
                 "TERM",
                 backend=UnsupportedPidfdBackend(),
             )
+
+    def test_signal_refusal_categories_are_bounded_and_distinct(self) -> None:
+        self.write_process(101)
+        cases = [
+            (
+                SCAN.SIGNAL_CGROUP_REFUSED,
+                dict(cgroup=RefusingCgroup()),
+            ),
+            (
+                SCAN.SIGNAL_PIDFD_OPEN_REFUSED,
+                dict(backend=RecordingPidfdBackend([], open_error=OSError(errno.EPERM, "private pid"))),
+            ),
+            (
+                SCAN.SIGNAL_PIDFD_SEND_REFUSED,
+                dict(backend=RecordingPidfdBackend([], send_error=OSError(errno.EPERM, "private send"))),
+            ),
+            (
+                SCAN.SIGNAL_PIDFD_CLOSE_REFUSED,
+                dict(backend=RecordingPidfdBackend([], close_error=OSError(errno.EIO, "private close"))),
+            ),
+            (
+                SCAN.SIGNAL_IDENTITY_REFUSED,
+                dict(
+                    backend=RecordingPidfdBackend([]),
+                    identity_check=lambda *args, **kwargs: (_ for _ in ()).throw(
+                        SCAN.ScanError("private identity")
+                    ),
+                ),
+            ),
+            (
+                SCAN.SIGNAL_PROTOCOL_REFUSED,
+                dict(backend=RecordingPidfdBackend([])),
+            ),
+        ]
+        for expected, kwargs in cases:
+            with self.subTest(expected=expected):
+                try:
+                    if expected == SCAN.SIGNAL_PROTOCOL_REFUSED:
+                        SCAN.signal_exact_identity(
+                            self.proc,
+                            101,
+                            os.getuid(),
+                            str(self.runtime),
+                            str(self.data),
+                            str(self.prefix),
+                            42,
+                            "HUP",
+                            **kwargs,
+                        )
+                    else:
+                        SCAN.signal_exact_identity(
+                            self.proc,
+                            101,
+                            os.getuid(),
+                            str(self.runtime),
+                            str(self.data),
+                            str(self.prefix),
+                            42,
+                            "TERM",
+                            **kwargs,
+                        )
+                except SCAN.SignalRefusal as error:
+                    self.assertEqual(error.token, expected)
+                else:
+                    self.fail(f"{expected} did not refuse")
+
+    def test_signal_cli_status_two_is_exact_single_token(self) -> None:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            status = SCAN.main(["signal"])
+        self.assertEqual(status, 2)
+        self.assertEqual(output.getvalue(), f"{SCAN.SIGNAL_PROTOCOL_REFUSED}\n")
+
+    def test_post_open_cgroup_migration_is_refused_not_gone(self) -> None:
+        self.write_process(102)
+        events: list[object] = []
+        with self.assertRaises(SCAN.SignalRefusal) as refusal:
+            SCAN.signal_exact_identity(
+                self.proc,
+                102,
+                os.getuid(),
+                str(self.runtime),
+                str(self.data),
+                str(self.prefix),
+                42,
+                "TERM",
+                backend=RecordingPidfdBackend(events),
+                cgroup=SequencedCgroup([True, False]),
+            )
+        self.assertEqual(refusal.exception.token, SCAN.SIGNAL_CGROUP_REFUSED)
+        self.assertEqual(events, [("open", 102), ("close", 91)])
 
     def test_unrelated_prefix_never_signals(self) -> None:
         unrelated_data = self.root / "other" / "compatdata"

@@ -1,5 +1,6 @@
 #include "ogc/NativeCapsuleRay.h"
 #include "ogc/NativeCapsulePlacement.h"
+#include "ogc/NativeOwnerRotationBridge.h"
 
 #include <array>
 #include <bit>
@@ -324,6 +325,10 @@ namespace
 
     void TestBoundedMixedSourcePlacementCandidate()
     {
+        Require(
+            kNativeCapsulePlacementCandidateContract ==
+                "ae-1.6.1170-capsule-owner-identity-positive-z-quarter-turn-or-trace-positive-public-matrix-serialized-rigid-translation-placement-candidate-v4",
+            "capsule placement contract includes exact trace-positive seam");
         NativeCapsulePlacementInput input;
         input.vertexA = {
             Float(1047878406u), Float(1076447360u),
@@ -441,6 +446,34 @@ namespace
             "quarter-turn placement preserves fields and rigid translation");
 
         input.ownerWorldRotation = {
+            Float(0x3DCCF3BFu), Float(0xBF7EB702u), Float(0u),
+            Float(0x3F7EB702u), Float(0x3DCCF3BFu), Float(0u),
+            Float(0u), Float(0u), Float(0x3F800000u) };
+        const auto tracePositivePlacement =
+            EvaluateNativeCapsulePlacementCandidate(input);
+        Require(
+            static_cast<bool>(tracePositivePlacement),
+            "trace-positive controlled owner rotation is accepted");
+        const auto tracePositiveBridge = EvaluateNativeOwnerRotationBridge(
+            NativeOwnerRotationBridgeInput{
+                { 0x3DCCF3BFu, 0xBF7EB702u, 0u,
+                  0x3F7EB702u, 0x3DCCF3BFu, 0u,
+                  0u, 0u, 0x3F800000u } });
+        Require(
+            tracePositiveBridge.status ==
+                NativeOwnerRotationBridgeStatus::numericReady,
+            "trace-positive bridge remains numeric-ready for placement");
+        for (std::size_t component = 0u;
+             component < tracePositiveBridge.motionRotationWords.size();
+             ++component) {
+            Require(
+                std::bit_cast<std::uint32_t>(
+                    tracePositivePlacement.rigidMotionRotation[component]) ==
+                    tracePositiveBridge.motionRotationWords[component],
+                "trace-positive placement uses the owned bridge output");
+        }
+
+        input.ownerWorldRotation = {
             0.0F, 1.0F, 0.0F,
             -1.0F, 0.0F, 0.0F,
             0.0F, 0.0F, 1.0F };
@@ -485,6 +518,179 @@ namespace
                 NativeCapsulePlacementStatus::nonFiniteInput,
             "non-finite serialized rigid translation fails closed");
     }
+
+    void TestBoundedOwnerRotationBridge()
+    {
+        Require(
+            kNativeOwnerRotationBridgeContract ==
+                "native-owner-rotation-to-set-rotation-bridge-v2",
+            "owner bridge contract identifier");
+        constexpr std::array<std::uint32_t, 9> identityOwner{
+            0x3F800000u, 0u, 0u,
+            0u, 0x3F800000u, 0u,
+            0u, 0u, 0x3F800000u };
+        constexpr std::array<std::uint32_t, 4> identityQuaternion{
+            0u, 0u, 0u, 0x3F800000u };
+        constexpr std::array<std::uint32_t, 12> identityBridgeOutput{
+            0x3F800000u, 0u, 0u, 0u,
+            0u, 0x3F800000u, 0u, 0u,
+            0u, 0u, 0x3F800000u, 0u };
+        constexpr std::array<std::uint32_t, 9> identityMotion{
+            0x3F800000u, 0u, 0u,
+            0u, 0x3F800000u, 0u,
+            0u, 0u, 0x3F800000u };
+        const auto identity = EvaluateNativeOwnerRotationBridge(
+            NativeOwnerRotationBridgeInput{ identityOwner });
+        Require(
+            identity.status == NativeOwnerRotationBridgeStatus::numericReady,
+            "identity owner bridge is numeric-ready");
+        Require(
+            identity.bridgeStatus ==
+                SetRotationNumericBridgeStatus::numericReady,
+            "identity owner bridge reports numeric-ready arithmetic");
+        Require(
+            identity.sourceQuaternionWords == identityQuaternion,
+            "identity owner bridge names the exact XYZW quaternion");
+        Require(
+            identity.motionRotationWords == identityMotion,
+            "identity owner bridge extracts the three padded columns");
+        const auto identityArithmetic = EvaluateSetRotationNumericBridge(
+            SetRotationNumericBridgeInput{ identityQuaternion });
+        Require(
+            identityArithmetic.outputWords == identityBridgeOutput,
+            "identity bridge padding is exact positive zero");
+
+        constexpr std::array<std::uint32_t, 9> positiveZOwner{
+            0u, 0xBF800000u, 0u,
+            0x3F800000u, 0u, 0u,
+            0u, 0u, 0x3F800000u };
+        constexpr std::array<std::uint32_t, 4> positiveZQuaternion{
+            0u, 0u, 0x3F3504F3u, 0x3F3504F3u };
+        constexpr std::array<std::uint32_t, 12> positiveZBridgeOutput{
+            0x33800000u, 0x3F7FFFFFu, 0u, 0u,
+            0xBF7FFFFFu, 0x33800000u, 0u, 0u,
+            0u, 0u, 0x3F800000u, 0u };
+        constexpr std::array<std::uint32_t, 9> positiveZMotion{
+            0x33800000u, 0x3F7FFFFFu, 0u,
+            0xBF7FFFFFu, 0x33800000u, 0u,
+            0u, 0u, 0x3F800000u };
+        const auto positiveZ = EvaluateNativeOwnerRotationBridge(
+            NativeOwnerRotationBridgeInput{ positiveZOwner });
+        Require(
+            positiveZ.status == NativeOwnerRotationBridgeStatus::numericReady,
+            "positive-Z owner bridge is numeric-ready");
+        Require(
+            positiveZ.sourceQuaternionWords == positiveZQuaternion,
+            "positive-Z owner bridge names the exact XYZW quaternion");
+        Require(
+            positiveZ.motionRotationWords == positiveZMotion,
+            "positive-Z owner bridge preserves the observed motion bits");
+        const auto positiveZArithmetic = EvaluateSetRotationNumericBridge(
+            SetRotationNumericBridgeInput{ positiveZQuaternion });
+        Require(
+            positiveZArithmetic.outputWords == positiveZBridgeOutput,
+            "positive-Z bridge padding is exact positive zero");
+
+        constexpr std::array<std::uint32_t, 9> tracePositiveOwner{
+            0x3DCCF3BFu, 0xBF7EB702u, 0u,
+            0x3F7EB702u, 0x3DCCF3BFu, 0u,
+            0u, 0u, 0x3F800000u };
+        const auto tracePositive = EvaluateNativeOwnerRotationBridge(
+            NativeOwnerRotationBridgeInput{ tracePositiveOwner });
+        Require(
+            tracePositive.status ==
+                NativeOwnerRotationBridgeStatus::numericReady,
+            "trace-positive controlled owner bridge is numeric-ready");
+        Require(
+            tracePositive.bridgeStatus ==
+                SetRotationNumericBridgeStatus::numericReady,
+            "trace-positive controlled arithmetic is numeric-ready");
+        Require(
+            tracePositive.sourceQuaternionWords !=
+                std::array<std::uint32_t, 4>{},
+            "trace-positive controlled bridge derives a quaternion");
+        const auto tracePositiveArithmetic =
+            EvaluateSetRotationNumericBridge(
+                SetRotationNumericBridgeInput{
+                    tracePositive.sourceQuaternionWords });
+        Require(
+            tracePositiveArithmetic.status ==
+                SetRotationNumericBridgeStatus::numericReady,
+            "trace-positive owned bridge output is numeric-ready");
+        constexpr std::array<std::size_t, 9> kMotionWordIndices{
+            0u, 1u, 2u, 4u, 5u, 6u, 8u, 9u, 10u };
+        for (std::size_t index = 0u; index < kMotionWordIndices.size(); ++index) {
+            Require(
+                tracePositive.motionRotationWords[index] ==
+                    tracePositiveArithmetic.outputWords[
+                        kMotionWordIndices[index]],
+                "trace-positive bridge extracts its padded columns");
+        }
+        Require(
+            tracePositiveArithmetic.outputWords[3u] == 0u &&
+                tracePositiveArithmetic.outputWords[7u] == 0u &&
+                tracePositiveArithmetic.outputWords[11u] == 0u,
+            "trace-positive bridge padding remains positive zero");
+        const auto requireRefused = [](const std::array<std::uint32_t, 9>& bits,
+                                       const char* message) {
+            const auto result = EvaluateNativeOwnerRotationBridge(
+                NativeOwnerRotationBridgeInput{ bits });
+            Require(
+                result.status ==
+                    NativeOwnerRotationBridgeStatus::unsupportedOwnerRotation,
+                message);
+            Require(
+                result.sourceQuaternionWords ==
+                        std::array<std::uint32_t, 4>{} &&
+                    result.motionRotationWords ==
+                        std::array<std::uint32_t, 9>{} &&
+                    result.bridgeStatus ==
+                        SetRotationNumericBridgeStatus::inputWordInvalid,
+                message);
+        };
+        for (std::size_t index = 0u; index < tracePositiveOwner.size(); ++index) {
+            for (std::uint32_t bit = 0u; bit < 32u; ++bit) {
+                auto mutated = tracePositiveOwner;
+                mutated[index] ^= std::uint32_t{1u} << bit;
+                requireRefused(
+                    mutated,
+                    "trace-positive one-bit mutation fails closed");
+            }
+        }
+        for (std::size_t index = 0u; index < identityOwner.size(); ++index) {
+            auto mutated = identityOwner;
+            mutated[index] ^= 1u;
+            requireRefused(mutated, "identity one-bit mutation fails closed");
+        }
+        for (std::size_t index = 0u; index < positiveZOwner.size(); ++index) {
+            auto mutated = positiveZOwner;
+            mutated[index] ^= 1u;
+            requireRefused(
+                mutated, "positive-Z one-bit mutation fails closed");
+        }
+        auto negativeZero = identityOwner;
+        negativeZero[1] = 0x80000000u;
+        requireRefused(
+            negativeZero, "negative zero in a nominal-zero owner lane refuses");
+        requireRefused(
+            { 0u, 0x3F800000u, 0u,
+              0xBF800000u, 0u, 0u,
+              0u, 0u, 0x3F800000u },
+            "negative-Z quarter turn fails closed");
+        requireRefused(
+            { 0x3F800000u, 0x3E800000u, 0u,
+              0u, 0x3F800000u, 0u,
+              0u, 0u, 0x3F800000u },
+            "arbitrary finite owner matrix fails closed");
+        requireRefused(
+            { 0x3DCCF3BFu, 0x3F7EB702u, 0u,
+              0xBF7EB702u, 0x3DCCF3BFu, 0u,
+              0u, 0u, 0x3F800000u },
+            "transposed trace-positive owner matrix fails closed");
+        auto nonFinite = identityOwner;
+        nonFinite[4] = 0x7F800000u;
+        requireRefused(nonFinite, "non-finite owner matrix fails closed");
+    }
 }
 
 int main()
@@ -495,6 +701,7 @@ int main()
         TestTranslatedDlc1BranchExactOracleBits();
         TestKagrumezExactOracleBits();
         TestValidation();
+        TestBoundedOwnerRotationBridge();
         TestBoundedMixedSourcePlacementCandidate();
         std::cout << "All native capsule-ray candidate tests passed\n";
         return 0;

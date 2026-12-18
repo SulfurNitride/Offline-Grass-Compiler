@@ -9,6 +9,82 @@ project(
 include(CTest)
 find_package(ZLIB REQUIRED)
 find_package(lz4 CONFIG QUIET)
+find_package(Zydis CONFIG QUIET)
+if(UNIX AND NOT APPLE)
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    set(OGC_F284B_HOST_PROFILE "fedora-reviewed" CACHE STRING
+        "Compile-time exact host-helper identity profile for the inert F-284B observer")
+    set_property(CACHE OGC_F284B_HOST_PROFILE PROPERTY STRINGS
+        "fedora-reviewed" "cachyos-2026-09-12")
+    if(NOT OGC_F284B_HOST_PROFILE STREQUAL "fedora-reviewed" AND
+       NOT OGC_F284B_HOST_PROFILE STREQUAL "cachyos-2026-09-12")
+        message(FATAL_ERROR "Unknown OGC_F284B_HOST_PROFILE: ${OGC_F284B_HOST_PROFILE}")
+    endif()
+endif()
+
+if(UNIX AND NOT APPLE)
+    # Keep archive/link metadata independent of wall-clock time.  The native
+    # target also disables the toolchain build-id below.
+    set(ENV{SOURCE_DATE_EPOCH} 0)
+    # The native bootstrap is initially trusted code.  Its downstream
+    # identities are generated from the reviewed source tree at configure
+    # time, so the executable contains no mutable-path self-blessing logic.
+    # CMake reconfigures when any fixed source changes; the generated header
+    # contains only relative names, sizes, modes, and SHA-256 values.
+    set(OGC_F284B_SOURCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    set(OGC_F284B_SOURCE_SPECS
+        "project-cgroup-scope-python|scripts/observer-cgroup-scope.py|420"
+        "project-cgroup-scope-shell|scripts/observer-cgroup-scope.sh|420"
+        "project-contract|tools/loaded_code_attestation_experiment.py|493"
+        "project-contract-spec|tools/loaded_code_attestation_experiment_v8_spec.json|420"
+        "project-f284b-lifecycle|scripts/observer-loaded-code-attestation-f284b-lifecycle.sh|420"
+        "project-fake-child|tools/fake_loaded_code_attestation_v8_child.py|493"
+        "project-land-private-root|scripts/observer-land-private-root.sh|420"
+        "project-lifecycle|scripts/observer-process-lifecycle.sh|420"
+        "project-lifecycle-writer|tools/write_loaded_code_attestation_lifecycle.py|493"
+        "project-manifest-packet|tools/loaded_code_attestation_launch_packet_f284b.py|420"
+        "project-native-probe|src/LandTextureSelectionProbeV8.cpp|420"
+        "project-normalizer|tools/normalize_loaded_code_attestation_v8.py|493"
+        "project-prefix-scanner|scripts/observer-prefix-process-scan.py|420"
+        "project-prefix-scan-capture|tools/capture_observer_prefix_scan.py|420"
+        "project-root-helper|tools/hold_land_texture_root.py|493"
+        "project-runner|tools/run_loaded_code_attestation_v8.py|493"
+        "project-runner-outcome-writer|tools/write_loaded_code_attestation_runner_outcome.py|493"
+        "project-shell-runner|scripts/run-oracle-loaded-code-attestation-isolated.sh|493"
+        "project-validator|tools/validate_loaded_code_attestation_launch_manifest_v8.py|420"
+        "project-descriptor-io|tools/f284b_descriptor_io.py|420"
+    )
+    set(OGC_F284B_SOURCE_ENTRIES "")
+    set(OGC_F284B_SOURCE_COUNT 0)
+    set(OGC_F284B_SOURCE_FILES "")
+    foreach(OGC_F284B_SPEC IN LISTS OGC_F284B_SOURCE_SPECS)
+        string(REPLACE "|" ";" OGC_F284B_FIELDS "${OGC_F284B_SPEC}")
+        list(GET OGC_F284B_FIELDS 0 OGC_F284B_LABEL)
+        list(GET OGC_F284B_FIELDS 1 OGC_F284B_RELATIVE)
+        list(GET OGC_F284B_FIELDS 2 OGC_F284B_MODE)
+        set(OGC_F284B_SOURCE_PATH "${OGC_F284B_SOURCE_ROOT}/${OGC_F284B_RELATIVE}")
+        file(SHA256 "${OGC_F284B_SOURCE_PATH}" OGC_F284B_SHA256)
+        file(SIZE "${OGC_F284B_SOURCE_PATH}" OGC_F284B_SIZE)
+        string(APPEND OGC_F284B_SOURCE_ENTRIES
+            "        {\"${OGC_F284B_LABEL}\", \"${OGC_F284B_RELATIVE}\",\n"
+            "         \"${OGC_F284B_SHA256}\", ${OGC_F284B_SIZE}ULL, ${OGC_F284B_MODE}},\n")
+        math(EXPR OGC_F284B_SOURCE_COUNT "${OGC_F284B_SOURCE_COUNT} + 1")
+        list(APPEND OGC_F284B_SOURCE_FILES "${OGC_F284B_SOURCE_PATH}")
+    endforeach()
+    file(SHA256 "${OGC_F284B_SOURCE_ROOT}/tools/loaded_code_attestation_launch_manifest_f284b.json"
+         OGC_F284B_MANIFEST_SHA256)
+    file(SIZE "${OGC_F284B_SOURCE_ROOT}/tools/loaded_code_attestation_launch_manifest_f284b.json"
+         OGC_F284B_MANIFEST_SIZE)
+    list(APPEND OGC_F284B_SOURCE_FILES
+        "${OGC_F284B_SOURCE_ROOT}/tools/loaded_code_attestation_launch_manifest_f284b.json")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${OGC_F284B_SOURCE_FILES})
+    configure_file(
+        include/ogc/F284bBootstrapIdentities.h.in
+        "${CMAKE_CURRENT_BINARY_DIR}/generated/ogc/F284bBootstrapIdentities.h"
+        @ONLY
+    )
+endif()
 
 add_library(
     offline_grass_core
@@ -21,6 +97,7 @@ add_library(
     src/CgidFile.cpp
     src/CgidOutputRun.cpp
     src/CollisionBvh.cpp
+    src/CollisionCapsule.cpp
     src/CollisionAuthoringInventory.cpp
     src/CollisionGeometry.cpp
     src/CollisionScenePreflight.cpp
@@ -51,7 +128,11 @@ add_library(
     src/LogicalCgidAssembler.cpp
     src/NativeCapsuleRay.cpp
     src/NativeCapsulePlacement.cpp
+    src/NifNativeCapsulePlacementDiagnostic.cpp
+    src/NifNestedCapsulePlacementDiagnostic.cpp
+    src/NativeOwnerRotationBridge.cpp
     src/NativeRefrRotation.cpp
+    src/SetRotationNumericBridge.cpp
     src/Json.cpp
     src/NifGeometry.cpp
     src/NifBlockDirectory.cpp
@@ -59,12 +140,15 @@ add_library(
     src/NifCollisionChain.cpp
     src/NifCollisionCellScene.cpp
     src/NifCollisionOwnerAttachment.cpp
+    src/NifPrimitiveChainOwnerIdentity.cpp
+    src/NifNormalizedOwnerTransformComposition.cpp
     src/NifCollisionReferencePlacement.cpp
     src/NifCollisionReferencePlacementJson.cpp
     src/NifCompressedMeshGeometry.cpp
     src/NifCollisionAssetSelector.cpp
     src/NifSceneGraph.cpp
     src/NgioCollisionSceneQuery.cpp
+    src/NgioCollisionConfig.cpp
     src/NormalizedCollisionSceneProvider.cpp
     src/WorldspaceRecords.cpp
     src/WinningRecordIndex.cpp
@@ -90,19 +174,163 @@ target_include_directories(
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
 
+# Linux-only, standalone F-284B admission boundary.  This target is not a
+# dependency of the cross-platform compiler or the Skyrim plugin: it exists
+# solely to exercise the native clean bootstrap, sealed snapshots, and the
+# process-free authenticated inert namespace proof.  The executor is compiled
+# only into the test-linked core; the production ELF keeps gate 0 closed.
+if(UNIX AND NOT APPLE)
+    add_library(
+        ogc_f284b_bootstrap_core
+        src/F284bBootstrap.cpp
+    )
+    target_compile_features(ogc_f284b_bootstrap_core PUBLIC cxx_std_20)
+    target_include_directories(
+        ogc_f284b_bootstrap_core
+        PUBLIC
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
+    )
+    target_link_libraries(ogc_f284b_bootstrap_core PUBLIC OpenSSL::Crypto)
+    if(OGC_F284B_HOST_PROFILE STREQUAL "cachyos-2026-09-12")
+        target_compile_definitions(ogc_f284b_bootstrap_core
+            PUBLIC OGC_F284B_HOST_CACHYOS_SEP12=1)
+    endif()
+    target_compile_options(ogc_f284b_bootstrap_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(ogc_f284b_bootstrap_core PRIVATE
+            -ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.
+            -frandom-seed=ogc-f284b-bootstrap
+        )
+        target_link_options(ogc_f284b_bootstrap_core PRIVATE -Wl,--build-id=none)
+    endif()
+
+    add_executable(
+        ogc_f284b_bootstrap
+        tools/F284bBootstrapMain.cpp
+    )
+    target_link_libraries(ogc_f284b_bootstrap PRIVATE ogc_f284b_bootstrap_core)
+    target_compile_features(ogc_f284b_bootstrap PRIVATE cxx_std_20)
+    target_compile_options(ogc_f284b_bootstrap PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(ogc_f284b_bootstrap PRIVATE
+            -ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.
+            -frandom-seed=ogc-f284b-bootstrap
+        )
+        target_link_options(ogc_f284b_bootstrap PRIVATE -Wl,--build-id=none)
+    endif()
+endif()
+
 if(MSVC)
     target_compile_options(
         offline_grass_core
-        PRIVATE /W4 /WX /permissive- /EHsc /utf-8 /fp:strict
+        PRIVATE /W4 /WX /permissive- /EHsc /utf-8
+        PUBLIC /fp:strict
     )
 else()
     target_compile_options(
         offline_grass_core
-        PRIVATE -Wall -Wextra -Wpedantic -Werror -ffp-contract=off
+        PRIVATE -Wall -Wextra -Wpedantic -Werror
+        PUBLIC -fno-fast-math -ffp-contract=off
     )
+    # Interval certificates require individual rounded operations. Propagate
+    # strict arithmetic to inline consumers and prevent a global -ffast-math
+    # link flag from injecting startup code that enables FTZ/DAZ.
+    target_link_options(offline_grass_core INTERFACE -fno-fast-math)
 endif()
 
 if(BUILD_TESTING)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+    if(UNIX AND NOT APPLE)
+        add_library(
+            ogc_f284b_bootstrap_test_core
+            src/F284bBootstrap.cpp
+        )
+        target_compile_features(ogc_f284b_bootstrap_test_core PUBLIC cxx_std_20)
+        target_compile_definitions(
+            ogc_f284b_bootstrap_test_core
+            PRIVATE OGC_F284B_BOOTSTRAP_TESTING=1
+        )
+        target_include_directories(
+            ogc_f284b_bootstrap_test_core
+            PUBLIC
+                $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+                $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
+        )
+        target_link_libraries(ogc_f284b_bootstrap_test_core PUBLIC OpenSSL::Crypto)
+        if(OGC_F284B_HOST_PROFILE STREQUAL "cachyos-2026-09-12")
+            target_compile_definitions(ogc_f284b_bootstrap_test_core
+                PUBLIC OGC_F284B_HOST_CACHYOS_SEP12=1)
+        endif()
+        target_compile_options(ogc_f284b_bootstrap_test_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
+
+        add_executable(
+            offline_f284b_bootstrap_tests
+            tests/F284bBootstrapTests.cpp
+        )
+        target_link_libraries(
+            offline_f284b_bootstrap_tests
+            PRIVATE ogc_f284b_bootstrap_test_core
+        )
+        target_compile_features(
+            offline_f284b_bootstrap_tests
+            PRIVATE cxx_std_20
+        )
+        target_compile_definitions(
+            offline_f284b_bootstrap_tests
+            PRIVATE
+                OGC_F284B_BOOTSTRAP_TESTING=1
+                OGC_F284B_SOURCE_ROOT="${OGC_F284B_SOURCE_ROOT}"
+        )
+        target_compile_options(
+            offline_f284b_bootstrap_tests
+            PRIVATE -Wall -Wextra -Wpedantic -Werror
+        )
+        add_test(
+            NAME offline_f284b_snapshot_tests
+            COMMAND offline_f284b_bootstrap_tests --snapshot-only
+        )
+        add_test(
+            NAME offline_f284b_bootstrap_tests
+            COMMAND offline_f284b_bootstrap_tests
+        )
+        # This test executes a byte-pinned host bwrap, so it is deliberately
+        # distinct from the portable compiler/fixture suite. A mismatched
+        # host remains a failed prerequisite when the test is requested.
+        set_tests_properties(offline_f284b_bootstrap_tests PROPERTIES
+            LABELS "research;pinned-host;inert-namespace"
+            TIMEOUT 60
+        )
+
+        # The user-manager transport proof is deliberately opt-in and is not
+        # registered with default CTest: it creates one uniquely named
+        # transient user service and is only run by an explicit live-host
+        # validation command.
+        add_executable(
+            offline_f284b_user_manager_transport_tests
+            tests/F284bUserManagerTransportTests.cpp
+        )
+        target_link_libraries(
+            offline_f284b_user_manager_transport_tests
+            PRIVATE ogc_f284b_bootstrap_test_core
+        )
+        target_compile_features(
+            offline_f284b_user_manager_transport_tests
+            PRIVATE cxx_std_20
+        )
+        target_compile_definitions(
+            offline_f284b_user_manager_transport_tests
+            PRIVATE
+                OGC_F284B_BOOTSTRAP_TESTING=1
+                OGC_F284B_SOURCE_ROOT="${OGC_F284B_SOURCE_ROOT}"
+        )
+        target_compile_options(
+            offline_f284b_user_manager_transport_tests
+            PRIVATE -Wall -Wextra -Wpedantic -Werror
+        )
+    endif()
+
     add_executable(
         offline_native_capsule_ray_tests
         tests/NativeCapsuleRayTests.cpp
@@ -185,6 +413,167 @@ if(BUILD_TESTING)
     target_compile_features(
         offline_large_reference_fixture_parser_tests
         PRIVATE cxx_std_20
+    )
+
+    add_executable(
+        offline_land_texture_selection_fixture_parser_tests
+        tests/LandTextureSelectionFixtureParserTests.cpp
+    )
+    target_link_libraries(
+        offline_land_texture_selection_fixture_parser_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_land_texture_selection_fixture_parser_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_land_texture_selection_fixture_round_trip
+        COMMAND ${CMAKE_COMMAND}
+            -DPYTHON=${Python3_EXECUTABLE}
+            -DGENERATOR=${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_land_texture_selection_fixture.py
+            -DPARSER=$<TARGET_FILE:offline_land_texture_selection_fixture_parser_tests>
+            -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/land_texture_selection_fixture_test
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/LandTextureSelectionFixtureIntegration.cmake
+    )
+
+    add_executable(
+        offline_land_texture_selection_fixture_v2_parser_tests
+        tests/LandTextureSelectionFixtureV2ParserTests.cpp
+    )
+    target_link_libraries(
+        offline_land_texture_selection_fixture_v2_parser_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_land_texture_selection_fixture_v2_parser_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_land_texture_selection_fixture_v2_round_trip
+        COMMAND ${CMAKE_COMMAND}
+            -DPYTHON=${Python3_EXECUTABLE}
+            -DGENERATOR=${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_land_texture_selection_fixture_v2.py
+            -DPARSER=$<TARGET_FILE:offline_land_texture_selection_fixture_v2_parser_tests>
+            -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/land_texture_selection_fixture_v2_test
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/LandTextureSelectionFixtureV2Integration.cmake
+    )
+
+    add_executable(
+        offline_land_texture_selection_fixture_v3_parser_tests
+        tests/LandTextureSelectionFixtureV3ParserTests.cpp
+    )
+    target_link_libraries(
+        offline_land_texture_selection_fixture_v3_parser_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_land_texture_selection_fixture_v3_parser_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_land_texture_selection_fixture_v3_round_trip
+        COMMAND ${CMAKE_COMMAND}
+            -DPYTHON=${Python3_EXECUTABLE}
+            -DGENERATOR=${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_land_texture_selection_fixture_v3.py
+            -DPARSER=$<TARGET_FILE:offline_land_texture_selection_fixture_v3_parser_tests>
+            -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/land_texture_selection_fixture_v3_test
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/LandTextureSelectionFixtureV3Integration.cmake
+    )
+
+    add_executable(
+        offline_land_texture_selection_fixture_v4_parser_tests
+        tests/LandTextureSelectionFixtureV4ParserTests.cpp
+    )
+    target_link_libraries(
+        offline_land_texture_selection_fixture_v4_parser_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_land_texture_selection_fixture_v4_parser_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_land_texture_selection_fixture_v4_round_trip
+        COMMAND ${CMAKE_COMMAND}
+            -DPYTHON=${Python3_EXECUTABLE}
+            -DGENERATOR=${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_land_texture_selection_fixture_v4.py
+            -DPARSER=$<TARGET_FILE:offline_land_texture_selection_fixture_v4_parser_tests>
+            -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/land_texture_selection_fixture_v4_test
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/LandTextureSelectionFixtureV4Integration.cmake
+    )
+
+    add_executable(
+        offline_land_texture_selection_fixture_v5_parser_tests
+        tests/LandTextureSelectionFixtureV5ParserTests.cpp
+    )
+    target_link_libraries(
+        offline_land_texture_selection_fixture_v5_parser_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_land_texture_selection_fixture_v5_parser_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_land_texture_selection_fixture_v5_round_trip
+        COMMAND ${CMAKE_COMMAND}
+            -DPYTHON=${Python3_EXECUTABLE}
+            -DGENERATOR=${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_land_texture_selection_fixture_v5.py
+            -DPARSER=$<TARGET_FILE:offline_land_texture_selection_fixture_v5_parser_tests>
+            -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/land_texture_selection_fixture_v5_test
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/LandTextureSelectionFixtureV5Integration.cmake
+    )
+
+    add_executable(
+        offline_land_texture_selection_fixture_v7_parser_tests
+        tests/LandTextureSelectionFixtureV7ParserTests.cpp
+    )
+    target_link_libraries(
+        offline_land_texture_selection_fixture_v7_parser_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_land_texture_selection_fixture_v7_parser_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_land_texture_selection_fixture_v7_round_trip
+        COMMAND ${CMAKE_COMMAND}
+            -DPYTHON=${Python3_EXECUTABLE}
+            -DGENERATOR=${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_land_texture_selection_fixture_v7.py
+            -DPARSER=$<TARGET_FILE:offline_land_texture_selection_fixture_v7_parser_tests>
+            -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/land_texture_selection_fixture_v7_test
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/LandTextureSelectionFixtureV7Integration.cmake
+    )
+
+    add_executable(
+        offline_nested_land_texture_provenance_tests
+        ../src/NestedLandTextureProvenance.cpp
+        ../tests/NestedLandTextureProvenanceTests.cpp
+    )
+    target_compile_features(
+        offline_nested_land_texture_provenance_tests
+        PRIVATE cxx_std_20
+    )
+    target_include_directories(
+        offline_nested_land_texture_provenance_tests
+        PRIVATE ../src
+    )
+    if(MSVC)
+        target_compile_options(
+            offline_nested_land_texture_provenance_tests
+            PRIVATE /W4 /WX /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(
+            offline_nested_land_texture_provenance_tests
+            PRIVATE -Wall -Wextra -Wpedantic -Werror
+        )
+    endif()
+    add_test(
+        NAME offline_nested_land_texture_provenance_tests
+        COMMAND offline_nested_land_texture_provenance_tests
     )
 
     add_executable(
@@ -307,6 +696,11 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_nif_collision_asset_catalog_tests
         COMMAND offline_nif_collision_asset_catalog_tests
+    )
+    add_test(
+        NAME offline_nif_catalog_placement_reachability
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_nif_catalog_placement_reachability.py
     )
 
     add_executable(
@@ -501,6 +895,45 @@ if(BUILD_TESTING)
     )
 
     add_executable(
+        offline_collision_capsule_tests
+        tests/CollisionCapsuleTests.cpp
+    )
+    target_link_libraries(
+        offline_collision_capsule_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_collision_capsule_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_collision_capsule_tests
+        COMMAND offline_collision_capsule_tests
+    )
+
+    add_executable(offline_collision_capsule_probe tests/CollisionCapsuleProbe.cpp)
+    target_link_libraries(offline_collision_capsule_probe PRIVATE OfflineGrass::Core)
+    target_compile_features(offline_collision_capsule_probe PRIVATE cxx_std_20)
+    add_test(
+        NAME offline_collision_capsule_exact_distance
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_normalized_capsule_exact_distance.py
+            --probe $<TARGET_FILE:offline_collision_capsule_probe>
+    )
+    set_tests_properties(offline_collision_capsule_exact_distance PROPERTIES TIMEOUT 60)
+
+    add_executable(offline_collision_ray_probe tests/CollisionRayProbe.cpp)
+    target_link_libraries(offline_collision_ray_probe PRIVATE OfflineGrass::Core)
+    target_compile_features(offline_collision_ray_probe PRIVATE cxx_std_20)
+    add_test(
+        NAME offline_collision_ray_exact_classification
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_normalized_ray_exact_classification.py
+            --probe $<TARGET_FILE:offline_collision_ray_probe>
+    )
+    set_tests_properties(offline_collision_ray_exact_classification PROPERTIES TIMEOUT 60)
+
+    add_executable(
         offline_ngio_collision_scene_query_tests
         tests/NgioCollisionSceneQueryTests.cpp
     )
@@ -515,6 +948,30 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_ngio_collision_scene_query_tests
         COMMAND offline_ngio_collision_scene_query_tests
+    )
+
+    add_executable(
+        offline_ngio_collision_config_tests
+        tests/NgioCollisionConfigTests.cpp
+    )
+    target_link_libraries(
+        offline_ngio_collision_config_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_ngio_collision_config_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_ngio_collision_config_tests
+        COMMAND offline_ngio_collision_config_tests
+    )
+    add_test(
+        NAME offline_ngio_collision_config_cli_tests
+        COMMAND ${CMAKE_COMMAND}
+            -DCOMPILER=$<TARGET_FILE:offline_compile_plan>
+            -DROOT=${CMAKE_CURRENT_BINARY_DIR}/ngio-collision-config-cli
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/NgioCollisionConfigCliIntegration.cmake
     )
 
     add_executable(
@@ -586,11 +1043,34 @@ if(BUILD_TESTING)
     )
 
     add_test(
+        NAME offline_compile_plan_publication_gate_integration
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/CompilePlanPublicationGateIntegration.py
+            --compiler $<TARGET_FILE:offline_compile_plan>
+            --repository ${CMAKE_CURRENT_SOURCE_DIR}/..
+    )
+
+    add_test(
+        NAME offline_land_supplier_capture_tests
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_land_supplier_v1.py
+    )
+
+    add_test(
+        NAME offline_land_supplier_loaded_reference_tests
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_land_supplier_loaded_reference_v1.py
+    )
+
+    add_test(
         NAME offline_collision_scene_preflight_integration_tests
         COMMAND ${CMAKE_COMMAND}
             -DWRITER=$<TARGET_FILE:offline_collision_scene_preflight_tests>
             -DCOMPILER=$<TARGET_FILE:offline_compile_plan>
+            -DSELECTOR=$<TARGET_FILE:offline_nif_collision_asset_select>
             -DROOT=${CMAKE_CURRENT_BINARY_DIR}/collision-scene-preflight-integration
+            -DPYTHON=${Python3_EXECUTABLE}
+            -DVALIDATOR=${CMAKE_CURRENT_SOURCE_DIR}/../tests/validate_compile_plan_ndjson.py
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/CollisionScenePreflightIntegration.cmake
     )
 
@@ -610,6 +1090,85 @@ if(BUILD_TESTING)
         NAME offline_collision_scene_preflight_tests
         COMMAND offline_collision_scene_preflight_tests
     )
+
+    add_executable(
+        offline_set_rotation_numeric_bridge_tests
+        tests/SetRotationNumericBridgeTests.cpp
+    )
+    target_link_libraries(
+        offline_set_rotation_numeric_bridge_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_set_rotation_numeric_bridge_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_set_rotation_numeric_bridge_tests
+        COMMAND offline_set_rotation_numeric_bridge_tests
+    )
+
+    add_executable(
+        offline_set_rotation_numeric_bridge_probe
+        tests/SetRotationNumericBridgeProbe.cpp
+    )
+    target_link_libraries(
+        offline_set_rotation_numeric_bridge_probe
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_set_rotation_numeric_bridge_probe
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_set_rotation_numeric_bridge_parity
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_set_rotation_numeric_bridge_parity.py
+            --probe $<TARGET_FILE:offline_set_rotation_numeric_bridge_probe>
+    )
+
+    add_executable(
+        offline_set_rotation_numeric_bridge_compare_probe
+        tests/SetRotationNumericBridgeCompareProbe.cpp
+    )
+    target_link_libraries(
+        offline_set_rotation_numeric_bridge_compare_probe
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_set_rotation_numeric_bridge_compare_probe
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_set_rotation_numeric_bridge_compare
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_set_rotation_numeric_bridge_compare.py
+            --probe $<TARGET_FILE:offline_set_rotation_numeric_bridge_compare_probe>
+    )
+
+    add_executable(
+        offline_native_owner_rotation_bridge_probe
+        tests/NativeOwnerRotationBridgeProbe.cpp
+    )
+    target_link_libraries(
+        offline_native_owner_rotation_bridge_probe
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_native_owner_rotation_bridge_probe
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_native_owner_rotation_bridge_parity
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_native_owner_rotation_bridge_parity.py
+            --probe $<TARGET_FILE:offline_native_owner_rotation_bridge_probe>
+    )
+    add_test(
+        NAME offline_controlled_owner_rotation_m00_contract_tests
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_controlled_owner_rotation_m00.py
+    )
 endif()
 
 add_executable(
@@ -618,6 +1177,50 @@ add_executable(
 )
 target_link_libraries(offline_grass_codec_benchmark PRIVATE OfflineGrass::Core)
 target_compile_features(offline_grass_codec_benchmark PRIVATE cxx_std_20)
+
+add_executable(offline_collision_capsule_benchmark tools/CollisionCapsuleBenchmark.cpp)
+target_link_libraries(offline_collision_capsule_benchmark PRIVATE OfflineGrass::Core)
+target_compile_features(offline_collision_capsule_benchmark PRIVATE cxx_std_20)
+
+add_executable(offline_collision_scene_benchmark tools/CollisionSceneBenchmark.cpp)
+target_link_libraries(offline_collision_scene_benchmark PRIVATE OfflineGrass::Core)
+target_compile_features(offline_collision_scene_benchmark PRIVATE cxx_std_20)
+
+add_executable(offline_collision_scene_workload_benchmark tools/CollisionSceneWorkloadBenchmark.cpp)
+target_link_libraries(offline_collision_scene_workload_benchmark PRIVATE OfflineGrass::Core)
+target_compile_features(offline_collision_scene_workload_benchmark PRIVATE cxx_std_20)
+add_executable(offline_collision_predicate_scene_benchmark tools/CollisionPredicateSceneBenchmark.cpp)
+target_link_libraries(offline_collision_predicate_scene_benchmark PRIVATE OfflineGrass::Core)
+target_compile_features(offline_collision_predicate_scene_benchmark PRIVATE cxx_std_20)
+add_executable(offline_collision_mixed_scene_probe tools/CollisionMixedSceneProbe.cpp)
+target_link_libraries(offline_collision_mixed_scene_probe PRIVATE OfflineGrass::Core)
+target_compile_features(offline_collision_mixed_scene_probe PRIVATE cxx_std_20)
+if(BUILD_TESTING)
+    add_test(NAME offline_collision_mixed_scene_reference
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_normalized_mixed_scene_provider_reference.py
+            --probe $<TARGET_FILE:offline_collision_mixed_scene_probe>)
+    set_tests_properties(offline_collision_mixed_scene_reference PROPERTIES TIMEOUT 60)
+    add_test(NAME offline_collision_multi_body_scene_reference
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_normalized_multi_body_scene_reference.py
+            --probe $<TARGET_FILE:offline_collision_mixed_scene_probe>)
+    set_tests_properties(offline_collision_multi_body_scene_reference PROPERTIES TIMEOUT 60)
+    add_test(NAME offline_collision_scene_workload_smoke
+        COMMAND offline_collision_scene_workload_benchmark 16 1)
+    set_tests_properties(offline_collision_scene_workload_smoke PROPERTIES TIMEOUT 60)
+    add_test(NAME offline_collision_scene_workload_reference
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_normalized_scene_workload_reference.py)
+    set_tests_properties(offline_collision_scene_workload_reference PROPERTIES TIMEOUT 60)
+    add_test(NAME offline_collision_predicate_scene_smoke
+        COMMAND offline_collision_predicate_scene_benchmark 8 1)
+    set_tests_properties(offline_collision_predicate_scene_smoke PROPERTIES TIMEOUT 60)
+    add_test(NAME offline_collision_predicate_scene_reference
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_normalized_predicate_scene_reference.py)
+    set_tests_properties(offline_collision_predicate_scene_reference PROPERTIES TIMEOUT 60)
+endif()
 
 add_executable(
     offline_plugin_scan
@@ -665,3 +1268,81 @@ add_executable(
 )
 target_link_libraries(offline_cgid_inspect PRIVATE OfflineGrass::Core)
 target_compile_features(offline_cgid_inspect PRIVATE cxx_std_20)
+
+# This is a standalone, offline-only decoder for the bounded
+# TES::GetLandTexture interval. It is optional so the ordinary offline core
+# remains buildable without the pinned Zydis package; the F-282 validation
+# build supplies Zydis 4.1.1 explicitly.
+if(TARGET Zydis::Zydis)
+    add_library(offline_land_texture_zydis STATIC
+        src/GetLandTextureZydis.cpp
+    )
+    target_compile_features(offline_land_texture_zydis PUBLIC cxx_std_20)
+    target_include_directories(
+        offline_land_texture_zydis
+        PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+    target_link_libraries(offline_land_texture_zydis PUBLIC Zydis::Zydis)
+
+    add_executable(
+        offline_land_texture_zydis_helper
+        tools/GetLandTextureZydis.cpp
+    )
+    target_compile_features(offline_land_texture_zydis_helper PRIVATE cxx_std_20)
+    target_link_libraries(
+        offline_land_texture_zydis_helper PRIVATE offline_land_texture_zydis
+    )
+
+    add_executable(
+        offline_land_texture_zydis_tests
+        tests/GetLandTextureZydisTests.cpp
+    )
+    target_compile_features(offline_land_texture_zydis_tests PRIVATE cxx_std_20)
+    target_link_libraries(
+        offline_land_texture_zydis_tests PRIVATE offline_land_texture_zydis
+    )
+
+    if(MSVC)
+        target_compile_options(
+            offline_land_texture_zydis PRIVATE /W4 /WX /permissive- /EHsc /utf-8
+        )
+        target_compile_options(
+            offline_land_texture_zydis_helper PRIVATE /W4 /WX /permissive- /EHsc /utf-8
+        )
+        target_compile_options(
+            offline_land_texture_zydis_tests PRIVATE /W4 /WX /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(
+            offline_land_texture_zydis PRIVATE -Wall -Wextra -Wpedantic -Werror
+        )
+        target_compile_options(
+            offline_land_texture_zydis_helper PRIVATE -Wall -Wextra -Wpedantic -Werror
+        )
+        target_compile_options(
+            offline_land_texture_zydis_tests PRIVATE -Wall -Wextra -Wpedantic -Werror
+        )
+    endif()
+    if(BUILD_TESTING)
+        add_test(
+            NAME offline_land_texture_zydis_tests
+            COMMAND offline_land_texture_zydis_tests
+        )
+        add_test(
+            NAME offline_land_texture_zydis_python_tests
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_get_land_texture_zydis_ir.py
+        )
+    endif()
+endif()
+
+# F-283 is a pure-Python, offline PE correspondence audit.  Keep it outside
+# the optional Zydis target so the correspondence contract remains testable on
+# hosts that do not have the pinned decoder dependency installed.
+if(BUILD_TESTING)
+    add_test(
+        NAME offline_land_texture_pe_correspondence_python_tests
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_get_land_texture_pe_correspondence.py
+    )
+endif()

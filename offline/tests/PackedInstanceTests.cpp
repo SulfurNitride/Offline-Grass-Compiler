@@ -1811,12 +1811,17 @@ namespace
             std::as_bytes(std::span(editorId, std::size(editorId))));
 
         constexpr std::uint32_t parentWorldspace = 0x00001234u;
+        constexpr std::uint8_t worldspaceFlags = ogc::kWorldspaceNoGrass;
         constexpr std::uint16_t parentFlags =
             ogc::kWorldspaceParentUseWaterData;
         constexpr std::uint32_t water = 0x00000018u;
         constexpr std::uint32_t lodWater = 0x00000019u;
         constexpr float lodWaterHeight = -140.25F;
         const std::array<float, 2> landDefaults{ -2048.0F, 0.0F };
+        AppendSubrecord(
+            payload,
+            "DATA",
+            std::as_bytes(std::span(&worldspaceFlags, 1)));
         AppendSubrecord(
             payload,
             "WNAM",
@@ -1849,6 +1854,9 @@ namespace
         Require(worldspace.value.formId == 0x3C, "WRLD FormID");
         Require(worldspace.value.editorId == "Tamriel", "WRLD editor ID");
         Require(
+            worldspace.value.flags == worldspaceFlags,
+            "WRLD DATA flags");
+        Require(
             worldspace.value.parent &&
                 worldspace.value.parent->worldspaceFormId == parentWorldspace &&
                 worldspace.value.parent->flags == parentFlags,
@@ -1871,9 +1879,33 @@ namespace
             ogc::PluginRecord{ 0, 0x99, 0, 0, 0 });
         Require(static_cast<bool>(emptyWorldspace), "WRLD optional fields");
         Require(emptyWorldspace.value.editorId.empty(), "WRLD optional EDID");
+        Require(!emptyWorldspace.value.flags, "WRLD optional DATA");
         Require(!emptyWorldspace.value.parent, "WRLD optional parent");
         Require(!emptyWorldspace.value.waterFormId, "WRLD optional water");
         Require(!emptyWorldspace.value.landDefaults, "WRLD optional defaults");
+
+        std::vector<std::byte> invalidFlagsPayload;
+        const std::array<std::byte, 2> longFlags{};
+        AppendSubrecord(invalidFlagsPayload, "DATA", longFlags);
+        Require(
+            !ogc::DecodeWorldspaceRecord(
+                invalidFlagsPayload,
+                ogc::PluginRecord{ 0, 0x99, 0, 0, 0 }),
+            "WRLD long DATA rejected");
+        invalidFlagsPayload.clear();
+        AppendSubrecord(
+            invalidFlagsPayload,
+            "DATA",
+            std::as_bytes(std::span(&worldspaceFlags, 1)));
+        AppendSubrecord(
+            invalidFlagsPayload,
+            "DATA",
+            std::as_bytes(std::span(&worldspaceFlags, 1)));
+        Require(
+            !ogc::DecodeWorldspaceRecord(
+                invalidFlagsPayload,
+                ogc::PluginRecord{ 0, 0x99, 0, 0, 0 }),
+            "WRLD duplicate DATA rejected");
 
         std::vector<std::byte> incompleteParentPayload;
         AppendSubrecord(
@@ -4539,6 +4571,113 @@ namespace
                 winners.value[1].key == ogc::FormKey{ "skyrim.esm", 0x1234u },
             "later deleted override suppresses earlier FormKey");
     }
+
+    void TestIgnoredRecordResolution()
+    {
+        constexpr std::uint32_t tes4 = 0x34534554u;
+        constexpr std::uint32_t land = 0x444E414Cu;
+        constexpr std::uint32_t ignored = 0x1000u;
+        constexpr std::uint32_t deleted = 0x20u;
+        const std::array headers{
+            ogc::PluginHeader{ "Base.esm", ogc::PluginStyle::full, {} },
+            ogc::PluginHeader{
+                "Ignored.esp", ogc::PluginStyle::full, { "Base.esm" } },
+            ogc::PluginHeader{
+                "Later.esp", ogc::PluginStyle::full, { "Base.esm" } },
+        };
+        const std::array indexes{
+            ogc::PluginIndex{ {
+                ogc::PluginRecord{ tes4, 0u, 0u },
+                ogc::PluginRecord{ land, 0x100u, 0u },
+                ogc::PluginRecord{ land, 0x200u, 0u },
+                ogc::PluginRecord{ land, 0x300u, 0u },
+                ogc::PluginRecord{ land, 0x300u, ignored },
+                ogc::PluginRecord{ land, 0x400u, 0u },
+                ogc::PluginRecord{ land, 0x500u, deleted },
+                ogc::PluginRecord{ land, 0x600u, ignored },
+                ogc::PluginRecord{ land, 0xFF000000u, ignored },
+                ogc::PluginRecord{ land, 0x700u, ignored | deleted },
+                ogc::PluginRecord{ land, 0x800u, 0u },
+                ogc::PluginRecord{ land, 0x800u, deleted },
+            } },
+            ogc::PluginIndex{ {
+                ogc::PluginRecord{ tes4, 0u, 0u },
+                ogc::PluginRecord{ land, 0x100u, ignored },
+                ogc::PluginRecord{ land, 0x200u, ignored | deleted },
+                ogc::PluginRecord{ land, 0x400u, ignored },
+                ogc::PluginRecord{ land, 0x500u, ignored },
+            } },
+            ogc::PluginIndex{ {
+                ogc::PluginRecord{ tes4, 0u, 0u },
+                ogc::PluginRecord{ land, 0x400u, 0u },
+            } },
+        };
+        const auto winners = ogc::ResolveWinningRecords(headers, indexes);
+        Require(
+            winners && winners.value.size() == 6u,
+            "ignored-only records are omitted before FormID resolution");
+        const auto requireWinner = [&](std::uint32_t localId,
+                                       std::size_t pluginIndex,
+                                       std::size_t recordIndex,
+                                       bool isDeleted,
+                                       const char* message) {
+            const auto found = std::ranges::find_if(
+                winners.value, [&](const ogc::ResolvedRecord& winner) {
+                    return winner.key == ogc::FormKey{ "base.esm", localId };
+                });
+            Require(
+                found != winners.value.end() &&
+                    found->pluginIndex == pluginIndex &&
+                    found->recordIndex == recordIndex &&
+                    found->deleted == isDeleted,
+                message);
+        };
+        requireWinner(0x100u, 0u, 1u, false,
+            "ignored override preserves earlier live winner");
+        requireWinner(0x200u, 0u, 2u, false,
+            "ignored deleted override does not delete earlier winner");
+        requireWinner(0x300u, 0u, 3u, false,
+            "same-file ignored repeat preserves earlier admitted record");
+        requireWinner(0x400u, 2u, 1u, false,
+            "later admitted override still wins after ignored record");
+        requireWinner(0x500u, 0u, 6u, true,
+            "ignored live record does not revive a deleted winner");
+        requireWinner(0x800u, 0u, 11u, true,
+            "last admitted same-file record retains deletion behavior");
+
+        std::vector<std::byte> bytes;
+        AppendHeader(bytes, "TES4", 0);
+        AppendHeader(bytes, "LAND", 0, 0u, 0x300u);
+        AppendHeader(bytes, "LAND", 0, ignored, 0x300u);
+        const auto scan = ogc::ScanPlugin(bytes);
+        Require(
+            scan && scan.index.records.size() == 3u &&
+                scan.index.records[2].flags == ignored &&
+                scan.index.records[2].dataOffset == 72u,
+            "scanner preserves ignored repeat and physical source position");
+        const std::array scannedIndexes{ scan.index };
+        const auto scannedWinners = ogc::ResolveWinningRecords(
+            std::span(headers).first(1), scannedIndexes);
+        Require(
+            scannedWinners && scannedWinners.value.size() == 1u &&
+                scannedWinners.value[0].recordIndex == 1u,
+            "admission filtering does not renumber retained scanner records");
+
+        for (const auto flags : { 0u, ignored }) {
+            const std::array controlIndexes{
+                ogc::PluginIndex{ {
+                    ogc::PluginRecord{ tes4, 0u, 0u },
+                    ogc::PluginRecord{ 0x54464F54u, 0xFF000000u, flags },
+                } },
+            };
+            const auto control = ogc::ResolveWinningRecords(
+                std::span(headers).first(1), controlIndexes);
+            Require(
+                !control && control.error.find(
+                    "unsupported TOFT stream-control record") != std::string::npos,
+                "TOFT refuses before ignored filtering or FormID resolution");
+        }
+    }
 }
 
 int main()
@@ -4565,6 +4704,7 @@ int main()
     TestLogicalCgidAssembler();
     TestGrassRandom();
     TestLoadOrderResolution();
+    TestIgnoredRecordResolution();
     std::cout << "offline grass codec tests passed\n";
     return EXIT_SUCCESS;
 }

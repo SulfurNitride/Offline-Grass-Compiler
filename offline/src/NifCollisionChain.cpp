@@ -643,14 +643,22 @@ namespace ogc
 
         [[nodiscard]] NifCollisionChainStatus ValidateAvPointer(
             const NifSceneGraph& graph,
-            std::uint32_t reference) noexcept
+            std::uint32_t reference,
+            bool* reachableAvObject = nullptr) noexcept
         {
+            if (reachableAvObject != nullptr) *reachableAvObject = false;
             if (reference == kNifNoReference)
                 return NifCollisionChainStatus::serializedReady;
             const auto* block = graph.Block(reference);
             if (!block) return NifCollisionChainStatus::invalidBlockReference;
-            return block->avObject ? NifCollisionChainStatus::serializedReady :
-                NifCollisionChainStatus::wrongBlockType;
+            if (!block->avObject)
+                return NifCollisionChainStatus::wrongBlockType;
+            if (reachableAvObject != nullptr) {
+                const auto reachable = graph.ReachableFromRoots();
+                *reachableAvObject = reference < reachable.size() &&
+                    reachable[reference] != 0u;
+            }
+            return NifCollisionChainStatus::serializedReady;
         }
 
         [[nodiscard]] std::string StatusError(
@@ -781,7 +789,8 @@ namespace ogc
         if (status != NifCollisionChainStatus::serializedReady)
             return Failure(status, StatusError(status, "bhkCollisionObject"));
         status = ValidateAvPointer(
-            relationalGraph, chain.collisionObject.targetPointerReference);
+            relationalGraph, chain.collisionObject.targetPointerReference,
+            &chain.collisionObject.targetPointerReachableAvObject);
         if (status != NifCollisionChainStatus::serializedReady)
             return Failure(status, StatusError(status, "collision target pointer"));
 
@@ -978,7 +987,8 @@ namespace ogc
         if (status != NifCollisionChainStatus::serializedReady)
             return PrimitiveFailure(status, StatusError(status, "bhkCollisionObject"));
         status = ValidateAvPointer(
-            relationalGraph, chain.collisionObject.targetPointerReference);
+            relationalGraph, chain.collisionObject.targetPointerReference,
+            &chain.collisionObject.targetPointerReachableAvObject);
         if (status != NifCollisionChainStatus::serializedReady)
             return PrimitiveFailure(status, StatusError(status, "collision target pointer"));
 

@@ -1,0 +1,81 @@
+{
+  "artifact_binding": {
+    "artifact_sha256": "833f21c193e5ed789583a9e80ffb5226a514facea0a57f28e2d9a2ced8f30953",
+    "artifact_size": 121344
+  },
+  "artifact_id": "ogc-land-texture-selection-probe-v7",
+  "assets": {
+    "K0": {
+      "format": "BC1/DXT1",
+      "height": 4,
+      "relative_path": "textures\\ogc\\land_v7_k0.dds",
+      "sha256": "1805c8774fd5de590a9691956199a803e00206f3b2fcffb4e503e055a34fa889",
+      "size": 136,
+      "width": 4
+    },
+    "K1": {
+      "format": "BC1/DXT1",
+      "height": 4,
+      "relative_path": "textures\\ogc\\land_v7_k1.dds",
+      "sha256": "fb18961aad6a39f4c885592094c879a507909760390079bae637ad12a925925d",
+      "size": 136,
+      "width": 4
+    },
+    "K2": {
+      "format": "BC1/DXT1",
+      "height": 4,
+      "relative_path": "textures\\ogc\\land_v7_k2.dds",
+      "sha256": "a6da9ebe23ac57945e2553114663a7689419c7c8565f2827d6175d3f8e8aec2e",
+      "size": 136,
+      "width": 4
+    }
+  },
+  "base_artifact_sha256": "0eed3d974ef3592ce4c8f0f7f176d6b46144a0ed2a2f54e60153a98552319db8",
+  "base_semantic_fixture_sha256": "67f62cb2580ea642f7b875afa6a623febe1661aa8d27f309015c9410a2030ed9",
+  "contract": "ogc-land-texture-selection-staging-v7",
+  "event": "land-texture-selection-experiment-v7",
+  "evidence": {
+    "commonlib_commit": "b93280e832f263dbef44e44cbe2936622a02f91a",
+    "commonlib_location": "include/RE/T/TESTexture.h:9-29; include/RE/B/BSFixedString.h:107-152",
+    "mutagen_commit": "8c353751dfe442d5bfa943f142543a2416b624e8",
+    "mutagen_location": "Mutagen.Bethesda.Skyrim/Records/Major Records/TextureSet.xml:3-16",
+    "xedit_commit": "93cc0bc5a1251936c3c7859eee3150eda12a62d7",
+    "xedit_location": "Core/wbDefinitionsTES5.pas:5258-5277"
+  },
+  "generator_id": "ogc-land-texture-selection-plugin-fixture-v7",
+  "ltex_edids": {
+    "K0": "OGC_V5_K0",
+    "K1": "OGC_V5_K1",
+    "K2": "OGC_V5_K2"
+  },
+  "plugin_name": "OgcLandTextureSelectionFixtureV7.esp",
+  "scalar_field": "SNAM",
+  "scalar_fingerprints": {
+    "K0": 17,
+    "K1": 34,
+    "K2": 51
+  },
+  "scalar_name": "TextureSpecularExponent",
+  "schema": 7,
+  "spec_sha256": "7bd68b1e1fb62e8213acee417716e0128080a6034d6fa0fa62a83fe66cb86f57",
+  "texture_set_records": {
+    "K0": {
+      "label": "K0",
+      "project_local_id": "0x000804"
+    },
+    "K1": {
+      "label": "K1",
+      "project_local_id": "0x000805"
+    },
+    "K2": {
+      "label": "K2",
+      "project_local_id": "0x000806"
+    }
+  },
+  "tx00_paths": {
+    "K0": "textures\\ogc\\land_v7_k0.dds",
+    "K1": "textures\\ogc\\land_v7_k1.dds",
+    "K2": "textures\\ogc\\land_v7_k2.dds"
+  },
+  "worldspace_edid": "OGC_LandTextureSelectionV4World"
+}

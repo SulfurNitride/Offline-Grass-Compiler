@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -43,12 +44,15 @@ namespace
                 Contains(helpText, "--collision-scene-preflight") &&
                 Contains(helpText, "--collision-ray-placement-preflight") &&
                 Contains(helpText, "--collision-cgid-assembly-preflight") &&
+                Contains(helpText, "--grass-control-ini") &&
                 Contains(helpText, "--collision-ray-depth") &&
                 Contains(helpText, "--collision-layer-mask") &&
                 Contains(helpText, "--resume-identical") &&
                 Contains(helpText, "--max-grass-types-per-texture") &&
                 Contains(helpText, "--max-grass-types-per-texure") &&
                 Contains(helpText, "iMaxGrassTypesPerTexure") &&
+                Contains(helpText, "all winning primary-LAND jobs") &&
+                Contains(helpText, "worldspace filters and the direct task grid") &&
                 Contains(helpText, "schema-1 NDJSON"),
             "help text contains stable control essentials");
 
@@ -104,6 +108,8 @@ namespace
             "--asset-source", "bsa=/lower/archive.bsa",
             "--replace-existing",
             "--allow-unverified-empty-cgid",
+            "--allow-unverified-no-grass-worldspace",
+            "--allow-unverified-missing-ltex",
             "--settings-ini", "/explicit/settings.ini",
             "--min-grass-size", "-7",
             "--max-grass-types-per-texture", "11",
@@ -114,7 +120,9 @@ namespace
         Require(
             parsed.options.compileBaseLand && parsed.options.generateGrass &&
                 parsed.options.replaceExisting &&
-                parsed.options.allowUnverifiedEmptyCgid,
+                parsed.options.allowUnverifiedEmptyCgid &&
+                parsed.options.allowUnverifiedNoGrassWorldspace &&
+                parsed.options.allowUnverifiedMissingLtex,
             "generation implies base-LAND and retains policy flags");
         Require(
             parsed.options.outputGrassDirectory == "/absolute/output/Grass" &&
@@ -225,10 +233,18 @@ namespace
         const auto emptyPolicyWithoutGeneration = Parse({
             "--allow-unverified-empty-cgid", "plugin.esm",
         });
+        const auto noGrassPolicyWithoutGeneration = Parse({
+            "--allow-unverified-no-grass-worldspace", "plugin.esm",
+        });
+        const auto missingLtexPolicyWithoutGeneration = Parse({
+            "--allow-unverified-missing-ltex", "plugin.esm",
+        });
         for (const auto* result : {
                  &sourceWithoutGeneration,
                  &replaceWithoutGeneration,
                  &emptyPolicyWithoutGeneration,
+                 &noGrassPolicyWithoutGeneration,
+                 &missingLtexPolicyWithoutGeneration,
              }) {
             Require(
                 result->status == ogc::CompilePlanCliStatus::invalidInput &&
@@ -313,6 +329,60 @@ namespace
                 rayReady.options.collisionRayHeight == 7.5F &&
                 rayReady.options.collisionLayerMask == 3u,
             "collision ray placement accepts explicit typed settings");
+
+        const auto configReady = Parse({
+            "--collision-scene-preflight",
+            "--collision-ray-placement-preflight",
+            "--grass-control-ini", "/explicit/GrassControl.ini",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            static_cast<bool>(configReady) &&
+                configReady.options.grassControlIniPath ==
+                    std::filesystem::path("/explicit/GrassControl.ini") &&
+                !configReady.options.collisionRayDepth,
+            "collision ray placement accepts one explicit GrassControl path");
+
+        const auto repeatedConfig = Parse({
+            "--collision-scene-preflight",
+            "--collision-ray-placement-preflight",
+            "--grass-control-ini", "one.ini",
+            "--grass-control-ini", "two.ini",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            repeatedConfig.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(repeatedConfig.error, "must not be repeated"),
+            "GrassControl path is nonrepeatable");
+
+        const auto configManualConflict = Parse({
+            "--collision-scene-preflight",
+            "--collision-ray-placement-preflight",
+            "--grass-control-ini", "GrassControl.ini",
+            "--collision-ray-depth", "5",
+            "--collision-ray-height", "7.5",
+            "--collision-layer-mask", "3",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            configManualConflict.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(configManualConflict.error, "mutually exclusive"),
+            "GrassControl path conflicts with manual ray settings");
+
+        const auto configWithoutRay = Parse({
+            "--collision-scene-preflight",
+            "--grass-control-ini", "GrassControl.ini",
+            "--asset-source", "loose=/Data",
+            "plugin.esm",
+        });
+        Require(
+            configWithoutRay.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(configWithoutRay.error,
+                    "requires --collision-ray-placement-preflight"),
+            "GrassControl path requires the collision ray mode");
 
         const auto assemblyReady = Parse({
             "--collision-scene-preflight",

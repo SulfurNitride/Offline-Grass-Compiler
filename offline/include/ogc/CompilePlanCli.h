@@ -27,6 +27,7 @@ namespace ogc
         bool collisionScenePreflight{};
         bool collisionRayPlacementPreflight{};
         bool collisionCgidAssemblyPreflight{};
+        std::optional<std::filesystem::path> grassControlIniPath;
         std::optional<float> collisionRayDepth;
         std::optional<float> collisionRayHeight;
         std::optional<std::uint64_t> collisionLayerMask;
@@ -34,6 +35,8 @@ namespace ogc
         bool replaceExisting{};
         bool resumeIdentical{};
         bool allowUnverifiedEmptyCgid{};
+        bool allowUnverifiedNoGrassWorldspace{};
+        bool allowUnverifiedMissingLtex{};
         std::filesystem::path outputGrassDirectory;
         std::vector<std::string> assetSourceTexts;
         std::vector<std::filesystem::path> settingsPaths;

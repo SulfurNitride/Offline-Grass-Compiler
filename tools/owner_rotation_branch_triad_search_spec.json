@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "event": "owner-rotation-branch-triad-search",
+  "seed": 2959855665,
+  "attempt_bound": 65536,
+  "candidate_bound": 2048,
+  "selection_bound": 1,
+  "branches": ["m00", "m11", "m22"],
+  "quaternion_unbiased_exponents": [-7, 0],
+  "matrix_layout": "row-major",
+  "rotation_construction": "binary32-normalized-quaternion-to-matrix",
+  "matrix_contract": "finite;scale-one;orthogonal;determinant-one;strict-largest;trace-nonpositive",
+  "operation_association": "1+((largest-other_a)-other_b)",
+  "candidate_family": [
+    "reciprocal-largest-diagonal",
+    "inverse-scale-largest-diagonal",
+    "standard-divide",
+    "standard-final-only",
+    "transposed-reciprocal",
+    "global-negation",
+    "reassociated-term"
+  ],
+  "rounding": "per-operation-binary32-nearest-even",
+  "certificate_result_sha256": "9428fa5868b28a01869a5d4614957a587f45014285933eb3c86e57bf45a312ff",
+  "private_inputs": false,
+  "production_integration": false
+}

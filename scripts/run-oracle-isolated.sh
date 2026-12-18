@@ -10,6 +10,13 @@ overlay_game="${runtime_root}/game-overlay"
 proton_root="/var/home/luke/.local/share/Steam/steamapps/common/Proton 10.0"
 proton_bin="${proton_root}/proton"
 wineserver_bin="${proton_root}/files/bin/wineserver"
+wine64_bin="${proton_root}/files/bin/wine64"
+ntdll_unix_bin="${proton_root}/files/lib/wine/x86_64-unix/ntdll.so"
+ntdll_windows_bin="${proton_root}/files/lib/wine/x86_64-windows/ntdll.dll"
+profile_attestor="${project_root}/tools/attest_selected_proton_profile.py"
+selected_proton_profile_id="ogc.selected-proton-10.0-5-input-v1"
+selected_proton_profile_sha256="e06971db71aa65f8f0f04358c53973261e38dc65b086f0dd48abcd408db4dbb7"
+expected_profile_attestor_sha256="d165c78f805617fdac3d7843522917c918112415fde8bfeefbf59a6a5f1f0dcd"
 steam_client="/var/home/luke/.local/share/Steam"
 plugin_source="${project_root}/build/GrassOracle.dll"
 address_library_default="${runtime_root}/game-overlay/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin"
@@ -53,6 +60,10 @@ for required in \
     "${capture_summarizer}" \
     "${proton_bin}" \
     "${wineserver_bin}" \
+    "${wine64_bin}" \
+    "${ntdll_unix_bin}" \
+    "${ntdll_windows_bin}" \
+    "${profile_attestor}" \
     "${plugin_source}" \
     "${address_library_source}"; do
     if [[ ! -e "${required}" ]]; then
@@ -82,6 +93,13 @@ proton_env=(
     SteamGameId=489830
     PROTON_LOG=1
     PROTON_LOG_DIR="${proton_log_directory}"
+    OGC_SELECTED_PROTON_SCRIPT="${proton_bin}"
+    OGC_SELECTED_PROTON_WINESERVER="${wineserver_bin}"
+    OGC_SELECTED_PROTON_WINE64="${wine64_bin}"
+    OGC_SELECTED_PROTON_NTDLL_UNIX="${ntdll_unix_bin}"
+    OGC_SELECTED_PROTON_NTDLL_WINDOWS="${ntdll_windows_bin}"
+    OGC_SELECTED_PROTON_PROFILE_ID="${selected_proton_profile_id}"
+    OGC_SELECTED_PROTON_PROFILE_SHA256="${selected_proton_profile_sha256}"
 )
 
 if [[ ! -d "${prefix_pfx}" ]]; then
@@ -193,7 +211,8 @@ trap cleanup EXIT INT TERM
         -- \
         "${proton_env[@]}" \
         bash "${headless_fixture_launcher}" \
-        "${proton_bin}" "${overlay_game}" "${log_file}"
+        "${profile_attestor}" "${expected_profile_attestor_sha256}" \
+        "${overlay_game}" "${log_file}"
 ) >"${capture_directory}/gamescope.log" 2>&1 &
 launcher_pid="$!"
 

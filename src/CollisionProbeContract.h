@@ -10,7 +10,32 @@
 
 namespace grass_oracle::collision_probe
 {
-    inline constexpr std::uint32_t kCaptureSchemaVersion = 20u;
+    // Schema 22 is the frozen historical SetRotation experiment contract.
+    // Schema 23 is the first contract emitted by this source and carries the
+    // controlled trace-discriminator marker. Schema 24 is a separate,
+    // m00-largest controlled discriminator contract; readers keep both older
+    // values explicit and new output must never silently redefine them.
+    inline constexpr std::uint32_t kLegacyCaptureSchemaVersion = 22u;
+    inline constexpr std::uint32_t kCaptureSchemaVersion = 23u;
+    inline constexpr std::uint32_t kM00CaptureSchemaVersion = 24u;
+    // Schema 25 is a closed branch-triad experiment. It is never inferred
+    // from a schema-23 trace or schema-24 m00 marker.
+    inline constexpr std::uint32_t kBranchTriadCaptureSchemaVersion = 25u;
+    inline constexpr std::array<std::uint32_t, 9>
+        kControlledBranchTriadM00OwnerWorldRotationBits{
+            0x3F7FF2CDu, 0xBC8E7680u, 0xBC2415DEu,
+            0xBC8B1350u, 0xBF7FC21Eu, 0x3D23CD5Bu,
+            0xBC2F532Cu, 0xBD2312A1u, 0xBF7FC848u};
+    inline constexpr std::array<std::uint32_t, 9>
+        kControlledBranchTriadM11OwnerWorldRotationBits{
+            0xBF7F81B2u, 0xBC97FF7Cu, 0xBD728F66u,
+            0xBCA2ADEAu, 0x3F7FE3EBu, 0x3CB02D22u,
+            0x3D70D260u, 0x3CB9786Cu, 0xBF7F7DD0u};
+    inline constexpr std::array<std::uint32_t, 9>
+        kControlledBranchTriadM22OwnerWorldRotationBits{
+            0xBF7FF26Au, 0xBC1400E6u, 0xBC958BA8u,
+            0x3C1F5728u, 0xBF7FCD20u, 0xBD1C60E1u,
+            0xBC929AAAu, 0xBD1D12BDu, 0x3F7FC54Bu};
     // The development-only through-path experiment calls the already verified
     // SetRotation target with a finite discriminator corpus. Matrix output
     // lanes are the three complete hkMatrix3 columns (XYZW, column-major);
@@ -19,6 +44,22 @@ namespace grass_oracle::collision_probe
     inline constexpr std::size_t kSetRotationExperimentQuaternionLaneCount =
         4u;
     inline constexpr std::size_t kSetRotationExperimentMatrixLaneCount = 12u;
+    // Phase-A caller-local range observation.  These are sizes only; no
+    // address-derived value is ever retained in a capture.
+    inline constexpr std::size_t kSetRotationSourceRangeBytes = 16u;
+    inline constexpr std::size_t kSetRotationDestinationRangeBytes = 48u;
+    inline constexpr std::string_view
+        kSetRotationRangeNonaliasObservationKind =
+            "verified-caller-source-destination-range-nonalias";
+    inline constexpr std::size_t kSetRotationConstantOperandCount = 3u;
+    inline constexpr std::size_t kSetRotationConstantOperandWordCount = 4u;
+    inline constexpr std::size_t kSetRotationConstantOperandBitCount =
+        kSetRotationConstantOperandCount * kSetRotationConstantOperandWordCount;
+    inline constexpr std::size_t kSetRotationMxcsrBoundaryCount = 3u;
+    inline constexpr std::array<std::uint64_t,
+                                kSetRotationConstantOperandCount>
+        kSetRotationConstantOperandRvas{
+            0x193B300u, 0x193AF40u, 0x193B310u};
     inline constexpr std::size_t kSetRotationAbiObserverSampleCount =
         kSetRotationExperimentSampleCount;
     inline constexpr std::size_t kSetRotationAbiObserverXmmRegisterCount =
@@ -73,6 +114,25 @@ namespace grass_oracle::collision_probe
         "meshes/landscape/trees/treepineforest05.nif";
     inline constexpr std::string_view kCapsulePine04FixturePath =
         "meshes/landscape/trees/treepineforest04.nif";
+    inline constexpr std::string_view kControlledTraceFixturePath =
+        "meshes/landscape/trees/treepineforest05.nif";
+    // Public trace-positive discriminator matrix.  This is the only owner
+    // matrix accepted by the explicitly enabled controlled-trace role.
+    inline constexpr std::array<std::uint32_t, 9>
+        kControlledTraceOwnerWorldRotationBits{
+            0x3DCCF3BFu, 0xBF7EB702u, 0x00000000u,
+            0x3F7EB702u, 0x3DCCF3BFu, 0x00000000u,
+            0x00000000u, 0x00000000u, 0x3F800000u };
+    // Public finite scale-one rotation, rounded once to binary32. Its
+    // diagonal is strictly m00-largest and its trace is non-positive; no
+    // diagonal tie or trace-positive shortcut is involved.
+    inline constexpr std::array<std::uint32_t, 9>
+        kControlledM00OwnerWorldRotationBits{
+            0x3E860DCAu, 0x3F1197EEu, 0xBF479D4Du,
+            0xBE8F3FF6u, 0xBF3A7F5Du, 0xBF2013A2u,
+            0xBF6C75B9u, 0x3EC385A4u, 0xBD0183C6u };
+    inline constexpr std::string_view kControlledM00ObservationKind =
+        "verified-largest-diagonal-m00-owner-rotation";
     inline constexpr std::string_view kCapsuleTranslatedFixturePath =
         "meshes/dlc01/landscape/plants/dlc1treepinefallenbranch01.nif";
     inline constexpr std::string_view kCapsuleFish04FixturePath =
@@ -401,6 +461,16 @@ namespace grass_oracle::collision_probe
         std::array<std::uint32_t, 4>
             nativeRigidMotionRestoredQuaternion1Bits{};
         bool nativeRigidMotionSetRotationExperimentPresent{};
+        bool nativeRigidMotionSetRotationTraceDiscriminatorPresent{};
+        std::string nativeRigidMotionSetRotationTraceDiscriminatorObservationKind;
+        bool nativeRigidMotionSetRotationM00DiscriminatorPresent{};
+        std::string nativeRigidMotionSetRotationM00DiscriminatorObservationKind;
+        bool nativeRigidMotionSetRotationBranchTriadPresent{};
+        std::string nativeRigidMotionSetRotationBranchTriadRole;
+        std::string nativeRigidMotionSetRotationBranchTriadBranch;
+        std::string nativeRigidMotionSetRotationBranchTriadObservationKind;
+        std::array<std::uint32_t, 9>
+            nativeRigidMotionSetRotationBranchTriadMatrixBits{};
         // This is deliberately explicit: the experiment observes the
         // verified SetRotation target's public motion-state I/O. It does not
         // claim a directly observed helper ABI.
@@ -421,6 +491,49 @@ namespace grass_oracle::collision_probe
         std::array<std::uint32_t,
                    kSetRotationExperimentSampleCount * 3u>
             nativeRigidMotionSetRotationExperimentOutputTranslationBits{};
+        // Schema-22 Phase-A caller-local range evidence. These fields are
+        // populated only by the explicitly enabled private experiment. No
+        // address, pointer, delta, or memory content is serialized.
+        bool nativeRigidMotionSetRotationRangeNonaliasPresent{};
+        std::string nativeRigidMotionSetRotationRangeNonaliasObservationKind;
+        std::uint32_t nativeRigidMotionSetRotationRangeNonaliasSampleCount{};
+        std::uint32_t nativeRigidMotionSetRotationRangeNonaliasSourceRangeBytes{};
+        std::uint32_t nativeRigidMotionSetRotationRangeNonaliasDestinationRangeBytes{};
+        std::uint32_t nativeRigidMotionSetRotationRangeNonaliasPreAcceptedCount{};
+        std::uint32_t nativeRigidMotionSetRotationRangeNonaliasPostAcceptedCount{};
+        std::uint32_t nativeRigidMotionSetRotationRangeNonaliasOverlapRejectCount{};
+        std::uint32_t nativeRigidMotionSetRotationRangeNonaliasOverflowRejectCount{};
+        std::uint32_t nativeRigidMotionSetRotationRangeNonaliasRefusalCount{};
+        // Schema-22 private SetRotation evidence. These fields are populated
+        // only by the explicitly enabled private experiment. Constant bytes
+        // are emitted only in the ignored private log; the public record
+        // retains their source RVAs, SHA-256 values, and little-endian words.
+        bool nativeRigidMotionSetRotationConstantOperandsPresent{};
+        std::string nativeRigidMotionSetRotationConstantOperandsObservationKind;
+        std::string nativeRigidMotionSetRotationConstantOperandsSectionKind;
+        std::array<std::uint64_t, kSetRotationConstantOperandCount>
+            nativeRigidMotionSetRotationConstantOperandRvas{};
+        std::array<std::string, kSetRotationConstantOperandCount>
+            nativeRigidMotionSetRotationConstantOperandDigests{};
+        std::array<std::uint32_t, kSetRotationConstantOperandBitCount>
+            nativeRigidMotionSetRotationConstantOperandBits{};
+        bool nativeRigidMotionSetRotationMxcsrPresent{};
+        std::string nativeRigidMotionSetRotationMxcsrObservationKind;
+        // Boundary order is initial identity reset, initial original restore,
+        // and final original restoration. Each pair is captured on the same
+        // owner thread immediately around the call.
+        std::array<std::uint32_t, kSetRotationMxcsrBoundaryCount>
+            nativeRigidMotionSetRotationMxcsrBoundaryPre{};
+        std::array<std::uint32_t, kSetRotationMxcsrBoundaryCount>
+            nativeRigidMotionSetRotationMxcsrBoundaryPost{};
+        std::array<std::uint32_t, kSetRotationExperimentSampleCount>
+            nativeRigidMotionSetRotationMxcsrIdentityResetPre{};
+        std::array<std::uint32_t, kSetRotationExperimentSampleCount>
+            nativeRigidMotionSetRotationMxcsrIdentityResetPost{};
+        std::array<std::uint32_t, kSetRotationExperimentSampleCount>
+            nativeRigidMotionSetRotationMxcsrSamplePre{};
+        std::array<std::uint32_t, kSetRotationExperimentSampleCount>
+            nativeRigidMotionSetRotationMxcsrSamplePost{};
         bool nativeRigidMotionSetRotationAbiObserverPresent{};
         // Normalized helper entry/exit evidence only: no raw GPR/object
         // addresses or code bytes are retained. Pointer roles are bounded

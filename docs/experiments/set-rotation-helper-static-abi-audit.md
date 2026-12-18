@@ -2,6 +2,48 @@
 
 Date: 2026-08-25
 
+## 2026-08-26 schema-22 corpus-bounded diagnostic boundary
+
+**Confirmed by offline authenticated admission:** the accepted schema-22
+exact-four set closes the bounded model, candidate, adapter/layout, and
+caller-local range gates with `468/468` agreement. The evaluator is enabled
+only for exact membership in the thirteen declared corpus inputs; no general
+quaternion or native ownership claim is made. The observed range proof is
+joined to the adapter/layout evidence and is not inferred from static code.
+
+**Unknown/refused:** complete external `hkpMotion` semantics, arbitrary-input
+safe domain, and production/provider/collision/CGID equivalence remain outside
+the diagnostic boundary. No hook or runtime work was added.
+
+## 2026-08-26 bounded adapter and normalize-first follow-up
+
+**Confirmed by offline authenticated analysis:** the retained historical
+window's exact entry adapter `[0xB32870,0xB3287F)` and target adapter
+`[0xBE65B0,0xBE65C2)` pass fixed digest, boundary, normalized instruction,
+and direct-tail checks through `tools/analyze_set_rotation_adapter.py`. The
+adapter roles join to the pinned implementation and the project source's
+motion-state transform-column capture: `R8=hkpMotion*+0x20`, with helper
+stores at offsets `0/16/32`. The join is derived from five exact
+authenticated CommonLib header hashes recorded in F-215/SOURCES, not from an
+emitted checkout-commit claim.
+
+The historical log and closed six-entry manifest are bound by full-log SHA
+`cf772b3f140ce0ae7b45f0593ea5895c162b5972c8b96a239913599ac9101cea` and
+manifest SHA `772b4db1ccbf7248a9ddf746cc7915af60dd5db8fbb233811ecc9a955a25fd01`.
+The decoder input is a sealed descriptor and its output is capped and
+timeout-bounded; content replacement after descriptor creation is refused.
+
+**Confirmed within the approved private set:** an explicit integer-significand
+binary32 normalize-first competitor misses `80/80/80` lanes, and its
+transposed variant misses `91/91/91`. All named candidates have stable
+nonzero mismatches, so the complete inventory reports a unique canonical
+candidate for this corpus.
+
+**Unknown/blocking:** source/local-quaternion and native motion-workspace
+pointer non-alias is not established by these source roles. General
+`hkpMotion` ownership and complete semantics remain refused; no hook, runtime,
+provider, collision, compile-plan, CLI, or CGID integration is admitted.
+
 ## Question
 
 Does the existing bounded Skyrim AE 1.6.1170 evidence for
@@ -153,3 +195,37 @@ python3 -m unittest tests.test_summarize_collision_capture -q
 
 The relevant current source hashes are recorded in the corresponding build
 report entry. No tracked private/proprietary artifact changed.
+
+## Normalized static-helper IR checkpoint (2026-08-26)
+
+The approved exact-three/pine05 evidence set permits a bounded diagnostic
+follow-up, not an arithmetic promotion. The tracked
+`tools/set_rotation_static_ir_spec.json` records only normalized instruction
+metadata and public RVAs. `tools/set_rotation_static_ir.py` authenticates the
+approved normalized-summary/source identity digests, the 151-byte helper hash
+`09a507b67561a76f83815fdf53360b53f146490704dc2b3737cf5ca1c4c41885`, the
+139-byte implementation hash
+`6d073f4fd0ecf1691f73a7e1bff4d78bd5581ca1bca6c928a5fddc4ed4c2dc54`, all
+normalized source-lane shuffles and packed/scalar order, the three
+constant-read slots, all three result stores, the direct call `0xBE65FE`, and
+post-call boundary `0xBE6603`. The caller record retains the reviewed
+37-entry bounded inventory; its decoder-continuation accounting marker does
+not retain a code byte.
+
+The verifier rejects digest/count/RVA/order/unsupported-instruction drift,
+constant-semantic promotion, candidate ambiguity, and unsafe namespace/spec
+inputs. `tools/set_rotation_internal_evaluator.py` is a disconnected
+bit-oriented input seam: it accepts signed zero, rejects non-finite and
+nonzero-subnormal words, and refuses before arithmetic with
+`helper-semantics-unproven`.
+
+**Confirmed:** static structure and path-local roles are reproducible.\
+**Confirmed within the private schema-21 evidence boundary:** the three
+ordered same-image constant operands are authenticated. Their words/digests
+are not retained in the tracked IR. **Unknown:** their mathematical/operation
+semantic association, complete external ownership and aliases, MXCSR state,
+and safe intermediate domain.
+The next smallest proof requires a separately authenticated same-image
+constant/association and owner-state experiment, followed by exact corpus and
+competing-candidate rejection. No native command or new capture was used;
+raw windows/constants and proprietary assets remain ignored/private.

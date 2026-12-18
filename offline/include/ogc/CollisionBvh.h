@@ -65,7 +65,8 @@ namespace ogc
 
     // Unknown is intentionally the default. The normalized policy below is
     // an explicit convention, not a claim about Skyrim/Havok endpoint or
-    // backface behavior.
+    // backface behavior. Exact integer predicates decide triangle edges and
+    // segment endpoints; conservative interval bounds drive BVH traversal.
     struct CollisionRayQueryOptions
     {
         CollisionEndpointPolicy endpointPolicy{
@@ -90,6 +91,13 @@ namespace ogc
 
     struct CollisionHit
     {
+        // Fraction is binary32 round-to-nearest/ties-even of the exact ratio;
+        // position and normal remain approximate binary32 diagnostics.
+        // Exact segment endpoints retain their input position; an interior
+        // position is bounded by the segment coordinates before conversion.
+        // Hits are sorted by published fraction and stable key.
+        // A fraction that cannot express a requested excluded endpoint is
+        // reported as unsupported instead of changing the geometric class.
         float fraction{};
         CollisionVec3 position{};
         CollisionVec3 normal{};
@@ -152,6 +160,14 @@ namespace ogc
             const CollisionRay& ray,
             CollisionHit& output,
             const CollisionRayQueryOptions& options = {}) const;
+
+        // Returns triangle primitive indices whose stored bounds overlap the
+        // supplied bounds. This is a deterministic broad phase only; callers
+        // must run their own narrow phase. Output indices refer to Triangles()
+        // and are borrowed only for the duration of the caller's workspace.
+        [[nodiscard]] CollisionQueryResult QueryAabb(
+            const CollisionAabb& bounds,
+            std::span<std::uint32_t> output) const;
 
         [[nodiscard]] bool Empty() const noexcept
         {

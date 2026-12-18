@@ -64,6 +64,110 @@ class SelectedProtonProfileTests(unittest.TestCase):
         for _, fd in descriptors:
             os.close(fd)
 
+    def test_profile_diagnostic_protocol_is_fixed_and_closes_descriptor(self):
+        read_fd, write_fd = os.pipe2(os.O_CLOEXEC)
+        try:
+            os.set_inheritable(write_fd, True)
+            with mock.patch.dict(
+                os.environ, {PROFILE.DIAGNOSTIC_ENV: str(write_fd)}, clear=False
+            ):
+                PROFILE._emit_diagnostic("selected-profile-refused")
+            payload = os.read(read_fd, PROFILE.MAX_DIAGNOSTIC_BYTES + 1)
+            self.assertEqual(payload, b"profile-status=selected-profile-refused\n")
+            with self.assertRaises(OSError):
+                os.fstat(write_fd)
+            self.assertLessEqual(len(payload), PROFILE.MAX_DIAGNOSTIC_BYTES)
+            self.assertNotIn(b"/", payload)
+            self.assertNotIn(b"PRIVATE", payload)
+        finally:
+            os.close(read_fd)
+
+    def test_profile_diagnostic_rejects_unallowlisted_category(self):
+        read_fd, write_fd = os.pipe2(os.O_CLOEXEC)
+        try:
+            with mock.patch.dict(
+                os.environ, {PROFILE.DIAGNOSTIC_ENV: str(write_fd)}, clear=False
+            ):
+                PROFILE._emit_diagnostic("private-path-and-exception")
+            os.close(write_fd)
+            self.assertEqual(os.read(read_fd, 1), b"")
+        finally:
+            os.close(read_fd)
+            try:
+                os.close(write_fd)
+            except OSError:
+                pass
+
+    def test_profile_diagnostic_fd_failures_fail_closed(self):
+        for failure in ("inheritable", "write", "close"):
+            with self.subTest(failure=failure):
+                read_fd, write_fd = os.pipe2(os.O_CLOEXEC)
+                try:
+                    with mock.patch.dict(
+                        os.environ, {PROFILE.DIAGNOSTIC_ENV: str(write_fd)}, clear=False
+                    ):
+                        if failure == "inheritable":
+                            patcher = mock.patch.object(
+                                PROFILE.os, "set_inheritable", side_effect=OSError("blocked")
+                            )
+                        elif failure == "write":
+                            patcher = mock.patch.object(
+                                PROFILE.os, "write", side_effect=OSError("blocked")
+                            )
+                        else:
+                            patcher = mock.patch.object(
+                                PROFILE.os, "close", side_effect=OSError("blocked")
+                            )
+                        with patcher:
+                            self.assertFalse(PROFILE._emit_diagnostic("attested"))
+                    payload = os.read(read_fd, PROFILE.MAX_DIAGNOSTIC_BYTES + 1)
+                    if failure == "close":
+                        self.assertEqual(payload, b"profile-status=attested\n")
+                    else:
+                        self.assertEqual(payload, b"")
+                finally:
+                    os.close(read_fd)
+                    try:
+                        os.close(write_fd)
+                    except OSError:
+                        pass
+
+    def test_marker_emission_failure_never_execs_proton(self):
+        temporary, root, paths, hashes, digest = self.fixture()
+        descriptors = [(name, os.open(path, os.O_RDONLY)) for name, path in paths.items()]
+        original_environment = {
+            variable: os.environ.get(variable)
+            for variable in PROFILE.PROFILE_ENV.values()
+        }
+        try:
+            with mock.patch.dict(
+                os.environ,
+                {
+                    **{PROFILE.PROFILE_ENV[name]: path for name, path in paths.items()},
+                    "OGC_SELECTED_PROTON_PROFILE_ID": PROFILE.PROFILE_ID,
+                    "OGC_SELECTED_PROTON_PROFILE_SHA256": PROFILE.PROFILE_DIGEST,
+                },
+                clear=False,
+            ), mock.patch.object(
+                PROFILE, "_open_and_attest", return_value=(descriptors, {})
+            ), mock.patch.object(
+                PROFILE, "_emit_diagnostic", return_value=False
+            ), mock.patch.object(PROFILE.os, "execv") as execv:
+                self.assertEqual(PROFILE.main(["run", "./fixture"]), 125)
+                execv.assert_not_called()
+        finally:
+            for _, fd in descriptors:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+            for variable, value in original_environment.items():
+                if value is None:
+                    os.environ.pop(variable, None)
+                else:
+                    os.environ[variable] = value
+            temporary.cleanup()
+
     def test_valid_profile_is_bounded_and_hashes_all_five_inputs(self):
         temporary, root, paths, hashes, digest = self.fixture()
         try:
@@ -117,21 +221,22 @@ class SelectedProtonProfileTests(unittest.TestCase):
     def test_namespace_replacement_after_hash_refuses(self):
         temporary, root, paths, hashes, digest = self.fixture()
         try:
-            original_stat = PROFILE.os.stat
             replacement_done = False
             target = Path(paths["ntdll_unix"])
             replacement = root / "replacement"
             replacement.write_bytes(target.read_bytes())
 
-            def replacing_stat(path, *args, **kwargs):
+            original_open = PROFILE.os.open
+
+            def replacing_open(path, *args, **kwargs):
                 nonlocal replacement_done
-                result = original_stat(path, *args, **kwargs)
+                result = original_open(path, *args, **kwargs)
                 if path == paths["ntdll_unix"] and not replacement_done:
                     replacement_done = True
                     os.replace(replacement, target)
                 return result
 
-            with mock.patch.object(PROFILE.os, "stat", side_effect=replacing_stat):
+            with mock.patch.object(PROFILE.os, "open", side_effect=replacing_open):
                 with self.assertRaises(PROFILE.ProfileError):
                     self.attest(paths, hashes, digest)
         finally:
@@ -220,7 +325,73 @@ class SelectedProtonProfileTests(unittest.TestCase):
         self.assertLess(prefix, registry)
         self.assertLess(registry, launch)
         self.assertIn('"${profile_attestor:-${proton_bin}}"', source)
+        self.assertIn('"${profile_attestor_sha256}"', source)
+        self.assertIn('observer_collision_prelaunch_run_verified_profile "$@"', source)
+        self.assertNotIn('[proton, "run", "reg.exe"', source)
+        self.assertNotIn('[proton, "run", "cmd.exe"', source)
         self.assertIn('bash "${launcher}" "${profile_attestor}"', source)
+
+    def test_full_launcher_uses_authenticated_in_memory_profile_source_loader(self):
+        launcher = (ROOT / "scripts" / "launch-headless-fixture.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("O_NOFOLLOW", launcher)
+        self.assertIn("O_CLOEXEC", launcher)
+        self.assertIn("hashlib.sha256", launcher)
+        self.assertIn("compile(b\"\".join(chunks)", launcher)
+        self.assertNotIn('exec "${profile_attestor}"', launcher)
+        self.assertIn('arguments = ["run", "./skse64_loader.exe"]', launcher)
+
+    def test_full_launcher_valid_loader_passes_exact_argv_and_rejects_symlink_marker(self):
+        temporary = tempfile.TemporaryDirectory()
+        root = Path(temporary.name)
+        game = root / "game"
+        game.mkdir(mode=0o700)
+        argv_log = root / "argv.log"
+        fake_proton = root / "fake-proton"
+        fake_proton.write_text(
+            "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" > \"$OGC_ARGV_LOG\"\n",
+            encoding="ascii",
+        )
+        fake_proton.chmod(0o700)
+        profile = root / "profile.py"
+        profile.write_text(
+            "import os, sys\n"
+            "os.execv(os.environ['OGC_FAKE_PROTON'], [os.environ['OGC_FAKE_PROTON'], *sys.argv[1:]])\n",
+            encoding="ascii",
+        )
+        profile.chmod(0o600)
+        env = {
+            **os.environ,
+            "OGC_FAKE_PROTON": str(fake_proton),
+            "OGC_ARGV_LOG": str(argv_log),
+        }
+        launcher = ROOT / "scripts" / "launch-headless-fixture.sh"
+        try:
+            result = subprocess.run(
+                ["bash", str(launcher), str(profile),
+                 hashlib.sha256(profile.read_bytes()).hexdigest(), str(game), "unused"],
+                env=env, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(argv_log.read_text(encoding="ascii"), "run ./skse64_loader.exe\n")
+
+            marker = root / "marker.py"
+            marker.write_text(
+                f"from pathlib import Path\nPath({str(root / 'ran')!r}).write_text('ran')\n",
+                encoding="ascii",
+            )
+            link = root / "profile-link.py"
+            link.symlink_to(marker)
+            refused = subprocess.run(
+                ["bash", str(launcher), str(link),
+                 hashlib.sha256(marker.read_bytes()).hexdigest(), str(game), "unused"],
+                env=env, capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertFalse(root.joinpath("ran").exists())
+        finally:
+            temporary.cleanup()
 
 
 if __name__ == "__main__":

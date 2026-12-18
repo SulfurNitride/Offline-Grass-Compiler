@@ -88,6 +88,8 @@ namespace ogc
         }
     };
 
+    // Area classification is exact for the supplied binary32 vertices;
+    // interval uncertainty falls back to bounded integer predicates.
     [[nodiscard]] CollisionGeometryValidationResult ValidateCollisionTriangle(
         const CollisionTriangle& triangle);
 

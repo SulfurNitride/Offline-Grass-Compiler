@@ -4,9 +4,14 @@ set -euo pipefail
 export VCPKG_MAX_CONCURRENCY=4
 export CMAKE_BUILD_PARALLEL_LEVEL=4
 
+build_dir="${OGC_BUILD_DIR:-/work/build}"
+dist_dir="${OGC_DIST_DIR:-/work/dist}"
+vcpkg_installed_dir="${OGC_VCPKG_INSTALLED_DIR:-/work/build/vcpkg_installed}"
+project_version="0.3.77"
+
 cmake \
     -S /work \
-    -B /work/build \
+    -B "${build_dir}" \
     -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" \
@@ -15,13 +20,15 @@ cmake \
     -DVCPKG_OVERLAY_TRIPLETS=/work/cmake/triplets \
     -DVCPKG_TARGET_TRIPLET=x64-windows-clang-linux \
     -DVCPKG_HOST_TRIPLET=x64-linux \
+    -DVCPKG_INSTALLED_DIR="${vcpkg_installed_dir}" \
+    -DVCPKG_MANIFEST_INSTALL=OFF \
     -DBUILD_TESTING=OFF
 
-cmake --build /work/build --target package_mod --parallel 4
+cmake --build "${build_dir}" --target package_mod --parallel 4
 
-mkdir -p /work/dist
+mkdir -p "${dist_dir}"
 cmake -E copy_if_different \
-    /work/build/GrassOracle-0.3.67.zip \
-    /work/dist/GrassOracle-0.3.67.zip
+    "${build_dir}/GrassOracle-${project_version}.zip" \
+    "${dist_dir}/GrassOracle-${project_version}.zip"
 
-echo "Built /work/dist/GrassOracle-0.3.67.zip"
+echo "Built ${dist_dir}/GrassOracle-${project_version}.zip"

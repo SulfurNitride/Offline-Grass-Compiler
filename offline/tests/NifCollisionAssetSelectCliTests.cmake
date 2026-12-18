@@ -16,6 +16,9 @@ endif()
 if(NOT help_output MATCHES "--catalog-only")
     message(FATAL_ERROR "--help omitted the bounded catalog-only diagnostic option")
 endif()
+if(NOT help_output MATCHES "--nested-capsule-placement-diagnostic")
+    message(FATAL_ERROR "--help omitted the nested capsule diagnostic option")
+endif()
 
 execute_process(
     COMMAND "${CLI}" --version

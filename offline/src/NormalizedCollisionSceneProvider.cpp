@@ -1,5 +1,7 @@
 #include "ogc/NormalizedCollisionSceneProvider.h"
 
+#include "ogc/CollisionCapsule.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -168,6 +170,7 @@ namespace ogc
         maximumQueryHits_ = 0u;
         scenes_.clear();
         queryHits_.clear();
+        queryPrimitiveIndices_.clear();
         resultHits_.clear();
 
         if (!ValidProviderLimits(limits)) {
@@ -392,6 +395,8 @@ namespace ogc
 
             queryHits_.reserve(limits.maximumQueryHits);
             queryHits_.resize(limits.maximumQueryHits);
+            queryPrimitiveIndices_.reserve(limits.maximumTriangles);
+            queryPrimitiveIndices_.resize(limits.maximumTriangles);
             resultHits_.reserve(limits.maximumQueryHits);
             scenes_ = std::move(candidateScenes);
             maximumQueryHits_ = limits.maximumQueryHits;
@@ -406,6 +411,7 @@ namespace ogc
             maximumQueryHits_ = 0u;
             scenes_.clear();
             queryHits_.clear();
+            queryPrimitiveIndices_.clear();
             resultHits_.clear();
             return AllocationFailure();
         } catch (const std::length_error&) {
@@ -413,6 +419,7 @@ namespace ogc
             maximumQueryHits_ = 0u;
             scenes_.clear();
             queryHits_.clear();
+            queryPrimitiveIndices_.clear();
             resultHits_.clear();
             return LengthFailure();
         }
@@ -463,7 +470,8 @@ namespace ogc
             nullptr,
             {},
             {},
-            message };
+            message,
+            std::nullopt };
     }
 
     NgioSceneAvailabilityResult NormalizedCollisionSceneProvider::CheckScene(
@@ -542,7 +550,8 @@ namespace ogc
                 nullptr,
                 {},
                 {},
-                "ray query requires a valid active scene identity" };
+                "ray query requires a valid active scene identity",
+                std::nullopt };
         }
         const auto* scene = FindScene(active);
         if (scene == nullptr) {
@@ -556,7 +565,8 @@ namespace ogc
                 &scene->identity,
                 {},
                 {},
-                std::move(error) };
+                std::move(error),
+                std::nullopt };
         };
 
         if (request.shape != NgioCastShape::ray ||
@@ -623,7 +633,8 @@ namespace ogc
                 hitIndex + 1u,
                 hit.fraction,
                 hit.position,
-                hit.normal });
+                hit.normal,
+                NgioHitGeometryKind::rayContact });
         }
         return {
             NgioProviderStatus::ready,
@@ -631,7 +642,8 @@ namespace ogc
             std::span<const NgioRawHit>(resultHits_.data(), resultHits_.size()),
             std::span<const NgioBodyMetadata>(
                 scene->bodies.data(), scene->bodies.size()),
-            {} };
+            {},
+            std::nullopt };
     }
 
     NgioHitBatchResult NormalizedCollisionSceneProvider::QueryPhantom(
@@ -639,7 +651,6 @@ namespace ogc
         const NgioCastRequest& request) const
     {
         ClearQueryWorkspace();
-        (void)request;
         if (!built_) {
             return UnknownHitBatch(
                 "normalized collision provider has not completed a successful build");
@@ -650,19 +661,202 @@ namespace ogc
                 nullptr,
                 {},
                 {},
-                "phantom query requires a valid owner scene identity" };
+                "phantom query requires a valid owner scene identity",
+                std::nullopt };
         }
         const auto* scene = FindScene(owner);
         if (scene == nullptr) {
             return UnknownHitBatch(
                 "normalized collision provider does not know this scene identity");
         }
+        if (request.shape == NgioCastShape::box) {
+            return {
+                NgioProviderStatus::unsupported,
+                &scene->identity,
+                {},
+                {},
+                "normalized collision provider does not implement box phantoms",
+                std::nullopt };
+        }
+        if (request.shape != NgioCastShape::capsule) {
+            return {
+                NgioProviderStatus::invalidInput,
+                &scene->identity,
+                {},
+                {},
+                "normalized phantom query requires a capsule shape",
+                std::nullopt };
+        }
+        if (!FiniteVector(request.start) || !FiniteVector(request.end) ||
+            !FiniteVector(request.halfExtents) ||
+            !std::isfinite(request.capsuleRadius) ||
+            !std::isfinite(request.verticalSpan)) {
+            return {
+                NgioProviderStatus::invalidInput,
+                &scene->identity,
+                {},
+                {},
+                "normalized capsule phantom contains non-finite dimensions",
+                std::nullopt };
+        }
+        if (request.start == request.end || request.capsuleRadius <= 0.0F ||
+            request.verticalSpan <= 0.0F ||
+            request.halfExtents[0] != request.capsuleRadius ||
+            request.halfExtents[1] != request.capsuleRadius ||
+            request.halfExtents[2] != request.verticalSpan * 0.5F) {
+            return {
+                NgioProviderStatus::invalidInput,
+                &scene->identity,
+                {},
+                {},
+                "normalized capsule phantom dimensions are inconsistent",
+                std::nullopt };
+        }
+        if (scene->triangles.empty()) {
+            return {
+                NgioProviderStatus::noHit,
+                &scene->identity,
+                {},
+                {},
+                {},
+                std::size_t{ 0u } };
+        }
+
+        const auto saturating = [](double value) noexcept {
+            constexpr double maxFloat =
+                static_cast<double>((std::numeric_limits<float>::max)());
+            if (value > maxFloat) {
+                return (std::numeric_limits<float>::max)();
+            }
+            if (value < -maxFloat) {
+                return -(std::numeric_limits<float>::max)();
+            }
+            return static_cast<float>(value);
+        };
+        CollisionAabb bounds{};
+        for (std::size_t axis = 0u; axis < 3u; ++axis) {
+            const auto start = static_cast<double>(request.start[axis]);
+            const auto end = static_cast<double>(request.end[axis]);
+            const auto radius = static_cast<double>(request.capsuleRadius);
+            bounds.minimum[axis] = saturating((std::min)(start, end) - radius);
+            bounds.maximum[axis] = saturating((std::max)(start, end) + radius);
+        }
+        const auto broadphase = scene->bvh.QueryAabb(
+            bounds,
+            std::span<std::uint32_t>(queryPrimitiveIndices_.data(),
+                queryPrimitiveIndices_.size()));
+        if (broadphase.status == CollisionQueryStatus::noHit) {
+            return {
+                NgioProviderStatus::noHit,
+                &scene->identity,
+                {},
+                {},
+                {},
+                std::size_t{ 0u } };
+        }
+        if (broadphase.status != CollisionQueryStatus::ready) {
+            return {
+                NgioProviderStatus::unsupported,
+                &scene->identity,
+                {},
+                {},
+                broadphase.error.empty() ?
+                    "normalized capsule broad phase exceeded provider bounds" :
+                    broadphase.error,
+                std::nullopt };
+        }
+        std::sort(
+            queryPrimitiveIndices_.begin(),
+            queryPrimitiveIndices_.begin() +
+                static_cast<std::ptrdiff_t>(broadphase.hitCount),
+            [&scene](std::uint32_t left, std::uint32_t right) noexcept {
+                return scene->triangles[left].key < scene->triangles[right].key;
+            });
+        std::uint64_t previousBody = 0u;
+        bool bodyGroup = false;
+        bool bodyPublished = false;
+        for (std::size_t index = 0u; index < broadphase.hitCount; ++index) {
+            const auto primitive = queryPrimitiveIndices_[index];
+            if (primitive >= scene->triangles.size()) {
+                return {
+                    NgioProviderStatus::unsupported,
+                    &scene->identity,
+                    {},
+                    {},
+                    "normalized capsule broad phase returned an invalid primitive",
+                    std::nullopt };
+            }
+            const auto& triangle = scene->triangles[primitive];
+            if (!bodyGroup || triangle.key.body != previousBody) {
+                previousBody = triangle.key.body;
+                bodyGroup = true;
+                bodyPublished = false;
+            }
+            if (bodyPublished) {
+                continue;
+            }
+            const auto overlap = ClassifyNormalizedCapsuleTriangleOverlap(
+                CollisionCapsule{ request.start, request.end,
+                    request.capsuleRadius }, triangle);
+            if (overlap.status == CollisionCapsuleOverlapStatus::arithmeticOverflow) {
+                return {
+                    NgioProviderStatus::unsupported,
+                    &scene->identity,
+                    {},
+                    {},
+                    overlap.error.empty() ?
+                        "normalized capsule narrow phase overflowed" : overlap.error,
+                    std::nullopt };
+            }
+            if (overlap.status == CollisionCapsuleOverlapStatus::invalidInput) {
+                return {
+                    NgioProviderStatus::unsupported,
+                    &scene->identity,
+                    {},
+                    {},
+                    overlap.error.empty() ?
+                        "normalized capsule narrow phase rejected scene geometry" :
+                        overlap.error,
+                    std::nullopt };
+            }
+            if (!overlap) {
+                continue;
+            }
+            if (resultHits_.size() >= maximumQueryHits_) {
+                return {
+                    NgioProviderStatus::unsupported,
+                    &scene->identity,
+                    {},
+                    {},
+                    "normalized capsule phantom hit workspace is exhausted",
+                    std::nullopt };
+            }
+            resultHits_.push_back({
+                triangle.key.body,
+                resultHits_.size() + 1u,
+                0.0F,
+                {},
+                {},
+                NgioHitGeometryKind::phantomBodyPair });
+            bodyPublished = true;
+        }
+        if (resultHits_.empty()) {
+            return {
+                NgioProviderStatus::noHit,
+                &scene->identity,
+                {},
+                {},
+                {},
+                broadphase.hitCount };
+        }
         return {
-            NgioProviderStatus::unsupported,
+            NgioProviderStatus::ready,
             &scene->identity,
+            std::span<const NgioRawHit>(resultHits_.data(), resultHits_.size()),
+            std::span<const NgioBodyMetadata>(
+                scene->bodies.data(), scene->bodies.size()),
             {},
-            {},
-            "normalized collision provider implements ray queries only" };
+            broadphase.hitCount };
     }
 
     NgioVisualShapeResult

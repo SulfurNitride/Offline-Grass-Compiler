@@ -30,6 +30,9 @@ namespace ogc
             "      --collision-cgid-assembly-preflight\n"
             "                                      Assemble/validate collision-aware CGID bytes in memory\n"
             "                                      (requires ray placement; never writes output).\n"
+            "      --grass-control-ini FILE        Read one explicit canonical GrassControl/NGIO\n"
+            "                                      collision settings file (mutually exclusive with\n"
+            "                                      manual collision ray settings).\n"
             "      --collision-ray-depth F          Explicit finite normalized ray depth (0..1000000).\n"
             "      --collision-ray-height F         Explicit finite normalized ray height (0..1000000].\n"
             "      --collision-layer-mask N        Explicit nonzero normalized collision-layer mask.\n"
@@ -40,6 +43,9 @@ namespace ogc
             "      --replace-existing              Permit replacement of exact planned leaves.\n"
             "      --resume-identical              Reuse only exact existing canonical leaves.\n"
             "      --allow-unverified-empty-cgid   Opt into the unverified empty-cell document.\n"
+            "      --allow-unverified-no-grass-worldspace\n"
+            "                                      Opt into nonempty CGIDs in NoGrass worlds.\n"
+            "      --allow-unverified-missing-ltex  Opt into cells with unresolved LTEX links.\n"
             "      --settings-ini FILE             Read an explicit settings file; repeatable.\n"
             "      --min-grass-size N              Override iMinGrassSize with int32 N.\n"
             "      --max-grass-types-per-texture N Override the grass-type limit with int32 N.\n"
@@ -49,7 +55,10 @@ namespace ogc
             "\n"
             "Options must precede the explicit plugin load order. Execution requires at\n"
             "least one plugin. Generation requires --generate-grass and at least one\n"
-            "--asset-source. Successful help/version output is human-readable control\n"
+            "--asset-source. The planner includes all winning primary-LAND jobs; NGIO\n"
+            "pregeneration skip/only worldspace filters and the direct task grid\n"
+            "are not applied.\n"
+            "Successful help/version output is human-readable control\n"
             "output; schema-1 NDJSON applies to execution and execution-error runs.\n";
 
         template <class T>
@@ -153,6 +162,22 @@ namespace ogc
                     ++index;
                     continue;
                 }
+                if (option == "--grass-control-ini") {
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(
+                            index,
+                            "option --grass-control-ini requires a non-empty file path");
+                    }
+                    if (options.grassControlIniPath) {
+                        return Invalid(
+                            index,
+                            "option --grass-control-ini must not be repeated");
+                    }
+                    options.grassControlIniPath = std::filesystem::path(
+                        std::string(arguments[index + 1u]));
+                    index += 2u;
+                    continue;
+                }
                 if (option == "--collision-ray-depth" ||
                     option == "--collision-ray-height") {
                     if (index + 1u >= arguments.size()) {
@@ -238,6 +263,16 @@ namespace ogc
                 }
                 if (option == "--allow-unverified-empty-cgid") {
                     options.allowUnverifiedEmptyCgid = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--allow-unverified-no-grass-worldspace") {
+                    options.allowUnverifiedNoGrassWorldspace = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--allow-unverified-missing-ltex") {
+                    options.allowUnverifiedMissingLtex = true;
                     ++index;
                     continue;
                 }
@@ -347,6 +382,8 @@ namespace ogc
                 options.collisionRayDepth.has_value() ||
                 options.collisionRayHeight.has_value() ||
                 options.collisionLayerMask.has_value();
+            const bool hasGrassControlConfig =
+                options.grassControlIniPath.has_value();
             if (options.collisionRayPlacementPreflight &&
                 !options.collisionScenePreflight) {
                 return Invalid(
@@ -359,6 +396,17 @@ namespace ogc
                     arguments.size(),
                     "--collision-cgid-assembly-preflight requires --collision-ray-placement-preflight");
             }
+            if (hasGrassControlConfig &&
+                !options.collisionRayPlacementPreflight) {
+                return Invalid(
+                    arguments.size(),
+                    "--grass-control-ini requires --collision-ray-placement-preflight");
+            }
+            if (hasGrassControlConfig && hasCollisionRaySetting) {
+                return Invalid(
+                    arguments.size(),
+                    "--grass-control-ini is mutually exclusive with manual collision ray settings");
+            }
             if (hasCollisionRaySetting &&
                 !options.collisionRayPlacementPreflight) {
                 return Invalid(
@@ -366,6 +414,7 @@ namespace ogc
                     "collision ray settings require --collision-ray-placement-preflight");
             }
             if (options.collisionRayPlacementPreflight &&
+                !hasGrassControlConfig &&
                 (!options.collisionRayDepth || !options.collisionRayHeight ||
                  !options.collisionLayerMask)) {
                 return Invalid(
@@ -374,7 +423,9 @@ namespace ogc
             }
             if (options.collisionScenePreflight &&
                 (options.replaceExisting || options.resumeIdentical ||
-                 options.allowUnverifiedEmptyCgid)) {
+                 options.allowUnverifiedEmptyCgid ||
+                 options.allowUnverifiedNoGrassWorldspace ||
+                 options.allowUnverifiedMissingLtex)) {
                 return Invalid(
                     arguments.size(),
                     "collision-scene preflight cannot be combined with publication policy flags");
@@ -388,6 +439,8 @@ namespace ogc
             if ((options.replaceExisting ||
                     options.resumeIdentical ||
                     options.allowUnverifiedEmptyCgid ||
+                    options.allowUnverifiedNoGrassWorldspace ||
+                    options.allowUnverifiedMissingLtex ||
                     (!options.assetSourceTexts.empty() &&
                         !options.collisionScenePreflight)) &&
                 !options.generateGrass) {

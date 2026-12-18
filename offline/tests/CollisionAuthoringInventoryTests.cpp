@@ -1928,6 +1928,49 @@ int main()
     const auto sharedOwners = ogc::BuildNifCollisionOwnerAttachmentIndex(
         sharedInventory.inventory, sharedCatalog.catalog, sharedOwnerLimits);
     Require(static_cast<bool>(sharedOwners), "shared-asset owner index");
+    auto blockedCellReferenceLimit = ogc::NifCollisionCellSceneLimits{};
+    blockedCellReferenceLimit.maximumReferences = 1u;
+    const auto blockedBeforeLimit = ogc::BuildNifCollisionDirectCellScene(
+        0u,
+        sharedPhysical.value,
+        sharedInventory.inventory,
+        sharedOwners.index,
+        sharedFixture.winners,
+        blockedCellReferenceLimit);
+    Require(
+        !blockedBeforeLimit && blockedBeforeLimit.triangles.empty() &&
+            blockedBeforeLimit.bodies.empty() &&
+            blockedBeforeLimit.counters.references == 2u &&
+            blockedBeforeLimit.status ==
+                ogc::NifCollisionCellSceneStatus::unsupportedCellIdentity,
+        "unsupported CELL identity takes precedence over irrelevant reference cap");
+    const auto physicalBlockedInventory = ogc::BuildCollisionAuthoringInventory(
+        physical.value, catalog.catalog, sharedInventoryLimits);
+    Require(static_cast<bool>(physicalBlockedInventory),
+        "physical-blocker scene inventory");
+    const auto physicalBlockedOwners = ogc::BuildNifCollisionOwnerAttachmentIndex(
+        physicalBlockedInventory.inventory, catalog.catalog, sharedOwnerLimits);
+    Require(static_cast<bool>(physicalBlockedOwners),
+        "physical-blocker scene owner index");
+    const auto physicalBlockedBeforeLimit =
+        ogc::BuildNifCollisionDirectCellScene(
+            0u,
+            physical.value,
+            physicalBlockedInventory.inventory,
+            physicalBlockedOwners.index,
+            fixture.winners,
+            blockedCellReferenceLimit);
+    Require(
+        !physicalBlockedBeforeLimit &&
+            physicalBlockedBeforeLimit.triangles.empty() &&
+            physicalBlockedBeforeLimit.bodies.empty() &&
+            physicalBlockedBeforeLimit.counters.references >
+                blockedCellReferenceLimit.maximumReferences &&
+            physicalBlockedBeforeLimit.status ==
+                ogc::NifCollisionCellSceneStatus::incompleteDirectReferences &&
+            physicalBlockedBeforeLimit.referenceStatus ==
+                ogc::NifCollisionReferencePlacementStatus::physicalBlocked,
+        "physical CELL blocker takes precedence over irrelevant reference cap");
     const auto sharedOwnerDigest =
         sharedOwners.index.Entries()[0].attachment.geometryDigest;
     const auto sharedOwnerVertex =
@@ -2045,6 +2088,23 @@ int main()
             limitedCellScene.status ==
                 ogc::NifCollisionCellSceneStatus::resourceLimit,
         "direct-slice aggregate triangle limit is transactional");
+    auto candidateReferenceLimit = ogc::NifCollisionCellSceneLimits{};
+    candidateReferenceLimit.maximumReferences = 1u;
+    const auto limitedCandidateReferences = ogc::BuildNifCollisionDirectCellScene(
+        0u,
+        scenePhysical.value,
+        sceneInventory.inventory,
+        sceneOwners.index,
+        sceneFixture.winners,
+        candidateReferenceLimit);
+    Require(
+        !limitedCandidateReferences &&
+            limitedCandidateReferences.triangles.empty() &&
+            limitedCandidateReferences.bodies.empty() &&
+            limitedCandidateReferences.counters.references == 2u &&
+            limitedCandidateReferences.status ==
+                ogc::NifCollisionCellSceneStatus::resourceLimit,
+        "eligible oversized CELL still refuses before geometry allocation");
     const auto mismatchedCellScene = ogc::BuildNifCollisionDirectCellScene(
         0u,
         scenePhysical.value,

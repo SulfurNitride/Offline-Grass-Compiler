@@ -27,7 +27,7 @@ Generation requires an absolute output path whose final component is exact
 and the enabled plugin load order in first-to-last order:
 
 ```bash
-./build/offline/offline_compile_plan \
+./build/offline-native/offline_compile_plan \
   --generate-grass "/absolute/output/Grass" \
   --asset-source "loose=/highest/priority/Data" \
   --asset-source "bsa=/next/archive.bsa" \
@@ -85,6 +85,42 @@ native file-versus-omission behavior has not yet been observed. The caller must
 explicitly supply `--allow-unverified-empty-cgid` to select the codec's
 canonical four-byte document; that selection is emitted as
 `empty_cell_policy:"write-four-byte-cgid-explicit-opt-in"`.
+The current compiler separately rejects a nonempty project CGID when the
+winning WRLD DATA carries `NoGrass`. The explicit
+`--allow-unverified-no-grass-worldspace` flag retains those project bytes for
+comparison; it is not native writer validation. See
+[ADR-0111](../decisions/0111-gate-unverified-no-grass-worldspace-output.md).
+If winning WRLD DATA is absent, generation refuses the job regardless of
+opt-in; diagnostic parsing still reports the missing field.
+Unresolved effective LAND texture links are a separate default refusal.
+`--allow-unverified-missing-ltex` preserves the project's current grassless
+interpretation for controlled comparison without claiming a native fallback;
+see [ADR-0112](../decisions/0112-gate-unresolved-land-texture-output.md).
+Per-cell events include the distinct unresolved LTEX FormKeys as well as the
+number of affected effective layer slots.
+
+The planner considers every nondeleted winning primary-LAND record in the
+supplied load order. When distinct LAND FormKeys form jobs for one resolved
+CELL, a `land-supplier-conflict` event exposes their source records and the
+winning CELL's source. It is available during ordinary planning as well as
+generation. Its source-plugin/record order is provenance only; the native
+supplier remains unresolved and duplicate output still refuses. See the
+[event schema](cli-event-schema.md).
+
+A record that cannot form a cell job is reported as a
+`landscape-failure`. For constructed jobs, the
+`worldspace_scope:"all-winning-primary-land-jobs"`,
+`ngio_worldspace_filter_status:"not-applied"`, and
+`ngio_direct_task_grid_status:"not-applied"` fields distinguish this project
+scope from NGIO-NG pregeneration's worldspace `skip`/`only` filters and direct
+`[-64,64]` task square. Those scheduling constraints are not applied by the
+current compiler, including when `--grass-control-ini` supplies collision
+settings. Under pinned NGIO-NG
+compiled defaults, one two-master and 460 five-master project jobs lie in
+skipped worlds, while a disjoint 17,742 five-master zero-type Solstheim jobs
+lie outside the direct task square. The actual user configuration and native
+per-cell saves remain unknown. See the [scope experiment](../experiments/ngio-worldspace-generation-scope.md)
+and [ADR-0114](../decisions/0114-explicit-all-land-worldspace-scope.md).
 
 ## Progress and GUI seam
 
@@ -106,7 +142,8 @@ zero published bytes while satisfying every planned cell.
 
 ## Controlled stock validation
 
-**Confirmed:** The pinned-LZ4 executable was run against the explicit stock
+**Confirmed (historical publication, before the NoGrass and missing-LTEX
+gates):** The pinned-LZ4 executable was run against the explicit stock
 `Skyrim.esm` plus `Update.esm` load order with caller-ordered
 `Skyrim - Meshes1.bsa`, then `Skyrim - Meshes0.bsa`, and the explicit
 `--allow-unverified-empty-cgid` policy. Create-new produced 15,648 files and
@@ -114,8 +151,12 @@ zero published bytes while satisfying every planned cell.
 with zero attempts and an unchanged sorted-leaf manifest. A same-size
 byte-mismatch was classified as `resume-preflight-mismatch` before publication;
 a one-missing-leaf run published exactly one file and reused the other 15,647.
-The complete final corpus passed the existing strict inspector with four
-workers and exact byte round trips for all 15,648 files.
+The complete corpus passed the existing strict inspector with four workers
+and exact byte round trips for all 15,648 files. Repeating that corpus with
+the current CLI requires all three explicit unverified-policy opt-ins; the
+independent [NoGrass](../experiments/cgid-no-grass-worldspace-publication.md)
+and [missing-LTEX](../experiments/cwtesthold-missing-ltex-000844.md) gates
+keep their native questions open.
 
 This is controlled offline CLI evidence for the primary-LAND path only. It does
 not validate native Skyrim resume behavior, collision filtering, scene
@@ -126,13 +167,16 @@ reimplement load-order, asset, placement, assembly, or filesystem policy.
 
 ## Accuracy boundary
 
-This mode is exact for the successful primary owning-LAND path covered by the
-controlled stock oracle. Its start event explicitly reports
+This mode reproduces the retained native target fixture's 7,781 packed
+instances, with the documented allocator-derived auxiliary-field exception;
+the broader stock corpus has project-internal byte reproducibility, not a
+native per-cell equivalence proof. Its start event explicitly reports
 `scene_query_mode:"primary-terrain-only"`; all scene-query counters are zero
 because the CLI does not yet inject a backend. It therefore does not construct
 the loaded reference/Havok scene used by NGIO collision and cliff relocation,
-resolve the Soul Cairn
-missing-VHGT initializer, or claim support for arbitrary legacy NIF roots. The
+or claim support for arbitrary legacy NIF roots. The guarded Soul Cairn
+missing-VHGT initializer has a separate bounded
+[checkpoint](../experiments/soul-cairn-missing-vhgt-initialization.md). The
 CGID triangle-total word is deterministic canonical zero because Skyrim's grass
 constructor supplies uninitialized allocator residue; loader/render equivalence
 still has a separate designed experiment.

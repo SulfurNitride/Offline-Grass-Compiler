@@ -1,0 +1,36 @@
+{
+  "spec_sha256": "0d08508d699b0d8357bd6f75368724de8a9cea87c1aa6a6727e2d8860c347179",
+  "schema": 4,
+  "base_semantic_fixture_sha256": "975ea29adce8f65caa5fd039b85e4ff8a85cf282573d7d46b4e3bb3ad0e90890",
+  "base_artifact_sha256": "587ddc3df5226385f091cc05ed45f2235fbc072051b16c121ce85ac3b0d502a2",
+  "event": "land-texture-selection-experiment-v4",
+  "contract": "ogc-land-texture-selection-staging-v4",
+  "generator_id": "ogc-land-texture-selection-plugin-fixture-v4",
+  "artifact_id": "ogc-land-texture-selection-plugin-v4",
+  "plugin_name": "OgcLandTextureSelectionFixtureV4.esp",
+  "worldspace_edid": "OGC_LandTextureSelectionV4World",
+  "ltex_edids": {
+    "K0": "OGC_V4_K0",
+    "K1": "OGC_V4_K1",
+    "K2": "OGC_V4_K2"
+  },
+  "scalar_field": "SNAM",
+  "scalar_name": "TextureSpecularExponent",
+  "scalar_fingerprints": {
+    "K0": 17,
+    "K1": 34,
+    "K2": 51
+  },
+  "artifact_binding": {
+    "artifact_sha256": "a50ce7405cb0d9783c5f2c48bb9dca5be31678dc89b38e61f08bd5f4843cad81",
+    "artifact_size": 120999
+  },
+  "evidence": {
+    "xedit_commit": "93cc0bc5a1251936c3c7859eee3150eda12a62d7",
+    "xedit_location": "Core/wbDefinitionsTES5.pas:8000-8015",
+    "mutagen_commit": "8c353751dfe442d5bfa943f142543a2416b624e8",
+    "mutagen_location": "Mutagen.Bethesda.Skyrim/Records/Major Records/LandscapeTexture.xml:3-19",
+    "commonlib_commit": "274b463677936660797b6ada518258fe5e235f3a",
+    "commonlib_location": "include/RE/T/TESLandTexture.h:40-50"
+  }
+}

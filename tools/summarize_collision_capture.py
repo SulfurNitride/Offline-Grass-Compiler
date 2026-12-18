@@ -17,8 +17,19 @@ from pathlib import Path
 
 
 MARKER = '{"schema":'
-CAPTURE_SCHEMA = 20
+LEGACY_CAPTURE_SCHEMA = 22
+CAPTURE_SCHEMA = 23
+SUPPORTED_CAPTURE_SCHEMAS = (LEGACY_CAPTURE_SCHEMA, CAPTURE_SCHEMA)
 SET_ROTATION_EXPERIMENT_SAMPLE_COUNT = 13
+SET_ROTATION_SOURCE_RANGE_BYTES = 16
+SET_ROTATION_DESTINATION_RANGE_BYTES = 48
+SET_ROTATION_RANGE_NONALIAS_OBSERVATION_KIND = (
+    "verified-caller-source-destination-range-nonalias"
+)
+SET_ROTATION_CONSTANT_OPERAND_RVAS = (0x193B300, 0x193AF40, 0x193B310)
+SET_ROTATION_CONSTANT_OPERAND_COUNT = 3
+SET_ROTATION_CONSTANT_OPERAND_WORD_COUNT = 4
+SET_ROTATION_MXCSR_BOUNDARY_COUNT = 3
 SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT = SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
 SET_ROTATION_ABI_OBSERVER_XMM_VALUE_COUNT = (
     SET_ROTATION_ABI_OBSERVER_SAMPLE_COUNT * 16 * 4
@@ -43,6 +54,12 @@ SET_ROTATION_EXPERIMENT_INPUT_QUATERNION_BITS = (
 )
 CAPSULE_PINE05_FIXTURE_PATH = "meshes/landscape/trees/treepineforest05.nif"
 CAPSULE_PINE04_FIXTURE_PATH = "meshes/landscape/trees/treepineforest04.nif"
+CONTROLLED_TRACE_FIXTURE_PATH = CAPSULE_PINE05_FIXTURE_PATH
+CONTROLLED_TRACE_OWNER_WORLD_ROTATION_BITS = (
+    0x3DCCF3BF, 0xBF7EB702, 0x00000000,
+    0x3F7EB702, 0x3DCCF3BF, 0x00000000,
+    0x00000000, 0x00000000, 0x3F800000,
+)
 CAPSULE_TRANSLATED_FIXTURE_PATH = (
     "meshes/dlc01/landscape/plants/dlc1treepinefallenbranch01.nif"
 )
@@ -173,6 +190,14 @@ INT_FIELDS = (
     "native_rigid_motion_set_rotation_direct_jump_count",
     "native_rigid_motion_set_rotation_quaternion_helper_closure_count",
     "native_rigid_motion_set_rotation_experiment_sample_count",
+    "native_rigid_motion_set_rotation_range_nonalias_sample_count",
+    "native_rigid_motion_set_rotation_range_nonalias_source_range_bytes",
+    "native_rigid_motion_set_rotation_range_nonalias_destination_range_bytes",
+    "native_rigid_motion_set_rotation_range_nonalias_pre_accepted_count",
+    "native_rigid_motion_set_rotation_range_nonalias_post_accepted_count",
+    "native_rigid_motion_set_rotation_range_nonalias_overlap_reject_count",
+    "native_rigid_motion_set_rotation_range_nonalias_overflow_reject_count",
+    "native_rigid_motion_set_rotation_range_nonalias_refusal_count",
     "native_rigid_motion_set_rotation_abi_observer_sample_count",
     "native_rigid_motion_set_rotation_abi_observer_entry_accepted_count",
     "native_rigid_motion_set_rotation_abi_observer_post_accepted_count",
@@ -201,6 +226,10 @@ BOOL_FIELDS = (
     "native_rigid_motion_set_rotation_target_present",
     "native_rigid_motion_set_rotation_quaternion_helper_present",
     "native_rigid_motion_set_rotation_experiment_present",
+    "native_rigid_motion_set_rotation_trace_discriminator_present",
+    "native_rigid_motion_set_rotation_range_nonalias_present",
+    "native_rigid_motion_set_rotation_constant_operands_present",
+    "native_rigid_motion_set_rotation_mxcsr_present",
     "native_rigid_motion_set_rotation_abi_observer_present",
     "native_root_shape_present",
     "native_capsule_fields_present",
@@ -229,6 +258,11 @@ STRING_FIELDS = (
     "native_root_shape_vtable_digest",
     "native_root_shape_rtti_type",
     "native_rigid_motion_set_rotation_experiment_observation_kind",
+    "native_rigid_motion_set_rotation_trace_discriminator_observation_kind",
+    "native_rigid_motion_set_rotation_range_nonalias_observation_kind",
+    "native_rigid_motion_set_rotation_constant_operands_observation_kind",
+    "native_rigid_motion_set_rotation_constant_operands_section_kind",
+    "native_rigid_motion_set_rotation_mxcsr_observation_kind",
     "native_rigid_motion_set_rotation_abi_observer_observation_kind",
     "native_root_shape_container_type",
     "native_root_shape_container_vtable_match",
@@ -312,13 +346,13 @@ def _require_string(record: dict[str, object], name: str) -> str:
     return value
 
 
-def read_record(path: Path) -> dict[str, object]:
+def read_record_bytes(payload: bytes, label: str = "<held-capture-log>") -> dict[str, object]:
+    if len(payload) > MAX_LOG_BYTES:
+        raise ValueError(f"{label}: capture log exceeds the bounded input size")
     try:
-        if path.stat().st_size > MAX_LOG_BYTES:
-            raise ValueError(f"{path}: capture log exceeds the bounded input size")
-        text = path.read_text(encoding="utf-8", errors="strict")
-    except OSError as error:
-        raise ValueError(f"{path}: cannot read capture log: {error}") from error
+        text = payload.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{label}: capture log is not valid UTF-8") from error
     records: list[dict[str, object]] = []
     decoder = json.JSONDecoder()
     for line in text.splitlines():
@@ -328,16 +362,16 @@ def read_record(path: Path) -> dict[str, object]:
         try:
             record, end = decoder.raw_decode(line[start:])
         except json.JSONDecodeError as error:
-            raise ValueError(f"{path}: malformed collision capture JSON") from error
+            raise ValueError(f"{label}: malformed collision capture JSON") from error
         if line[start + end :].strip():
-            raise ValueError(f"{path}: trailing data after collision capture JSON")
+            raise ValueError(f"{label}: trailing data after collision capture JSON")
         if isinstance(record, dict):
             records.append(record)
     if len(records) != 1:
-        raise ValueError(f"{path}: expected exactly one collision capture record")
+        raise ValueError(f"{label}: expected exactly one collision capture record")
     record = records[0]
-    if record.get("schema") != CAPTURE_SCHEMA or record.get("event") != "collision-loader-capture":
-        raise ValueError(f"{path}: unsupported collision capture schema/event")
+    if record.get("schema") not in SUPPORTED_CAPTURE_SCHEMAS or record.get("event") != "collision-loader-capture":
+        raise ValueError(f"{label}: unsupported collision capture schema/event")
     status = record.get("status")
     if status not in {
         "ready",
@@ -348,16 +382,42 @@ def read_record(path: Path) -> dict[str, object]:
         "truncated",
         "mutation",
     }:
-        raise ValueError(f"{path}: unsupported capture status {status!r}")
+        raise ValueError(f"{label}: unsupported capture status {status!r}")
     digest_name = "semantic_digest" if status == "ready" else "diagnostic_digest"
     digest = record.get(digest_name)
     if not _is_digest(digest):
-        raise ValueError(f"{path}: missing {digest_name}")
+        raise ValueError(f"{label}: missing {digest_name}")
     return record
+
+
+def read_record(path: Path) -> dict[str, object]:
+    try:
+        if path.stat().st_size > MAX_LOG_BYTES:
+            raise ValueError(f"{path}: capture log exceeds the bounded input size")
+        payload = path.read_bytes()
+    except OSError as error:
+        raise ValueError(f"{path}: cannot read capture log: {error}") from error
+    return read_record_bytes(payload, str(path))
 
 
 def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     """Return all bounded semantic fields, excluding paths and plugin digests."""
+
+    schema = record.get("schema")
+    if schema not in SUPPORTED_CAPTURE_SCHEMAS:
+        raise ValueError("unsupported collision capture schema")
+    # The trace marker was introduced in schema 23.  Preserve schema-22
+    # records exactly as historical inputs by supplying only the two fields
+    # that did not exist in that grammar; all other fields remain required.
+    if schema == LEGACY_CAPTURE_SCHEMA:
+        if (
+            "native_rigid_motion_set_rotation_trace_discriminator_present" in record
+            or "native_rigid_motion_set_rotation_trace_discriminator_observation_kind" in record
+        ):
+            raise ValueError("schema-22 trace discriminator fields are not in the legacy grammar")
+        record = dict(record)
+        record.setdefault("native_rigid_motion_set_rotation_trace_discriminator_present", False)
+        record.setdefault("native_rigid_motion_set_rotation_trace_discriminator_observation_kind", "")
 
     normalized: dict[str, object] = {"status": record["status"]}
     for name in INT_FIELDS:
@@ -443,6 +503,52 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
         "native_rigid_motion_set_rotation_experiment_restored_matrix_bits",
     ):
         normalized[name] = _bounded_int_list(record, name, 12)
+    normalized[
+        "native_rigid_motion_set_rotation_constant_operand_rvas"
+    ] = _bounded_u64_list(
+        record,
+        "native_rigid_motion_set_rotation_constant_operand_rvas",
+        SET_ROTATION_CONSTANT_OPERAND_COUNT,
+    )
+    constant_digests = record.get(
+        "native_rigid_motion_set_rotation_constant_operand_digests"
+    )
+    if (
+        not isinstance(constant_digests, list)
+        or len(constant_digests) != SET_ROTATION_CONSTANT_OPERAND_COUNT
+    ):
+        raise ValueError("SetRotation constant operand digests are malformed")
+    if normalized["native_rigid_motion_set_rotation_constant_operands_present"]:
+        if not all(_is_digest(value) for value in constant_digests):
+            raise ValueError("SetRotation constant operand digests are malformed")
+    elif any(constant_digests):
+        raise ValueError("unpopulated SetRotation constant digests are nonzero")
+    normalized[
+        "native_rigid_motion_set_rotation_constant_operand_digests"
+    ] = list(constant_digests)
+    normalized[
+        "native_rigid_motion_set_rotation_constant_operand_bits"
+    ] = _bounded_int_list(
+        record,
+        "native_rigid_motion_set_rotation_constant_operand_bits",
+        SET_ROTATION_CONSTANT_OPERAND_COUNT * SET_ROTATION_CONSTANT_OPERAND_WORD_COUNT,
+    )
+    for name in (
+        "native_rigid_motion_set_rotation_mxcsr_boundary_pre",
+        "native_rigid_motion_set_rotation_mxcsr_boundary_post",
+    ):
+        normalized[name] = _bounded_int_list(
+            record, name, SET_ROTATION_MXCSR_BOUNDARY_COUNT
+        )
+    for name in (
+        "native_rigid_motion_set_rotation_mxcsr_identity_reset_pre",
+        "native_rigid_motion_set_rotation_mxcsr_identity_reset_post",
+        "native_rigid_motion_set_rotation_mxcsr_sample_pre",
+        "native_rigid_motion_set_rotation_mxcsr_sample_post",
+    ):
+        normalized[name] = _bounded_int_list(
+            record, name, SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
+        )
     for name in (
         "native_rigid_motion_set_rotation_abi_observer_entry_rip_rvas",
         "native_rigid_motion_set_rotation_abi_observer_post_rip_rvas",
@@ -536,10 +642,26 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     )
     for name, length in rotation_reset_fields:
         normalized[name] = _bounded_int_list(record, name, length)
+    trace_discriminator = normalized[
+        "native_rigid_motion_set_rotation_trace_discriminator_present"
+    ]
+    if trace_discriminator and (
+        record.get("model_path") != CONTROLLED_TRACE_FIXTURE_PATH
+        or normalized[
+            "native_rigid_motion_set_rotation_trace_discriminator_observation_kind"
+        ] != "verified-trace-positive-owner-rotation"
+        or tuple(normalized["collision_owner_world_rotation_bits"])
+        != CONTROLLED_TRACE_OWNER_WORLD_ROTATION_BITS
+    ):
+        raise ValueError("controlled trace discriminator evidence is malformed")
+    if not trace_discriminator and normalized[
+        "native_rigid_motion_set_rotation_trace_discriminator_observation_kind"
+    ]:
+        raise ValueError("unpopulated trace discriminator fields are nonzero")
     rotation_reset_required = (
         record.get("model_path") == CAPSULE_PINE04_FIXTURE_PATH
-        and record.get("status") == "ready"
-    )
+        or trace_discriminator
+    ) and record.get("status") == "ready"
     if normalized["native_rigid_motion_rotation_reset_present"]:
         reset_values = [
             _float32_from_bits(value)
@@ -575,8 +697,26 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
     experiment_output = normalized[
         "native_rigid_motion_set_rotation_experiment_output_matrix_bits"
     ]
+    range_present = normalized[
+        "native_rigid_motion_set_rotation_range_nonalias_present"
+    ]
+    range_fields = (
+        "native_rigid_motion_set_rotation_range_nonalias_sample_count",
+        "native_rigid_motion_set_rotation_range_nonalias_source_range_bytes",
+        "native_rigid_motion_set_rotation_range_nonalias_destination_range_bytes",
+        "native_rigid_motion_set_rotation_range_nonalias_pre_accepted_count",
+        "native_rigid_motion_set_rotation_range_nonalias_post_accepted_count",
+        "native_rigid_motion_set_rotation_range_nonalias_overlap_reject_count",
+        "native_rigid_motion_set_rotation_range_nonalias_overflow_reject_count",
+        "native_rigid_motion_set_rotation_range_nonalias_refusal_count",
+    )
     if not experiment_present:
         if (
+            trace_discriminator
+            or normalized[
+                "native_rigid_motion_set_rotation_trace_discriminator_observation_kind"
+            ]
+            or
             normalized[
                 "native_rigid_motion_set_rotation_experiment_observation_kind"
             ]
@@ -598,6 +738,11 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
                     "native_rigid_motion_set_rotation_experiment_restored_matrix_bits"
                 ]
             )
+            or range_present
+            or normalized[
+                "native_rigid_motion_set_rotation_range_nonalias_observation_kind"
+            ]
+            or any(normalized[name] for name in range_fields)
         ):
             raise ValueError("unpopulated SetRotation experiment fields are nonzero")
     else:
@@ -644,6 +789,126 @@ def normalized_fields(record: dict[str, object]) -> dict[str, object]:
             != normalized["native_rigid_motion_rotation_bits"]
         ):
             raise ValueError("SetRotation experiment corpus or restoration is malformed")
+        if (
+            not range_present
+            or normalized[
+                "native_rigid_motion_set_rotation_range_nonalias_observation_kind"
+            ]
+            != SET_ROTATION_RANGE_NONALIAS_OBSERVATION_KIND
+            or normalized[range_fields[0]] != SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
+            or normalized[range_fields[1]] != SET_ROTATION_SOURCE_RANGE_BYTES
+            or normalized[range_fields[2]] != SET_ROTATION_DESTINATION_RANGE_BYTES
+            or normalized[range_fields[3]] != SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
+            or normalized[range_fields[4]] != SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
+            or any(normalized[name] for name in range_fields[5:])
+        ):
+            raise ValueError("SetRotation source/destination range evidence is malformed")
+    constants_present = normalized[
+        "native_rigid_motion_set_rotation_constant_operands_present"
+    ]
+    mxcsr_present = normalized["native_rigid_motion_set_rotation_mxcsr_present"]
+    constant_bits = normalized[
+        "native_rigid_motion_set_rotation_constant_operand_bits"
+    ]
+    constant_rvas = normalized[
+        "native_rigid_motion_set_rotation_constant_operand_rvas"
+    ]
+    constant_digests = normalized[
+        "native_rigid_motion_set_rotation_constant_operand_digests"
+    ]
+    if not constants_present:
+        if (
+            normalized[
+                "native_rigid_motion_set_rotation_constant_operands_observation_kind"
+            ]
+            or normalized[
+                "native_rigid_motion_set_rotation_constant_operands_section_kind"
+            ]
+            or any(constant_rvas)
+            or any(constant_bits)
+        ):
+            raise ValueError("unpopulated SetRotation constant fields are nonzero")
+    if not mxcsr_present:
+        mxcsr_fields = (
+            "native_rigid_motion_set_rotation_mxcsr_observation_kind",
+            "native_rigid_motion_set_rotation_mxcsr_boundary_pre",
+            "native_rigid_motion_set_rotation_mxcsr_boundary_post",
+            "native_rigid_motion_set_rotation_mxcsr_identity_reset_pre",
+            "native_rigid_motion_set_rotation_mxcsr_identity_reset_post",
+            "native_rigid_motion_set_rotation_mxcsr_sample_pre",
+            "native_rigid_motion_set_rotation_mxcsr_sample_post",
+        )
+        if normalized[mxcsr_fields[0]] or any(
+            any(normalized[name]) for name in mxcsr_fields[1:]
+        ):
+            raise ValueError("unpopulated SetRotation MXCSR fields are nonzero")
+    if constants_present or mxcsr_present:
+        if (
+            normalized["status"] != "ready"
+            or not rotation_reset_required
+            or not experiment_present
+            or not constants_present
+            or not mxcsr_present
+            or normalized[
+                "native_rigid_motion_set_rotation_constant_operands_observation_kind"
+            ]
+            != "verified-set-rotation-constant-operands"
+            or normalized[
+                "native_rigid_motion_set_rotation_constant_operands_section_kind"
+            ]
+            != "rdata-readonly-image"
+            or normalized["native_rigid_motion_set_rotation_mxcsr_observation_kind"]
+            != "verified-set-rotation-mxcsr-owner-thread"
+            or tuple(constant_rvas) != SET_ROTATION_CONSTANT_OPERAND_RVAS
+        ):
+            raise ValueError("SetRotation constant/MXCSR evidence is malformed")
+        for operand in range(SET_ROTATION_CONSTANT_OPERAND_COUNT):
+            words = constant_bits[
+                operand * SET_ROTATION_CONSTANT_OPERAND_WORD_COUNT :
+                (operand + 1) * SET_ROTATION_CONSTANT_OPERAND_WORD_COUNT
+            ]
+            raw = b"".join(struct.pack("<I", value) for value in words)
+            if hashlib.sha256(raw).hexdigest() != constant_digests[operand]:
+                raise ValueError("SetRotation constant digest does not bind words")
+        mxcsr_names = (
+            "native_rigid_motion_set_rotation_mxcsr_boundary_pre",
+            "native_rigid_motion_set_rotation_mxcsr_boundary_post",
+            "native_rigid_motion_set_rotation_mxcsr_identity_reset_pre",
+            "native_rigid_motion_set_rotation_mxcsr_identity_reset_post",
+            "native_rigid_motion_set_rotation_mxcsr_sample_pre",
+            "native_rigid_motion_set_rotation_mxcsr_sample_post",
+        )
+        mxcsr_values = [
+            value for name in mxcsr_names for value in normalized[name]
+        ]
+        if (
+            not mxcsr_values
+            or any(value & 0xFFFF0000 for value in mxcsr_values)
+            or normalized[
+                "native_rigid_motion_set_rotation_mxcsr_boundary_pre"
+            ]
+            != normalized[
+                "native_rigid_motion_set_rotation_mxcsr_boundary_post"
+            ]
+            or normalized[
+                "native_rigid_motion_set_rotation_mxcsr_identity_reset_pre"
+            ]
+            != normalized[
+                "native_rigid_motion_set_rotation_mxcsr_identity_reset_post"
+            ]
+            or normalized[
+                "native_rigid_motion_set_rotation_mxcsr_sample_pre"
+            ]
+            != normalized[
+                "native_rigid_motion_set_rotation_mxcsr_sample_post"
+            ]
+        ):
+            raise ValueError("SetRotation MXCSR state is malformed")
+        # Every before/after pair and every call boundary must agree. This is
+        # intentionally stricter than merely recording an allowed mask.
+        expected_mxcsr = mxcsr_values[0]
+        if any(value != expected_mxcsr for value in mxcsr_values):
+            raise ValueError("SetRotation MXCSR state is not stable across calls")
     abi_observer_present = normalized[
         "native_rigid_motion_set_rotation_abi_observer_present"
     ]
@@ -1799,6 +2064,10 @@ def _capsule_aabb_candidate(
 
 
 def bounded_summary(record: dict[str, object]) -> dict[str, object]:
+    if record.get("schema") == LEGACY_CAPTURE_SCHEMA:
+        record = dict(record)
+        record.setdefault("native_rigid_motion_set_rotation_trace_discriminator_present", False)
+        record.setdefault("native_rigid_motion_set_rotation_trace_discriminator_observation_kind", "")
     arrays = {
         name: record[name]["count"]  # type: ignore[index]
         for name in ARRAY_NAMES
@@ -1821,7 +2090,7 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         )
         if hit
     ]
-    return {
+    summary = {
         "status": record["status"],
         "digest": record[digest_name],
         "scene_object_count": record["scene_object_count"],
@@ -1899,11 +2168,47 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "native_rigid_motion_set_rotation_experiment_present": record[
             "native_rigid_motion_set_rotation_experiment_present"
         ],
+        "native_rigid_motion_set_rotation_trace_discriminator_present": record[
+            "native_rigid_motion_set_rotation_trace_discriminator_present"
+        ],
+        "native_rigid_motion_set_rotation_trace_discriminator_observation_kind": record[
+            "native_rigid_motion_set_rotation_trace_discriminator_observation_kind"
+        ],
         "native_rigid_motion_set_rotation_experiment_observation_kind": record[
             "native_rigid_motion_set_rotation_experiment_observation_kind"
         ],
         "native_rigid_motion_set_rotation_experiment_sample_count": record[
             "native_rigid_motion_set_rotation_experiment_sample_count"
+        ],
+        "native_rigid_motion_set_rotation_range_nonalias_present": record[
+            "native_rigid_motion_set_rotation_range_nonalias_present"
+        ],
+        "native_rigid_motion_set_rotation_range_nonalias_observation_kind": record[
+            "native_rigid_motion_set_rotation_range_nonalias_observation_kind"
+        ],
+        "native_rigid_motion_set_rotation_range_nonalias_sample_count": record[
+            "native_rigid_motion_set_rotation_range_nonalias_sample_count"
+        ],
+        "native_rigid_motion_set_rotation_range_nonalias_source_range_bytes": record[
+            "native_rigid_motion_set_rotation_range_nonalias_source_range_bytes"
+        ],
+        "native_rigid_motion_set_rotation_range_nonalias_destination_range_bytes": record[
+            "native_rigid_motion_set_rotation_range_nonalias_destination_range_bytes"
+        ],
+        "native_rigid_motion_set_rotation_range_nonalias_pre_accepted_count": record[
+            "native_rigid_motion_set_rotation_range_nonalias_pre_accepted_count"
+        ],
+        "native_rigid_motion_set_rotation_range_nonalias_post_accepted_count": record[
+            "native_rigid_motion_set_rotation_range_nonalias_post_accepted_count"
+        ],
+        "native_rigid_motion_set_rotation_range_nonalias_overlap_reject_count": record[
+            "native_rigid_motion_set_rotation_range_nonalias_overlap_reject_count"
+        ],
+        "native_rigid_motion_set_rotation_range_nonalias_overflow_reject_count": record[
+            "native_rigid_motion_set_rotation_range_nonalias_overflow_reject_count"
+        ],
+        "native_rigid_motion_set_rotation_range_nonalias_refusal_count": record[
+            "native_rigid_motion_set_rotation_range_nonalias_refusal_count"
         ],
         "native_rigid_motion_set_rotation_experiment_input_quaternion_bits": record[
             "native_rigid_motion_set_rotation_experiment_input_quaternion_bits"
@@ -1916,6 +2221,18 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         ],
         "native_rigid_motion_set_rotation_experiment_original_matrix_bits": record[
             "native_rigid_motion_set_rotation_experiment_original_matrix_bits"
+        ],
+        "native_rigid_motion_set_rotation_constant_operands_present": record[
+            "native_rigid_motion_set_rotation_constant_operands_present"
+        ],
+        "native_rigid_motion_set_rotation_constant_operand_rvas": record[
+            "native_rigid_motion_set_rotation_constant_operand_rvas"
+        ],
+        "native_rigid_motion_set_rotation_constant_operand_digests": record[
+            "native_rigid_motion_set_rotation_constant_operand_digests"
+        ],
+        "native_rigid_motion_set_rotation_mxcsr_present": record[
+            "native_rigid_motion_set_rotation_mxcsr_present"
         ],
         "native_rigid_motion_set_rotation_experiment_restored_matrix_bits": record[
             "native_rigid_motion_set_rotation_experiment_restored_matrix_bits"
@@ -2193,11 +2510,20 @@ def bounded_summary(record: dict[str, object]) -> dict[str, object]:
         "loaded_code_range_count": len(record["native_root_shape_code_ranges"]),
         "loaded_code_ranges": record["native_root_shape_code_ranges"],
     }
+    if record.get("schema") == LEGACY_CAPTURE_SCHEMA:
+        # Keep the historical schema-22 normalized summary byte-for-byte
+        # compatible: the trace discriminator was not part of that grammar.
+        summary.pop("native_rigid_motion_set_rotation_trace_discriminator_present", None)
+        summary.pop("native_rigid_motion_set_rotation_trace_discriminator_observation_kind", None)
+    return summary
 
 
 def summarize_records(records: list[dict[str, object]]) -> dict[str, object]:
     if len(records) != EXPECTED_RUNS:
         raise ValueError(f"exactly {EXPECTED_RUNS} collision captures are required")
+    schemas = {record.get("schema") for record in records}
+    if len(schemas) != 1 or not schemas <= set(SUPPORTED_CAPTURE_SCHEMAS):
+        raise ValueError("collision capture schemas disagree or are unsupported")
     statuses = {record["status"] for record in records}
     if not statuses <= EXPERIMENT_STATUSES:
         raise ValueError("collision capture status is not allowed for this experiment")
@@ -2227,6 +2553,52 @@ def summarize_records(records: list[dict[str, object]]) -> dict[str, object]:
         ).hexdigest(),
         "summary": summaries[0],
     }
+
+
+def validate_absence_record(record: dict[str, object]) -> dict[str, object]:
+    """Validate the single pine05 control has no SetRotation experiment evidence."""
+
+    if record.get("model_path") != CAPSULE_PINE05_FIXTURE_PATH:
+        raise ValueError("absence control is not the exact pine05 fixture")
+    normalized = normalized_fields(record)
+    _validate_ready_record(normalized)
+    if any(
+        normalized[name]
+        for name in (
+            "native_rigid_motion_set_rotation_experiment_present",
+            "native_rigid_motion_set_rotation_range_nonalias_present",
+            "native_rigid_motion_set_rotation_constant_operands_present",
+            "native_rigid_motion_set_rotation_mxcsr_present",
+            "native_rigid_motion_set_rotation_target_present",
+            "native_rigid_motion_set_rotation_quaternion_helper_present",
+            "native_rigid_motion_set_rotation_abi_observer_present",
+        )
+    ):
+        raise ValueError("pine05 absence control contains SetRotation evidence")
+    return {
+        "status": normalized["status"],
+        "model_path": CAPSULE_PINE05_FIXTURE_PATH,
+        "absence_verified": True,
+    }
+
+
+def summarize_set_rotation_records(
+    records: list[dict[str, object]],
+) -> dict[str, object]:
+    """Require the exact three current-schema pine04 experiment records."""
+
+    if len(records) != EXPECTED_RUNS or any(
+        record.get("model_path") != CAPSULE_PINE04_FIXTURE_PATH
+        for record in records
+    ):
+        raise ValueError("SetRotation comparator requires exactly three pine04 records")
+    result = summarize_records(records)
+    summary = result["summary"]
+    if not isinstance(summary, dict) or not summary.get(
+        "native_rigid_motion_set_rotation_constant_operands_present"
+    ) or not summary.get("native_rigid_motion_set_rotation_mxcsr_present"):
+        raise ValueError("SetRotation comparator lacks schema-22 constant/MXCSR/range evidence")
+    return result
 
 
 def _validate_ready_record(record: dict[str, object]) -> None:

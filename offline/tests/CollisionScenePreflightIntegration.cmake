@@ -1,5 +1,6 @@
-if(NOT DEFINED WRITER OR NOT DEFINED COMPILER OR NOT DEFINED ROOT)
-    message(FATAL_ERROR "collision preflight integration requires WRITER, COMPILER, ROOT")
+if(NOT DEFINED WRITER OR NOT DEFINED COMPILER OR NOT DEFINED SELECTOR OR
+   NOT DEFINED ROOT OR NOT DEFINED PYTHON OR NOT DEFINED VALIDATOR)
+    message(FATAL_ERROR "collision preflight integration requires WRITER, COMPILER, SELECTOR, ROOT, PYTHON, VALIDATOR")
 endif()
 
 # This CTest owns these exact build-test roots. Remove only them so repeated
@@ -51,6 +52,137 @@ string(REGEX REPLACE "elapsed_seconds[^,}]*" "elapsed_seconds:0" second_normaliz
 if(NOT first_normalized STREQUAL second_normalized)
     message(FATAL_ERROR "repeated collision preflight output is not deterministic")
 endif()
+
+# Exercise the executable selector on the same parser-backed fixture. The
+# full diagnostic is aggregate-only schema 10; no per-asset derived words or
+# source paths may escape. Repeat it to make the JSON contract deterministic.
+set(selector_one "${ROOT}/selector-one.json")
+set(selector_two "${ROOT}/selector-two.json")
+execute_process(
+    COMMAND "${SELECTOR}" --asset-source "loose=${source}" "${plugin}"
+    RESULT_VARIABLE selector_one_status
+    OUTPUT_FILE "${selector_one}"
+    ERROR_VARIABLE selector_one_stderr)
+if(NOT selector_one_status EQUAL 0)
+    message(FATAL_ERROR "full selector diagnostic failed (${selector_one_status}): ${selector_one_stderr}")
+endif()
+execute_process(
+    COMMAND "${SELECTOR}" --asset-source "loose=${source}" "${plugin}"
+    RESULT_VARIABLE selector_two_status
+    OUTPUT_FILE "${selector_two}"
+    ERROR_VARIABLE selector_two_stderr)
+if(NOT selector_two_status EQUAL 0)
+    message(FATAL_ERROR "repeated full selector diagnostic failed (${selector_two_status}): ${selector_two_stderr}")
+endif()
+file(READ "${selector_one}" selector_first)
+file(READ "${selector_two}" selector_second)
+if(NOT selector_first STREQUAL selector_second)
+    message(FATAL_ERROR "repeated full selector diagnostic output is not deterministic")
+endif()
+foreach(required_selector
+    "\"diagnostic_schema\":10"
+    "\"event\":\"collision-asset-selection\""
+    "\"bounded_capsule_placement_candidate_assets\":1"
+    "\"bounded_capsule_placement_candidate_ready\":0"
+    "\"bounded_capsule_placement_candidate_refused\":1"
+    "\"bounded_capsule_placement_candidate_target_owner_mismatch\":0"
+    "\"bounded_capsule_placement_candidate_capsule_target_null\":0"
+    "\"bounded_capsule_placement_candidate_capsule_target_owner\":0"
+    "\"bounded_capsule_placement_candidate_capsule_target_other_reachable_av_object\":0"
+    "\"bounded_capsule_placement_candidate_capsule_target_other_av_object\":0"
+    "\"bounded_capsule_placement_candidate_ready_with_semantic_blockers\":0"
+    "\"bounded_capsule_placement_candidate_combined_semantic_blocker_mask\":0"
+    "\"bounded_capsule_placement_candidate_owned_bytes\":" )
+    string(FIND "${selector_first}" "${required_selector}" selector_position)
+    if(selector_position LESS 0)
+        message(FATAL_ERROR "missing full selector schema-10 field ${required_selector}")
+    endif()
+endforeach()
+foreach(forbidden_selector
+    "\"native_capsule_placement_ready\""
+    "\"rigidMotionRotation\""
+    "\"meshes/ready.nif\"")
+    string(FIND "${selector_first}" "${forbidden_selector}" forbidden_position)
+    if(NOT forbidden_position LESS 0)
+        message(FATAL_ERROR "full selector emitted forbidden diagnostic detail ${forbidden_selector}")
+    endif()
+endforeach()
+
+set(selector_catalog_one "${ROOT}/selector-catalog-one.json")
+execute_process(
+    COMMAND "${SELECTOR}" --catalog-only --asset-source "loose=${source}" "${plugin}"
+    RESULT_VARIABLE selector_catalog_status
+    OUTPUT_FILE "${selector_catalog_one}"
+    ERROR_VARIABLE selector_catalog_stderr)
+if(NOT selector_catalog_status EQUAL 0)
+    message(FATAL_ERROR "catalog-only selector diagnostic failed (${selector_catalog_status}): ${selector_catalog_stderr}")
+endif()
+file(READ "${selector_catalog_one}" selector_catalog_text)
+foreach(required_catalog_selector
+    "\"diagnostic_schema\":3"
+    "\"event\":\"collision-asset-catalog\"")
+    string(FIND "${selector_catalog_text}" "${required_catalog_selector}" catalog_selector_position)
+    if(catalog_selector_position LESS 0)
+        message(FATAL_ERROR "missing catalog-only schema-3 field ${required_catalog_selector}")
+    endif()
+endforeach()
+string(FIND "${selector_catalog_text}" "bounded_capsule_placement_candidate_" catalog_forbidden_position)
+if(NOT catalog_forbidden_position LESS 0)
+    message(FATAL_ERROR "catalog-only output exposed schema-10 candidate fields")
+endif()
+
+set(nested_selector_one "${ROOT}/nested-selector-one.json")
+set(nested_selector_two "${ROOT}/nested-selector-two.json")
+execute_process(
+    COMMAND "${SELECTOR}" --nested-capsule-placement-diagnostic
+        --asset-source "loose=${source}" "${plugin}"
+    RESULT_VARIABLE nested_selector_one_status
+    OUTPUT_FILE "${nested_selector_one}"
+    ERROR_VARIABLE nested_selector_one_stderr)
+if(NOT nested_selector_one_status EQUAL 0)
+    message(FATAL_ERROR "nested selector diagnostic failed (${nested_selector_one_status}): ${nested_selector_one_stderr}")
+endif()
+execute_process(
+    COMMAND "${SELECTOR}" --nested-capsule-placement-diagnostic
+        --asset-source "loose=${source}" "${plugin}"
+    RESULT_VARIABLE nested_selector_two_status
+    OUTPUT_FILE "${nested_selector_two}"
+    ERROR_VARIABLE nested_selector_two_stderr)
+if(NOT nested_selector_two_status EQUAL 0)
+    message(FATAL_ERROR "repeated nested selector diagnostic failed (${nested_selector_two_status}): ${nested_selector_two_stderr}")
+endif()
+file(READ "${nested_selector_one}" nested_selector_first)
+file(READ "${nested_selector_two}" nested_selector_second)
+if(NOT nested_selector_first STREQUAL nested_selector_second)
+    message(FATAL_ERROR "repeated nested selector output is not deterministic")
+endif()
+foreach(required_nested_selector
+    "\"diagnostic_schema\":11"
+    "\"event\":\"nif-nested-capsule-placement-diagnostic\""
+    "\"contract\":\"nif-catalog-to-native-capsule-placement-diagnostic-v4-target-owner-contract-nested-project-normalized-signed-permutation\""
+    "\"assets\":1"
+    "\"ready\":0"
+    "\"refused\":1"
+    "\"target_owner_mismatch\":0"
+    "\"capsule_target_null\":0"
+    "\"capsule_target_owner\":0"
+    "\"capsule_target_other_reachable_av_object\":0"
+    "\"capsule_target_other_av_object\":0"
+    "\"combined_semantic_blocker_mask\":0")
+    string(FIND "${nested_selector_first}" "${required_nested_selector}" nested_selector_position)
+    if(nested_selector_position LESS 0)
+        message(FATAL_ERROR "missing nested selector schema-11 field ${required_nested_selector}")
+    endif()
+endforeach()
+foreach(forbidden_nested_selector
+    "meshes/"
+    "rigidMotionRotation"
+    "\"vertexA\"")
+    string(FIND "${nested_selector_first}" "${forbidden_nested_selector}" forbidden_nested_position)
+    if(NOT forbidden_nested_position LESS 0)
+        message(FATAL_ERROR "nested selector emitted forbidden detail ${forbidden_nested_selector}")
+    endif()
+endforeach()
 
 foreach(required
     "\"event\":\"asset-source\""
@@ -179,6 +311,15 @@ string(REGEX REPLACE "elapsed_seconds[^,}]*" "elapsed_seconds:0" placement_secon
 if(NOT placement_first_normalized STREQUAL placement_second_normalized)
     message(FATAL_ERROR "repeated collision ray placement output is not deterministic")
 endif()
+execute_process(
+    COMMAND "${PYTHON}" "${VALIDATOR}" "${placement_one}" "${placement_two}"
+    RESULT_VARIABLE ndjson_validation_status
+    OUTPUT_VARIABLE ndjson_validation_stdout
+    ERROR_VARIABLE ndjson_validation_stderr
+)
+if(NOT ndjson_validation_status EQUAL 0)
+    message(FATAL_ERROR "manual collision-ray NDJSON validation failed (${ndjson_validation_status}): ${ndjson_validation_stdout}${ndjson_validation_stderr}")
+endif()
 foreach(required_placement
     "\"event\":\"start\""
     "\"collision_ray_placement_enabled\":true"
@@ -296,6 +437,203 @@ if(EXISTS "${placement_root}/Grass" OR
    EXISTS "${placement_root}/staging" OR
    EXISTS "${placement_root}/temp")
     message(FATAL_ERROR "collision CGID assembly created forbidden output/staging")
+endif()
+
+# The canonical mode-one fixture drives the same synthetic normalized scene
+# through capsule pair-only placement and in-memory logical assembly. Layer 7
+# is the serialized layer in the fixture's collision body; no native scene or
+# publication semantics are inferred.
+set(capsule_config "${placement_root}/GrassControl.ini")
+file(WRITE "${capsule_config}"
+    "[RayCastConfig]\n"
+    "Ray-cast-enabled=true\n"
+    "Ray-cast-height=7.5\n"
+    "Ray-cast-depth=5\n"
+    "Ray-cast-collision-layers=7\n"
+    "Ray-cast-ignore-forms=\n"
+    "Ray-cast-texture-forms=\n"
+    "Ray-cast-ignore-grass-forms=\n"
+    "Ray-cast-texture-width=0\n"
+    "Grass-cliffs-enabled=false\n"
+    "Grass-cliffs-forms=\n"
+    "Ray-cast-mode=1\n"
+    "Ray-cast-width=0\n"
+    "Ray-cast-width-multiplier=0.3\n")
+set(capsule_args
+    --collision-scene-preflight
+    --collision-ray-placement-preflight
+    --grass-control-ini "${capsule_config}"
+    --asset-source "loose=${placement_source}"
+    "${placement_plugin}")
+set(capsule_one "${placement_root}/capsule-one.ndjson")
+set(capsule_two "${placement_root}/capsule-two.ndjson")
+execute_process(
+    COMMAND "${COMPILER}" ${capsule_args}
+    RESULT_VARIABLE capsule_one_status
+    OUTPUT_FILE "${capsule_one}"
+    ERROR_VARIABLE capsule_one_stderr)
+if(NOT capsule_one_status EQUAL 0)
+    message(FATAL_ERROR "canonical mode-one capsule placement failed (${capsule_one_status}): ${capsule_one_stderr}")
+endif()
+execute_process(
+    COMMAND "${COMPILER}" ${capsule_args}
+    RESULT_VARIABLE capsule_two_status
+    OUTPUT_FILE "${capsule_two}"
+    ERROR_VARIABLE capsule_two_stderr)
+if(NOT capsule_two_status EQUAL 0)
+    message(FATAL_ERROR "repeated canonical mode-one capsule placement failed (${capsule_two_status}): ${capsule_two_stderr}")
+endif()
+file(READ "${capsule_one}" capsule_first)
+file(READ "${capsule_two}" capsule_second)
+string(REGEX REPLACE "elapsed_seconds[^,}]*" "elapsed_seconds:0" capsule_first_normalized "${capsule_first}")
+string(REGEX REPLACE "elapsed_seconds[^,}]*" "elapsed_seconds:0" capsule_second_normalized "${capsule_second}")
+if(NOT capsule_first_normalized STREQUAL capsule_second_normalized)
+    message(FATAL_ERROR "repeated canonical mode-one capsule output is not deterministic")
+endif()
+if(NOT capsule_one_stderr STREQUAL capsule_two_stderr)
+    message(FATAL_ERROR "repeated canonical mode-one capsule stderr is not byte-identical")
+endif()
+execute_process(
+    COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/../../tests/validate_ngio_mode1_ndjson.py" "${capsule_one}"
+    RESULT_VARIABLE capsule_validate_status
+    OUTPUT_VARIABLE capsule_validate_stdout
+    ERROR_VARIABLE capsule_validate_stderr)
+if(NOT capsule_validate_status EQUAL 0)
+    message(FATAL_ERROR "canonical mode-one capsule NDJSON validation failed (${capsule_validate_status}): ${capsule_validate_stdout}${capsule_validate_stderr}")
+endif()
+set(capsule_assembly_args
+    --collision-scene-preflight
+    --collision-ray-placement-preflight
+    --collision-cgid-assembly-preflight
+    --grass-control-ini "${capsule_config}"
+    --asset-source "loose=${placement_source}"
+    "${placement_plugin}")
+set(capsule_assembly_one "${placement_root}/capsule-assembly-one.ndjson")
+set(capsule_assembly_two "${placement_root}/capsule-assembly-two.ndjson")
+execute_process(
+    COMMAND "${COMPILER}" ${capsule_assembly_args}
+    RESULT_VARIABLE capsule_assembly_one_status
+    OUTPUT_FILE "${capsule_assembly_one}"
+    ERROR_VARIABLE capsule_assembly_one_stderr)
+if(NOT capsule_assembly_one_status EQUAL 0)
+    message(FATAL_ERROR "canonical mode-one capsule assembly failed (${capsule_assembly_one_status}): ${capsule_assembly_one_stderr}")
+endif()
+execute_process(
+    COMMAND "${COMPILER}" ${capsule_assembly_args}
+    RESULT_VARIABLE capsule_assembly_two_status
+    OUTPUT_FILE "${capsule_assembly_two}"
+    ERROR_VARIABLE capsule_assembly_two_stderr)
+if(NOT capsule_assembly_two_status EQUAL 0)
+    message(FATAL_ERROR "repeated canonical mode-one capsule assembly failed (${capsule_assembly_two_status}): ${capsule_assembly_two_stderr}")
+endif()
+file(READ "${capsule_assembly_one}" capsule_assembly_first)
+file(READ "${capsule_assembly_two}" capsule_assembly_second)
+string(REGEX REPLACE "elapsed_seconds[^,}]*" "elapsed_seconds:0" capsule_assembly_first_normalized "${capsule_assembly_first}")
+string(REGEX REPLACE "elapsed_seconds[^,}]*" "elapsed_seconds:0" capsule_assembly_second_normalized "${capsule_assembly_second}")
+if(NOT capsule_assembly_first_normalized STREQUAL capsule_assembly_second_normalized)
+    message(FATAL_ERROR "repeated canonical mode-one capsule assembly output is not deterministic")
+endif()
+if(NOT capsule_assembly_one_stderr STREQUAL capsule_assembly_two_stderr)
+    message(FATAL_ERROR "repeated canonical mode-one capsule assembly stderr is not byte-identical")
+endif()
+execute_process(
+    COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/../../tests/validate_ngio_mode1_ndjson.py" "${capsule_assembly_one}" --assembly
+    RESULT_VARIABLE capsule_assembly_validate_status
+    OUTPUT_VARIABLE capsule_assembly_validate_stdout
+    ERROR_VARIABLE capsule_assembly_validate_stderr)
+if(NOT capsule_assembly_validate_status EQUAL 0)
+    message(FATAL_ERROR "canonical mode-one capsule assembly NDJSON validation failed (${capsule_assembly_validate_status}): ${capsule_assembly_validate_stdout}${capsule_assembly_validate_stderr}")
+endif()
+file(GLOB_RECURSE capsule_cgid_files "${placement_root}/*.cgid")
+if(capsule_cgid_files)
+    message(FATAL_ERROR "canonical mode-one capsule preflight created CGID output: ${capsule_cgid_files}")
+endif()
+file(GLOB_RECURSE capsule_private_files "${placement_root}/private/*")
+if(capsule_private_files)
+    message(FATAL_ERROR "canonical mode-one capsule preflight created private output: ${capsule_private_files}")
+endif()
+if(EXISTS "${placement_root}/Grass" OR
+   EXISTS "${placement_root}/staging" OR
+   EXISTS "${placement_root}/temp")
+    message(FATAL_ERROR "canonical mode-one capsule preflight created forbidden output/staging")
+endif()
+
+# A second, strict mode-one fixture exercises the post-load-order FormID
+# binder.  The live LTEX record is intentionally supplied through the base
+# ignore list: the typed collision consumer will not match it, so placement
+# counters remain those of the canonical scene while binding provenance is
+# observable.  This is a project policy test, not a native type-coercion claim.
+set(strict_config "${placement_root}/GrassControl-strict.ini")
+file(WRITE "${strict_config}"
+    "[RayCastConfig]\n"
+    "Ray-cast-enabled=true\n"
+    "Ray-cast-height=7.5\n"
+    "Ray-cast-depth=5\n"
+    "Ray-cast-collision-layers=7\n"
+    "Ray-cast-ignore-forms=200:FIXTURE.ESM\n"
+    "Ray-cast-texture-forms=\n"
+    "Ray-cast-ignore-grass-forms=\n"
+    "Ray-cast-texture-width=5\n"
+    "Grass-cliffs-enabled=false\n"
+    "Grass-cliffs-forms=\n"
+    "Ray-cast-mode=1\n"
+    "Ray-cast-width=0\n"
+    "Ray-cast-width-multiplier=0.3\n")
+set(strict_args
+    --collision-scene-preflight
+    --collision-ray-placement-preflight
+    --grass-control-ini "${strict_config}"
+    --asset-source "loose=${placement_source}"
+    "${placement_plugin}")
+set(strict_one "${placement_root}/strict-one.ndjson")
+set(strict_two "${placement_root}/strict-two.ndjson")
+execute_process(
+    COMMAND "${COMPILER}" ${strict_args}
+    RESULT_VARIABLE strict_one_status
+    OUTPUT_FILE "${strict_one}"
+    ERROR_VARIABLE strict_one_stderr)
+if(NOT strict_one_status EQUAL 0)
+    message(FATAL_ERROR "strict load-order-bound mode-one fixture failed (${strict_one_status}): ${strict_one_stderr}")
+endif()
+execute_process(
+    COMMAND "${COMPILER}" ${strict_args}
+    RESULT_VARIABLE strict_two_status
+    OUTPUT_FILE "${strict_two}"
+    ERROR_VARIABLE strict_two_stderr)
+if(NOT strict_two_status EQUAL 0)
+    message(FATAL_ERROR "repeated strict load-order-bound mode-one fixture failed (${strict_two_status}): ${strict_two_stderr}")
+endif()
+file(READ "${strict_one}" strict_first)
+file(READ "${strict_two}" strict_second)
+string(REGEX REPLACE "elapsed_seconds[^,}]*" "elapsed_seconds:0" strict_first_normalized "${strict_first}")
+string(REGEX REPLACE "elapsed_seconds[^,}]*" "elapsed_seconds:0" strict_second_normalized "${strict_second}")
+if(NOT strict_first_normalized STREQUAL strict_second_normalized OR
+   NOT strict_one_stderr STREQUAL strict_two_stderr)
+    message(FATAL_ERROR "strict load-order-bound output is not byte-identical")
+endif()
+execute_process(
+    COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/../../tests/validate_ngio_mode1_ndjson.py" "${strict_one}"
+    RESULT_VARIABLE strict_validate_status
+    OUTPUT_VARIABLE strict_validate_stdout
+    ERROR_VARIABLE strict_validate_stderr)
+if(NOT strict_validate_status EQUAL 0)
+    message(FATAL_ERROR "strict mode-one NDJSON validation failed (${strict_validate_status}): ${strict_validate_stdout}${strict_validate_stderr}")
+endif()
+foreach(required_strict
+    "\"event\":\"collision-settings-binding\""
+    "\"binding_policy\":\"project-normalized-load-order-formkey-v1\""
+    "\"setting\":\"Ray-cast-ignore-forms\""
+    "\"input_entries\":1"
+    "\"bound_entries\":1"
+    "\"provenance\":\"${strict_config}\"")
+    string(FIND "${strict_first}" "${required_strict}" strict_position)
+    if(strict_position LESS 0)
+        message(FATAL_ERROR "missing strict binding evidence ${required_strict}")
+    endif()
+endforeach()
+if(strict_first MATCHES "\"collision_cgid_output_written\":true" OR
+   strict_first MATCHES "\.cgid")
+    message(FATAL_ERROR "strict binding fixture exposed publication/output")
 endif()
 
 set(geometry_failure_root "${ROOT}-geometry-failure")

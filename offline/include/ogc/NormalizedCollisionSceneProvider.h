@@ -12,9 +12,10 @@
 
 namespace ogc
 {
-    // This provider is a deliberately normalized ray-only seam.  It owns a
-    // complete, deterministic set of scene records and does not decode native
-    // NIF/Havok/MOPP data or infer Skyrim scene membership.
+    // This provider is a deliberately project-normalized ray and static
+    // capsule-phantom seam. It owns a complete, deterministic set of scene
+    // records and does not decode native NIF/Havok/MOPP data or infer Skyrim
+    // scene membership.
     enum class NormalizedCollisionProviderStatus : std::uint8_t
     {
         ready,
@@ -166,6 +167,7 @@ namespace ogc
         std::size_t maximumQueryHits_{};
         std::vector<OwnedScene> scenes_;
         mutable std::vector<CollisionHit> queryHits_;
+        mutable std::vector<std::uint32_t> queryPrimitiveIndices_;
         mutable std::vector<NgioRawHit> resultHits_;
     };
 }

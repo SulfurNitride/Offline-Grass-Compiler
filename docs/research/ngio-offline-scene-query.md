@@ -1,6 +1,6 @@
 # NGIO offline scene-query adapter
 
-Date: 2026-08-20
+Date: 2026-08-28 (updated from the 2026-08-20 ray boundary)
 
 Evidence labels below distinguish what is directly established from what this
 runtime-independent adapter deliberately leaves unresolved.
@@ -27,10 +27,29 @@ The adapter follows NGIO-NG commit
   selection uses the first retained collector body and the candidate point.
   The adapter does not associate ray fields or reorder equal ties.
 
+At the pinned source, `src/RaycastHelper.cpp:279-305` uses
+`hkpScale=0.0142875f`, places the phantom at the lower endpoint, and gives
+mode-one capsules local height `end-start`; `:325-335` gates cached shape
+rewrites on `abs(oldRadius-radius)>1.0f`, so stale height/extents are possible.
+Root filtering, accepted pair append/`earlyOut`, first-body selection, and
+cliff OR are source-confirmed at `:89-131,437-452`; narrowphase tolerance and
+collector ordering are not.
+
 CommonLib evidence is pinned to
 `b93280e832f263dbef44e44cbe2936622a02f91a` as recorded in the repository
 source list. It is not used to claim that this adapter performs native Havok
 conversion.
+
+The four source form-list declarations and descriptions are pinned at
+`src/Config.cpp:64-70,147-152`, menu-time parsing/empty-to-null handling at
+`src/Hooks.cpp:82-116`, and `CachedFormList::TryParse` at
+`src/Util.cpp:255-432`. The project binds those strings later, against an
+explicit load-order snapshot and winning-record index, into owning exact
+origin `FormKey` vectors. This deliberately differs from source warning/drop,
+runtime-ID collision-prone dedup, and unordered callback order. Missing or
+deleted entries fail closed with setting/entry provenance. Empty texture lists
+do not request sampling even when width is nonzero; nonempty texture lists
+remain refused because this adapter has no LAND sampler.
 
 The project enum mapping is confirmed in `offline/include/ogc/GrassPlacement.h`
 (`GrassRuntimeHeightMode`): `belowOnlyAtLeast == 2` and
@@ -41,8 +60,9 @@ silently guess.
 ## Adapter contract
 
 `offline/include/ogc/NgioCollisionSceneQuery.h` defines a bounded synthetic
-provider contract. It accepts only finite hit geometry, nonzero stable body
-identities, strictly increasing collector order, collision layers 0--63,
+provider contract. It accepts finite ray-contact geometry where present,
+explicitly geometry-free phantom pairs, nonzero stable body identities,
+strictly increasing collector order, collision layers 0--63,
 explicit scene identities, and bounded hit/body spans. Provider statuses are
 `ready`, `noHit`, `unsupported`, `queryError`, and `invalidInput`. Missing
 scene result identities are provider-owned borrowed pointers, with null meaning
@@ -61,6 +81,19 @@ all upward/support rays. A provider must echo the requested identity; a
 mismatch is unsupported. Body metadata must be strictly sorted by stable body
 identity; hit collector order remains the provider's strictly increasing
 ordering. No pointer address or unordered iteration order is observable.
+
+The normalized mode-one provider returns a distinct `phantomBodyPair` hit
+representation. It is a static capsule/triangle overlap result with body
+identity only; no fraction, contact position, or normal is available.
+Endpoints are authoritative and redundant `verticalSpan` metadata is only
+validated as finite/positive/coherent half-extent data; exact endpoint-span
+equality is intentionally not required because independently rounded binary32
+values can differ.
+Validation and reduction may use that identity for the source-supported
+layer/base/first-body branches, while relocation, support, cliff
+classification, and any other geometry-dependent branch remain ray-only and
+fail closed. The provider's inclusive distance, candidate-key, and body-order
+rules are project policy, not native collector behavior.
 
 `NgioCollisionSceneQuery` validates settings before every evaluation. In
 particular, ray-disabled plus cliffs-enabled is unsupported because the pinned

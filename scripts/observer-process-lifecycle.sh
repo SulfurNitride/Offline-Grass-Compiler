@@ -11,6 +11,7 @@ OBSERVER_CGROUP_TRUSTED_PID=""
 OBSERVER_CGROUP_TRUSTED_STARTTIME=""
 OBSERVER_CLEANUP_STAGE=""
 OBSERVER_CLEANUP_REASON=""
+OBSERVER_PREFIX_SIGNAL_FAILURE_REASON=""
 OBSERVER_SENSITIVE_FDS=""
 OBSERVER_PREFIX_SCAN_STATUS=""
 OBSERVER_PREFIX_SCAN_DETAIL=""
@@ -34,6 +35,53 @@ OBSERVER_TAGGED_HELPER_EXIT_STATUS="null"
 OBSERVER_TAGGED_HELPER_IDENTITY_STATUS="not-observed"
 OBSERVER_TAGGED_HELPER_CAPTURE_HELPER=""
 
+# F-284B may deliberately pass a retained source as /proc/self/fd/N.  This
+# is an opt-in descriptor contract; ordinary v2-v7 callers continue to use
+# their canonical project paths and the checks below remain unchanged for
+# them.  The scalar identity is bound when the source is held and is checked
+# again at every consumer boundary.
+observer_f284b_held_fd_path_is_safe()
+{
+    local path="${1:-}" fd="${2:-}" identity="${3:-}" expected_size="${4:-}"
+    local expected_sha="${5:-}" registered=0 registered_fd token token_fd token_identity
+    local token_size token_sha actual_size actual_sha
+    [[ "${F284B_DESCRIPTOR_MODE:-0}" == 1 &&
+        "${fd}" =~ ^[0-9]+$ && "${fd}" -ge 3 && "${fd}" -le 1048575 &&
+        "${path}" == "/proc/self/fd/${fd}" &&
+        "${identity}" =~ ^[0-9]+:[0-9]+:[0-9]+:[0-9]+$ ]] || return 1
+    for registered_fd in ${F284B_HELD_FDS:-}; do
+        [[ "${registered_fd}" == "${fd}" ]] && registered=1
+    done
+    [[ "${registered}" == 1 ]] || return 1
+    # The holder records size and digest beside the scalar dev/ino/uid/mode
+    # identity.  Rechecking both catches in-place writes, which an inode-only
+    # check cannot detect.  Legacy descriptor callers are rejected closed.
+    for token in ${F284B_HELD_FD_META:-}; do
+        IFS='|' read -r token_fd token_identity token_size token_sha <<<"${token}"
+        if [[ "${token_fd}" == "${fd}" ]]; then
+            [[ "${token_identity}" == "${identity}" ]] || return 1
+            expected_size="${expected_size:-${token_size}}"
+            expected_sha="${expected_sha:-${token_sha}}"
+        fi
+    done
+    [[ "${expected_size}" =~ ^[1-9][0-9]*$ &&
+        "${expected_sha}" =~ ^[0-9a-f]{64}$ ]] || return 1
+    [[ "$(stat -Lc '%d:%i:%u:%a' -- "${path}" 2>/dev/null || true)" == "${identity}" ]] || return 1
+    actual_size="$(stat -Lc '%s' -- "${path}" 2>/dev/null || true)"
+    actual_sha="$(sha256sum -- "${path}" 2>/dev/null | awk '{print $1}')"
+    [[ "${actual_size}" == "${expected_size}" && "${actual_sha}" == "${expected_sha}" ]]
+}
+
+observer_f284b_admit_source_path()
+{
+    local path="${1:-}" fd="${2:-}" identity="${3:-}"
+    if [[ "${F284B_DESCRIPTOR_MODE:-0}" == 1 ]]; then
+        observer_f284b_held_fd_path_is_safe "${path}" "${fd}" "${identity}"
+        return $?
+    fi
+    [[ -f "${path}" && ! -L "${path}" ]]
+}
+
 observer_register_sensitive_fd()
 {
     local fd="$1"
@@ -54,15 +102,71 @@ observer_register_sensitive_fd()
 
 observer_close_sensitive_fds_in_child()
 {
-    local fd
+    observer_close_sensitive_fds_except ""
+}
+
+observer_close_sensitive_fds_except()
+{
+    local keep_fd="${1:-}" fd
+    if [[ -n "${keep_fd}" &&
+        ( ! "${keep_fd}" =~ ^[1-9][0-9]*$ || "${keep_fd}" -lt 3 ||
+          "${keep_fd}" -gt 1048575 ) ]]; then
+        return 2
+    fi
     for fd in ${OBSERVER_SENSITIVE_FDS:-}; do
         if [[ ! "${fd}" =~ ^[1-9][0-9]*$ || "${fd}" -lt 3 || "${fd}" -gt 1048575 ]]; then
             return 2
         fi
-        exec {fd}<&- 2>/dev/null || return 1
+        [[ -n "${keep_fd}" && "${fd}" == "${keep_fd}" ]] && continue
+        # Closing with the write-direction form works for both read-only and
+        # write-only descriptors; attempting both directions makes a valid
+        # read-only FD look like a close failure on Bash.
         exec {fd}>&- 2>/dev/null || return 1
     done
     return 0
+}
+
+observer_close_sensitive_fds_except_many()
+{
+    local keep_fds="${1:-}" fd keep
+    for fd in ${OBSERVER_SENSITIVE_FDS:-}; do
+        if [[ ! "${fd}" =~ ^[1-9][0-9]*$ || "${fd}" -lt 3 ||
+            "${fd}" -gt 1048575 ]]; then
+            return 2
+        fi
+        keep=0
+        for keep_fd in ${keep_fds}; do
+            if [[ "${keep_fd}" == "${fd}" ]]; then
+                keep=1
+                break
+            fi
+        done
+        [[ "${keep}" == 1 ]] && continue
+        exec {fd}>&- 2>/dev/null || return 1
+    done
+    return 0
+}
+
+observer_exec_without_sensitive_fds()
+{
+    observer_close_sensitive_fds_in_child || exit 125
+    exec "$@"
+}
+
+observer_exec_without_sensitive_fds_except()
+{
+    local keep_fd="$1"
+    shift
+    observer_close_sensitive_fds_except "${keep_fd}" || exit 125
+    exec "$@"
+}
+
+observer_exec_without_sensitive_fds_except_many()
+{
+    local keep_fds="$1"
+    shift
+    observer_close_sensitive_fds_except_many "${keep_fds}" || exit 125
+    exec "$@"
 }
 
 observer_record_cleanup_failure()
@@ -94,7 +198,7 @@ observer_cleanup_capture_transaction()
 {
     local capture_loaded_window="$1"
     local diagnose_process_ownership="$2"
-    local capture_directory="$3"
+    local capture_directory="${OBSERVER_CAPTURE_DIRECTORY_DESCRIPTOR:-$3}"
     local external_capture_complete="$4"
     local runner_final_success="$5"
     if [[ ( "${capture_loaded_window}" == 1 ||
@@ -114,6 +218,14 @@ observer_cleanup_capture_transaction()
 
 observer_cleanup_prefix_scan_tool()
 {
+    if [[ "${F284B_DESCRIPTOR_MODE:-0}" == 1 ]]; then
+        local fd="${F284B_PREFIX_SCANNER_FD:-}"
+        local identity="${F284B_PREFIX_SCANNER_IDENTITY:-}"
+        local held="/proc/self/fd/${fd}"
+        observer_f284b_held_fd_path_is_safe "${held}" "${fd}" "${identity}" || return 1
+        printf '%s\n' "${held}"
+        return 0
+    fi
     if [[ -n "${OBSERVER_PREFIX_SCAN_TOOL:-}" ]]; then
         printf '%s\n' "${OBSERVER_PREFIX_SCAN_TOOL}"
         return 0
@@ -125,6 +237,14 @@ observer_cleanup_prefix_scan_tool()
 
 observer_cleanup_prefix_scan_capture_tool()
 {
+    if [[ "${F284B_DESCRIPTOR_MODE:-0}" == 1 ]]; then
+        local fd="${F284B_PREFIX_SCAN_CAPTURE_FD:-}"
+        local identity="${F284B_PREFIX_SCAN_CAPTURE_IDENTITY:-}"
+        local held="/proc/self/fd/${fd}"
+        observer_f284b_held_fd_path_is_safe "${held}" "${fd}" "${identity}" || return 1
+        printf '%s\n' "${held}"
+        return 0
+    fi
     if [[ -n "${OBSERVER_PREFIX_SCAN_CAPTURE_TOOL:-}" ]]; then
         printf '%s\n' "${OBSERVER_PREFIX_SCAN_CAPTURE_TOOL}"
         return 0
@@ -195,24 +315,67 @@ observer_prefix_scope_is_safe()
     local data_path="$2"
     local prefix_path="$3"
     local runtime_canonical data_canonical prefix_canonical
+    if [[ "${OBSERVER_DESCRIPTOR_BOUND_ROOTS:-0}" == 1 ]]; then
+        runtime_root_value="${OBSERVER_DESCRIPTOR_RUNTIME_ROOT:-}"
+        data_path="${OBSERVER_DESCRIPTOR_DATA_PATH:-}"
+        prefix_path="${OBSERVER_DESCRIPTOR_PREFIX_PATH:-}"
+    fi
     if [[ -z "${runtime_root_value}" || -z "${data_path}" ||
-        -z "${prefix_path}" || -L "${runtime_root_value}" ||
-        -L "${data_path}" || -L "${prefix_path}" ||
-        ! -d "${runtime_root_value}" ]]; then
+        -z "${prefix_path}" || ! -d "${runtime_root_value}" ]]; then
         return 1
     fi
-    runtime_canonical="$(realpath -e -- "${runtime_root_value}" 2>/dev/null || true)"
-    data_canonical="$(realpath -m -- "${data_path}" 2>/dev/null || true)"
-    prefix_canonical="$(realpath -m -- "${prefix_path}" 2>/dev/null || true)"
+    if [[ "${OBSERVER_DESCRIPTOR_BOUND_ROOTS:-0}" != 1 &&
+        ( -L "${runtime_root_value}" || -L "${data_path}" ||
+          -L "${prefix_path}" ) ]]; then
+        return 1
+    fi
+    if [[ "${OBSERVER_DESCRIPTOR_BOUND_ROOTS:-0}" == 1 ]]; then
+        # v7 passes supervisor-owned /proc/<pid>/fd/<fd>/... paths so the
+        # scanner and cleanup helpers cannot be retargeted by replacing the
+        # public runtime leaf.  This is opt-in; frozen runners retain the
+        # historical canonical-path contract below.
+        local descriptor_pid="${OBSERVER_DESCRIPTOR_SUPERVISOR_PID:-}"
+        local descriptor_root="${OBSERVER_DESCRIPTOR_RUNTIME_ROOT:-}"
+        local descriptor_data="${OBSERVER_DESCRIPTOR_DATA_PATH:-}"
+        local descriptor_prefix="${OBSERVER_DESCRIPTOR_PREFIX_PATH:-}"
+        local descriptor_fd="${OBSERVER_DESCRIPTOR_RUNTIME_FD:-}"
+        local descriptor_device="${OBSERVER_DESCRIPTOR_RUNTIME_DEVICE:-}"
+        local descriptor_inode="${OBSERVER_DESCRIPTOR_RUNTIME_INODE:-}"
+        if [[ ! "${descriptor_pid}" =~ ^[1-9][0-9]*$ ||
+            ! "${descriptor_fd}" =~ ^[1-9][0-9]*$ || "${descriptor_fd}" -lt 3 ||
+            ! "${descriptor_device}" =~ ^[0-9]+$ ||
+            ! "${descriptor_inode}" =~ ^[1-9][0-9]*$ ||
+            "${runtime_root_value}" != "${descriptor_root}" ||
+            "${data_path}" != "${descriptor_data}" ||
+            "${prefix_path}" != "${descriptor_prefix}" ||
+            ! -d "${runtime_root_value}" || ! -d "${data_path}" ||
+            ! -d "${prefix_path}" ||
+            "$(stat -Lc '%d:%i' -- "/proc/${descriptor_pid}/fd/${descriptor_fd}" 2>/dev/null || true)" != "${descriptor_device}:${descriptor_inode}" ]]; then
+            return 1
+        fi
+        runtime_canonical="$(realpath -e -- "${runtime_root_value}" 2>/dev/null || true)"
+        data_canonical="$(realpath -e -- "${data_path}" 2>/dev/null || true)"
+        prefix_canonical="$(realpath -e -- "${prefix_path}" 2>/dev/null || true)"
+    else
+        runtime_canonical="$(realpath -e -- "${runtime_root_value}" 2>/dev/null || true)"
+        data_canonical="$(realpath -m -- "${data_path}" 2>/dev/null || true)"
+        prefix_canonical="$(realpath -m -- "${prefix_path}" 2>/dev/null || true)"
+    fi
     if [[ -z "${runtime_canonical}" || -z "${data_canonical}" ||
         -z "${prefix_canonical}" ||
         "${data_canonical}" != "${runtime_canonical}/"* ||
         "${prefix_canonical}" != "${data_canonical}/"* ]]; then
         return 1
     fi
-    OBSERVER_PREFIX_RUNTIME_ROOT="${runtime_canonical}"
-    OBSERVER_PREFIX_DATA_PATH="${data_canonical}"
-    OBSERVER_PREFIX_PATH="${prefix_canonical}"
+    if [[ "${OBSERVER_DESCRIPTOR_BOUND_ROOTS:-0}" == 1 ]]; then
+        OBSERVER_PREFIX_RUNTIME_ROOT="${runtime_root_value}"
+        OBSERVER_PREFIX_DATA_PATH="${data_path}"
+        OBSERVER_PREFIX_PATH="${prefix_path}"
+    else
+        OBSERVER_PREFIX_RUNTIME_ROOT="${runtime_canonical}"
+        OBSERVER_PREFIX_DATA_PATH="${data_canonical}"
+        OBSERVER_PREFIX_PATH="${prefix_canonical}"
+    fi
     return 0
 }
 
@@ -264,8 +427,19 @@ observer_prefix_scan()
     proc_root="${OBSERVER_PROC_ROOT:-/proc}"
     uid_value="${OBSERVER_CURRENT_UID:-$(id -u)}"
     if [[ ! "${uid_value}" =~ ^[0-9]+$ || ! "${proc_root}" = /* ||
-        ! -f "${scanner}" || -L "${scanner}" ||
-        ! -f "${capture_tool}" || -L "${capture_tool}" ]]; then
+        ( "${F284B_DESCRIPTOR_MODE:-0}" != 1 &&
+          ( ! -f "${scanner}" || -L "${scanner}" ||
+            ! -f "${capture_tool}" || -L "${capture_tool}" ) ) ]]; then
+        OBSERVER_PREFIX_SCAN_STATUS=2
+        OBSERVER_PREFIX_SCAN_DETAIL="scanner inputs are invalid"
+        OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
+        observer_record_cleanup_failure cleanup-prefix-scan scan-failed
+        return 2
+    fi
+    if [[ "${F284B_DESCRIPTOR_MODE:-0}" == 1 ]] && {
+        ! observer_f284b_held_fd_path_is_safe "${scanner}" "${F284B_PREFIX_SCANNER_FD:-}" "${F284B_PREFIX_SCANNER_IDENTITY:-}" ||
+        ! observer_f284b_held_fd_path_is_safe "${capture_tool}" "${F284B_PREFIX_SCAN_CAPTURE_FD:-}" "${F284B_PREFIX_SCAN_CAPTURE_IDENTITY:-}";
+    }; then
         OBSERVER_PREFIX_SCAN_STATUS=2
         OBSERVER_PREFIX_SCAN_DETAIL="scanner inputs are invalid"
         OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SCAN_DETAIL}"
@@ -281,6 +455,7 @@ observer_prefix_scan()
             OBSERVER_PREFIX_SCAN_STATUS=2
             OBSERVER_PREFIX_SCAN_DETAIL="incomplete held cgroup identity"
             OBSERVER_PREFIX_SCAN_ERROR="incomplete held cgroup identity"
+            observer_record_cleanup_failure cleanup-prefix-scan scan-failed
             return 2
         fi
         cgroup_args=(--cgroup-fd "${OBSERVER_CGROUP_DIR_FD}"
@@ -538,21 +713,35 @@ observer_prefix_signal_identity()
     local status=0
     local scanner proc_root uid_value output
     local -a cgroup_args=()
+    OBSERVER_PREFIX_SIGNAL_FAILURE_REASON=""
     if [[ ! "${pid}" =~ ^[1-9][0-9]*$ ||
         ! "${starttime}" =~ ^[0-9]+$ ||
         "${signal_name}" != TERM && "${signal_name}" != KILL ]]; then
+        OBSERVER_PREFIX_SIGNAL_FAILURE_REASON="signal-protocol-refused"
         return 2
     fi
     scanner="$(observer_cleanup_prefix_scan_tool)"
     proc_root="${OBSERVER_PROC_ROOT:-/proc}"
     uid_value="${OBSERVER_CURRENT_UID:-$(id -u)}"
+    if [[ -z "${scanner}" ||
+        ( "${F284B_DESCRIPTOR_MODE:-0}" != 1 && ( ! -f "${scanner}" || -L "${scanner}" ) ) ||
+        ! "${proc_root}" = /* || ! "${uid_value}" =~ ^[0-9]+$ ]]; then
+        OBSERVER_PREFIX_SIGNAL_FAILURE_REASON="signal-protocol-refused"
+        return 2
+    fi
+    if [[ "${F284B_DESCRIPTOR_MODE:-0}" == 1 ]] &&
+        ! observer_f284b_held_fd_path_is_safe "${scanner}" "${F284B_PREFIX_SCANNER_FD:-}" "${F284B_PREFIX_SCANNER_IDENTITY:-}"; then
+        OBSERVER_PREFIX_SIGNAL_FAILURE_REASON="signal-protocol-refused"
+        return 2
+    fi
     if [[ "${OBSERVER_CGROUP_SCOPE_ENABLED:-0}" == 1 ]]; then
         if [[ ! "${OBSERVER_CGROUP_DIR_FD:-}" =~ ^[0-9]+$ ||
             ! "${OBSERVER_CGROUP_DEVICE:-}" =~ ^[0-9]+$ ||
             ! "${OBSERVER_CGROUP_INODE:-}" =~ ^[0-9]+$ ||
             ! "${OBSERVER_CGROUP_TRUSTED_PID:-}" =~ ^[1-9][0-9]*$ ||
             ! "${OBSERVER_CGROUP_TRUSTED_STARTTIME:-}" =~ ^[0-9]+$ ]]; then
-            OBSERVER_PREFIX_SCAN_ERROR="incomplete held cgroup identity"
+            OBSERVER_PREFIX_SIGNAL_FAILURE_REASON="signal-protocol-refused"
+            OBSERVER_PREFIX_SCAN_ERROR="signal-protocol-refused"
             return 2
         fi
         cgroup_args=(--cgroup-fd "${OBSERVER_CGROUP_DIR_FD}"
@@ -572,8 +761,38 @@ observer_prefix_signal_identity()
     if [[ "${status}" == 1 ]]; then
         return 1
     fi
-    OBSERVER_PREFIX_SCAN_ERROR="${output}"
+    case "${output}" in
+        signal-cgroup-refused)
+            OBSERVER_PREFIX_SIGNAL_FAILURE_REASON="signal-cgroup-refused" ;;
+        signal-pidfd-open-refused)
+            OBSERVER_PREFIX_SIGNAL_FAILURE_REASON="signal-pidfd-open-refused" ;;
+        signal-pidfd-send-refused)
+            OBSERVER_PREFIX_SIGNAL_FAILURE_REASON="signal-pidfd-send-refused" ;;
+        signal-pidfd-close-refused)
+            OBSERVER_PREFIX_SIGNAL_FAILURE_REASON="signal-pidfd-close-refused" ;;
+        signal-identity-refused)
+            OBSERVER_PREFIX_SIGNAL_FAILURE_REASON="signal-identity-refused" ;;
+        signal-protocol-refused)
+            OBSERVER_PREFIX_SIGNAL_FAILURE_REASON="signal-protocol-refused" ;;
+        *)
+            OBSERVER_PREFIX_SIGNAL_FAILURE_REASON="signal-protocol-refused" ;;
+    esac
+    # Never retain scanner stderr here: it may contain a PID, path, or private
+    # process metadata. Cleanup evidence receives only the closed token.
+    OBSERVER_PREFIX_SCAN_ERROR="${OBSERVER_PREFIX_SIGNAL_FAILURE_REASON}"
     return 2
+}
+
+observer_record_prefix_signal_failure()
+{
+    local reason="${OBSERVER_PREFIX_SIGNAL_FAILURE_REASON:-signal-protocol-refused}"
+    case "${reason}" in
+        signal-cgroup-refused|signal-pidfd-open-refused|signal-pidfd-send-refused|\
+        signal-pidfd-close-refused|signal-identity-refused|signal-protocol-refused|\
+        signal-failed) ;;
+        *) reason="signal-protocol-refused" ;;
+    esac
+    observer_record_cleanup_failure cleanup-signal "${reason}"
 }
 
 observer_prefix_verify_identity()
@@ -590,6 +809,11 @@ observer_prefix_verify_identity()
     scanner="$(observer_cleanup_prefix_scan_tool)"
     proc_root="${OBSERVER_PROC_ROOT:-/proc}"
     uid_value="${OBSERVER_CURRENT_UID:-$(id -u)}"
+    if [[ "${F284B_DESCRIPTOR_MODE:-0}" == 1 ]] &&
+        ! observer_f284b_held_fd_path_is_safe "${scanner}" "${F284B_PREFIX_SCANNER_FD:-}" "${F284B_PREFIX_SCANNER_IDENTITY:-}"; then
+        OBSERVER_PREFIX_SCAN_ERROR="signal-protocol-refused"
+        return 2
+    fi
     if [[ "${OBSERVER_CGROUP_SCOPE_ENABLED:-0}" == 1 ]]; then
         if [[ ! "${OBSERVER_CGROUP_DIR_FD:-}" =~ ^[0-9]+$ ||
             ! "${OBSERVER_CGROUP_DEVICE:-}" =~ ^[0-9]+$ ||
@@ -666,7 +890,12 @@ observer_enable_cgroup_scope()
         return 1
     fi
     helper_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    helper="${helper_directory}/observer-cgroup-scope.py"
+    helper="${OBSERVER_CGROUP_SCOPE_PY:-${helper_directory}/observer-cgroup-scope.py}"
+    if [[ "${F284B_DESCRIPTOR_MODE:-0}" == 1 ]] &&
+        ! observer_f284b_held_fd_path_is_safe "${helper}" \
+            "${F284B_CGROUP_SCOPE_PY_FD:-}" "${F284B_CGROUP_SCOPE_PY_IDENTITY:-}"; then
+        return 1
+    fi
     output="$(python3 "${helper}" "${OBSERVER_CGROUP_SCOPE_UNIT}")" || return 1
     if [[ "$(printf '%s\n' "${output}" | wc -l)" != 1 ]]; then
         return 1
@@ -1021,7 +1250,7 @@ observer_signal_exact_prefix_identities()
             continue
         fi
         if [[ "${signal_status}" != 0 ]]; then
-            observer_record_cleanup_failure cleanup-signal signal-failed
+            observer_record_prefix_signal_failure
             return 1
         fi
     done
@@ -1066,7 +1295,7 @@ observer_cleanup_dedicated_prefix()
             return 0
         fi
         if ! observer_signal_exact_prefix_identities TERM; then
-            observer_record_cleanup_failure cleanup-signal signal-failed
+            observer_record_prefix_signal_failure
             return 1
         fi
         observer_wait_prefix_quiescence \
@@ -1077,7 +1306,7 @@ observer_cleanup_dedicated_prefix()
         fi
         if [[ "${#OBSERVER_PREFIX_IDENTITIES[@]}" != 0 ]]; then
             if ! observer_signal_exact_prefix_identities KILL; then
-                observer_record_cleanup_failure cleanup-signal signal-failed
+                observer_record_prefix_signal_failure
                 return 1
             fi
             observer_wait_prefix_quiescence \
@@ -1152,7 +1381,7 @@ observer_cleanup_dedicated_prefix()
             return 1
         fi
         if ! observer_signal_exact_prefix_identities TERM; then
-            observer_record_cleanup_failure cleanup-signal signal-failed
+            observer_record_prefix_signal_failure
             return 1
         fi
         observer_wait_prefix_quiescence \
@@ -1163,7 +1392,7 @@ observer_cleanup_dedicated_prefix()
         fi
         if [[ "${#OBSERVER_PREFIX_IDENTITIES[@]}" != 0 ]]; then
             if ! observer_signal_exact_prefix_identities KILL; then
-                observer_record_cleanup_failure cleanup-signal signal-failed
+                observer_record_prefix_signal_failure
                 return 1
             fi
             observer_wait_prefix_quiescence \
@@ -1336,7 +1565,10 @@ observer_runtime_root_text_is_safe()
 
 observer_finalize_runtime_root_retained()
 {
-    local root="${runtime_root:-}" runtime_fd runtime_device runtime_inode
+    local root="${runtime_root:-}"
+    local operational_root="${OBSERVER_DESCRIPTOR_RUNTIME_ROOT:-${runtime_root:-}}"
+    local public_root="${OBSERVER_DESCRIPTOR_PUBLIC_RUNTIME_ROOT:-${root}}"
+    local runtime_fd runtime_device runtime_inode
     local canonical_root actual_device actual_inode
     # A failed retry must not inherit a prior success claim.
     unset OBSERVER_RUNTIME_ROOT_RETAINED OBSERVER_RUNTIME_ROOT_RETAINED_PATH \
@@ -1350,7 +1582,7 @@ observer_finalize_runtime_root_retained()
         return 1
     fi
     if ! observer_prefix_scope_is_safe \
-        "${root}" "${prefix_root:-}" "${prefix_pfx:-}" ||
+        "${operational_root}" "${prefix_root:-}" "${prefix_pfx:-}" ||
         ! observer_prefix_scan ||
         [[ "${#OBSERVER_PREFIX_IDENTITIES[@]}" != 0 ]]; then
         OBSERVER_PREFIX_SCAN_ERROR="runtime root retention lacked exact zero-process proof"
@@ -1358,7 +1590,9 @@ observer_finalize_runtime_root_retained()
         return 1
     fi
     canonical_root="${OBSERVER_PREFIX_RUNTIME_ROOT:-}"
-    if [[ -z "${canonical_root}" || "${root}" != "${canonical_root}" ]]; then
+    # The public root/canonical-root identity relation remains an explicit
+    # retained-root invariant: "${root}" != "${canonical_root}" is refusal.
+    if [[ -z "${canonical_root}" || "${operational_root}" != "${canonical_root}" ]]; then
         observer_record_cleanup_failure runtime-retain-precondition identity-failed
         return 1
     fi
@@ -1379,8 +1613,8 @@ observer_finalize_runtime_root_retained()
         observer_record_cleanup_failure runtime-retain-precondition identity-failed
         return 1
     fi
-    actual_device="$(stat -Lc '%d' -- "${root}" 2>/dev/null || true)"
-    actual_inode="$(stat -Lc '%i' -- "${root}" 2>/dev/null || true)"
+    actual_device="$(stat -Lc '%d' -- "${operational_root}" 2>/dev/null || true)"
+    actual_inode="$(stat -Lc '%i' -- "${operational_root}" 2>/dev/null || true)"
     if [[ "${actual_device}" != "${runtime_device}" ||
         "${actual_inode}" != "${runtime_inode}" ]]; then
         observer_record_cleanup_failure runtime-retain-precondition identity-failed
@@ -1391,7 +1625,7 @@ observer_finalize_runtime_root_retained()
         return 1
     fi
     OBSERVER_RUNTIME_ROOT_RETAINED=1
-    OBSERVER_RUNTIME_ROOT_RETAINED_PATH="${root}"
+    OBSERVER_RUNTIME_ROOT_RETAINED_PATH="${public_root}"
     OBSERVER_RUNTIME_ROOT_RETAINED_DEVICE="${runtime_device}"
     OBSERVER_RUNTIME_ROOT_RETAINED_INODE="${runtime_inode}"
     export OBSERVER_RUNTIME_ROOT_RETAINED OBSERVER_RUNTIME_ROOT_RETAINED_PATH \

@@ -12,6 +12,7 @@
 #include "ogc/LandscapeGrass.h"
 #include "ogc/LoadOrder.h"
 #include "ogc/LogicalCgidAssembler.h"
+#include "ogc/NgioCollisionConfig.h"
 #include "ogc/NgioCollisionSceneQuery.h"
 #include "ogc/PluginScanner.h"
 #include "ogc/PackedInstance.h"
@@ -35,6 +36,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -82,6 +84,7 @@ namespace
             kNoSoulCairnInitialization};
         std::array<std::int32_t, 2> coordinates{};
         std::string worldspaceEditorId;
+        std::optional<std::uint8_t> rawWorldspaceFlags;
         std::optional<std::uint16_t> cellFlags;
         std::optional<float> cellWaterLevel;
         std::optional<float> worldspaceDefaultWaterHeight;
@@ -98,6 +101,7 @@ namespace
         std::size_t grassTypes{};
         std::size_t grassLinks{};
         std::size_t unresolvedTextureLayers{};
+        std::vector<ogc::FormKey> unresolvedTextureKeys;
         std::size_t effectiveTextureSlots{};
         std::size_t overwrittenBaseLayers{};
         std::size_t overwrittenAlphaLayers{};
@@ -338,6 +342,17 @@ namespace
     std::string JsonFormKey(const std::optional<ogc::FormKey>& value)
     {
         return value ? JsonString(FormKeyText(*value)) : "null";
+    }
+
+    std::string JsonFormKeyList(std::span<const ogc::FormKey> values)
+    {
+        std::string json = "[";
+        for (std::size_t index = 0; index < values.size(); ++index) {
+            if (index != 0) json += ',';
+            json += JsonString(FormKeyText(values[index]));
+        }
+        json += ']';
+        return json;
     }
 
     std::string JsonSigned(const std::optional<std::int64_t>& value)
@@ -596,6 +611,157 @@ namespace
             "\"error\":" + JsonString(message));
     }
 
+    std::string JsonStringArray(const std::vector<std::string>& values)
+    {
+        std::string output = "[";
+        for (std::size_t index = 0; index < values.size(); ++index) {
+            if (index != 0u) {
+                output += ',';
+            }
+            output += JsonString(values[index]);
+        }
+        output += ']';
+        return output;
+    }
+
+    // Collision diagnostics must describe the settings that actually reached
+    // the provider.  In particular, a future admitted file configuration has
+    // no CLI manual optionals to dereference here.  Keep the unresolved mask
+    // explicit instead of manufacturing a value for it.
+    std::string CollisionRaySettingsJson(
+        const ogc::NgioCollisionSettings& settings)
+    {
+        const auto values =
+            ogc::NgioCollisionRayDiagnosticValuesFromSettings(settings);
+        return ",\"collision_ray_depth\":" +
+            JsonNumber(values.rayDepth) +
+            ",\"collision_ray_height\":" +
+            JsonNumber(values.rayHeight) +
+            ",\"collision_layer_mask\":" +
+            (values.collisionLayerMask ?
+                std::to_string(*values.collisionLayerMask) : "null");
+    }
+
+    std::string CollisionPlacementPolicy(
+        const ogc::NgioCollisionSettings& settings)
+    {
+        switch (settings.rayCastMode) {
+        case ogc::NgioRayCastMode::legacyRay:
+            return "project-normalized-legacy-ray-placement";
+        case ogc::NgioRayCastMode::capsule:
+            return "project-normalized-capsule-phantom-placement";
+        case ogc::NgioRayCastMode::box:
+            return "project-normalized-box-phantom-placement";
+        case ogc::NgioRayCastMode::unknown:
+            return "project-normalized-unknown-placement";
+        }
+        return "project-normalized-unknown-placement";
+    }
+
+    std::string CollisionQueryPolicy(
+        const ogc::NgioCollisionSettings& settings)
+    {
+        switch (settings.rayCastMode) {
+        case ogc::NgioRayCastMode::legacyRay:
+            return "project-normalized-legacy-ray";
+        case ogc::NgioRayCastMode::capsule:
+            return "project-normalized-capsule-phantom";
+        case ogc::NgioRayCastMode::box:
+            return "project-normalized-box-phantom";
+        case ogc::NgioRayCastMode::unknown:
+            return "project-normalized-unknown";
+        }
+        return "project-normalized-unknown";
+    }
+
+    void EmitNgioCollisionConfigEvent(
+        const ogc::NgioCollisionConfigResolution& resolution,
+        std::string_view status,
+        const std::vector<std::string>& blockers,
+        std::string_view conversionError = {})
+    {
+        Emit(
+            "\"event\":\"collision-settings\",\"status\":" +
+            JsonString(status) +
+            ",\"path\":" + JsonString(resolution.metadata.path) +
+            ",\"bytes\":" + std::to_string(resolution.metadata.bytes) +
+            ",\"sha256\":" + JsonString(resolution.metadata.sha256) +
+            ",\"parser_contract\":" +
+                JsonString(resolution.metadata.parserContract) +
+            ",\"parser_version\":" +
+                JsonString(resolution.metadata.parserVersion) +
+            ",\"source_commit\":" +
+                JsonString(resolution.metadata.sourceCommit) +
+            ",\"declared_mode\":" +
+                std::to_string(resolution.value.rayCastMode.declared) +
+            ",\"effective_mode\":" +
+                std::to_string(resolution.value.rayCastMode.effective) +
+            ",\"declared_mode_source\":" +
+                JsonString(resolution.value.rayCastMode.declaredProvenance.source) +
+            ",\"effective_mode_source\":" +
+                JsonString(resolution.value.rayCastMode.effectiveProvenance.source) +
+            ",\"collision_layer_mask\":" +
+                std::to_string(resolution.value.collisionLayerMask.effective) +
+            ",\"pinned_mode_assignment_defect\":" +
+                (resolution.value.pinnedRayCastModeAssignmentDefect ?
+                    "true" : "false") +
+            ",\"blockers\":" + JsonStringArray(blockers) +
+            ",\"error\":" +
+                (conversionError.empty() ?
+                    (resolution.error.empty() ? "null" :
+                        JsonString(resolution.error)) :
+                    JsonString(conversionError)));
+    }
+
+    std::string NgioCollisionFormListKindText(
+        ogc::NgioCollisionFormListKind kind)
+    {
+        switch (kind) {
+        case ogc::NgioCollisionFormListKind::ignoredBases:
+            return "ignored-bases";
+        case ogc::NgioCollisionFormListKind::ignoredGrass:
+            return "ignored-grass";
+        case ogc::NgioCollisionFormListKind::ignoredTextures:
+            return "ignored-textures";
+        case ogc::NgioCollisionFormListKind::cliffBases:
+            return "cliff-bases";
+        }
+        return "unknown";
+    }
+
+    void EmitNgioCollisionConfigBindingEvent(
+        const ogc::NgioCollisionConfigResolution& resolution,
+        const ogc::NgioCollisionConfigBindingResult& binding)
+    {
+        std::string lists = "[";
+        for (std::size_t index = 0u; index < binding.lists.size(); ++index) {
+            if (index != 0u) {
+                lists += ',';
+            }
+            const auto& list = binding.lists[index];
+            lists += "{\"kind\":" +
+                JsonString(NgioCollisionFormListKindText(list.kind)) +
+                ",\"setting\":" + JsonString(list.setting) +
+                ",\"input_entries\":" +
+                std::to_string(list.inputEntries) +
+                ",\"bound_entries\":" +
+                std::to_string(list.boundEntries) +
+                ",\"provenance\":" + JsonString(list.provenance) +
+                ",\"line\":" +
+                (list.line ? std::to_string(*list.line) : "null") + "}";
+        }
+        lists += ']';
+        Emit(
+            "\"event\":\"collision-settings-binding\",\"status\":" +
+            JsonString(ogc::NgioCollisionConfigStatusText(binding.status)) +
+            ",\"path\":" + JsonString(resolution.metadata.path) +
+            ",\"binding_policy\":\"project-normalized-load-order-formkey-v1\","
+            "\"lists\":" + lists +
+            ",\"blockers\":" + JsonStringArray(binding.blockers) +
+            ",\"error\":" +
+            (binding.error.empty() ? "null" : JsonString(binding.error)));
+    }
+
     bool ReadFile(const std::filesystem::path& path, std::vector<std::byte>& bytes)
     {
         std::ifstream stream(path, std::ios::binary | std::ios::ate);
@@ -635,6 +801,91 @@ namespace
     Key MakeKey(const ogc::FormKey& key)
     {
         return { key.plugin, key.localId };
+    }
+
+    std::string RecordProvenanceFields(
+        std::span<const PluginInput> inputs,
+        std::size_t pluginIndex,
+        std::size_t recordIndex)
+    {
+        const auto& input = inputs[pluginIndex];
+        // Scanner record indices are zero-based and include TES4. Its
+        // validated payload offsets follow the 24-byte record headers.
+        const auto& record = input.snapshot.Index().records[recordIndex];
+        return "\"raw_form_id\":" + std::to_string(record.formId) +
+            ",\"source_plugin\":" +
+            JsonString(ogc::NormalizePluginName(input.snapshot.Header().name)) +
+            ",\"source_plugin_index\":" + std::to_string(pluginIndex) +
+            ",\"record_index\":" + std::to_string(recordIndex) +
+            ",\"record_header_offset\":" +
+            std::to_string(record.dataOffset - 24u) +
+            ",\"payload_offset\":" + std::to_string(record.dataOffset) +
+            ",\"payload_size\":" + std::to_string(record.dataSize) +
+            ",\"header_flags\":" + std::to_string(record.flags);
+    }
+
+    void EmitLandSupplierConflicts(
+        std::span<const CellJob> jobs,
+        std::span<const PluginInput> inputs,
+        const std::map<Key, CellDefinition>& cellDefinitions)
+    {
+        std::map<std::pair<Key, Key>, std::vector<const CellJob*>> groups;
+        for (const auto& job : jobs) {
+            groups[{ MakeKey(job.worldspace), MakeKey(job.cell) }].push_back(&job);
+        }
+        for (auto& [identity, candidates] : groups) {
+            if (candidates.size() < 2u ||
+                std::ranges::all_of(candidates, [&](const CellJob* candidate) {
+                    return candidate->landscape == candidates.front()->landscape;
+                })) {
+                continue;
+            }
+            const auto cell = cellDefinitions.find(identity.second);
+            if (cell == cellDefinitions.end()) {
+                continue;
+            }
+            // Serialized source order is evidence for a future native load
+            // trace. It neither chooses a supplier nor changes job order.
+            std::ranges::sort(candidates, [](const CellJob* left,
+                                             const CellJob* right) {
+                return std::tie(
+                           left->winningPluginIndex, left->winningRecordIndex) <
+                    std::tie(right->winningPluginIndex, right->winningRecordIndex);
+            });
+            std::string candidateJson = "[";
+            for (std::size_t index = 0; index < candidates.size(); ++index) {
+                if (index != 0u) {
+                    candidateJson += ',';
+                }
+                const auto& job = *candidates[index];
+                const auto& record = inputs[job.winningPluginIndex].snapshot
+                    .Index().records[job.winningRecordIndex];
+                candidateJson += "{\"landscape\":" +
+                    JsonString(FormKeyText(job.landscape)) + ',' +
+                    RecordProvenanceFields(
+                        inputs, job.winningPluginIndex, job.winningRecordIndex) +
+                    ",\"raw_worldspace_form_id\":" +
+                    std::to_string(record.worldspaceFormId) +
+                    ",\"raw_cell_form_id\":" + std::to_string(record.cellFormId) +
+                    ",\"child_group_type\":" +
+                    std::to_string(record.cellChildGroupType) +
+                    ",\"is_form_key_winner\":true}";
+            }
+            candidateJson += ']';
+            const auto& job = *candidates.front();
+            const auto& cellSource = cell->second.source;
+            Emit(
+                "\"event\":\"land-supplier-conflict\",\"worldspace\":" +
+                JsonString(FormKeyText(job.worldspace)) +
+                ",\"cell\":" + JsonString(FormKeyText(job.cell)) +
+                ",\"candidate_scope\":\"current-form-key-winners-only\","
+                "\"order_semantics\":\"serialized-input-provenance-only\","
+                "\"native_supplier_status\":\"unresolved\","
+                "\"winning_cell_source\":{" +
+                RecordProvenanceFields(
+                    inputs, cellSource.pluginIndex, cellSource.recordIndex) +
+                "},\"candidates\":" + candidateJson);
+        }
     }
 
     template <class T>
@@ -781,6 +1032,10 @@ int main(int argc, char** argv)
     const bool replaceExisting = cli.replaceExisting;
     const bool resumeIdentical = cli.resumeIdentical;
     const bool allowUnverifiedEmptyCgid = cli.allowUnverifiedEmptyCgid;
+    const bool allowUnverifiedNoGrassWorldspace =
+        cli.allowUnverifiedNoGrassWorldspace;
+    const bool allowUnverifiedMissingLtex =
+        cli.allowUnverifiedMissingLtex;
     const auto& outputGrassDirectory = cli.outputGrassDirectory;
     const auto& assetSourceTexts = cli.assetSourceTexts;
     const auto& settingsPaths = cli.settingsPaths;
@@ -788,15 +1043,71 @@ int main(int argc, char** argv)
     const auto& pluginPaths = cli.pluginPaths;
     auto collisionRaySettings =
         ogc::NgioCollisionSettings::WithNormalizedProviderPolicies();
+    std::optional<ogc::NgioCollisionConfigResolution>
+        grassControlConfigResolution;
+    std::optional<ogc::NgioBoundCollisionSettings>
+        grassControlBoundSettings;
     if (collisionRayPlacementPreflight) {
-        collisionRaySettings.rayCastEnabled = true;
-        collisionRaySettings.cliffsEnabled = false;
-        collisionRaySettings.rayCastMode = ogc::NgioRayCastMode::legacyRay;
-        collisionRaySettings.rayDepth = *cli.collisionRayDepth;
-        collisionRaySettings.rayHeight = *cli.collisionRayHeight;
-        collisionRaySettings.textureWidth = 0.0F;
-        collisionRaySettings.widthMultiplier = 1.0F;
-        collisionRaySettings.collisionLayerMask = *cli.collisionLayerMask;
+        if (cli.grassControlIniPath) {
+            grassControlConfigResolution =
+                ogc::LoadExplicitNgioCollisionConfig(
+                    *cli.grassControlIniPath);
+            const auto& resolution = *grassControlConfigResolution;
+            if (!resolution) {
+                EmitNgioCollisionConfigEvent(
+                    resolution,
+                    ogc::NgioCollisionConfigStatusText(resolution.status),
+                    resolution.blockers,
+                    resolution.error);
+                EmitError(
+                    "grass-control-ini " + resolution.metadata.path + ": " +
+                    (resolution.error.empty() ?
+                        "configuration could not be resolved" :
+                        resolution.error));
+                return EXIT_FAILURE;
+            }
+            // File parsing and scalar validation happen before the load order
+            // exists. Form-list binding is intentionally deferred until the
+            // explicit plugin snapshots and winning index are available.
+            auto fileOnlyConfig = resolution.value;
+            fileOnlyConfig.ignoredForms.effective.clear();
+            fileOnlyConfig.textureForms.effective.clear();
+            fileOnlyConfig.ignoredGrassForms.effective.clear();
+            fileOnlyConfig.cliffForms.effective.clear();
+            fileOnlyConfig.cliffsEnabled.effective = false;
+            const auto converted = ogc::ConvertNgioCollisionConfig(
+                fileOnlyConfig);
+            if (!converted) {
+                EmitNgioCollisionConfigEvent(
+                    resolution,
+                    ogc::NgioCollisionConfigStatusText(converted.status),
+                    converted.blockers,
+                    converted.error);
+                EmitError(
+                    "grass-control-ini " + resolution.metadata.path +
+                    " is unsupported for normalized collision preflight: " +
+                    converted.error);
+                return EXIT_FAILURE;
+            }
+            EmitNgioCollisionConfigEvent(
+                resolution,
+                ogc::NgioCollisionConfigStatusText(converted.status),
+                converted.blockers);
+            // Scalars are already validated and can safely describe the
+            // pre-load-order start event.  Typed FormKey spans are not
+            // installed until the binder below owns their storage.
+            collisionRaySettings = converted.settings;
+        }
+        else {
+            collisionRaySettings.rayCastEnabled = true;
+            collisionRaySettings.cliffsEnabled = false;
+            collisionRaySettings.rayCastMode = ogc::NgioRayCastMode::legacyRay;
+            collisionRaySettings.rayDepth = *cli.collisionRayDepth;
+            collisionRaySettings.rayHeight = *cli.collisionRayHeight;
+            collisionRaySettings.textureWidth = 0.0F;
+            collisionRaySettings.widthMultiplier = 1.0F;
+            collisionRaySettings.collisionLayerMask = *cli.collisionLayerMask;
+        }
     }
     if (generateGrass) {
         const auto outputError =
@@ -896,14 +1207,15 @@ int main(int argc, char** argv)
             (compileBaseLand ? "base-land-logical" : "plan-only")) +
         ",\"collision_scene_mode\":" +
         JsonString(collisionRayPlacementPreflight ?
-            "project-normalized-legacy-ray-placement" :
+            CollisionPlacementPolicy(collisionRaySettings) :
             (collisionScenePreflight ?
                 "project-normalized-direct-slice-preflight" : "not-requested")) +
         ",\"collision_scene_native_complete\":" +
         (collisionScenePreflight ? "false" : "null") +
         ",\"scene_query_mode\":" + JsonString(
             collisionRayPlacementPreflight ?
-                "project-normalized-legacy-ray" : "primary-terrain-only") +
+                CollisionQueryPolicy(collisionRaySettings) :
+                "primary-terrain-only") +
         ",\"collision_ray_placement_enabled\":" +
         (collisionRayPlacementPreflight ? "true" : "false") +
         (collisionCgidAssemblyPreflight ?
@@ -914,12 +1226,7 @@ int main(int argc, char** argv)
             "\"collision_cgid_native_empty_policy_established\":false" :
             std::string{}) +
         (collisionRayPlacementPreflight ?
-            ",\"collision_ray_depth\":" +
-                JsonNumber(*cli.collisionRayDepth) +
-            ",\"collision_ray_height\":" +
-                JsonNumber(*cli.collisionRayHeight) +
-            ",\"collision_layer_mask\":" +
-                std::to_string(*cli.collisionLayerMask) : std::string{}) +
+            CollisionRaySettingsJson(collisionRaySettings) : std::string{}) +
         ",\"estimated_output_bytes\":null,"
         "\"estimate_status\":" +
         JsonString(compileBaseLand ? "waiting-for-logical-placement" :
@@ -932,7 +1239,10 @@ int main(int argc, char** argv)
         ",\"max_grass_params_per_anchor\":" +
         std::to_string(ogc::kMaximumGrassParamsPerAnchor) +
         ","
-        "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\"");
+        "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\","
+        "\"worldspace_scope\":\"all-winning-primary-land-jobs\","
+        "\"ngio_worldspace_filter_status\":\"not-applied\","
+        "\"ngio_direct_task_grid_status\":\"not-applied\"");
     if (generateGrass || collisionScenePreflight ||
         collisionCgidAssemblyPreflight) {
         for (const auto& source : assetSources.specifications) {
@@ -1046,6 +1356,46 @@ int main(int argc, char** argv)
     Emit(
         "\"event\":\"resolution\",\"winning_records\":" +
         std::to_string(winners.value.size()));
+
+    if (grassControlConfigResolution &&
+        grassControlConfigResolution->status ==
+            ogc::NgioCollisionConfigStatus::ready) {
+        const auto winningIndexResult = ogc::WinningRecordIndex::Create(
+            winners.value,
+            indexes,
+            resolver.value);
+        if (!winningIndexResult) {
+            EmitError("load-order winning-record index failed: " +
+                winningIndexResult.error);
+            return EXIT_FAILURE;
+        }
+        const auto& config = grassControlConfigResolution->value;
+        const bool hasBoundText =
+            !config.ignoredForms.effective.empty() ||
+            !config.ignoredGrassForms.effective.empty() ||
+            !config.textureForms.effective.empty() ||
+            !config.cliffForms.effective.empty() ||
+            config.cliffsEnabled.effective;
+        auto binding = ogc::BindNgioCollisionConfig(
+            config,
+            headers,
+            resolver.value,
+            winningIndexResult.value);
+        if (hasBoundText || !binding) {
+            EmitNgioCollisionConfigBindingEvent(
+                *grassControlConfigResolution,
+                binding);
+        }
+        if (!binding) {
+            EmitError(
+                "grass-control-ini " +
+                grassControlConfigResolution->metadata.path +
+                " FormID binding is unsupported: " + binding.error);
+            return EXIT_FAILURE;
+        }
+        grassControlBoundSettings.emplace(std::move(*binding.value));
+        collisionRaySettings = grassControlBoundSettings->View();
+    }
 
     std::optional<ogc::CollisionScenePreflightContext>
         collisionScenePreflightContext;
@@ -1336,6 +1686,7 @@ int main(int argc, char** argv)
                 std::size_t grassTextureLayers = 0;
                 std::size_t grassLinks = 0;
                 std::size_t unresolvedTextureLayers = 0;
+                std::set<Key> unresolvedTextureKeys;
                 std::size_t effectiveTextureSlots = 0;
                 std::string textureResolutionError;
                 const auto resolveTexture = [&]
@@ -1360,6 +1711,7 @@ int main(int argc, char** argv)
                         MakeKey(*texture.value));
                     if (found == textureGrasses.end()) {
                         ++unresolvedTextureLayers;
+                        unresolvedTextureKeys.insert(MakeKey(*texture.value));
                         return true;
                     }
                     destination.emplace();
@@ -1458,6 +1810,7 @@ int main(int argc, char** argv)
                         }
                     }
                     std::string worldspaceEditorId;
+                    std::optional<std::uint8_t> rawWorldspaceFlags;
                     std::optional<float> worldspaceDefaultWaterHeight;
                     std::optional<std::uint32_t> rawWorldspaceParentFormId;
                     std::optional<std::uint16_t> rawWorldspaceParentFlags;
@@ -1467,6 +1820,8 @@ int main(int argc, char** argv)
                     if (worldspaceDefinition != worldspaceDefinitions.end()) {
                         worldspaceEditorId =
                             worldspaceDefinition->second.record.editorId;
+                        rawWorldspaceFlags =
+                            worldspaceDefinition->second.record.flags;
                         if (worldspaceDefinition->second.record.landDefaults) {
                             worldspaceDefaultWaterHeight =
                                 worldspaceDefinition->second.record.landDefaults
@@ -1566,6 +1921,7 @@ int main(int argc, char** argv)
                     }
                     job.coordinates = *cellDefinition->second.record.coordinates;
                     job.worldspaceEditorId = std::move(worldspaceEditorId);
+                    job.rawWorldspaceFlags = rawWorldspaceFlags;
                     job.cellFlags = cellDefinition->second.record.flags;
                     job.cellWaterLevel = cellDefinition->second.record.waterLevel;
                     job.worldspaceDefaultWaterHeight =
@@ -1586,6 +1942,11 @@ int main(int argc, char** argv)
                     job.grassTypes = cellGrassTypes.size();
                     job.grassLinks = grassLinks;
                     job.unresolvedTextureLayers = unresolvedTextureLayers;
+                    for (const auto& [plugin, localId] :
+                         unresolvedTextureKeys) {
+                        job.unresolvedTextureKeys.push_back(
+                            ogc::FormKey{ plugin, localId });
+                    }
                     job.effectiveTextureSlots = effectiveTextureSlots;
                     job.overwrittenBaseLayers =
                         effectiveTextures.value.overwrittenBaseLayers;
@@ -1840,6 +2201,7 @@ int main(int argc, char** argv)
                    right.coordinates[1],
                    right.coordinates[0]);
     });
+    EmitLandSupplierConflicts(jobs, inputs, cellDefinitions);
 
     std::size_t generationFailedCells = generateGrass ?
         missingCellCoordinates + missingContextReferences : 0u;
@@ -2267,9 +2629,10 @@ int main(int argc, char** argv)
             }
         }
     if (generateGrass) {
-        std::set<std::string> destinations;
+        std::map<std::string, std::size_t> destinations;
         bool preflightReady = generationFailedCells == 0;
-        for (auto& job : jobs) {
+        for (std::size_t jobIndex = 0; jobIndex < jobs.size(); ++jobIndex) {
+            auto& job = jobs[jobIndex];
             if (job.placementStatus != "ready" ||
                 job.assemblyStatus != "ready") {
                 job.publicationStatus = "blocked-preflight";
@@ -2303,11 +2666,40 @@ int main(int argc, char** argv)
                 preflightReady = false;
                 continue;
             }
-            if (!destinations.insert(
-                    FoldAsciiCase(filename.filename)).second) {
+            const auto [existing, inserted] = destinations.emplace(
+                FoldAsciiCase(filename.filename), jobIndex);
+            if (!inserted) {
+                const auto& prior = jobs[existing->second];
                 job.publicationStatus = "duplicate-destination";
                 job.publicationError =
-                    "two cells map to the same CGID leaf name";
+                    "planned LAND records " +
+                    FormKeyText(prior.landscape) + " (supplied by " +
+                    inputs[prior.winningPluginIndex].snapshot.Header().name +
+                    ") and " + FormKeyText(job.landscape) +
+                    " (supplied by " +
+                    inputs[job.winningPluginIndex].snapshot.Header().name +
+                    ")" +
+                    " map to the same CGID leaf name";
+                ++generationFailedCells;
+                generationEstimateComplete = false;
+                preflightReady = false;
+                continue;
+            }
+            if (!job.rawWorldspaceFlags) {
+                job.publicationStatus = "missing-worldspace-data-flags";
+                job.publicationError =
+                    "winning WRLD DATA flags are missing; CGID publication policy is unknown";
+                ++generationFailedCells;
+                generationEstimateComplete = false;
+                preflightReady = false;
+                continue;
+            }
+            if (job.unresolvedTextureLayers != 0 &&
+                !allowUnverifiedMissingLtex) {
+                job.publicationStatus = "unverified-missing-ltex-policy";
+                job.publicationError =
+                    "unresolved LAND LTEX links require explicit "
+                    "--allow-unverified-missing-ltex";
                 ++generationFailedCells;
                 generationEstimateComplete = false;
                 preflightReady = false;
@@ -2319,6 +2711,18 @@ int main(int argc, char** argv)
                 job.publicationError =
                     "zero-type cells require explicit "
                     "--allow-unverified-empty-cgid";
+                ++generationFailedCells;
+                generationEstimateComplete = false;
+                preflightReady = false;
+            }
+            if (job.assemblyTypes != 0 &&
+                job.rawWorldspaceFlags &&
+                (*job.rawWorldspaceFlags & ogc::kWorldspaceNoGrass) != 0 &&
+                !allowUnverifiedNoGrassWorldspace) {
+                job.publicationStatus = "unverified-no-grass-worldspace-policy";
+                job.publicationError =
+                    "nonempty CGID in WRLD DATA NoGrass worldspace requires "
+                    "explicit --allow-unverified-no-grass-worldspace";
                 ++generationFailedCells;
                 generationEstimateComplete = false;
                 preflightReady = false;
@@ -2508,7 +2912,18 @@ int main(int argc, char** argv)
             ",\"empty_cell_policy\":" + JsonString(
                 allowUnverifiedEmptyCgid ?
                     "write-four-byte-cgid-explicit-opt-in" :
-                    "reject-unverified-empty-cgid"));
+                    "reject-unverified-empty-cgid") +
+            ",\"no_grass_worldspace_policy\":" + JsonString(
+                allowUnverifiedNoGrassWorldspace ?
+                    "write-nonempty-cgid-explicit-opt-in" :
+                    "reject-unverified-no-grass-worldspace") +
+            ",\"missing_ltex_policy\":" + JsonString(
+                allowUnverifiedMissingLtex ?
+                    "allow-unresolved-ltex-explicit-opt-in" :
+                    "reject-unverified-missing-ltex") +
+            ",\"worldspace_scope\":\"all-winning-primary-land-jobs\","
+            "\"ngio_worldspace_filter_status\":\"not-applied\","
+            "\"ngio_direct_task_grid_status\":\"not-applied\"");
 
         if (preflightReady) {
             auto prepared = ogc::PrepareCgidOutputRun(
@@ -2963,6 +3378,8 @@ int main(int argc, char** argv)
             ",\"cache_filename_status\":" +
             JsonString(cacheFilename ? "ready" : cacheFilename.error) +
             ",\"raw_cell_flags\":" + JsonUnsigned(job.cellFlags) +
+            ",\"raw_worldspace_flags\":" +
+            JsonUnsigned(job.rawWorldspaceFlags) +
             ",\"raw_cell_water_level\":" + JsonFloat(job.cellWaterLevel) +
             ",\"raw_worldspace_default_water_height\":" +
             JsonFloat(job.worldspaceDefaultWaterHeight) +
@@ -2989,6 +3406,8 @@ int main(int argc, char** argv)
             ",\"grass_links\":" + std::to_string(job.grassLinks) +
             ",\"unresolved_texture_layers\":" +
             std::to_string(job.unresolvedTextureLayers) +
+            ",\"unresolved_texture_form_keys\":" +
+            JsonFormKeyList(job.unresolvedTextureKeys) +
             ",\"effective_texture_slots\":" +
             std::to_string(job.effectiveTextureSlots) +
             ",\"overwritten_base_layers\":" +
@@ -3129,7 +3548,8 @@ int main(int argc, char** argv)
                 ",\"collision_scene_provider_query_workspace\":" +
                 std::to_string(job.collisionSceneProviderQueryWorkspace) +
                 (collisionRayPlacementPreflight ?
-                    ",\"collision_ray_placement_policy\":\"project-normalized-legacy-ray-placement\","
+                    ",\"collision_ray_placement_policy\":" +
+                    JsonString(CollisionPlacementPolicy(collisionRaySettings)) + ","
                     "\"collision_ray_placement_native_complete\":false,"
                     "\"collision_ray_placement_equivalence_established\":false,"
                     "\"collision_ray_placement_status\":" +
@@ -3139,12 +3559,7 @@ int main(int argc, char** argv)
                         JsonString(job.collisionRayPlacementError)) +
                     ",\"collision_ray_placement_ran\":" +
                     (job.collisionRayPlacementRan ? "true" : "false") +
-                    ",\"collision_ray_depth\":" +
-                    JsonNumber(*cli.collisionRayDepth) +
-                    ",\"collision_ray_height\":" +
-                    JsonNumber(*cli.collisionRayHeight) +
-                    ",\"collision_layer_mask\":" +
-                    std::to_string(*cli.collisionLayerMask) +
+                    CollisionRaySettingsJson(collisionRaySettings) +
                     ",\"collision_ray_candidates\":" +
                     std::to_string(job.collisionRayPlacementCandidates) +
                     ",\"collision_ray_scene_queries\":" +
@@ -3222,7 +3637,7 @@ int main(int argc, char** argv)
             "\"event\":\"collision-scene-preflight-summary\","
             "\"result\":" + JsonString(
                 collisionRayPlacementPreflight ?
-                    "project-normalized-legacy-ray-placement-preflight" :
+                    CollisionPlacementPolicy(collisionRaySettings) + "-preflight" :
                     "project-normalized-direct-slice-provider-preflight") +
             ","
             "\"outcome\":" + JsonString(
@@ -3277,15 +3692,11 @@ int main(int argc, char** argv)
             ",\"unresolved_blocker_mask\":" +
             std::to_string(collisionSceneBlockerMask) +
             (collisionRayPlacementPreflight ?
-                ",\"collision_ray_placement_policy\":\"project-normalized-legacy-ray-placement\","
+                ",\"collision_ray_placement_policy\":" +
+                JsonString(CollisionPlacementPolicy(collisionRaySettings)) + ","
                 "\"collision_ray_placement_native_complete\":false,"
-                "\"collision_ray_placement_equivalence_established\":false,"
-                "\"collision_ray_depth\":" +
-                JsonNumber(*cli.collisionRayDepth) +
-                ",\"collision_ray_height\":" +
-                JsonNumber(*cli.collisionRayHeight) +
-                ",\"collision_layer_mask\":" +
-                std::to_string(*cli.collisionLayerMask) +
+                "\"collision_ray_placement_equivalence_established\":false" +
+                CollisionRaySettingsJson(collisionRaySettings) +
                 ",\"ray_ready_cells\":" +
                 std::to_string(collisionRayPlacementReadyCells) +
                 ",\"ray_blocked_cells\":" +
@@ -3472,6 +3883,9 @@ int main(int argc, char** argv)
                                    "waiting-for-placement-model")))) +
         ","
         "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\","
+        "\"worldspace_scope\":\"all-winning-primary-land-jobs\","
+        "\"ngio_worldspace_filter_status\":\"not-applied\","
+        "\"ngio_direct_task_grid_status\":\"not-applied\","
         "\"elapsed_seconds\":" + std::to_string(SecondsSince(started)));
     return (compileBaseLand &&
         (placementFailedCells != 0 || missingCellCoordinates != 0 ||

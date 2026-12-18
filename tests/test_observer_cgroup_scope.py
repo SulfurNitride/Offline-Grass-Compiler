@@ -905,7 +905,7 @@ class ObserverCgroupScopeTests(unittest.TestCase):
             self.set_members()
             return ("104", 42)
 
-        with self.assertRaises(SCAN.ScanError):
+        with self.assertRaises(SCAN.SignalRefusal) as refusal:
             SCAN.signal_exact_identity(
                 self.proc,
                 104,
@@ -919,6 +919,7 @@ class ObserverCgroupScopeTests(unittest.TestCase):
                 identity_check=identity,
                 cgroup=self.held(),
             )
+        self.assertEqual(refusal.exception.token, SCAN.SIGNAL_CGROUP_REFUSED)
         self.assertEqual(events, [("open", 104), ("close", 91)])
 
     def test_scope_unit_is_strict_and_parent_path_is_exact(self) -> None:
@@ -956,7 +957,7 @@ class ObserverCgroupScopeTests(unittest.TestCase):
                 "#!/bin/sh\n"
                 f"printf '%s\\n' \"$*\" >{shlex_quote(args_file)}\n"
                 "while [ $# -gt 0 ]; do\n"
-                "  if [ \"$1\" = env ]; then shift; exec env \"$@\"; fi\n"
+                "  if [ \"$1\" = env ] || [ \"$1\" = /usr/bin/env ]; then shift; exec /usr/bin/env \"$@\"; fi\n"
                 "  shift\n"
                 "done\nexit 97\n",
                 encoding="ascii",
@@ -987,6 +988,73 @@ class ObserverCgroupScopeTests(unittest.TestCase):
             self.assertIn("--wait", args)
             self.assertIn("--collect", args)
             self.assertIn("KillMode=control-group", args)
+
+    def test_fake_systemd_scope_reexec_uses_hermetic_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            args_file = root / "args"
+            marker = root / "bash-env-executed"
+            bash_env = root / "hostile-bash-env"
+            bash_env.write_text(
+                f"if [[ \"${{OBSERVER_SCOPE_INNER:-}}\" == 1 ]]; then touch {shlex_quote(marker)}; fi\n",
+                encoding="ascii",
+            )
+            fake_systemctl = fake_bin / "systemctl"
+            fake_systemctl.write_text("#!/bin/sh\nexit 0\n", encoding="ascii")
+            fake_systemctl.chmod(0o700)
+            fake_systemd = fake_bin / "systemd-run"
+            fake_systemd.write_text(
+                "#!/bin/sh\n"
+                f"printf '%s\\n' \"$*\" >{shlex_quote(args_file)}\n"
+                "while [ $# -gt 0 ]; do\n"
+                "  if [ \"$1\" = env ] || [ \"$1\" = /usr/bin/env ]; then shift; exec /usr/bin/env \"$@\"; fi\n"
+                "  shift\n"
+                "done\nexit 97\n",
+                encoding="ascii",
+            )
+            fake_systemd.chmod(0o700)
+            child = root / "child.sh"
+            child.write_text(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                "[[ -z \"${BASH_ENV:-}\" ]]\n"
+                "[[ -z \"${PYTHONPATH:-}\" ]]\n"
+                "[[ -z \"${PYTHONHOME:-}\" ]]\n"
+                "[[ -z \"${LD_PRELOAD:-}\" ]]\n"
+                "[[ -z \"${LD_LIBRARY_PATH:-}\" ]]\n"
+                "[[ \"${PATH}\" == /usr/bin:/bin ]]\n"
+                f"[[ \"${{HOME}}\" == {shlex_quote(pathlib.Path.home().resolve())} ]]\n"
+                "[[ \"${XDG_RUNTIME_DIR}\" == /run/user/* ]]\n"
+                "[[ \"${DBUS_SESSION_BUS_ADDRESS}\" == unix:path=/run/user/*/bus ]]\n"
+                "printf '%s\\n' \"$OBSERVER_SCOPE_INNER $OBSERVER_SCOPE_UNIT\"\n",
+                encoding="ascii",
+            )
+            child.chmod(0o700)
+            command = (
+                "set -eu; "
+                f"source {shlex_quote(ROOT / 'scripts' / 'observer-cgroup-scope.sh')}; "
+                f"observer_scope_bootstrap {shlex_quote(child)} marker-value"
+            )
+            result = subprocess.run(
+                ["bash", "-c", command],
+                env={
+                    **os.environ,
+                    "PATH": str(fake_bin) + os.pathsep + os.environ["PATH"],
+                    "BASH_ENV": str(bash_env),
+                    "PYTHONPATH": "/tmp/hostile-python",
+                    "PYTHONHOME": "/tmp/hostile-python-home",
+                    "LD_PRELOAD": "/tmp/hostile-preload.so",
+                    "LD_LIBRARY_PATH": "/tmp/hostile-libs",
+                },
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(marker.exists())
+            self.assertRegex(result.stdout, r"^1 ogc-large-ref-merge-.*\.service$")
 
     def test_inner_marker_mismatch_fails_before_child(self) -> None:
         helper = ROOT / "scripts" / "observer-cgroup-scope.sh"
@@ -2051,7 +2119,7 @@ class ObserverCgroupScopeTests(unittest.TestCase):
         self.assertIn("os.open(\n            \".\"", capture_tool)
         self.assertIn("dir_fd=runtime_fd", capture_tool)
         self.assertIn("close_fds=True", capture_tool)
-        self.assertIn("scanner_pass_fds = () if args.cgroup_fd is None else (args.cgroup_fd,)", capture_tool)
+        self.assertIn("scanner_pass_fds = [] if args.cgroup_fd is None else [args.cgroup_fd]", capture_tool)
         self.assertIn("verify_capture_helper_identity(args)", capture_tool)
         self.assertIn("def error_protocol(error: Exception)", capture_tool)
         self.assertIn('encode("ascii", errors="backslashreplace")', capture_tool)

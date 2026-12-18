@@ -102,68 +102,6 @@ namespace ogc
             result.storage.estimatedOwnedBytes = result.storage.stringBytes;
         }
 
-        struct DTransform
-        {
-            std::array<double, 3> translation{};
-            std::array<double, 9> rotation{
-                1.0, 0.0, 0.0,
-                0.0, 1.0, 0.0,
-                0.0, 0.0, 1.0 };
-            double scale{ 1.0 };
-        };
-
-        [[nodiscard]] bool FiniteTransform(
-            const NifSceneTransform& transform) noexcept
-        {
-            if (!std::isfinite(transform.scale) || transform.scale == 0.0F)
-                return false;
-            for (const auto value : transform.translation) {
-                if (!std::isfinite(value)) return false;
-            }
-            for (const auto value : transform.rotation) {
-                if (!std::isfinite(value)) return false;
-            }
-            return true;
-        }
-
-        [[nodiscard]] bool FiniteTransform(const DTransform& transform) noexcept
-        {
-            if (!std::isfinite(transform.scale)) return false;
-            for (const auto value : transform.translation) {
-                if (!std::isfinite(value)) return false;
-            }
-            for (const auto value : transform.rotation) {
-                if (!std::isfinite(value)) return false;
-            }
-            return true;
-        }
-
-        [[nodiscard]] DTransform Compose(
-            const DTransform& parent,
-            const NifSceneTransform& local) noexcept
-        {
-            DTransform result;
-            result.scale = parent.scale * static_cast<double>(local.scale);
-            for (std::size_t row = 0u; row < 3u; ++row) {
-                double translated = parent.translation[row];
-                for (std::size_t axis = 0u; axis < 3u; ++axis) {
-                    translated += parent.scale *
-                        parent.rotation[row * 3u + axis] *
-                        static_cast<double>(local.translation[axis]);
-                }
-                result.translation[row] = translated;
-                for (std::size_t column = 0u; column < 3u; ++column) {
-                    double value = 0.0;
-                    for (std::size_t axis = 0u; axis < 3u; ++axis) {
-                        value += parent.rotation[row * 3u + axis] *
-                            static_cast<double>(local.rotation[axis * 3u + column]);
-                    }
-                    result.rotation[row * 3u + column] = value;
-                }
-            }
-            return result;
-        }
-
         enum class EvaluationStatus : std::uint8_t
         {
             ready,
@@ -172,7 +110,7 @@ namespace ogc
         };
 
         [[nodiscard]] EvaluationStatus Evaluate(
-            const DTransform& transform,
+            const NifNormalizedOwnerTransform& transform,
             const CollisionVec3& source,
             CollisionVec3& destination,
             std::size_t& coordinateIndex) noexcept
@@ -326,44 +264,32 @@ namespace ogc
                     "owner path exceeds the configured element limit");
                 return result;
             }
-            for (std::size_t index = 0u;
-                 index < owner.rootToOwnerPath.size(); ++index) {
-                const auto& element = owner.rootToOwnerPath[index];
-                if (index == 0u) {
-                    if (element.parentBlockIndex != kNifNoReference) {
-                        result.failingPathElement = index;
-                        Fail(result,
-                            NifCollisionOwnerAttachmentStatus::malformedPath,
-                            "owner path root has a parent");
-                        return result;
-                    }
-                } else if (element.parentBlockIndex !=
-                           owner.rootToOwnerPath[index - 1u].blockIndex) {
-                    result.failingPathElement = index;
+            // Run the shared seam before geometry admission so malformed path
+            // statuses retain the established ordering. A finite path whose
+            // binary64 composition overflows is deferred until after the
+            // existing empty/size geometry gates below.
+            const auto composition = ComposeNifNormalizedOwnerTransform(
+                owner.rootToOwnerPath, limits.maximumPathElements);
+            if (!composition && composition.status !=
+                    NifNormalizedOwnerTransformCompositionStatus::nonFiniteOutput) {
+                result.failingPathElement = composition.failingPathElement;
+                if (composition.status ==
+                        NifNormalizedOwnerTransformCompositionStatus::nonFiniteInput) {
+                    // Keep the v2 owner-attachment contract: a non-finite
+                    // path element is malformed (with its concrete index),
+                    // and retain the established diagnostic wording. The
+                    // shared seam's richer status/text belongs to v3.
                     Fail(result,
                         NifCollisionOwnerAttachmentStatus::malformedPath,
-                        "owner path parent relation is not contiguous");
-                    return result;
-                }
-                for (std::size_t prior = 0u; prior < index; ++prior) {
-                    if (owner.rootToOwnerPath[prior].blockIndex ==
-                        element.blockIndex) {
-                        result.failingPathElement = index;
-                        Fail(result,
-                            NifCollisionOwnerAttachmentStatus::malformedPath,
-                            "owner path repeats a block");
-                        return result;
-                    }
-                }
-            }
-            for (std::size_t index = 0u;
-                 index < owner.rootToOwnerPath.size(); ++index) {
-                if (!FiniteTransform(owner.rootToOwnerPath[index].transform)) {
-                    result.failingPathElement = index;
-                    Fail(result, NifCollisionOwnerAttachmentStatus::malformedPath,
                         "catalog owner path contains a non-finite or zero-scale transform");
-                    return result;
+                } else {
+                    const auto status = composition.status ==
+                            NifNormalizedOwnerTransformCompositionStatus::pathLimit ?
+                        NifCollisionOwnerAttachmentStatus::resourceLimit :
+                        NifCollisionOwnerAttachmentStatus::malformedPath;
+                    Fail(result, status, composition.error.c_str());
                 }
+                return result;
             }
             if (localTriangles.empty()) {
                 Fail(result, NifCollisionOwnerAttachmentStatus::emptyGeometry,
@@ -394,19 +320,12 @@ namespace ogc
                     "owner attachment exceeds the retained-byte limit");
                 return result;
             }
-            DTransform composed;
-            for (const auto& element : owner.rootToOwnerPath) {
-                composed = Compose(composed, element.transform);
-                if (!FiniteTransform(composed)) {
-                    Fail(result,
-                        NifCollisionOwnerAttachmentStatus::nonFiniteOutput,
-                        "owner transform composition is non-finite");
-                    return result;
-                }
+            if (!composition) {
+                Fail(result, NifCollisionOwnerAttachmentStatus::nonFiniteOutput,
+                    "owner transform composition is non-finite");
+                return result;
             }
-            result.composedTransform.translation = composed.translation;
-            result.composedTransform.rotation = composed.rotation;
-            result.composedTransform.scale = composed.scale;
+            result.composedTransform = composition.transform;
             result.rootToOwnerPath.reserve(owner.rootToOwnerPath.size());
             result.rootToOwnerPath = owner.rootToOwnerPath;
             result.triangles.reserve(localTriangles.size());
@@ -442,7 +361,7 @@ namespace ogc
                 for (std::size_t vertex = 0u; vertex < 3u; ++vertex) {
                     std::size_t coordinate{};
                     const auto evaluation = Evaluate(
-                            composed, source.vertices[vertex],
+                            composition.transform, source.vertices[vertex],
                             transformed.vertices[vertex], coordinate);
                     if (evaluation != EvaluationStatus::ready) {
                         result.failingTriangle = triangleIndex;

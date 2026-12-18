@@ -128,6 +128,18 @@ def capture_record() -> dict[str, object]:
         "native_rigid_motion_set_rotation_experiment_present": False,
         "native_rigid_motion_set_rotation_experiment_observation_kind": "",
         "native_rigid_motion_set_rotation_experiment_sample_count": 0,
+        "native_rigid_motion_set_rotation_trace_discriminator_present": False,
+        "native_rigid_motion_set_rotation_trace_discriminator_observation_kind": "",
+        "native_rigid_motion_set_rotation_range_nonalias_present": False,
+        "native_rigid_motion_set_rotation_range_nonalias_observation_kind": "",
+        "native_rigid_motion_set_rotation_range_nonalias_sample_count": 0,
+        "native_rigid_motion_set_rotation_range_nonalias_source_range_bytes": 0,
+        "native_rigid_motion_set_rotation_range_nonalias_destination_range_bytes": 0,
+        "native_rigid_motion_set_rotation_range_nonalias_pre_accepted_count": 0,
+        "native_rigid_motion_set_rotation_range_nonalias_post_accepted_count": 0,
+        "native_rigid_motion_set_rotation_range_nonalias_overlap_reject_count": 0,
+        "native_rigid_motion_set_rotation_range_nonalias_overflow_reject_count": 0,
+        "native_rigid_motion_set_rotation_range_nonalias_refusal_count": 0,
         "native_rigid_motion_set_rotation_experiment_input_quaternion_bits": [0]
         * (summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT * 4),
         "native_rigid_motion_set_rotation_experiment_output_matrix_bits": [0]
@@ -136,6 +148,23 @@ def capture_record() -> dict[str, object]:
         * (summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT * 3),
         "native_rigid_motion_set_rotation_experiment_original_matrix_bits": [0] * 12,
         "native_rigid_motion_set_rotation_experiment_restored_matrix_bits": [0] * 12,
+        "native_rigid_motion_set_rotation_constant_operands_present": False,
+        "native_rigid_motion_set_rotation_constant_operands_observation_kind": "",
+        "native_rigid_motion_set_rotation_constant_operands_section_kind": "",
+        "native_rigid_motion_set_rotation_constant_operand_rvas": [0] * summarizer.SET_ROTATION_CONSTANT_OPERAND_COUNT,
+        "native_rigid_motion_set_rotation_constant_operand_digests": [""] * summarizer.SET_ROTATION_CONSTANT_OPERAND_COUNT,
+        "native_rigid_motion_set_rotation_constant_operand_bits": [0] * (
+            summarizer.SET_ROTATION_CONSTANT_OPERAND_COUNT
+            * summarizer.SET_ROTATION_CONSTANT_OPERAND_WORD_COUNT
+        ),
+        "native_rigid_motion_set_rotation_mxcsr_present": False,
+        "native_rigid_motion_set_rotation_mxcsr_observation_kind": "",
+        "native_rigid_motion_set_rotation_mxcsr_boundary_pre": [0] * summarizer.SET_ROTATION_MXCSR_BOUNDARY_COUNT,
+        "native_rigid_motion_set_rotation_mxcsr_boundary_post": [0] * summarizer.SET_ROTATION_MXCSR_BOUNDARY_COUNT,
+        "native_rigid_motion_set_rotation_mxcsr_identity_reset_pre": [0] * summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT,
+        "native_rigid_motion_set_rotation_mxcsr_identity_reset_post": [0] * summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT,
+        "native_rigid_motion_set_rotation_mxcsr_sample_pre": [0] * summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT,
+        "native_rigid_motion_set_rotation_mxcsr_sample_post": [0] * summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT,
         "native_rigid_motion_set_rotation_abi_observer_present": False,
         "native_rigid_motion_set_rotation_abi_observer_observation_kind": "",
         "native_rigid_motion_set_rotation_abi_observer_sample_count": 0,
@@ -412,6 +441,19 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
             result["summary"]["native_capsule_motion_aabb_matches_project_f32_v1"]
         )
 
+    def test_pine05_absence_control_rejects_set_rotation_evidence(self) -> None:
+        control = ready_capsule_capture_record()
+        result = summarizer.validate_absence_record(control)
+        self.assertTrue(result["absence_verified"])
+        forged = copy.deepcopy(control)
+        forged["native_rigid_motion_set_rotation_constant_operands_present"] = True
+        with self.assertRaisesRegex(ValueError, "constant operand digests"):
+            summarizer.validate_absence_record(forged)
+        forged_range = copy.deepcopy(control)
+        forged_range["native_rigid_motion_set_rotation_range_nonalias_present"] = True
+        with self.assertRaisesRegex(ValueError, "SetRotation experiment"):
+            summarizer.validate_absence_record(forged_range)
+
     def test_capsule_fixture_path_selects_exact_result_contract(self) -> None:
         pine04 = ready_capsule_capture_record()
         pine04["model_path"] = summarizer.CAPSULE_PINE04_FIXTURE_PATH
@@ -495,6 +537,25 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
         experiment["native_rigid_motion_set_rotation_experiment_sample_count"] = (
             summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
         )
+        experiment["native_rigid_motion_set_rotation_range_nonalias_present"] = True
+        experiment[
+            "native_rigid_motion_set_rotation_range_nonalias_observation_kind"
+        ] = summarizer.SET_ROTATION_RANGE_NONALIAS_OBSERVATION_KIND
+        experiment[
+            "native_rigid_motion_set_rotation_range_nonalias_sample_count"
+        ] = summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
+        experiment[
+            "native_rigid_motion_set_rotation_range_nonalias_source_range_bytes"
+        ] = summarizer.SET_ROTATION_SOURCE_RANGE_BYTES
+        experiment[
+            "native_rigid_motion_set_rotation_range_nonalias_destination_range_bytes"
+        ] = summarizer.SET_ROTATION_DESTINATION_RANGE_BYTES
+        experiment[
+            "native_rigid_motion_set_rotation_range_nonalias_pre_accepted_count"
+        ] = summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
+        experiment[
+            "native_rigid_motion_set_rotation_range_nonalias_post_accepted_count"
+        ] = summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT
         experiment[
             "native_rigid_motion_set_rotation_experiment_input_quaternion_bits"
         ] = list(summarizer.SET_ROTATION_EXPERIMENT_INPUT_QUATERNION_BITS)
@@ -526,6 +587,66 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
                 "native_rigid_motion_set_rotation_experiment_original_matrix_bits"
             ]
         )
+        experiment[
+            "native_rigid_motion_set_rotation_constant_operands_present"
+        ] = True
+        experiment[
+            "native_rigid_motion_set_rotation_constant_operands_observation_kind"
+        ] = "verified-set-rotation-constant-operands"
+        experiment[
+            "native_rigid_motion_set_rotation_constant_operands_section_kind"
+        ] = "rdata-readonly-image"
+        experiment[
+            "native_rigid_motion_set_rotation_constant_operand_rvas"
+        ] = list(summarizer.SET_ROTATION_CONSTANT_OPERAND_RVAS)
+        experiment[
+            "native_rigid_motion_set_rotation_constant_operand_bits"
+        ] = [
+            0x3F800000 + operand * 0x10 + word
+            for operand in range(summarizer.SET_ROTATION_CONSTANT_OPERAND_COUNT)
+            for word in range(summarizer.SET_ROTATION_CONSTANT_OPERAND_WORD_COUNT)
+        ]
+        experiment[
+            "native_rigid_motion_set_rotation_constant_operand_digests"
+        ] = [
+            summarizer.hashlib.sha256(
+                b"".join(
+                    summarizer.struct.pack("<I", value)
+                    for value in experiment[
+                        "native_rigid_motion_set_rotation_constant_operand_bits"
+                    ][
+                        operand * summarizer.SET_ROTATION_CONSTANT_OPERAND_WORD_COUNT :
+                        (operand + 1) * summarizer.SET_ROTATION_CONSTANT_OPERAND_WORD_COUNT
+                    ]
+                )
+            ).hexdigest()
+            for operand in range(summarizer.SET_ROTATION_CONSTANT_OPERAND_COUNT)
+        ]
+        experiment["native_rigid_motion_set_rotation_mxcsr_present"] = True
+        experiment["native_rigid_motion_set_rotation_mxcsr_observation_kind"] = (
+            "verified-set-rotation-mxcsr-owner-thread"
+        )
+        for name, length in (
+            ("native_rigid_motion_set_rotation_mxcsr_boundary_pre", 3),
+            ("native_rigid_motion_set_rotation_mxcsr_boundary_post", 3),
+            (
+                "native_rigid_motion_set_rotation_mxcsr_identity_reset_pre",
+                summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT,
+            ),
+            (
+                "native_rigid_motion_set_rotation_mxcsr_identity_reset_post",
+                summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT,
+            ),
+            (
+                "native_rigid_motion_set_rotation_mxcsr_sample_pre",
+                summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT,
+            ),
+            (
+                "native_rigid_motion_set_rotation_mxcsr_sample_post",
+                summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT,
+            ),
+        ):
+            experiment[name] = [0x1F80] * length
         experiment_result = summarizer.summarize_records(
             [experiment, copy.deepcopy(experiment), copy.deepcopy(experiment)]
         )
@@ -536,6 +657,10 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
             ],
             summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT,
         )
+        strict_experiment_result = summarizer.summarize_set_rotation_records(
+            [experiment, copy.deepcopy(experiment), copy.deepcopy(experiment)]
+        )
+        self.assertTrue(strict_experiment_result["agreement"])
         experiment["native_rigid_motion_set_rotation_abi_observer_present"] = True
         experiment[
             "native_rigid_motion_set_rotation_abi_observer_observation_kind"
@@ -1285,13 +1410,82 @@ class SummarizeCollisionCaptureTests(unittest.TestCase):
 
             old_schema = root / "old-schema.log"
             old_record = capture_record()
-            old_record["schema"] = 1
+            old_record["schema"] = summarizer.LEGACY_CAPTURE_SCHEMA - 1
             old_schema.write_text(
                 "[log] " + json.dumps(old_record, separators=(",", ":")) + "\n",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "unsupported collision capture"):
                 summarizer.read_record(old_schema)
+
+    def test_schema22_range_contract_rejects_missing_wrong_and_failed_observation(self) -> None:
+        base = capture_record()
+        for field, value in (
+            ("native_rigid_motion_set_rotation_range_nonalias_present", False),
+            (
+                "native_rigid_motion_set_rotation_range_nonalias_observation_kind",
+                "wrong-kind",
+            ),
+            (
+                "native_rigid_motion_set_rotation_range_nonalias_sample_count",
+                summarizer.SET_ROTATION_EXPERIMENT_SAMPLE_COUNT - 1,
+            ),
+            (
+                "native_rigid_motion_set_rotation_range_nonalias_source_range_bytes",
+                15,
+            ),
+            (
+                "native_rigid_motion_set_rotation_range_nonalias_destination_range_bytes",
+                47,
+            ),
+            (
+                "native_rigid_motion_set_rotation_range_nonalias_pre_accepted_count",
+                12,
+            ),
+            (
+                "native_rigid_motion_set_rotation_range_nonalias_post_accepted_count",
+                12,
+            ),
+            (
+                "native_rigid_motion_set_rotation_range_nonalias_overlap_reject_count",
+                1,
+            ),
+            (
+                "native_rigid_motion_set_rotation_range_nonalias_overflow_reject_count",
+                1,
+            ),
+            (
+                "native_rigid_motion_set_rotation_range_nonalias_refusal_count",
+                1,
+            ),
+        ):
+            altered = copy.deepcopy(base)
+            altered[field] = value
+            if field == "native_rigid_motion_set_rotation_range_nonalias_present":
+                altered["native_rigid_motion_set_rotation_experiment_present"] = True
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, "SetRotation"):
+                    summarizer.summarize_records([altered] * 3)
+
+    def test_schema22_legacy_and_schema23_trace_grammar_are_separate(self) -> None:
+        legacy = capture_record()
+        legacy["schema"] = summarizer.LEGACY_CAPTURE_SCHEMA
+        legacy.pop("native_rigid_motion_set_rotation_trace_discriminator_present")
+        legacy.pop("native_rigid_motion_set_rotation_trace_discriminator_observation_kind")
+        payload = ("[log] " + json.dumps(legacy, separators=(",", ":")) + "\n").encode()
+        normalized = summarizer.normalized_fields(summarizer.read_record_bytes(payload))
+        self.assertFalse(normalized["native_rigid_motion_set_rotation_trace_discriminator_present"])
+        with self.assertRaisesRegex(ValueError, "schema-22 trace discriminator"):
+            summarizer.normalized_fields({
+                **legacy,
+                "native_rigid_motion_set_rotation_trace_discriminator_present": False,
+                "native_rigid_motion_set_rotation_trace_discriminator_observation_kind": "",
+            })
+        current = capture_record()
+        current.pop("native_rigid_motion_set_rotation_trace_discriminator_present")
+        current.pop("native_rigid_motion_set_rotation_trace_discriminator_observation_kind")
+        with self.assertRaisesRegex(ValueError, "capture field"):
+            summarizer.normalized_fields(current)
 
 
 if __name__ == "__main__":

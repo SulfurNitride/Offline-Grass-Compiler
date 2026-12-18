@@ -24,7 +24,9 @@ namespace ogc
     namespace
     {
         constexpr std::uint32_t kTes4 = 0x34534554u;
+        constexpr std::uint32_t kToft = 0x54464F54u;
         constexpr std::uint32_t kDeletedRecordFlag = 0x00000020u;
+        constexpr std::uint32_t kIgnoredRecordFlag = 0x00001000u;
         constexpr std::uint32_t kMaster = 0x5453414Du;
         constexpr std::uint32_t kSmallMasterFlag = 0x00000200u;
         constexpr std::uint32_t kSmallFormMarker = 0xFE000000u;
@@ -355,6 +357,18 @@ namespace ogc
             for (std::size_t recordIndex = 0; recordIndex < records.size(); ++recordIndex) {
                 const auto& record = records[recordIndex];
                 if (record.type == kTes4) {
+                    continue;
+                }
+                if (record.type == kToft) {
+                    result.error = plugins[pluginIndex].name +
+                        ": unsupported TOFT stream-control record at index " +
+                        std::to_string(recordIndex);
+                    return result;
+                }
+                // Native SeekNextForm(skipIgnored=true) skips ordinary ignored
+                // records before dispatch. Keep the scanner's raw records
+                // intact, but do not admit them as overrides.
+                if ((record.flags & kIgnoredRecordFlag) != 0u) {
                     continue;
                 }
                 auto key = resolver.value.ResolveRecord(pluginIndex, record.formId);

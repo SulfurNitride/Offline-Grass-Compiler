@@ -1,7 +1,3642 @@
 # Change log
 
+## 2026-10-09 - Build a native LAND supplier experiment
+
+Added the separate `land-supplier-v1` probe, typed reader/seek/payload wrappers,
+and paired-capture validator with exact private plugin payload comparison.
+REA established successful zero-byte reads and truncation semantics needed
+for correct capture hashes. The Windows cross-build and fifteen synthetic
+validator tests pass; isolated display smoke passed. Original-game attempts
+confirm the loaded supplier code and five-master order, then fail in Steam IPC
+before target observations. The runner is being adapted to Valve's normal
+transport requirements. Added a reviewed shared-PID runner with descriptor-bound
+cgroup cleanup; an inert forced-cleanup smoke passes. A fourth game attempt
+survives the Steam boundary but reaches the probe's lifecycle timeout with no
+target reads. Added exact loaded-height midpoint capture and a
+reproducible four-record height/alpha input-domain audit. See the
+[experiment](experiments/land-supplier-probe-v1.md) and
+[ADR-0119](decisions/0119-observe-land-suppliers-with-typed-call-wrappers.md).
+Frozen texture probes and compiler publication policies remain intact.
+Added a separate bounded loaded-array reference, twenty synthetic controls,
+terminal lifecycle diagnostics, reader MXCSR and explicit initial-alpha and
+repair-path capture conditions. Native array comparison is still pending.
+A fifth diagnostic identifies the global exterior-CELL lookup miss. Added a
+once-only, code-attested native coordinate resolver under the TES lock.
+
+## 2026-10-09 - Recover and exercise loaded LAND query arithmetic
+
+REA established the mixed query-buffer layout, truncated-integer boundary
+bands, ordered XY-distance ties and flags-6 recursive quadrant reassignment.
+The [report](research/rea-land-coordinate-query.md) separates final indices
+from the first selected vertex's retained height. Added
+[ADR-0118](decisions/0118-bounded-instruction-emulation-evidence.md) and a
+[bounded instruction experiment](experiments/land-coordinate-query-emulation.md).
+The private Unicorn run executes 20,663 synthetic cases with zero execution
+errors; the independent arithmetic reference matches every case's complete
+buffer, query snapshots and helper returns with zero mismatches. Full details
+and reproducibility pins are retained with the experiment. No game launch,
+production query replacement or publication-policy change occurred.
+
+## 2026-10-09 - Fix ignored overrides and resolve native admission/index rules
+
+REA established ordinary Ignored-record skipping, initialized header tags,
+TES4 ONAM ownership admission, WRLD per-file OFST construction and indexed
+miss behavior. Independent audits cover 1,178,548 stock records and both
+disputed coordinates; later DLC indexes miss both targets. Actual loaded
+LAND suppliers remain unobserved. See the
+[report](research/rea-record-admission-and-world-index.md).
+
+The compiler now preserves earlier winners when an ordinary override is
+Ignored and explicitly reports unsupported TOFT control records. Raw scanner
+provenance and deletion behavior remain intact. Added
+[ADR-0117](decisions/0117-ignore-record-admission-and-toft-refusal.md) and
+[synthetic/native controls](experiments/ignored-record-admission.md).
+Release build and 61/61 portable tests pass; all 52,533 five-master planning
+events match the prior run apart from elapsed/ETA fields. No publication
+policy changed and no game was launched.
+
+## 2026-10-09 - Trace native LAND suppliers and add planning diagnostics
+
+REA/Ghidra established the real LAND loader, mutable attached-object identity,
+source-list deduplication/master filtering, and separate ordinary FormID-based
+and inherited coordinate-based terrain reads. Documented admission gates and
+successful-return paths that read no terrain; actual stock supplier outcomes
+remain unresolved. Added the [report](research/rea-land-source-selection.md)
+and [native discriminator](experiments/land-source-file-selection.md).
+
+The compiler now emits `land-supplier-conflict` in ordinary planning with
+exact source provenance for distinct LAND winners under one CELL.
+[ADR-0116](decisions/0116-observational-land-supplier-diagnostics.md) keeps it
+observational. Rebuilt Release and passed 61/61 portable tests. The five-master
+plan reports two conflicts among 52,183 jobs; independent raw-header metadata
+matches every candidate and winning CELL source. Publication gates remain
+unchanged. No game was launched; proprietary evidence is private and ignored.
+
+## 2026-10-09 - Recover Skyrim static code and investigate with REA
+
+Recovered a private analysis-only code section from the pinned executable;
+all 29 address-bound retained runtime ranges match (28,264 bytes). REA/Ghidra
+identified GetLandTexture's coordinate cache, five-read-slot selector and
+floating-point tie rules, the zero-type save guard, the transition-driven
+NoGrass manager state, and the CELL-associated LAND loader path. Kept the
+separate writer-window mismatch explicit. No production algorithm or output
+gate changed; duplicate LAND precedence and native collision parity remain
+unresolved. Existing portable Release CTest passed 61/61.
+
+Added the [research report](research/rea-skyrim-static-recovery.md),
+[follow-up experiment](experiments/rea-derived-texture-and-publication.md),
+and [ADR-0115](decisions/0115-derived-static-image-evidence.md). Updated the
+checkpoint and historical decoder boundaries to distinguish encrypted input,
+derived static evidence and actual runtime observations. No game was launched;
+all proprietary evidence remains ignored under `captures/private/`.
+
+## 2026-09-12 - Refresh current compiler source pins
+
+The [child-LAND](experiments/cgid-child-world-land-selection.md) and
+[duplicate-destination](experiments/five-master-land-destination-collisions.md)
+experiments now cite the current compiler source hash and line locations for
+their claims. The measured project results are unchanged.
+
+## 2026-09-12 - Record measured offline stage times
+
+Pinned private event streams show 18.75 seconds for fresh two-master project
+publication before the later gates, 22.69 seconds for exact two-master reuse,
+and 16.70 seconds for the blocked five-master preflight on this host. The
+[checkpoint](STATUS.md) distinguishes those measurements from an unsupported
+total project ETA.
+
+## 2026-09-12 - Align compiler examples with the build script
+
+The README and generator guide now use the `build/offline-native` binary
+created by the documented `scripts/build-offline.sh` default. This removes a
+stale path from the copyable commands.
+
+## 2026-09-12 - Check the retained native-control configuration
+
+The August 17 private nonempty-control archive contains an INI with
+`Updating-Cache = false` and no worldspace `skip`/`only` overrides; its
+archived NGIO log reports a successful read. Pinned both private hashes in
+the [empty-cell experiment](experiments/cgid-empty-cell-publication.md).
+The historical files do not establish current scheduling or empty-cell
+publication.
+
+## 2026-09-12 - Pin an unconfounded Tamriel empty-CGID native target
+
+Selected Tamriel `(2,-9)` CELL `skyrim.esm:0096D7` / LAND
+`skyrim.esm:00A6D7` beside the retained nonempty `(2,-14)` native control.
+It is the nearest clean zero-link Tamriel project LAND to that control under
+the pinned two-master stream, without implying joint native scheduling.
+The project target has 12 effective LTEX slots, zero grass links, no
+unresolved texture references, clear WRLD NoGrass, and a four-byte project
+assembly only under the explicit empty policy. An independent production-core
+audit found four present winning LTEX records, each with zero GNAM
+occurrences. Updated the
+[native empty-cell experiment](experiments/cgid-empty-cell-publication.md)
+with exact source/asset pins and scheduler-state controls. No native run
+occurred; actual empty-leaf behavior remains unknown.
+
+## 2026-09-12 - Label project scope separately from NGIO scheduling
+
+Pinned NGIO-NG commit `cae68b63291b221dc79d36dc2751da35735c3ed6`:
+its default worldspace skips conditionally exclude one two-master and 460
+five-master project LAND jobs; its direct `[-64,64]` task grid excludes a
+disjoint 17,742 five-master zero-type Solstheim jobs. The actual INI,
+progress/`.fail` state, neighborhood evaluation, and native saves remain
+unknown. Added the [scope experiment](experiments/ngio-worldspace-generation-scope.md)
+and [ADR-0114](decisions/0114-explicit-all-land-worldspace-scope.md).
+
+Start, generation-preflight, and complete events now label the all-LAND scope
+and both unapplied NGIO scheduling constraints. Synthetic tests retain a
+nonempty default-skipped `WindhelmPitWorldspace` job and an out-of-grid
+`(65,0)` job. Two-master resume revalidated all 15,648 project files /
+438,678,257 bytes without writes; five-master preflight still refused two
+duplicate destinations. Release/current-host/ASan suites passed
+61/61, 62/62, and 61/61.
+
+A production-core join put 28 two-master and 10,458 five-master bounded
+no-LAND candidates in default-skipped worlds, leaving 1,325 and 10,071 in
+conditionally selected worlds. Updated the native experiments to require
+actual scheduler/progress state, added central source citations, and corrected
+the README's older missing-LTEX fallback claim.
+
+## 2026-09-12 - Bound LAND-present child-world inheritance ambiguity
+
+Joined stock LAND-present child jobs whose WRLD PNAM requests parent land
+data to their same-coordinate parent project assemblies. Both stock orders
+have the same 43 child jobs: 25 nonempty, 20 of those different from parent,
+including 13 divergent nonempty jobs without NoGrass. Added a
+[native selection experiment](experiments/cgid-child-world-land-selection.md)
+and [ADR-0113](decisions/0113-keep-child-land-selection-observational.md).
+The project retains authored-child output and reports parent flags; no
+native loaded LAND association or parent substitution is claimed.
+
+## 2026-09-12 - Pin the stock CWTestHold missing-texture input
+
+Traced all 101 unresolved texture-layer counts in both stock load orders to
+37 zero-type CWTestHold LAND jobs and the same absent LTEX FormKey
+`skyrim.esm:000844`. A production-core winner/effective-layer harness
+reproduced the counts and found no winning record of any type for that key.
+Added a [native fallback experiment](experiments/cwtesthold-missing-ltex-000844.md).
+The project reports these unsupported inputs; the native LTEX fallback and
+empty-file decision remain unknown. No game was launched.
+Added a default all-or-nothing publication refusal for unresolved effective
+LTEX layers, with a separate explicit opt-in to retain historical project
+bytes for comparison ([ADR-0112](decisions/0112-gate-unresolved-land-texture-output.md)).
+The two-master default preflight now reports 37 missing-LTEX and eight
+NoGrass failures with no writes; all three explicit policy opt-ins revalidate
+all 15,648 prior project files. Five-master publication remains blocked by
+two duplicate destinations. Release/current-host/sanitizer suites pass
+60/60, 61/61, and 60/60.
+Cell events now list distinct unresolved LTEX FormKeys alongside slot counts;
+the stock refusal shows `skyrim.esm:000844` in every affected cell, and a
+repeat all-opt-ins resume still validates the full prior corpus.
+Refreshed the resume checkpoint and generator guide to distinguish historical
+project-byte reproducibility from native per-cell parity and to identify all
+three current opt-ins. The README generation example now creates its output
+under ignored `captures/private/` and prepares the required parent directory.
+Added a portable synthetic end-to-end publication test for a missing LTEX,
+its explicit opt-in, and missing WRLD DATA with all opt-ins. It checks the
+cell diagnostics, all-or-nothing no-write refusal, and exact empty project
+bytes. Extended it with a nonempty synthetic GRAS/NIF control: WRLD NoGrass
+refuses before output, while the explicit opt-in reproduces the control's
+bytes exactly. The Release/current-host/sanitizer suites pass 61/61, 62/62,
+and 61/61; native behavior remains unverified.
+
+## 2026-09-12 - Gate nonempty output in NoGrass worldspaces
+
+Decoded and reported one-byte WRLD DATA flags, then found eight nonempty
+primary-LAND jobs in flagged worldspaces in both stock load orders (18,010
+project instances, 579,696 encoded bytes). Default generation now refuses
+these unverified outputs before creating the Grass directory; a distinct
+explicit opt-in retains the historical project bytes for comparison. The
+two-master default gate refused eight jobs and the five-master run refused
+those eight plus its two duplicate destinations. With the then-available two
+opt-ins, the two-master existing corpus resumed all 15,648 files byte-for-byte;
+the five-master run still refused the two duplicate destinations. Added
+[ADR-0111](decisions/0111-gate-unverified-no-grass-worldspace-output.md)
+and a [native experiment](experiments/cgid-no-grass-worldspace-publication.md).
+Missing winning WRLD DATA now also refuses publication; a private
+single-subrecord-tag test in the actual Update.esm winner found seven affected
+WhiterunWorld jobs and no writes, even with those two opt-ins. Fresh stock reruns
+preserved all earlier gate and resume counts.
+The portable Release suite passed 60/60, the opt-in current-host suite 61/61,
+and the ASan/UBSan portable suite 60/60. No native game run occurred.
+
+## 2026-09-12 - Identify no-LAND CELL candidates for native publication research
+
+A bounded two-master metadata audit found 1,353 unique ordinary exterior CELL
+coordinates within NGIO's grid that have no active LAND child. Paired an
+Update-supplied RiftenWorld no-LAND CELL with an adjacent project-nonempty
+LAND control, and a parentless CWTestHold target for a separate null-LAND
+test. Runtime LAND inheritance,
+target evaluation, and file behavior remain unknown; no game was launched.
+An independent C++ check through the production scanner/resolver/decoder
+reproduced the 1,353 count, 35 worldspaces, and both targets exactly.
+A five-master repeat found 20,529 such unique no-LAND coordinates across 43
+worldspaces; the selected Riften target's winning CELL supplier changes to
+HearthFires.esm under that order.
+Partitioned the candidates by decoded WRLD parent flags, preserving separate
+parentless, parent-UseLandData, and parent-without-UseLandData native questions.
+An independent DATA-flag scan found 10,540 five-master candidates in
+worldspaces flagged NoGrass and 10,441 flagged NoLandscape; these authored
+flags narrow the experiment cohort but do not prove writer behavior.
+
+## 2026-09-12 - Separate NGIO grid progress from native per-cell output
+
+Pinned NGIO's world-task source showing that one selected cell can mark a
+whole `uGrids` neighborhood done. A progress entry does not prove that the
+coordinate's own task, save call, or CGID ran. ADR-0110 and the empty-cell /
+duplicate-LAND experiments now require target-cell evaluation, writer, and
+file evidence before promoting native claims.
+
+## 2026-09-12 - Quantify conditional five-master output and empty leaves
+
+Summed the 52,183 assembled five-master cell rows without publishing files.
+The two distinct LAND choices for one Tamriel leaf change the hypothetical
+unique-output total by 1,711 bytes; the other pair's bytes are identical.
+Depending on that unresolved choice, 45,094 or 45,095 of 52,181 unique leaves
+would be four-byte empty documents. Native LAND selection and empty-cell
+publication remain unverified.
+
+## 2026-09-12 - Name supplying plugins in duplicate-LAND errors
+
+The five-master generation refusal now identifies each conflicting LAND's
+supplying plugin as well as its FormKey. A repeated full preflight still
+refused two destinations and wrote no files; all 52,183 cell rows were
+otherwise identical to the prior run. The Release portable suite passed
+60/60 after the diagnostic change. A sanitized repeat produced identical
+52,183 cell rows, the same no-write refusal, and no sanitizer report. A
+two-master all-existing resume also reused all 15,648 files without changing
+their metadata. The rebuilt current-host profile passed all 61 CTests,
+including the pinned-host namespace test.
+
+## 2026-09-12 - Pass the portable suite under address and undefined-behavior sanitizers
+
+Built a separate Debug configuration with AddressSanitizer and
+UndefinedBehaviorSanitizer and ran the complete 60-test portable CTest set.
+All tests passed with leak detection and halt-on-error enabled. This checks
+the synthetic paths exercised by the suite; native scene equivalence is
+still open.
+
+## 2026-09-12 - Identify the overridden CELLs behind LAND conflicts
+
+A bounded raw-record scan found Dawnguard.esm overrides both conflicting
+Tamriel CELL FormIDs and places the newly identified LANDs in their child
+groups. Skyrim.esm supplies the earlier CELL/LAND pairs; Update.esm also
+overrides one CELL. This establishes source provenance but not Skyrim's active
+LAND pointer, so five-master publication remains refused.
+
+## 2026-09-12 - Inventory the remaining full staging inputs
+
+A read-only audit found the exact historical Address Library bytes and three
+fixed project files still available. The current local Proton and Steam
+candidates fail seven retained fixed-size identities, and gamescope is not
+installed. The missing private source map is therefore only one of the full
+F-284C blockers; transport-only remains the supported current-host proof.
+
+## 2026-09-12 - Recheck portable loaded-code tests on the current helper profile
+
+Made the two Python loaded-code test modules accept an explicit native test
+executable path while retaining their historical default. All 58 tests passed
+against the current-profile bootstrap. This exercises the Python fixture and
+refusal contracts; it does not run Proton, Skyrim, or the native attestation.
+
+## 2026-09-12 - Re-establish inert observer proofs on the current host
+
+Added an explicit compile-time `cachyos-2026-09-12` exact-helper profile while
+retaining the former pins as the default. The current profile passed the
+byte-pinned inert namespace test and all 61 CTests. A synthetic opt-in
+transport-only proof passed on the authenticated user manager, with 12
+transient units collected and no game launch. The full F-284C proof lacked
+its private source map; its test now refuses before starting any unit and
+offers a separate transport-only mode. ADR-0109 records the profile boundary.
+
+## 2026-09-12 - Authenticate the running user-manager executable file
+
+A read-only noninteractive root hash of the existing `systemd --user` process's
+`/proc/PID/exe` matches `/usr/lib/systemd/systemd` by digest and inode and
+matches the cached signed `261.3-1` package member. The process started after
+package installation and reports version `261.3-1-arch`. This closes the
+executable-file identity question, while inert namespace/transport behavior
+and the native launch gate remain unchanged.
+
+## 2026-09-12 - Verify all-existing CGID resume on the new host
+
+Reran the two-master private corpus with `--resume-identical`: 15,648 files
+and 438,678,257 bytes were reused, with zero writes, failures, or revalidation
+errors. The sorted content manifest and a device/inode/size/mtime/ctime
+metadata digest were unchanged. A separate private reflink-copy run with the
+target CGID omitted reused 15,647 files unchanged and published that one
+missing 250,410-byte file; the complete manifest still matched. These verify
+all-existing and one-missing offline paths, not native resume behavior.
+
+## 2026-09-12 - Refuse ambiguous five-master CGID destinations explicitly
+
+A five-master generation preflight found two pairs of winning LANDs attached
+to the same Tamriel CELL/CGID name; one pair differs by 46 grass instances.
+The existing no-write preflight refused all 52,183 outputs, and all 30 GRAS
+models resolved. Improved the CLI error to name both conflicting LAND FormKeys
+instead of describing them as two cells. Rebuilt and passed 60/60 portable
+tests; a repeat stock preflight again attempted zero files. The active native
+LAND association remains unknown and is recorded as an experiment.
+
+## 2026-09-12 - Repeat five-master logical placement on the new host
+
+Two current-host passes over the five base masters emitted 52,183 identical
+cell rows and reproduced the August 20 post-initializer totals: all cells
+ready, 110,357,625 candidates, and 19,517,021 accepted instances. The four
+guarded Soul Cairn cells retain their exact 4,645/2,436/14,726/3,238 counts.
+This diagnostic published no files and launched no game process.
+
+## 2026-09-12 - Design a controlled native empty-cell discriminator
+
+Counted 9,854 four-byte zero-type leaves in the fresh project-generated stock
+corpus and pinned NGIO's save-call repair and filename hook to its audited
+commit. Those hooks do not establish whether a native empty cell reaches the
+writer. Added a two-cell, fresh-root experiment with completion and save-call
+controls; it remains unexecuted behind the current host's native gate.
+
+## 2026-09-12 - Reproduce primary-terrain CGID publication on the new host
+
+Generated the stock two-master CGID corpus in a fresh ignored private directory
+with the explicit unverified-empty policy. All 15,648 files reopened with the
+strict inspector and re-encoded byte-for-byte; their 438,678,257-byte sorted
+file-hash manifest exactly matches the historical project-generated corpus.
+A fresh comparison of the target file with the retained private native fixture
+found only 36 differing bytes in nine `instanceAux` fields; clearing those
+fields makes the entire 250,410-byte file identical. No native game run was
+repeated, and collision-modified/empty-cell behavior remains unverified.
+
+## 2026-09-12 - Reproduce stock logical grass placement on the new host
+
+Ran the LZ4-enabled current Release compiler twice over Skyrim.esm plus
+Update.esm with `--compile-base-land` only. All 15,648 cell-event lines match
+byte-for-byte between runs, including the target cell's 7,781 instances and
+seven types. The aggregate 88,939,406 candidates and 13,600,394 accepted
+instances match the historical logical census; this diagnostic run assembled
+or published no CGID and launched no game process. A later generation and
+retained native-fixture comparison are recorded above.
+
+## 2026-09-12 - Trace exact fallback inside multi-body provider queries
+
+Added a test-only GDB trace for the pinned 770-case multi-body corpus. It
+observed 1,899 provider classifier calls under each rounding mode and
+1,175/1,175/1,176/1,176 exact fallback calls under nearest/downward/upward/
+toward-zero. One case changes interval certainty but never the independently
+verified body set. The trace is a synthetic path count, not a native workload
+or timing estimate; no provider behavior or runtime gate changed.
+
+## 2026-09-12 - Report physical blockers before direct-CELL reference limits
+
+The stock cell formerly counted as resource-limited has 15,172 references but
+also has physical attachment blockers. Moved blocker and exterior-identity
+classification ahead of the unchanged 4,096-reference cap, while keeping the
+cap ahead of eligible per-reference geometry work. Synthetic tests cover
+blocked, identity-ineligible, and eligible oversized cells. Repeated stock
+census changes only three first-failure counters: physical-blocked 1,266 to
+1,267, incomplete 6,468 to 6,469, and resource-limited 1 to 0. Ready geometry
+is unchanged; the portable suite passes 60/60.
+
+## 2026-09-12 - Reconstruct the cached Bubblewrap recipe hash
+
+The cached CachyOS Bubblewrap archive's recorded PKGBUILD digest exactly
+matches pinned Arch packaging commit
+`de3ede1da96bc18e87fe7f6f54ff08b38f814bcf` after changing only
+`pkgrel=1` to `pkgrel=1.1`. Recorded the hash-equivalent recipe candidate and
+kept the host observer and native launch gates closed; loaded manager bytes
+and current-host inert behavior remain unverified.
+
+## 2026-09-12 - Check multi-body capsule scenes against an exact oracle
+
+Extended the bounded probe with a separate four-triangle, three-body mode.
+A pinned 770-case fixed/mixed-coordinate corpus compares exact rational body
+sets with provider results under four host rounding modes. All 3,080 queries
+build and return the expected body IDs with no mismatches or refusals. The
+default one-triangle mode remains compatible and passes its prior reference.
+The LZ4-enabled portable suite passes 60/60. This is normalized-scene evidence,
+not native collision equivalence.
+
+## 2026-09-12 - Recheck the stock direct-CELL census and identify its limit
+
+Enabled the existing local LZ4 package in the fresh Release build and repeated
+the two-master direct-CELL census byte-for-byte. All previously recorded scene
+counts match. A bounded debugger check established that the one resource-limited
+cell has 15,172 direct references and is refused by the 4,096-reference cap;
+corrected the earlier decision record's mistaken triangle-limit description.
+The LZ4-enabled build passes 59/59 portable tests. Native scene completeness
+remains unverified.
+
+## 2026-09-12 - Refresh read-only host observer prerequisites
+
+Rechecked the three public helper binaries after the systemd 261.3 package
+update. Cached package members match the installed executable bytes. Pinned
+the matching Arch systemd PKGBUILD commit and recorded the unresolved CachyOS
+bubblewrap recipe and inaccessible loaded-manager bytes. No observer service,
+namespace, pin change, or game launch occurred.
+
+## 2026-09-12 - Verify mixed-coordinate capsules through the provider
+
+Added a bounded one-triangle scene probe and independent rational driver for
+3,846 fixed and seeded binary32 capsule cases. The probe reports scene build,
+candidate selection, direct filter result, provider class, and body identity;
+the driver pins the input digest and rejects any class mismatch or unsupported
+result. All cases pass under four host rounding modes, and the portable suite
+is 59/59. The experiment keeps
+native scene and cache equivalence unknown.
+
+## 2026-09-12 - Check difficult capsule predicates through the provider
+
+Added a second correctness-gated synthetic benchmark for the retained thin
+crossing, exact face tangent, one-ULP miss, and ordinary controls. A rational
+reference confirms all five classes. The diagnostic distinguishes direct
+filter results from whether the provider reaches the filter. Five repeated
+timing processes show run-to-run spread; the portable suite passes 58/58.
+
+## 2026-09-12 - Measure normalized scene misses and overlap density
+
+Added a correctness-gated synthetic provider benchmark for interior hits,
+triangle-bounds misses, above-scene misses, and outside-scene misses at 1, 4,
+and 16 overlapping layers. Added an independent rational subset reference and
+two portable CTests. A fresh Makefiles Release build passed 56/56 portable
+tests at this checkpoint. The timing experiment records the observed per-class
+costs and keeps native workload throughput and collision-cache equivalence
+unknown.
+
+## 2026-09-07 - Record the new host's runtime prerequisite boundary
+
+Inventoried the public bwrap/systemd helper identities without executing an
+observer experiment. All three retained byte pins differ on this host. Added
+a reproducible metadata checkpoint and staged migration experiment while
+preserving exact identity refusal and the closed native launch gate.
+The restart notes also retain the exact validated build command and a designed
+scene-timing follow-up for misses, overlap density, and difficult predicates.
+
+## 2026-09-07 - Bound ray contact diagnostics at finite coordinate extremes
+
+Reproduced valid ray hits refused during approximate contact publication near
+the largest binary32 coordinate under directed host rounding. Exact segment
+endpoints now retain their input positions, and interior position diagnostics
+are bounded by the segment coordinates before conversion. Fixed regressions
+cover both query APIs, both coordinate signs, endpoint reversal, interior hits,
+and all four host modes. The ray probe/reference now accepts explicit rounding
+and seeded maximum-coordinate samples. Geometric predicates and certified
+fraction rounding are unchanged; native contact-bit equivalence remains unknown.
+See the [ray experiment](experiments/normalized-ray-exact-classification.md).
+
+## 2026-09-07 - Strict arithmetic build contract and bounded scene timing
+
+Propagated strict floating-point compilation to core consumers and disabled
+fast-math startup behavior at GCC/Clang executable linkage. A separate build
+given global `-ffast-math` passes all four focused collision tests, 4,102
+mixed-scale capsule cases, and 29,632 ray policy comparisons. The normal build
+helper still passes 54/54 portable tests; spaced paths, explicit generators,
+retained `VCPKG_ROOT` routing, job bounds, and label selection also pass.
+
+Added a runtime-free 2,048-triangle/1,024-body provider benchmark. Its 50,000
+queries per shape have zero misses/errors, with approximately 0.193 seconds
+for rays and 0.358 seconds for capsules on this host. See the
+[timing experiment](experiments/normalized-collision-scene-timing.md); these are
+synthetic costs, not native workload performance or publication readiness.
+
+## 2026-09-07 - Exact ray boundaries, fraction rounding, and shared area admission
+
+**Confirmed:** an independent ray audit exposed lost inclusive endpoint hits
+and accepted excluded-end hits in both existing query implementations. Added
+conservative interval slab traversal and exact integer plane/edge/endpoint
+predicates. Published fractions use exact midpoint-certified binary32
+round-to-nearest/ties-to-even; an interior hit that cannot express an excluded
+endpoint returns explicit unsupported. Position and normal remain approximate
+diagnostics, and the project coplanar rule and published fraction/key order
+remain explicit.
+
+Shared triangle area now uses interval certificates plus exact fallback. This
+retires the vertex-order-sensitive rejection of valid mixed-scale triangles,
+including the 21 refusals found during the earlier capsule audit. Added exact
+reference/probe coverage, provider integration and rounding-mode regressions.
+Current validation is 54/54 portable CTests, 103,846 capsule reference cases,
+and 506,560 ray policy comparisons with zero mismatches. See
+[ADR 0108](decisions/0108-exact-ray-boundaries-and-triangle-area.md) and the
+[ray experiment](experiments/normalized-ray-exact-classification.md).
+
+**Boundary:** these are project-normalized geometric repairs. No native
+Havok equivalence, loaded-code attestation, or production collision-cache
+publication is established.
+
+## 2026-09-07 - Exact normalized capsule overlap and certified fast classification
+
+**Confirmed:** independent rational reference tests exposed false misses for
+nearly parallel coplanar crossings and nonintegral face tangencies. Replaced
+rounded feature selection and final radius comparison with bounded exact
+integer predicates, and versioned the project-normalized policy to v2.
+Minimum distance remains an explicitly approximate binary64 diagnostic.
+
+Added a classification-only API with outward-rounded interval certificates and
+mandatory exact fallback for uncertainty; the normalized scene provider now
+uses it. Added fixed kernel/provider regressions, a deterministic `Fraction`
+oracle and batch probe, mixed-exponent/rounding tests, and a synthetic benchmark.
+The initial 100,402-case sample has no class mismatches; portable CTest passes
+53/53. Clang ASan/UBSan passes the focused kernel and 2,834 reference cases.
+
+See the [experiment](experiments/normalized-capsule-exact-distance.md) and
+[ADR 0107](decisions/0107-exact-normalized-capsule-predicates.md) for witnesses,
+the integer bound, reproduction, timing cost, and the shared validator limit.
+Native Havok equivalence and production collision-cache publication remain
+unestablished.
+
+## 2026-09-07 - Portable restart and host-prerequisite test repair
+
+Added `docs/STATUS.md` as the concise restart checkpoint and extended
+`scripts/build-offline.sh` for a separate standalone Release build and portable
+CTest run capped at four jobs. Preserved all preexisting work and historical
+build trees after the move from Fedora `/var/home` to CachyOS `/home`.
+The script retains automatic `VCPKG_ROOT` toolchain selection and prefers
+Ninja for a fresh build, while respecting existing build generators.
+
+**Confirmed:** the fresh GCC 16.2.1/Python 3.14.7 build succeeds. Initial CTest
+was 51/52; the F-284B test segfaulted by reading an empty namespace command after
+the current Bubblewrap failed the former host's fixed identity. The test now
+reports that unmet prerequisite before fixture creation and guards both command
+dereferences. Sealed-snapshot/construction tests are separately registered and
+portable; the host integration test has the explicit `pinned-host` label and a
+60-second timeout. Rebuilt portable CTest is 52/52 including optional Zydis.
+
+**Boundary:** host helper identities, native launch gates, source pins, and
+production compiler semantics are unchanged. The separately invoked Python
+F-284B/runner/v8 baseline ran 58 tests with six native-entry failed assertions
+at the changed host helper boundary. The previous machine's live integration
+evidence is historical; no user-manager or game experiment ran.
+
+## 2026-09-01 - F-284C production-shaped sealed staging boundary
+
+**Confirmed (explicit opt-in live proof):** added the test-linked F-284C
+production-shaped staging boundary. Native code authenticates the fixed
+12-label private/artifact set, transports it with the accepted 23 joined
+descriptors through the local systemd 259 user manager and held bwrap, enters
+the actual service cgroup and descriptor-broker lock, creates fresh
+descriptor-rooted runtime/capture leaves under exact private parents, and
+stages/re-verifies the fixed surface. The shared exact-prefix scanner and
+`f284b_cleanup_owned_processes` then prove zero survivors for an inert child.
+Two distinct exact units passed with `runtime_launched:false`,
+`staging_integration:true`, `retry_performed:false`, EOF/reap, exact
+collection, and exact leaf removal. A missing local input and full 35-slot
+map attacks refused before manager I/O; retained hostile startup fixtures and
+post-snapshot public-tree mutation produced no marker.
+
+**Boundary / Unknown:** Gamescope and Proton are authenticated but not staged
+or executed. The proof is test-linked, explicitly opt-in, and absent from
+default CTest. It does not validate modlists or private captures and does not
+establish production runtime cgroup ownership, Proton/Wine prefix cleanup,
+loaded-code attestation, or production wiring. Broad host interpreter,
+systemd, and bwrap surfaces are trusted read-only execution inputs, not
+sealed/confidential. Native `--launch` remains gate `0`/status `3`; wrapper
+public actions remain typed refusals/fixture-only.
+
+Current Release artifact: 77,624 bytes, mode `0755`, SHA-256
+`10fd0190b1fb17bed38030e0adde5b65ba9d6bc2dd4fbf255799e8118e8f31df`, no ELF
+Build ID; current manifest SHA-256
+`12be71ea304f469591ad43eb6089700523ceace687e89261d0006b608fa9ba3f`.
+Current lifecycle and descriptor-I/O pins are
+`aeebc310b8ddaebec5295388d0904650407dc09aafff2a18d0857ef6335a21be` and
+`080a1978d189fa93461291609e5de007a388d356a14de617612fd7fd36fea401`; the
+fixture-only wrapper is
+`d20b2f207698c7bb81001ca864384ac28b727ba5bad145c9d82c757d04b862a4`.
+
+## Historical/superseded - 2026-08-31 - F-284B joined manager-to-bwrap sealed lifecycle proof
+
+**Confirmed (explicit opt-in synthetic proof):** the test-linked native
+executor now joins the native sealed snapshot barrier, local systemd 259
+user-manager admission, and the authenticated held `/usr/bin/bwrap` helper.
+The service receives exactly 23 fixed descriptors (`manifest`, 20 component
+labels, `verifier`, `bwrap`) with name-set digest
+`2f769fdb4ef60b77dfa2b7a713de276f4b3456e79d90b09cc9b0919844103b0a`, verifies
+project seals and identities plus exact held bwrap bytes, and executes the
+sealed `f284b_fixture_lifecycle` in the private inert namespace.
+
+**Confirmed (joined lifecycle/barriers/cleanup):** the lifecycle executes its
+sealed packet, runner, descriptor broker, fixture-safe root helper, fake child,
+normalizer, writers, and scanner/capture roles while sourcing the sealed
+observer shells. It creates a private synthetic `/prefix/data/prefix`, writes
+and scans a fixed marker, observes a short-lived prefix-identity process, and
+then proves zero survivors. Public-tree mutation/replacement and retained
+hostile startup fixtures leave exact output and no markers. Two normal units,
+one fork-completion unit, and one outliving output-holder timeout unit prove
+manager admission, output EOF, direct client reap, and exact collection; the
+completion/timeout markers are emitted inside the joined sealed lifecycle.
+Four additional joined prefix failure modes (child-before-ready,
+stall-before-release, no-done, and scanner-failure) cross the same 23-descriptor
+manager/bwrap/sealed-lifecycle chain and each returns a typed refusal with
+client EOF/reap, exact unit collection, no final lifecycle terminal, and no
+FIFO residue. They are distinct from the service-level output-holder timeout.
+Joined malformed maps refuse before manager I/O. The service is explicitly
+opt-in and test-linked; native `--launch` remains gate `0` and no runtime or
+unrelated user unit was accessed.
+
+**Confirmed (correction evidence):** joined cases now use a joined-specific
+mutation callback with actual Bash startup, exported-function, and Python
+`sitecustomize.py` marker fixtures retained through exact unit collection.
+Every normal/completion/timeout and four prefix-failure case asserts those
+markers are absent. The synthetic prefix process uses private `/runtime`
+ready/release/done FIFOs and initial environment assignment: scanning begins
+only after readiness, and the zero-survivor scan follows release, done
+acknowledgement, and direct reap, with no arbitrary sleep timing assumption.
+All three FIFO endpoints are opened read/write before child creation, so the
+bounded protocol never starts its deadline after a blocking FIFO open; only
+held descriptors are used for I/O and the scanner receives none. Failure
+cleanup TERM-polls the exact direct child, escalates to KILL, then waits once
+exit/zombie is established (the unreaped child prevents PID reuse), closes
+all endpoint descriptors, and verifies every FIFO is unlinked.
+
+**Boundary / Unknown:** `/usr`, `/bin`, `/lib*`, `/etc`, Python, systemd, and
+bwrap remain broad trusted-host execution surfaces, not sealed or confidential.
+Production runtime lifecycle wiring, cgroup/prefix cleanup, loaded bytes,
+runtime descendants, and other-manager portability remain **Unknown**.
+
+Historical/superseded checkpoint Release bootstrap was 73,528 bytes, mode
+`0755`, SHA-256
+`aef54b166849828bfc10fec1c29a3b96df41a52bdc3173b5b6be8356a9f99958`, with no
+ELF Build ID. Current joined verifier source is 7,767 bytes /
+`e3fb73e193bb3f26d19a37ab980a7e5605461fa3f65f4791bb3c657630d1ec32` and its
+launcher is 1,345 bytes /
+`74c2309b92ef319338b4e9c1c0b78d47f614fd0103df7cf1028a2540cfc8a48b`.
+Current manifest is 9,976 bytes /
+`46e8f6e87246c3aca9e3611c8d63b5ab99f30cb1d09a93df0784d0b8b34936cd`;
+the lifecycle and shell-runner pins are respectively
+`8a69df289a114ef1dc64d033f4da7b9e5423e5aa00e7b59ab8e7b56fa0c163e7` and
+`2a7ec76a35d155658271902fbd8770b91efffc27df77a627c0b26f04551fd9e2`.
+
+## Historical/superseded - 2026-08-31 - F-284B live-but-inert user-manager sealed-descriptor transport
+
+**Confirmed (opt-in synthetic live proof):** added a native/test-linked
+transport seam that snapshots the fixed manifest and all 20 components, holds
+the sealed descriptors until manager admission completes, and creates one
+collision-resistant transient user service through authenticated held
+`/usr/bin/systemd-run` and `/usr/bin/systemctl` descriptors. Repeated
+`OpenFile=/proc/<caller-pid>/fd/N:<fixed-name>:read-only` properties arrive as
+the exact ordered `LISTEN_PID`/`LISTEN_FDS`/`LISTEN_FDNAMES` contract. An
+embedded sealed Python verifier checks the 22 descriptor names, fixed-name-set
+digest `a944c42347b352e656d7ec42678471a2752a678f0c9034bc15cc96e5ef2aa5a6`,
+all four memfd seals, UID/mode/size/SHA identities, clean environment, and
+`runtime_launched=false`.
+
+**Confirmed (attacks/cleanup):** the synthetic public tree is mutated after
+snapshot and real hostile Bash/Python startup fixtures remain present through
+both service executions; sealed bytes remain original and markers never run.
+Missing, duplicate, reordered, swapped, extra, unsealed, wrong-size,
+wrong-digest, valid-sealed-unregistered, stale source, and invalid unit maps
+refuse before unit creation. Each live run used a new unit, bounded
+`Type=exec`/`KillMode=control-group`/`--collect` cleanup, output EOF, direct
+client reap, and exact post-run `not-found` proof. This is a test-only inert
+transport boundary; public native `--launch` remains gate `0`, wrapper actions
+remain `2/2/3`, and production lifecycle/runtime wiring is not enabled.
+Fixed verifier fixtures additionally fork a short-lived child and an
+outliving child that holds service output: the former completes normally, and
+the latter reaches the bounded timeout path, exact-unit kill/stop/collect, and
+pipe EOF without leaving a child or marker.
+
+The live executable is intentionally absent from default CTest and requires
+`OGC_F284B_ENABLE_LIVE_USER_MANAGER=1`. Default offline CTest remains `52/52`
+and focused F-284B/runner/v8 remains `58/58`. The canonical native Release
+historical artifact was 73,528 bytes, mode `0755`, SHA-256
+`e1c4798e61a697e02757f8f852de610edec76c6acf50cf983f56be050f068cb5`, with no
+ELF Build ID. No runtime, Steam, Proton, Wine, Gamescope, Skyrim, Fluorine,
+private input, private run root, or unrelated user unit was accessed.
+
+## Historical/superseded - 2026-08-31 - F-284B sealed fixture lifecycle migration
+
+**Confirmed (offline/process-free):** the native test-only namespace executor
+now runs the existing `f284b_fixture_lifecycle` entry from the authenticated
+20-component sealed map. The sealed entry sources the observer/cgroup,
+process-lifecycle, and LAND shell roles, executes the packet, runner,
+descriptor-I/O broker, fixture-safe root helper, fake child, normalizer and
+sealed contract/spec dependency, outcome/lifecycle writers, and scanner
+capture. It uses fixed `/sealed/<label>` destinations and has no public-root
+or sibling fallback after the native barrier. Source/data-only roles are
+reported `validated-only`; the public shell runner remains fixture-only and
+its admission actions refuse.
+
+**Confirmed (attacks):** mutation/replacement of every public component after
+snapshot leaves the sealed lifecycle output and role ordering unchanged;
+missing, duplicate, swapped, wrong-size/hash, unsealed, and unregistered
+descriptor maps refuse before execution. Hostile startup/import fixtures stay
+present during the proof and leave no markers. The private namespace is an
+inert proof only: no runtime, systemd, Steam, Proton, Wine, Gamescope,
+Skyrim, or private run root was launched or inspected. Production lifecycle
+wiring and cgroup/prefix cleanup remain **Unknown**; gate `0` remains literal.
+
+Historical checkpoint artifact identity was `build/offline/ogc_f284b_bootstrap`,
+73,528 bytes,
+mode `0755`, SHA-256
+`e1c4798e61a697e02757f8f852de610edec76c6acf50cf983f56be050f068cb5`, no ELF
+Build ID. Historical checkpoint source pins were runner 4,868 /
+`1e927f5fbb70b9822d6f63bcf7c5dc8f6e669f62e13836b77300b7ac80c1afee`, packet
+22,850 /
+`bdc70035f37b4823258d26bdeff97e6f311a5d1b81c05a4b3ad3537d4dee2d13`, lifecycle
+104,270 /
+`7a4684c0f4bcc71a2557780a417e3abe29a190f13f456f3f503266df5bd19b84`, and
+manifest 9,976 /
+`e7a7c72b26e240896bc3cadf8c3cddc771754f7802b75dd83087a6bd7e3cc966`.
+
+## Historical/superseded - 2026-08-31 F-284B Phase 2 authenticated inert namespace proof
+
+**Confirmed (offline/process-free):** the test-linked native core now runs an
+inert verifier through the authenticated `/usr/bin/bwrap` descriptor. The
+namespace starts from a tmpfs root, uses new-session/parent-death cleanup and
+private tmpfs `/home`, `/prefix`, and `/runtime`, and restores the broad
+trusted-host read-only execution surfaces needed by `/usr/bin/python3`. Those
+`/usr`, `/bin`, `/lib`, `/lib64`, and `/etc` surfaces are not sealed and are
+not a confidentiality sandbox. Manifest plus all 20 project components are
+passed as sealed `--ro-bind-data` descriptors; the project root is never
+mounted or passed to the verifier. The sealed, isolated Python verifier checks
+declared identities, read-only mount behavior, private writable roots,
+project-path/arbitrary-FD absence, and hostile environment/startup absence,
+then returns a deterministic inert result.
+The authenticated command builder itself accepts only the closed
+`/sealed/<single-safe-name>` destination grammar; nested, traversal,
+host/runtime, duplicate, and unsealed destinations are refused before command
+construction.
+
+**Confirmed (barriers/attacks):** the full synthetic native tree mutates all
+20 public helper leaves after snapshot and replaces packet, manifest, and
+lifecycle leaves; sealed packet and verifier evidence remain original. High
+FDs are closed before the namespace boundary; duplicate/traversal/missing and
+unsealed mounts, substituted/wrong-mode bwrap descriptors, hostile startup
+environment, and bounded timeout paths refuse or terminate with typed status.
+Normal and forced-timeout verifier fixtures spawn descendants that retain the
+output pipe; success requires pipe EOF and an empty proof process group, while
+timeout kills only that group and proves closure/reap. This is not production
+cgroup/prefix cleanup evidence.
+The native public `--launch` still snapshots and returns gate-0 status `3`
+without creating a namespace/root/runtime; the shell public actions remain
+typed refusals `2/2/3` and fixture-only.
+
+The historical checkpoint deterministic Release artifact was 73,528 bytes, mode `0755`,
+SHA-256
+`14ad73698feb95eb936c321383dc6663eb577df5e01e89a7cdf91c87588e8010`, with no
+ELF Build ID. Native/configured CTest are `1/1` and `52/52`; focused
+F-284B/runner/v8 remains `58/58`. This proof is process-free and does not
+authorize runtime integration or claim production helper migration. Production
+helper execution beyond the native sealed packet and the test-only namespace
+seam, manager transport,
+Proton/Wine/Gamescope behavior, loaded bytes, and Phase-2 production wiring
+remain **Unknown**; gate `0` remains literal.
+
+## Historical/superseded - 2026-08-31 F-284B Phase 1 immutable native launch boundary correction
+
+**Confirmed (offline/process-free):** the Linux `ogc_f284b_bootstrap` target is
+the sole reviewed native entry for `--preflight`, `--print-command`, and the
+literal gate-0 `--launch` refusal. It calls `clearenv`, sets only the explicit
+`PATH`/`LC_ALL` allowlist, snapshots the manifest and all 20 manifest-bound
+project helper sources into bounded SHA-256 memfds, applies
+`F_SEAL_WRITE|F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL`, and executes only the
+sealed packet through `/usr/bin/python3 -I /proc/self/fd/N`. The packet's
+immutable mode authenticates components from sealed descriptors and has no
+production sibling-path fallback. The convenience shell runner is fixture-
+only: public actions immediately return typed refusal and never probe or
+execute a native artifact; only explicit fake-child and fixture-lifecycle
+actions retain the legacy path.
+
+The native target was deterministic at this historical checkpoint
+(`--build-id=none`, fixed `SOURCE_DATE_EPOCH`, compiler path mapping); the
+historical/superseded Release artifact
+at `build/offline/ogc_f284b_bootstrap` measures 72,952 bytes, mode `0755`,
+with historical/superseded SHA-256
+`70baa88b410c59bc0dd1a9b44097263b904909e9ab11b6a88e6759eb27866a14`.
+Focused native CTest is `1/1`; configured offline CTest is `52/52`; focused
+F-284B/runner/v8 is `58/58`.
+No runtime, user-systemd service, Steam, Proton, Wine, Gamescope, Skyrim, or
+private run root was launched or inspected. The shell wrapper's hosted
+`/usr/bin/bash -p` boundary clears startup variables and uses absolute tools.
+
+**Confirmed (barrier tests):** same-inode source mutation leaves the sealed
+snapshot unchanged; public-leaf replacement cannot alter it; high-FD,
+oversize, digest, identity, seal, and strict descriptor-mount refusal paths
+are covered. The native CTest copies the full 20-component project tree and
+manifest, mutates the public packet/manifest after snapshot, confirms original
+sealed packet output, and records zero unlisted descriptors after closure.
+The wrapper's typed public refusal is covered even when its canonical-looking
+path is missing, symlinked, malicious, or replaced; no legacy marker executes.
+At that historical Phase-1 checkpoint, the authenticated namespace command
+builder was construction-only and did not execute bwrap.
+
+**Historical Phase-1 blocker:** the old held-FD behavior remained
+replacement-resistant but is not immutable. Migration of the lifecycle,
+broker continuation, observer/scanner/capture, writers, normalizer dependency,
+and final synthetic-child source execution to this native sealed-FD packet,
+plus the private bubblewrap static launch namespace, was still required at
+that checkpoint. The current process-free proof is recorded above; gate `0`
+remains literal.
+
+## Historical/superseded - 2026-08-31 F-284B native clean bootstrap and sealed snapshots
+
+**Confirmed (offline/process-free):** added the standalone Linux native
+`ogc_f284b_bootstrap` boundary. It clears `BASH_ENV`/`ENV`/PATH influence by
+using a native entry point, accepts only fixed preflight/print/closed-launch
+modes, and provides bounded authenticated memfd snapshots with full seals.
+Native preflight authenticates the pinned, root-owned `/usr/bin/bwrap`; the
+separate future namespace command builder emits only bounded descriptor-backed
+read-only static mounts plus private tmpfs locations. It is never executed and
+the launch gate remains literal `0`.
+
+Native bootstrap CTest is `1/1`; configured offline CTest is `52/52`.
+Focused F-284B/runner/v8 is `56/56`; shared observer is `99/99` with one
+opt-in skip; synthetic-only broad Python is `820/820` with six ordinary skips.
+No runtime, user-systemd harness, or private root was launched. The existing
+Windows/plugin DLL and ZIP identities are unchanged.
+
+## Historical/superseded - 2026-08-31 F-284B consolidated held-surface correction
+
+**Confirmed (offline/process-free):** the dormant F-284B boundary now invokes
+the packet and all project Python helpers only through manifest-authenticated
+held descriptors, with point-of-use size/hash/device/inode checks. Proton and
+Gamescope are revalidated immediately before their future execution boundary,
+and the descriptor-relative staged overlay is checked completely at the
+pre-child and post-child checkpoints. The literal launch gate remains `0`;
+there was no runtime, user-systemd harness, private-root creation, or retry.
+
+Focused F-284B/runner/v8 tests pass `56/56`; shared observer tests pass
+`99/99` with one opt-in real-scope skip; offline CTest passes `51/51`.
+The synthetic-only broad selection passes `820/820` with six ordinary skips.
+It additionally excludes `tests.test_get_land_texture_static_ir`,
+`tests.test_get_land_texture_zydis_ir`,
+`tests.test_get_land_texture_pe_correspondence`, and
+`tests.test_land_texture_selection_v7`, whose broader discovery surface can
+exercise private-path LAND validation, plus these five prohibited live test
+IDs: `tests.test_observer_cgroup_scope.ObserverCgroupScopeTests.test_real_bootstrap_validate_and_hold_probe`,
+`tests.test_rnam_freeze_snapshot.RnamFreezeSnapshotTests.test_user_systemd_success_snapshot_cleanup`,
+`tests.test_rnam_freeze_snapshot.RnamFreezeSnapshotTests.test_user_systemd_declared_failure_cleanup`,
+`tests.test_rnam_freeze_snapshot.RnamFreezeSnapshotTests.test_user_systemd_forced_sigkill_recovery_cleanup`,
+and `tests.test_rnam_freeze_snapshot.RnamFreezeSnapshotTests.test_user_systemd_prefrozen_refusal_cleanup`.
+Earlier generic discovery counts are superseded. Historical packet/lifecycle/
+runner pins from that checkpoint are recorded in SOURCES. A prior broad selection was observed to read a
+private versionlib path read-only; it made no mutation and is excluded from
+the current evidence.
+
+## Historical/superseded - 2026-08-31 F-284B registered descriptor-I/O broker continuation
+
+**Confirmed (offline/process-free):** the inner F-284B lock continuation now
+reuses the manifest-authenticated `F284B_DESCRIPTOR_IO_FD` already present in
+`F284B_HELD_FDS`. It revalidates that held descriptor immediately before
+`lock-exec`; no redundant unregistered re-hold can be closed by broker FD
+sanitization before the continuation runs. A production-shaped regression
+proves an unregistered duplicate is refused while the registered descriptor
+survives broker re-exec and runs `directory-identity`; an unrelated inherited
+descriptor is closed.
+
+Focused F-284B is `34/34`; the combined F-284B/F-284/v8/observer/LAND suite
+is `187/187` with one opt-in real-scope test skipped. Safe repository Python
+discovery is `880/880` with 15 skips; five prohibited live user-systemd RNAM
+tests were explicitly excluded. Existing offline CTest remains `51/51`.
+No runtime, user-systemd service, private root, or retry was performed.
+
+**Confirmed identities:** descriptor broker `24516` bytes,
+`1cfbe376323825e919d36bc9600bdbd31b912481fc06cb93e56a00d8c0866759`;
+source-only lifecycle `71629` bytes,
+`fa74c440f9a68ef5886a7d03485677094e2e9c5c54dcb7cf1c540f4c2bf3b434`;
+shell runner `6887` bytes,
+`423e69b14cbe27700c1c7e30c3332d4b12126f1070faa42b74384781eb462d6c`; and
+manifest `9975` bytes,
+`5bdfc59105bdabc75aa355dfc6373f64f47b9392268a2416a722ebf827fb8082`.
+The launch gate remains literal `0`; live manager, Proton, descendant
+cleanup, loader compatibility, and loaded bytes remain **Unknown**.
+
+## Historical/superseded - 2026-08-31 F-284B held-FD prefix scan and child-boundary validation
+
+**Confirmed (offline/process-free):** repeated validation of an inherited
+scanner descriptor now hashes with bounded `pread`, so validation does not
+consume the shared file offset. The actual descriptor-mode prefix scanner
+accepts both held scanner helpers on an owner-only temporary root. The
+production-shaped `env -i` child test sources the held observer lifecycle
+after replacing its public leaf, keeps only capture/runtime/overlay and
+Gamescope/Proton descriptors, and proves the complete sensitive set (including
+the held lifecycle) is closed.
+
+Focused F-284B is `33/33`; the combined F-284B/F-284/v8/observer/LAND suite
+is `186/186` with one opt-in real-scope test skipped. Safe repository Python
+discovery is `879/879` with 15 skips; five prohibited live user-systemd RNAM
+tests were explicitly excluded. Existing offline CTest is `51/51`; shell
+syntax, Python compilation, `compileall`, and `git diff --check` pass.
+
+The current process-free identities are: descriptor broker 24516 bytes,
+SHA-256 `1cfbe376323825e919d36bc9600bdbd31b912481fc06cb93e56a00d8c0866759`;
+prefix capture helper 20951 bytes, SHA-256
+`b4767e041566fbfbb1b4e3660747279def5520a32c92d24bb54183d8a4590409`;
+source-only lifecycle 71083 bytes, SHA-256
+`a909d749e1cd6ac2a34104654f46cb0779906772de741ce5f46d992aea32b570`;
+shell runner 6887 bytes, SHA-256
+`0b324e8208f87806173a74b436a8c8cf299824dad3eb60e0e9d6e62f99b7261a`; and
+manifest 9975 bytes, SHA-256
+`1b77702461cc168ca045732ce6bb8fc45613c496fe8328e47989ec1ed94f8f76`.
+The existing DLL and ZIP identities are unchanged. The launch gate remains
+literal `0`; no runtime, user-systemd service, private root, or retry was
+performed.
+
+## Historical/superseded - 2026-08-31 F-284B final descriptor-helper identity refresh
+
+**Confirmed (offline/process-free):** the lock continuation now propagates the
+explicit real-gate marker only inside the authenticated descriptor broker;
+the public launch gate remains `0`. The final descriptor broker is 16533
+bytes, SHA-256
+`c9041d64f119c1ca58e4d8208d7845499d76d48116e7345b6aa42035651665e9`; the
+source-only lifecycle is 58257 bytes, SHA-256
+`3a0cbb46d2fe1fa096db886501c622b066bb3f92c286e3d2863709b4932883cf`; and
+the shell runner is 6887 bytes, SHA-256
+`3590b214c9ca412da133521bde1660a96a06151704df68e737023ad461afc315`.
+The 9720-byte manifest binds those identities and preflight reports 19
+components and 11 private inputs. Focused F-284B/F-284/v8 remains `43/43`;
+safe Python discovery is `870/870` with 15 skips after excluding the same
+five prohibited live user-systemd/real-scope tests. Offline CTest is `51/51`.
+No runtime, user-systemd harness, or private capture was launched or changed.
+
+## Historical/superseded - 2026-08-31 F-284B held-source and runner-identity repair
+
+**Confirmed (offline/process-free):** observer source files are now admitted
+only through authenticated retained descriptors; the lifecycle no longer has
+a pathname fallback for cgroup, process-lifecycle, or prefix-scanner source.
+The service bootstrap authenticates the public runner with the runner digest
+reported by the already-held packet/manifest, so a same-size post-preflight
+replacement is refused rather than blessed from its current pathname. The
+lock continuation retains its parent/lock descriptors and the exact
+Gamescope/Proton keep-list remains enforced. Focused F-284B coverage is now
+`24/24`, including held-source replacement, continuation descriptor liveness,
+descriptor-relative staging, lock contention/symlink refusal, and the actual
+prefix scanner on held `/proc/self/fd` roots.
+
+The launch gate remains closed (`0`); no runtime, user-systemd service,
+Steam, Proton, Wine, Gamescope, or Skyrim process was launched. The manifest
+has 19 components and 11 private input identities. Current helper identities
+are recorded in the packet manifest; DLL and ZIP identities remain unchanged.
+
+## Historical/superseded - 2026-08-31 F-284 separate schema-8 loaded-code attestation boundary
+
+**Confirmed (offline/process-free):** schema 8 is a separate
+`loaded-code-attestation-v8` mode with role `loaded-code-01`, repetition `1`,
+and an exact 349-byte target contract (`RVA 0x1A0450`, disk digest
+`5ae6d9a94760dc218c98c2029709029048d4e8badd062f5eddde21bb6bfb2c3e`). The
+native probe is admitted only by its dedicated contract and, at `kDataLoaded`,
+uses `GetModuleHandleW`, bounded PE64 header checks, `VirtualQuery`, a fixed
+349-byte self-read, and in-process BCrypt SHA-256. It emits only a digest and
+closed region/result labels; it does not emit module addresses, paths, bytes,
+or selector observations.
+
+**Historical/superseded (process-free):** the separate normalizer requires complete LF or
+CRLF spdlog records, exact active/admitted lines, one schema-8 terminal, and
+rejects JSON-only, schema-7, duplicate, reordered, identity, and namespace
+mutations. The historical isolated shell boundary had process-free preflight/command
+printing, role-bound fresh owner-only roots, the canonical v2/v6 shared lock,
+descriptor-rooted private staging, exact environment allowlisting, terminal-
+first fake lifecycle output, and no retry. Fake records are never published
+under native terminal/envelope names. The nominal real launch is currently
+closed before root creation pending cgroup/prefix lifecycle integration; it
+was not executed. The current reviewed Phase-1 admission entry is the direct
+`build/offline/ogc_f284b_bootstrap` ELF; the convenience wrapper's public
+actions are typed refusals and it never validates or executes that artifact.
+
+**Unknown:** live loaded bytes and whether they match the disk digest remain
+unknown until one newly reviewed controlled run. This is a loaded-byte
+attestation only; selection remains `not-admitted` and production integration
+remains false. No runtime, run-03, systemd, Steam, Proton, Wine, or Gamescope
+was launched.
+
+**Confirmed (offline hardening):** the native page gate requires the target
+span to remain in committed executable `MEM_IMAGE` pages allocated by the main
+module. The future runner binds the canonical stock-image and plugin hashes
+before creating roots. Helper stdout/stderr use owner-only, unlinked temporary
+files with a 16 KiB cap and ten-second timeout, rather than unbounded pipes.
+These checks strengthen admission only; they do not observe live bytes or
+establish loader compatibility.
+
+**Confirmed (identity/lifecycle correction):** the native record now carries a
+stable nonrecursive artifact-contract digest, while the runner authenticates
+the rebuilt DLL externally and adds its exact digest only to the authenticated
+envelope. The runner stages the loader beside `SkyrimSE.exe`, stages the
+Address Library in the private SKSE plugin directory, collects the established
+private SKSE log into the held capture descriptor, and measures an owned
+process-group cleanup/survivor result before lifecycle publication. No binary
+file hash is embedded in itself.
+
+**Correction (process-free boundary):** the schema-8 nominal `--launch` action
+is now explicitly refused before creating roots. The Python process-group
+helper is not sufficient to account for Proton/wineserver reparenting; schema
+8 must first reuse the reviewed cgroup plus dedicated-prefix scanner and
+cleanup sequence already used by the LAND runners. The overlay/dependency/log
+layout and survivor claims above are design inputs only, not launch evidence.
+Preflight, command printing, fake-child tests, and all native observations
+remain process-free; no runtime was launched or retried.
+
+**Confirmed (fake-evidence boundary repair):** every fake mode now writes only
+the separate schema-1 `LoadedCodeFake.json` (or no fake file for `missing`) and
+sets `native_execution=false`/`production_evidence=false`. The fake child does
+not import or call the production schema-8 contract validator and never writes
+`GrassOracle.raw.log`, `LoadedCodeTerminal.json`, or
+`LoadedCodeEnvelope.json`. The full runner regression executes all five fake
+modes, enumerates every regular capture artifact (fake record, runner outcome,
+and lifecycle), and feeds each artifact to both production validation and
+publication; all `18/18` focused tests pass and every attempt refuses without
+native publication. This is process-free lifecycle evidence only.
+
+## Historical/superseded - 2026-08-31 F-284B process-free launch-readiness packet
+
+**Historical/superseded (offline/process-free):** the earlier schema-8
+boundary had a shell-owned F-284B admission packet and authenticated manifest.
+The packet
+binds 19 project-owned components, 11 private runtime dependency identities,
+the exact image/Address Library/349-byte target contract, descriptor-rooted
+overlay layout, terminal-first publication names, and the reviewed observer
+cgroup plus exact-prefix/pidfd ownership architecture. That checkpoint's
+manifest was 9720 bytes with SHA-256
+`3056d4b84c9c748af8f3b2d5aabd31a852fd28bc913abd7d33f6a10cb3334f05`.
+
+**Historical/superseded (closed launch gate):** the earlier
+`run-oracle-loaded-code-attestation-isolated.sh` design validated the packet
+before any launch consideration; its `--preflight` and `--print-command`
+created no roots, and `--launch` refused with the F-284B cgroup/prefix review
+token before any root or runtime child. The current reviewed Phase-1 admission
+entry is the direct `build/offline/ogc_f284b_bootstrap` ELF. Its convenience
+wrapper's public actions are typed refusals and never validate or execute a
+native artifact; only explicit fake-child and fixture-lifecycle actions remain.
+The former Python process-group real path has been removed; Python is
+preflight/fake-only. No systemd, Proton, Wine, Gamescope, Steam, or Skyrim
+process was started.
+
+**Unknown:** the cgroup bootstrap, dedicated-prefix census, pidfd cleanup,
+Proton dependency resolution, and loader compatibility are not runtime
+evidence in this packet. They remain subject to a later independent review
+and explicit one-shot enablement. Loaded bytes, selection semantics, and
+production integration remain Unknown/false.
+
+**Confirmed (process-free F-284B lifecycle boundary):** the source-only
+`observer-loaded-code-attestation-f284b-lifecycle.sh` is now the concrete
+future shell state machine. It re-executes the authenticated public runner
+through `observer_scope_bootstrap`, then validates/holds the cgroup, creates
+both fresh capture/runtime roots through held parent descriptors, stages and
+hashes all manifest dependencies into the private overlay, projects the full
+schema-8 `env -i` contract, collects the bounded SKSE log through descriptors,
+uses the shared exact-prefix/pidfd cleanup and measured zero-survivor scan,
+and publishes native terminal/envelope before runner outcome/lifecycle. A
+read-only fixture injects inert callbacks through these same functions and
+covers success, cleanup/reparent refusal, and publication failure. The
+readonly gate remains zero, so none of this branch creates roots or children
+in F-284B; no runtime claim is made.
+
+**Confirmed (process-free admission correction):** before any future cgroup
+bootstrap, the shell validates exact absolute helper paths, canonical
+non-symlink source paths, fixed manifest SHA-256/size/mode identities, and
+owner classes (user-owned private inputs; root-owned Gamescope). The inner
+public-runner re-exec repeats this 34-value validation before roots and carries
+the exact review token as an argv field across the shared `env -i` boundary;
+the token is installed only after the authenticated inner marker. Descriptor
+copy uses shell mode strings (`644`/`755`/`555`) and rechecks destination
+identity after copying. No runtime was launched.
+
+**Confirmed (process-free post-capture failure finalizer):** after the future
+child boundary, cleanup is measured exactly once before publication. Missing or
+invalid native output and setup failures publish a descriptor-rooted malformed
+runner outcome plus malformed lifecycle record. If a native terminal is already
+durable and envelope/publication fails, only a typed runner failure is retained;
+no lifecycle record is synthesized. The same state machine is covered for
+setup-refused, native-log-missing, native-log-invalid, terminal-publication,
+and envelope-publication failures, with terminal-first ordering and no retry.
+Current focused F-284B/F-284/v8 tests are `43/43`; safe Python discovery is
+`868/868` with 16 skips after explicitly excluding five prohibited
+user-systemd/real-scope harness tests. Existing offline CTest is `51/51` and
+the fresh schema-8 CTest subset is `3/3`; no runtime or user-systemd harness
+was launched.
+
+## 2026-08-31 - F-283 bounded PE correspondence audit
+
+**Confirmed (explicit inputs, process-free):** the new
+`tools/get_land_texture_pe_correspondence.py` analyzer authenticates the
+stock AE `1.6.1170.0` image, Address Library mapping, and `.pdata` interval
+before parsing only bounded PE metadata. The target RVA `0x1A0450` is raw
+backed by one executable section; preferred-base section mapping produces the
+same authenticated interval digest
+`5ae6d9a94760dc218c98c2029709029048d4e8badd062f5eddde21bb6bfb2c3e` with
+zero fill. The x64 base-relocation directory contains `967` blocks and
+`169714` records (`169254` `DIR64`, `460` `ABSOLUTE`); zero relocation spans
+intersect the 349-byte interval. The inventoried import, base-relocation,
+load-config, IAT, and delay-import ranges do not overlap it.
+
+**Conclusion:** the canonical result is
+`standard-section-mapping-preserves-interval`. Within this explicitly
+bounded section-mapping and base-relocation scope, ordinary nonpreferred-base
+relocations cannot explain the invalid x64 sequence at offset `4`. This does
+not attest live loaded bytes and does not claim all loader or transformation
+mechanisms are absent. Selection remains `not-admitted` and production
+integration remains false.
+
+The canonical spec is
+`tools/get_land_texture_pe_correspondence_spec.json`, size `3820` bytes,
+SHA-256 `022e1d8ba52efa410f622ce35c19fe0bb5ccee53f5c7787cf6e8318981764459`.
+Focused F-283 tests pass `9/9`; offline CTest passes `51/51`; safe full
+Python discovery passes `832/832` with 11 environment-gated skips; no runtime,
+run-03, private-root mutation,
+or proprietary input tracking occurred. The retained evidence set has no
+qualifying loaded-module/RVA byte attestation. **Unknown:** live loaded
+correspondence, DRM/packing/transformation, and unresolved Address Library
+meaning. The next step is one newly reviewed minimal loaded-code byte
+attestation; it is recommended for review only and was not executed.
+
+## 2026-08-31 - F-282A authenticated descriptor hash and representation boundary
+
+**Confirmed (native boundary repair):** production `DecodeDescriptor` now
+computes SHA-256 over all bytes read from the sealed 349-byte descriptor and
+requires the computed digest to equal both the caller assertion and the
+canonical interval digest. An asserted canonical digest over project-authored
+noncanonical bytes is refused as `expected-hash` with zero semantic facts.
+The unbound `Decode` worker remains explicitly test-only for project-authored
+vectors.
+
+**Confirmed (real input, process-free):** the authenticated Zydis result is
+still deterministic `decode-failed` at offset `4`, with zero instructions,
+edges, direct calls, terminals, and byte-ownership facts. The exact
+authenticated on-disk interval is not a valid contiguous x64 function body at
+offset `4`; this is a categorical representation finding, not a decoder
+coverage bug. **Unknown:** whether the discrepancy is an on-disk/loaded-code
+representation gap, DRM/packing/transformation, or unresolved Address Library
+meaning. No cause is asserted, and the correspondence audit has not started.
+
+The current helper is mode `0755`, size `429176`, SHA-256
+`94d3cccdc39810200e3d1ae8c4e7ca4b24ac812bfef30af5757e092fd22c2831`; it is a
+generated ignored artifact. The canonical spec is 3009 bytes with SHA-256
+`5e497fb020115a026fd0c868d625c5ac3409016202d409a39a6851fa254cbe1d`.
+Focused F-282 tests pass `9/9`, the F-282 CTest boundary remains `2/2`, the
+existing offline CTest remains `48/48`, and safe full Python discovery is
+`823/823` with 11 prohibited user-systemd skips. No Windows/plugin rebuild is
+needed because release plugin inputs are unchanged. No runtime, run-03, or
+correspondence audit was performed. Independent re-review is required before
+the next audit.
+
+## 2026-08-31 - F-282 initial sealed-input Zydis recovery (superseded by F-282A)
+
+**Confirmed (offline static evidence):** the new descriptor-only native helper
+uses pinned Zydis `4.1.1` (upstream commit
+`a2278f1d254e492f6a6b39f6cb5d1f5d515659dc`, vcpkg baseline
+`ec62869cdd9f80413abb5e4c1d8b68688df932f4`, port tree
+`6851f43c4942dfc1a44c43336e8f2febf1775138`) with
+`ZydisDecoderDecodeFull` in `LONG_64`/`STACK_WIDTH_64`. The Python supervisor
+re-authenticates the exact F-281 image, Address Library mapping, `.pdata`
+interval, and interval digest, copies only that 349-byte interval into a
+sealed memfd, and invokes an authenticated held helper descriptor. No helper
+pathname is passed to the native boundary, and stdout/stderr, timeout, and
+child cleanup are bounded.
+
+**Confirmed (real input, process-free):** the helper result is deterministic
+and refuses at the first Zydis failure, offset `4`, with category
+`decode-failed`; it emits zero instructions, edges, direct calls, terminals,
+and byte-ownership facts. This is a precise decoder failure, not a recovered
+CFG. The project-built helper used for this result is mode `0755`, size
+`424880`, SHA-256
+`52ca369a52b55320b5435c80f7677166721b72db0fcd764344340fa829820e82`; it is a
+generated build artifact and is not tracked. The canonical privacy-safe spec
+is `tools/get_land_texture_zydis_ir_spec.json`, size `2998`, SHA-256
+`d9da2604a153d7405d8ac15d0104a8f37d104dab1fdfb6cdbca4edac7390def5`.
+
+**Confirmed (boundary):** `tools/validate_get_land_texture_zydis_ir.py` and
+`tools/evaluate_get_land_texture_zydis.py` reject identity, schema, duplicate,
+CFG, fact, helper, and source-pin mutations. Evaluation remains
+`selection=not-admitted` with `production_integration=false`; no v7 content
+label is promoted to selector behavior. The initial F-282 result is retained
+as historical evidence. The current interpretation is that the authenticated
+on-disk interval is not a valid contiguous x64 function body at offset `4`;
+the smallest next question, after independent review, is an
+on-disk-to-loaded-code correspondence audit. Coordinate transforms, neighbor
+lookup, interpolation, weighting, ties, and general LAND behavior remain
+Unknown.
+
+No runtime, systemd harness, Steam/Proton/Wine/Gamescope process, run-03, or
+modlist enumeration was launched. No game executable, Address Library data,
+private capture, helper binary, or raw bytes were added to tracking.
+
+Focused F-282 tests pass `8/8`; the F-282 CTest boundary passes `2/2`, the
+existing offline CTest remains `48/48`, and safe full Python discovery passes
+`822/822` with `11` skips. No Windows/plugin rebuild was needed because the
+release DLL/ZIP inputs are unchanged.
+
+## 2026-08-31 - F-281A authenticated GetLandTexture decoder boundary
+
+**Confirmed (offline static evidence):** the new
+`tools/get_land_texture_static_ir.py` analyzer authenticates the explicitly
+supplied stock Skyrim AE image (37,157,144 bytes, SHA-256
+`c434208894f07f604b852f29b8edc3a58c4de63de783373733e72b2b73f33be9`) and
+Address Library file (795,129 bytes, SHA-256
+`c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`). It
+reproduces runtime `1.6.1170.0`, IDs `13348 -> 0x1A0450` and
+`13349 -> 0x1A05C0`, and one exact `.pdata` interval
+`0x1A0450..0x1A05AD` of 349 bytes with interval SHA-256
+`5ae6d9a94760dc218c98c2029709029048d4e8badd062f5eddde21bb6bfb2c3e`.
+CommonLibSSE-NG is pinned to commit
+`b93280e832f263dbef44e44cbe2936622a02f91a` (`TES.h:67-76`,
+`TES.cpp:118-123`).
+
+**Confirmed (process-free analyzer boundary):** the analyzer authenticates
+`/usr/bin/objdump` by path, root ownership, mode `0755`, size, and SHA-256,
+then executes its held descriptor against an owner-only sealed memfd containing
+the already authenticated image; strict no-follow input admission and
+post-child seal, identity, and digest revalidation close the input boundary.
+The bounded listing contains an undecodable
+instruction before CFG analysis. The canonical spec therefore emits
+`decoder-undecodable-instruction` with zero semantic facts. The bounded
+runner separates invocation, output-overflow, timeout, undecodable-instruction,
+listing-malformed, and control-flow refusals. `tools/validate_get_land_texture_static_ir.py` checks
+exact identities, source pins, bounded schema, gap-free instruction coverage,
+CFG containment, call/memory/predicate/return categories, duplicate JSON
+fields, and mutation cases. `tools/evaluate_get_land_texture_static.py`
+returns only a typed structural refusal. Its v7 bridge accepts K0/K1/K2 only
+as provenance labels after the observed anonymous nested/other-pointer,
+zero-form-ID, no-source gates; it never admits a selected texture.
+
+**Conclusion:** no GetLandTexture selector rule is admitted and production
+integration remains false. The next smallest decisive milestone is an
+independently reviewed instruction decoder for this exact authenticated window;
+only after instruction/control-flow evidence exists can a direct helper be
+ranked. Coordinate transforms, neighbor lookup, interpolation, ties, and
+general selection remain Unknown.
+No runtime was launched, no run-03 was attempted, and no executable bytes,
+Address Library records, private paths, or game assets were added to tracking.
+
+Focused static tests pass `21/21`; safe process-free Python discovery passes
+`814/814` with 11 skips: prohibited user-systemd harnesses were disabled and
+existing environment-gated tests remained skipped.
+Existing native CTest remains `48/48`. The existing v7 DLL remains mode
+`0755`, size `1516032`, SHA-256
+`e5cd8f13e4be2ec6bd2f62f32f0efb73d635a6cf43dd70e5218b0f0477b69360`; its ZIP
+remains mode `0644`, size `518116`, SHA-256
+`d81595c960fc212f506ad8226d18158b27027dc969c6b30004323cf33ca0823b`, with
+the matching embedded DLL. No native or Windows rebuild is needed.
+
+## 2026-08-31 - F-280 run-02 v7 refusal and production log-framing repair
+
+**Confirmed (retained private evidence):** exactly one reviewed `run-02`
+command completed with exit `1` after `25.479` seconds; no retry occurred.
+The owner-only native raw log is 1173 bytes with SHA-256
+`8f79d93bb691e6a9ee68c4e32ace83331a0d4574b1de2b63a3db8882ef7b0718`.
+The retained setup telemetry is 151 bytes, mode `0600`, SHA-256
+`14b180eac27532c559e29d935958692fe84290ba8877271ca88252653b8a7f98`;
+the Proton log is mode `0600`, size `338876`, SHA-256
+`d931af1c7267739e3130ff8ad3d60c17b9dde64e3ca913868316cc101cebb91c`;
+the Gamescope log is mode `0600`, size `0`, SHA-256
+`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+No matching Skyrim/Proton/Wine/wineserver/Gamescope survivor was observed;
+private log bytes are not reproduced or tracked.
+
+**Confirmed (retained native terminal):** the v7 probe loaded and reached its
+exact active/admitted gate. The terminal is schema `7`, `run-02`, repetition
+`2`, status `refused`, with zero observations at case `2`/point `2` and
+`nested_pointer_relation=other`, `nested_id_relation=zero-form-id`,
+`nested_source_relation=no-or-empty-source`, `content_relation=other-content`,
+and failure
+`unexpected-texture-provenance-anonymous-content-other-refused`. No
+`LandTerminal.json`, `LandEnvelope.json`, or `LandLifecycle.json` was
+published by that run.
+
+**Confirmed (offline repair):** production v7 normalization now accepts only
+the exact bounded spdlog startup, active-contract, and admitted-gate framing,
+in the required order before the terminal. It validates the runtime,
+contract, artifact, size, and role fields, rejects duplicate/missing/reordered
+or mutated namespace lines, malformed timestamp/level, and v7 JSON/event
+injection, while retaining the prior behavior for unrelated logger text.
+Complete LF/CRLF records are accepted only when the payload ends in LF;
+unterminated, lone-CR, and truncated records refuse. JSON-only synthetic
+input is restricted to an explicit terminal/validate-only `--json-only-test`
+parser check. The runner's ordinary `--finalize` path never enables it, and
+there is no synthetic path that can publish native terminal or envelope
+evidence.
+
+**Conclusion (bounded fixture provenance):** the final inexpensive TX00
+content-fingerprint route did not survive into the anonymous nested
+`BGSTextureSet` for this fixture: `other-content` means no exact K0/K1/K2
+slot-0 content match under the bounded classifier. This does not establish
+general LAND selection, DDS nonloading, or absence of all texture content.
+No `run-03` repetition is recommended absent a new hypothesis; the next
+highest-value milestone is function-level reconstruction with newly reviewed
+static/controlled evidence.
+
+**Unknown:** anonymous content bytes/source, `GetLandTexture` weighting,
+interpolation and tie behavior, and general modlist behavior remain unknown.
+The raw parser repair and this conclusion do not authorize another runtime.
+
+Focused v7 coverage is `24/24`; the combined v6/v7 parser regression is
+`35/35`; native CTest remains `48/48`. The safe Python suite passed `771/771`
+with seven skips; only the prohibited user-systemd harness tests were
+excluded. No native inputs changed, so the existing DLL/ZIP identities remain
+unchanged.
+
+## 2026-08-31 - F-279 v7 descriptor-rooted child boundary and finalizer status repair
+
+**Confirmed (process-free):** after fresh-root authentication, v7 now derives
+all runtime/capture operations from the supervisor-held descriptors: overlay,
+prefix, HOME/WINEPREFIX/CompatData, activation, raw/Proton/Gamescope logs,
+child working directory and loader, cleanup scope, and publication. The public
+leaf remains an identity checkpoint, but it is not the child or writer target.
+Descriptor swap hooks during staging, before child admission, and before
+publication fail closed without redirecting evidence to a replacement leaf.
+This is a bounded descriptor-rooted boundary for the tested supervisor
+lifetime; Proton/Skyrim compatibility is not inferred.
+
+**Confirmed (process-free):** v7 finalization reserves rc `0` for a validated
+complete native pair and rc `1` for a validated native refusal pair only. rc
+`2` denotes terminal validation/publication failure, rc `3` denotes envelope
+publication failure, and rc `4` denotes failure to publish a fallback runner
+outcome. Publication-integrity failures never create lifecycle evidence; a
+durable terminal may remain when envelope publication fails, but is not a
+refused result. Collision, malformed-log, descriptor-swap, and writer fault
+tests cover these branches with no retry. The malformed-native fallback
+branch preserves the caller's `errexit` state and maps an outcome-writer
+failure to rc `4` exactly; it does not leak the writer's rc or publish
+lifecycle evidence.
+
+**Confirmed (process-free):** the staged-overlay validator accepts the exact
+descriptor-rooted prefix/activation pair used by the real launch composition.
+Its activation containment check is lexical for descriptor paths and requires
+one exact `/proc/<supervisor>/fd/<fd>` anchor plus the closed Plugins.txt
+relative suffix; public/descriptor mixtures, alternate anchors, traversal,
+symlink leaves, and wrong names fail closed.
+
+Focused v7 is `23/23`; full Python discovery is `792/792` with seven skips.
+No native inputs changed, so the existing DLL/ZIP identities remain unchanged.
+No runtime or retained private root was touched.
+
+**Unknown:** the descriptor-rooted paths have not been exercised by a new
+Skyrim/Proton run. Overlay compatibility, plugin activation, TX00/DDS loading,
+native output, and sampler behavior remain Unknown; another independent review
+is required and this repair is not launch authorization.
+
+## 2026-08-31 - F-278 v7 role-bound roots and descriptor-authenticated publication
+
+**Confirmed (process-free):** v7 now binds both fresh capture/runtime leaves to
+the selected role and requires the exact same basename under the authenticated
+`captures/private` and `runtime/private` parents. Cross-role, generic, empty,
+malformed, mismatched, existing, wrong-mode, non-empty, and symlink roots are
+rejected before staging or a child launch. Creation uses `mkdir` relative to a
+held parent descriptor, records the child identity immediately, then opens and
+rechecks the same child through the parent descriptor before staging. A
+test-only replacement hook proves a replacement is rejected rather than
+silently rebound; this is a bounded detect-and-refuse protocol, not a claim of
+kernel-level create/open atomicity across an adversarial scheduler.
+
+**Confirmed (process-free):** v7 runner outcome, lifecycle, and finalizer
+publication now use the held capture directory descriptor plus device/inode
+facts on the real path. Before and after every publication, the shell compares
+canonical non-symlink pathname identity with the held descriptor; the Python
+writers use descriptor-relative `O_NOFOLLOW|O_EXCL` creation and repeat the
+identity check. The v7 normalizer likewise rejects pathname-only output unless
+its explicit `--path-only-test` switch is supplied. Pathname-only writer calls
+are available only with explicit test-only mode. Terminal publication is
+mandatory and terminal-first: writer failure, collision, missing output,
+malformed payload, identity mismatch, or
+post-write replacement prevents lifecycle publication and never overwrites an
+existing record. A lifecycle failure leaves a durable terminal/envelope and no
+retry.
+
+**Confirmed (offline):** focused v7 tests cover role/root refusal and
+replacement-window cases, descriptor/device/inode mismatches, symlink and
+same-UID leaf swaps, terminal collisions, outcome-writer failure, lifecycle
+writer failure, and terminal-first ordering. No runtime was launched or
+retained private root modified. Existing artifact identities are unchanged.
+
+Focused v7 was `21/21`; full Python discovery is `790/790` with seven skips,
+and existing native CTest is `48/48`. Bash syntax, Python compilation,
+`git diff --check`, and tracked-private/proprietary audits pass.
+
+**Unknown:** this process-free repair does not establish Proton, Skyrim,
+Plugins.txt, TX00/DDS, native terminal, or sampler behavior. One future run
+still requires independent review and explicit authorization.
+
+## 2026-08-31 - F-277 v7 one-shot aftermath and typed early-failure repair
+
+**Confirmed (retained private run):** exactly one authorized v7 `run-01`
+command was launched on 2026-08-31, exited `1` after `8.87` seconds, and was
+not retried. The retained capture root was mode `0700`; its setup-only
+registry readback was mode `0600`, size `151`, SHA-256
+`14b180eac27532c559e29d935958692fe84290ba8877271ca88252653b8a7f98`.
+The retained Proton log was mode `0600`, size `276995`, SHA-256
+`7747deec94b02365a7d58e44d9000764bb7ca8adf582b41a5feab6924aace919`;
+Gamescope output was an empty mode-`0600` file (SHA-256
+`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`).
+No native raw log, typed terminal, or lifecycle file was present. No matching
+survivor was found and unrelated Steam was not altered.
+
+**Confirmed (static/process-free repair):** v7 now applies the same bounded
+canonical owner-only `XDG_RUNTIME_DIR` admission and env projection as frozen
+v2-v6, to both Proton/Gamescope and the real-child environment. Its early
+child-exit, missing-native-log, and invalid-native-log paths publish a strict
+schema-7 runner terminal first, then a lifecycle record containing only typed
+stage/status, child exit, cleanup, retention, survivor, and no-retry facts.
+The project-owned fake child and finalizer tests exercise these paths without
+starting a runtime or retrying.
+
+**Confirmed static defect / Inference:** the previous v7 runner omitted the
+safe XDG bridge. That omission is confirmed by source differential; it is only
+an inference that it caused the early child exit because the retained Proton
+log contains no game/loader command. **Unknown:** TX00/DDS loadability,
+activation inside Skyrim, native output, and content behavior remain
+unobserved. One newly reviewed controlled run is the smallest decisive future
+experiment; this repair is not launch authorization.
+
+**Confirmed (process-free follow-up):** the real-child polling boundary now
+clears any prior wait status before launch and, when the authenticated launcher
+exits, calls the identity-aware `observer_reap_child_if_safe` with its captured
+starttime. Only a successful exact-child reap/wait populates
+`child_exit_status`; unavailable identity remains JSON `null`. Successful reap
+clears launcher identity before shared descendant cleanup, preventing a second
+reap/signal. A real-equivalent fake harness proves a pre-seeded stale `0` is
+replaced by exit `42`, while unavailable identity fails closed. No runtime was
+launched.
+
+## 2026-08-31 - F-276 v7 shared LAND lock and setup telemetry repair (offline)
+
+**Confirmed (process-free):** v7 now uses the exact frozen v2/v6 lock
+pathname, `${project_root}/runtime/private/.land-v2-native.lock`, after the
+same canonical private-root, owner, mode, descriptor, and inode checks. The
+former project-root lock is no longer accepted or created. A contention
+regression proves both directions of the shared `flock` boundary and verifies
+that v7 refuses before creating capture/runtime roots; no runtime is launched.
+
+**Confirmed (process-free):** v7 now sources the reviewed collision-runner
+lifecycle bridge before its setup-only registry/readback call and aliases its
+held capture descriptor as `capture_directory_fd` with independently checked
+device/inode facts. A focused harness proves the authenticated prelaunch
+writer succeeds through the held descriptor and refuses missing or mismatched
+descriptor/device/inode facts. v2/v6 bridge behavior is unchanged.
+
+**Unknown:** no Skyrim/Proton/Wine/Steam/Gamescope child was launched. Runtime
+acceptance, plugin activation, TX00/DDS loading, native terminal output, and
+runtime survivor behavior remain Unknown; another independent review is
+required before one future controlled run.
+
+## 2026-08-31 - F-275 v7 authenticated overlay and owned lifecycle repair (offline)
+
+**Confirmed (process-free):** the future v7 real-child boundary now derives
+its complete LAND environment from `environment_contract("run-01")`, including
+the artifact ID that was previously omitted. It stages the fixture, three DDS
+files, DLL, Address Library, private Proton HOME/CompatData, and a dedicated
+`Plugins.txt` into a fresh private game overlay; the authenticated loader is
+the overlay loader, never the source-game loader with detached Data. Source
+game files remain read-only and are checked by device/inode, mode, size, and
+SHA-256 at each launch-surface checkpoint; staged files require exact
+owner-only modes.
+
+**Confirmed (process-free):** the real branch reuses the reviewed v6
+Gamescope/headless launcher, Proton profile attestation, bounded prefix
+scanner, pidfd cleanup, and survivor scan. The fake v7 child exercises normal
+completion, an outliving descendant, and a bounded timeout. Lifecycle status
+is derived from observed cleanup and survivor scans; an unscoped fallback
+fails closed rather than synthesizing a zero-survivor result. Unrelated
+lookalike processes are outside the authenticated prefix and are not signaled. No
+Skyrim, Proton, Wine, Steam, Gamescope, or runtime process was launched.
+
+**Confirmed (process-free):** before v7 overlay files are admitted, the real
+branch invokes v6's authenticated private-prefix registry add/readback in
+setup-only mode, binding the Windows-installed path to the same overlay that
+will contain the fixture. No shared v6 staging is enabled by this reuse.
+The pinned Proton/Gamescope/profile/launcher/Wine inputs are revalidated by
+exact byte size, SHA-256, canonical path, and observed mode at each real
+launch-surface checkpoint; Proton's generated prefix itself retains the v6
+owner-only (no group/other write) invariant rather than assuming one mode.
+
+**Unknown:** runtime acceptance of the synthetic TX00/DDS records, actual
+plugin activation, native terminal production, and content preservation remain
+unobserved. One future real v7 run still requires another independent review
+and explicit authorization; this repair is not a launch authorization.
+
+## 2026-08-31 - F-274 v7 launch-review blocker repair
+
+**Confirmed (fake path only):** the v7 shell runner's prior blocker repair
+created fresh owner-only roots and exercised terminal-first complete/refused/
+malformed finalization with a project-owned fake child. At that point the real
+invocation, overlay activation, and owned-survivor lifecycle were not
+implemented; no real-child claim is carried by this entry.
+
+**Confirmed (offline):** controlled nested TXST pointer matches can no longer
+be emitted as K-content. The native and Python paths refuse that relation and
+reserve `anonymous-nested-content` for pointer-other, zero-ID, no-source
+objects whose bounded TX00 classifier succeeds. Complete, typed refusal, and
+malformed fake-child paths are terminal-first and never retried. Lifecycle
+evidence is a strict privacy-bounded owner-only record with zero survivors.
+
+The prior native source build had DLL SHA-256
+`18b88c984771e35ba3db7d7cc8a3ebf877eb20be7f700f1657c2bfb7fee19907` and ZIP
+SHA-256 `33c3086277a9575cfd997c9ca2a958b41acfa580f325b699ea016dad9c51c8a2`.
+The current v7 rebuild is DLL mode `0755`, size `1516032`, SHA-256
+`e5cd8f13e4be2ec6bd2f62f32f0efb73d635a6cf43dd70e5218b0f0477b69360`; ZIP mode
+`0644`, size `518116`, SHA-256
+`d81595c960fc212f506ad8226d18158b27027dc969c6b30004323cf33ca0823b`, with
+the embedded DLL hash matching. Independent review is still required before
+one future real v7 run.
+
+## 2026-08-31 - F-273 v0.3.76 v7 synthetic TX00 content-fingerprint boundary
+
+**Confirmed (offline):** completed the standalone schema-7 v7 LAND content
+provenance milestone. The new fixture is a mechanically checked v5→v7
+differential with exactly three same-length project-owned `TX00` paths;
+WRLD/CELL/LAND/BTXT/ATXT/VTXT bytes and record order remain unchanged. The
+artifact is 121344 bytes, SHA-256
+`833f21c193e5ed789583a9e80ffb5226a514facea0a57f28e2d9a2ced8f30953`, and the
+manifest SHA-256 is
+`7bd68b1e1fb62e8213acee417716e0128080a6034d6fa0fa62a83fe66cb86f57`.
+
+**Confirmed (offline):** three generated 4x4 BC1/DXT1 DDS files are parsed,
+authenticated, and staged under exact relative paths. Each is 136 bytes;
+their hashes are recorded in the v7 experiment. The files are build/stage
+products and no game/private asset is tracked. The native probe now emits
+schema-7 identity, admits empty slots 1-7 correctly, and calls the shared
+bounded content helper after the v6 gate. Prefix/suffix/case/NUL/oversize and
+nonunique values fail closed.
+
+**Confirmed (offline):** v7 has dedicated fixture/parser/normalizer/runner,
+terminal-first finalization, and CTest/Python coverage. No Skyrim, Proton,
+Wine, Steam, Gamescope, or runtime process was launched. A future v7 run
+requires independent review; content matches are provenance only and are not
+selection or production sampler behavior.
+
+The pinned Windows build produced `GrassOracle.dll` mode `0755`, size `1516032`,
+SHA-256 `18b88c984771e35ba3db7d7cc8a3ebf877eb20be7f700f1657c2bfb7fee19907`,
+and `GrassOracle-0.3.76.zip` mode `0644`, size `518116`, SHA-256
+`33c3086277a9575cfd997c9ca2a958b41acfa580f325b699ea016dad9c51c8a2`. The ZIP
+embedded DLL hash matches exactly.
+
+## 2026-08-29 - F-272 v0.3.75 v6 retained-run closeout and refusal publication repair
+
+**Confirmed (retained runtime):** exactly one reviewed v6 `run-01` reached the
+v6 fixture/probe boundary and emitted a schema-6 zero-observation refusal at
+case/point `2/2`. The bounded terminal categories were pointer `other`, nested
+FormID `zero-form-id`, and nested source `no-or-empty-source`; the nested
+texture-set refusal was therefore not a controlled T0/T1/T2 relation. The
+private raw log is mode `0600`, size `1143`, SHA-256
+`f7d589ca8f71a44e5393d2eb6a21a1ec7f51a9395bea8ee075a97db17aaaa872`; the
+Proton log is mode `0600`, size `344652`, SHA-256
+`913493d28c34d6cbf7c7b0de7714c7031d82c3a52a2d663e844beaff1b474c29`.
+Prelaunch is mode `0600`, size `150`, SHA-256
+`6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891` and
+NativeRunOutcome is mode `0600`, size `182`, SHA-256
+`2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`.
+The retained outcome is stale `admission`/`staged-surface-failed`; no typed
+terminal or envelope was published by that run. Cleanup and retention both
+succeeded, no in-scope process survived, and no retry was performed. Private
+capture/runtime bytes remain untouched and untracked.
+
+**Confirmed (bounded interpretation):** the returned anonymous nested
+`BGSTextureSet` was not proven to be a controlled record, source, pointer, or
+selection result. This run rejects controlled nested TXST pointer/reference
+and fixture-source provenance for this fixture/run only. It does not establish
+cloning, synthesis, values/assets, or the engine's `GetLandTexture` rule;
+those remain **Unknown**.
+
+**Confirmed (offline repair):** the v6 finalizer now validates the terminal
+projection first, then validates either the complete log or the dedicated
+strict `--refusal-envelope` operation. Only the exact v6 nested diagnostic
+refusal can enter that refusal-envelope path; current generic refusals remain
+unpublishable there. Valid diagnostic refusals are individually published as
+owner-only typed `LandTerminal.json` and `LandEnvelope.json` and return a
+truthful nonzero `terminal`/`valid-terminal-refused`/`failed` lifecycle result
+with zero observations. Malformed, cross-version, or otherwise invalid logs
+remain `native-log`/`native-log-refused` and publish no typed output. The two
+files are individually exclusive/atomic; this is not claimed as one
+multi-file transaction. Complete-observation handling and v2-v5 runners are
+unchanged.
+
+**Design only (next experiment):** a possible v7 would classify bounded
+content provenance of the already-observed nested texture set using only
+project-owned, asset-free fields that are first proven safe from the pinned
+xEdit/Mutagen/CommonLib schemas. No v7 fixture, asset, runtime, or semantics
+claim is introduced here. Independent review is required before any future
+v7 `run-01`.
+
+## 2026-08-29 - F-272 v0.3.75 v6 nested texture-set provenance diagnostic
+
+**Confirmed (retained runtime):** the single reviewed v0.3.74 v5 run reached
+fixture admission and refused at case/point `2/2` with schema-5 failure
+`unexpected-texture-provenance-anonymous-texture-set-refused` and zero
+observations. The private raw-log SHA-256 is
+`a7bf43d4720daa1c38667b32619461a433ede8031173c84fcd68c0b3cc88ff0d`; its
+Proton-log SHA-256 is
+`4b13c9b966bf51f4993492cc2196cb76c81b3e5f1b7adab38c5a6831f96e57e7`.
+Cleanup and retention succeeded and no retry was performed.
+
+**Confirmed (offline):** v0.3.75 adds a schema-6 v6 diagnostic that classifies
+only the already-returned nested texture-set pointer, FormID relation, and
+source ownership through closed privacy-safe categories. A compiled C++
+classifier is shared by the native probe and executable host tests. The v6
+probe reuses the exact frozen v5 fixture (size `121242`, SHA-256
+`0eed3d974ef3592ce4c8f0f7f176d6b46144a0ed2a2f54e60153a98552319db8`) and
+manifest (SHA-256
+`67f62cb2580ea642f7b875afa6a623febe1661aa8d27f309015c9410a2030ed9`). No
+runtime was launched for this implementation.
+
+The dedicated PE64 DLL is mode `0755`, size `1485312`, SHA-256
+`568b75d00781028b48c561abeef4811573a537ade7d86e140dd82944f7f4eb0a`; the
+package is mode `0644`, size `509952`, SHA-256
+`e6042b880e754beab94244f4dd223d3a0e43e7644add1bbd36839aedaffd6443`.
+The retained v6 run and its required independent-review closeout are recorded
+in the newer section above; no additional v6 retry is authorized here.
+
+**Confirmed (offline repair):** a valid v6 schema-6 diagnostic refusal is now
+published as both owner-only typed `LandTerminal.json` and `LandEnvelope.json`
+before the runner returns its truthful nonzero body status. Its lifecycle
+outcome uses the v6-only `valid-terminal-refused` reason with status `failed`
+and observation count zero; `native-log-refused` remains reserved for
+malformed, identity-invalid, or unnormalizable logs. The v6-specific outcome
+writer is authenticated by SHA-256
+`4bfde7a48d8470d94e411583af9189c279561bbab9c4652683e0a2c729557651`.
+The native source classifier now treats a one-entry TESFile source array whose
+sole pointer is null as `no-or-empty-source`, covered by the shared compiled
+helper and Python model. The dedicated artifact was rebuilt after this native
+source correction; historical v2-v5 runners and artifacts were not changed.
+
+## 2026-08-29 - F-271 retained v0.3.74 v5 diagnostic run
+
+**Confirmed (retained runtime):** exactly one authorized v5 `run-01` reached
+the v5 lifecycle, main-menu, and fixture/plugin admission gates, then failed
+closed at case/point `2/2` with schema-5 terminal status `refused`,
+`observation_count=0`, and failure
+`unexpected-texture-provenance-anonymous-texture-set-refused`. The bounded
+capture is `captures/private/land-v5-run-01-20260829T043047Z` with matching
+private runtime root; command exit was `1` after approximately 24.4 seconds,
+cleanup and retention statuses were `0`, and no in-scope process survived.
+Prelaunch (mode `0600`, size `150`) SHA-256 is
+`6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891`;
+NativeRunOutcome (mode `0600`, size `182`) SHA-256 is
+`2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`;
+private raw-log (mode `0600`, size `991`) SHA-256 is
+`a7bf43d4720daa1c38667b32619461a433ede8031173c84fcd68c0b3cc88ff0d`; and
+private Proton log (mode `0600`, size `345297`) SHA-256 is
+`4b13c9b966bf51f4993492cc2196cb76c81b3e5f1b7adab38c5a6831f96e57e7`.
+No run-02 or run-03 was performed.
+
+**Confirmed (bounded interpretation):** the v5 WRLD/LTEX/TXST/CELL/LAND
+surface was admitted and `GetLandTexture` again returned a zero-FormID,
+no/empty-source anonymous `TESLandTexture` whose non-null `textureSet` did not
+uniquely match any controlled fixture TXST pointer. Direct controlled TXST
+pointer identity did not survive for this returned object. The direct SNAM-copy
+and direct TXST-pointer hypotheses are rejected for these fixtures/runs;
+general cloning, nested provenance, and engine selection remain **Unknown**.
+This result does not establish a zero scalar, nested source identity, or a
+general `GetLandTexture` rule. Private bytes remain untracked.
+
+## 2026-08-28 - F-271 v0.3.74 LAND texture-set provenance differential
+
+**Confirmed (retained run):** the reviewed v0.3.73 v4 run reached native
+admission and refused `unexpected-texture-provenance-anonymous-fingerprint-refused`
+with zero observations. Capture `captures/private/land-v4-run-01-20260828T223200Z`
+and matching runtime are retained privately; outcome SHA-256
+`2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`, raw log
+SHA-256 `56113a8aebba9f33b9fc18eff555524631f684d65e67b8e7878e07b8283e5b95`,
+Proton SHA-256 `acf1969030c4021e42a61c06d40be9f762eb1b3fbcea71d3d735ab98158f41cc`,
+and empty Gamescope SHA-256
+`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` are
+bounded identities only; raw bytes are not tracked.
+
+**Confirmed (offline schema evidence):** pinned xEdit
+`93cc0bc5a1251936c3c7859eee3150eda12a62d7` at
+`Core/wbDefinitionsTES5.pas:5258-5277,8000-8015`, Mutagen
+`8c353751dfe442d5bfa943f142543a2416b624e8` at `TextureSet.xml:3-16` and
+`LandscapeTexture.xml:3-19`, and CommonLib
+`b93280e832f263dbef44e44cbe2936622a02f91a` at `TESLandTexture.h:16-50` and
+`BGSTextureSet.h:13-56` support asset-free TXST OBND, optional texture slots,
+LTEX TNAM, and runtime textureSet. This is format evidence, not engine
+acceptance.
+
+**Confirmed (offline implementation):** v0.3.74 adds three synthetic TXST
+records and LTEX TNAM links while preserving v4 WRLD/CELL/LAND bytes and land
+payloads. Fixture size `121242`, SHA-256
+`0eed3d974ef3592ce4c8f0f7f176d6b46144a0ed2a2f54e60153a98552319db8`; manifest
+SHA-256 `67f62cb2580ea642f7b875afa6a623febe1661aa8d27f309015c9410a2030ed9`.
+No runtime was launched during construction; the separately authorized
+retained run above is the only v5 runtime evidence. Texture-set matching is
+bounded provenance evidence only and cannot be treated as engine selection.
+
+The dedicated v0.3.74 PE64 DLL is mode `0755`, size `1482240`, SHA-256
+`10da5bc08250e91ac0e47a47fcd93cf17ef143306e3814bfc953994cc340c003`; package
+mode `0644`, size `508733`, SHA-256
+`ad2c9ecf533b21093f273a885537a714e836e72d4882fdb4a3d1b1fec97d1e3a`.
+
+The rebuild adds explicit native null and ambiguous texture-set refusal
+branches; the prior v5 artifact hashes are superseded and are not current
+pins.
+
 All material project changes are recorded here. This is a research history, not
 yet a release-version changelog.
+
+## 2026-08-28 - F-270 v0.3.73 LAND scalar-fingerprint differential
+
+**Confirmed (retained run):** the reviewed v0.3.72 v3-provenance run reached
+all v3 admission and `PointReady` gates, then observed a zero-FormID,
+no/empty-source, non-null texture pointer in the definition array. Its typed
+terminal refused with zero observations and
+`unexpected-texture-provenance`; case/point were `2/2`, definition and layer
+fixture masks were `0/0`, and definition/layer counts were
+`null=0,fixture=0,unexpected=4` and `null=24,fixture=0,unexpected=0`.
+Bounded private identities are capture
+`captures/private/land-v3-provenance-run-01-20260828T214200Z`, outcome SHA-256
+`2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`, raw
+plugin-log SHA-256
+`004090f870bcd34532bb76db2e70271205bf3a75716c15ccf6f032108234b811`, Proton
+log SHA-256
+`06ef1c9a5a32f13d205257bbea01496b43757e94d34bc4a04baf45e1d825606a`, and
+empty gamescope-log SHA-256
+`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+These are **Confirmed** bounded facts; engine clone/substitution is a
+**Hypothesis**, low-ID causality an **Inference**, and general texture
+selection remains **Unknown**. No private bytes are tracked.
+
+**Confirmed (offline):** pinned xEdit commit
+`93cc0bc5a1251936c3c7859eee3150eda12a62d7` (`Core/wbDefinitionsTES5.pas:8000-8015`),
+Mutagen commit `8c353751dfe442d5bfa943f142543a2416b624e8`
+(`LandscapeTexture.xml:3-19`), and CommonLibSSE-NG commit
+`274b463677936660797b6ada518258fe5e235f3a`
+(`include/RE/T/TESLandTexture.h:40-50`) establish SNAM as a one-byte
+`TextureSpecularExponent` field. The v4 experiment uses only deterministic,
+distinct scalar values K0/K1/K2 = `17/34/51`; this supports a bounded
+fingerprint comparison but does not establish engine semantics.
+
+**Confirmed (offline implementation/build):** the frozen v3 fixture and
+artifact remain unchanged. Current version `0.3.73` uses the distinct v4
+contract, fixture, probe, normalizer, and isolated runner. The v4 fixture is
+120999 bytes, SHA-256
+`a50ce7405cb0d9783c5f2c48bb9dca5be31678dc89b38e61f08bd5f4843cad81`, and its
+canonical manifest SHA-256 is
+`0d08508d699b0d8357bd6f75368724de8a9cea87c1aa6a6727e2d8860c347179`. The
+dedicated PE64 DLL is mode `0755`, size `1480704`, SHA-256
+`720cc1cb40da59315824770ff6b8237a32d7463c8f28076745671461c0d9d4aa`; package
+mode `0644`, size `507944`, SHA-256
+`be4d07efae6fecab28a40518f665269b42b122b61ef38eb100046515b4c73375`.
+The v4 differential changes only TES4/WRLD/LTEX version-label bytes, the three
+LTEX SNAM subrecords, and the LTEX group-size and three LTEX record-size fields
+required by those insertions; the
+full record/group headers and all CELL/LAND/WRLD/BTXT/ATXT/VTXT payloads are
+byte-identical under the alignment-aware proof. Independent negative
+mutations of each header/payload surface are refused. No runtime was launched;
+independent review is required before exactly one new v4 diagnostic `run-01`.
+
+## 2026-08-28 - F-269 v0.3.72 LAND texture provenance diagnostic
+
+**Confirmed (retained run):** the single reviewed v0.3.71 v3 run reached
+plugin/contract admission, all worldspace/LTEX/CELL/LAND ownership and loaded
+data gates, and `PointReady`, then received a non-null texture pointer unequal
+to K0/K1/K2. It failed closed with zero observations and typed terminal
+`unexpected-texture-pointer`. The bounded outcome is mode `0600`, size `182`,
+from capture `captures/private/land-v3-run-01-20260828T210000Z` (matching
+retained runtime root under `runtime/private/`),
+SHA-256 `2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`;
+the private plugin log is mode `0600`, size `958`, SHA-256
+`13bc27b3958b2437bb156dbaf9634eff65dc1f2416bd00e0ad5eabb44bc10656`; the
+private Proton log is mode `0600`, size `344878`, SHA-256
+`10459adc1c36cf188dd9c7f4c4d42c56a176d0f9b0aef53dfc64559257ca35ae`. The
+low-ID explanation remains **Inference**, and pointer provenance/engine
+selection remain **Unknown**. No private log bytes are tracked.
+
+**Confirmed (offline implementation):** current project/plugin version is
+`0.3.72`. The dedicated provenance probe reads only public CommonLib
+`TESForm` identity/source fields and `TESObjectLAND::LoadedLandData` texture
+arrays, and emits fixed case/point, ID/source/loaded relations, masks, and
+4/24 aggregate counts. Raw pointers, unknown FormIDs, source names/paths, and
+private paths cannot cross the terminal contract. The current normalizer is
+strict and rejects v2/prior-v3 event namespaces and unbounded identity fields.
+
+**Confirmed (offline build):** the frozen v3 fixture remains unchanged at
+120978 bytes, SHA-256
+`587ddc3df5226385f091cc05ed45f2235fbc072051b16c121ce85ac3b0d502a2`, with
+semantic SHA-256
+`975ea29adce8f65caa5fd039b85e4ff8a85cf282573d7d46b4e3bb3ad0e90890`. The
+provenance PE64 DLL in `build/validation-win-land-v3-provenance` is mode
+`0755`, size `1490944`, SHA-256
+`a9db4e7e6e3deeed4c287a20698656cfc7b620191f7afaf64c4ddb12bc8656c3`; its
+package is mode `0644`, size `511061`, SHA-256
+`cc9a229e966d3b22ed7a0e50295de96bfbea822a1dff0b251cccd07fef33eabb`.
+The existing v3 artifact/pin remains historical and untouched. No runtime was
+launched; independent review is required before exactly one new provenance
+`run-01`.
+
+## 2026-08-28 - F-268 versioned LAND v3 differential (historical)
+
+The current LAND experiment is now the frozen v3 differential. It maps only
+project-owned new records (WRLD `0x000800`, LTEX K0/K1/K2
+`0x000801`/`0x000802`/`0x000803`) while preserving v2 CELL/LAND IDs, payloads,
+hierarchy, cases, points, nulls, duplicates, and missing-LAND structure. The
+v2 identities remain historical and untouched. The v3 semantic SHA-256 is
+`975ea29adce8f65caa5fd039b85e4ff8a85cf282573d7d46b4e3bb3ad0e90890`; the
+120978-byte fixture SHA-256 is
+`587ddc3df5226385f091cc05ed45f2235fbc072051b16c121ce85ac3b0d502a2`.
+
+Historical project/plugin version was `0.3.71`. The dedicated ignored PE64 DLL was
+size `1479168`, SHA-256
+`255518d66370228978b1b502b19de97f0b8c08048ca8bce7ac429054f5e22843`; package
+size `507255`, SHA-256
+`8e0bc4ef0a8da3eabf0273b8b9b90b0f2a15e2a2e03a3f964cbb9c7d730729dd`.
+**Confirmed (offline):** v3 now uses the shared historical/global
+`runtime/private/.land-v2-native.lock`, matching the frozen v2 runner; a
+contended lock is rejected before capture/runtime creation. No v3 runtime was
+launched.
+The differential regression now derives structural offsets and requires exactly
+54 approved byte changes; an unapproved CELL payload mutation is rejected.
+**Confirmed:** v0.3.70's v2 WRLD lookup at `0x000001` was absent. **Unknown:**
+the engine omission cause. **Hypothesis:** the ID differential changes
+discoverability. No runtime was launched; independent review is required
+before exactly one future v3 run-01.
+
+## 2026-08-28 - F-267 worldspace admission diagnostics and v0.3.70 artifact
+
+- **Confirmed (retained run):** the reviewed v0.3.69 run reached the LAND
+  lifecycle/main-menu gate and then failed closed with zero observations and
+  `fixture-worldspace-refused`. Its bounded `NativeRunOutcome.json` is mode
+  `0600`, size `182`, SHA-256
+  `2bb7c6c0fc4f7aeaab8c2675278adf52c937fed431279bfc97ab573bdca1ccc8`;
+  the private plugin log is mode `0600`, size `958`, SHA-256
+  `1b3ffaf26ea07ef260199f31544057766f9e8fb39f4647e531c09aadd3847f11`.
+  No LAND query or observation was accepted.
+- **Confirmed (offline diagnosis):** pinned CommonLib's typed lookup folds
+  missing and wrong-type records together, while the v2 fixture/parser and
+  pinned xEdit/Mutagen records do not prove that local worldspace `0x000001`
+  or the minimal WRLD payload is invalid. The exact runtime sub-branch is
+  therefore **Unknown**; no fixture mutation or admission weakening was made.
+- **Confirmed (diagnostic boundary):** the probe now performs untyped lookup,
+  explicit runtime type/local-ID/first-source/additional-source checks, and
+  maps each result to a fixed identity-free refusal vocabulary. It remains
+  fail-closed and emits no raw IDs, pointers, paths, indexes beyond the
+  bounded public case labels, or addresses. The normalizer accepts exactly
+  the reachable current vocabulary only. A separate digest-bound
+  `detect_historical_terminal` API accepts the two documented retained
+  v0.3.68/v0.3.69 logs; the live CLI and runner never use that path.
+- **Confirmed (offline build):** bumped only the dedicated LAND artifact to
+  project/plugin version `0.3.70`. The ignored PE64
+  `build/validation-win-land-v2/GrassOracle.dll` is mode `0755`, size
+  `1479168`, SHA-256
+  `b4e3183bcb5dec2b65c6b57ae4765f77ffb8161bb54b6dc44ebccae1d49af46a`, mtime
+  `2026-08-28 20:08:35 -0500`; package size `507241`, SHA-256
+  `5b6efc8e1832e4d3c10229e47006bcfa5bae3db14edf47ff638ee79904406b58`.
+  The earlier provisional v0.3.70 build
+  (`18173bb3fb8f1617bc97a581b577ee5050be48c06c013ac715f1609b1f820ea6`,
+  package `d0ab2152a730647a480c55c801d601448efa54142360ddece1f2e9a49e34d07d`)
+  was superseded by the source-array correction and is not
+  a current pin.
+  Historical v0.3.68/v0.3.69 and collision artifact pins remain unchanged.
+- No Proton, Wine, Gamescope, Skyrim, or SKSE runtime was launched for this
+  milestone. Independent safety review is required before exactly one future
+  diagnostic `run-01`.
+
+## 2026-08-28 - F-267 bounded fixture-admission diagnosis and v0.3.69 artifact
+
+- The exact fresh v0.3.68 run reached the lifecycle gate and main-menu wait,
+  then refused before its first `GetLandTexture` query with
+  `observation_count=0` and the umbrella `fixture-admission-refused`. Offline
+  inspection of the generated v2 fixture, pinned parser contract, and
+  CommonLib-bound source did not prove which plugin/worldspace/texture/cell/
+  LAND condition failed. Admission remains fail-closed; no condition was
+  weakened or guessed.
+- Refactored `src/LandTextureSelectionProbe.cpp` to emit a closed,
+  privacy-safe branch vocabulary covering plugin lookup/identity/list/index,
+  worldspace, each texture, each indexed cell lookup/coordinates/exterior,
+  and each indexed LAND lookup/parent check. The output contains only bounded
+  public branch labels, never FormIDs, pointers, paths, or runtime addresses.
+- The v2 normalizer's default live path accepts only its closed native refusal
+  vocabulary, while a separate exact-digest historical API handles the
+  retained legacy records; arbitrary regex-matching strings remain refused.
+- Corrected that vocabulary to the exact reachable producer set: 80 current
+  admission codes, with LAND lookup/parent branches for indexes
+  `0-10,12-13`; the intentional missing-LAND index `11` is no longer accepted.
+- Bumped the dedicated project/plugin identity to `0.3.69` and rebuilt only
+  `build/validation-win-land-v2/GrassOracle.dll` (PE64, mode `0755`, size
+  `1472512`, SHA-256
+  `48ded1a4fa63d5c2364cb82302adc84006123220088208772852c103238d6ea5`,
+  mtime `2026-08-28 19:28:48 -0500`). Its package is size `505871`, SHA-256
+  `58fb99b20f9f424de0e7c03725af314bf513bf989ea6e5e5b9f9f3ea0bfc8b12`.
+  The historical collision artifact and v0.3.68 evidence remain unchanged.
+- The retained run's RADV detection and Gamescope WSI swapchain are Confirmed
+  private diagnostics; any causal attribution to the repaired display bridge
+  is only Inference. No runtime was launched for this repair.
+
+## 2026-08-28 - F-267 versioned LAND artifact and Gamescope child boundary
+
+- Bumped the project/plugin version from `0.3.67` to `0.3.68` and built a
+  distinct ignored LAND artifact at
+  `build/validation-win-land-v2/GrassOracle.dll` (PE64, mode `0755`, size
+  `1468928`, SHA-256
+  `7739bff0d2efb8f1fddcb682c90e49464edb329f704449d538bc08eeaecf914b`, mtime
+  `2026-08-28 19:05:33 -0500`). Its package is `GrassOracle-0.3.68.zip`, size
+  `505003`, SHA-256
+  `787595bb1026f526876732f33ac25b4640e402f994d8f40117c5bae3babfc6c8`.
+  The historical `validation-win-release/GrassOracle.dll` remains unchanged
+  at its prior `d0a601...` pin; no generated bytes are tracked.
+- The LAND runner now pins only the dedicated artifact. Its Gamescope launch
+  has one explicit `env -i` allowlist by reusing `proton_env`; after `--` it
+  invokes `/usr/bin/bash` directly, so Gamescope-generated display/session
+  variables are not erased by a second reset. Host environment state is not
+  inherited and sensitive-FD closure remains active.
+- Added a fake-Gamescope/fake-child harness proving generated
+  `DISPLAY`, `WAYLAND_DISPLAY`, and `GAMESCOPE_WAYLAND_DISPLAY`, required
+  Proton/profile/LAND variables, and sensitive-FD closure while rejecting an
+  outer hostile sentinel. This is offline evidence only; no runtime was
+  launched or rerun.
+
+## 2026-08-28 - F-267 authorized run-01 typed native startup refusal
+
+- Performed exactly one reviewer-authorized sanitized `run-01` launch with no
+  retry and no roles `02`/`03`. The command exited `1`; the retained capture
+  root is `captures/private/land-v2-run-01-steamclient-20260828T235024Z` and
+  the retained runtime root is
+  `runtime/private/land-v2-run-01-steamclient-20260828T235024Z`.
+- **Confirmed:** prefix setup completed (`PrelaunchSetup.json`, child status
+  `0`, `staging-preconditions` / `setup-complete`; mode `0600`, SHA-256
+  `6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891`). Both
+  staged private-HOME clients survived with owner-only mode `0600`: linux64
+  size `46520512`, SHA-256
+  `abd32eb3d963afb1b137c8a0e856a3f85e1d35cd50c1429e386fa238b0298ab7`; linux32
+  size `48880896`, SHA-256
+  `79555cd1250c461119e4b0bab346618874def255c4a046e7e0be8bbd69d2fc8b`.
+- **Confirmed:** Skyrim/SKSE reached the plugin-load boundary, but the
+  retained private `GrassOracle.log` (188 bytes, mode `0600`, SHA-256
+  `5cd1042e0bb430d1b5aa9afc97999a88acb2990c3caccdac6e1ee593a36be129`) records
+  the installed plugin `v0.3.67` refusing unsupported
+  `GRASS_ORACLE_MODE=land-texture-v2`. No LAND probe terminal or observations
+  were emitted. `NativeRunOutcome.json` is mode `0600`, SHA-256
+  `2a3cac07fa7a242eb45096e7ad150c415c0d85c5111d13616f0d6b9690f5c848`, typed
+  `native-log` / `native-log-missing`; `gamescope.log` is empty (mode `0600`).
+  Strict terminal normalization refused the bounded log with exit `2` and
+  `bounded-contract-failure`; no terminal/envelope was published.
+- **Confirmed:** post-run census found zero matching user units and zero
+  runner/Skyrim/SKSE/Gamescope/Wine/Proton processes. This result is a native
+  plugin-version/mode compatibility boundary, not evidence about LAND texture
+  selection. The smallest next step is an offline authenticated compatibility
+  check or a reviewed plugin rebuild that explicitly implements v2; do not
+  rerun until independently reviewed.
+- **Confirmed (bounded Proton log):** the final command was
+  `['./skse64_loader.exe']`; the log records SkyrimSE.exe, the SKSE loader and
+  DLL, steam_api64.dll, the Steam client, and GrassOracle.dll loading, followed
+  by GrassOracle.dll unloading. It also records no graphics driver, D3D11
+  swap-chain creation failure, and a Skyrim access violation at RVA
+  `0xE4CC81`; `gamescope.log` is empty. These are retained private diagnostics,
+  not accepted LAND observations.
+- **Confirmed (executed revision; provenance boundary):** the runner revision
+  used by this retained run started Gamescope with a minimal environment and
+  then launched the child with another `${proton_env[@]}` whose first element
+  was `env -i`. The repository does not retain an immutable snapshot or digest
+  of that executed revision, so this historical fact is intentionally not
+  cited to current mutable source lines. **Hypothesis/Unknown (causal
+  effect):** that inner reset may have discarded display variables Gamescope
+  provided to its child, consistent with the no-driver/swap-chain failure but
+  not proven by the empty Gamescope log. The current checkpoint above records
+  the subsequent authenticated allowlisted bridge repair. No rerun is
+  authorized by this historical result.
+
+## 2026-08-28 - F-267 hermetic Steam-client staging boundary
+
+- Reconfirmed the retained run-01 diagnosis: the selected Proton `run` verb
+  performs prefix setup and launches Wine's 64-bit `steam.exe`, while the
+  installed lsteamclient modules resolve native clients from
+  `$HOME/.steam/sdk64/steamclient.so` and `$HOME/.steam/sdk32/steamclient.so`.
+- Pinned the current canonical Steam inputs by path, SHA-256, and exact size:
+  linux64 `46520512` bytes /
+  `abd32eb3d963afb1b137c8a0e856a3f85e1d35cd50c1429e386fa238b0298ab7` and
+  linux32 `48880896` bytes /
+  `79555cd1250c461119e4b0bab346618874def255c4a046e7e0be8bbd69d2fc8b`. No
+  Steam bytes enter the repository.
+- Hardened the private HOME staging boundary to use held parent descriptors,
+  O_NOFOLLOW, exclusive owner-only files/directories, bounded streaming,
+  fsync, source/destination path identity, and exact post-copy digests.
+  Revalidation now gates prefix init, registry work, launch, and post-cleanup
+  normalization. Staging failure performs no pathname unlink/rmdir; partial
+  owner-only residue is retained in the ignored private runtime root because
+  identity-check-then-delete remains racy. Proton's normal `run` semantics
+  remain unchanged.
+- Separately hardened the prefix probe payload to the explicit argv
+  `run cmd.exe /d /s /c 'exit /b 0'`, which disables AutoRun and stale
+  `ERRORLEVEL` effects. This is command-status determinism, not the native
+  Steam-client load diagnosis; both boundaries remain fail-closed.
+- Added synthetic missing/hash/size/symlink/mutation/collision/namespace/root
+  identity tests. No live Proton/Wine/Gamescope/Skyrim process was launched.
+
+## 2026-08-28 - F-267 bounded cleanup-signal refusal taxonomy
+
+- Added a closed scanner status-2 vocabulary for cgroup membership/held
+  identity, pidfd open/send/close, exact identity revalidation, and protocol
+  refusal. Status 0 (signed) and status 1 (gone) remain unchanged; the
+  post-pidfd cgroup migration path is explicitly a refusal, never `gone`.
+- Lifecycle parsing now discards scanner diagnostics and publishes only the
+  allowlisted path/PID-free token through `CleanupFailure.json`. The
+  authenticated cleanup writer accepts these tokens while retaining the
+  historical `signal-failed` reason for old collision artifacts.
+- Added synthetic scanner, lifecycle-EXIT writer, and unrecognized-protocol
+  tests. No runtime was launched; retained run-01 artifacts remain
+  immutable and this change adds no native evidence.
+
+## 2026-08-28 - F-267 run-01 typed prelaunch refusal and diagnostic-FD repair
+
+- The single authorized absolute-path `run-01` attempt reached the private
+  Proton prefix/profile boundary but failed closed before Skyrim/Gamescope
+  launch: `PrelaunchSetup.json` records `profile-attestation` /
+  `child-status-unavailable`. No LAND observations, normalized envelope, or
+  native terminal were produced. Private runtime diagnostics were retained;
+  post-run census found no matching Skyrim/Proton/Wine/Gamescope process.
+- Confirmed the hermetic `env -i` profile array discarded the diagnostic-FD
+  assignment made outside the array. The shared prelaunch helper now injects
+  the bounded descriptor inside leading `env -i`/`/usr/bin/env -i` arrays while
+  retaining the legacy fallback, and a synthetic marker test covers this
+  boundary. No runtime rerun was performed after the repair.
+
+## 2026-08-28 - F-267 evidence/publication classification and scope hardening
+
+- Split LAND terminal/full-log validation from exclusive result publication:
+  malformed or out-of-order complete evidence is `native-log-refused`, while
+  output collision/write failure is `publication-failed`.
+- Hardened LAND private-root/lock admission and the shared transient-scope
+  re-exec with derived canonical account/runtime-bus values and `env -i`.
+  Full discovery now passes **701 tests** (**7 skipped**); no runtime launched.
+
+## 2026-08-28 - F-267 typed native-outcome integration repair
+
+- Extended the authenticated native-outcome writer with the two F-267
+  admission-only reasons, `staging-failed` and `staged-surface-failed`, while
+  preserving the existing collision stage/reason contract.
+- Added truthful LAND failure transitions for missing/unreadable logs,
+  post-cleanup staged-surface revalidation, terminal refusal, and final
+  publication failure. Updated every active writer hash pin and added
+  lifecycle-EXIT publication tests for each bounded reason. No runtime was
+  launched.
+
+## 2026-08-28 - F-267 launch admission regression repair
+
+- Canonicalized the prefix-process scanner before publishing its uppercase
+  lifecycle binding, so inherited lowercase/uppercase scanner variables cannot
+  alter cleanup. Added an explicit process-free `--launch --admission-test`
+  boundary that exercises this valid launch branch without cgroup, prefix, or
+  runtime setup, plus hostile-environment coverage.
+
+## 2026-08-28 - F-267 offline launch-readiness review repairs
+
+- Pinned future `--launch` admission to the compiled controlled game, DLL,
+  Address Library, and audited hashes; all identity/path overrides remain
+  available only to offline synthetic preflight/stage paths.
+- Reordered private-root/lifecycle setup so the shared cleanup traps are
+  installed only after every capture/runtime descriptor and outcome variable is
+  initialized, and before dedicated-prefix profile initialization. Prefix and
+  Gamescope children now use explicit `env -i` allowlists; Gamescope is the
+  canonical root-owned `/usr/bin/gamescope` at the audited SHA-256.
+- Added descriptor/path/hash revalidation for the staged overlay, activation
+  list, profile/launcher, and Gamescope immediately before a future launch and
+  again after cleanup. Strengthened the persistent LAND lock with pre/post-open
+  inode identity comparison and added bounded admission/staging outcome
+  progression.
+- Added synthetic shell/Python harnesses for override refusal, hostile
+  environments, lock serialization, staged replacement refusal, lifecycle
+  ordering, and process-free preflight. No runtime was launched.
+
+## 2026-08-28 - F-267 offline LAND native-observation runner
+
+- Added `scripts/run-oracle-land-texture-v2-isolated.sh`, a dedicated one-role
+  (`run-01`/`run-02`/`run-03`) runner. Its `--preflight` and `--stage-only`
+  modes are process-free; the future native path is explicit `--launch` and
+  reuses the reviewed cgroup, prelaunch, and exact-prefix lifecycle helpers.
+- Extended `tools/run_land_texture_selection_v2.py` with held canonical input
+  identity checks for SkyrimSE.exe, skse64_loader.exe, GrassOracle.dll, and the
+  exact private Address Library hash; exact path-free environment bindings;
+  transactional fixture/activation staging; and private log holding.
+- Extended the normalizer with strict complete/refused terminal detection.
+  Refused native outcomes remain typed and are never coerced into observations.
+- Launch admission now revalidates the complete held input set before private
+  runtime creation, before any future process start, and before output
+  normalization; it serializes all LAND roles with an owner-only private lock.
+  Stage-only destinations are restricted to canonical owner-only
+  `runtime/private/land-v2-*` overlays, and the five selected Proton inputs are
+  individually hash-pinned.
+- Added offline admission/activation/terminal/static-boundary tests. No
+  Skyrim, SKSE, Wine, Proton, Gamescope, registry, prefix, modlist, or private
+  runtime input was accessed or launched in this phase.
+
+## 2026-08-28 - Opt-in v2 LAND native probe boundary
+
+- Added the separately gated `GRASS_ORACLE_MODE=land-texture-v2` probe in
+  `src/LandTextureSelectionProbe.{h,cpp}`. It requires exact caller-bound v2
+  manifest, artifact, plugin, and role identity values after the global
+  actual-module `1.6.1170.0` gate, schedules a bounded main-thread
+  `CenterOnCell`/`GetLandTexture` state machine,
+  and publishes either all 25 ordered rows plus one terminal event or one
+  typed refusal with no rows. The default GrassOracle instrumentation and
+  offline compiler are unchanged.
+- Added `tools/normalize_land_texture_selection_v2.py` for bounded owner-only
+  private-log normalization from ordinary mixed SKSE text/JSON streams and
+  exact three-run combination. Unrelated lines are discarded; malformed or
+  wrong-version probe-looking lines refuse. The v2 analyzer now distinguishes
+  native-held evidence from offline analyzer input and emits bounded
+  per-case/per-group observed-label classifications without inferring an
+  engine rule.
+- Added `tools/run_land_texture_selection_v2.py` with offline `--preflight` and
+  exclusive transactional `--stage-only` paths. It stages only the synthetic
+  v2 ESP and an explicitly hashed DLL input into a pre-created direct `Data/`
+  overlay (`Data/<ESP>` and `Data/SKSE/Plugins/GrassOracle.dll`); it never
+  launches Skyrim/Wine/Proton/Steam or reads game/profile/modlist/private
+  capture inputs. The native probe's artifact hash values are caller-bound
+  assertions; the runner is the external generated-byte hash binding.
+- The native scheduler's 600-operation limit is a task budget, not a claimed
+  one-task-per-frame timing guarantee; lifecycle timing remains Unknown.
+- `kDataLoaded` now starts a bounded lifecycle-await task and checks the public
+  `UI::IsMenuOpen` state, so an already-open or never-emitted menu event cannot
+  silently leave the probe without a terminal outcome; duplicate events are
+  idempotent.
+- Added focused native-contract/normalizer/staging tests. Native execution was
+  not performed; Skyrim acceptance, runtime FormID mapping, and selection
+  semantics remain Unknown.
+
+## 2026-08-28 - Versioned v2 LAND staging-candidate fixture
+
+- Added the independent v2 manifest/contract and generator
+  (`tools/land_texture_selection_experiment_v2_spec.json`,
+  `tools/land_texture_selection_experiment_v2.py`, and
+  `tools/generate_land_texture_selection_fixture_v2.py`). V2 freezes explicit
+  BTXT/ATXT/VTXT declarations, nullable selection-relevant references, raw
+  declaration order, translated query points, artifact identity, and three
+  observation repetitions without embedding an engine result.
+- V2 emits a deterministic uncompressed 120,978-byte project-authored plugin
+  with one top-level LTEX group, canonical WRLD/type-1/type-4/type-5/CELL/
+  type-6 nesting, 13 unique case CELL coordinates, one explicit adjacent
+  neighbor CELL, 13 LAND records, and deterministic flat VNML/VHGT/VCLR data.
+  Full-alpha and equal-layer tie cases carry all 289 VTXT positions; boundary
+  queries use an interior Y coordinate. Flat signed VNML bytes are `[0,0,127]`,
+  as required by project findings F-043/F-044.
+  Artifact SHA-256 is
+  `220613629772ca70efb90421bd670404dc399103bcefb273b29f2428483b4bb8`; v2
+  manifest SHA-256 is
+  `e6566d71fb7eab65dfa3cf356421916ba0452dfca9cbc51bd3d28ce0656a0671`.
+- Added production-parser and raw-hierarchy tests, translated-point and v2
+  envelope binding, tamper/refusal coverage, and exact v1 replay checks. V1
+  manifest/artifact identities and behavior remain unchanged; v2 supersedes
+  only v1's staging suitability.
+- V2 remains an offline/static staging candidate, not a native-valid plugin.
+  No runtime emitter, sampler, Skyrim/Wine/Proton/Steam launch, modlist,
+  private input, generated binary tracking, CGID, or publication path was added.
+
+## 2026-08-28 - Deterministic offline LAND parser fixture
+
+- Added `tools/generate_land_texture_selection_fixture.py`, a bounded
+  project-authored generator bound to the accepted F-263 manifest digest. It
+  emits an uncompressed synthetic TES4 plugin with one WRLD, 13 case CELLs,
+  adjacent-boundary support CELLs, K0/K1/K2 LTEX records, 14 LAND records,
+  literal alpha profiles, and duplicate BTXT/ATXT/VTXT declarations.
+- Two fresh generations are byte-identical at 3,432 bytes with artifact
+  SHA-256 `76e9b1ae63ec038c36a946349e434c2c679491d247ddb0386b32e67727852f97`.
+  The generator refuses a changed semantic manifest digest, unsafe or
+  existing output targets, final symlinks, and oversized output.
+- Added production-parser round-trip coverage through `ScanPlugin`, TES4,
+  CELL, WRLD, LTEX, LAND, and raw subrecord sequence decoding. No expected
+  GetLandTexture result, native sampler, runtime launch, private input,
+  generated binary, or publication path was added to tracking.
+- The manifest's `texture_reference` field is carried as a parser-only VTEX
+  declaration (the null case is VTEX=0 alongside BTXT=K0). The manifest does
+  not identify VTEX as the native GetLandTexture source, so this artifact does
+  not claim a native null-selection case; a future manifest revision is
+  required before that mapping can be tested.
+
+## 2026-08-28 - Offline LAND texture-selection experiment contract
+
+- Added the bounded project-authored LAND selection specification at
+  `tools/land_texture_selection_experiment_spec.json`: 13 deterministic cases
+  cover zero/full/single-vertex alpha, serialized tie reversal, quadrant/
+  alpha-grid/CELL boundaries, duplicate BTXT/ATXT and VTXT, missing LAND,
+  null texture, and no-base inputs with center-only and ordered five-point
+  requests. Its canonical payload hash is
+  `c197a707f4b0f53ead2390b871b005b9f9e9216870e286a7305b631d0a2d3180`.
+- Added `tools/land_texture_selection_experiment.py`, a held bounded
+  validator/analyzer for three-repetition normalized observations. It accepts
+  only K0/K1/K2/null labels, exact canonical positions/order, complete stable
+  coverage, and emits bounded aggregate classifications or explicit
+  ambiguity/refusal. No LAND sampler, runtime emitter, launch path, or
+  publication behavior was added.
+- Added adversarial privacy, duplicate-key, ordering, coverage, identity,
+  nonstability, size, symlink, and no-runtime-access tests. Native
+  `GetLandTexture` behavior remains unobserved and Unknown.
+
+## 2026-08-28 - Load-order-bound NGIO FormID lists
+
+- Added a two-stage project boundary: canonical GrassControl text/scalars are
+  resolved before load order, while FormID lists bind only after explicit
+  plugin headers, the FormIdResolver, and the winning-record index exist.
+- Added an owning, move-safe bound-settings result with deterministic exact
+  FormKey sorting/dedup and fail-closed malformed, missing-plugin,
+  missing/deleted-record, style, and resource-limit blockers. Base, grass, and
+  cliff lists now populate the typed normalized query settings; an empty
+  texture list leaves the source's nonzero texture width inert.
+- Kept nonempty texture lists refused as
+  `landscape-texture-sampling-unsupported`, box/visual/native semantics and
+  publication refused, and the pinned mode-assignment defect unchanged.
+- Added bound-list unit coverage and a repeated synthetic CLI fixture with
+  NDJSON binding provenance; canonical empty-list capsule placement/assembly
+  remains unchanged.
+- Closed a snapshot-integrity gap: binding now reconstructs the supplied
+  headers and requires exact nonempty descriptor equality for both the
+  `FormIdResolver` and `WinningRecordIndex`; same-count reordered, altered,
+  or cross-snapshot inputs fail before lookup. Added exact 4,096-entry
+  admission and transactional 4,097-entry refusal coverage, including the
+  bound-settings-to-query move/lifetime path.
+
+## 2026-08-28 - Endpoint-authoritative capsule repair and evidence review
+
+- Removed the over-strict exact endpoint-Z versus redundant `verticalSpan`
+  comparison from normalized mode-one capsule validation. Endpoints remain
+  authoritative; finite positive span and coherent half-extents remain
+  required, without introducing an unverified native epsilon.
+- Added an end-to-end binary32 regression using the independently rounded
+  `z=4.4666357`, `depth=6.4542613`, and `height=5.5946178` values, plus
+  near-parallel, coplanar, feature-tangency, large-finite, multi-node BVH,
+  invalid-AABB, shuffled-order, and pair-only first-body routing coverage.
+- Verified the supplied research report's NGIO claims against the pinned
+  primary source. The project continues to label hkpScale/raw-shape caching,
+  Havok narrowphase tolerances, native ordering/membership, and publication as
+  Unknown or refused.
+
+## 2026-08-28 - Project-normalized NGIO mode-one capsule phantom
+
+- Added a bounded binary64 segment/triangle capsule overlap kernel with an
+  explicitly project-normalized inclusive-tangency policy and finite,
+  degenerate, arithmetic, and transactional failure checks.
+- Extended the deterministic collision BVH with AABB broad-phase candidates;
+  normalized capsule phantoms now deduplicate intersected bodies in stable
+  identity order and return truthful pair-only hits. Box phantoms remain
+  fail-closed unsupported, and no phantom contact fraction/normal/position is
+  invented. Successful normalized phantom batches expose their bounded
+  narrow-phase candidate count as diagnostic work evidence.
+- Added explicit ray-contact versus phantom-pair hit provenance validation;
+  scene-query reduction consumes pair-only data only where body identity is
+  source-supported.
+- Admitted the strict effective NGIO mode-one canonical config subset,
+  dynamically labeled capsule diagnostics, and added a repeated synthetic
+  `GrassControl.ini` placement/assembly fixture with JSON validation and no
+  publication/artifacts. Mode-one fallback capsules also reject a zero width
+  multiplier before geometry work.
+- Added ADR-0088, the normalized capsule phantom experiment, focused geometry,
+  provider, query, config, and deterministic CLI coverage. Havok narrowphase,
+  native scene equivalence, and collision-CGID publication remain Unknown or
+  refused.
+
+## 2026-08-28 - Explicit fail-closed NGIO collision settings
+
+- Added a bounded pure/text and explicit-file GrassControl/NGIO collision
+  settings resolver with deterministic metadata, strict canonical parsing,
+  layer-mask tokenization, UTF-8/NUL/cap checks, and declared versus
+  pinned-source-effective provenance.
+- Added `--grass-control-ini` for collision-ray placement. It is one explicit
+  path, mutually exclusive with manual ray settings, and refuses before any
+  scene/plugin processing when the pinned mode defect, default cliffs, form
+  lists, texture width, or other unsupported semantics would be used.
+- Preserved manual normalized legacy-ray settings and added focused resolver,
+  conversion, CLI-boundary, file, cap, and deterministic-failure tests.
+- Routed start, per-job, and final collision diagnostics through resolved
+  settings (with an explicit unresolved-mask representation), and made the
+  refusal integration repeat and byte-compare both output streams while
+  checking for unexpected fixture artifacts.
+- Added Python-stdlib structural parsing of every line in the successful
+  manual collision-ray NDJSON fixture, covering start, per-cell job, summary,
+  and outcome records.
+
+## 2026-08-26 - Capsule target-owner identity contract
+
+- Added one shared allocation-free primitive-chain owner/block identity
+  validator for the direct and nested capsule diagnostics. Null targets and
+  exact selected-owner targets are admitted; non-null different AV targets
+  receive the typed `target-owner-mismatch` refusal, while all block/edge
+  mismatches remain `invalid-block-identity`.
+- Versioned the affected aggregate diagnostic contracts and outputs as direct
+  schema 10 and nested schema 11. Catalog-only schema 3 is unchanged.
+- Added parser-backed null/exact-owner/different-target fixtures, identity
+  mutation coverage, serialized target-relation census counters, deterministic
+  stock two-master replays, and the associated research/decision records.
+
+## 2026-08-26 - Nested compatibility and typed-refusal counter repairs
+
+- Restored the established owner-attachment v2 status, error text, and
+  failing-path sentinel when adapting shared composition failures; the richer
+  composition status remains available to the v3 nested diagnostic.
+- Added exact regressions for finite-composition overflow and non-finite path
+  input, plus parser-owned synthetic lanes covering each constructible v3
+  refusal status and aggregate counter partition.
+- Strengthened main, repeated, and path-limited nested diagnostic invariants:
+  assets partition into ready/refused, typed refusals sum exactly, ready rows
+  retain blockers, and refusal rows retain zero placement/no composition.
+
+## 2026-08-26 - Nested project-normalized capsule composition diagnostic
+
+- Extracted one bounded binary64 parent*local owner-path composition seam and
+  routed both owner attachment and the new nested diagnostic through it.
+- Added versioned v3 nested capsule placement diagnostics. They admit only
+  parser-backed direct capsule chains with exact positive-zero translations,
+  +1 scales, and signed-permutation SO(3) path matrices; all unsupported
+  cases retain typed refusals, blocker masks, and zero derived output.
+- Added deterministic parser-backed identity-cancellation and positive-Z
+  quarter-turn nested fixtures, order/domain gates, an opt-in aggregate-only
+  CLI schema 9, and repeated-output integration coverage. Native/body,
+  provider, scene/query, and CGID behavior remain unclaimed.
+
+## 2026-08-26 - Schema-25 evidence review repairs
+
+- Closed the branch-triad analyzer's repetition gate over all three quaternion
+  observations. Quaternion and motion disagreement now report stable branch
+  refusal reasons and cannot produce aggregate uniqueness.
+- Split compact offline replay from raw native validation with an explicit
+  `require_native_envelope` gate. Held schema-25 experimental and control
+  validation now rejects absent, partial, and mixed native envelopes while
+  preserving the offline compact summarizer path and historical schemas.
+- Added adversarial regressions for quaternion/motion drift and compact,
+  partial, and mixed raw envelope substitutions; repinned the schema-25
+  reader, held validator, analyzer, runner, and focused test source hashes.
+
+## 2026-08-26 - Schema-25 native branch-triad source chain (offline/static)
+
+- Added the separately versioned schema-25 native capture envelope to the
+  collision probe contract. It carries the closed `m00`/`m11`/`m22` branch,
+  exact role, marker, and nine public matrix words; the final stock pine05
+  control carries the envelope with all branch observations absent.
+- Added authenticated schema-25 reader/held-capture validation, including
+  exact fixture/role/matrix pairing, native quaternion/motion lane extraction,
+  cross-mode refusal, and historical schema-24 body checks through an
+  in-memory compatibility adapter. Existing schema-22/23/24 readers remain
+  unchanged.
+- Enabled the private derivative patcher only for the authenticated retained
+  pine05 base image. It verifies the exact 57,395-byte source, source hash,
+  original nine words, destination absence, no-follow ownership, atomic
+  exclusive creation, changed-byte bounds, and final readback identity.
+- Extended the isolated runner with one mutually exclusive schema-25 branch
+  mode, closed role/order validation, private derivative staging, environment
+  scrubbing, and descriptor-bound schema-25 validation. No native runtime was
+  launched in this offline implementation pass; production integration stays
+  false.
+- Canonicalized the explicit runner `control` selector to the schema-25
+  envelope's absent branch marker, rebuilt the pinned plugin, and rebound only
+  schema-25 publication/validation to the resulting ignored artifact identity.
+
+## 2026-08-26 - Schema-25 branch-triad offline selector and contract
+
+- Added an independently authored Fraction/integer binary32 selector for
+  strict trace-nonpositive `m00`, `m11`, and `m22` largest-diagonal branches.
+  The bounded public search selected one distinct finite scale-one rotation
+  per branch after 12,636 attempts, with 2,204/2,048/2,160 admitted branch
+  samples.
+- Added the versioned schema-25 role/marker contract for exactly three runs per
+  branch followed by one pine05 control. The contract is diagnostic-only and
+  keeps production integration false; no native run or private input was used.
+- Added separate schema25 candidate-admission, aggregate summarizer, exact
+  three-per-branch analyzer, and closed bytes-only derivative patcher seams.
+  File creation remains refused until a reviewed native emitter/reader exists.
+- The selector's closed family includes reciprocal-largest-diagonal,
+  inverse-scale, standard divide, final-only, transpose, global-negation, and
+  reassociated-term competitors. Each selected branch has six semantic classes
+  with the reciprocal/inverse-scale pair sharing class 0; the minimum
+  competing distance is one ULP.
+
+## 2026-08-26 - Schema-24 m00 binary32 equivalence certificate
+
+- Added the separately versioned, authenticated `schema24_m00_equivalence_certificate.py`
+  and clean-room integer/rational math dependency/spec. The certificate proves
+  the two exact m00 expressions have equal scalar and reciprocal exact values
+  over the explicit common positive-normal root domain, under RN-ties-even with
+  MXCSR rounding control `00`, FTZ off, and DAZ off.
+- Exhaustive significand rounding classification found 1 exact, 4,194,554
+  lower, 4,194,053 upper, and zero tie cases across all 8,388,608 significands;
+  the admitted root-word count is 2,097,152,001. The canonical result digest
+  is `9428fa5868b28a01869a5d4614957a587f45014285933eb3c86e57bf45a312ff`.
+- The claim is limited to arithmetic/output equivalence in this domain. Native
+  internal order remains **Unknown** but output-irrelevant there; no runtime,
+  provider, collision, CGID, production, private, or proprietary input was
+  accessed.
+
+## 2026-08-26 - Bounded offline m00 sequence-order search
+
+- Added a separate fixed-seed, integer-binary32 search over public
+  project-authored strict-m00 rotation matrices. It checks the reviewed
+  operation association and all finite/rotation/candidate safety gates,
+  rejects malformed/domain-edge inputs, and emits aggregate statistics and
+  public separator words only.
+- The bounded run admitted 512 safe matrices: all 512 reciprocal-m00 and
+  inverse-rounded-scale-multiply outputs were equivalent, with zero
+  separators. Corpus digest:
+  `dc32f561aaff43018ac5be5964d6431ba2d5ececc8d9516309acb79525b2c20f`.
+  The direct held/no-follow spec loader now authenticates the canonical spec
+  bytes before parsing; same-owner bound replacements and held-file
+  replacement/tamper are refused. Runtime is zero; schema24 capture evidence
+  and production paths are unchanged.
+
+## 2026-08-26 - Schema-24 m00 exact-three/control candidate refusal
+
+- Completed the rebuilt-plugin m00 role tuple and pine05 absence control with
+  held validation and clean terminal/cleanup/retention results.
+- Added a versioned schema-24 candidate source that authenticates the frozen
+  legacy candidate bytes and evaluates two explicit strict-m00 operation-order
+  expressions. The 36-candidate analyzer returned
+  `sequence-order-ambiguous` (two exact m00 sequences, one output class, and
+  no sequence admission), so no native operation order or general converter is
+  promoted.
+- The bounded result digest is
+  `8ea671c449ad637ad4c4a61559830bdae6c6373ede37d165aa43478644a93f53`.
+  Collision, provider, compile-plan, CLI, CGID, and production behavior are
+  unchanged.
+
+## 2026-08-26 - Schema-24 plugin rebuild after m00 role-01 refusal (historical; F-250 supersedes)
+
+- Rebuilt the Windows plugin/package in the existing pinned builder after the
+  first m00 role proved that the prior schema-23 artifact was stale for the
+  schema-24 emitter. The new ignored DLL is 1,431,040 bytes with SHA-256
+  `400112f112e27d1388eca868a29a9205ccdd2e24b0884b52753ff2205c38c766`.
+- Rebound only the schema-24 runner, held validator, and m00 analyzer to the
+  rebuilt identity. The failed `m00-typed-phase-01` root remains retained and
+  excluded; a fresh `m00-rebuild-typed-phase-01..03` series and control are
+  required. No replacement or retry was made after the rebuild.
+- Offline CTest remains 38/38 and Python discovery remains 604 tests with 7
+  skips and no failures. Native branch selection and candidate agreement are
+  still **Unknown/refused**; no provider, compile-plan, CLI, CGID, GUI, or
+  production behavior changed.
+
+## 2026-08-26 - Schema-24 m00 run stopped on stale plugin artifact (historical)
+
+- The single authorized m00 staging-only preflight completed with canonical
+  setup publication, controlled-model staging, cleanup, and retention. The
+  first m00 capture role then exited 1 and was retained without retry.
+- Held validation classified the blocker as missing schema-24/m00 support: the
+  captured DLL emitted schema 23 and no m00 marker/SetRotation target, so no
+  native branch or candidate result is admitted. Roles 02/03 and the control
+  remain unrun. The pinned artifact and source contract must be rebuilt and
+  independently reviewed before a fresh role series.
+- No provider, compile-plan, CLI, CGID, GUI, or production behavior changed;
+  private captures remain ignored and untracked.
+
+## 2026-08-26 - Schema-24 largest-diagonal-m00 discriminator (offline preflight; superseded by F-250)
+
+- Added the separate schema-24 `controlled-owner-rotation-m00-discriminator`
+  contract and a closed exact role series for one public finite row-major
+  matrix whose `m00` diagonal is strictly largest and whose trace is
+  non-positive. Schema 22 remains byte-for-byte frozen and schema 23 remains
+  on its prior analyzer/summarizer pins.
+- Added held-root/schema24 validation, an aggregate-only m00 analyzer, and a
+  no-follow private derivative patcher. Public partition tests cover the
+  bounded 34-candidate family, exact matrix identity, all 288 one-bit matrix
+  mutations, negative-zero mutations, control-marker absence, role closure,
+  and transactional patch output. The synthetic candidate partition digest is
+  `147e2ab073ee74623c4d2ffe7fd44f0c4f2cdcd0f0f7cff3df11031a42d1157a`.
+- The new m00 roots are absent and no runtime, staging, capture, or private
+  evidence was created by this checkpoint. Native branch selection and
+  candidate uniqueness therefore remain **Unknown/refused** pending the
+  separately reviewed schema-24 controlled run. No provider, compile-plan,
+  CLI, CGID, or GUI path is changed.
+
+
+## 2026-08-26 - Catalog-derived direct-capsule placement diagnostic (offline)
+
+- Added the bounded `nif-catalog-to-native-capsule-placement-diagnostic-v2`
+  index. It evaluates decoded catalog assets once in catalog order, requires a
+  single coherent direct capsule chain and an exact no-composition owner path,
+  and routes ready values through the existing owned owner-rotation/capsule
+  placement seams. Primitive semantic-blocker masks are retained on every
+  diagnostic chain entry; ready candidates must retain a nonzero mask.
+- Full collision-selection output is now diagnostic schema 8 with aggregate
+  bounded-candidate counters and semantic-blocker aggregates;
+  `--catalog-only` schema 3 remains unchanged. No native-readiness claim is
+  made by the new fields.
+  Synthetic parser-backed tests cover identity, positive-Z, trace-positive,
+  capsule/radius, path, and unsupported-rotation gates. No runtime or
+  production/provider/collision/CGID integration was performed.
+- General owner conversion, nested composition, native scene semantics, and
+  production equivalence remain **Unknown/refused**. See ADR-0079.
+- The parser-backed catalog test now covers all 288 trace-matrix bit flips,
+  negative-zero/transpose/nonfinite rotations, owner/path/chain gates,
+  capsule radius and translation-padding refusals, and zero derived output.
+  The collision-preflight CTest invokes the real selector twice and checks
+  deterministic schema-8 aggregate output plus the unchanged schema-3
+  catalog-only output.
+- Added a source-level reachability guard proving that this adapter is called
+  only by the aggregate selector and its own parser-backed tests; production
+  providers, compile plans, CGID/generation, runtime plugin, and GUI remain
+  disconnected.
+
+## 2026-08-26 - Exact trace-positive owner-matrix bridge seam (offline)
+
+- Extended the isolated `NativeOwnerRotationBridge` with one exact public
+  trace-positive row-major matrix. Its reciprocal binary32 operation order is
+  evaluated through shared integer primitives and then the existing owned
+  SetRotation v2 bridge; identity and positive-Z quarter-turn paths are
+  unchanged.
+- Added exhaustive 288 single-bit refusal coverage, primitive boundary tests,
+  and a test-only C++/Python aggregate parity probe. The bounded probe hashes
+  its actual accepted result; the controller authenticates the pinned
+  candidate-tool bytes before compilation, derives the reciprocal reference,
+  and checks a distinct divide-by-rounded-scale competitor. The result is 4
+  quaternion lanes and 9 motion lanes with digest
+  `1c9c058ff46d6c4f`. No runtime/capture command or production/provider/
+  collision/CGID integration was performed.
+- The seam remains exact-matrix-only; arbitrary conversion, native ownership,
+  composition, collision semantics, and production equivalence remain
+  **Unknown/refused**. See ADR-0078.
+
+## 2026-08-26 - Typed-phase exact-three/control candidate result (one bounded unique candidate)
+
+- Exactly three fresh typed-phase controlled trace runs and one fresh pine05
+  control completed sequentially after held validation. All exited 0; setup
+  and terminal outcome artifacts used the canonical SHA-256 identities
+  `6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891` and
+  `a8f183e08a8efa5e328f5dbf8cf5e02693fe57152183973a335b0f6449200e8e`.
+- The bounded analyzer result is
+  `trace-positive-owner-rotation-candidate-unique`: the reciprocal trace
+  candidate matched 12/12 quaternion and 27/27 motion lanes, while the
+  divide-by-rounded-scale candidate matched 9/12 and 15/27. Result digest:
+  `107e38659e873b7630a1873aeeb9d47c9f186d61d6920de98e06df825146fa7a`;
+  source identity digest:
+  `49952af5ee00a6c4363c06a8aa537136df3fe584eb84f7cc1881fc7d7617460f`.
+- Cleanup was clean after every run, with no `CleanupFailure`, owned survivor,
+  or `ogc` unit. This is Confirmed only for the pinned runtime/plugin and one
+  public trace-positive matrix; production integration remains false. General
+  conversion, ownership/composition, collision, and CGID semantics remain
+  unproven. No additional runtime is authorized by this entry.
+
+## 2026-08-26 - Preceding controlled-model staging-only live confirmation and typed-phase role reset
+
+- Exactly one fresh `--prelaunch-staging-only --stage-controlled-owner-model`
+  run completed selected-Proton setup/profile, fresh-prefix initialization,
+  registry add/readback, controlled-model staging, authenticated setup
+  publication, and cleanup-before-retention, then exited before a Proton game
+  launch or Skyrim. Its canonical 150-byte setup artifact has SHA-256
+  `6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891`.
+- The controlled model, plugin, and Address Library identities matched
+  `2ca6649a02b1e3edb4a8075c449a176ae08d983f482199e106741b32d4df40b1`,
+  `8ad6324e7fe9c4eae457d8fefaa64379de149b0ab6b726aacfc404afe6e6fcb0`, and
+  `c4093c569a3c83b26587f4b9ea4c55de9ae6e73b84a2af9fb3fbd30e2fe0d452`.
+  No native/capture artifact, `NativeRunOutcome`, `CleanupFailure`, or game
+  launch was produced; no owned runner/launcher/game process or unit
+  remained. The prior post-staging-01 publisher phase remains Unknown.
+- The trace analyzer now accepts only the fresh exact role series
+  `20260826-owner-rotation-trace-typed-phase-01`, `-02`, `-03`, and
+  `20260826-owner-rotation-trace-typed-phase-pine05-control-01`; original,
+  retry, and post-staging names are rejected before evaluation. The next
+  reviewed action was exactly one typed-phase-01 trace, with later roles
+  conditional on predecessor success and cleanup. The subsequent exact-three/
+  control result is recorded in the current entry above.
+
+## 2026-08-26 - Typed setup-publisher phases and controlled-model staging-only path (offline/static)
+
+- The shared authenticated telemetry loader now exposes only three bounded
+  internal failure statuses: sensitive-FD boundary (`120`), source
+  authentication/loader (`121`), and publisher execution/write (`122`). The
+  prelaunch helper maps them to the corresponding allowlisted launch reasons
+  `telemetry-sensitive-fd-boundary-failed`,
+  `telemetry-source-authentication-failed`, and
+  `telemetry-publisher-execution-failed`; unexpected failures retain the
+  generic `telemetry-publication-failed` fallback.
+- Authenticated publishers now execute in a child and require an exact private
+  completion token plus a clean zero wait status. Low-level exits, signals,
+  arbitrary `SystemExit` values, and exceptions cannot select phases `120` or
+  `121`; this is an exact-source trust boundary, not a sandbox for malicious
+  pinned source bytes.
+- Added `--stage-controlled-owner-model`, valid only with
+  `--prelaunch-staging-only` and the pinned pine05 model. The existing
+  descriptor-bound controlled-model staging child is now exercised by an
+  offline full-shaped fixture through authenticated setup publication. It
+  does not enable trace capture or reach Gamescope, the headless launcher, a
+  Proton game launch, or Skyrim; selected-Proton setup operations still run
+  inside the fresh isolated prefix, including selected-Proton verify-only/
+  profile, prefix initialization, and registry add/readback setup operations.
+- Current writer pins are setup
+  `86fabb4ff6d658890c3879a609862f403e84b7f8cfba860af98437c8548f5b39` and
+  native
+  `2358d8abbd235e233185579888054b4b6540eb626cf37809b0d7c2899d45b2dc`.
+  Focused prelaunch/native coverage ran 84 tests and the collision-mode shell
+  harness passed. No runtime or capture command was run for this repair; the
+  separate post-staging-01 failure remains the retained Unknown described
+  below. That controlled-model staging-only run is recorded in the current
+  entry above; F-244 subsequently records the completed typed-phase
+  exact-three/control sequence.
+- The dependent static readers were re-pinned once through the authenticated
+  chain after the writer update: corpus validator
+  `c3186fb8b703847b09ee3aed0b5c3328a05cb85e725fa4e82bfc447d9b3733a6`, static
+  IR `bcc081c9df5770f640bae8fcb848d48be6a772dc9747d0874f091fb1ccb84752`,
+  static spec `b312315ca5eb2555caa4506fc239f0f6029f8b4beca1dc17223e3832106dd409`,
+  admission `d03a10f6c978fd581f90d26a93071c43f509d1347cbea1df62d39f2f75270ff8`,
+  candidate `b4892a2c49842b40d95abd4023edf8ad46c2c4b82fce2dd2b1ba715fb56023c0`,
+  and numeric source `0db9e21635b8ebffe96d9aebb5007c537785691e19d1d6059644030fea6f0797`.
+
+## 2026-08-26 - Historical post-staging schema-23 trace-role migration (superseded)
+
+- Rebound the controlled trace analyzer to the new closed role series
+  `20260826-owner-rotation-trace-post-staging-01`, `-02`, and `-03`, plus
+  `20260826-owner-rotation-trace-post-staging-pine05-control-01`.
+- The previously retained original and `retry-*` roots remain historical
+  failure evidence and are rejected by the analyzer; no existing private root
+  was reused. Schema 23, emitter/plugin, validator semantics, candidate
+  formulas, and exact-three/control ordering are unchanged.
+- This was an offline identity-only repair; no runtime or capture command was
+  run. The post-staging names are now retired because the first role became
+  retained failure evidence; the current typed-phase role reset and next
+  action are recorded in the entry above.
+
+## 2026-08-26 - Live staging-only boundary confirmation (one approved run)
+
+- One fresh `--prelaunch-staging-only` run exited 0 after the full normal
+  prelaunch path published the canonical owner-only setup artifact:
+  `staging-preconditions/success/child_status=0/reason=setup-complete`.
+- The retained setup artifact is 150 bytes with SHA-256
+  `6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891`.
+  Cleanup completed before retention, with no owned runner/game survivor or
+  `CleanupFailure` artifact. The isolated private prefix contained one
+  registry match; this is not a claim that registry state was absent, and no
+  user Steam/Skyrim prefix was touched.
+- No `NativeRunOutcome`, native capture, `SHA256SUMS`, Gamescope, Proton game,
+  or Skyrim launch occurred. The prior full-mode-only telemetry-publication
+  cause remains **Unknown**. This removed the staging-only handoff blocker;
+  F-244 subsequently records the completed typed-phase exact-three/control
+  sequence.
+- The offline signal-finalizer regression now covers both status 130 and 143;
+  focused prelaunch/native coverage is 80 tests.
+
+## 2026-08-26 - Full prelaunch staging-only diagnostic boundary (offline/static)
+
+- Added mutually exclusive `--prelaunch-staging-only` routing through the
+  full fresh-prefix, registry, asset/config staging, and authenticated setup
+  publication path, with an explicit exit before Gamescope/headless launch.
+- Successful staging-only setup disables native terminal publication, then
+  proves cleanup before retention and emits no `NativeRunOutcome` success.
+  Setup-writer failures retain the bounded
+  `launch/telemetry-publication-failed` classification.
+- Offline mode, lifecycle, sentinel, cleanup/retention, publisher-failure,
+  and signal-finalizer tests pass. The live boundary result is recorded above;
+  this static entry does not promote native, schema23, collision, or CGID
+  behavior.
+
+## 2026-08-26 - Authenticated telemetry publisher boundary (offline/static)
+
+- Prelaunch setup and native terminal outcome publication now execute only
+  verified in-memory bytes through one shared O_NOFOLLOW/CLOEXEC loader. The
+  loader bounds source size at 4 MiB, checks owner/mode/hash and held/path
+  identity before and after the read, closes the source descriptor before
+  compile/exec, and preserves only the capture-directory descriptor across
+  the publisher boundary.
+- The runner pins `write_collision_prelaunch_setup.py` at
+  `86fabb4ff6d658890c3879a609862f403e84b7f8cfba860af98437c8548f5b39` and
+  `write_collision_native_outcome.py` at
+  `121d0fcd64e105242b1d139cbd8eedb49dc9c8381eefc86e5aa7461f9ec773dc`.
+  Loader/precondition/write failures remain fail-closed and retain the
+  allowlisted `telemetry-publication-failed` classification.
+- Offline publisher, mutation, namespace, FD-closure, lifecycle, and signal
+  tests pass (75 focused tests; full Python discovery 580 ran, 6 skipped). No runtime or capture command was run; the prior setup-only
+  success and one typed retry refusal remain the only current live evidence.
+
+## 2026-08-26 - Setup-only pass and truthful controlled-trace refusal
+
+- Exactly one fresh setup-only diagnostic passed with bounded
+  `registry-readback/success/setup-only-complete` status and child status 0;
+  it produced no native/capture artifact or registry residue.
+- Exactly one fresh retry-series controlled trace then exited 125. Its
+  terminal artifact now truthfully records
+  `launch/telemetry-publication-failed`, with body/cleanup/retention
+  `125/0/0`; no trace or stock-control run followed. The precise child cause
+  remains Unknown by the privacy boundary.
+
+## 2026-08-26 - Authenticated static-tool pin-chain repair (offline/static)
+
+- Rebound the numeric-domain and semantic readers to the current static-IR
+  specification and admission-source digests after the telemetry contract
+  update. The focused numeric/evidence packet now passes 170 tests with 5
+  skips; no runtime retry was made.
+- The retained schema-22 evidence and schema-23 runtime boundary remain
+  unchanged. This is provenance hardening, not new native evidence.
+
+## 2026-08-26 - Exit-125 prelaunch telemetry distinction (offline/static)
+
+- Traced the prior controlled-trace refusal: the runner enabled native
+  terminal telemetry before setup, and a setup-publication failure could leave
+  no `PrelaunchSetup.json` while the EXIT trap retained the generic
+  `launch-failed` reason. The retained runtime state shows the transaction had
+  reached staged state, but the exact writer failure is not recoverable from
+  the privacy-safe artifact.
+- Setup writer/prelaunch helper failures now set an allowlisted
+  `telemetry-publication-failed` native outcome instead of being conflated with
+  game launch failure. A temporary failing-writer regression proves the
+  distinction without retaining paths, commands, or streams.
+- Updated authenticated source pins transitively. No runtime retry has been
+  made; schema22 remains frozen and schema23 evidence remains Unknown.
+- The retained failed trace root is not reusable; the analyzer now requires a
+  fresh explicitly named retry series for any later exact-three/control run.
+
+## 2026-08-26 - Controlled trace run 01 refused before evidence publication
+
+- The first authorized schema-23 controlled owner-rotation trace attempt
+  terminated with outer status 125 and bounded native outcome
+  `body=125/cleanup=0/retention=0`, reason `launch-failed`.
+- No setup, trace, or stock-control evidence was admitted; the failure root
+  remains ignored/private, no retry was made, and the remaining two trace
+  attempts plus stock control were not run. No owned Skyrim/Wine/Proton
+  process or runner unit remained after cleanup.
+- The schema-23 candidate discriminator therefore remains **Unknown/refused**;
+  schema-22 historical evidence and its frozen digest are unchanged.
+
+## 2026-08-26 - F-133 reciprocal-trace candidate (offline)
+
+## 2026-08-26 - Schema-23 controlled trace boundary (offline/static)
+
+- Kept collision evidence schema 22 frozen as the historical SetRotation
+  experiment/control grammar and preserved its validator, aggregate digest,
+  and admission pins.
+- The new controlled trace discriminator and fresh stock-control output now
+  use schema 23. Readers accept schema 22 only without the trace marker and
+  require the marker fields for schema-23 trace roles; mixed or malformed
+  records fail closed.
+- Rebuilt the pinned Windows plugin for the schema-23 emitter
+  (`8ad6324e7fe9c4eae457d8fefaa64379de149b0ab6b726aacfc404afe6e6fcb0`,
+  1,428,992 bytes). At that static checkpoint no controlled runtime run had
+  occurred; the later first attempt is recorded above as launch-refused and
+  produced no valid evidence. Trace-candidate agreement remains **Unknown**.
+
+## 2026-08-26 - F-133 reciprocal-trace candidate (offline)
+
+- Added exactly one closed row-major trace-positive candidate using the
+  historical reciprocal expression: binary32 barriers for trace, `trace+1`,
+  square root, `0.5/root`, skew-times-reciprocal, and `root*0.5`.
+- The retained authenticated 7-role/21-root corpus now has 34 candidates,
+  zero exact candidates, and summary digest
+  `bece91caa5dc57b0b7c6fc9bfd069b7aeaf828b2d7c029c9f1281dcf2c2a6d2d`.
+  The reciprocal candidate is exact for 5/7 roles with 23/24 quaternion and
+  54/54 motion lanes, but one trace-ineligible record refuses; it is not
+  promoted or wired to production.
+
+## 2026-08-26 - Pre-F-133 exact rational owner-rotation competitors (offline)
+
+- Replaced the two previously refused candidate slots with exact integer/
+  rational evaluators: final-only-rounding textbook branches and direct
+  component-sqrt/copysign. Rational square-root rounding uses midpoint-square
+  comparisons, ties-to-even, signed-zero policy, and explicit nonzero-
+  subnormal/nonfinite/negative-radicand refusal.
+- Direct copysign now preserves the sign bit of each exact binary32 skew
+  subtraction, including negative zero; final-only exact-rational zero is
+  explicitly canonical positive zero. Added all-three-skew signed-zero and
+  deterministic randomized ratio differential coverage.
+- The unchanged authenticated 7-role/21-root corpus remains fail-closed:
+  candidate family 33, zero exact candidates, and `no-exact-candidate`.
+  The focused suite also covers both signs of public quarter turns, strict
+  branch ties, and zero/one/multiple exact-result taxonomy. No generalized
+  converter or production/native integration was promoted.
+
+## 2026-08-26 - Pre-F-133 owner-rotation discriminator duplicate-root hardening
+
+- Tightened the owner-rotation candidate admission gate to require each role's
+  exact canonical `-01/-02/-03` suffix set once and all 21 held root
+  identities to be globally distinct before any record or candidate
+  evaluation. Duplicate paths, missing/repeated suffixes, and cross-role inode
+  aliases now fail closed.
+- Added focused duplicate-root and held-inode regression tests. The canonical
+  retained result is unchanged: seven groups, 33 candidates, zero exact
+  candidates, and `no-exact-candidate`.
+
+## 2026-08-26 - Bounded owner-rotation candidate discriminator (offline)
+
+- Added the descriptor-bound `tools/admit_owner_rotation_candidates.py` and
+  closed `tools/owner_rotation_candidate_spec.json` for the retained three-run
+  schema-12/13/14 owner-world rotation groups. It authenticates exact role,
+  fixture, schema, legacy manifest, owner/mode/identity, duplicate-key, finite
+  matrix, quaternion, and native-motion fields before evaluating candidates in
+  memory.
+- The capped family contains 33 deterministic row-major/transposed,
+  trace/diagonal, sign, normalization, exact final-only, and exact
+  component-sqrt competitors. Its retained diagnostic result is fail-closed:
+  seven admitted groups, three runs each, q0/q1 agreement 7/7, zero exact
+  candidates, and refusal `no-exact-candidate`.
+- No generalized converter or production/native bridge behavior was added.
+  Serialized rigid quaternion input remains excluded; engine ownership,
+  nested composition, and collision/provider/compile-plan/CLI/CGID semantics
+  remain Unknown/refused.
+
+## 2026-08-26 - Bounded owner-rotation bridge for capsule placement (offline; historical baseline)
+
+- Added the isolated `NativeOwnerRotationBridge` seam. Exact identity and
+  exact positive-Z quarter-turn owner matrices now name their documented XYZW
+  quaternion words and route through the owned SetRotation numeric v2 bridge.
+- Removed the capsule diagnostic's hard-coded motion-matrix outputs. It now
+  checks padded-column positive-zero lanes and fails closed on lookup or
+  arithmetic refusal; local fields and serialized rigid translation behavior
+  remain unchanged.
+- This was the two-input diagnostic lookup baseline; the exact trace-positive
+  extension is recorded at the top of this changelog. General matrix conversion,
+  native ownership, collision/provider/compile-plan/CGID behavior, and
+  production integration remain refused.
+
+## 2026-08-26 - Numeric bridge v2 and authenticated 468/468 mapping (offline)
+
+- Corrected the earlier compare diagnosis: the three repeated refusals were
+  `inputComponentOutOfSupportedDomain`, not intermediate-subnormal results.
+  The bridge contract is now v2 with exact finite-normal-or-zero input
+  `abs(component) <= 2`, one-ULP-outside refusal, proven graph envelope `17`,
+  and conservative ceiling `32`.
+- Pinned the reviewed compare-probe binary internally instead of trusting a
+  caller-supplied digest, removed the parent-visible inheritable-FD window, and
+  added closed per-status refusal tokens to the compare protocol.
+- Added a malicious-valid-protocol probe regression: a temporary executable
+  that emits a syntactically valid matched stream is rejected by the internal
+  binary pin before execution, even when it supplies its own digest.
+- The retained read-only schema-22 comparison now succeeds with `468/468`
+  lanes, zero refusals, zero mismatches, and comparison digest
+  `6d973808c8f698f48e1b284367dbf3032d9438348633ae2b74ece22a9b938053`.
+  This remains source-to-bridge numeric evidence only; native ownership,
+  engine semantics, collision behavior, and production integration remain
+  outside the claim.
+
+## 2026-08-26 - Superseded v1 schema-22 C++ bridge comparison seam (offline)
+
+- Added the development-only `offline_set_rotation_numeric_bridge_compare_probe`
+  and `tools/compare_set_rotation_bridge.py`. The controller authenticates the
+  exact four-role schema-22 admission, keeps 39 source/output records in
+  memory, and sends them through a held, hash-pinned C++ bridge descriptor.
+  The protocol is fixed-width, ASCII-only, capped, index-checked, and emits no
+  words, addresses, paths, or private capture content.
+- Historical v1 result: the retained diagnostic failed closed at `432/468`
+  lanes with one `inputComponentOutOfSupportedDomain` refusal in each pine04
+  run. The v2 contract corrected the bound to `abs(component) <= 2` and now
+  supersedes this result. No runtime or capture command was run.
+
+## 2026-08-26 - Tracked C++/Python numeric bridge parity harness (offline)
+
+- Replaced the ad-hoc parity probe with the tracked
+  `offline_set_rotation_numeric_bridge_probe` and bounded Python harness.
+  CTest now reproduces exactly 500 public vectors from seed `0x13579bdf`,
+  including explicit boundary/refusal records, and compares accepted words
+  bit-for-bit through the authenticated numeric-domain seam.
+- Added closed parser/comparator negative tests for malformed, truncated,
+  oversize, too-many-record, invalid-word, and unexpected-status output. The
+  core bridge and all native/production boundaries are unchanged.
+
+## 2026-08-26 - Superseded v1 owned-buffer C++ SetRotation numeric bridge (offline)
+
+- Added `ogc::EvaluateSetRotationNumericBridge`, a production-language,
+  numeric-only foundation with a copied four-word input and distinct owned
+  twelve-word output returned by value. The bridge is allocation-free,
+  word-oriented, and exposes only bounded refusal statuses or exact output
+  words.
+- Ported the authenticated helper graph with fixed-width integer binary32
+  nearest-even operations, exact shuffle/sign-XOR/scalar-lane/store order,
+  finite-normal-or-zero intermediate checks, and the component/envelope
+  bounds from the approved numeric certificate. Added CMake/CTest parity and
+  refusal coverage using public vectors independently generated by the
+  Fraction oracle. No collision, provider, CGID, native-object, or runtime
+  behavior changed.
+
+## 2026-08-26 - Superseded v1 numeric safe-domain reference (offline)
+
+- Corrected the independent Fraction oracle at the largest-subnormal to
+  least-normal boundary: exact ties-to-even and values above the midpoint now
+  accept the least normal, while values below that round to a nonzero
+  subnormal and refuse. Added both-sign boundary cases and bit-exact signed-
+  zero output comparisons.
+- Added temporary-fixture tests for the generic authenticated loader's
+  admission-source symlink, writable-mode, oversize, and post-open namespace
+  replacement refusal. The numeric tool/spec/certificate and admitted scope
+  are unchanged; no runtime or capture command was run.
+
+## 2026-08-26 - Superseded v1 general numeric SetRotation safe-domain certificate (offline)
+
+- Added the authenticated `tools/set_rotation_numeric_domain.py` certificate
+  and its tracked numeric-domain artifact. It machine-checks the complete
+  40-instruction helper order, named zero/one/sign-mask constants, and a
+  conservative magnitude envelope of `5` below the `2^3` ceiling.
+- The disconnected numeric seam accepts finite binary32 inputs with signed
+  zero and `abs(component) <= 1`, while refusing nonfinite/nonzero-subnormal
+  inputs and any non-normal intermediate or output. Every arithmetic operation
+  remains explicitly binary32 nearest-even with no FMA or reassociation.
+- This is numeric-only diagnostic evidence. The existing exact-corpus
+  evaluator remains exact-corpus-only; native ownership, engine semantics,
+  collision/provider/CLI/CGID integration, and production reachability remain
+  refused. No runtime or capture command was run.
+
+## 2026-08-26 - Corpus-admission interface and loader test hardening
+
+- Clarified that authenticated historical adapter evidence is required for
+  successful corpus-bounded admission; omission remains a bounded refusal.
+- Added descriptor-loader adversarial tests for source hash/content mutation,
+  writable mode, symlink, and post-open entry replacement. The exact-corpus
+  evaluator test now compares all 13 returned output tuples directly against
+  the held expected slices. No evidence scope or runtime behavior changed.
+
+## 2026-08-26 - Schema-22 corpus-bounded SetRotation admission (offline)
+
+- **Confirmed by one read-only authenticated admission:** the exact schema-22
+  set (three pine04 experiment roots plus the pine05 absence control) passes
+  the static/helper, adapter/layout, constant/MXCSR, candidate, and observed
+  caller-local range gates. The bounded result is
+  `semantic-admission-corpus-bounded`, `evaluator_admissible=true`, with
+  `468/468` model lanes and range proof digest
+  `6d06357058aa08f00a984805ce7d5095b048847df0adfe9d015aeeaac4dbcad8`.
+- The disconnected evaluator now authenticates admission and accepts only
+  exact membership in the declared 13-sample schema-22 corpus. Forged proof
+  flags, one-bit mutations, arbitrary inputs, and missing adapter evidence
+  remain refused. No production/provider/collision/CGID path imports or
+  invokes it.
+- This promotes only the exact controlled corpus diagnostic seam. General
+  quaternion inputs, native ownership, complete SetRotation/engine semantics,
+  and production collision/CGID equivalence remain **Unknown/refused**.
+
+## 2026-08-26 - Schema-22 exact-three pine04 plus pine05 control accepted
+
+- **Confirmed:** the exact-four held validator accepted three distinct
+  experiment-only pine04 roots and one distinct pine05 absence-control root:
+  schema 22, `agreement=true`, `absence_verified=true`, and
+  `pine04_runs=3`.
+- The bounded normalized-summary digest is
+  `4be2779f3652f8ce67c0daefea7b50cd1cdb6e048a7bb5d3c09706f037675154`; the
+  common source-identity digest is
+  `67a54525393c2722d7b84f404c1a0cdef8a4977bb171f5c4ecdad2be9482112f`.
+  Each accepted run has canonical setup and terminal outcome `0/0/0`, exact
+  schema-22 range evidence, and clean cleanup/retention with no owned
+  survivors or cleanup-failure artifact.
+- The initial sequential collection accidentally reached the control before
+  A3; no control was repeated. A3 was then collected once in the fresh leaf
+  and the exact-four validator accepted all four distinct roots. This is
+  recorded as operational history, not as additional evidence.
+- The accepted claim remains narrow: repeatable normalized schema-22
+  SetRotation experiment evidence for pine04 plus pine05 absence. Native
+  ownership, complete engine semantics, evaluator promotion, and production
+  collision/CGID equivalence remain **Unknown/refused**.
+
+## 2026-08-26 - First schema-22 Phase-B pine04 experiment run (one-run evidence)
+
+- **Confirmed:** exactly one fresh experiment-only pine04 run using the
+  rebuilt schema-22 DLL exited 0. Held validation accepted the ready
+  `treepineforest04.nif` record, the fixed caller-local range observation kind,
+  13 samples, source/destination sizes 16/48, 13/13 pre/post checks, and zero
+  overlap/overflow/refusal counts. Constants/MXCSR evidence was present and
+  every ABI-observer field was absent.
+- The bounded one-run semantic digest is
+  `30b25c565b0f05e13c04ecde2245f2d73805c7b62c7b50d7d9744bdc04fde188`; log,
+  manifest, setup, and terminal-outcome digests are recorded in the build
+  report. Setup and outcome are canonical successes (`0/0/0`), cleanup and
+  retention are zero, no `CleanupFailure` or registry transport remnant
+  remains, and no owned Skyrim/oracle process or `ogc-*` unit remains.
+- This is one-run supporting evidence only. Exact-three pine04 agreement and
+  the pine05 absence control remain **Unknown/pending**; evaluator and
+  production collision/CGID paths remain refused.
+
+## 2026-08-26 - Schema-22 Windows plugin rebuild and pin preflight (offline)
+
+- **Confirmed:** the pinned `localhost/grass-oracle-builder:latest` image
+  (`f0aba35807e4393777aa1ecd017b3a59f011b057a4eb08963328496d280669d5`,
+  digest `sha256:55e7e2d5a87947428d369ef1608962ac7736b13e3d9af767ffcb3b19cdc8120a`)
+  rebuilt the Windows plugin target containing `src/CollisionProbe.cpp` with
+  `VCPKG_MAX_CONCURRENCY=4` and build parallelism 4.
+- The ignored build output is a 1,427,456-byte `GrassOracle.dll` with SHA-256
+  `f2aed6201be7ea15c12984f96b0e4871c9040efb1138b554e2bda15e27dac47b`; the
+  package is 489,449 bytes with SHA-256
+  `4ace83b5dae872992cfb6eb50e32897477d4357a674361b8ed30536efb64ed2a`.
+  Collision schema-22 runner, manifest, capture-validator, and evidence-set
+  pins now accept only the rebuilt DLL identity; the historical `65ae...` DLL
+  identity is rejected.
+- This was a build/package and offline pin-propagation checkpoint only. No
+  deployment, profile mutation, runtime launch, capture, or native observation
+  occurred; runtime schema-22 range evidence remains **Unknown/pending**.
+
+## 2026-08-26 - Schema-22 Phase-A caller-local range non-alias contract (offline/static)
+
+- Bumped collision evidence to schema 22. Experiment-only records now carry
+  the fixed kind `verified-caller-source-destination-range-nonalias`, 13
+  samples, source/destination sizes 16/48, exact pre/post accepted counts,
+  and bounded overlap/overflow/refusal counters; no address-derived value is
+  serialized.
+- C++ derives checked integer half-open ranges immediately around each of the
+  13 synchronous SetRotation calls. C++/Python serializers, digests,
+  validators, evidence-set checks, and tests require the same exact contract;
+  pine05 and non-experiment records require the group absent/zero/empty.
+- This is a Confirmed implementation/test contract only. No schema-22 runtime
+  capture was run, schema-21 private evidence was not relabeled, and the
+  evaluator remains refused. A reviewed Phase-B run must collect fresh
+  schema-22 pine04 experiment records plus the pine05 absence control.
+
+## 2026-08-26 - Independent binary32 sqrt/division validation (offline/static)
+
+- Replaced the prior structurally similar sqrt/division test oracle with an
+  exact rational reference that brackets the significand independently and
+  decides ties by comparing against the adjacent midpoint. Square-root tests
+  use the exact squared-midpoint predicate `4*S` versus `D*(2*q+1)^2`;
+  division tests use direct adjacent-binary32 midpoint comparison.
+- Added explicit midpoint-parity, carry/exponent-boundary, signed-zero,
+  normal-limit, refusal, and deterministic random-normal coverage. Production
+  tools were unchanged; the four-root result remains `468/468` with evaluator
+  refusal at the native non-alias boundary.
+- Removed no runtime evidence and performed no Skyrim, Proton, Wine,
+  Gamescope, capture, or production-path work.
+
+## 2026-08-26 - Authenticated adapter/layout and exact numeric-boundary hardening (offline/static)
+
+- Reworked the retained SetRotation adapter analyzer to read the historical
+  log and its six-entry manifest through held no-follow descriptors, with
+  owner/mode/size/identity/readback checks and exact historical pins
+  `cf772b3f140ce0ae7b45f0593ea5895c162b5972c8b96a239913599ac9101cea` and
+  `772b4db1ccbf7248a9ddf746cc7915af60dd5db8fbb233811ecc9a955a25fd01`.
+- Replaced the decoder's mutable named temporary with a sealed Linux memfd
+  passed only as `/proc/self/fd/N`; decoder output is streamed with a hard cap
+  and timeout. The analyzer now authenticates five CommonLib header files by
+  exact SHA-256 and derives the layout binding from parsed field/static-assert
+  evidence. No unauthenticated CommonLib commit claim is emitted.
+- Kept adapter attribution limited to the authenticated controlled path and
+  the evaluator refused at `source-destination-nonalias-unproven`. The exact
+  binary32 normalize-first and transposed competitors remain bounded
+  diagnostics with stable `80/80/80` and `91/91/91` mismatches.
+- Added sealed-descriptor mutation/oversize decoder tests, exact binary32
+  square-root/division differential tests, and an MXCSR regression proving
+  bit 7 is the invalid-operation exception mask (not a reserved bit).
+- Offline only: no Skyrim, Proton, Wine, Gamescope, native runner, capture
+  mutation, hook, proprietary artifact, or production/provider/collision/
+  CGID linkage.
+
+## 2026-08-26 - Bounded SetRotation adapter attribution and normalize-first rejection (offline/static)
+
+- Added `tools/analyze_set_rotation_adapter.py`, a no-follow, owner-checked,
+  bounded private-window analyzer. It authenticates the retained two leaf
+  ranges, decodes only normalized instruction semantics, verifies the direct
+  tail chain and INT3 boundaries, and binds the source call/capture contract
+  to the pinned CommonLib declaration layout. It emits no raw bytes or private
+  paths and is loaded by the admission tool only after its source hash is
+  authenticated.
+- The exact adapter graph is now bounded evidence for the controlled path:
+  entry `RCX=hkpMotion*`, `RDX=caller quaternion address`; implementation
+  `R8=hkpMotion*+0x20`, `RCX=hkpMotion*+0x50`; helper stores remain the three
+  transform-column offsets. External capture attribution is closed only for
+  this source/layout-bound path. Source/workspace pointer non-alias remains an
+  inference and the diagnostic evaluator remains refused.
+- Implemented explicit integer-significand binary32 normalize-first and
+  normalize-first-transposed competitors with per-operation nearest-even
+  rounding, bounded finite-domain refusal, and stable private mismatches of
+  `80/80/80` and `91/91/91` lanes. The complete candidate inventory is now
+  evaluated and unique on the approved corpus; this is rejection evidence,
+  not semantic or production promotion.
+- Added adapter/parser/source-pin and semantic-admission tests. No runtime,
+  capture mutation, hook, proprietary artifact, or production/provider/
+  collision/CGID linkage was used.
+
+## 2026-08-26 - SetRotation ownership and candidate uniqueness remain refused (offline/static)
+
+- Added a machine-checked path-local caller/helper provenance pass. It binds
+  caller-supplied `RDX` forwarding, the helper destination to `RCX=R8`, the
+  `RDI=R8` workspace alias used by later stores, all three helper store
+  offsets, and the absence of caller overwrites after the call. Adapter origin
+  remains unproven; no controlled-input label is accepted without that proof.
+- Added a bounded named competitor inventory covering normalization, layout,
+  lane and constant-slot association, arithmetic ordering, MOVHLPS direction,
+  SHUFPS direction, and sign-mask variants. The exact private set has stable
+  nonzero mismatches for every implemented competitor; normalize-first remains
+  unsupported until a safe bit-level model exists, so uniqueness is not
+  admitted.
+- The descriptor-bound result remains evaluator-inadmissible and disconnected
+  from collision/provider/compile-plan/CLI/CGID paths. No runtime, capture
+  mutation, private value, or proprietary artifact was used.
+
+## 2026-08-26 - SetRotation semantic admission remains disconnected and refused (offline)
+
+- Added `tools/admit_set_rotation_semantics.py` and focused tests. The tool
+  authenticates the exact three held pine04 roots plus the pine05 absence
+  control, reuses the held evidence-set boundary, and keeps native words in
+  memory. Its bounded result classifies the authenticated constant vectors and
+  stable ambient MXCSR state without publishing words, samples, raw MXCSR, or
+  private paths.
+- The clean-room bit-oriented candidate executes the pinned SSE operation graph
+  with explicit binary32 rounding and matches all `468/468` lanes across the
+  three private experiment records. This is a diagnostic corpus result only;
+  the candidate remains refused because caller ownership is path-local and
+  competing candidate rejection is not yet proven. The existing public
+  evaluator therefore remains unconditionally fail-closed.
+- No collision/provider/compile-plan/CLI/CGID linkage, native run, capture
+  mutation, proprietary artifact, or raw private value was added.
+
+## 2026-08-26 - SetRotation semantic admission requires exact constant bits (offline)
+
+- Tightened named constant patterns so every nominal-zero lane is exactly
+  positive zero. Negative zero is refused rather than canonicalized because
+  XORPS observes the sign bit. Added structured trace checks for all six
+  SHUFPS immediates, MOVHLPS source-high-to-destination-low behavior, scalar
+  lane operations, and the three output stores.
+- Added synthetic source/root refusal and one-bit model-mismatch tests. The
+  approved held set still produces `468/468`; evaluator promotion remains
+  refused at caller ownership and competing-candidate gates.
+
+## 2026-08-26 - Static SetRotation helper IR remains fail-closed (offline)
+
+- Added the bounded normalized helper/caller specification
+  `tools/set_rotation_static_ir_spec.json` and verifier
+  `tools/set_rotation_static_ir.py`. It binds the approved evidence digests,
+  helper/implementation byte hashes, RVAs, complete normalized instruction
+  order, shuffle masks, constant-read order, result stores, direct call, and
+  post-call boundary. It authenticates the canonical decoder and corpus
+  validator sources through held no-follow descriptors. The caller record
+  accounts for the reviewed 37-entry bounded instruction inventory without
+  retaining code bytes.
+- Added `tools/set_rotation_internal_evaluator.py` and focused tests. The
+  binary32 input seam accepts signed zero, rejects non-finite/nonzero-subnormal
+  inputs, then refuses evaluation because constant semantic association and
+  MXCSR/safe-domain proof remain Unknown. No arithmetic candidate is promoted
+  and no production/provider/collision/CGID path is reachable.
+- This was an offline static change only. No Skyrim, Wine, Proton, Gamescope,
+  native runner, new capture, private raw constant, or proprietary artifact
+  was used or added.
+
+## 2026-08-26 - Static-proof provenance hardening (offline)
+
+- Corrected the decoder pin to the canonical
+  `tools/analyze_loaded_window.py` SHA-256 and bound both named source pins to
+  held `O_NOFOLLOW|O_CLOEXEC` descriptor reads with owner, size, identity,
+  readback, and hash checks. Duplicate JSON keys now refuse at every nesting
+  level, and evaluator input consumption is capped at five iterable items.
+- The schema-21 constant operands remain authenticated only within the private
+  same-image evidence boundary; their words/digests are not tracked and their
+  mathematical semantic association remains Unknown. The evaluator remains
+  refused even if an inadmissible caller requests it.
+
+## 2026-08-26 - Approved schema-21 SetRotation evidence set (bounded checkpoint)
+
+- Independent review approved three distinct pine04 experiment roots and one
+  distinct pine05 absence-control root through the existing held-descriptor
+  validator. The read-only result is schema 1,
+  `collision-loader-set-rotation-evidence-set`, `agreement=true`,
+  `absence_verified=true`, with normalized-summary digest
+  `4153dd9f93b77dab7ebcd22acc52ce9a9d9e469ac2c60a4549a55a3d776fbee8` and
+  source-identity digest
+  `be6b7abfc487047b660cebc21ed46abec2026cc3bf5099057bca15e14a1b9e9e`.
+- The narrow confirmed claim is repeatable normalized schema-21 SetRotation
+  experiment evidence for the stated controlled pine04 fixture and absence of
+  SetRotation evidence in the pine05 control. This does not prove external
+  `hkpMotion`, rigid-body, collision, CGID, engine ownership, complete
+  SetRotation semantics, or general semantic equivalence.
+- The next admitted milestone is a normalized static-helper IR plus a
+  disconnected clean-room bit-level internal quaternion-to-three-column-matrix
+  evaluator. Private captures, raw constants, proprietary binaries, and
+  Address Library data remain untracked.
+
+## 2026-08-26 - Explicit experiment-only ABI exclusion (offline/static)
+
+- The held schema-21 capture validator now rejects every normalized
+  SetRotation ABI-observer field unless it is false/zero/empty, including
+  arrays and site metadata; a populated held record cannot reach success.
+- The collision runner constructs its Proton environment with
+  `env -u GRASS_ORACLE_PRIVATE_SET_ROTATION_ABI_OBSERVER`, so a caller's
+  inherited observer enable cannot activate the rejected hook. Offline tests
+  cover the scrub and populated-observer refusal. No runtime command ran and
+  At this earlier static checkpoint the exact-three gate was still **Unknown**;
+  F-210 records its later narrow approval.
+
+## 2026-08-26 - Held-capture semantic validation and audited plugin binding (offline/static)
+
+- Moved schema-21 semantic admission after the descriptor-bound publisher.
+  `tools/validate_collision_capture.py` now reads the already-published
+  `GrassOracle.log` only through the held capture FD, authenticates the
+  existing summarizer source from bounded bytes, and preserves the capsule,
+  pine04 target/helper, experiment/constants/MXCSR, and motion-window checks.
+- Full-mode publication now receives the actual source, staged plugin, and
+  Address Library hashes and refuses any mismatch against the audited plugin
+  (`65ae0ae6...`) or Address Library (`c4093c56...`) identities before
+  publication. A changed-but-equal source/overlay pair cannot satisfy the
+  manifest's fixed identity labels.
+- Missing, malformed, replaced, and semantically invalid held logs fail before
+  `runner_final_success` or successful `NativeRunOutcome.json`. No runtime
+  command was executed at that earlier static checkpoint; F-210 records the
+  later narrow evidence-set approval.
+
+## 2026-08-26 - Descriptor-bound final capture publication (offline/static)
+
+- Replaced the collision runner's pathname-based final artifact and
+  `SHA256SUMS` publication with the authenticated bounded
+  `tools/write_collision_capture_manifest.py` helper. It reads
+  `GrassOracle.log`, `Skyrim.ini`, and `SkyrimPrefs.ini` from the held runtime
+  directory descriptor and creates all three capture files plus the closed
+  six-entry manifest under the held capture descriptor using no-follow,
+  exclusive owner-only files, fsync, readback, and post-close identity checks.
+- Existing destination files, symlinks, root replacement, source mutation,
+  oversize input, and manifest-entry substitution fail closed without touching
+  outside sentinels. Optional diagnostic files remain outside this six-entry
+  evidence manifest. A publication failure is recorded as a failed terminal
+  stage and cannot reach successful `NativeRunOutcome.json` publication.
+- Offline adversarial tests cover held-root replacement, independent-FD
+  truncation/growth, final-entry replacement, malformed/oversize native
+  outcomes, same-inode mutation, signal statuses 130/143, and telemetry
+  failure override. No Proton, Wine, Gamescope, Skyrim, native runner, or
+  private capture command was executed; the exact-three/control gate was still
+  pending at that earlier static checkpoint and is superseded by F-210.
+
+## 2026-08-26 - Schema-21 experiment-only evidence-set admission (offline/static)
+
+- The isolated collision runner now rejects
+  `--capture-motion-set-rotation-abi-observer` before setup or runtime with
+  the stable `unwind_metadata_unproven` reason and directs operators to the
+  experiment-only SetRotation route. The rejected C++ observer remains
+  fail-closed and unchanged.
+- Added `tools/validate_collision_evidence_set.py`, which admits exactly three
+  distinct pine04 experiment captures and one distinct pine05 absence control.
+  It authenticates the project validator modules from bounded in-memory source
+  bytes, holds all capture roots by no-follow descriptors, validates canonical
+  setup/outcome artifacts, and checks the exact six-entry SHA256SUMS grammar
+  including the three non-file identity labels emitted by the runner.
+- The validator requires schema-21 ready experiment/constants/MXCSR evidence,
+  explicitly zero/absent ABI fields, exact-three normalized agreement, and a
+  leakage-free pine05 control. It emits only bounded role identities and
+  digests. No native run, arithmetic promotion, or private capture was added;
+  the required exact-three/control evidence set was still pending at that
+  earlier static checkpoint; F-210 records its later narrow approval.
+- The runner's three real `SHA256SUMS` entries are now emitted relative to the
+  held capture root, matching the validator's closed basename grammar; the
+  three source/overlay labels remain identity-only entries.
+- Admission pins the reviewed GrassOracle build and Address Library hashes and
+  reports a bounded aggregate source-identity digest without exposing paths or
+  private bytes.
+- The shell runner no longer exports or validates the historical ABI-observer
+  environment after parser refusal; only experiment-only static evidence can
+  proceed through the runner.
+
+## 2026-08-25 - Native terminal outcome telemetry and scoped cleanup audit (static)
+
+- Added the owner-only descriptor-bound `NativeRunOutcome.json` artifact for
+  post-prelaunch full-mode terminal paths. It records only bounded body,
+  cleanup, and retention statuses plus fixed stage/reason categories; exclusive
+  creation, fsync, inode/mode/owner checks, canonical readback, and held-FD
+  identity checks are required. Raw native logs, paths, argv, and child output
+  are not copied into this artifact.
+- Collision lifecycle traps now attempt cleanup and retention before publishing
+  the outcome, preserve the exact body status, and fail closed on telemetry
+  publication failure. Cleanup failures retain their existing
+  `CleanupFailure.json` evidence with the actual retention status. Setup-only
+  continues to publish no native outcome.
+- The native refusal in retained preflight-05 is confirmed statically as the
+  existing `RuntimeObserverInstallGate` `unwind_metadata_unproven` gate in
+  `src/RestorableContextHook.cpp`/`src/CollisionProbe.cpp`, before ABI range
+  instrumentation; no C++ approximation or runtime retry was made. Scoped
+  cleanup scans use held cgroup membership and never fall back to global
+  `/proc`; the previously observed permission denial came from a separate
+  manual unscoped scan.
+- Offline tests cover success, body failure, cleanup/retention failure,
+  impossible combinations, exclusive/symlink publication, private-sentinel
+  absence, numeric outer status, and scoped unrelated-process exclusion.
+
+## 2026-08-26 - Full-mode pine04 preflight-05 refused native publication
+
+- Executed exactly one approved fresh pine04
+  `--capture-motion-set-rotation-abi-observer` run. The setup artifact was
+  accepted as schema 1 `staging-preconditions/success`, `child_status=0`,
+  `reason=setup-complete`, 150 bytes, SHA-256
+  `6d075723234bafa52c1e274f8100ce8d36d3b1c376c1754b8149a9a5ecdf7891`.
+- The retained private schema-21 record identifies the exact pine04 fixture but
+  has status `unreadable`; the existing bounded validator rejects normalized
+  native evidence because the requested ABI-observer and pine04 reset contract
+  were not accepted. No public native summary, `SHA256SUMS`, or capture log was
+  published.
+- Staged plugin and Address Library identities matched their reviewed source
+  hashes. No `CleanupFailure.json`, registry transport object, CGID output, or
+  exact-prefix command survivor was observed after the run; authoritative
+  cleanup publication and the numeric outer status were not returned by the
+  terminal session and remain **Unknown**. No retry was performed.
+
+## 2026-08-25 - Full prelaunch staging transaction and large-reference profile hardening (static)
+
+- Consolidated full-mode overlay, fresh Grass, prefix Documents/INI/log
+  construction, configuration copies, and log reset into one bounded
+  descriptor-relative transaction. Every destination component is opened with
+  `O_NOFOLLOW|O_CLOEXEC`, identities are revalidated, prohibited entries are
+  required absent, and fresh-root setup performs no recursive or pathname
+  cleanup.
+- Pinned the large-reference profile-attestor source to the reviewed
+  `d165c78f...` digest, including canonical override paths, and routed its
+  verify-only, tagged prefix-init, and registry command handoffs through the
+  collision loader's bounded in-memory source/marker protocol. No runtime
+  command ran; preflight-04 remains generic **Unknown**.
+
+## 2026-08-25 - Descriptor-relative plugin staging hardening (static)
+
+- Replaced the two plugin/Address Library pathname copies with a bounded
+  descriptor-relative inline copier. It authenticates source bytes and hashes,
+  opens the held runtime directory chain with `O_NOFOLLOW|O_CLOEXEC`, creates
+  destinations with `O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC`, and
+  fsyncs/revalidates file and directory identities before acceptance.
+- The staging child retains only the exact runtime-root descriptor needed for
+  the copier; all registered capture/cgroup/profile/tool descriptors are
+  closed and checked for non-inheritance. Existing typed plugin-copy,
+  Address-Library-copy, and staged-identity outcomes remain distinct.
+- Added source symlink/hash mutation, destination symlink/regular-file,
+  plugins-directory substitution, source mutation, identity mismatch, exact
+  copy, and sensitive-FD closure tests. No runtime command ran; preflight-04
+  remains generic **Unknown** at substage level.
+
+## 2026-08-25 - Typed full-mode staging diagnostics and parent-scope repair (static)
+
+- Repaired the full-mode overlay destination scope: canonical plugin and
+  Address Library destinations are defined and validated in the runner parent
+  before staging, remain available to post-stage hash consumers under
+  `set -u`, and are no longer assigned only inside the staging subshell.
+- Replaced generic staging status leakage with bounded allowlisted substage
+  categories for root/Data enumeration and links, plugin/Address Library
+  copies, staged identity/hash mismatch, sanitization, config/directory
+  creation, and log reset. The staging child suppresses raw command streams;
+  unknown statuses fail closed and never reach Gamescope.
+- Added offline exact-copy, parent-consumer, failure-injection, malformed
+  status, and private-sentinel tests. The retained preflight-04 artifact stays
+  `staging-preconditions/failed/child_status=1` and its earliest substage is
+  **Unknown**; no runtime command was run for this repair.
+
+## 2026-08-26 - Full-mode pine04 preflight-04 refused before native capture
+
+- Executed exactly one approved full-mode command with the new capture leaf;
+  it exited 1 and published a bounded schema-1
+  `staging-preconditions/failed/child_status=1` artifact. The artifact is 163
+  bytes, mode `0600`, SHA-256
+  `bc61815c9f77d323cadbcd36f3781d118efea67f0146e7bdc88ae4b818cc1502`.
+- The runner-created runtime root was preserved as failure evidence. Cleanup
+  left zero dedicated-prefix survivors and emitted no `CleanupFailure.json`;
+  no native log/summary/schema, Gamescope, Skyrim, process-ownership, or
+  loaded-window output exists. Overlay game links were created before the
+  refusal, but no GrassOracle or Address Library destination file exists, so
+  no plugin/AL staging identity is claimed.
+- No retry, pine05, comparator, candidate, GUI, or normal Steam/mod-manager
+  state was accessed. Constants/RVAs/words, MXCSR boundaries, ABI/helper/
+  target contracts, and exact native fixture evidence remain **Unknown** for
+  this refusal.
+
+## 2026-08-26 - Fresh setup-06 prelaunch success (one approved run)
+
+- Executed exactly one approved
+  `--prelaunch-setup-only` collision command. The current schema-1
+  `PrelaunchSetup.json` records `registry-readback/success`,
+  `child_status=0`, and `setup-only-complete`; its bounded artifact SHA-256 is
+  `14b180eac27532c559e29d935958692fe84290ba8877271ca88252653b8a7f98`.
+- Cleanup completed before retention: the fresh dedicated runtime root was
+  retained after zero dedicated-prefix survivors were observed, no
+  `CleanupFailure.json` was emitted, and the temporary `ogc-registry`
+  directory/script/output are absent. The capture contains only the typed
+  setup artifact and private Proton diagnostics; no native capture, schema,
+  Skyrim, Gamescope, plugin, Address Library, or overlay staging evidence was
+  produced.
+- No retry, full-mode launch, native capture, pine05, comparator, or candidate
+  work was performed. Setup-05 remains **Unknown**; setup-06 is a confirmed
+  setup-only checkpoint, not native/runtime evidence.
+
+## 2026-08-25 - Mandatory profile-attestation proof and fail-closed outcomes (static)
+
+- Made the configured profile diagnostic descriptor mandatory: verify-only
+  accepts exactly one `profile-status=attested` line, while executable wrapper
+  paths accept exactly one `profile-status=profile-attested` line before
+  attributing Proton child status. Empty, duplicate, malformed, oversized, or
+  mode-mismatched payloads become `profile-status-unavailable` and cannot
+  authorize prefix success or registry validation.
+- The selected-Proton attestor now propagates diagnostic FD inheritable/write/
+  close failures and does not exec Proton after a failed positive-marker
+  emission. The no-FD legacy path remains optional. Registry output is not
+  consumed by the validator until profile proof exists.
+- Added adversarial no-marker status, duplicate/mismatch/oversize protocol,
+  diagnostic-FD failure, and no-validator-consumption tests. Updated source
+  pins. No Proton, Wine, Gamescope, Skyrim, or native runtime command ran;
+  setup-05 remains **Unknown**.
+
+## 2026-08-25 - Typed profile diagnostics and authenticated full launcher (static)
+
+- Added a bounded fixed-line profile diagnostic protocol over an inherited
+  close-before-exec pipe. It reports only allowlisted source/profile refusal
+  categories; raw profile, Proton, registry, paths, argv, and exception text
+  are not retained. A `profile-attested` marker separates a later Proton
+  child failure from profile attestation failure while preserving the exact
+  five read-only selected-Proton witness descriptors.
+- Tightened `PrelaunchSetup.json` so profile-attestation accepts only protocol
+  categories or truthful unavailable/nonzero statuses; prefix-missing and
+  registry/staging reasons are rejected at that stage. Profile success never
+  publishes a setup artifact.
+- Full-mode headless launch now loads the pinned attestor source with the same
+  bounded `O_NOFOLLOW|O_CLOEXEC` read/hash/identity/close-before-compile
+  boundary and passes the exact digest and bounded loader argv. No Proton,
+  Wine, Gamescope, Skyrim, or native runtime command was executed.
+
+## 2026-08-25 - Remove redundant pre-capture profile re-exec (static)
+
+- Removed the whole-runner pre-cgroup profile-source re-exec, inherited
+  `OGC_COLLISION_PROFILE_*` protocol, and parent profile descriptor
+  registration. Profile verification, prefix initialization, registry add,
+  and query production now all use the existing just-in-time authenticated
+  in-memory loader after the capture/cgroup boundary exists.
+- Added typed `profile-attestation` refusal publication for post-capture
+  loader failures, while preserving the five-input selected-Proton gate and
+  sensitive-FD closure. The setup-05 early refusal remains **Unknown**; this
+  repair does not retroactively identify its stage. No runtime command was run
+  for this repair.
+- Focused collision tests pass 48/48 and full Python discovery passes 416 with
+  one skip. The fixed-command and selected-Proton final pathname TOCTOU
+  residuals remain unchanged.
+
+## 2026-08-25 - Fresh setup-05 prelaunch refusal
+
+- Ran exactly one approved `pine04 --prelaunch-setup-only` command through the
+  isolated collision runner. It exited 1 before a fresh capture artifact or
+  fresh runtime root was observed; no `PrelaunchSetup.json`, category, digest,
+  or raw query output was published. The exact prelaunch stage is **Unknown**
+  because the refusal was not durably categorized.
+- No plugin/Address Library/overlay staging, Gamescope, Skyrim, native
+  capture, pine05, comparator, or candidate work was reached. No exact
+  project-owned unit remained. No retry was performed. This does not establish
+  registry readback or cleanup/retention success.
+
+## 2026-08-25 - Authenticated-byte source loaders for collision preflight (static)
+
+- Replaced production transport/validator/profile source execution through
+  held-source path descriptors with fixed child-boundary loaders. Each loader
+  opens the canonical source using `O_NOFOLLOW|O_CLOEXEC`, bounds and hashes
+  the bytes, rechecks descriptor/path identity, closes the source descriptor,
+  and only then compiles the verified in-memory bytes with `__main__` semantics
+  where required. Validator execution uses the same verified-byte boundary.
+- Removed production Bash redirection acquisition of transport and validator
+  source descriptors. The selected five-input Proton profile gate and all
+  producer/validator FD-closure boundaries remain in force. Added behavioral
+  replacement, symlink, `O_NOFOLLOW`, and no-payload-execution tests. No
+  runtime command was run.
+- A same-UID writer can still race the fixed `.cmd` pathname after its final
+  re-attestation and before Wine lookup, and selected Proton's final executable
+  pathname lookup remains a TOCTOU boundary. These loaders do not claim
+  immutable loaded-runtime provenance.
+
+## 2026-08-25 - Held-source authentication for collision preflight (historical checkpoint)
+
+- This earlier checkpoint bound the collision runner's transport, validator,
+  and selected-Proton profile-attestor inputs to canonical regular files,
+  held descriptors, bounded SHA-256 rechecks, and runner-pinned source
+  digests. The later authenticated-byte-loader checkpoint above supersedes
+  the transport/validator execution detail while retaining the same profile
+  and FD-closure gates.
+- Added executable descriptor-inheritance tests and runner source-pin tests.
+  Prefix initialization, registry add, and registry-query production retain the
+  exact five-input selected-Proton profile gate. No runtime command was run.
+- The fixed command remains subject to a same-UID mutation between final
+  re-attestation and Wine pathname lookup; pre/post re-attestation does not
+  prove the exact bytes executed. This residual is not promoted to immutable
+  loaded-runtime provenance.
+
+## 2026-08-25 - Hardened fixed-command collision transport (static)
+
+- Strengthened descriptor-bound cleanup: every fixed script/output unlink and
+  registry-directory removal rechecks the exact object identity created by
+  this invocation. Replacements or renamed/replaced directories are retained
+  rather than deleted, and cleanup failure makes no claim that raw query data
+  was removed.
+- Added held-descriptor SHA-256 and size gates for the transport and validator,
+  plus a 512-byte allowlisted protocol boundary. Over-cap output is never
+  read; status 9 is limited to producer status 0 or 141, while nonzero,
+  ambiguous, and timeout outcomes remain conservative.
+- Prefix initialization, registry add, and query production now invoke only
+  the exact selected-Proton profile attestor. The global raw-argv Skyrim
+  preflight was removed; the dedicated scoped lifecycle remains the ownership
+  gate. No runtime command was run.
+
+## 2026-08-25 - Fixed command-file registry transport (static)
+
+- Replaced the collision setup registry-readback stdout pipe with an ephemeral,
+  descriptor-bound fixed command/output transport. The held Proton prefix and
+  `drive_c/ogc-registry` directory are identity-checked before and after the
+  producer; the fixed script and output are bounded, owner-only, and removed
+  descriptor-relatively before the numeric-only result protocol is emitted.
+- Producer stdout/stderr and validator output are suppressed at the child
+  boundary. Query bytes never enter `PrelaunchSetup.json` or public output;
+  transport cleanup failure, timeout, unavailable status, and validator
+  categories remain distinct fail-closed outcomes. No runtime command was run
+  for this implementation change.
+- The selected Proton script still has a final pathname-to-exec race despite
+  immediate profile rechecks; the collision validator executes from held
+  source bytes. The fixed command has a same-UID pathname mutation residual,
+  and no immutable executable provenance is claimed.
+- Added fake-Proton behavioral coverage for output/script replacement, cleanup,
+  over-cap precedence, ambiguous status 125, producer stderr and sensitive-FD
+  containment, plus direct timeout protocol coverage.
+
+## 2026-08-25 - Fresh setup-04 empty-stream discriminator
+
+- Ran exactly one approved fresh `pine04 --prelaunch-setup-only` command. It
+  exited 1 at registry readback and published the current bounded
+  `registry-query-empty` reason (validator status 3, `child_status=null`).
+  The owner-only artifact SHA-256 is
+  `b684f686467664cac62f43c316f599b184cfe9e1b1a3a1b5f5bb9752bb6a20c5`.
+- No plugin or Address Library staging, overlay `Data`, Gamescope, Skyrim, or
+  native capture occurred. No `CleanupFailure.json` or project-owned unit
+  remained; the exact ignored runtime root is retained as failure evidence.
+  No retry or broader runtime experiment was performed.
+
+## 2026-08-25 - Split empty and oversize registry telemetry
+
+- Split new validator output into `registry-query-empty` (status 3) and
+  `registry-query-oversize` (status 9), preserving statuses 4-8. Empty is
+  accepted only with producer status 0; oversize is accepted with producer
+  status 0 or SIGPIPE-style 141. Ambiguous combinations remain fail-closed.
+- Retained schema-1 combined `registry-query-empty-or-oversize` artifacts
+  remain readable only through the explicit legacy validator; the new
+  descriptor-bound writer rejects that pre-split reason before creating a
+  file. No runtime command was run for this split.
+- Added an adversarial descriptor-bound publication test proving a combined
+  legacy reason is rejected before `PrelaunchSetup.json` creation, while the
+  legacy validator still accepts the retained artifact shape.
+
+## 2026-08-25 - Historical setup-03 categorical verification
+
+- The historical setup-03 `pine04 --prelaunch-setup-only` verification
+  reached registry readback and failed closed with the pre-split combined
+  reason `registry-query-empty-or-oversize`, `child_status=null`. The artifact
+  is independently readable through the legacy validator; it is not a new
+  bounded empty/oversize result and does not distinguish the subcause.
+- No plugin or Address Library staging, overlay `Data`, Gamescope, Skyrim, or
+  native capture occurred. The ignored runtime/capture failure evidence is
+  retained; no retry or broader runtime experiment was performed.
+- Read-only inspection of the retained prefix found exactly one target key
+  section and one well-formed string value row matching the intended overlay;
+  this is prefix-state evidence only and does not promote the failed query.
+
+## 2026-08-25 - Categorical registry-readback refusal telemetry
+
+- Added bounded private validator statuses for empty/oversize input,
+  decode/format failure, row-count mismatch, name/type mismatch, exact-value
+  mismatch, and traversal. The shell maps only these statuses to allowlisted
+  `PrelaunchSetup.json` reasons; unknown statuses remain generic failure.
+- Validator stderr no longer echoes stream-derived text. Query output and
+  values never enter telemetry. The retained setup-02 artifact predates this
+  taxonomy and remains the historical generic refusal; no runtime retry was
+  performed for this static repair.
+- The producer stderr is suppressed at the query pipeline boundary. External
+  status 125 is now conservatively recorded as `child-status-unavailable`,
+  never as a forgeable wrapper-cause claim. Empty status 3 is accepted only
+  with producer status 0; oversize status 9 has explicit precedence for
+  producer status 0 or SIGPIPE-style 141. Other simultaneous failures remain
+  conservative.
+
+## 2026-08-25 - Post-hardening collision setup-only verification
+
+- The one approved fresh post-hardening setup-only run reached the bounded
+  registry query stage; the bounded exact-row validator rejected the stream;
+  category **Unknown**.
+  The owner-only artifact records `registry-readback` / `failed`,
+  `child_status=null`, and `registry-readback-failed`. The raw pipe is not
+  retained by contract, so no narrower parser cause is claimed.
+- The dedicated prefix and empty overlay were retained as ignored failure
+  evidence. No `CleanupFailure.json` was emitted; no plugin or Address Library
+  was staged, and Gamescope, Skyrim, and native capture were not started. No
+  second verification, retry, or other experiment was run.
+
+## 2026-08-25 - Collision prelaunch setup telemetry and setup-only boundary
+
+- Added a bounded owner-only `PrelaunchSetup.json` contract for the isolated
+  collision runner. It records only an allowlisted setup stage, status, child
+  exit status, and reason, and is published through the held capture-directory
+  descriptor with exclusive 0600 creation and identity rechecks.
+- Prefix initialization, registry add/readback, and full-mode staging now use
+  one shared child boundary that closes authenticated sensitive descriptors
+  before external execution. The developer-only `--prelaunch-setup-only`
+  mode stops after registry readback and never stages the plugin, Address
+  Library, Gamescope, or Skyrim.
+- The earlier pre-hardening setup-only diagnostic's `reg.exe query` returned zero
+  and the pre-hardening artifact recorded registry-readback success, but the
+  query value was not retained or validated. It then refused because the
+  runner attempted retention before exact-prefix cleanup. Its retained
+  `CleanupFailure.json` truthfully records `runtime-retain-precondition` /
+  `retain-precondition`, cleanup status 0, retention status 1, and scoped
+  ownership. The runner now requires bounded exact-value validation before
+  success and performs cleanup before retention; static tests pass, but no
+  second setup-only run was made.
+- Registry readback now travels through a bounded FD-safe pipe to an
+  allowlisted parser requiring exactly one case-sensitive `installed path`
+  `REG_SZ` row equal to the expected overlay. Artifact publication enforces
+  exact stage/status/reason/child-status combinations and two readback passes
+  with descriptor-relative identity checks. The mode matrix explicitly rejects
+  loaded-window plus ownership and every setup-only plus diagnostic pairing.
+
+## 2026-08-25 - Schema-21 SetRotation constant/MXCSR evidence gate
+
+- Extended the private pine04 SetRotation experiment to schema 21. Before
+  sampling, it reads exactly three aligned 16-byte operands from the same
+  attested main image at RVAs `0x193B300`, `0x193AF40`, and `0x193B310`,
+  requiring bounded read-only `MEM_IMAGE`/rdata ranges and two-phase equality.
+  Only lowercase SHA-256 values and normalized little-endian words enter the
+  public record; raw bytes are emitted only to the ignored private log mode.
+- Captured owner-thread MXCSR immediately before and after the three reset/
+  restoration boundaries and all 13 identity/input calls. Validation requires
+  valid reserved bits, pair stability, and one value across the complete
+  sequence. The helper is SSE-only in the audited window, so no x87 state is
+  claimed.
+- Added strict C++/Python schema parity, exact-three agreement/bit-mutation
+  tests, and a pine05 absence-control validator. Two fresh isolated pine04
+  preflights emitted schema-21 `ready` records whose retained native logs pass
+  normalized validation for the three operand and MXCSR groups, but both were
+  refused during exact-prefix cleanup before transactional publication. The
+  first refusal predates durable cleanup telemetry; the second carries an
+  owner-only `CleanupFailure.json` identifying
+  `cleanup-prefix-scan`/`scan-failed` with statuses 1/1. Reproducing the
+  unscoped scanner against the exact prefix showed refusal on an unrelated
+  unreadable `/proc` environment; the runner now enters the existing transient
+  cgroup scope before cleanup, so future scans use only the held membership
+  snapshot and revalidation boundary. **Unknown residual:** a descendant that
+  migrates before the first `cgroup.procs` snapshot, or deliberately launches
+  into another user-systemd unit, is outside this scanner's discoverability
+  proof; no impossible-containment claim is made.
+  No three-run agreement, pine05 absence control, or B run exists; no
+  arithmetic candidate or production/provider/compile-plan/CGID wiring was
+  added. External entry ownership, constant semantic association, and safe
+  MXCSR/domain proof remain Unknown.
+- Repaired the collision-runner lifecycle so cleanup and retention statuses
+  are computed once, successful retention cannot fabricate a failure marker,
+  signal/EXIT paths are single-publication and writer failures remain
+  fail-closed. Added the shared child boundary that closes authenticated
+  cgroup/capture/runtime descriptors before Proton, registry, Gamescope, and
+  diagnostic descendants. Executable trap, marker, inherited-FD, and scoped
+  scanner tests cover these boundaries. The one separately authorized
+  post-repair `preflight-03` runner attempt reached dedicated Proton prefix
+  and registry setup, then exited with status 1 before plugin or Address
+  Library staging, Gamescope/Skyrim launch, or native capture. Its fresh
+  capture contains only the bounded Proton log; no schema-21 record, private
+  constants, accepted artifact, or cleanup-failure marker exists. The fresh
+  runtime root remains retained by the failure-evidence policy; no separate
+  retention-status artifact was emitted, so this attempt is not promoted as
+  final containment proof. The runner's inner failure stage was not durably
+  reported, so the cause is not narrowed beyond that artifact boundary. No
+  further runtime launch was made.
 
 ## 2026-08-25 - SetRotation helper static ABI promotion audit
 
@@ -18,11 +3653,14 @@ yet a release-version changelog.
   This materially strengthens static evidence without claiming a generalized
   ABI or arithmetic provider.
 - Three RIP-relative helper constants resolve to `0x193B300`, `0x193AF40`,
-  and `0x193B310`, but no authenticated data windows for them are present.
-  MXCSR/FTZ/DAZ/rounding/exception preconditions and external entry ownership
-  therefore remain Unknown. No helper arithmetic or production/provider/CGID
-  wiring was added; the exact blocker and next private evidence are recorded
-  in F-183 and the corrected experiment/ADR-0048.
+  and `0x193B310`. At this pre-schema-21 checkpoint, no authenticated data
+  windows for them were present in the inspected logs; later schema-21
+  evidence authenticated the ordered same-image operands privately, while
+  their semantic association remains Unknown. MXCSR/FTZ/DAZ/rounding/
+  exception preconditions and external entry ownership therefore remain
+  Unknown. No helper arithmetic or production/provider/CGID wiring was added;
+  the historical blocker is recorded in F-183 and the corrected
+  experiment/ADR-0048.
 
 ## 2026-08-25 - In-memory collision logical-CGID assembly preflight
 
@@ -2548,3 +6186,11 @@ yet a release-version changelog.
   a caller-controlled trusted target directory and does not claim protection
   against post-create namespace races. Standard and pinned-LZ4 matrices remain
   23/23.
+## 2026-08-28 - F-267 authentication-chain propagation
+
+- Propagated the current authenticated outcome-writer hash through the
+  collision evidence validator and the disconnected SetRotation/static-IR,
+  numeric-domain, adapter, owner-candidate, and bridge tools. Historical hash
+  records were retained unchanged; current pins are listed in `SOURCES.md`.
+- Full Python discovery is clean at **698 tests** (**7 skipped**). No runtime
+  was launched.

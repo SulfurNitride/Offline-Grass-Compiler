@@ -1,4 +1,5 @@
 #include "ogc/NifCollisionOwnerAttachment.h"
+#include "ogc/NifNormalizedOwnerTransformComposition.h"
 
 #include <array>
 #include <cmath>
@@ -171,6 +172,13 @@ namespace
                 result.triangles[0].vertices[0] ==
                     ogc::CollisionVec3{ 4.0F, 6.0F, 0.0F },
             "parent times local composition uses binary64 and preserves order");
+        const auto shared = ogc::ComposeNifNormalizedOwnerTransform(path);
+        Require(
+            shared && shared.transform.translation ==
+                    result.composedTransform.translation &&
+                shared.transform.rotation == result.composedTransform.rotation &&
+                shared.transform.scale == result.composedTransform.scale,
+            "owner attachment uses the shared normalized composition seam");
 
         auto negative = IdentityPath();
         negative[1].transform.scale = -2.0F;
@@ -256,8 +264,35 @@ namespace
             Asset(std::move(overflowPath)), std::vector{ Triangle() });
         Require(
             overflow.status ==
-                ogc::NifCollisionOwnerAttachmentStatus::nonFiniteOutput,
-            "double composition overflow is rejected before geometry output");
+                ogc::NifCollisionOwnerAttachmentStatus::nonFiniteOutput &&
+                overflow.failingPathElement ==
+                    (std::numeric_limits<std::size_t>::max)() &&
+                overflow.error == "owner transform composition is non-finite",
+            "double composition overflow preserves the legacy status, sentinel, and error");
+
+        auto nonFinitePath = IdentityPath();
+        nonFinitePath[1].transform.translation[1] =
+            std::numeric_limits<float>::quiet_NaN();
+        const auto nonFinite = ogc::AttachNifCollisionOwnerSpace(
+            Asset(std::move(nonFinitePath)), std::vector{ Triangle() });
+        Require(
+            nonFinite.status ==
+                    ogc::NifCollisionOwnerAttachmentStatus::malformedPath &&
+                nonFinite.failingPathElement == 1u &&
+                nonFinite.error ==
+                    "catalog owner path contains a non-finite or zero-scale transform",
+            "non-finite path input preserves the legacy malformed status, index, and error");
+
+        auto zeroScalePath = IdentityPath();
+        zeroScalePath[1].transform.scale = 0.0F;
+        const auto zeroScale = ogc::AttachNifCollisionOwnerSpace(
+            Asset(std::move(zeroScalePath)), std::vector{ Triangle() });
+        Require(
+            zeroScale.status ==
+                    ogc::NifCollisionOwnerAttachmentStatus::malformedPath &&
+                zeroScale.failingPathElement == 1u &&
+                zeroScale.error == nonFinite.error,
+            "zero-scale path input uses the same legacy malformed diagnostic");
 
         auto degeneratePath = IdentityPath();
         degeneratePath[1].transform.translation[0] = 1.0e8F;

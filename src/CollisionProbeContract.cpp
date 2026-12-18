@@ -4,6 +4,7 @@
 #include <bit>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <limits>
 
 namespace grass_oracle::collision_probe
@@ -719,8 +720,110 @@ namespace grass_oracle::collision_probe
             result.error = "capture lacks bounded native shape identity evidence";
             return result;
         }
+        const bool traceDiscriminator =
+            capture.nativeRigidMotionSetRotationTraceDiscriminatorPresent;
+        const bool m00Discriminator =
+            capture.nativeRigidMotionSetRotationM00DiscriminatorPresent;
+        const bool branchTriad =
+            capture.nativeRigidMotionSetRotationBranchTriadPresent;
+        const auto branchTriadFieldsAreZero = [&capture]() {
+            return capture.nativeRigidMotionSetRotationBranchTriadRole.empty() &&
+                capture.nativeRigidMotionSetRotationBranchTriadBranch.empty() &&
+                capture.nativeRigidMotionSetRotationBranchTriadObservationKind.empty() &&
+                std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationBranchTriadMatrixBits,
+                    [](std::uint32_t value) { return value == 0u; });
+        };
+        if ((traceDiscriminator && m00Discriminator) ||
+            (branchTriad && (traceDiscriminator || m00Discriminator))) {
+            result.error = "SetRotation discriminator modes overlap";
+            return result;
+        }
+        if (traceDiscriminator &&
+            (path.normalized != kControlledTraceFixturePath ||
+             capture.nativeRigidMotionSetRotationTraceDiscriminatorObservationKind !=
+                 "verified-trace-positive-owner-rotation" ||
+             capture.collisionOwnerWorldRotationBits !=
+                 kControlledTraceOwnerWorldRotationBits)) {
+            result.error = "controlled trace discriminator evidence is malformed";
+            return result;
+        }
+        if (m00Discriminator &&
+            (path.normalized != kCapsulePine05FixturePath ||
+             capture.nativeRigidMotionSetRotationM00DiscriminatorObservationKind !=
+                 kControlledM00ObservationKind ||
+             capture.collisionOwnerWorldRotationBits !=
+                 kControlledM00OwnerWorldRotationBits)) {
+            result.error = "controlled m00 discriminator evidence is malformed";
+            return result;
+        }
+        if (branchTriad) {
+            const auto& branch =
+                capture.nativeRigidMotionSetRotationBranchTriadBranch;
+            const auto expectedMarker =
+                branch == "m00" ?
+                    "verified-schema25-largest-diagonal-m00-owner-rotation" :
+                branch == "m11" ?
+                    "verified-schema25-largest-diagonal-m11-owner-rotation" :
+                branch == "m22" ?
+                    "verified-schema25-largest-diagonal-m22-owner-rotation" :
+                    "";
+            const auto* expectedMatrix =
+                branch == "m00" ? &kControlledBranchTriadM00OwnerWorldRotationBits :
+                branch == "m11" ? &kControlledBranchTriadM11OwnerWorldRotationBits :
+                branch == "m22" ? &kControlledBranchTriadM22OwnerWorldRotationBits :
+                    nullptr;
+            const auto branchRolePrefix =
+                "20260826-schema25-" + branch + "-run-";
+            const bool roleValid =
+                branch.empty() ?
+                    capture.nativeRigidMotionSetRotationBranchTriadRole ==
+                        "20260826-schema25-pine05-control-01" :
+                    expectedMatrix != nullptr &&
+                    (capture.nativeRigidMotionSetRotationBranchTriadRole ==
+                         branchRolePrefix + "01" ||
+                     capture.nativeRigidMotionSetRotationBranchTriadRole ==
+                         branchRolePrefix + "02" ||
+                     capture.nativeRigidMotionSetRotationBranchTriadRole ==
+                         branchRolePrefix + "03");
+            if (branch.empty()) {
+                if (!roleValid ||
+                    capture.nativeRigidMotionSetRotationBranchTriadObservationKind.empty() == false ||
+                    std::ranges::any_of(
+                        capture.nativeRigidMotionSetRotationBranchTriadMatrixBits,
+                        [](std::uint32_t value) { return value != 0u; }) ||
+                    capture.nativeRigidMotionSetRotationExperimentPresent) {
+                    result.error = "schema25 control evidence is malformed";
+                    return result;
+                }
+            } else if (!roleValid || expectedMatrix == nullptr ||
+                       path.normalized != kCapsulePine05FixturePath ||
+                       capture.nativeRigidMotionSetRotationBranchTriadObservationKind !=
+                           expectedMarker ||
+                       capture.nativeRigidMotionSetRotationBranchTriadMatrixBits !=
+                           *expectedMatrix ||
+                       capture.collisionOwnerWorldRotationBits != *expectedMatrix) {
+                result.error = "schema25 branch-triad evidence is malformed";
+                return result;
+            }
+        } else if (!branchTriadFieldsAreZero()) {
+            result.error = "unpopulated schema25 branch-triad fields are nonzero";
+            return result;
+        }
+        if (!traceDiscriminator &&
+            !capture.nativeRigidMotionSetRotationTraceDiscriminatorObservationKind.empty()) {
+            result.error = "unpopulated trace discriminator fields are nonzero";
+            return result;
+        }
+        if (!m00Discriminator &&
+            !capture.nativeRigidMotionSetRotationM00DiscriminatorObservationKind.empty()) {
+            result.error = "unpopulated m00 discriminator fields are nonzero";
+            return result;
+        }
         const bool rotationResetRequired =
-            path.normalized == kCapsulePine04FixturePath;
+            path.normalized == kCapsulePine04FixturePath || traceDiscriminator ||
+            m00Discriminator || (branchTriad &&
+                !capture.nativeRigidMotionSetRotationBranchTriadBranch.empty());
         const auto finiteResetBits = [&capture]() {
             return std::ranges::all_of(
                        capture.nativeRigidMotionIdentityResetRotationBits,
@@ -799,11 +902,27 @@ namespace grass_oracle::collision_probe
                        [](std::uint32_t value) { return value == 0u; }) &&
                    std::ranges::all_of(
                        capture.nativeRigidMotionSetRotationExperimentRestoredMatrixBits,
-                       [](std::uint32_t value) { return value == 0u; });
+                   [](std::uint32_t value) { return value == 0u; });
+        };
+        const auto rangeNonaliasFieldsAreZero = [&capture]() {
+            return capture.nativeRigidMotionSetRotationRangeNonaliasObservationKind.empty() &&
+                capture.nativeRigidMotionSetRotationRangeNonaliasSampleCount == 0u &&
+                capture.nativeRigidMotionSetRotationRangeNonaliasSourceRangeBytes == 0u &&
+                capture.nativeRigidMotionSetRotationRangeNonaliasDestinationRangeBytes == 0u &&
+                capture.nativeRigidMotionSetRotationRangeNonaliasPreAcceptedCount == 0u &&
+                capture.nativeRigidMotionSetRotationRangeNonaliasPostAcceptedCount == 0u &&
+                capture.nativeRigidMotionSetRotationRangeNonaliasOverlapRejectCount == 0u &&
+                capture.nativeRigidMotionSetRotationRangeNonaliasOverflowRejectCount == 0u &&
+                capture.nativeRigidMotionSetRotationRangeNonaliasRefusalCount == 0u;
         };
         if (!capture.nativeRigidMotionSetRotationExperimentPresent) {
-            if (!capture.nativeRigidMotionSetRotationExperimentObservationKind.empty() ||
-                !experimentArraysAreZero()) {
+            if (traceDiscriminator || m00Discriminator ||
+                (branchTriad &&
+                 !capture.nativeRigidMotionSetRotationBranchTriadBranch.empty()) ||
+                !capture.nativeRigidMotionSetRotationExperimentObservationKind.empty() ||
+                !experimentArraysAreZero() ||
+                capture.nativeRigidMotionSetRotationRangeNonaliasPresent ||
+                !rangeNonaliasFieldsAreZero()) {
                 result.error =
                     "unpopulated SetRotation experiment fields are nonzero";
                 return result;
@@ -862,6 +981,168 @@ namespace grass_oracle::collision_probe
                     capture.nativeRigidMotionRotationBits) {
                 result.error =
                     "SetRotation experiment corpus or restoration is malformed";
+                return result;
+            }
+            if (!capture.nativeRigidMotionSetRotationRangeNonaliasPresent ||
+                capture.nativeRigidMotionSetRotationRangeNonaliasObservationKind !=
+                    kSetRotationRangeNonaliasObservationKind ||
+                capture.nativeRigidMotionSetRotationRangeNonaliasSampleCount !=
+                    kSetRotationExperimentSampleCount ||
+                capture.nativeRigidMotionSetRotationRangeNonaliasSourceRangeBytes !=
+                    kSetRotationSourceRangeBytes ||
+                capture.nativeRigidMotionSetRotationRangeNonaliasDestinationRangeBytes !=
+                    kSetRotationDestinationRangeBytes ||
+                capture.nativeRigidMotionSetRotationRangeNonaliasPreAcceptedCount !=
+                    kSetRotationExperimentSampleCount ||
+                capture.nativeRigidMotionSetRotationRangeNonaliasPostAcceptedCount !=
+                    kSetRotationExperimentSampleCount ||
+                capture.nativeRigidMotionSetRotationRangeNonaliasOverlapRejectCount != 0u ||
+                capture.nativeRigidMotionSetRotationRangeNonaliasOverflowRejectCount != 0u ||
+                capture.nativeRigidMotionSetRotationRangeNonaliasRefusalCount != 0u) {
+                result.error = "SetRotation source/destination range evidence is malformed";
+                return result;
+            }
+        }
+        const auto constantEvidenceArraysAreZero = [&capture]() {
+            return std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationConstantOperandRvas,
+                       [](std::uint64_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationConstantOperandDigests,
+                    [](const std::string& value) { return value.empty(); }) &&
+                std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationConstantOperandBits,
+                    [](std::uint32_t value) { return value == 0u; });
+        };
+        const auto mxcsrEvidenceArraysAreZero = [&capture]() {
+            return std::ranges::all_of(
+                       capture.nativeRigidMotionSetRotationMxcsrBoundaryPre,
+                       [](std::uint32_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationMxcsrBoundaryPost,
+                    [](std::uint32_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationMxcsrIdentityResetPre,
+                    [](std::uint32_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationMxcsrIdentityResetPost,
+                    [](std::uint32_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationMxcsrSamplePre,
+                    [](std::uint32_t value) { return value == 0u; }) &&
+                std::ranges::all_of(
+                    capture.nativeRigidMotionSetRotationMxcsrSamplePost,
+                    [](std::uint32_t value) { return value == 0u; });
+        };
+        const bool constantOperandsPresent =
+            capture.nativeRigidMotionSetRotationConstantOperandsPresent;
+        const bool mxcsrPresent =
+            capture.nativeRigidMotionSetRotationMxcsrPresent;
+        if (!constantOperandsPresent) {
+            if (!capture.nativeRigidMotionSetRotationConstantOperandsObservationKind.empty() ||
+                !capture.nativeRigidMotionSetRotationConstantOperandsSectionKind.empty() ||
+                !constantEvidenceArraysAreZero()) {
+                result.error = "unpopulated SetRotation constant fields are nonzero";
+                return result;
+            }
+        }
+        if (!mxcsrPresent) {
+            if (!capture.nativeRigidMotionSetRotationMxcsrObservationKind.empty() ||
+                !mxcsrEvidenceArraysAreZero()) {
+                result.error = "unpopulated SetRotation MXCSR fields are nonzero";
+                return result;
+            }
+        }
+        if (constantOperandsPresent || mxcsrPresent) {
+            const auto lowerDigest = [](std::string_view digest) {
+                return digest.size() == 64u && std::ranges::all_of(
+                    digest,
+                    [](char value) {
+                        return (value >= '0' && value <= '9') ||
+                            (value >= 'a' && value <= 'f');
+                    });
+            };
+            if (capture.status != CaptureStatus::ready ||
+                !rotationResetRequired ||
+                !capture.nativeRigidMotionSetRotationExperimentPresent ||
+                !constantOperandsPresent || !mxcsrPresent ||
+                capture.nativeRigidMotionSetRotationConstantOperandsObservationKind !=
+                    "verified-set-rotation-constant-operands" ||
+                capture.nativeRigidMotionSetRotationConstantOperandsSectionKind !=
+                    "rdata-readonly-image" ||
+                capture.nativeRigidMotionSetRotationMxcsrObservationKind !=
+                    "verified-set-rotation-mxcsr-owner-thread" ||
+                capture.nativeRigidMotionSetRotationConstantOperandRvas !=
+                    kSetRotationConstantOperandRvas) {
+                result.error = "SetRotation constant/MXCSR evidence is malformed";
+                return result;
+            }
+            for (std::size_t operand = 0u;
+                 operand < kSetRotationConstantOperandCount;
+                 ++operand) {
+                if (!lowerDigest(
+                        capture.nativeRigidMotionSetRotationConstantOperandDigests[
+                            operand])) {
+                    result.error = "SetRotation constant digest is not lowercase SHA-256";
+                    return result;
+                }
+                const auto* words =
+                    capture.nativeRigidMotionSetRotationConstantOperandBits.data() +
+                    operand * kSetRotationConstantOperandWordCount;
+                std::array<std::byte, 16u> bytes{};
+                std::memcpy(bytes.data(), words, bytes.size());
+                if (Sha256Hex(std::span<const std::byte>(bytes.data(), bytes.size())) !=
+                    capture.nativeRigidMotionSetRotationConstantOperandDigests[operand]) {
+                    result.error = "SetRotation constant digest does not bind words";
+                    return result;
+                }
+            }
+            const auto validMxcsr = [](std::uint32_t value) {
+                return (value & 0xFFFF0000u) == 0u;
+            };
+            const auto stablePair = [validMxcsr](std::uint32_t pre,
+                                                  std::uint32_t post) {
+                return validMxcsr(pre) && validMxcsr(post) && pre == post;
+            };
+            for (std::size_t index = 0u;
+                 index < kSetRotationMxcsrBoundaryCount;
+                 ++index) {
+                if (!stablePair(
+                        capture.nativeRigidMotionSetRotationMxcsrBoundaryPre[index],
+                        capture.nativeRigidMotionSetRotationMxcsrBoundaryPost[index])) {
+                    result.error = "SetRotation boundary MXCSR changed or is invalid";
+                    return result;
+                }
+            }
+            for (std::size_t index = 0u;
+                 index < kSetRotationExperimentSampleCount;
+                 ++index) {
+                if (!stablePair(
+                        capture.nativeRigidMotionSetRotationMxcsrIdentityResetPre[index],
+                        capture.nativeRigidMotionSetRotationMxcsrIdentityResetPost[index]) ||
+                    !stablePair(
+                        capture.nativeRigidMotionSetRotationMxcsrSamplePre[index],
+                        capture.nativeRigidMotionSetRotationMxcsrSamplePost[index])) {
+                    result.error = "SetRotation sample MXCSR changed or is invalid";
+                    return result;
+                }
+            }
+            const auto expectedMxcsr =
+                capture.nativeRigidMotionSetRotationMxcsrBoundaryPre[0];
+            const auto allMxcsrValues = [&](const auto& values) {
+                return std::ranges::all_of(
+                    values,
+                    [expectedMxcsr](std::uint32_t value) {
+                        return value == expectedMxcsr;
+                    });
+            };
+            if (!allMxcsrValues(capture.nativeRigidMotionSetRotationMxcsrBoundaryPre) ||
+                !allMxcsrValues(capture.nativeRigidMotionSetRotationMxcsrBoundaryPost) ||
+                !allMxcsrValues(capture.nativeRigidMotionSetRotationMxcsrIdentityResetPre) ||
+                !allMxcsrValues(capture.nativeRigidMotionSetRotationMxcsrIdentityResetPost) ||
+                !allMxcsrValues(capture.nativeRigidMotionSetRotationMxcsrSamplePre) ||
+                !allMxcsrValues(capture.nativeRigidMotionSetRotationMxcsrSamplePost)) {
+                result.error = "SetRotation MXCSR state is not stable across calls";
                 return result;
             }
         }
@@ -1646,6 +1927,33 @@ namespace grass_oracle::collision_probe
         AppendBool(
             canonical,
             capture.nativeRigidMotionSetRotationExperimentPresent);
+        AppendBool(
+            canonical,
+            capture.nativeRigidMotionSetRotationTraceDiscriminatorPresent);
+        AppendString(
+            canonical,
+            capture.nativeRigidMotionSetRotationTraceDiscriminatorObservationKind);
+        if (capture.nativeRigidMotionSetRotationM00DiscriminatorPresent) {
+            AppendBool(canonical, true);
+            AppendString(
+                canonical,
+                capture.nativeRigidMotionSetRotationM00DiscriminatorObservationKind);
+        }
+        if (capture.nativeRigidMotionSetRotationBranchTriadPresent) {
+            AppendBool(canonical, true);
+            AppendString(
+                canonical,
+                capture.nativeRigidMotionSetRotationBranchTriadRole);
+            AppendString(
+                canonical,
+                capture.nativeRigidMotionSetRotationBranchTriadBranch);
+            AppendString(
+                canonical,
+                capture.nativeRigidMotionSetRotationBranchTriadObservationKind);
+            for (const auto bits :
+                 capture.nativeRigidMotionSetRotationBranchTriadMatrixBits)
+                AppendU32(canonical, bits);
+        }
         AppendString(
             canonical,
             capture.nativeRigidMotionSetRotationExperimentObservationKind);
@@ -1667,6 +1975,78 @@ namespace grass_oracle::collision_probe
         for (const auto bits :
              capture.nativeRigidMotionSetRotationExperimentOutputTranslationBits)
             AppendU32(canonical, bits);
+        AppendBool(
+            canonical,
+            capture.nativeRigidMotionSetRotationRangeNonaliasPresent);
+        AppendString(
+            canonical,
+            capture.nativeRigidMotionSetRotationRangeNonaliasObservationKind);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationRangeNonaliasSampleCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationRangeNonaliasSourceRangeBytes);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationRangeNonaliasDestinationRangeBytes);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationRangeNonaliasPreAcceptedCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationRangeNonaliasPostAcceptedCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationRangeNonaliasOverlapRejectCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationRangeNonaliasOverflowRejectCount);
+        AppendU32(
+            canonical,
+            capture.nativeRigidMotionSetRotationRangeNonaliasRefusalCount);
+        AppendBool(
+            canonical,
+            capture.nativeRigidMotionSetRotationConstantOperandsPresent);
+        AppendString(
+            canonical,
+            capture.nativeRigidMotionSetRotationConstantOperandsObservationKind);
+        AppendString(
+            canonical,
+            capture.nativeRigidMotionSetRotationConstantOperandsSectionKind);
+        for (const auto rva :
+             capture.nativeRigidMotionSetRotationConstantOperandRvas)
+            AppendU64(canonical, rva);
+        for (const auto& digest :
+             capture.nativeRigidMotionSetRotationConstantOperandDigests)
+            AppendString(canonical, digest);
+        for (const auto bits :
+             capture.nativeRigidMotionSetRotationConstantOperandBits)
+            AppendU32(canonical, bits);
+        AppendBool(
+            canonical,
+            capture.nativeRigidMotionSetRotationMxcsrPresent);
+        AppendString(
+            canonical,
+            capture.nativeRigidMotionSetRotationMxcsrObservationKind);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationMxcsrBoundaryPre)
+            AppendU32(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationMxcsrBoundaryPost)
+            AppendU32(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationMxcsrIdentityResetPre)
+            AppendU32(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationMxcsrIdentityResetPost)
+            AppendU32(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationMxcsrSamplePre)
+            AppendU32(canonical, value);
+        for (const auto value :
+             capture.nativeRigidMotionSetRotationMxcsrSamplePost)
+            AppendU32(canonical, value);
         AppendBool(
             canonical,
             capture.nativeRigidMotionSetRotationAbiObserverPresent);
@@ -1875,7 +2255,11 @@ namespace grass_oracle::collision_probe
         std::string output;
         output.reserve(8192u);
         output.append("{\"schema\":");
-        output.append(std::to_string(kCaptureSchemaVersion));
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationBranchTriadPresent ?
+                kBranchTriadCaptureSchemaVersion :
+                capture.nativeRigidMotionSetRotationM00DiscriminatorPresent ?
+                    kM00CaptureSchemaVersion : kCaptureSchemaVersion));
         output.append(",\"event\":\"collision-loader-capture\",\"status\":");
         AppendJsonString(output, CaptureStatusName(capture.status));
         output.append(",\"model_path\":");
@@ -2026,6 +2410,56 @@ namespace grass_oracle::collision_probe
             output,
             capture.nativeRigidMotionSetRotationExperimentPresent);
         output.append(
+            ",\"native_rigid_motion_set_rotation_trace_discriminator_present\":");
+        AppendJsonBool(
+            output,
+            capture.nativeRigidMotionSetRotationTraceDiscriminatorPresent);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_trace_discriminator_observation_kind\":");
+        AppendJsonString(
+            output,
+            capture.nativeRigidMotionSetRotationTraceDiscriminatorObservationKind);
+        if (capture.nativeRigidMotionSetRotationM00DiscriminatorPresent) {
+            output.append(
+                ",\"native_rigid_motion_set_rotation_m00_discriminator_present\":");
+            AppendJsonBool(
+                output,
+                capture.nativeRigidMotionSetRotationM00DiscriminatorPresent);
+            output.append(
+                ",\"native_rigid_motion_set_rotation_m00_discriminator_observation_kind\":");
+            AppendJsonString(
+                output,
+                capture.nativeRigidMotionSetRotationM00DiscriminatorObservationKind);
+        }
+        if (capture.nativeRigidMotionSetRotationBranchTriadPresent) {
+            output.append(
+                ",\"native_rigid_motion_set_rotation_branch_triad_present\":");
+            AppendJsonBool(
+                output,
+                capture.nativeRigidMotionSetRotationBranchTriadPresent);
+            output.append(
+                ",\"native_rigid_motion_set_rotation_branch_triad_role\":");
+            AppendJsonString(
+                output,
+                capture.nativeRigidMotionSetRotationBranchTriadRole);
+            output.append(
+                ",\"native_rigid_motion_set_rotation_branch_triad_branch\":");
+            AppendJsonString(
+                output,
+                capture.nativeRigidMotionSetRotationBranchTriadBranch);
+            output.append(
+                ",\"native_rigid_motion_set_rotation_branch_triad_observation_kind\":");
+            AppendJsonString(
+                output,
+                capture.nativeRigidMotionSetRotationBranchTriadObservationKind);
+            output.append(
+                ",\"native_rigid_motion_set_rotation_branch_triad_matrix_bits\":");
+            AppendJsonBits(
+                output,
+                capture.nativeRigidMotionSetRotationBranchTriadMatrixBits);
+            output.append(",\"production_integration\":false");
+        }
+        output.append(
             ",\"native_rigid_motion_set_rotation_experiment_observation_kind\":");
         AppendJsonString(
             output,
@@ -2059,6 +2493,126 @@ namespace grass_oracle::collision_probe
         AppendJsonBits(
             output,
             capture.nativeRigidMotionSetRotationExperimentOutputTranslationBits);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_range_nonalias_present\":");
+        AppendJsonBool(
+            output,
+            capture.nativeRigidMotionSetRotationRangeNonaliasPresent);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_range_nonalias_observation_kind\":");
+        AppendJsonString(
+            output,
+            capture.nativeRigidMotionSetRotationRangeNonaliasObservationKind);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_range_nonalias_sample_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationRangeNonaliasSampleCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_range_nonalias_source_range_bytes\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationRangeNonaliasSourceRangeBytes));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_range_nonalias_destination_range_bytes\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationRangeNonaliasDestinationRangeBytes));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_range_nonalias_pre_accepted_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationRangeNonaliasPreAcceptedCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_range_nonalias_post_accepted_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationRangeNonaliasPostAcceptedCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_range_nonalias_overlap_reject_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationRangeNonaliasOverlapRejectCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_range_nonalias_overflow_reject_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationRangeNonaliasOverflowRejectCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_range_nonalias_refusal_count\":");
+        output.append(std::to_string(
+            capture.nativeRigidMotionSetRotationRangeNonaliasRefusalCount));
+        output.append(
+            ",\"native_rigid_motion_set_rotation_constant_operands_present\":");
+        AppendJsonBool(
+            output,
+            capture.nativeRigidMotionSetRotationConstantOperandsPresent);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_constant_operands_observation_kind\":");
+        AppendJsonString(
+            output,
+            capture.nativeRigidMotionSetRotationConstantOperandsObservationKind);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_constant_operands_section_kind\":");
+        AppendJsonString(
+            output,
+            capture.nativeRigidMotionSetRotationConstantOperandsSectionKind);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_constant_operand_rvas\":");
+        AppendJsonU64(
+            output,
+            capture.nativeRigidMotionSetRotationConstantOperandRvas);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_constant_operand_digests\":[");
+        for (std::size_t index = 0u;
+             index < capture.nativeRigidMotionSetRotationConstantOperandDigests.size();
+             ++index) {
+            if (index != 0u) {
+                output.push_back(',');
+            }
+            AppendJsonString(
+                output,
+                capture.nativeRigidMotionSetRotationConstantOperandDigests[index]);
+        }
+        output.push_back(']');
+        output.append(
+            ",\"native_rigid_motion_set_rotation_constant_operand_bits\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationConstantOperandBits);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_mxcsr_present\":");
+        AppendJsonBool(
+            output,
+            capture.nativeRigidMotionSetRotationMxcsrPresent);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_mxcsr_observation_kind\":");
+        AppendJsonString(
+            output,
+            capture.nativeRigidMotionSetRotationMxcsrObservationKind);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_mxcsr_boundary_pre\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationMxcsrBoundaryPre);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_mxcsr_boundary_post\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationMxcsrBoundaryPost);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_mxcsr_identity_reset_pre\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationMxcsrIdentityResetPre);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_mxcsr_identity_reset_post\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationMxcsrIdentityResetPost);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_mxcsr_sample_pre\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationMxcsrSamplePre);
+        output.append(
+            ",\"native_rigid_motion_set_rotation_mxcsr_sample_post\":");
+        AppendJsonBits(
+            output,
+            capture.nativeRigidMotionSetRotationMxcsrSamplePost);
         output.append(
             ",\"native_rigid_motion_set_rotation_abi_observer_present\":");
         AppendJsonBool(

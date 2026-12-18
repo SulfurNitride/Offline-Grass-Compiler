@@ -182,6 +182,9 @@ namespace ogc
         [[nodiscard]] NgioHitBatchResult QueryRay(
             const GrassSceneCellIdentity& identity,
             const NgioCastRequest& request) const;
+        [[nodiscard]] NgioHitBatchResult QueryPhantom(
+            const GrassSceneCellIdentity& identity,
+            const NgioCastRequest& request) const;
 
     private:
         struct Owned;

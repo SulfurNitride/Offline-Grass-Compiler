@@ -14,6 +14,8 @@ namespace ogc
 {
     inline constexpr std::uint16_t kWorldspaceParentUseLandData = 1u << 0u;
     inline constexpr std::uint16_t kWorldspaceParentUseWaterData = 1u << 3u;
+    // Serialized WRLD DATA bit name; native CGID writer behavior is unverified.
+    inline constexpr std::uint8_t kWorldspaceNoGrass = 1u << 7u;
     inline constexpr float kCellWaterDefaultThreshold = 2147483600.0F;
 
     struct WorldspaceParentData
@@ -32,6 +34,7 @@ namespace ogc
     {
         std::uint32_t formId{};
         std::string editorId;
+        std::optional<std::uint8_t> flags;
         std::optional<WorldspaceParentData> parent;
         std::optional<std::uint32_t> waterFormId;
         std::optional<std::uint32_t> lodWaterFormId;

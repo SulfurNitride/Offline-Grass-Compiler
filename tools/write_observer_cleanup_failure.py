@@ -12,10 +12,24 @@ import stat
 
 MAX_STATUS = 255
 MAX_MARKER_BYTES = 1024
+ALLOWED_EVENTS = frozenset({
+    "large-ref-merge-cleanup-failure",
+    "collision-loader-cleanup-failure",
+})
 ALLOWED_REASONS_BY_STAGE = {
     "cleanup-prefix-scan": frozenset({"scope-invalid", "scan-failed"}),
     "cleanup-wineserver-helper": frozenset({"helper-timeout", "helper-identity"}),
-    "cleanup-signal": frozenset({"signal-failed"}),
+    # ``signal-failed`` remains accepted for historical collision artifacts;
+    # new scanner status-2 failures use only bounded path/PID-free tokens.
+    "cleanup-signal": frozenset({
+        "signal-failed",
+        "signal-cgroup-refused",
+        "signal-pidfd-open-refused",
+        "signal-pidfd-send-refused",
+        "signal-pidfd-close-refused",
+        "signal-identity-refused",
+        "signal-protocol-refused",
+    }),
     "cleanup-final-zero-proof": frozenset({"processes-remain"}),
     "cleanup-tracked-finalization": frozenset({"tracked-process-finalization"}),
     "cleanup-reentrant": frozenset({"cleanup-reentrant"}),
@@ -67,7 +81,7 @@ def validate_record(record: object) -> bytes:
         raise ValueError("cleanup marker keys changed")
     if type(record["schema"]) is not int or record["schema"] != 1:
         raise ValueError("cleanup marker schema changed")
-    if record["event"] != "large-ref-merge-cleanup-failure" or record["status"] != "failed":
+    if record["event"] not in ALLOWED_EVENTS or record["status"] != "failed":
         raise ValueError("cleanup marker event/status changed")
     stage = record["stage"]
     reason = record["reason"]
@@ -96,6 +110,7 @@ def write_marker(
     cleanup_status: int,
     retain_status: int,
     scoped: bool,
+    event: str = "large-ref-merge-cleanup-failure",
 ) -> bytes:
     if not isinstance(stage, str) or not isinstance(reason, str):
         raise ValueError("cleanup marker stage/reason types changed")
@@ -103,9 +118,11 @@ def write_marker(
         raise ValueError("cleanup marker status type changed")
     if type(scoped) is not bool:
         raise ValueError("cleanup marker scoped type changed")
+    if event not in ALLOWED_EVENTS:
+        raise ValueError("cleanup marker event is not allowlisted")
     record = {
         "schema": 1,
-        "event": "large-ref-merge-cleanup-failure",
+        "event": event,
         "status": "failed",
         "stage": stage,
         "reason": reason,
@@ -195,6 +212,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("cleanup_status")
     parser.add_argument("retain_status")
     parser.add_argument("scoped", choices=("0", "1"))
+    parser.add_argument("--event", choices=sorted(ALLOWED_EVENTS),
+                        default="large-ref-merge-cleanup-failure")
     return parser
 
 
@@ -211,6 +230,7 @@ def main() -> int:
         bounded_status(args.cleanup_status),
         bounded_status(args.retain_status),
         args.scoped == "1",
+        args.event,
     )
     if len(payload) > 1024:
         raise ValueError("cleanup marker exceeds its bounded size")

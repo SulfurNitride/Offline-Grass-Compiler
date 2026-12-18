@@ -369,6 +369,19 @@ namespace
             "verified-set-rotation-output";
         experiment.nativeRigidMotionSetRotationExperimentSampleCount =
             static_cast<std::uint32_t>(kSetRotationExperimentSampleCount);
+        experiment.nativeRigidMotionSetRotationRangeNonaliasPresent = true;
+        experiment.nativeRigidMotionSetRotationRangeNonaliasObservationKind =
+            std::string(kSetRotationRangeNonaliasObservationKind);
+        experiment.nativeRigidMotionSetRotationRangeNonaliasSampleCount =
+            static_cast<std::uint32_t>(kSetRotationExperimentSampleCount);
+        experiment.nativeRigidMotionSetRotationRangeNonaliasSourceRangeBytes =
+            static_cast<std::uint32_t>(kSetRotationSourceRangeBytes);
+        experiment.nativeRigidMotionSetRotationRangeNonaliasDestinationRangeBytes =
+            static_cast<std::uint32_t>(kSetRotationDestinationRangeBytes);
+        experiment.nativeRigidMotionSetRotationRangeNonaliasPreAcceptedCount =
+            static_cast<std::uint32_t>(kSetRotationExperimentSampleCount);
+        experiment.nativeRigidMotionSetRotationRangeNonaliasPostAcceptedCount =
+            static_cast<std::uint32_t>(kSetRotationExperimentSampleCount);
         experiment.nativeRigidMotionSetRotationExperimentInputQuaternionBits =
             kSetRotationExperimentInputQuaternionBits;
         experiment.nativeRigidMotionSetRotationExperimentOriginalMatrixBits = {
@@ -395,9 +408,136 @@ namespace
                 experiment.nativeRigidMotionSetRotationExperimentOutputTranslationBits
                     .begin() + sample * 3u);
         }
+        experiment.nativeRigidMotionSetRotationConstantOperandsPresent = true;
+        experiment.nativeRigidMotionSetRotationConstantOperandsObservationKind =
+            "verified-set-rotation-constant-operands";
+        experiment.nativeRigidMotionSetRotationConstantOperandsSectionKind =
+            "rdata-readonly-image";
+        experiment.nativeRigidMotionSetRotationConstantOperandRvas =
+            kSetRotationConstantOperandRvas;
+        for (std::size_t operand = 0u;
+             operand < kSetRotationConstantOperandCount;
+             ++operand) {
+            for (std::size_t word = 0u;
+                 word < kSetRotationConstantOperandWordCount;
+                 ++word) {
+                experiment.nativeRigidMotionSetRotationConstantOperandBits[
+                    operand * kSetRotationConstantOperandWordCount + word] =
+                    0x3F800000u + static_cast<std::uint32_t>(operand * 0x10u + word);
+            }
+            const auto* words =
+                experiment.nativeRigidMotionSetRotationConstantOperandBits.data() +
+                operand * kSetRotationConstantOperandWordCount;
+            experiment.nativeRigidMotionSetRotationConstantOperandDigests[operand] =
+                Sha256Hex(std::as_bytes(std::span<const std::uint32_t>(
+                    words, kSetRotationConstantOperandWordCount)));
+        }
+        experiment.nativeRigidMotionSetRotationMxcsrPresent = true;
+        experiment.nativeRigidMotionSetRotationMxcsrObservationKind =
+            "verified-set-rotation-mxcsr-owner-thread";
+        experiment.nativeRigidMotionSetRotationMxcsrBoundaryPre.fill(0x1F80u);
+        experiment.nativeRigidMotionSetRotationMxcsrBoundaryPost.fill(0x1F80u);
+        experiment.nativeRigidMotionSetRotationMxcsrIdentityResetPre.fill(0x1F80u);
+        experiment.nativeRigidMotionSetRotationMxcsrIdentityResetPost.fill(0x1F80u);
+        experiment.nativeRigidMotionSetRotationMxcsrSamplePre.fill(0x1F80u);
+        experiment.nativeRigidMotionSetRotationMxcsrSamplePost.fill(0x1F80u);
         Require(
             ValidateCapture(experiment).valid,
-            "bounded SetRotation experiment validates");
+            "bounded SetRotation constant/MXCSR experiment validates");
+        auto m00 = experiment;
+        m00.modelPath = std::string(kCapsulePine05FixturePath);
+        m00.nativeCapsuleRayExtraInfoBits = kCapsulePine05RayExtraInfoBits;
+        m00.collisionOwnerWorldRotationBits =
+            kControlledM00OwnerWorldRotationBits;
+        m00.nativeRigidMotionSetRotationTraceDiscriminatorPresent = false;
+        m00.nativeRigidMotionSetRotationTraceDiscriminatorObservationKind.clear();
+        m00.nativeRigidMotionSetRotationM00DiscriminatorPresent = true;
+        m00.nativeRigidMotionSetRotationM00DiscriminatorObservationKind =
+            std::string(kControlledM00ObservationKind);
+        Require(
+            ValidateCapture(m00).valid,
+            "schema-24 m00 discriminator validates with complete experiment evidence");
+        const auto m00Json = ToJson(m00);
+        Require(
+            m00Json.find("\"schema\":" +
+                    std::to_string(kM00CaptureSchemaVersion)) !=
+                std::string::npos &&
+                m00Json.find(
+                    "native_rigid_motion_set_rotation_m00_discriminator_present") !=
+                    std::string::npos,
+            "schema-24 emits the m00 discriminator marker");
+        auto changedM00 = m00;
+        changedM00.collisionOwnerWorldRotationBits[0] ^= 1u;
+        Require(
+            !ValidateCapture(changedM00).valid,
+            "schema-24 m00 matrix identity is exact");
+        auto m00OnTrace = m00;
+        m00OnTrace.nativeRigidMotionSetRotationTraceDiscriminatorPresent = true;
+        m00OnTrace.nativeRigidMotionSetRotationTraceDiscriminatorObservationKind =
+            "verified-trace-positive-owner-rotation";
+        Require(
+            !ValidateCapture(m00OnTrace).valid,
+            "schema-24 rejects overlapping discriminator markers");
+        const std::array<const std::array<std::uint32_t, 9>*, 3>
+            branchMatrices{
+                &kControlledBranchTriadM00OwnerWorldRotationBits,
+                &kControlledBranchTriadM11OwnerWorldRotationBits,
+                &kControlledBranchTriadM22OwnerWorldRotationBits,
+            };
+        const std::array<std::string_view, 3> branchNames{
+            "m00", "m11", "m22"};
+        for (std::size_t branchIndex = 0u;
+             branchIndex < branchNames.size(); ++branchIndex) {
+            auto branch = experiment;
+            branch.modelPath = std::string(kCapsulePine05FixturePath);
+            branch.nativeCapsuleRayExtraInfoBits =
+                kCapsulePine05RayExtraInfoBits;
+            branch.collisionOwnerWorldRotationBits = *branchMatrices[branchIndex];
+            branch.nativeRigidMotionSetRotationTraceDiscriminatorPresent = false;
+            branch.nativeRigidMotionSetRotationTraceDiscriminatorObservationKind.clear();
+            branch.nativeRigidMotionSetRotationM00DiscriminatorPresent = false;
+            branch.nativeRigidMotionSetRotationM00DiscriminatorObservationKind.clear();
+            branch.nativeRigidMotionSetRotationBranchTriadPresent = true;
+            branch.nativeRigidMotionSetRotationBranchTriadRole =
+                "20260826-schema25-" + std::string(branchNames[branchIndex]) +
+                "-run-01";
+            branch.nativeRigidMotionSetRotationBranchTriadBranch =
+                std::string(branchNames[branchIndex]);
+            branch.nativeRigidMotionSetRotationBranchTriadObservationKind =
+                "verified-schema25-largest-diagonal-" +
+                std::string(branchNames[branchIndex]) + "-owner-rotation";
+            branch.nativeRigidMotionSetRotationBranchTriadMatrixBits =
+                *branchMatrices[branchIndex];
+            Require(
+                ValidateCapture(branch).valid,
+                "schema-25 branch-triad evidence validates for every owner branch");
+            const auto branchJson = ToJson(branch);
+            Require(
+                branchJson.find("\"schema\":" +
+                        std::to_string(kBranchTriadCaptureSchemaVersion)) !=
+                    std::string::npos &&
+                    branchJson.find(
+                        "native_rigid_motion_set_rotation_branch_triad_matrix_bits") !=
+                        std::string::npos,
+                "schema-25 emits branch marker and matrix evidence");
+            auto changedBranch = branch;
+            changedBranch.nativeRigidMotionSetRotationBranchTriadMatrixBits[0] ^= 1u;
+            Require(
+                !ValidateCapture(changedBranch).valid,
+                "schema-25 rejects a changed branch matrix word");
+        }
+        auto control = ReadyCapsuleCapture();
+        control.nativeRigidMotionSetRotationBranchTriadPresent = true;
+        control.nativeRigidMotionSetRotationBranchTriadRole =
+            "20260826-schema25-pine05-control-01";
+        Require(
+            ValidateCapture(control).valid,
+            "schema-25 stock control validates with branch observations absent");
+        auto controlWithObservation = control;
+        controlWithObservation.nativeRigidMotionSetRotationBranchTriadBranch = "m00";
+        Require(
+            !ValidateCapture(controlWithObservation).valid,
+            "schema-25 control rejects an experimental branch marker");
         experiment.nativeRigidMotionSetRotationAbiObserverPresent = true;
         experiment.nativeRigidMotionSetRotationAbiObserverObservationKind =
             "verified-set-rotation-helper-entry-exit";
@@ -426,7 +566,36 @@ namespace
             0xBE6603u);
         Require(
             ValidateCapture(experiment).valid,
-            "accepted SetRotation ABI observer evidence validates");
+            "accepted SetRotation range evidence validates");
+        auto missingRange = experiment;
+        missingRange.nativeRigidMotionSetRotationRangeNonaliasPresent = false;
+        Require(
+            !ValidateCapture(missingRange).valid,
+            "missing SetRotation range evidence fails closed");
+        auto overlappingRange = experiment;
+        overlappingRange.nativeRigidMotionSetRotationRangeNonaliasOverlapRejectCount =
+            1u;
+        Require(
+            !ValidateCapture(overlappingRange).valid,
+            "overlapping SetRotation range evidence fails closed");
+        auto overflowingRange = experiment;
+        overflowingRange.nativeRigidMotionSetRotationRangeNonaliasOverflowRejectCount =
+            1u;
+        Require(
+            !ValidateCapture(overflowingRange).valid,
+            "overflowing SetRotation range evidence fails closed");
+        auto wrongRangeKind = experiment;
+        wrongRangeKind.nativeRigidMotionSetRotationRangeNonaliasObservationKind =
+            "guessed-address-nonalias";
+        Require(
+            !ValidateCapture(wrongRangeKind).valid,
+            "wrong SetRotation range provenance fails closed");
+        auto wrongRangeSize = experiment;
+        wrongRangeSize.nativeRigidMotionSetRotationRangeNonaliasDestinationRangeBytes =
+            16u;
+        Require(
+            !ValidateCapture(wrongRangeSize).valid,
+            "wrong SetRotation destination range size fails closed");
         auto changedAbiReturn = experiment;
         changedAbiReturn.nativeRigidMotionSetRotationAbiObserverEntryReturnRvas[0] ^=
             1u;
@@ -462,6 +631,21 @@ namespace
         Require(
             !ValidateCapture(changedExperimentInput).valid,
             "changed SetRotation experiment input fails closed");
+        auto changedConstantRva = experiment;
+        changedConstantRva.nativeRigidMotionSetRotationConstantOperandRvas[0] ^= 1u;
+        Require(
+            !ValidateCapture(changedConstantRva).valid,
+            "changed SetRotation constant RVA fails closed");
+        auto changedConstantWord = experiment;
+        changedConstantWord.nativeRigidMotionSetRotationConstantOperandBits[0] ^= 1u;
+        Require(
+            !ValidateCapture(changedConstantWord).valid,
+            "changed SetRotation constant word fails digest binding");
+        auto changedMxcsr = experiment;
+        changedMxcsr.nativeRigidMotionSetRotationMxcsrSamplePost[0] ^= 1u;
+        Require(
+            !ValidateCapture(changedMxcsr).valid,
+            "changed SetRotation MXCSR fails closed");
         for (std::size_t lane =
                  6u * kSetRotationExperimentQuaternionLaneCount;
              lane < kSetRotationExperimentInputQuaternionBits.size();
@@ -574,6 +758,11 @@ namespace
                 "native_rigid_motion_rotation_reset_present") !=
                 std::string::npos,
             "pine04 schema emits bounded rotation reset fields");
+        Require(
+            ToJson(experiment).find(
+                "native_rigid_motion_set_rotation_range_nonalias_present") !=
+                std::string::npos,
+            "schema-22 emits bounded range evidence fields");
         auto missingRotationReset = pine04;
         missingRotationReset.nativeRigidMotionRotationResetPresent = false;
         Require(

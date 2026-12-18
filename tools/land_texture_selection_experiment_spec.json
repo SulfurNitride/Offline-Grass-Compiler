@@ -1,0 +1,309 @@
+{
+  "schema": 1,
+  "event": "land-texture-selection-experiment",
+  "contract": "ogc-land-texture-selection-fixture-v1",
+  "fixture_sha256": "c197a707f4b0f53ead2390b871b005b9f9e9216870e286a7305b631d0a2d3180",
+  "provenance": {
+    "owner": "project-authored",
+    "assets": "none",
+    "native_execution": false,
+    "source_evidence": "NGIO-NG cae68b63291b221dc79d36dc2751da35735c3ed6 src/RaycastHelper.cpp:521-597; CommonLibSSE-NG b93280e832f263dbef44e44cbe2936622a02f91a src/RE/T/TES.cpp:118-123"
+  },
+  "synthetic_records": [
+    {
+      "label": "K0",
+      "kind": "LTEX",
+      "role": "base-layer",
+      "project_local_id": "0x000101"
+    },
+    {
+      "label": "K1",
+      "kind": "LTEX",
+      "role": "alpha-layer",
+      "project_local_id": "0x000102"
+    },
+    {
+      "label": "K2",
+      "kind": "LTEX",
+      "role": "tie-and-boundary-layer",
+      "project_local_id": "0x000103"
+    }
+  ],
+  "layout": {
+    "coordinate_units": "project-normalized-world-units",
+    "alpha_grid_boundary": 128,
+    "quadrant_boundary": 2048,
+    "cell_boundary": 4096,
+    "point_order": ["center", "+x", "-x", "+y", "-y"]
+  },
+  "cases": [
+    {
+      "case_id": "base-only-zero-alpha",
+      "group": "base-vs-null-zero-alpha",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "zero",
+        "serialized_order": ["K0"],
+        "duplicate_records": false,
+        "duplicate_vertices": false,
+        "texture_reference": "present",
+        "base_reference": "present"
+      },
+      "request": {
+        "mode": "center-only",
+        "point_order": ["center"],
+        "points": [{"x": "0", "y": "0", "z": "0"}]
+      },
+      "purpose": "Distinguish a base-only zero-alpha LAND from a null/default result."
+    },
+    {
+      "case_id": "null-texture-reference",
+      "group": "base-vs-null-zero-alpha",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "zero",
+        "serialized_order": ["K0"],
+        "duplicate_records": false,
+        "duplicate_vertices": false,
+        "texture_reference": "null",
+        "base_reference": "present"
+      },
+      "request": {
+        "mode": "center-only",
+        "point_order": ["center"],
+        "points": [{"x": "0", "y": "0", "z": "0"}]
+      },
+      "purpose": "Observe the result for a representable null texture reference."
+    },
+    {
+      "case_id": "full-alpha",
+      "group": "alpha-consideration",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "full",
+        "serialized_order": ["K0", "K1"],
+        "duplicate_records": false,
+        "duplicate_vertices": false,
+        "texture_reference": "present",
+        "base_reference": "present"
+      },
+      "request": {
+        "mode": "center-only",
+        "point_order": ["center"],
+        "points": [{"x": "256", "y": "256", "z": "0"}]
+      },
+      "purpose": "Distinguish full alpha consideration from the zero-alpha base case."
+    },
+    {
+      "case_id": "single-vertex-alpha",
+      "group": "alpha-consideration",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "single-vertex",
+        "serialized_order": ["K0", "K1", "K2"],
+        "duplicate_records": false,
+        "duplicate_vertices": false,
+        "texture_reference": "present",
+        "base_reference": "present"
+      },
+      "request": {
+        "mode": "center-only",
+        "point_order": ["center"],
+        "points": [{"x": "384", "y": "384", "z": "0"}]
+      },
+      "purpose": "Distinguish a single-alpha-vertex influence from a fully populated layer."
+    },
+    {
+      "case_id": "equal-layer-tie-forward",
+      "group": "equal-layer-tie-order",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "equal-layer",
+        "serialized_order": ["K0", "K1"],
+        "duplicate_records": false,
+        "duplicate_vertices": false,
+        "texture_reference": "present",
+        "base_reference": "present"
+      },
+      "request": {
+        "mode": "center-only",
+        "point_order": ["center"],
+        "points": [{"x": "512", "y": "512", "z": "0"}]
+      },
+      "purpose": "Compare equal-layer selection with the forward serialized texture order."
+    },
+    {
+      "case_id": "equal-layer-tie-reversed-serialized-order",
+      "group": "equal-layer-tie-order",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "equal-layer",
+        "serialized_order": ["K1", "K0"],
+        "duplicate_records": false,
+        "duplicate_vertices": false,
+        "texture_reference": "present",
+        "base_reference": "present"
+      },
+      "request": {
+        "mode": "center-only",
+        "point_order": ["center"],
+        "points": [{"x": "512", "y": "512", "z": "0"}]
+      },
+      "purpose": "Compare equal-layer selection after reversing serialized texture order."
+    },
+    {
+      "case_id": "quadrant-boundary-cross-five",
+      "group": "quadrant-boundary",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "boundary",
+        "serialized_order": ["K0", "K1", "K2"],
+        "duplicate_records": false,
+        "duplicate_vertices": false,
+        "texture_reference": "present",
+        "base_reference": "present"
+      },
+      "request": {
+        "mode": "cross-five",
+        "point_order": ["center", "+x", "-x", "+y", "-y"],
+        "points": [
+          {"x": "2048", "y": "0", "z": "0"},
+          {"x": "2049", "y": "0", "z": "0"},
+          {"x": "2047", "y": "0", "z": "0"},
+          {"x": "2048", "y": "1", "z": "0"},
+          {"x": "2048", "y": "-1", "z": "0"}
+        ]
+      },
+      "purpose": "Compare the ordered five-point request across a synthetic quadrant boundary."
+    },
+    {
+      "case_id": "alpha-grid-boundary",
+      "group": "alpha-grid-boundary-ownership",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "boundary",
+        "serialized_order": ["K0", "K1", "K2"],
+        "duplicate_records": false,
+        "duplicate_vertices": false,
+        "texture_reference": "present",
+        "base_reference": "present"
+      },
+      "request": {
+        "mode": "cross-five",
+        "point_order": ["center", "+x", "-x", "+y", "-y"],
+        "points": [
+          {"x": "128", "y": "128", "z": "0"},
+          {"x": "129", "y": "128", "z": "0"},
+          {"x": "127", "y": "128", "z": "0"},
+          {"x": "128", "y": "129", "z": "0"},
+          {"x": "128", "y": "127", "z": "0"}
+        ]
+      },
+      "purpose": "Compare below, at, and above a synthetic 128-unit alpha-grid boundary."
+    },
+    {
+      "case_id": "adjacent-cell-boundary",
+      "group": "cell-boundary-ownership",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "boundary",
+        "serialized_order": ["K0", "K1", "K2"],
+        "duplicate_records": false,
+        "duplicate_vertices": false,
+        "texture_reference": "present",
+        "base_reference": "present"
+      },
+      "request": {
+        "mode": "cross-five",
+        "point_order": ["center", "+x", "-x", "+y", "-y"],
+        "points": [
+          {"x": "4096", "y": "0", "z": "0"},
+          {"x": "4097", "y": "0", "z": "0"},
+          {"x": "4095", "y": "0", "z": "0"},
+          {"x": "4096", "y": "1", "z": "0"},
+          {"x": "4096", "y": "-1", "z": "0"}
+        ]
+      },
+      "purpose": "Compare the ordered five-point request across adjacent synthetic CELL coordinates."
+    },
+    {
+      "case_id": "duplicate-btxt-atxt",
+      "group": "duplicate-record-response",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "full",
+        "serialized_order": ["K0", "K1"],
+        "duplicate_records": true,
+        "duplicate_vertices": false,
+        "texture_reference": "present",
+        "base_reference": "present"
+      },
+      "request": {
+        "mode": "center-only",
+        "point_order": ["center"],
+        "points": [{"x": "768", "y": "768", "z": "0"}]
+      },
+      "purpose": "Observe duplicate BTXT/ATXT record handling against the full-alpha baseline."
+    },
+    {
+      "case_id": "duplicate-vtxt",
+      "group": "duplicate-vtxt-response",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "full",
+        "serialized_order": ["K0", "K1"],
+        "duplicate_records": false,
+        "duplicate_vertices": true,
+        "texture_reference": "present",
+        "base_reference": "present"
+      },
+      "request": {
+        "mode": "center-only",
+        "point_order": ["center"],
+        "points": [{"x": "896", "y": "896", "z": "0"}]
+      },
+      "purpose": "Observe duplicate VTXT handling against the full-alpha baseline."
+    },
+    {
+      "case_id": "missing-land",
+      "group": "missing-or-null-input",
+      "fixture": {
+        "land": "missing",
+        "alpha_profile": "zero",
+        "serialized_order": ["K0"],
+        "duplicate_records": false,
+        "duplicate_vertices": false,
+        "texture_reference": "null",
+        "base_reference": "null"
+      },
+      "request": {
+        "mode": "center-only",
+        "point_order": ["center"],
+        "points": [{"x": "1024", "y": "1024", "z": "0"}]
+      },
+      "purpose": "Observe the bounded missing-LAND case without relying on a default native result."
+    },
+    {
+      "case_id": "no-base-reference",
+      "group": "missing-or-null-input",
+      "fixture": {
+        "land": "present",
+        "alpha_profile": "zero",
+        "serialized_order": ["K0"],
+        "duplicate_records": false,
+        "duplicate_vertices": false,
+        "texture_reference": "present",
+        "base_reference": "null"
+      },
+      "request": {
+        "mode": "center-only",
+        "point_order": ["center"],
+        "points": [{"x": "1152", "y": "1152", "z": "0"}]
+      },
+      "purpose": "Observe a representable LAND with no base reference."
+    }
+  ],
+  "repetition_count": 3,
+  "runtime_target_label": "future-authorized-skyrim-runtime",
+  "production_sampler_changed": false
+}

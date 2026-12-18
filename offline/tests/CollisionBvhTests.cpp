@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cfenv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -416,6 +418,182 @@ namespace
         Require(observedHitCount >= 4096u,
             "differential corpus contains substantial actual hits");
     }
+
+    void TestAabbBroadPhaseMatchesBruteForce()
+    {
+        const std::array triangles{
+            MakeTriangle(1u, 3u, { -2.0f, -2.0f, 0.0f },
+                { -1.0f, -2.0f, 0.0f }, { -2.0f, -1.0f, 0.0f }),
+            MakeTriangle(2u, 1u, { 0.0f, 0.0f, 0.0f },
+                { 2.0f, 0.0f, 0.0f }, { 0.0f, 2.0f, 0.0f }),
+            MakeTriangle(3u, 2u, { 1.0f, 1.0f, 1.0f },
+                { 2.0f, 1.0f, 1.0f }, { 1.0f, 2.0f, 1.0f }) };
+        std::array<std::uint32_t, 4> unbuiltOutput{};
+        ogc::CollisionBvh unbuilt;
+        const auto unbuiltResult = unbuilt.QueryAabb(
+            { { 0.0F, 0.0F, 0.0F }, { 1.0F, 1.0F, 1.0F } },
+            unbuiltOutput);
+        Require(unbuiltResult.status == ogc::CollisionQueryStatus::unsupported,
+            "unbuilt BVH AABB query fails closed");
+
+        ogc::CollisionBvh bvh;
+        ogc::CollisionBvhLimits limits{};
+        limits.leafTriangleCount = 1u;
+        Require(static_cast<bool>(bvh.Build(triangles, limits)),
+            "AABB oracle BVH build succeeds");
+        Require(bvh.Nodes().size() > 1u,
+            "AABB oracle traverses multiple BVH nodes");
+        std::array<std::uint32_t, 4> invalidOutput{};
+        const auto inverted = bvh.QueryAabb(
+            { { 1.0F, 0.0F, 0.0F }, { 0.0F, 1.0F, 1.0F } }, invalidOutput);
+        Require(inverted.status == ogc::CollisionQueryStatus::invalidInput,
+            "inverted AABB is rejected");
+        const auto nonFinite = bvh.QueryAabb(
+            { { 0.0F, 0.0F, 0.0F },
+                { std::numeric_limits<float>::infinity(), 1.0F, 1.0F } },
+            invalidOutput);
+        Require(nonFinite.status == ogc::CollisionQueryStatus::invalidInput,
+            "non-finite AABB is rejected");
+        const ogc::CollisionAabb queryBounds{
+            { 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f } };
+        std::array<std::uint32_t, 4> candidates{};
+        const auto result = bvh.QueryAabb(queryBounds, candidates);
+        Require(result.status == ogc::CollisionQueryStatus::ready,
+            "AABB broad phase succeeds");
+
+        std::vector<std::uint32_t> expected;
+        for (const auto index : bvh.PrimitiveOrder()) {
+            const auto& bounds = bvh.Triangles()[index].bounds;
+            const bool overlaps =
+                bounds.maximum[0] >= queryBounds.minimum[0] &&
+                bounds.minimum[0] <= queryBounds.maximum[0] &&
+                bounds.maximum[1] >= queryBounds.minimum[1] &&
+                bounds.minimum[1] <= queryBounds.maximum[1] &&
+                bounds.maximum[2] >= queryBounds.minimum[2] &&
+                bounds.minimum[2] <= queryBounds.maximum[2];
+            if (overlaps) {
+                expected.push_back(index);
+            }
+        }
+        Require(result.hitCount == expected.size() &&
+                result.totalHitCount == expected.size(),
+            "AABB candidate count matches brute-force oracle");
+        for (std::size_t index = 0u; index < expected.size(); ++index) {
+            Require(candidates[index] == expected[index],
+                "AABB candidate order matches canonical BVH primitive order");
+        }
+
+        const std::array shuffledInput{
+            triangles[2], triangles[0], triangles[1] };
+        ogc::CollisionBvh shuffled;
+        Require(static_cast<bool>(shuffled.Build(shuffledInput, limits)),
+            "shuffled AABB oracle BVH build succeeds");
+        std::array<std::uint32_t, 4> shuffledCandidates{};
+        const auto shuffledResult = shuffled.QueryAabb(
+            queryBounds, shuffledCandidates);
+        Require(shuffledResult.status == ogc::CollisionQueryStatus::ready &&
+                    shuffledResult.hitCount == result.hitCount,
+            "shuffled AABB query returns the same candidate count");
+        for (std::size_t index = 0u; index < result.hitCount; ++index) {
+            Require(shuffled.Triangles()[shuffledCandidates[index]].key ==
+                        bvh.Triangles()[candidates[index]].key,
+                "shuffled AABB query preserves stable triangle-key order");
+        }
+        std::array<std::uint32_t, 1> tooSmall{};
+        const auto overflow = bvh.QueryAabb(queryBounds, tooSmall);
+        Require(overflow.status == ogc::CollisionQueryStatus::outputTooSmall &&
+                overflow.totalHitCount == expected.size(),
+            "AABB output overflow reports complete count");
+    }
+    void TestExactRayBoundariesAndUnrepresentableFractions()
+    {
+        const auto triangle = MakeTriangle(1u, 1u, { 0, 0, 0 }, { 0, 1, 0 }, { -1, 0, 0 });
+        const std::array triangles{ triangle };
+        const ogc::CollisionRay ray{ { -49, -1, 1 }, { 0, 0, 0 } };
+        ogc::CollisionBvh bvh;
+        Require(static_cast<bool>(bvh.Build(triangles)), "exact endpoint scene builds");
+        std::array<ogc::CollisionHit, 1> hits{}, bruteHits{};
+        const auto hit = bvh.Query(ray, hits, kNormalizedOptions);
+        const auto brute = ogc::QueryCollisionTrianglesBruteForce(triangles, ray, bruteHits, kNormalizedOptions);
+        Require(hit.status == ogc::CollisionQueryStatus::ready && hit.hitCount == 1u &&
+                    brute.status == ogc::CollisionQueryStatus::ready && hits[0].fraction == 1.0F &&
+                    hits[0].position == ray.end,
+            "conservative slabs retain an exact vertex endpoint when 49 times its reciprocal rounds below one");
+
+        const auto face = MakeTriangle(1u, 1u, { 0, 0, 0 }, { 2, 0, 0 }, { 0, 2, 0 });
+        const std::array faces{ face };
+        Require(static_cast<bool>(bvh.Build(faces)), "face endpoint scene builds");
+        auto excludesEnd = kNormalizedOptions;
+        excludesEnd.endpointPolicy = ogc::CollisionEndpointPolicy::excludeEnd;
+        const ogc::CollisionRay faceEnd{ { 0.5F, 0.5F, 49.0F }, { 0.5F, 0.5F, 0.0F } };
+        Require(bvh.Query(faceEnd, hits, excludesEnd).status == ogc::CollisionQueryStatus::noHit &&
+                    ogc::QueryCollisionTrianglesBruteForce(faces, faceEnd, bruteHits, excludesEnd).status ==
+                        ogc::CollisionQueryStatus::noHit,
+            "exact end exclusion precedes rounded reciprocal multiplication");
+
+        const ogc::CollisionRay nearEnd{ { 0.5F, 0.5F, 0x1p100F }, { 0.5F, 0.5F, -1.0F } };
+        const auto unrepresentableEnd = bvh.Query(nearEnd, hits, excludesEnd);
+        Require(unrepresentableEnd.status == ogc::CollisionQueryStatus::unsupported &&
+                    !unrepresentableEnd.error.empty(),
+            "an exact interior hit rounded to excluded end is explicitly unsupported");
+        auto excludesStart = kNormalizedOptions;
+        excludesStart.endpointPolicy = ogc::CollisionEndpointPolicy::excludeStart;
+        const ogc::CollisionRay nearStart{ { 0.5F, 0.5F, 0x1p-100F }, { 0.5F, 0.5F, -0x1p100F } };
+        Require(bvh.Query(nearStart, hits, excludesStart).status == ogc::CollisionQueryStatus::unsupported,
+            "an exact interior hit rounded to excluded start is explicitly unsupported");
+    }
+
+    void TestExactFractionRoundingAcrossHostModes()
+    {
+        const std::array triangles{ MakeTriangle(1u, 1u, { 0, 0, 1 }, { 2, 0, 1 }, { 0, 2, 1 }) };
+        ogc::CollisionBvh bvh;
+        Require(static_cast<bool>(bvh.Build(triangles)), "fraction midpoint scene builds");
+        const auto originalMode = std::fegetround();
+        for (const int mode : { FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO }) {
+            Require(std::fesetround(mode) == 0, "ray rounding mode is available");
+            for (const float offset : { -0x1p-100F, 0.0F, 0x1p-100F }) {
+                const ogc::CollisionRay ray{ { 0.5F, 0.5F, 0x1p25F }, { 0.5F, 0.5F, offset } };
+                std::array<ogc::CollisionHit, 1> hits{};
+                const auto result = bvh.Query(ray, hits, kNormalizedOptions);
+                const auto expected = offset < 0.0F ? 0x3F7FFFFFu : 0x3F800000u;
+                Require(result.status == ogc::CollisionQueryStatus::ready &&
+                            std::bit_cast<std::uint32_t>(hits[0].fraction) == expected,
+                    "exact midpoint comparison prevents double rounding under every host mode");
+            }
+        }
+        Require(std::fesetround(originalMode) == 0, "restore ray caller rounding mode");
+    }
+
+    void TestBoundedContactPositionsAcrossHostModes()
+    {
+        const auto maximum = (std::numeric_limits<float>::max)();
+        const auto height = std::bit_cast<float>(0x7F456F1Fu);
+        const auto tiny = std::bit_cast<float>(0x8A61740Au);
+        const auto originalMode = std::fegetround();
+        for (const float sign : { -1.0F, 1.0F }) {
+            const ogc::CollisionVec3 vertex{ sign * maximum, 0.0F, tiny };
+            const std::array triangles{ MakeTriangle(1u, 1u, vertex, { 0, 0, 0 }, { 0, 0, 1 }) };
+            ogc::CollisionBvh bvh;
+            Require(static_cast<bool>(bvh.Build(triangles)), "maximum-coordinate scene builds");
+            const std::array rays{
+                ogc::CollisionRay{ { 0, -height, 0 }, vertex },
+                ogc::CollisionRay{ vertex, { 0, -height, 0 } },
+                ogc::CollisionRay{ { vertex[0], height, tiny }, { vertex[0], -height, tiny } } };
+            for (const int mode : { FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO }) {
+                Require(std::fesetround(mode) == 0, "contact diagnostic rounding mode is available");
+                for (const auto& ray : rays) {
+                    std::array<ogc::CollisionHit, 1> hits{}, bruteHits{};
+                    const auto accelerated = bvh.Query(ray, hits, kNormalizedOptions);
+                    const auto brute = ogc::QueryCollisionTrianglesBruteForce(triangles, ray, bruteHits, kNormalizedOptions);
+                    Require(accelerated.status == ogc::CollisionQueryStatus::ready &&
+                                brute.status == ogc::CollisionQueryStatus::ready &&
+                                hits[0].position == vertex && bruteHits[0].position == vertex,
+                        "bounded contact diagnostics preserve valid extreme endpoint and interior hits");
+                }
+            }
+        }
+        Require(std::fesetround(originalMode) == 0, "restore contact diagnostic caller rounding mode");
+    }
 }
 
 int main()
@@ -424,6 +602,10 @@ int main()
     TestHitPoliciesAndTies();
     TestMalformedAndBoundedInputs();
     TestRandomizedDifferential();
+    TestAabbBroadPhaseMatchesBruteForce();
+    TestExactRayBoundariesAndUnrepresentableFractions();
+    TestExactFractionRoundingAcrossHostModes();
+    TestBoundedContactPositionsAcrossHostModes();
     std::cout << "All collision BVH tests passed\n";
     return EXIT_SUCCESS;
 }

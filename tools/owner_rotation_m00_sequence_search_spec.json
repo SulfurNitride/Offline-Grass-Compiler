@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "event": "owner-rotation-m00-sequence-search",
+  "seed": 1592639717,
+  "attempt_bound": 8192,
+  "accepted_bound": 512,
+  "separator_output_bound": 16,
+  "quaternion_unbiased_exponents": [-7, 0],
+  "matrix_layout": "row-major",
+  "rotation_construction": "binary32-normalized-quaternion-to-matrix",
+  "matrix_contract": "finite;scale-one;orthogonal;determinant-one;strict-m00-largest;trace-nonpositive",
+  "operation_association": "1+((m00-m11)-m22)",
+  "sequences": ["reciprocal-m00", "inverse-rounded-scale-multiply"],
+  "rounding": "per-operation-binary32-nearest-even",
+  "private_inputs": false,
+  "production_integration": false
+}

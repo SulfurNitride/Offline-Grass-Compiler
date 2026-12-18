@@ -1,5 +1,7 @@
 #include "ogc/CollisionGeometry.h"
 
+#include "CollisionTriangleArea.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -14,17 +16,6 @@ namespace ogc
                 std::isfinite(value[2]);
         }
 
-        [[nodiscard]] double Difference(
-            float left,
-            float right) noexcept
-        {
-            return static_cast<double>(left) - static_cast<double>(right);
-        }
-
-        [[nodiscard]] bool IsFinite(double value) noexcept
-        {
-            return std::isfinite(value);
-        }
     }
 
     CollisionGeometryValidationResult ValidateCollisionTriangle(
@@ -83,32 +74,15 @@ namespace ogc
             }
         }
 
-        const auto edgeOne = std::array<double, 3>{
-            Difference(triangle.vertices[1][0], triangle.vertices[0][0]),
-            Difference(triangle.vertices[1][1], triangle.vertices[0][1]),
-            Difference(triangle.vertices[1][2], triangle.vertices[0][2]) };
-        const auto edgeTwo = std::array<double, 3>{
-            Difference(triangle.vertices[2][0], triangle.vertices[0][0]),
-            Difference(triangle.vertices[2][1], triangle.vertices[0][1]),
-            Difference(triangle.vertices[2][2], triangle.vertices[0][2]) };
-        const auto normal = std::array<double, 3>{
-            edgeOne[1] * edgeTwo[2] - edgeOne[2] * edgeTwo[1],
-            edgeOne[2] * edgeTwo[0] - edgeOne[0] * edgeTwo[2],
-            edgeOne[0] * edgeTwo[1] - edgeOne[1] * edgeTwo[0] };
-        const double normalSquared =
-            normal[0] * normal[0] + normal[1] * normal[1] +
-            normal[2] * normal[2];
-        if (!IsFinite(normalSquared)) {
+        const auto area = detail::ClassifyCollisionTriangleArea(triangle);
+        if (area == detail::CollisionTriangleArea::overflow) {
             result.status = CollisionGeometryStatus::arithmeticOverflow;
-            result.error =
-                "collision triangle normal calculation overflowed";
+            result.error = "collision triangle exact area exceeded its arithmetic domain";
             return result;
         }
-        // No tolerance is used. The source evidence does not establish an
-        // engine epsilon, so only an exactly zero-area triangle is rejected.
-        if (normalSquared == 0.0) {
+        if (area == detail::CollisionTriangleArea::zero) {
             result.status = CollisionGeometryStatus::degenerateTriangle;
-            result.error = "collision triangle has zero area";
+            result.error = "collision triangle has exact zero area";
             return result;
         }
         return result;

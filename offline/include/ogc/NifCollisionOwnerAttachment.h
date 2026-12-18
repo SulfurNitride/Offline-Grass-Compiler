@@ -3,6 +3,7 @@
 #include "ogc/CollisionAuthoringInventory.h"
 #include "ogc/CollisionGeometry.h"
 #include "ogc/NifCollisionAssetCatalog.h"
+#include "ogc/NifNormalizedOwnerTransformComposition.h"
 
 #include <array>
 #include <cstddef>
@@ -42,16 +43,6 @@ namespace ogc
         arithmeticOverflow,
         resourceLimit,
         allocationFailure,
-    };
-
-    // Binary64 is retained here so callers can inspect the exact project
-    // composition. This convention is deliberately named normalized
-    // owner-space; it is not a native/world/scene transform.
-    struct NifNormalizedOwnerTransform
-    {
-        std::array<double, 3> translation{};
-        std::array<double, 9> rotation{};
-        double scale{ 1.0 };
     };
 
     struct NifCollisionOwnerAttachmentLimits

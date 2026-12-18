@@ -44,6 +44,36 @@ class ScanError(ValueError):
     """The bounded /proc view cannot establish ownership safely."""
 
 
+class PermissionDeniedError(ScanError):
+    """A non-candidate /proc record is unreadable under host hardening."""
+
+
+SIGNAL_CGROUP_REFUSED = "signal-cgroup-refused"
+SIGNAL_PIDFD_OPEN_REFUSED = "signal-pidfd-open-refused"
+SIGNAL_PIDFD_SEND_REFUSED = "signal-pidfd-send-refused"
+SIGNAL_PIDFD_CLOSE_REFUSED = "signal-pidfd-close-refused"
+SIGNAL_IDENTITY_REFUSED = "signal-identity-refused"
+SIGNAL_PROTOCOL_REFUSED = "signal-protocol-refused"
+SIGNAL_REFUSAL_TOKENS = frozenset({
+    SIGNAL_CGROUP_REFUSED,
+    SIGNAL_PIDFD_OPEN_REFUSED,
+    SIGNAL_PIDFD_SEND_REFUSED,
+    SIGNAL_PIDFD_CLOSE_REFUSED,
+    SIGNAL_IDENTITY_REFUSED,
+    SIGNAL_PROTOCOL_REFUSED,
+})
+
+
+class SignalRefusal(ScanError):
+    """A bounded signal-mode refusal with a path/PID-free public token."""
+
+    def __init__(self, token: str, detail: str | None = None):
+        if token not in SIGNAL_REFUSAL_TOKENS:
+            raise ValueError("signal refusal token is not allowlisted")
+        self.token = token
+        super().__init__(detail or token)
+
+
 class HeldCgroup:
     """A caller-owned, identity-pinned unified cgroup directory."""
 
@@ -180,6 +210,8 @@ def read_bounded(path: pathlib.Path, maximum: int, label: str) -> bytes:
     except OSError as error:
         if error.errno in (errno.ENOENT, errno.ESRCH):
             raise FileNotFoundError(path) from error
+        if error.errno in (errno.EACCES, errno.EPERM):
+            raise PermissionDeniedError(f"cannot read {label}: access denied") from error
         raise ScanError(f"cannot read {label}: {error}") from error
     if len(payload) > maximum:
         raise ScanError(f"{label} exceeds its bounded size")
@@ -380,10 +412,21 @@ def exact_identity(
                 return None
             raise ScanError(f"/proc/{pid}/environ is missing scoped prefix identity")
         return None
+    except PermissionDeniedError:
+        # Some same-UID host processes (notably the user service manager)
+        # intentionally deny environ reads under ptrace/Yama hardening.  A
+        # process that is neither Wine-like nor running from the authenticated
+        # runtime root cannot be an owned-prefix match, so skip it.  Candidate
+        # processes remain fail-closed: ownership must be proven before any
+        # cleanup signal is attempted.
+        if process_candidate or cwd_candidate is True:
+            raise
+        return None
     except ScanError:
-        # A malformed, duplicated, or unreadable environment is never
-        # evidence of an unrelated process. It must veto cleanup even when
-        # the process name/cwd is not Wine-like.
+        # A malformed or duplicated environment is never evidence of an
+        # unrelated process. It must veto cleanup even when the process
+        # name/cwd is not Wine-like; access-denied records were classified
+        # above and are skipped only when no candidate signal exists.
         raise
     if expected_starttime is not None and starttime != expected_starttime:
         raise ScanError("PID starttime changed before signal")
@@ -635,59 +678,103 @@ def signal_exact_identity(
     """
     signal_number = {"TERM": signal.SIGTERM, "KILL": signal.SIGKILL}.get(signal_name)
     if signal_number is None:
-        raise ScanError("unsupported cleanup signal")
+        raise SignalRefusal(SIGNAL_PROTOCOL_REFUSED, "unsupported cleanup signal")
     if pid <= 0 or expected_starttime < 0:
-        raise ScanError("identity is outside its bounded range")
+        raise SignalRefusal(SIGNAL_PROTOCOL_REFUSED, "identity is outside its bounded range")
     pidfd_backend = PidfdBackend() if backend is None else backend
-    if cgroup is not None and not cgroup.contains(pid):
-        return SIGNAL_GONE
+    if cgroup is not None:
+        try:
+            if not cgroup.contains(pid):
+                return SIGNAL_GONE
+        except (OSError, ScanError) as error:
+            raise SignalRefusal(
+                SIGNAL_CGROUP_REFUSED, "held cgroup membership could not be read"
+            ) from error
     try:
         pidfd = pidfd_backend.open(pid)
     except ProcessLookupError:
         return SIGNAL_GONE
-    except OSError as error:
-        raise ScanError(f"pidfd_open failed: {error}") from error
+    except (OSError, ScanError) as error:
+        raise SignalRefusal(SIGNAL_PIDFD_OPEN_REFUSED, "pidfd open refused") from error
+    result = SIGNAL_SIGNED
+    refusal: SignalRefusal | None = None
     try:
-        if cgroup is not None and not cgroup.contains(pid):
-            raise ScanError("process left the held cgroup after pidfd open")
-        identity_args = (
-            proc_root,
-            pid,
-            expected_uid,
-            runtime_path,
-            data_path,
-            prefix_path,
-            expected_starttime,
-        )
-        if cgroup is None:
-            identity = identity_check(*identity_args)
-        else:
-            if trusted_pid is None:
-                identity = identity_check(*identity_args, scoped=True)
-            else:
-                identity = identity_check(
-                    *identity_args,
-                    scoped=True,
-                    trusted_pid=trusted_pid,
-                    trusted_starttime=trusted_starttime,
+        if cgroup is not None:
+            try:
+                if not cgroup.contains(pid):
+                    refusal = SignalRefusal(
+                        SIGNAL_CGROUP_REFUSED,
+                        "process left the held cgroup after pidfd open",
+                    )
+            except (OSError, ScanError) as error:
+                refusal = SignalRefusal(
+                    SIGNAL_CGROUP_REFUSED,
+                    "held cgroup membership could not be read after pidfd open",
                 )
-        if identity is None:
-            return SIGNAL_GONE
-        if cgroup is not None and not cgroup.contains(pid):
-            raise ScanError("process left the held cgroup before pidfd signal")
-        try:
-            pidfd_backend.send(pidfd, signal_number)
-        except ProcessLookupError:
-            return SIGNAL_GONE
-        except OSError as error:
-            raise ScanError(f"pidfd_send_signal failed: {error}") from error
-        return SIGNAL_SIGNED
+        if refusal is None and result != SIGNAL_GONE:
+            identity_args = (
+                proc_root,
+                pid,
+                expected_uid,
+                runtime_path,
+                data_path,
+                prefix_path,
+                expected_starttime,
+            )
+            try:
+                if cgroup is None:
+                    identity = identity_check(*identity_args)
+                elif trusted_pid is None:
+                    identity = identity_check(*identity_args, scoped=True)
+                else:
+                    identity = identity_check(
+                        *identity_args,
+                        scoped=True,
+                        trusted_pid=trusted_pid,
+                        trusted_starttime=trusted_starttime,
+                    )
+            except (OSError, ScanError) as error:
+                refusal = SignalRefusal(
+                    SIGNAL_IDENTITY_REFUSED,
+                    "exact process identity could not be revalidated",
+                )
+            else:
+                if identity is None:
+                    result = SIGNAL_GONE
+        if refusal is None and result != SIGNAL_GONE and cgroup is not None:
+            try:
+                if not cgroup.contains(pid):
+                    refusal = SignalRefusal(
+                        SIGNAL_CGROUP_REFUSED,
+                        "process left the held cgroup before signal",
+                    )
+            except (OSError, ScanError) as error:
+                refusal = SignalRefusal(
+                    SIGNAL_CGROUP_REFUSED,
+                    "held cgroup membership could not be read before signal",
+                )
+        if refusal is None and result != SIGNAL_GONE:
+            try:
+                pidfd_backend.send(pidfd, signal_number)
+            except ProcessLookupError:
+                result = SIGNAL_GONE
+            except (OSError, ScanError) as error:
+                refusal = SignalRefusal(
+                    SIGNAL_PIDFD_SEND_REFUSED, "pidfd signal refused"
+                )
     finally:
-        pidfd_backend.close(pidfd)
+        try:
+            pidfd_backend.close(pidfd)
+        except (OSError, ScanError) as error:
+            if refusal is None:
+                refusal = SignalRefusal(SIGNAL_PIDFD_CLOSE_REFUSED, "pidfd close refused")
+    if refusal is not None:
+        raise refusal
+    return result
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = SignalArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("scan", "verify", "signal"))
     parser.add_argument("proc_root", type=pathlib.Path)
     parser.add_argument("uid", type=int)
@@ -707,8 +794,24 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str]) -> int:
-    args = build_parser().parse_args(argv)
+class SignalArgumentParser(argparse.ArgumentParser):
+    """Keep signal-mode parser failures inside the bounded token protocol."""
+
+    def error(self, message: str) -> None:
+        raise SignalRefusal(SIGNAL_PROTOCOL_REFUSED, "signal invocation refused")
+
+
+def _main(argv: list[str]) -> int:
+    try:
+        args = build_parser().parse_args(argv)
+    except SignalRefusal as error:
+        print(error.token)
+        return 2
+    except ScanError:
+        if argv and argv[0] == "signal":
+            print(SIGNAL_PROTOCOL_REFUSED)
+            return 2
+        raise
     if args.uid < 0 or args.pid is not None and args.pid <= 0:
         raise ScanError("identity is outside its bounded range")
     if args.starttime is not None and args.starttime < 0:
@@ -742,11 +845,16 @@ def main(argv: list[str]) -> int:
             raise ScanError("trusted capture-helper identity is outside its bounds")
         if args.trusted_helper_pid in (os.getpid(), args.trusted_pid):
             raise ScanError("trusted capture-helper identity aliases runner/scanner")
-    cgroup = (
-        HeldCgroup(args.cgroup_fd, args.cgroup_device, args.cgroup_inode)
-        if all(value is not None for value in cgroup_values)
-        else None
-    )
+    cgroup = None
+    if all(value is not None for value in cgroup_values):
+        try:
+            cgroup = HeldCgroup(args.cgroup_fd, args.cgroup_device, args.cgroup_inode)
+        except ScanError as error:
+            if args.mode == "signal":
+                raise SignalRefusal(
+                    SIGNAL_CGROUP_REFUSED, "held cgroup identity refused"
+                ) from error
+            raise
     if not args.proc_root.is_dir() or args.proc_root.is_symlink():
         raise ScanError("proc root is not a real directory")
     if args.mode == "scan":
@@ -808,8 +916,11 @@ def main(argv: list[str]) -> int:
                 trusted_pid=args.trusted_pid,
                 trusted_starttime=args.trusted_starttime,
             )
-        except ScanError as error:
-            print(f"observer prefix signal refused: {error}", file=sys.stderr)
+        except SignalRefusal as error:
+            print(error.token)
+            return 2
+        except ScanError:
+            print(SIGNAL_PROTOCOL_REFUSED)
             return 2
     try:
         if cgroup is not None and not cgroup.contains(args.pid):
@@ -833,6 +944,20 @@ def main(argv: list[str]) -> int:
     if cgroup is not None and not cgroup.contains(args.pid):
         raise ScanError("process migrated out of the held cgroup during verify")
     return 0
+
+
+def main(argv: list[str]) -> int:
+    """Run the scanner, keeping every signal-mode refusal path token-only."""
+    try:
+        return _main(argv)
+    except SignalRefusal as error:
+        print(error.token)
+        return 2
+    except ScanError:
+        if argv and argv[0] == "signal":
+            print(SIGNAL_PROTOCOL_REFUSED)
+            return 2
+        raise
 
 
 if __name__ == "__main__":

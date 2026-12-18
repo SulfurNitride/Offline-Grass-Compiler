@@ -4,6 +4,49 @@
 - Priority: P0 surface fidelity
 - Runtime target: Skyrim `1.6.1170.0`
 
+## 2026-09-12 current-host five-master regression
+
+**Confirmed (two offline runs):** the fresh Release compiler processed
+Skyrim.esm, Update.esm, Dawnguard.esm, HearthFires.esm, and Dragonborn.esm in
+that order. All 52,183 cell-event lines match byte-for-byte across runs,
+SHA-256 `788a68f5186759acc684f219acf88bc0d8c1f0369e64e8596e398e2e44c58a46`.
+Both complete events report 52,183 ready cells, zero placement failures,
+110,357,625 candidates, 19,517,021 accepted instances, 624,544,672 logical
+payload bytes, and zero published files; they differ only in elapsed time.
+The four guarded Soul Cairn LANDs `00C0D9`, `00C143`, `00C0CD`, `00C0CE` are
+ready with respectively 4,645, 2,436, 14,726, and 3,238 instances, matching
+the August 20 post-initializer checkpoint. The August 17 four-failure count
+describes the earlier pre-initializer build, not a current regression.
+
+The local ESM SHA-256 values are Skyrim.esm
+`2bbc77fdec35a70ef96b710f8c525e50a1db9e63e11a391a0eb9ee8f56d36107`,
+Update.esm `c1795e0a1218da45dbfd523f064f1857b42805c49714c46091e75277e525aed9`,
+Dawnguard.esm `1bda804009a21228acf6b30aa6aa7a692b247ff8a0313fe9aa69b3617ed4a6c4`,
+HearthFires.esm `ad4ca9f32c81e7ddd3e39ec95e03b07841f20712989e598778442ea69b6e6a97`,
+and Dragonborn.esm `5f44f343552688c04f73bf83de58b90f70c7376b133fbbcb56b6fe33acf8778b`.
+The Release `offline_compile_plan` SHA-256 is
+`2f0ac6881451f5314fa248be89bd0d3e5e7f0e37e9676a1e6d2a8a9691519ed9`.
+The guarded initializer source SHA-256 values are
+`offline/src/LandscapeRecords.cpp` =
+`8555b5edd97e761b8a81bb63f1a462e45e63a1dac049854aab39e6c9cd556f5b`
+and `offline/tools/CompilePlan.cpp` =
+`c40409a07ff40639582dc8bbfa28d0a8b9ec2f0070530fe9975b461135b43fb8`.
+The loaded-code and pinned CommonLib source evidence for the initializer is
+recorded below. No game process ran; NDJSON stays under ignored
+`captures/private/`.
+
+Reproduce from the repository root, redirecting to a fresh private file:
+
+```bash
+build/offline-sep12/offline_compile_plan --compile-base-land \
+  'Skyrim Special Edition/Data/Skyrim.esm' \
+  'Skyrim Special Edition/Data/Update.esm' \
+  'Skyrim Special Edition/Data/Dawnguard.esm' \
+  'Skyrim Special Edition/Data/HearthFires.esm' \
+  'Skyrim Special Edition/Data/Dragonborn.esm' \
+  > captures/private/sep12-base-land-five-master.ndjson
+```
+
 ## Objective
 
 Determine the exact `TESObjectLAND::LoadedLandData` height and normal values
