@@ -189,6 +189,7 @@ Scored only on those stable leaves, with both sides writing a single document:
 | + child CELL water for cloned jobs | 6,589 / 6,747 (97.66 %) | 5,021 / 5,078 (98.88 %) |
 | + face-normal branch at world X = 0, Y ≥ 1 | 6,704 / 6,747 (99.36 %) | 5,071 / 5,078 (99.86 %) |
 | + engine float order for grid centres | 6,727 / 6,747 (99.70 %) | 5,076 / 5,078 (99.96 %) |
+| + child-world default water for absent child CELLs | 6,744 / 6,747 (99.96 %) | 5,076 / 5,078 (99.96 %) |
 
 The last row adds 414 child-world leaves to the comparable set, and they
 match. Of the 662 unstable leaves, the compiler reproduces one of the two

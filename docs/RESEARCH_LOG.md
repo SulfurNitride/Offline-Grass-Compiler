@@ -2,6 +2,27 @@
 
 
 
+## 2026-12-18 - Child-world water for absent CELLs
+
+**Confirmed (corpus):** 17 of the last 20 stable differences were UseLandData
+child-world leaves at coordinates with no child CELL. Examples are RiftenWorld
+(2,2) and (37..39,-22..-26), SolitudeWorld (-4,0) and WhiterunDragonsreachWorld
+(8,-4). There the engine dropped underwater grass (`WaterKelpGrass01/02` and
+`RockGrassWater01`, water state 2) and placed more above-water grass than the
+parent cell. Resolving water from the child world's default (UseWaterData
+chain; RiftenWorld has no DNAM) matches all 17. **Inference:** the engine's
+temporary child cell has no XCLW of its own.
+
+The remaining three stable differences each come from one accept/reject flip
+that shifts the random draws that follow:
+- Tamriel (-9,28): one instance, which the engine places on an exact 128-unit
+  vertex;
+- Tamriel (23,-16): `RockGrassWater01` near the west edge;
+- DLC2SolstheimWorld (17,2): `WaterKelpGrass01` near the west edge.
+
+The neighbours' water is identical, and NGIO ray casts are off. **Unknown:**
+the cause. A per-candidate trace is needed.
+
 ## 2026-12-18 - Candidate grid float order
 
 **Confirmed (0x203A46-0x203AB9, 0x203B7F-0x203BD2):** the engine forms the

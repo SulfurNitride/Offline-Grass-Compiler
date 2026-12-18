@@ -2,6 +2,12 @@
 
 
 
+## 2026-12-18 - Child-world default water for absent child CELLs
+
+Under `--ngio-task-grid`, a parent-LAND clone with no child CELL now uses the
+child world's default water, following UseWaterData, instead of the parent
+CELL's water level. Stable-leaf parity is now 6,744 / 6,747 (99.96 %).
+
 ## 2026-12-18 - Engine float order for candidate grid positions
 
 Candidate sample centres now use the engine's order:
