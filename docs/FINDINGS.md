@@ -1,6 +1,18 @@
 # Current findings
 
 
+## 2026-12-19 - Segment-triangle contact is tested without a distance tolerance
+
+**Confirmed (test, measurement):** the old pierce test accepted the computed
+plane-crossing point only within 0.001 units of the triangle. On large
+triangles float error puts that point further off the plane, so an axis
+through the face was reported as clear (17.17 units at Skyrim.esm 0C5048,
+triangle 60, where the true distance is 0). Whether a check hit depended on
+the last bit of sin/cos, which is why the Linux and Windows builds differed
+in one Frostbound leaf. The test is now sign-based (triple products) and
+both builds give identical object-aware output (7,371 of 7,371 leaves).
+Three-run match: 96.88% to 97.22% (15 leaves gained, none lost).
+
 ## 2026-12-19 - NGIO's restarts are at fixed centres in our harness
 
 **Confirmed (runs):** NGIO's sweep crashes, and the harness restarts it, after

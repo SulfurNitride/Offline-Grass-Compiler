@@ -452,9 +452,16 @@ Tamriel(-18,-29) (visit -16,-31), launch 3 8.775 at Tamriel(14,-21).
 
 ### Linux and Windows builds (2026-12-19)
 
-Open: the Windows build (under Wine) and the Linux build differ in one
-object-aware leaf of 7,371 on Frostbound, Tamriel(-9,4), by two instances
-(3,314 against 3,312). Already present at `72c719a`. Hypothesis: two
-borderline capsule checks round differently between the MSVC and glibc
-maths libraries. To test: log the per-check distances for that cell on both
-builds and find the two that cross the radius.
+Resolved. The two builds differed in one object-aware leaf, Tamriel(-9,4),
+by two instances. Tracing the cell's checks (`OGC_NGIO_TRACE_CELL=X,Y`,
+`OGC_NGIO_TRACE_INSTANCE=N` prints one instance's transform and pieces)
+showed one ulp of sin/cos tipping `NgioSegmentTriangleDistanceSquared`, whose
+pierce test used an absolute tolerance on the computed crossing point and
+missed axes through large triangles. With a sign-based test (unit test
+`LargeTrianglePierce`, fails on the old code) the builds agree on all 7,371
+leaves.
+
+| Object-aware, with restarts | Three-run stable (4,424) | A/A2 stable (5,073) | All leaves A / A2 / B1 |
+| --- | --- | --- | --- |
+| Before the fix | 96.88% | 95.96% | 74.5 / 74.7 / 73.3% |
+| Sign-based pierce test | **97.22%** | **96.43%** | 74.9 / 75.1 / 73.7% |

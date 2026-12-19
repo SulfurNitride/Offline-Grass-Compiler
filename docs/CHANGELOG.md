@@ -1,5 +1,17 @@
 # Change log
 
+## 2026-12-19 - Segment-triangle pierce test fixed
+
+- `NgioSegmentTriangleDistanceSquared` decides whether the segment pierces
+  the triangle by the signs of three triple products instead of checking the
+  computed crossing point against an absolute tolerance, which missed axes
+  through large triangles. New unit test `LargeTrianglePierce`.
+- Object-aware output is now identical on Linux and Windows (7,371 of 7,371
+  Frostbound leaves). Three-run match 96.88% to 97.22%. Stage 1 output
+  unchanged.
+- Research switches `OGC_NGIO_TRACE_CELL=X,Y` (every check in a cell, hex
+  inputs, clearance) and `OGC_NGIO_TRACE_INSTANCE=N`.
+
 ## 2026-12-19 - Faster compiles: object-aware 8.0 s to 4.8 s
 
 Frostbound, 16 threads, same output (Frostbound and vanilla Stage 1 leaves

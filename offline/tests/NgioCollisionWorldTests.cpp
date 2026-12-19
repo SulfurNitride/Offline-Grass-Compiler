@@ -154,6 +154,34 @@ namespace
             "instances belong to one worldspace");
     }
 
+    void LargeTrianglePierce()
+    {
+        // Skyrim.esm 0C5048 (Tamriel -9,4), collision triangle 60, about
+        // 1,200 units across. The capsule axis crosses its face, but float
+        // error puts the computed crossing point ~0.002 off the plane: an
+        // absolute tolerance on that point reported 17.17 for some of these
+        // axes, depending on the last bit of sin/cos.
+        const Vec3 a{ 769.025696F, 3.28712606F, -96.7117081F };
+        const Vec3 b{ -441.4729F, 14.9056644F, 26.2629128F };
+        const Vec3 c{ -428.384552F, -57.7452431F, 12.7545967F };
+        NgioTransform toWorld;
+        toWorld.rotation = { {
+            { -0.872503579F, 0.393423527F, 0.289750576F },
+            { -0.370385885F, -0.919316471F, 0.132934079F },
+            { 0.318671912F, 0.00866592675F, 0.947825491F },
+        } };
+        toWorld.translation = { -34952.3203F, 17178.7637F, -6312.0752F };
+        const auto toModel = toWorld.Inverse();
+        int missed = 0;
+        for (int i = -50; i <= 50; ++i) {
+            const float x = -35072.0F + static_cast<float>(i) * 0.01F;
+            const auto p0 = toModel.Apply({ x, 17136.0F, -6422.0F });
+            const auto p1 = toModel.Apply({ x, 17136.0F, -6267.0F });
+            missed += NgioSegmentTriangleDistanceSquared(p0, p1, a, b, c) != 0.0F;
+        }
+        Require(missed == 0, "an axis through a large triangle's face touches it");
+    }
+
     void CapsuleRadiusFromBounds()
     {
         // NGIO 0173e22 src/RaycastHelper.cpp:321-339 with the default 0.3f.
@@ -211,6 +239,7 @@ int main()
         CapsuleQueries();
         OversizeInstances();
         CapsuleRadiusFromBounds();
+        LargeTrianglePierce();
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';
         return 1;

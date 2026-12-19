@@ -1,6 +1,22 @@
 # Research log
 
 
+## 2026-12-19 - The Linux/Windows leaf: a segment-triangle bug, not rounding alone
+
+**Confirmed (trace, `OGC_NGIO_TRACE_CELL=-9,4`):** both builds check the same
+positions in Tamriel(-9,4); the first different result is at
+(-35072, 17136, -6417): Linux clear, Windows a hit on Skyrim.esm 0C5048
+triangle 60. The reference's rotation differs by one or two ulps between
+the builds (glibc and MSVC sin/cos); model points are identical.
+**Confirmed (offline repro, double-precision check):** the capsule axis
+crosses the triangle's face in both builds (true distance 0). Moving the
+axis by 0.01 units flipped the old routine between 17.17 and 0, because it
+required the computed crossing point within 1e-6 squared of the triangle.
+**Confirmed (run):** with a sign-based pierce test, Linux and Windows
+object-aware output is identical; three-run stable leaves 4,286 to 4,301 of
+4,424 (97.22%), A/A2 stable 95.96% to 96.43%; no leaf lost. Supersedes the
+rounding hypothesis in the entry below.
+
 ## 2026-12-19 - Compile time profile, and one Linux/Windows difference
 
 **Confirmed (measurement, Frostbound, 16 threads):** before this change an

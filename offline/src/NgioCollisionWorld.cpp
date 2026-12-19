@@ -6,6 +6,8 @@
 #include "ogc/NifSceneGraph.h"  // kNifNoReference
 
 #include <algorithm>
+#include <mutex>
+#include <cstdio>
 #include <bit>
 #include <cmath>
 #include <cstdlib>
@@ -878,15 +880,21 @@ namespace ogc
         const float d0 = Dot(Sub(p0, a), normal);
         const float d1 = Dot(Sub(p1, a), normal);
         if ((d0 <= 0 && d1 >= 0) || (d0 >= 0 && d1 <= 0)) {
-            const float denominator = d0 - d1;
-            if (denominator != 0.0F) {
-                const float t = d0 / denominator;
-                const auto point = Add(p0, Mul(Sub(p1, p0), t));
-                const auto closest = ClosestPointTriangle(point, a, b, c);
-                const auto difference = Sub(point, closest);
-                if (Dot(difference, difference) <= 1e-6F) {
-                    return 0.0F;
-                }
+            // The line meets the triangle when the triple products of its
+            // direction with each edge, seen from p0, share a sign. Unlike
+            // testing the computed crossing point against an absolute
+            // tolerance, this does not fail on large triangles, where float
+            // error puts the crossing point off the plane.
+            const auto direction = Sub(p1, p0);
+            const auto pa = Sub(a, p0);
+            const auto pb = Sub(b, p0);
+            const auto pc = Sub(c, p0);
+            const float u = Dot(direction, Cross(pb, pc));
+            const float v = Dot(direction, Cross(pc, pa));
+            const float w = Dot(direction, Cross(pa, pb));
+            const bool coplanar = u == 0.0F && v == 0.0F && w == 0.0F;
+            if (!coplanar && ((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0))) {
+                return 0.0F;
             }
         }
         float best = std::numeric_limits<float>::max();
@@ -1319,6 +1327,51 @@ namespace ogc
         if (hit) {
             ++rejections_;
             result.status = GrassSceneQueryStatus::rejected;
+        }
+        // Research: OGC_NGIO_TRACE_CELL=X,Y prints every check in that cell,
+        // inputs as hex floats, with the clearance to the nearest piece.
+        static const auto traceCell = []() -> std::optional<std::array<std::int32_t, 2>> {
+            const char* text = std::getenv("OGC_NGIO_TRACE_CELL");
+            std::array<std::int32_t, 2> cell{};
+            if (!text || std::sscanf(text, "%d,%d", &cell[0], &cell[1]) != 2) {
+                return std::nullopt;
+            }
+            return cell;
+        }();
+        if (traceCell &&
+            static_cast<std::int32_t>(std::floor(p[0] / 4096.0F)) == (*traceCell)[0] &&
+            static_cast<std::int32_t>(std::floor(p[1] / 4096.0F)) == (*traceCell)[1]) {
+            static std::once_flag dumped;
+            std::call_once(dumped, [this] {
+                const char* text = std::getenv("OGC_NGIO_TRACE_INSTANCE");
+                if (!text) return;
+                const auto& inst = world_.Instance(static_cast<std::uint32_t>(std::strtoul(text, nullptr, 10)));
+                const auto& t = inst.toWorld;
+                std::fprintf(stderr, "NGIOINST ref %s:%06X model %u scale %.9g\n",
+                    inst.referencePlugin.c_str(), inst.referenceLocalId, inst.model, t.scale);
+                for (const auto& row : t.rotation)
+                    std::fprintf(stderr, "NGIOINST rot %.9g %.9g %.9g\n", row[0], row[1], row[2]);
+                std::fprintf(stderr, "NGIOINST pos %.9g %.9g %.9g\n",
+                    t.translation[0], t.translation[1], t.translation[2]);
+                const auto& model = world_.Model(inst.model);
+                for (std::size_t k = 0; k < model.pieces.size(); ++k) {
+                    const auto& pc = model.pieces[k];
+                    std::fprintf(stderr, "NGIOPIECE %zu layer %u radius %.9g n %u\n", k, pc.layer, pc.radius, pc.pointCount);
+                    for (std::uint32_t q = 0; q < pc.pointCount; ++q) {
+                        const auto& pt = model.points[pc.firstPoint + q];
+                        std::fprintf(stderr, "NGIOPT %zu %.9g %.9g %.9g\n", k, pt[0], pt[1], pt[2]);
+                    }
+                }
+            });
+            std::uint32_t instance = 0;
+            std::uint32_t piece = 0;
+            const float clearance = world_.MinimumClearance(*worldspace_,
+                { p[0], p[1], p[2] - settings_.depth },
+                { p[0], p[1], p[2] + settings_.height },
+                settings_.radius, settings_.layerMask, 4.0F, &instance, &piece);
+            std::fprintf(stderr, "NGIOCHECK %a %a %a r %a hit %d clear %.9g %a inst %u piece %u\n",
+                p[0], p[1], p[2], settings_.radius, hit ? 1 : 0,
+                clearance, clearance, instance, piece);
         }
         return result;
     }
