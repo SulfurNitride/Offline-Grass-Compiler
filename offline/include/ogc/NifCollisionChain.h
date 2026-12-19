@@ -363,6 +363,15 @@ namespace ogc
         const NifBlockDirectory& directory,
         std::uint32_t ownerBlockIndex);
 
+    // Parses one bhkCompressedMeshShapeData block on its own, with the same
+    // framing rules as the chain decoder. For callers that walk shape trees
+    // themselves (stage 2 Match NGIO scene).
+    [[nodiscard]] NifCollisionChainStatus DecodeSseCompressedMeshDataBlock(
+        const NifBlockDirectory& directory,
+        std::uint32_t blockIndex,
+        NifCompressedMeshDataRecord& record,
+        std::size_t maximumOwnedBytes = kMaximumNifCollisionOwnedBytes);
+
     [[nodiscard]] NifPrimitiveCollisionChainResult
         DecodeSseSerializedPrimitiveCollisionChain(
             const NifBlockDirectory& directory,

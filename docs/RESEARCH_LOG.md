@@ -1,6 +1,25 @@
 # Research log
 
 
+## 2026-12-19 - Tolerant collision scene scored per check
+
+New research option `--ngio-check-eval` builds `NgioCollisionWorld` (every
+exterior reference with a model, every Havok shape that decodes, Skyrim LE
+stream-83 NIFs included) and scores it against the labelled checks.
+**Confirmed:** the first label set was stale for child worldspaces;
+relabelled (518,264 stable rejections). **Confirmed:** WhiterunWorld is
+NoGrass and has no NGIO hits; NoGrass checks are skipped.
+**Confirmed (disassembly of `0x140EC2D30` and `0x140B1EED0`; Address Library
+ID 78799):** NGIO's capsule resize writes the wrong offset, so each process
+keeps its first radius. Per-launch fits (7.43, 10.65, 8.78) equal NGIO's
+formula for the first checked grass type of each launch (Inference, 3 of 3).
+**Confirmed (measurement):** authored enable state removes 1,009 false hits.
+Check accuracy: 99.59% → 99.945% (per-launch radius) → 99.958% (enable state).
+Rotation `M * p` beats its transpose 10 to 1 in false hits.
+**Unknown:** ring-3 object presence; largest single case is
+`Skyrim.esm:0614C7` (730 checks).
+Stage 1 output is unchanged (Frostbound 7,371 leaves byte-identical).
+
 ## 2026-12-18 - Near-cell TES path and replay at 99.8%
 
 **Confirmed (disassembly):** `0x1402AAE30` (TES colour) blends three triangle

@@ -1,6 +1,37 @@
 # Current findings
 
 
+## 2026-12-19 - NGIO's capsule keeps its first radius for the whole process
+
+**Confirmed (disassembly):** NGIO-NG `0173e22` resizes its shared capsule by
+writing `hkpCapsuleShape+0x28` (`RaycastHelper.cpp:345-356`). The constructor
+`0x140B1EED0` stores `m_radius` at `+0x20`, so the write lands in padding and
+the radius never changes after the first check of a game process.
+**Confirmed (measurement):** fitting one radius per launch of the Frostbound
+reference runs gives 7.43, 10.65 and 8.78, each an exact value of NGIO's
+radius formula (7.425, 10.65, 8.775).
+**Inference (3 of 3 launches):** the radius is that of the first check in the
+launch's first load centre with checks, centre cell first.
+This supersedes ADR-0125's statement that the size depends on the previous
+grass type. With it, a tolerant collision scene predicts 99.958% of 7.75
+million engine-stable checks (ADR-0126). See
+[the experiment](experiments/E-ngio-raycast-reference.md).
+
+## 2026-12-19 - NGIO's labels need NoGrass worlds removed and child cells found
+
+**Confirmed:** WhiterunWorld (DATA `0x89`) is a NoGrass world. NGIO generates
+it but logs no hit there in either run, and NoGrass worlds publish no leaf, so
+its checks are not scored. Child worldspaces that borrow their parent's LAND
+(for example WhiterunDragonsreachWorld) log hits under the child's own CELL,
+not the parent's. The first label set predated the replay's coordinate
+fallback and missed them; the refreshed set has 518,264 stable rejections
+(was 466,403).
+**Confirmed (measurement):** references must be placed at their authored
+enable state (enable parent, Opposite flag). Leaving out the ones disabled
+this way removes 1,009 false hits and no true ones.
+**Unknown:** which objects outside the generating visit's 5×5 grid are in the
+physics world. One ring out they are present for about 90% of checks.
+
 ## 2026-12-18 - Corrupted candidates take a neighbour cell's TES surface
 
 **Status:** Confirmed (disassembly, two engine runs); loaded-set rule Inference.

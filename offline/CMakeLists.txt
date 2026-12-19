@@ -150,6 +150,8 @@ add_library(
     src/NifSceneGraph.cpp
     src/NgioCollisionSceneQuery.cpp
     src/SceneRejectionReplay.cpp
+    src/NgioCollisionWorld.cpp
+    src/NgioCollisionWorldBuild.cpp
     src/NgioCollisionConfig.cpp
     src/NormalizedCollisionSceneProvider.cpp
     src/WorldspaceRecords.cpp
@@ -950,6 +952,23 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_ngio_collision_scene_query_tests
         COMMAND offline_ngio_collision_scene_query_tests
+    )
+
+    add_executable(
+        offline_ngio_collision_world_tests
+        tests/NgioCollisionWorldTests.cpp
+    )
+    target_link_libraries(
+        offline_ngio_collision_world_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_ngio_collision_world_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_ngio_collision_world_tests
+        COMMAND offline_ngio_collision_world_tests
     )
 
     add_executable(

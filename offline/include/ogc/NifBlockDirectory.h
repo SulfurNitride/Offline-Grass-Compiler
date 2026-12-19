@@ -68,6 +68,10 @@ namespace ogc
         friend struct NifBlockDirectoryResult;
         friend NifBlockDirectoryResult DecodeSseNifBlockDirectory(
             std::span<const std::byte> bytes);
+        friend NifBlockDirectoryResult DecodeSkyrimNifBlockDirectory(
+            std::span<const std::byte> bytes,
+            bool allowLegacyStream83,
+            std::uint32_t& streamVersionOut);
 
         std::span<const std::byte> source_;
         std::vector<std::string> blockTypes_;
@@ -95,4 +99,11 @@ namespace ogc
     // block spans without interpreting any NiAVObject, geometry, or bhk payload.
     [[nodiscard]] NifBlockDirectoryResult DecodeSseNifBlockDirectory(
         std::span<const std::byte> bytes);
+
+    // The same framing, optionally also accepting Skyrim LE stream 83 (same
+    // file and user version; block bodies differ). Reports the stream.
+    [[nodiscard]] NifBlockDirectoryResult DecodeSkyrimNifBlockDirectory(
+        std::span<const std::byte> bytes,
+        bool allowLegacyStream83,
+        std::uint32_t& streamVersionOut);
 }

@@ -19,6 +19,7 @@
 #include "ogc/PackedInstance.h"
 #include "ogc/RecordReader.h"
 #include "ogc/SceneRejectionReplay.h"
+#include "ogc/NgioCollisionWorld.h"
 #include "ogc/WorldspaceRecords.h"
 
 #include <algorithm>
@@ -2631,6 +2632,348 @@ int main(int argc, char** argv)
                 job.ngioLoadCenter = center->second;
             }
         }
+    }
+
+    if (cli.ngioCheckEvalPath) {
+        // Research: predict each labelled NGIO check with the Match NGIO
+        // scene. Labels: WORLD CELL CX CY X Y Z GRASS BMIN0 BMAX0 BMIN1 BMAX1
+        // A|R|U (captures/private/stage2/label-checks.py).
+        std::vector<const ogc::ScannedPluginSnapshot*> snapshots;
+        for (const auto& input : inputs) {
+            snapshots.push_back(&input.snapshot);
+        }
+        ogc::NgioWorldBuildOptions buildOptions;
+        buildOptions.threads = threads;
+        buildOptions.transposeReferenceRotation =
+            std::getenv("OGC_NGIO_REF_TRANSPOSE") != nullptr;
+        buildOptions.transposeNodeRotation =
+            std::getenv("OGC_NGIO_NODE_TRANSPOSE") != nullptr;
+        const auto buildStart = std::chrono::steady_clock::now();
+        auto built = ogc::BuildNgioCollisionWorld(
+            snapshots, assetSources.sources, buildOptions);
+        if (!built.world) {
+            EmitError("ngio collision world: " + built.error);
+            return EXIT_FAILURE;
+        }
+        const auto& counters = built.counters;
+        std::fprintf(stderr,
+            "world: cells %zu refs %zu disabled %zu no-model %zu missing-asset %zu "
+            "undecoded %zu no-collision %zu instances %zu | models %zu missing %zu "
+            "undecoded %zu empty %zu pieces %zu | %.1fs\n",
+            counters.cells, counters.references, counters.disabledReferences,
+            counters.referencesWithoutModel, counters.referencesMissingAsset,
+            counters.referencesUndecodedModel, counters.referencesWithoutCollision,
+            counters.instances, counters.models, counters.modelsMissing,
+            counters.modelsUndecoded, counters.modelsWithoutCollision, counters.pieces,
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - buildStart).count());
+        for (const auto& [type, count] : built.unsupported) {
+            std::fprintf(stderr, "unsupported %8zu %s\n", count, type.c_str());
+        }
+        for (const auto& [error, count] : built.modelErrors) {
+            std::fprintf(stderr, "model-error %6zu %s\n", count, error.c_str());
+        }
+
+        if (const char* path = std::getenv("OGC_NGIO_BASE_MODELS_OUT")) {
+            std::ofstream out(path);
+            for (const auto& [base, info] : built.baseModels) {
+                char id[16];
+                std::snprintf(id, sizeof(id), "%06X", base.second);
+                out << base.first << ':' << id << '\t' << info.model << '\t'
+                    << info.state << '\t' << info.pieces << '\t' << info.unsupported << '\n';
+            }
+        }
+        // Worldspace editor id -> query id and schedule.
+        std::map<std::string, std::uint32_t> worldIdByEditor;
+        std::map<std::string, std::size_t> scheduleByEditor;
+        // UseLandData children: does the child world have its own CELL?
+        std::map<std::string, Key> parentLandWorld;
+        // NoGrass worlds publish no leaves (engine-reference-sweep), so their
+        // checks never reach output and are not scored.
+        std::set<std::string> noGrassWorld;
+        for (std::size_t index = 0; index < worldOrder.size(); ++index) {
+            const auto& key = worldOrder[index]->first;
+            const auto& editor = worldOrder[index]->second.record.editorId;
+            std::string plugin = key.first;
+            for (auto& c : plugin) {
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            }
+            const auto found = built.worldspaces.find({ plugin, key.second });
+            if (found != built.worldspaces.end()) {
+                worldIdByEditor[editor] = found->second;
+            }
+            scheduleByEditor[editor] = index;
+            const auto& record = worldOrder[index]->second.record;
+            if (record.flags && (*record.flags & ogc::kWorldspaceNoGrass) != 0) {
+                noGrassWorld.insert(editor);
+            }
+            if (std::getenv("OGC_NGIO_DUMP_WORLDS")) {
+                std::fprintf(stderr, "wrld %-28s %s:%06X flags %d parent %s use %d\n",
+                    editor.c_str(), key.first.c_str(), key.second,
+                    record.flags ? static_cast<int>(*record.flags) : -1,
+                    record.parent ? "yes" : "no",
+                    record.parent ? static_cast<int>(record.parent->flags) : -1);
+            }
+            if (record.parent &&
+                (record.parent->flags & ogc::kWorldspaceParentUseLandData) != 0) {
+                parentLandWorld[editor] = key;
+            }
+        }
+        const auto cellKind = [&](const std::string& world,
+                                  std::int32_t x,
+                                  std::int32_t y) -> char {
+            const auto found = parentLandWorld.find(world);
+            if (found == parentLandWorld.end()) {
+                return '-';
+            }
+            return childCellAt.contains(std::make_tuple(found->second, x, y)) ? 'C' : 'T';
+        };
+
+        struct Check
+        {
+            std::string world;
+            std::int32_t cx{};
+            std::int32_t cy{};
+            float x{}, y{}, z{};
+            float radius{};
+            char label{};
+            std::string line;
+        };
+        std::vector<Check> checks;
+        {
+            std::ifstream in(*cli.ngioCheckEvalPath);
+            std::string line;
+            float oldRadius = 0.0F;
+            float current = 0.0F;
+            const float multiplier = 0.3F;
+            while (std::getline(in, line)) {
+                std::vector<std::string> f;
+                std::size_t start = 0;
+                while (true) {
+                    const auto tab = line.find('\t', start);
+                    f.push_back(line.substr(start, tab - start));
+                    if (tab == std::string::npos) break;
+                    start = tab + 1;
+                }
+                if (f.size() < 13) continue;
+                Check check;
+                check.world = f[0];
+                check.cx = std::stoi(f[2]);
+                check.cy = std::stoi(f[3]);
+                check.x = std::stof(f[4]);
+                check.y = std::stof(f[5]);
+                check.z = std::stof(f[6]);
+                const int b0 = std::stoi(f[8]);
+                const int b1 = std::stoi(f[9]);
+                const int b2 = std::stoi(f[10]);
+                const int b3 = std::stoi(f[11]);
+                // RaycastHelper.cpp hkpPhantomCast at 0173e22.
+                float radius = 20.0F;
+                if (b1 != 0 && b0 != 0) {
+                    const float wx = std::abs(static_cast<float>(b1 - b0) * 0.5F);
+                    const float wy = std::abs(static_cast<float>(b3 - b2) * 0.5F);
+                    radius = std::max(wx, wy) * 0.5F;
+                }
+                radius *= multiplier;
+                if (std::abs(oldRadius - radius) > 1.0F) {
+                    current = radius;
+                    oldRadius = radius;
+                }
+                check.radius = current;
+                if (const char* fixed = std::getenv("OGC_NGIO_FIXED_RADIUS")) {
+                    check.radius = std::strtof(fixed, nullptr);
+                } else if (std::getenv("OGC_NGIO_NO_HYSTERESIS")) {
+                    check.radius = radius;
+                }
+                check.label = f[12].empty() ? '?' : f[12][0];
+                check.line = std::move(line);
+                checks.push_back(std::move(check));
+            }
+        }
+        const float depth = 5.0F;
+        const float height = 150.0F;
+        const float inflate = std::getenv("OGC_NGIO_INFLATE") ?
+            std::strtof(std::getenv("OGC_NGIO_INFLATE"), nullptr) : 0.0F;
+        std::uint64_t layerMask = (1ull << 1) | (1ull << 2) | (1ull << 13) |
+            (1ull << 20) | (1ull << 31);
+        if (const char* text = std::getenv("OGC_NGIO_LAYERS")) {
+            layerMask = std::strtoull(text, nullptr, 0);
+        }
+        // Measured: limiting bodies to the visit's uGridsToLoad square loses
+        // hits (objects one ring further out are in the Havok world), so no
+        // filter unless OGC_NGIO_WINDOW_HALF asks for one.
+        const bool windowFilter = std::getenv("OGC_NGIO_WINDOW_HALF") != nullptr;
+        // NGIO 0173e22 resizes its capsule by writing hkpCapsuleShape+0x28,
+        // but m_radius is at +0x20 (constructor 0x140B1EED0), so a process
+        // keeps its first check's radius. Research: per-launch radii, with
+        // each cell's launch taken from its first load centre.
+        std::map<std::tuple<std::string, std::int32_t, std::int32_t>, int> launchOfCentre;
+        std::map<std::string, int> launchOfWorld;  // 0 when split over launches
+        std::vector<float> launchRadii;
+        if (const char* path = std::getenv("OGC_NGIO_LAUNCH_CENTRES")) {
+            std::ifstream in(path);
+            std::string world;
+            std::int32_t x{}, y{};
+            int launch{};
+            while (in >> std::ws && std::getline(in, world, '\t') && in >> x >> y >> launch) {
+                launchOfCentre.emplace(std::make_tuple(world, x, y), launch);
+                const auto [slot, inserted] = launchOfWorld.emplace(world, launch);
+                if (!inserted && slot->second != launch) {
+                    slot->second = 0;
+                }
+            }
+        }
+        if (const char* text = std::getenv("OGC_NGIO_LAUNCH_RADII")) {
+            std::stringstream stream(text);
+            std::string item;
+            while (std::getline(stream, item, ',')) {
+                launchRadii.push_back(std::strtof(item.c_str(), nullptr));
+            }
+        }
+        std::vector<int> launchOf(checks.size(), 0);
+        std::vector<std::optional<std::array<std::int32_t, 2>>> centreOf(checks.size());
+        const auto half = std::getenv("OGC_NGIO_WINDOW_HALF") ?
+            std::atoi(std::getenv("OGC_NGIO_WINDOW_HALF")) : ngioGridsToLoad / 2;
+        std::vector<std::int32_t> hitInstance(checks.size(), -1);
+        std::vector<std::uint8_t> evaluated(checks.size());
+        const bool clearanceWanted = std::getenv("OGC_NGIO_CLEARANCE") != nullptr;
+        std::vector<float> clearance(checks.size(), 64.0F);
+        std::vector<std::string> nearest(checks.size(), "-");
+        const auto queryStart = std::chrono::steady_clock::now();
+        ParallelFor(checks.size(), threads, [&](std::size_t i) {
+            const auto& check = checks[i];
+            const auto world = worldIdByEditor.find(check.world);
+            if (world == worldIdByEditor.end() || noGrassWorld.contains(check.world)) {
+                return;
+            }
+            std::optional<std::array<std::int32_t, 2>> centre;
+            const auto schedule = scheduleByEditor.find(check.world);
+            if (schedule != scheduleByEditor.end() && !schedules.empty()) {
+                const auto& first = schedules[schedule->second].firstLoadCenter;
+                const auto found = first.find({ check.cx, check.cy });
+                if (found != first.end()) {
+                    centre = found->second;
+                }
+            }
+            float radius = check.radius;
+            centreOf[i] = centre;
+            if (centre) {
+                const auto launch = launchOfCentre.find(
+                    std::make_tuple(check.world, (*centre)[0], (*centre)[1]));
+                if (launch != launchOfCentre.end()) {
+                    launchOf[i] = launch->second;
+                }
+            }
+            if (launchOf[i] == 0) {
+                const auto launch = launchOfWorld.find(check.world);
+                if (launch != launchOfWorld.end()) {
+                    launchOf[i] = launch->second;
+                }
+            }
+            if (!launchRadii.empty()) {
+                if (launchOf[i] < 1 ||
+                    static_cast<std::size_t>(launchOf[i]) > launchRadii.size()) {
+                    return;
+                }
+                radius = launchRadii[static_cast<std::size_t>(launchOf[i] - 1)];
+            }
+            evaluated[i] = 1;
+            const auto hit = built.world->QueryCapsule(
+                world->second,
+                { check.x, check.y, check.z - depth },
+                { check.x, check.y, check.z + height },
+                radius + inflate,
+                layerMask,
+                [&](const std::array<std::int32_t, 2>& cell) {
+                    return !windowFilter || !centre ||
+                        (std::abs(cell[0] - (*centre)[0]) <= half &&
+                         std::abs(cell[1] - (*centre)[1]) <= half);
+                },
+                [](const ogc::NgioInstance&) { return true; });
+            if (hit) {
+                hitInstance[i] = static_cast<std::int32_t>(hit->instance);
+            }
+            if (clearanceWanted) {
+                std::uint32_t nearInstance = 0;
+                std::uint32_t nearPiece = 0;
+                clearance[i] = built.world->MinimumClearance(
+                    world->second,
+                    { check.x, check.y, check.z - depth },
+                    { check.x, check.y, check.z + height },
+                    check.radius, layerMask, 64.0F, &nearInstance, &nearPiece);
+                if (clearance[i] < 64.0F) {
+                    const auto& instance = built.world->Instance(nearInstance);
+                    const auto& piece = built.world->Model(instance.model).pieces[nearPiece];
+                    const auto& r = instance.toWorld.rotation;
+                    const bool upright = std::abs(r[2][2]) > 0.9999F;
+                    const bool identity = upright && std::abs(r[0][0] - 1.0F) < 1e-6F;
+                    char text[160];
+                    std::snprintf(text, sizeof(text), "%s:%06X/%u/%u/%.4f/%.4f/%c",
+                        instance.basePlugin.c_str(), instance.baseLocalId,
+                        piece.pointCount, piece.layer, piece.radius,
+                        instance.toWorld.scale,
+                        identity ? 'I' : upright ? 'Z' : 'X');
+                    nearest[i] = text;
+                }
+            }
+        });
+        std::map<std::string, std::size_t> confusion;
+        std::map<std::string, std::size_t> falseHitsByBase;
+        for (std::size_t i = 0; i < checks.size(); ++i) {
+            if (!evaluated[i]) {
+                ++confusion["unevaluated"];
+                continue;
+            }
+            const bool predicted = hitInstance[i] >= 0;
+            const char label = checks[i].label;
+            ++confusion[std::string(1, label) + (predicted ? "/hit" : "/clear")];
+            if (predicted && label == 'A') {
+                const auto& instance = built.world->Instance(
+                    static_cast<std::uint32_t>(hitInstance[i]));
+                char buffer[96];
+                std::snprintf(buffer, sizeof(buffer), "%s:%06X",
+                    instance.basePlugin.c_str(), instance.baseLocalId);
+                ++falseHitsByBase[buffer];
+            }
+        }
+        std::fprintf(stderr, "queries %.1fs\n",
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - queryStart).count());
+        for (const auto& [key, count] : confusion) {
+            std::fprintf(stderr, "confusion %-12s %zu\n", key.c_str(), count);
+        }
+        std::vector<std::pair<std::size_t, std::string>> ranked;
+        for (const auto& [base, count] : falseHitsByBase) {
+            ranked.push_back({ count, base });
+        }
+        std::sort(ranked.rbegin(), ranked.rend());
+        for (std::size_t i = 0; i < ranked.size() && i < 25; ++i) {
+            std::fprintf(stderr, "false-hit %8zu %s\n", ranked[i].first, ranked[i].second.c_str());
+        }
+        if (const char* path = std::getenv("OGC_NGIO_EVAL_OUT")) {
+            std::ofstream out(path);
+            for (std::size_t i = 0; i < checks.size(); ++i) {
+                out << checks[i].line << '\t' << checks[i].radius << '\t'
+                    << clearance[i] << '\t'
+                    << cellKind(checks[i].world, checks[i].cx, checks[i].cy) << '\t'
+                    << nearest[i] << '\t' << launchOf[i] << '\t'
+                    << (centreOf[i] ? std::to_string((*centreOf[i])[0]) + "," +
+                            std::to_string((*centreOf[i])[1]) : std::string("-")) << '\t';
+                if (hitInstance[i] >= 0) {
+                    const auto& instance = built.world->Instance(
+                        static_cast<std::uint32_t>(hitInstance[i]));
+                    char buffer[192];
+                    std::snprintf(buffer, sizeof(buffer), "%s:%06X@%s:%06X%s#%d,%d",
+                        instance.basePlugin.c_str(), instance.baseLocalId,
+                        instance.referencePlugin.c_str(), instance.referenceLocalId,
+                        instance.hasEnableParent ? "+xesp" : "",
+                        instance.cell[0], instance.cell[1]);
+                    out << buffer;
+                } else {
+                    out << (evaluated[i] ? "-" : "?");
+                }
+                out << '\n';
+            }
+        }
+        return EXIT_SUCCESS;
     }
 
     if (deferPlacement) {

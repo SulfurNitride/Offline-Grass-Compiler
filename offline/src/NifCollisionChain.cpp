@@ -1027,4 +1027,21 @@ namespace ogc
             {},
         };
     }
+
+    NifCollisionChainStatus DecodeSseCompressedMeshDataBlock(
+        const NifBlockDirectory& directory,
+        std::uint32_t blockIndex,
+        NifCompressedMeshDataRecord& record,
+        std::size_t maximumOwnedBytes)
+    {
+        const auto view = directory.Block(blockIndex);
+        if (!view) {
+            return NifCollisionChainStatus::invalidBlockReference;
+        }
+        if (view->type != "bhkCompressedMeshShapeData") {
+            return NifCollisionChainStatus::wrongBlockType;
+        }
+        StorageBudget budget(maximumOwnedBytes);
+        return ParseCompressedMeshData(*view, record, budget);
+    }
 }

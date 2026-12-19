@@ -34,8 +34,11 @@ Stage 2 cites `0173e22`.
   default 1 (capsule), whatever the INI says.
 - The capsule runs from `z - depth` to `z + height` (defaults 5 and 150). Its
   radius is `max(|OBND x span|, |OBND y span|) / 4 * 0.3` of the grass
-  type. A single capsule is reused and only resized when the radius changes by
-  more than 1 unit, so its size depends on the previous check.
+  type. A single capsule is reused and the source resizes it when the radius
+  changes by more than 1 unit. **Superseded (2026-12-19, disassembly):** the
+  resize writes `hkpCapsuleShape+0x28`, but `m_radius` is at `+0x20`, so the
+  capsule keeps the radius of the process's first check. See "Check-level
+  scene model" below.
 - Cells that are not attached are not checked (`RaycastHelper.cpp:539`).
 - A hit counts if the body's collision layer is in the mask (default
   `1 2 13 20 31`) and its base form is not in the ignore list.
@@ -85,18 +88,11 @@ a reject it equals `EvaluateGrassCandidate2D`, which a unit test checks, and
 plain `--mode engine-matching` output is byte-identical to stage 1 (Frostbound
 7,371 and vanilla 7,610 leaves).
 
-**Not modelled:** a corrupted candidate that lands in another loaded cell.
-The engine's fallback (`0x140203C78`) asks TES for the height
-(`0x14019FFC0`, which finds the cell through the grid or the worldspace map
-and requires cell state 3–7), normal (`0x1401A0100`) and colour
-(`0x1401A0240`). If water, slope and the ray cast pass, it places the
-instance. In cell 17,12 a candidate at x = 76096 (cell 18,12) was placed this
-way. **Inference:** the height uses the same three vertices and
-interpolation as the compiler's flags-5 path, because the descriptor flags
-only change the selected vertex (`0x1402A96E8`, `0x1402A97E8`); the normal is
-the flags-5 neighbour route of F-055. The colour (`0x1402AAE30`) is not
-analysed. Which cells are loaded depends on the cell buffer, so this path is
-history-dependent.
+A corrupted candidate that lands in another loaded cell takes the engine's
+TES fallback (`0x140203C78`): height `0x14019FFC0`, normal `0x1401A0100`,
+colour `0x1401A0240`. The compiler models it; see "Near-cell model" under
+Results. In cell 17,12 a candidate at x = 76096 (cell 18,12) was placed this
+way.
 
 ## Reference configs
 
@@ -248,3 +244,91 @@ Consequence for the gate: a cache-level comparison with one NGIO run cannot
 exceed what two NGIO runs agree on (68.8% here). Match NGIO should be
 measured on engine-stable leaves and per check against the hits that
 repeated runs agree on (see ADR-0125).
+
+## Check-level scene model (2026-12-19)
+
+Research option `offline_compile_plan --ngio-check-eval LABELS` builds a
+collision scene and predicts every labelled check, then exits
+(ADR-0126). The scene is tolerant: every exterior reference whose base has a
+model is placed by its position, rotation and scale, every collision shape
+that decodes is used, and anything not decoded is counted by type.
+
+**Scene on Frostbound:** 363,994 references; 229,098 instances from 5,804
+models (1,344,297 convex pieces or triangles). Every model decodes. Skyrim LE
+stream-83 NIFs share the node layout up to the collision reference, and are
+read too. 76 `bhkSPCollisionObject` and 9 `bhkNiTriStripsShape` blocks are
+reported as unsupported. The build takes about 2 s.
+
+**Labels refreshed.** The check dumps behind the first label set predated the
+replay's coordinate fallback, so child worldspaces that borrow their parent's
+LAND (WhiterunDragonsreachWorld, SolitudeWorld and others) had no rejections.
+Relabelled with the current replay: 7,800,055 checks accepted in both runs,
+518,264 rejected in both and 235 unstable
+(`captures/private/stage2/labels/checks-a-a2-v2.tsv`).
+
+**NoGrass worlds are not scored.** WhiterunWorld (DATA `0x89`, NoGrass) has
+569,599 dumped checks and no NGIO hit in either run. NoGrass worlds publish no
+leaf (engine-reference-sweep), so these checks never reach output. The
+evaluator skips them.
+
+**The capsule radius is fixed per process (Confirmed).** The hkpCapsuleShape
+constructor `0x140B1EED0` (called from the bhk capsule constructor
+`0x140EC2D30`, ID 78799 in 1.6.1170) stores `m_radius` at `+0x20`, vertex A at
+`+0x30` and vertex B at `+0x40`, and copies the radius into each vertex's w
+(`+0x3C`, `+0x4C`). NGIO's resize (`RaycastHelper.cpp:345-356` at `0173e22`)
+writes the radius to `+0x28`, which is padding, and rewrites vertex B with
+w = 1. The globals `currentShape`, `createdShape` and `oldRadius`
+(`include/GrassControl/RaycastHelper.h:114-118`) live for the whole process.
+Fitting one radius per launch to the distance between each check and the
+nearest piece gives sharp optima, each an exact value of NGIO's formula:
+
+| Launch | Fitted | Formula value (bound width) | Errors at fit |
+| --- | --- | --- | --- |
+| 1 | 7.43 | 7.425 (99) | 2,126 |
+| 2 | 10.65 | 10.65 (142) | 2,435 |
+| 3 | 8.78 | 8.775 (117) | 1,165 |
+
+**Inference (3 of 3 launches):** the radius is the first check's grass type
+in the first load centre of the launch that has checks, taking the centre
+cell first. Launch 1 decides at DLC2SolstheimWorld(-2,-2), whose centre cell
+starts with radius 7.425 while 8 of the other 9 new cells start with 7.95.
+Launch 2 decides at Tamriel(-16,-31), where all three new cells with checks
+start with 10.65. Launch 3 decides at Tamriel(14,-21), centre cell 8.775.
+`captures/private/stage2/first-radius.py` prints this. Where NGIO restarts the
+game (launch boundaries) is set by runtime crashes, so it is **Unknown**
+offline. One radius for a whole run costs 15,650 extra misses (all launches
+at 7.425).
+
+**Enable state.** References are placed by authored enable state: with an
+enable parent, the parent's state, inverted by the Opposite flag; otherwise
+the reference's own initially-disabled flag. External, missing and cyclic
+parents count as enabled (Hypothesis). This removed 1,009 false hits and no
+true ones. 8 false hits on enable-parented references remain.
+
+**Results (all labelled checks, both runs agree, NoGrass worlds skipped):**
+
+| Model | Accepted, predicted hit | Rejected, predicted clear | Check accuracy |
+| --- | --- | --- | --- |
+| Per-check radius with hysteresis | 13,204 | 18,189 | 99.59% |
+| Per-launch radius | 3,492 | 755 | 99.945% |
+| Plus authored enable state | **2,483** | **755** | **99.958%** |
+
+Out of 7,748,404 scored checks (7,230,140 accepted, 518,264 rejected).
+Recall of rejects: 99.85%, precision: 99.52%.
+
+**Rotation convention (Confirmed by measurement):** CommonLib's
+`SetEulerAnglesXYZ` matrix applied as `M * p` scores far better than its
+transpose (sample: 1,489 vs 14,893 false hits). NIF node rotations as stored
+row-major and as transposed score the same, because nearly all collision sits
+at the root.
+
+**Which objects are in the physics world (partly Unknown).** Limiting objects
+to the 5×5 grid of the visit that first loaded the checked cell loses 18,194
+true hits; a 7×7 grid loses 598. Objects one ring outside the grid are
+present for about 90% of their checks, whether their cell was loaded before
+or after. The remaining false hits are mostly such cases. The largest:
+reference `Skyrim.esm:0614C7` (MountainTrim01, cell (-8,-14)) is missing for
+730 checks in (-9,-14), generated at centre (-11,-16), but is present for the
+checks of its own cell. **Hypothesis:** generation runs while later cells are
+still loading, so ring-3 presence depends on timing.
+

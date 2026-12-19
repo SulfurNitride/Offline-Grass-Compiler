@@ -30,6 +30,8 @@ namespace ogc
         std::optional<std::filesystem::path> grassControlIniPath;
         // Research oracle: engine ray-cast rejections to replay.
         std::optional<std::filesystem::path> replayNgioRejectionsPath;
+        // Research: predict labelled NGIO checks with the Match NGIO scene.
+        std::optional<std::filesystem::path> ngioCheckEvalPath;
         std::optional<float> collisionRayDepth;
         std::optional<float> collisionRayHeight;
         std::optional<std::uint64_t> collisionLayerMask;

@@ -212,6 +212,15 @@ namespace ogc
     NifBlockDirectoryResult DecodeSseNifBlockDirectory(
         std::span<const std::byte> bytes)
     {
+        std::uint32_t stream{};
+        return DecodeSkyrimNifBlockDirectory(bytes, false, stream);
+    }
+
+    NifBlockDirectoryResult DecodeSkyrimNifBlockDirectory(
+        std::span<const std::byte> bytes,
+        bool allowLegacyStream83,
+        std::uint32_t& streamVersionOut)
+    {
         if (bytes.size() < kSseHeader.size()) {
             return Failure(
                 NifBlockDirectoryStatus::truncated,
@@ -239,9 +248,11 @@ namespace ogc
                 NifBlockDirectoryStatus::truncated,
                 "NIF version tuple is truncated");
         }
+        streamVersionOut = streamVersion;
         if (fileVersion != kSseFileVersion ||
             userVersion != kSseUserVersion ||
-            streamVersion != kSseStreamVersion) {
+            (streamVersion != kSseStreamVersion &&
+             !(allowLegacyStream83 && streamVersion == 83u))) {
             return Failure(
                 NifBlockDirectoryStatus::unsupportedVersion,
                 "only SSE NIF 20.2.0.7 user 12 stream 100 is supported");

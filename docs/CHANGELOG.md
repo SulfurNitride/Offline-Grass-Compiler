@@ -1,5 +1,23 @@
 # Change log
 
+## 2026-12-19 - Stage 2: tolerant collision scene and per-check evaluation
+
+- New `NgioCollisionWorld` (`offline/include/ogc/NgioCollisionWorld.h`): a
+  collision scene that places every exterior reference with a model at its
+  authored enable state and decodes boxes, spheres, capsules, cylinders,
+  convex vertices, list/transform/MOPP wrappers, compressed meshes and packed
+  tri-strips. Unsupported shapes and models are counted by type. Capsule
+  queries use a 1,024-unit grid and a per-model BVH (ADR-0126).
+- `DecodeSkyrimNifBlockDirectory` accepts stream 83 as an option;
+  `DecodeSseCompressedMeshDataBlock` is public. The SSE-only decoder is
+  unchanged.
+- New research option `offline_compile_plan --ngio-check-eval LABELS`, with
+  `OGC_NGIO_*` switches for radius, rotation convention, launch radii and
+  diagnostics. Unit tests: `offline_ngio_collision_world_tests`.
+- Finding: NGIO's capsule keeps its first radius for the whole process.
+  Per-check accuracy on 7.75 million engine-stable Frostbound checks: 99.958%.
+  ADR-0125 amended. Stage 1 output unchanged (7,371 leaves byte-identical).
+
 ## 2026-12-18 - Stage 2: near-cell TES surface for corrupted candidates
 
 - A candidate moved off its LAND by NGIO's reject bug is placed on the LAND of

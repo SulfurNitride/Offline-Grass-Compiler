@@ -1,0 +1,164 @@
+#include "ogc/NgioCollisionWorld.h"
+
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <numbers>
+#include <stdexcept>
+#include <vector>
+
+namespace
+{
+    using namespace ogc;
+    using Vec3 = std::array<float, 3>;
+
+    void Require(bool condition, const char* message)
+    {
+        if (!condition) {
+            throw std::runtime_error(message);
+        }
+    }
+
+    bool Near(float a, float b, float tolerance = 1e-4F)
+    {
+        return std::abs(a - b) <= tolerance;
+    }
+
+    bool Near(const Vec3& a, const Vec3& b, float tolerance = 1e-4F)
+    {
+        return Near(a[0], b[0], tolerance) && Near(a[1], b[1], tolerance) &&
+            Near(a[2], b[2], tolerance);
+    }
+
+    void SegmentTriangleDistance()
+    {
+        const Vec3 a{ -10.0F, -10.0F, 0.0F };
+        const Vec3 b{ 10.0F, -10.0F, 0.0F };
+        const Vec3 c{ 0.0F, 10.0F, 0.0F };
+        // Crossing the face.
+        Require(Near(NgioSegmentTriangleDistanceSquared({ 0, 0, -5 }, { 0, 0, 5 }, a, b, c), 0.0F),
+            "segment through the face has zero distance");
+        // Entirely above the face.
+        Require(Near(NgioSegmentTriangleDistanceSquared({ 0, 0, 3 }, { 0, 0, 8 }, a, b, c), 9.0F),
+            "segment above the face is at its lower end's height");
+        // Vertical segment beside the edge a-b (y = -10).
+        Require(Near(NgioSegmentTriangleDistanceSquared({ 0, -14, -5 }, { 0, -14, 5 }, a, b, c), 16.0F),
+            "segment beside an edge is at the edge distance");
+        // Beside vertex b.
+        Require(Near(NgioSegmentTriangleDistanceSquared({ 13, -14, -5 }, { 13, -14, 5 }, a, b, c), 25.0F),
+            "segment beside a vertex is at the vertex distance");
+    }
+
+    void SegmentHullDistance()
+    {
+        std::vector<Vec3> cube;
+        for (int i = 0; i < 8; ++i) {
+            cube.push_back({ i & 1 ? 1.0F : -1.0F, i & 2 ? 1.0F : -1.0F, i & 4 ? 1.0F : -1.0F });
+        }
+        Require(Near(NgioSegmentHullDistance({ 3, 0, -5 }, { 3, 0, 5 }, cube), 2.0F, 1e-3F),
+            "segment beside a cube face");
+        Require(Near(NgioSegmentHullDistance({ 0, 0, -5 }, { 0, 0, 5 }, cube), 0.0F, 1e-3F),
+            "segment through a cube");
+        Require(Near(NgioSegmentHullDistance({ 4, 5, -5 }, { 4, 5, 5 }, cube), 5.0F, 1e-3F),
+            "segment beside a cube edge");
+        Require(Near(NgioSegmentHullDistance({ 0, 0, 4 }, { 0, 0, 9 }, cube), 3.0F, 1e-3F),
+            "segment above a cube");
+    }
+
+    void TransformsAndRotation()
+    {
+        // Measured on the Frostbound checks: M * p, not its transpose, so a
+        // positive Z angle turns north (+Y) to east (+X).
+        const auto rotation = NgioReferenceRotation({ 0.0F, 0.0F, std::numbers::pi_v<float> / 2.0F }, false);
+        NgioTransform transform;
+        transform.rotation = rotation;
+        transform.translation = { 100.0F, 200.0F, 300.0F };
+        transform.scale = 2.0F;
+        Require(Near(transform.Apply({ 0, 1, 0 }), { 102.0F, 200.0F, 300.0F }),
+            "heading 90 degrees turns +Y to +X, then scales and translates");
+        const auto inverse = transform.Inverse();
+        const Vec3 point{ 7.0F, -3.0F, 11.0F };
+        Require(Near(inverse.Apply(transform.Apply(point)), point, 1e-3F),
+            "inverse undoes the transform");
+        NgioTransform inner;
+        inner.translation = { 1.0F, 0.0F, 0.0F };
+        Require(Near(transform.Compose(inner).Apply(point), transform.Apply(inner.Apply(point)), 1e-3F),
+            "compose applies the inner transform first");
+    }
+
+    NgioModelCollision OneTriangle()
+    {
+        NgioModelCollision model;
+        model.points = { { -50, -50, 0 }, { 50, -50, 0 }, { 0, 50, 0 } };
+        NgioConvexPiece piece;
+        piece.firstPoint = 0;
+        piece.pointCount = 3;
+        piece.layer = 1;
+        piece.radius = 0.0F;
+        piece.bounds.minimum = { -50, -50, 0 };
+        piece.bounds.maximum = { 50, 50, 0 };
+        model.pieces.push_back(piece);
+        return model;
+    }
+
+    void CapsuleQueries()
+    {
+        NgioCollisionWorld world;
+        const auto model = world.AddModel(OneTriangle());
+        NgioInstance instance;
+        instance.model = model;
+        instance.toWorld.translation = { 1000.0F, 1000.0F, 500.0F };
+        world.AddInstance(0, instance);
+        const auto any = [](const auto&) { return true; };
+        constexpr std::uint64_t staticLayer = 1ull << 1u;
+        // Capsule z-5..z+150 standing on the triangle.
+        Require(world.QueryCapsule(0, { 1000, 1000, 495 }, { 1000, 1000, 650 }, 6.0F, staticLayer, any, any).has_value(),
+            "a capsule through the triangle hits");
+        // Clear above it by more than the radius.
+        Require(!world.QueryCapsule(0, { 1000, 1000, 510 }, { 1000, 1000, 665 }, 6.0F, staticLayer, any, any).has_value(),
+            "a capsule 10 units above misses with radius 6");
+        Require(world.QueryCapsule(0, { 1000, 1000, 510 }, { 1000, 1000, 665 }, 10.5F, staticLayer, any, any).has_value(),
+            "the same capsule hits with radius 10.5");
+        // The layer mask applies.
+        Require(!world.QueryCapsule(0, { 1000, 1000, 495 }, { 1000, 1000, 650 }, 6.0F, 1ull << 13u, any, any).has_value(),
+            "a layer outside the mask is ignored");
+        // Other worldspaces do not see it.
+        Require(!world.QueryCapsule(1, { 1000, 1000, 495 }, { 1000, 1000, 650 }, 6.0F, staticLayer, any, any).has_value(),
+            "instances belong to one worldspace");
+    }
+
+    void OversizeInstances()
+    {
+        NgioCollisionWorld world;
+        auto huge = OneTriangle();
+        for (auto& point : huge.points) {
+            point[0] *= 2000.0F;
+            point[1] *= 2000.0F;
+        }
+        huge.pieces[0].bounds.minimum = { -100000, -100000, 0 };
+        huge.pieces[0].bounds.maximum = { 100000, 100000, 0 };
+        NgioInstance instance;
+        instance.model = world.AddModel(std::move(huge));
+        world.AddInstance(0, instance);
+        const auto any = [](const auto&) { return true; };
+        Require(world.QueryCapsule(0, { 30000, 10000, -5 }, { 30000, 10000, 150 }, 6.0F, 1ull << 1u, any, any).has_value(),
+            "an instance wider than the grid is still found");
+    }
+}
+
+int main()
+{
+    try {
+        SegmentTriangleDistance();
+        SegmentHullDistance();
+        TransformsAndRotation();
+        CapsuleQueries();
+        OversizeInstances();
+    } catch (const std::exception& error) {
+        std::cerr << "FAILED: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "NgioCollisionWorld tests passed\n";
+    return 0;
+}

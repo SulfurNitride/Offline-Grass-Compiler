@@ -42,6 +42,8 @@ namespace ogc
             "      --grass-control-ini FILE        Read one explicit canonical GrassControl/NGIO\n"
             "                                      collision settings file (mutually exclusive with\n"
             "                                      manual collision ray settings).\n"
+            "      --ngio-check-eval FILE          Research: predict labelled NGIO checks with the\n"
+            "                                      Match NGIO collision scene and exit.\n"
             "      --replay-ngio-rejections FILE   Research: reject exactly the points an engine run's\n"
             "                                      NGIO ray cast rejected (CELL_HEX, x, y, z per line).\n"
             "      --collision-ray-depth F          Explicit finite normalized ray depth (0..1000000).\n"
@@ -205,6 +207,17 @@ namespace ogc
                             "option --replay-ngio-rejections must not be repeated");
                     }
                     options.replayNgioRejectionsPath = std::filesystem::path(
+                        std::string(arguments[index + 1u]));
+                    index += 2u;
+                    continue;
+                }
+                if (option == "--ngio-check-eval") {
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(
+                            index,
+                            "option --ngio-check-eval requires a non-empty file path");
+                    }
+                    options.ngioCheckEvalPath = std::filesystem::path(
                         std::string(arguments[index + 1u]));
                     index += 2u;
                     continue;

@@ -1,0 +1,1145 @@
+#include "ogc/NgioCollisionWorld.h"
+
+#include "ogc/NifBlockDirectory.h"
+#include "ogc/NifCollisionChain.h"
+#include "ogc/NifCompressedMeshGeometry.h"
+#include "ogc/NifSceneGraph.h"  // kNifNoReference
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <numeric>
+#include <string_view>
+
+namespace ogc
+{
+    namespace
+    {
+        using Vec3 = std::array<float, 3>;
+
+        [[nodiscard]] Vec3 Sub(const Vec3& a, const Vec3& b) noexcept
+        {
+            return { a[0] - b[0], a[1] - b[1], a[2] - b[2] };
+        }
+        [[nodiscard]] Vec3 Add(const Vec3& a, const Vec3& b) noexcept
+        {
+            return { a[0] + b[0], a[1] + b[1], a[2] + b[2] };
+        }
+        [[nodiscard]] Vec3 Mul(const Vec3& a, float s) noexcept
+        {
+            return { a[0] * s, a[1] * s, a[2] * s };
+        }
+        [[nodiscard]] float Dot(const Vec3& a, const Vec3& b) noexcept
+        {
+            return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        }
+        [[nodiscard]] Vec3 Cross(const Vec3& a, const Vec3& b) noexcept
+        {
+            return {
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            };
+        }
+
+        void Grow(CollisionAabb& box, const Vec3& point, float radius) noexcept
+        {
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                box.minimum[axis] = std::min(box.minimum[axis], point[axis] - radius);
+                box.maximum[axis] = std::max(box.maximum[axis], point[axis] + radius);
+            }
+        }
+
+        [[nodiscard]] CollisionAabb EmptyBox() noexcept
+        {
+            constexpr float big = std::numeric_limits<float>::max();
+            return { { big, big, big }, { -big, -big, -big } };
+        }
+
+        void Merge(CollisionAabb& box, const CollisionAabb& other) noexcept
+        {
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                box.minimum[axis] = std::min(box.minimum[axis], other.minimum[axis]);
+                box.maximum[axis] = std::max(box.maximum[axis], other.maximum[axis]);
+            }
+        }
+
+        // Little-endian reads inside one block.
+        class Reader
+        {
+        public:
+            explicit Reader(std::span<const std::byte> bytes) noexcept
+                : bytes_(bytes)
+            {
+            }
+
+            template <typename T>
+            [[nodiscard]] bool At(std::size_t offset, T& value) const noexcept
+            {
+                if (offset > bytes_.size() || bytes_.size() - offset < sizeof(T)) {
+                    return false;
+                }
+                std::memcpy(&value, bytes_.data() + offset, sizeof(T));
+                return true;
+            }
+
+            [[nodiscard]] bool Vec(std::size_t offset, Vec3& value) const noexcept
+            {
+                return At(offset, value[0]) && At(offset + 4, value[1]) &&
+                    At(offset + 8, value[2]) && std::isfinite(value[0]) &&
+                    std::isfinite(value[1]) && std::isfinite(value[2]);
+            }
+
+            [[nodiscard]] std::size_t Size() const noexcept { return bytes_.size(); }
+
+        private:
+            std::span<const std::byte> bytes_;
+        };
+
+        [[nodiscard]] float HalfToFloat(std::uint16_t half) noexcept
+        {
+            const std::uint32_t sign = (half & 0x8000u) << 16u;
+            const std::uint32_t exponent = (half >> 10u) & 0x1Fu;
+            const std::uint32_t mantissa = half & 0x3FFu;
+            if (exponent == 0u) {
+                const float value = std::ldexp(static_cast<float>(mantissa), -24);
+                return sign ? -value : value;
+            }
+            if (exponent == 31u) {
+                return std::numeric_limits<float>::quiet_NaN();
+            }
+            const std::uint32_t bits =
+                sign | ((exponent + 112u) << 23u) | (mantissa << 13u);
+            return std::bit_cast<float>(bits);
+        }
+
+        [[nodiscard]] NgioTransform FromQuaternion(
+            const Vec3& translation,
+            float x,
+            float y,
+            float z,
+            float w) noexcept
+        {
+            NgioTransform result;
+            const float n = std::sqrt(x * x + y * y + z * z + w * w);
+            if (n > 0.0F) {
+                x /= n;
+                y /= n;
+                z /= n;
+                w /= n;
+            }
+            result.rotation = { {
+                { 1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w) },
+                { 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w) },
+                { 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y) },
+            } };
+            result.translation = translation;
+            return result;
+        }
+
+        class Extractor
+        {
+        public:
+            Extractor(
+                const NifBlockDirectory& directory,
+                NgioModelCollision& out)
+                : directory_(directory), out_(out)
+            {
+            }
+
+            void Body(std::uint32_t bodyIndex, const NgioTransform& node)
+            {
+                const auto view = directory_.Block(bodyIndex);
+                if (!view) {
+                    ++out_.unsupported["<bad body reference>"];
+                    return;
+                }
+                if (view->type != "bhkRigidBody" && view->type != "bhkRigidBodyT") {
+                    ++out_.unsupported[std::string(view->type)];
+                    return;
+                }
+                const Reader reader(view->bytes);
+                std::uint32_t shape{};
+                std::uint8_t layer{};
+                if (!reader.At(0, shape) || !reader.At(4, layer)) {
+                    ++out_.unsupported["<truncated rigid body>"];
+                    return;
+                }
+                NgioTransform transform = node;
+                if (view->type == "bhkRigidBodyT") {
+                    Vec3 translation{};
+                    float q[4]{};
+                    if (!reader.Vec(52, translation) || !reader.At(68, q[0]) ||
+                        !reader.At(72, q[1]) || !reader.At(76, q[2]) ||
+                        !reader.At(80, q[3])) {
+                        ++out_.unsupported["<truncated rigid body>"];
+                        return;
+                    }
+                    transform = node.Compose(FromQuaternion(
+                        Mul(translation, kNgioHavokToGame), q[0], q[1], q[2], q[3]));
+                }
+                ++out_.bodies;
+                Shape(shape, transform, layer, 0);
+            }
+
+        private:
+            void Piece(std::span<const Vec3> local, float radius,
+                const NgioTransform& transform, std::uint8_t layer)
+            {
+                NgioConvexPiece piece;
+                piece.firstPoint = static_cast<std::uint32_t>(out_.points.size());
+                piece.pointCount = static_cast<std::uint16_t>(local.size());
+                piece.layer = layer;
+                piece.radius = radius * transform.scale;
+                piece.bounds = EmptyBox();
+                for (const auto& point : local) {
+                    const auto world = transform.Apply(point);
+                    out_.points.push_back(world);
+                    Grow(piece.bounds, world, piece.radius);
+                }
+                out_.pieces.push_back(piece);
+            }
+
+            void Shape(std::uint32_t index, const NgioTransform& transform,
+                std::uint8_t layer, int depth)
+            {
+                if (depth > 32) {
+                    ++out_.unsupported["<shape depth>"];
+                    return;
+                }
+                const auto view = directory_.Block(index);
+                if (!view) {
+                    ++out_.unsupported["<bad shape reference>"];
+                    return;
+                }
+                const Reader reader(view->bytes);
+                const std::string_view type = view->type;
+                constexpr float k = kNgioHavokToGame;
+                if (type == "bhkMoppBvTreeShape") {
+                    std::uint32_t child{};
+                    if (reader.At(0, child)) {
+                        Shape(child, transform, layer, depth + 1);
+                    }
+                    return;
+                }
+                if (type == "bhkListShape" || type == "bhkConvexListShape") {
+                    std::uint32_t count{};
+                    if (!reader.At(0, count) || count > 65536u) {
+                        ++out_.unsupported["<bad list>"];
+                        return;
+                    }
+                    for (std::uint32_t child = 0; child < count; ++child) {
+                        std::uint32_t reference{};
+                        if (reader.At(4 + 4 * child, reference)) {
+                            Shape(reference, transform, layer, depth + 1);
+                        }
+                    }
+                    return;
+                }
+                if (type == "bhkTransformShape" || type == "bhkConvexTransformShape") {
+                    std::uint32_t child{};
+                    float m[16]{};
+                    bool ok = reader.At(0, child);
+                    for (int i = 0; i < 16 && ok; ++i) {
+                        ok = reader.At(20 + 4 * i, m[i]);
+                    }
+                    if (!ok) {
+                        ++out_.unsupported["<truncated transform>"];
+                        return;
+                    }
+                    // hkTransform as four column vectors: three rotation
+                    // columns, then the translation.
+                    NgioTransform local;
+                    for (int row = 0; row < 3; ++row) {
+                        for (int column = 0; column < 3; ++column) {
+                            local.rotation[row][column] = m[column * 4 + row];
+                        }
+                    }
+                    local.translation = { m[12] * k, m[13] * k, m[14] * k };
+                    Shape(child, transform.Compose(local), layer, depth + 1);
+                    return;
+                }
+                float radius{};
+                if (type == "bhkSphereShape") {
+                    if (!reader.At(4, radius)) {
+                        return;
+                    }
+                    const Vec3 centre{};
+                    Piece({ &centre, 1 }, radius * k, transform, layer);
+                    return;
+                }
+                if (type == "bhkBoxShape") {
+                    Vec3 half{};
+                    if (!reader.At(4, radius) || !reader.Vec(16, half)) {
+                        return;
+                    }
+                    std::array<Vec3, 8> corners{};
+                    for (int i = 0; i < 8; ++i) {
+                        corners[i] = {
+                            (i & 1 ? half[0] : -half[0]) * k,
+                            (i & 2 ? half[1] : -half[1]) * k,
+                            (i & 4 ? half[2] : -half[2]) * k,
+                        };
+                    }
+                    Piece(corners, radius * k, transform, layer);
+                    return;
+                }
+                if (type == "bhkCapsuleShape") {
+                    Vec3 a{};
+                    Vec3 b{};
+                    if (!reader.At(4, radius) || !reader.Vec(16, a) || !reader.Vec(32, b)) {
+                        return;
+                    }
+                    const std::array<Vec3, 2> ends{ Mul(a, k), Mul(b, k) };
+                    Piece(ends, radius * k, transform, layer);
+                    return;
+                }
+                if (type == "bhkCylinderShape") {
+                    Vec3 a{};
+                    Vec3 b{};
+                    float cylinder{};
+                    if (!reader.At(4, radius) || !reader.Vec(16, a) ||
+                        !reader.Vec(32, b) || !reader.At(48, cylinder)) {
+                        return;
+                    }
+                    // Two discs of 12 points; the hull slightly undercuts
+                    // the true cylinder (Inference: rare in statics).
+                    const auto axis = Sub(b, a);
+                    Vec3 u = std::abs(axis[0]) < 0.9F * std::sqrt(Dot(axis, axis)) ?
+                        Cross(axis, Vec3{ 1, 0, 0 }) : Cross(axis, Vec3{ 0, 1, 0 });
+                    const float ul = std::sqrt(Dot(u, u));
+                    if (ul == 0.0F) {
+                        return;
+                    }
+                    u = Mul(u, 1.0F / ul);
+                    Vec3 v = Cross(axis, u);
+                    v = Mul(v, 1.0F / std::sqrt(Dot(v, v)));
+                    std::vector<Vec3> points;
+                    for (int i = 0; i < 12; ++i) {
+                        const float angle = static_cast<float>(i) * 0.5235988F;
+                        const auto offset = Add(Mul(u, std::cos(angle) * cylinder),
+                            Mul(v, std::sin(angle) * cylinder));
+                        points.push_back(Mul(Add(a, offset), k));
+                        points.push_back(Mul(Add(b, offset), k));
+                    }
+                    Piece(points, radius * k, transform, layer);
+                    return;
+                }
+                if (type == "bhkConvexVerticesShape") {
+                    std::uint32_t count{};
+                    if (!reader.At(4, radius) || !reader.At(32, count) ||
+                        count == 0 || count > 65535u) {
+                        ++out_.unsupported["<bad convex vertices>"];
+                        return;
+                    }
+                    std::vector<Vec3> points(count);
+                    for (std::uint32_t i = 0; i < count; ++i) {
+                        if (!reader.Vec(36 + 16 * i, points[i])) {
+                            ++out_.unsupported["<bad convex vertices>"];
+                            return;
+                        }
+                        points[i] = Mul(points[i], k);
+                    }
+                    Piece(points, radius * k, transform, layer);
+                    return;
+                }
+                if (type == "bhkCompressedMeshShape") {
+                    std::uint32_t data{};
+                    if (!reader.At(8, radius) || !reader.At(52, data)) {
+                        return;
+                    }
+                    NifCompressedMeshDataRecord record;
+                    const auto status = DecodeSseCompressedMeshDataBlock(
+                        directory_, data, record, 256u * 1024u * 1024u);
+                    if (status != NifCollisionChainStatus::serializedReady) {
+                        ++out_.unsupported["<compressed mesh data>"];
+                        return;
+                    }
+                    const auto geometry = DecodeNifCompressedMeshLocalGeometry(
+                        record, index);
+                    if (!geometry && geometry.triangles.empty()) {
+                        ++out_.unsupported["<compressed mesh geometry: " +
+                            geometry.error.substr(0, 40) + ">"];
+                        return;
+                    }
+                    for (const auto& triangle : geometry.triangles) {
+                        const std::array<Vec3, 3> corners{
+                            Mul(triangle.vertices[0], k),
+                            Mul(triangle.vertices[1], k),
+                            Mul(triangle.vertices[2], k),
+                        };
+                        Piece(corners, radius * k, transform, layer);
+                    }
+                    return;
+                }
+                if (type == "bhkPackedNiTriStripsShape") {
+                    std::uint32_t data{};
+                    if (!reader.At(8, radius) || !reader.At(52, data)) {
+                        return;
+                    }
+                    PackedStrips(data, radius, transform, layer);
+                    return;
+                }
+                ++out_.unsupported[std::string(type)];
+            }
+
+            void PackedStrips(std::uint32_t index, float radius,
+                const NgioTransform& transform, std::uint8_t layer)
+            {
+                const auto view = directory_.Block(index);
+                if (!view || view->type != "hkPackedNiTriStripsData") {
+                    ++out_.unsupported["<packed strips data>"];
+                    return;
+                }
+                const Reader reader(view->bytes);
+                std::uint32_t triangles{};
+                if (!reader.At(0, triangles) || triangles > 1u << 22u) {
+                    return;
+                }
+                std::size_t offset = 4 + 8u * triangles;
+                std::uint32_t vertices{};
+                std::uint8_t compressed{};
+                if (!reader.At(offset, vertices) || !reader.At(offset + 4, compressed) ||
+                    vertices > 1u << 22u) {
+                    return;
+                }
+                offset += 5;
+                std::vector<Vec3> points(vertices);
+                for (std::uint32_t i = 0; i < vertices; ++i) {
+                    if (compressed != 0) {
+                        std::uint16_t h[3]{};
+                        if (!reader.At(offset, h[0]) || !reader.At(offset + 2, h[1]) ||
+                            !reader.At(offset + 4, h[2])) {
+                            return;
+                        }
+                        points[i] = { HalfToFloat(h[0]), HalfToFloat(h[1]), HalfToFloat(h[2]) };
+                        offset += 6;
+                    } else {
+                        if (!reader.Vec(offset, points[i])) {
+                            return;
+                        }
+                        offset += 12;
+                    }
+                    points[i] = Mul(points[i], kNgioHavokToGame);
+                }
+                for (std::uint32_t t = 0; t < triangles; ++t) {
+                    std::uint16_t v[3]{};
+                    if (!reader.At(4 + 8u * t, v[0]) || !reader.At(6 + 8u * t, v[1]) ||
+                        !reader.At(8 + 8u * t, v[2])) {
+                        return;
+                    }
+                    if (v[0] >= vertices || v[1] >= vertices || v[2] >= vertices) {
+                        continue;
+                    }
+                    const std::array<Vec3, 3> corners{ points[v[0]], points[v[1]], points[v[2]] };
+                    Piece(corners, radius * kNgioHavokToGame, transform, layer);
+                }
+            }
+
+            const NifBlockDirectory& directory_;
+            NgioModelCollision& out_;
+        };
+
+        void BuildBvh(NgioModelCollision& model)
+        {
+            model.order.resize(model.pieces.size());
+            std::iota(model.order.begin(), model.order.end(), 0u);
+            model.nodes.clear();
+            model.bounds = EmptyBox();
+            for (const auto& piece : model.pieces) {
+                Merge(model.bounds, piece.bounds);
+            }
+            if (model.pieces.empty()) {
+                return;
+            }
+            struct Task
+            {
+                std::uint32_t node;
+                std::uint32_t first;
+                std::uint32_t count;
+            };
+            model.nodes.push_back({});
+            std::vector<Task> stack{ { 0u, 0u, static_cast<std::uint32_t>(model.pieces.size()) } };
+            while (!stack.empty()) {
+                const auto task = stack.back();
+                stack.pop_back();
+                auto box = EmptyBox();
+                auto centres = EmptyBox();
+                for (std::uint32_t i = task.first; i < task.first + task.count; ++i) {
+                    const auto& bounds = model.pieces[model.order[i]].bounds;
+                    Merge(box, bounds);
+                    Vec3 centre{};
+                    for (std::size_t axis = 0; axis < 3; ++axis) {
+                        centre[axis] = 0.5F * (bounds.minimum[axis] + bounds.maximum[axis]);
+                    }
+                    Grow(centres, centre, 0.0F);
+                }
+                model.nodes[task.node].bounds = box;
+                if (task.count <= 4) {
+                    model.nodes[task.node].first = task.first;
+                    model.nodes[task.node].count = task.count;
+                    continue;
+                }
+                std::size_t axis = 0;
+                for (std::size_t a = 1; a < 3; ++a) {
+                    if (centres.maximum[a] - centres.minimum[a] >
+                        centres.maximum[axis] - centres.minimum[axis]) {
+                        axis = a;
+                    }
+                }
+                const auto begin = model.order.begin() + task.first;
+                const auto middle = begin + task.count / 2;
+                const auto end = begin + task.count;
+                std::nth_element(begin, middle, end, [&](std::uint32_t l, std::uint32_t r) {
+                    const auto& lb = model.pieces[l].bounds;
+                    const auto& rb = model.pieces[r].bounds;
+                    return lb.minimum[axis] + lb.maximum[axis] < rb.minimum[axis] + rb.maximum[axis];
+                });
+                const auto left = static_cast<std::uint32_t>(model.nodes.size());
+                model.nodes.push_back({});
+                model.nodes.push_back({});
+                model.nodes[task.node].first = left;
+                model.nodes[task.node].count = 0;
+                const auto half = task.count / 2;
+                stack.push_back({ left, task.first, half });
+                stack.push_back({ left + 1, task.first + half, task.count - half });
+            }
+        }
+
+        // Ericson, Real-Time Collision Detection 5.1.5.
+        [[nodiscard]] Vec3 ClosestPointTriangle(const Vec3& p, const Vec3& a,
+            const Vec3& b, const Vec3& c) noexcept
+        {
+            const auto ab = Sub(b, a);
+            const auto ac = Sub(c, a);
+            const auto ap = Sub(p, a);
+            const float d1 = Dot(ab, ap);
+            const float d2 = Dot(ac, ap);
+            if (d1 <= 0 && d2 <= 0) return a;
+            const auto bp = Sub(p, b);
+            const float d3 = Dot(ab, bp);
+            const float d4 = Dot(ac, bp);
+            if (d3 >= 0 && d4 <= d3) return b;
+            const float vc = d1 * d4 - d3 * d2;
+            if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+                return Add(a, Mul(ab, d1 / (d1 - d3)));
+            }
+            const auto cp = Sub(p, c);
+            const float d5 = Dot(ab, cp);
+            const float d6 = Dot(ac, cp);
+            if (d6 >= 0 && d5 <= d6) return c;
+            const float vb = d5 * d2 - d1 * d6;
+            if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+                return Add(a, Mul(ac, d2 / (d2 - d6)));
+            }
+            const float va = d3 * d6 - d5 * d4;
+            if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) {
+                return Add(b, Mul(Sub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6))));
+            }
+            const float denominator = va + vb + vc;
+            if (denominator == 0.0F) return a;
+            const float v = vb / denominator;
+            const float w = vc / denominator;
+            return Add(a, Add(Mul(ab, v), Mul(ac, w)));
+        }
+
+        // Ericson 5.1.9.
+        [[nodiscard]] float SegmentSegmentDistanceSquared(const Vec3& p1, const Vec3& q1,
+            const Vec3& p2, const Vec3& q2) noexcept
+        {
+            const auto d1 = Sub(q1, p1);
+            const auto d2 = Sub(q2, p2);
+            const auto r = Sub(p1, p2);
+            const float a = Dot(d1, d1);
+            const float e = Dot(d2, d2);
+            const float f = Dot(d2, r);
+            float s{};
+            float t{};
+            constexpr float epsilon = 1e-12F;
+            if (a <= epsilon && e <= epsilon) {
+                return Dot(r, r);
+            }
+            if (a <= epsilon) {
+                s = 0;
+                t = std::clamp(f / e, 0.0F, 1.0F);
+            } else {
+                const float c = Dot(d1, r);
+                if (e <= epsilon) {
+                    t = 0;
+                    s = std::clamp(-c / a, 0.0F, 1.0F);
+                } else {
+                    const float b = Dot(d1, d2);
+                    const float denominator = a * e - b * b;
+                    s = denominator != 0 ? std::clamp((b * f - c * e) / denominator, 0.0F, 1.0F) : 0.0F;
+                    t = (b * s + f) / e;
+                    if (t < 0) {
+                        t = 0;
+                        s = std::clamp(-c / a, 0.0F, 1.0F);
+                    } else if (t > 1) {
+                        t = 1;
+                        s = std::clamp((b - c) / a, 0.0F, 1.0F);
+                    }
+                }
+            }
+            const auto c1 = Add(p1, Mul(d1, s));
+            const auto c2 = Add(p2, Mul(d2, t));
+            const auto d = Sub(c1, c2);
+            return Dot(d, d);
+        }
+
+        // Closest point to the origin on a simplex of up to four points;
+        // reduces the simplex to the supporting feature.
+        [[nodiscard]] Vec3 ClosestOnSimplex(std::vector<Vec3>& simplex) noexcept
+        {
+            const Vec3 origin{};
+            if (simplex.size() == 1) {
+                return simplex[0];
+            }
+            if (simplex.size() == 2) {
+                const auto& a = simplex[0];
+                const auto ab = Sub(simplex[1], a);
+                const float denominator = Dot(ab, ab);
+                float t = denominator > 0 ? -Dot(a, ab) / denominator : 0.0F;
+                if (t <= 0) {
+                    simplex = { a };
+                    return a;
+                }
+                if (t >= 1) {
+                    simplex = { simplex[1] };
+                    return simplex[0];
+                }
+                return Add(a, Mul(ab, t));
+            }
+            if (simplex.size() == 3) {
+                const auto point = ClosestPointTriangle(origin, simplex[0], simplex[1], simplex[2]);
+                // Keep the points whose removal moves the closest point.
+                std::vector<Vec3> kept;
+                for (std::size_t drop = 0; drop < 3; ++drop) {
+                    std::vector<Vec3> edge;
+                    for (std::size_t i = 0; i < 3; ++i) {
+                        if (i != drop) edge.push_back(simplex[i]);
+                    }
+                    auto copy = edge;
+                    const auto onEdge = ClosestOnSimplex(copy);
+                    const auto difference = Sub(onEdge, point);
+                    if (Dot(difference, difference) <= 1e-10F * (1.0F + Dot(point, point))) {
+                        simplex = copy;
+                        return onEdge;
+                    }
+                }
+                return point;
+            }
+            // Tetrahedron: if the origin is inside, the distance is zero.
+            const auto& a = simplex[0];
+            const auto& b = simplex[1];
+            const auto& c = simplex[2];
+            const auto& d = simplex[3];
+            const std::array<std::array<int, 4>, 4> faces{ {
+                { 0, 1, 2, 3 }, { 0, 1, 3, 2 }, { 0, 2, 3, 1 }, { 1, 2, 3, 0 },
+            } };
+            bool inside = true;
+            float bestDistance = std::numeric_limits<float>::max();
+            std::vector<Vec3> bestSimplex;
+            Vec3 bestPoint{};
+            for (const auto& face : faces) {
+                const auto& p0 = simplex[face[0]];
+                const auto& p1 = simplex[face[1]];
+                const auto& p2 = simplex[face[2]];
+                const auto& opposite = simplex[face[3]];
+                const auto normal = Cross(Sub(p1, p0), Sub(p2, p0));
+                const float originSide = Dot(Sub(origin, p0), normal);
+                const float otherSide = Dot(Sub(opposite, p0), normal);
+                if (originSide * otherSide < 0) {
+                    inside = false;
+                    std::vector<Vec3> triangle{ p0, p1, p2 };
+                    const auto point = ClosestOnSimplex(triangle);
+                    const float distance = Dot(point, point);
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        bestSimplex = triangle;
+                        bestPoint = point;
+                    }
+                }
+            }
+            (void)a;
+            (void)b;
+            (void)c;
+            (void)d;
+            if (inside) {
+                return origin;
+            }
+            simplex = bestSimplex;
+            return bestPoint;
+        }
+    }
+
+    std::array<float, 3> NgioTransform::Apply(
+        const std::array<float, 3>& point) const noexcept
+    {
+        std::array<float, 3> result{};
+        for (std::size_t row = 0; row < 3; ++row) {
+            result[row] = scale * (rotation[row][0] * point[0] +
+                rotation[row][1] * point[1] + rotation[row][2] * point[2]) +
+                translation[row];
+        }
+        return result;
+    }
+
+    NgioTransform NgioTransform::Compose(const NgioTransform& inner) const noexcept
+    {
+        NgioTransform result;
+        for (std::size_t row = 0; row < 3; ++row) {
+            for (std::size_t column = 0; column < 3; ++column) {
+                result.rotation[row][column] =
+                    rotation[row][0] * inner.rotation[0][column] +
+                    rotation[row][1] * inner.rotation[1][column] +
+                    rotation[row][2] * inner.rotation[2][column];
+            }
+        }
+        result.translation = Apply(inner.translation);
+        result.scale = scale * inner.scale;
+        return result;
+    }
+
+    NgioTransform NgioTransform::Inverse() const noexcept
+    {
+        NgioTransform result;
+        for (std::size_t row = 0; row < 3; ++row) {
+            for (std::size_t column = 0; column < 3; ++column) {
+                result.rotation[row][column] = rotation[column][row];
+            }
+        }
+        result.scale = scale != 0.0F ? 1.0F / scale : 0.0F;
+        const auto rotated = Vec3{
+            -(result.rotation[0][0] * translation[0] + result.rotation[0][1] * translation[1] +
+                result.rotation[0][2] * translation[2]),
+            -(result.rotation[1][0] * translation[0] + result.rotation[1][1] * translation[1] +
+                result.rotation[1][2] * translation[2]),
+            -(result.rotation[2][0] * translation[0] + result.rotation[2][1] * translation[1] +
+                result.rotation[2][2] * translation[2]),
+        };
+        result.translation = Mul(rotated, result.scale);
+        return result;
+    }
+
+    std::array<std::array<float, 3>, 3> NgioReferenceRotation(
+        const std::array<float, 3>& radians,
+        bool transpose) noexcept
+    {
+        const float sx = std::sin(radians[0]);
+        const float sy = std::sin(radians[1]);
+        const float sz = std::sin(radians[2]);
+        const float cx = std::cos(radians[0]);
+        const float cy = std::cos(radians[1]);
+        const float cz = std::cos(radians[2]);
+        std::array<std::array<float, 3>, 3> m{ {
+            { cy * cz, cy * sz, -sy },
+            { sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy },
+            { cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy },
+        } };
+        if (transpose) {
+            for (std::size_t row = 0; row < 3; ++row) {
+                for (std::size_t column = row + 1; column < 3; ++column) {
+                    std::swap(m[row][column], m[column][row]);
+                }
+            }
+        }
+        return m;
+    }
+
+    float NgioSegmentTriangleDistanceSquared(
+        const std::array<float, 3>& p0,
+        const std::array<float, 3>& p1,
+        const std::array<float, 3>& a,
+        const std::array<float, 3>& b,
+        const std::array<float, 3>& c) noexcept
+    {
+        // Does the segment pierce the triangle?
+        const auto ab = Sub(b, a);
+        const auto ac = Sub(c, a);
+        const auto normal = Cross(ab, ac);
+        const float d0 = Dot(Sub(p0, a), normal);
+        const float d1 = Dot(Sub(p1, a), normal);
+        if ((d0 <= 0 && d1 >= 0) || (d0 >= 0 && d1 <= 0)) {
+            const float denominator = d0 - d1;
+            if (denominator != 0.0F) {
+                const float t = d0 / denominator;
+                const auto point = Add(p0, Mul(Sub(p1, p0), t));
+                const auto closest = ClosestPointTriangle(point, a, b, c);
+                const auto difference = Sub(point, closest);
+                if (Dot(difference, difference) <= 1e-6F) {
+                    return 0.0F;
+                }
+            }
+        }
+        float best = std::numeric_limits<float>::max();
+        for (const auto& point : { p0, p1 }) {
+            const auto closest = ClosestPointTriangle(point, a, b, c);
+            const auto difference = Sub(point, closest);
+            best = std::min(best, Dot(difference, difference));
+        }
+        best = std::min(best, SegmentSegmentDistanceSquared(p0, p1, a, b));
+        best = std::min(best, SegmentSegmentDistanceSquared(p0, p1, b, c));
+        best = std::min(best, SegmentSegmentDistanceSquared(p0, p1, c, a));
+        return best;
+    }
+
+    float NgioSegmentHullDistance(
+        const std::array<float, 3>& p0,
+        const std::array<float, 3>& p1,
+        std::span<const std::array<float, 3>> points) noexcept
+    {
+        if (points.empty()) {
+            return std::numeric_limits<float>::max();
+        }
+        // GJK on the Minkowski difference segment - hull.
+        const auto support = [&](const Vec3& direction) {
+            const auto& a = Dot(p0, direction) >= Dot(p1, direction) ? p0 : p1;
+            float best = std::numeric_limits<float>::max();
+            Vec3 chosen = points[0];
+            for (const auto& point : points) {
+                const float value = Dot(point, direction);
+                if (value < best) {
+                    best = value;
+                    chosen = point;
+                }
+            }
+            return Sub(a, chosen);
+        };
+        std::vector<Vec3> simplex{ Sub(p0, points[0]) };
+        Vec3 v = simplex[0];
+        for (int iteration = 0; iteration < 64; ++iteration) {
+            const float vv = Dot(v, v);
+            if (vv <= 1e-12F) {
+                return 0.0F;
+            }
+            const auto w = support(Mul(v, -1.0F));
+            if (vv - Dot(v, w) <= 1e-6F * vv + 1e-9F) {
+                return std::sqrt(vv);
+            }
+            simplex.push_back(w);
+            v = ClosestOnSimplex(simplex);
+            if (simplex.size() == 4) {
+                return 0.0F;
+            }
+        }
+        return std::sqrt(Dot(v, v));
+    }
+
+    NgioModelCollision ExtractNgioModelCollision(
+        std::span<const std::byte> nifBytes,
+        const NgioModelExtractOptions& options)
+    {
+        NgioModelCollision model;
+        std::uint32_t stream{};
+        const auto directory = DecodeSkyrimNifBlockDirectory(nifBytes, true, stream);
+        (void)stream;
+        if (!directory) {
+            model.error = "block directory: " + directory.error;
+            return model;
+        }
+        const auto& dir = directory.directory;
+        Extractor extractor(dir, model);
+        // NiNode and its subclasses share the NiObjectNET/NiAVObject/NiNode
+        // prefix that carries the transform, collision and children.
+        static const std::array<std::string_view, 17> nodeTypes{
+            "NiNode", "BSFadeNode", "BSLeafAnimNode", "BSTreeNode",
+            "BSMultiBoundNode", "BSOrderedNode", "BSValueNode", "BSBlastNode",
+            "BSDamageStage", "BSDebrisNode", "NiBillboardNode", "NiSwitchNode",
+            "NiLODNode", "BSRangeNode", "NiBone", "NiSortAdjustNode",
+            "BSMasterParticleSystem",
+        };
+        struct Visit
+        {
+            std::uint32_t block;
+            NgioTransform world;
+            int depth;
+        };
+        std::vector<Visit> stack;
+        for (const auto root : dir.RootIndices()) {
+            stack.push_back({ root, NgioTransform{}, 0 });
+        }
+        std::vector<std::uint8_t> seen(dir.Blocks().size());
+        while (!stack.empty()) {
+            const auto visit = stack.back();
+            stack.pop_back();
+            if (visit.block >= seen.size() || seen[visit.block] || visit.depth > 64) {
+                continue;
+            }
+            seen[visit.block] = 1;
+            const auto view = dir.Block(visit.block);
+            if (!view || std::find(nodeTypes.begin(), nodeTypes.end(), view->type) ==
+                    nodeTypes.end()) {
+                continue;
+            }
+            const Reader reader(view->bytes);
+            std::size_t offset = 4;
+            std::uint32_t count{};
+            if (!reader.At(offset, count) || count > 4096u) {
+                ++model.unsupported["<bad node>"];
+                continue;
+            }
+            offset += 4 + 4u * count + 4 + 4;  // extra data, controller, flags
+            NgioTransform local;
+            float m[9]{};
+            bool ok = reader.Vec(offset, local.translation);
+            for (int i = 0; i < 9 && ok; ++i) {
+                ok = reader.At(offset + 12 + 4 * i, m[i]);
+            }
+            ok = ok && reader.At(offset + 48, local.scale);
+            if (!ok) {
+                ++model.unsupported["<bad node>"];
+                continue;
+            }
+            for (int row = 0; row < 3; ++row) {
+                for (int column = 0; column < 3; ++column) {
+                    local.rotation[row][column] = options.transposeNodeRotation ?
+                        m[column * 3 + row] : m[row * 3 + column];
+                }
+            }
+            // No property list: nif.xml has it only up to BS version 34, so
+            // Skyrim LE (stream 83) and SE share this layout.
+            offset += 52;
+            std::uint32_t collision{};
+            if (!reader.At(offset, collision)) {
+                ++model.unsupported["<bad node>"];
+                continue;
+            }
+            offset += 4;
+            // The root's own transform is replaced by the reference's.
+            const auto world = visit.depth == 0 ? NgioTransform{} : visit.world.Compose(local);
+            if (collision != kNifNoReference) {
+                const auto object = dir.Block(collision);
+                if (object && (object->type == "bhkCollisionObject" ||
+                        object->type == "bhkBlendCollisionObject")) {
+                    const Reader objectReader(object->bytes);
+                    std::uint32_t body{};
+                    if (objectReader.At(6, body)) {
+                        extractor.Body(body, world);
+                    }
+                } else if (object) {
+                    ++model.unsupported[std::string(object->type)];
+                }
+            }
+            if (!reader.At(offset, count) || count > 65536u) {
+                continue;
+            }
+            for (std::uint32_t i = 0; i < count; ++i) {
+                std::uint32_t child{};
+                if (reader.At(offset + 4 + 4u * i, child) && child != kNifNoReference) {
+                    stack.push_back({ child, world, visit.depth + 1 });
+                }
+            }
+        }
+        BuildBvh(model);
+        return model;
+    }
+
+    std::uint32_t NgioCollisionWorld::AddModel(NgioModelCollision model)
+    {
+        if (model.nodes.empty() && !model.pieces.empty()) {
+            BuildBvh(model);
+        }
+        models_.push_back(std::move(model));
+        return static_cast<std::uint32_t>(models_.size() - 1);
+    }
+
+    std::uint64_t NgioCollisionWorld::GridKey(
+        std::uint32_t worldspace, std::int32_t x, std::int32_t y) noexcept
+    {
+        return (static_cast<std::uint64_t>(worldspace & 0xFFFFu) << 48u) |
+            (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x + 0x800000) & 0xFFFFFFu) << 24u) |
+            static_cast<std::uint64_t>(static_cast<std::uint32_t>(y + 0x800000) & 0xFFFFFFu);
+    }
+
+    void NgioCollisionWorld::AddInstance(std::uint32_t worldspace, NgioInstance instance)
+    {
+        const auto& model = models_[instance.model];
+        instance.worldBounds = EmptyBox();
+        for (int corner = 0; corner < 8; ++corner) {
+            const Vec3 point{
+                corner & 1 ? model.bounds.maximum[0] : model.bounds.minimum[0],
+                corner & 2 ? model.bounds.maximum[1] : model.bounds.minimum[1],
+                corner & 4 ? model.bounds.maximum[2] : model.bounds.minimum[2],
+            };
+            Grow(instance.worldBounds, instance.toWorld.Apply(point), 0.0F);
+        }
+        instance.toModel = instance.toWorld.Inverse();
+        const auto index = static_cast<std::uint32_t>(instances_.size());
+        const auto gx0 = static_cast<std::int32_t>(std::floor(instance.worldBounds.minimum[0] / kGridSize));
+        const auto gx1 = static_cast<std::int32_t>(std::floor(instance.worldBounds.maximum[0] / kGridSize));
+        const auto gy0 = static_cast<std::int32_t>(std::floor(instance.worldBounds.minimum[1] / kGridSize));
+        const auto gy1 = static_cast<std::int32_t>(std::floor(instance.worldBounds.maximum[1] / kGridSize));
+        instances_.push_back(std::move(instance));
+        if (gx1 - gx0 > 64 || gy1 - gy0 > 64) {
+            grid_[GridKey(worldspace, kOversizeCell, kOversizeCell)].push_back(index);
+            return;
+        }
+        for (auto gx = gx0; gx <= gx1; ++gx) {
+            for (auto gy = gy0; gy <= gy1; ++gy) {
+                grid_[GridKey(worldspace, gx, gy)].push_back(index);
+            }
+        }
+    }
+
+    bool NgioCollisionWorld::InstanceHits(
+        const NgioInstance& instance,
+        const std::array<float, 3>& worldP0,
+        const std::array<float, 3>& worldP1,
+        float worldRadius,
+        std::uint64_t layerMask,
+        std::uint32_t& hitPiece) const
+    {
+        const auto& model = models_[instance.model];
+        if (model.nodes.empty()) {
+            return false;
+        }
+        const auto p0 = instance.toModel.Apply(worldP0);
+        const auto p1 = instance.toModel.Apply(worldP1);
+        const float radius = worldRadius * instance.toModel.scale;
+        CollisionAabb box;
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            box.minimum[axis] = std::min(p0[axis], p1[axis]) - radius;
+            box.maximum[axis] = std::max(p0[axis], p1[axis]) + radius;
+        }
+        const auto overlaps = [&](const CollisionAabb& other) {
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                if (other.minimum[axis] > box.maximum[axis] ||
+                    other.maximum[axis] < box.minimum[axis]) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        std::uint32_t stack[128];
+        int top = 0;
+        stack[top++] = 0;
+        while (top > 0) {
+            const auto& node = model.nodes[stack[--top]];
+            if (!overlaps(node.bounds)) {
+                continue;
+            }
+            if (node.count == 0) {
+                if (top + 2 <= 128) {
+                    stack[top++] = node.first;
+                    stack[top++] = node.first + 1;
+                }
+                continue;
+            }
+            for (std::uint32_t i = node.first; i < node.first + node.count; ++i) {
+                const auto pieceIndex = model.order[i];
+                const auto& piece = model.pieces[pieceIndex];
+                if ((layerMask & (1ull << (piece.layer & 63u))) == 0 || !overlaps(piece.bounds)) {
+                    continue;
+                }
+                const float reach = radius + piece.radius;
+                const std::span<const Vec3> points(
+                    model.points.data() + piece.firstPoint, piece.pointCount);
+                bool hit{};
+                if (piece.pointCount == 3) {
+                    hit = NgioSegmentTriangleDistanceSquared(
+                        p0, p1, points[0], points[1], points[2]) < reach * reach;
+                } else if (piece.pointCount == 1) {
+                    hit = SegmentSegmentDistanceSquared(p0, p1, points[0], points[0]) < reach * reach;
+                } else if (piece.pointCount == 2) {
+                    hit = SegmentSegmentDistanceSquared(p0, p1, points[0], points[1]) < reach * reach;
+                } else {
+                    hit = NgioSegmentHullDistance(p0, p1, points) < reach;
+                }
+                if (hit) {
+                    hitPiece = pieceIndex;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    float NgioCollisionWorld::MinimumClearance(
+        std::uint32_t worldspace,
+        const std::array<float, 3>& worldP0,
+        const std::array<float, 3>& worldP1,
+        float worldRadius,
+        std::uint64_t layerMask,
+        float pad,
+        std::uint32_t* instanceOut,
+        std::uint32_t* pieceOut) const
+    {
+        float best = pad;
+        const float outer = worldRadius + pad;
+        const auto gx0 = static_cast<std::int32_t>(std::floor((std::min(worldP0[0], worldP1[0]) - outer) / kGridSize));
+        const auto gx1 = static_cast<std::int32_t>(std::floor((std::max(worldP0[0], worldP1[0]) + outer) / kGridSize));
+        const auto gy0 = static_cast<std::int32_t>(std::floor((std::min(worldP0[1], worldP1[1]) - outer) / kGridSize));
+        const auto gy1 = static_cast<std::int32_t>(std::floor((std::max(worldP0[1], worldP1[1]) + outer) / kGridSize));
+        std::vector<std::uint32_t> visited;
+        for (auto gx = gx0; gx <= gx1; ++gx) {
+            for (auto gy = gy0; gy <= gy1; ++gy) {
+                const auto found = grid_.find(GridKey(worldspace, gx, gy));
+                if (found == grid_.end()) continue;
+                for (const auto index : found->second) {
+                    if (std::find(visited.begin(), visited.end(), index) != visited.end()) continue;
+                    visited.push_back(index);
+                    const auto& instance = instances_[index];
+                    const auto& model = models_[instance.model];
+                    if (model.nodes.empty()) continue;
+                    const auto p0 = instance.toModel.Apply(worldP0);
+                    const auto p1 = instance.toModel.Apply(worldP1);
+                    const float toModel = instance.toModel.scale;
+                    const float radius = worldRadius * toModel;
+                    const float modelPad = pad * toModel;
+                    CollisionAabb box;
+                    for (std::size_t axis = 0; axis < 3; ++axis) {
+                        box.minimum[axis] = std::min(p0[axis], p1[axis]) - radius - modelPad;
+                        box.maximum[axis] = std::max(p0[axis], p1[axis]) + radius + modelPad;
+                    }
+                    const auto overlaps = [&](const CollisionAabb& other) {
+                        for (std::size_t axis = 0; axis < 3; ++axis) {
+                            if (other.minimum[axis] > box.maximum[axis] ||
+                                other.maximum[axis] < box.minimum[axis]) return false;
+                        }
+                        return true;
+                    };
+                    std::uint32_t stack[128];
+                    int top = 0;
+                    stack[top++] = 0;
+                    while (top > 0) {
+                        const auto& node = model.nodes[stack[--top]];
+                        if (!overlaps(node.bounds)) continue;
+                        if (node.count == 0) {
+                            if (top + 2 <= 128) {
+                                stack[top++] = node.first;
+                                stack[top++] = node.first + 1;
+                            }
+                            continue;
+                        }
+                        for (std::uint32_t i = node.first; i < node.first + node.count; ++i) {
+                            const auto& piece = model.pieces[model.order[i]];
+                            if ((layerMask & (1ull << (piece.layer & 63u))) == 0 || !overlaps(piece.bounds)) continue;
+                            const std::span<const Vec3> points(
+                                model.points.data() + piece.firstPoint, piece.pointCount);
+                            float distance{};
+                            if (piece.pointCount == 3) {
+                                distance = std::sqrt(NgioSegmentTriangleDistanceSquared(
+                                    p0, p1, points[0], points[1], points[2]));
+                            } else if (piece.pointCount <= 2) {
+                                distance = std::sqrt(SegmentSegmentDistanceSquared(
+                                    p0, p1, points[0], points[piece.pointCount - 1]));
+                            } else {
+                                distance = NgioSegmentHullDistance(p0, p1, points);
+                            }
+                            const float clearance = (distance - radius - piece.radius) / toModel;
+                            if (clearance < best) {
+                                best = clearance;
+                                if (instanceOut) *instanceOut = index;
+                                if (pieceOut) *pieceOut = model.order[i];
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return best;
+    }
+}

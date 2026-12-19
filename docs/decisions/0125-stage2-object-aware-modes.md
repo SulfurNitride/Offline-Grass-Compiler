@@ -77,3 +77,12 @@ the engine's own run-to-run variation", and is measured as:
 
 The emulation keeps NGIO's register bug (Confirmed: a reject skips the
 engine's register reload), because the engine's output depends on it.
+
+## Amendment 2026-12-19: the capsule does not resize
+
+The first Context bullet is superseded. NGIO's resize writes
+`hkpCapsuleShape+0x28`, but the radius is at `+0x20` (constructor
+`0x140B1EED0`), so the capsule keeps its first check's radius for the whole
+process (Confirmed by disassembly and by a per-launch fit; see
+[E-ngio-raycast-reference](../experiments/E-ngio-raycast-reference.md) and
+[ADR-0126](0126-tolerant-match-ngio-scene.md)).

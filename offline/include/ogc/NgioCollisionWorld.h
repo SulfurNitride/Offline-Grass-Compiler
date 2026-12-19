@@ -1,0 +1,314 @@
+#pragma once
+
+// Stage 2, Match NGIO: an approximate collision scene for NGIO-NG's capsule
+// check (RaycastHelper.cpp at 0173e22). Unlike the fail-closed collision
+// preflight (ADR-0015), this scene admits every reference and every shape it
+// can decode, in float geometry, and reports what it could not decode. Its
+// accuracy is measured per check against engine runs (ADR-0126); it is never
+// claimed to be byte-exact.
+
+#include "ogc/AssetProvider.h"
+#include "ogc/CollisionGeometry.h"
+#include "ogc/PluginScanner.h"
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace ogc
+{
+    // 1 / 0.0142875, the scale NGIO uses between game and Havok units.
+    inline constexpr float kNgioHavokToGame = 69.99125F;
+
+    // A rigid transform with uniform scale: world = scale * (R * p) + t,
+    // with (R * p)_i = sum_j rotation[i][j] * p_j.
+    struct NgioTransform
+    {
+        std::array<std::array<float, 3>, 3> rotation{ {
+            { 1.0F, 0.0F, 0.0F },
+            { 0.0F, 1.0F, 0.0F },
+            { 0.0F, 0.0F, 1.0F },
+        } };
+        std::array<float, 3> translation{};
+        float scale{ 1.0F };
+
+        [[nodiscard]] std::array<float, 3> Apply(
+            const std::array<float, 3>& point) const noexcept;
+        [[nodiscard]] NgioTransform Compose(
+            const NgioTransform& inner) const noexcept;
+        [[nodiscard]] NgioTransform Inverse() const noexcept;
+    };
+
+    // A convex piece: the hull of its points, grown by radius. Triangles,
+    // boxes, hulls, capsules (two points) and spheres (one point).
+    struct NgioConvexPiece
+    {
+        std::uint32_t firstPoint{};
+        std::uint16_t pointCount{};
+        std::uint8_t layer{};
+        float radius{};
+        CollisionAabb bounds{};
+    };
+
+    struct NgioBvhNode
+    {
+        CollisionAabb bounds{};
+        // Leaf: first/count index `order`. Inner: first is the left child,
+        // the right child is first + 1; count is 0.
+        std::uint32_t first{};
+        std::uint32_t count{};
+    };
+
+    struct NgioModelCollision
+    {
+        std::vector<std::array<float, 3>> points;
+        std::vector<NgioConvexPiece> pieces;
+        std::vector<std::uint32_t> order;
+        std::vector<NgioBvhNode> nodes;
+        CollisionAabb bounds{};
+        std::uint32_t bodies{};
+        // Shape or block types that were present but not decoded, by name.
+        std::map<std::string, std::uint32_t> unsupported;
+        // Empty when the file decoded; otherwise why it did not.
+        std::string error;
+
+        [[nodiscard]] bool Empty() const noexcept { return pieces.empty(); }
+    };
+
+    struct NgioModelExtractOptions
+    {
+        // Research switches for conventions that are not yet confirmed.
+        bool transposeNodeRotation{};
+    };
+
+    [[nodiscard]] NgioModelCollision ExtractNgioModelCollision(
+        std::span<const std::byte> nifBytes,
+        const NgioModelExtractOptions& options = {});
+
+    // Reference angles (radians) to the 3D root rotation. Inference:
+    // CommonLib NiMatrix3::SetEulerAnglesXYZ. `transpose` is a research
+    // switch.
+    [[nodiscard]] std::array<std::array<float, 3>, 3> NgioReferenceRotation(
+        const std::array<float, 3>& radians,
+        bool transpose) noexcept;
+
+    // Distance tests, exposed for unit tests.
+    [[nodiscard]] float NgioSegmentTriangleDistanceSquared(
+        const std::array<float, 3>& p0,
+        const std::array<float, 3>& p1,
+        const std::array<float, 3>& a,
+        const std::array<float, 3>& b,
+        const std::array<float, 3>& c) noexcept;
+    [[nodiscard]] float NgioSegmentHullDistance(
+        const std::array<float, 3>& p0,
+        const std::array<float, 3>& p1,
+        std::span<const std::array<float, 3>> points) noexcept;
+
+    struct NgioInstance
+    {
+        std::uint32_t model{};
+        NgioTransform toWorld;
+        NgioTransform toModel;
+        CollisionAabb worldBounds{};
+        // Base object, as plugin/local id.
+        std::string basePlugin;
+        std::uint32_t baseLocalId{};
+        std::array<std::int32_t, 2> cell{};
+        // The reference, as plugin/local id, and whether it has XESP.
+        std::string referencePlugin;
+        std::uint32_t referenceLocalId{};
+        bool hasEnableParent{};
+    };
+
+    struct NgioCapsuleHit
+    {
+        std::uint32_t instance{};
+        std::uint32_t piece{};
+    };
+
+    class NgioCollisionWorld
+    {
+    public:
+        // Takes ownership of a model and returns its index.
+        std::uint32_t AddModel(NgioModelCollision model);
+        void AddInstance(std::uint32_t worldspace, NgioInstance instance);
+
+        // Capsule from p0 to p1 with radius. `cellAllowed` filters by the
+        // instance's cell; `baseAllowed` by base. Returns the first piece
+        // whose layer is in `layerMask` and that the capsule touches.
+        template <typename CellFilter, typename BaseFilter>
+        [[nodiscard]] std::optional<NgioCapsuleHit> QueryCapsule(
+            std::uint32_t worldspace,
+            const std::array<float, 3>& p0,
+            const std::array<float, 3>& p1,
+            float radius,
+            std::uint64_t layerMask,
+            CellFilter&& cellAllowed,
+            BaseFilter&& baseAllowed) const;
+
+        // Research: the smallest (distance - reach) in game units over the
+        // pieces within pad of the capsule, layer-filtered; pad if none.
+        [[nodiscard]] float MinimumClearance(
+            std::uint32_t worldspace,
+            const std::array<float, 3>& p0,
+            const std::array<float, 3>& p1,
+            float radius,
+            std::uint64_t layerMask,
+            float pad,
+            std::uint32_t* instanceOut = nullptr,
+            std::uint32_t* pieceOut = nullptr) const;
+
+        [[nodiscard]] const NgioModelCollision& Model(std::uint32_t index) const
+        {
+            return models_[index];
+        }
+        [[nodiscard]] const NgioInstance& Instance(std::uint32_t index) const
+        {
+            return instances_[index];
+        }
+        [[nodiscard]] std::size_t ModelCount() const noexcept
+        {
+            return models_.size();
+        }
+        [[nodiscard]] std::size_t InstanceCount() const noexcept
+        {
+            return instances_.size();
+        }
+
+    private:
+        static constexpr float kGridSize = 1024.0F;
+        // Grid square that holds instances spanning more than 64 squares.
+        static constexpr std::int32_t kOversizeCell = -0x7FFFFF;
+        [[nodiscard]] static std::uint64_t GridKey(
+            std::uint32_t worldspace, std::int32_t x, std::int32_t y) noexcept;
+        [[nodiscard]] bool InstanceHits(
+            const NgioInstance& instance,
+            const std::array<float, 3>& p0,
+            const std::array<float, 3>& p1,
+            float radius,
+            std::uint64_t layerMask,
+            std::uint32_t& piece) const;
+
+        std::vector<NgioModelCollision> models_;
+        std::vector<NgioInstance> instances_;
+        std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> grid_;
+    };
+
+    template <typename CellFilter, typename BaseFilter>
+    std::optional<NgioCapsuleHit> NgioCollisionWorld::QueryCapsule(
+        std::uint32_t worldspace,
+        const std::array<float, 3>& p0,
+        const std::array<float, 3>& p1,
+        float radius,
+        std::uint64_t layerMask,
+        CellFilter&& cellAllowed,
+        BaseFilter&& baseAllowed) const
+    {
+        CollisionAabb box;
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            box.minimum[axis] = (p0[axis] < p1[axis] ? p0[axis] : p1[axis]) - radius;
+            box.maximum[axis] = (p0[axis] > p1[axis] ? p0[axis] : p1[axis]) + radius;
+        }
+        const auto gx0 = static_cast<std::int32_t>(std::floor(box.minimum[0] / kGridSize));
+        const auto gx1 = static_cast<std::int32_t>(std::floor(box.maximum[0] / kGridSize));
+        const auto gy0 = static_cast<std::int32_t>(std::floor(box.minimum[1] / kGridSize));
+        const auto gy1 = static_cast<std::int32_t>(std::floor(box.maximum[1] / kGridSize));
+        std::optional<NgioCapsuleHit> best;
+        // The last pass visits the instances too large for the grid.
+        for (auto gx = gx0; gx <= gx1 + 1; ++gx) {
+            for (auto gy = gy0; gy <= gy1; ++gy) {
+                if (gx > gx1 && gy > gy0) {
+                    break;
+                }
+                const auto found = grid_.find(gx > gx1 ?
+                    GridKey(worldspace, kOversizeCell, kOversizeCell) :
+                    GridKey(worldspace, gx, gy));
+                if (found == grid_.end()) {
+                    continue;
+                }
+                for (const auto index : found->second) {
+                    if (best && best->instance <= index) {
+                        continue;
+                    }
+                    const auto& instance = instances_[index];
+                    bool overlaps = true;
+                    for (std::size_t axis = 0; axis < 3 && overlaps; ++axis) {
+                        overlaps = instance.worldBounds.minimum[axis] <= box.maximum[axis] &&
+                            instance.worldBounds.maximum[axis] >= box.minimum[axis];
+                    }
+                    if (!overlaps || !cellAllowed(instance.cell) ||
+                        !baseAllowed(instance)) {
+                        continue;
+                    }
+                    std::uint32_t piece{};
+                    if (InstanceHits(instance, p0, p1, radius, layerMask, piece)) {
+                        best = NgioCapsuleHit{ index, piece };
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    struct NgioWorldBuildOptions
+    {
+        bool transposeReferenceRotation{};
+        bool transposeNodeRotation{};
+        std::size_t threads{ 1 };
+    };
+
+    struct NgioWorldBuildCounters
+    {
+        std::size_t cells{};
+        std::size_t references{};
+        std::size_t disabledReferences{};
+        std::size_t referencesWithoutModel{};
+        std::size_t referencesMissingAsset{};
+        std::size_t referencesUndecodedModel{};
+        std::size_t referencesWithoutCollision{};
+        std::size_t instances{};
+        std::size_t models{};
+        std::size_t modelsMissing{};
+        std::size_t modelsUndecoded{};
+        std::size_t modelsWithoutCollision{};
+        std::size_t pieces{};
+    };
+
+    struct NgioWorldBuildResult
+    {
+        std::unique_ptr<NgioCollisionWorld> world;
+        // Worldspace (plugin, local id) to the id used in queries.
+        std::map<std::pair<std::string, std::uint32_t>, std::uint32_t> worldspaces;
+        NgioWorldBuildCounters counters;
+        // Undecoded shape/block types, summed over instances' models.
+        std::map<std::string, std::size_t> unsupported;
+        // Model decode errors, first words, counted by model.
+        std::map<std::string, std::size_t> modelErrors;
+        // Research: per base with references, its model and decode state.
+        struct BaseModel
+        {
+            std::string model;
+            std::string state;
+            std::size_t pieces{};
+            std::string unsupported;
+        };
+        std::map<std::pair<std::string, std::uint32_t>, BaseModel> baseModels;
+        std::string error;
+    };
+
+    // Every exterior reference whose base has a model, placed by its
+    // position, rotation and scale. Initially disabled references are left
+    // out; enable parents are not evaluated (reported, Hypothesis).
+    [[nodiscard]] NgioWorldBuildResult BuildNgioCollisionWorld(
+        std::span<const ScannedPluginSnapshot* const> plugins,
+        std::span<const AssetSourcePtr> orderedSources,
+        const NgioWorldBuildOptions& options);
+}
