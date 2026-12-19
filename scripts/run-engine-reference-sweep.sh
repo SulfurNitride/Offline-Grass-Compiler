@@ -20,6 +20,9 @@
 #   OGC_SWEEP_CCC            Skyrim.ccc to use (default: an empty one)
 #   OGC_SWEEP_EXTRA_INI      INI text appended to the generated Skyrim.ini,
 #                            e.g. a modlist's [Grass] section
+#   OGC_SWEEP_RAYCAST_CONFIG file whose lines replace the [RayCastConfig]
+#                            section of the generated GrassControl.ini
+#                            (default: ray cast and grass cliffs off)
 #   OGC_SWEEP_EXTRA_SKSE     colon-separated SKSE/Plugins folders whose files
 #                            are copied next to NGIO (e.g. Engine Fixes and
 #                            Crash Logger, to keep a large modlist stable)
@@ -115,17 +118,23 @@ if [[ -n "${OGC_SWEEP_EXTRA_SKSE:-}" ]]; then
         cp -f "${folder}"/* "${overlay}/Data/SKSE/Plugins/"
     done
 fi
-cat > "${overlay}/Data/SKSE/Plugins/GrassControl.ini" <<'INI'
+raycast_config="${OGC_SWEEP_RAYCAST_CONFIG:-}"
+if [[ -n "${raycast_config}" ]]; then
+    [[ -f "${raycast_config}" ]] || die "missing ray-cast config: ${raycast_config}"
+    raycast_section="$(grep -v '^\s*\[' "${raycast_config}")"
+else
+    raycast_section=$'Ray-cast-enabled = false\nGrass-cliffs-enabled = false\nRay-cast-mode = 0\nRay-cast-error-message = false'
+fi
+{
+cat <<'INI'
 [Debug]
 Debug-Log-Enable = true
 Asked-Enable-Raycast-Warning = true
 
 [RayCastConfig]
-Ray-cast-enabled = false
-Grass-cliffs-enabled = false
-Ray-cast-mode = 0
-Ray-cast-error-message = false
-
+INI
+printf '%s\n\n' "${raycast_section}"
+cat <<'INI'
 [GrassConfig]
 Super-dense-grass = false
 Profiler-report = false
@@ -147,6 +156,7 @@ Freeze-check-time = 90000
 Updating-Cache = false
 Load-from-BSA = false
 INI
+} > "${overlay}/Data/SKSE/Plugins/GrassControl.ini"
 
 if [[ "${resume}" == 0 || ! -f "${overlay}/PrecacheGrass.txt" ]]; then
     : > "${overlay}/PrecacheGrass.txt"

@@ -6,6 +6,12 @@
   [ADR-0125](decisions/0125-stage2-object-aware-modes.md): Match Vanilla
   (`engine-matching`), Match NGIO (`object-aware`, 95–99% target), and an
   improved variant built last.
+- `scripts/run-engine-reference-sweep.sh` accepts `OGC_SWEEP_RAYCAST_CONFIG`,
+  a file of `[RayCastConfig]` lines for the generated GrassControl.ini. The
+  default is unchanged (ray cast and cliffs off).
+- New experiment [E-ngio-raycast-reference](experiments/E-ngio-raycast-reference.md):
+  NGIO 1.6.4 source pin, ray-cast source behaviour, and the Frostbound
+  ray-cast engine reference runs.
 
 ## 2026-12-18 - v1.0.1
 

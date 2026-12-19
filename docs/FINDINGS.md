@@ -1,5 +1,32 @@
 # Current findings
 
+
+## 2026-12-19 - An NGIO ray-cast rejection shifts the rest of the cell
+
+**Status:** Confirmed by disassembly and the verified stage 1 draw order.
+
+NGIO-NG 1.6.4 patches the engine's grass placement at `0x140203E74`, after the
+height-range checks and before the scale draw at `0x140203EB0`. A rejected
+instance jumps to the loop increment at `0x140203D1E`, skipping that draw. The
+engine uses one random generator per cell, so each rejection changes the
+random numbers of every later instance in the cell. One wrong decision
+offline changes the rest of the cell. Match NGIO accuracy must therefore be
+measured per check, against an engine trace, as well as per cache. See
+[the experiment](experiments/E-ngio-raycast-reference.md).
+
+## 2026-12-19 - The existing collision scene covers about 1% of Frostbound's objects
+
+**Status:** Confirmed by a run. Changes the stage 2 starting point.
+
+The preflight collision path (F-176…F-262) parses the common Havok shape types,
+including compressed meshes. It only admits geometry whose transforms match
+one of the exact proven forms from the earlier research. On Frostbound it
+normalizes 3,109 of 331,780 references (25,217 direct candidates); 5,453
+cells refuse because owner geometry is not admitted, 863 for physical
+authoring blockers and 369 for missing assets. Stage 2 needs a general
+transform and shape pipeline, verified against engine traces of the physics
+world, rather than an extension of the exact-proof gates.
+
 ## 2026-12-18 - LAND without height data is flat at the worldspace default
 
 **Status:** Confirmed by code and an engine test at a non-zero default.

@@ -1,5 +1,19 @@
 # Research log
 
+
+## 2026-12-19 - Stage 2 audit: NGIO 1.6.4 ray cast and existing collision code
+
+**Inference (strong):** the NGIO-NG 1.6.4 DLL used in every sweep matches
+source commit `0173e22`, based on its version resource and on strings added
+by `5000c3b`, renamed by `0173e22` and added by `036c73e`.
+**Confirmed:** NGIO's reject path (patch at `0x140203E74`, reject target
+`0x140203D1E`) skips the engine's scale draw at `0x140203EB0`, so a rejection
+shifts the cell's random sequence for every later instance.
+**Confirmed:** on Frostbound, `--collision-scene-preflight` takes 14.7 s and
+builds bodies for 3,109 of 331,780 references. 5,453 cells refuse because
+owner geometry is not admitted by the exact-transform gates. Details in
+[the experiment](experiments/E-ngio-raycast-reference.md).
+
 ## 2026-12-18 - LAND without height data
 
 **Confirmed:** ID 18788 picks `-2048.0f` unless the CELL is exterior with a
