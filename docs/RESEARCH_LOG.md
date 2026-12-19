@@ -1,5 +1,15 @@
 # Research log
 
+## 2026-12-19 - Run C2 and the restart radius
+
+**Confirmed (run C2):** a second cliffs run, restarts after Tamriel(-21,-11)
+and Tamriel(9,-36), 7,371 leaves; it agrees with C on 4,921. Scoring per
+launch showed launch 2 of C at 68% with the derived radius 8.775 and 92%
+with 7.425. NGIO's launch-2 log starts hitting in Tamriel(-18,-8), the
+bottom-left cell of the grid centred on Tamriel(-16,-6), and its first check
+there gives 7.425. Visiting the grid from the bottom left fixes C and C2
+(4,576 of 4,921 each) and leaves A and A2 unchanged.
+
 ## 2026-12-19 - Runs E (Extend-grass-count) and C (grass cliffs)
 
 **Confirmed (run E):** Frostbound with NGIO's ray cast off and

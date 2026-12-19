@@ -3430,10 +3430,12 @@ int main(int argc, char** argv)
                 }
                 const auto& plan = schedules[visit.schedule];
                 const auto& centre = visit.centre;
-                std::vector<std::array<std::int32_t, 2>> cells{ centre };
+                // A process's first check is in the first cell NGIO loads:
+                // the grid row by row from the bottom left (runs C and C2).
+                std::vector<std::array<std::int32_t, 2>> cells;
                 for (std::int32_t dy = -ngioGridsToLoad / 2; dy <= ngioGridsToLoad / 2; ++dy) {
                     for (std::int32_t dx = -ngioGridsToLoad / 2; dx <= ngioGridsToLoad / 2; ++dx) {
-                        if (dx != 0 || dy != 0) {
+                        {
                             cells.push_back({ centre[0] + dx, centre[1] + dy });
                         }
                     }

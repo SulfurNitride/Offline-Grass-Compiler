@@ -89,8 +89,39 @@ the loop registers it overwrites (`xmm10`, `xmm11`, `xmm13`-`xmm15`) and
 draws the same three random numbers, so `fitsToSlope` changes rotations
 only (**Confirmed**, disassembly).
 
+## Result with run C2 (2026-12-19)
+
+Run C2 repeats C (restarts after Tamriel(-21,-11) and Tamriel(9,-36)). C and
+C2 agree on 4,921 of 7,371 leaves; scores below are on those leaves, each
+output compiled with its own run's restarts.
+
+**Confirmed (runs C, C2, A, A2):** a restarted process's first check is in
+the bottom-left cell of NGIO's first loaded grid, not its centre. With the
+centre first, launch 2 of run C took 8.775 (Tamriel(-16,-6)); NGIO kept
+7.425 (Tamriel(-18,-8)). The compiler now visits the grid row by row from
+the bottom left. Runs A and A2 give the same radii either way.
+
+| Compiler output | vs C | vs C2 |
+| --- | --- | --- |
+| cliffs off, centre first | 4,214 | 3,960 |
+| cliffs (`object`), centre first | 4,295 | 4,025 |
+| cliffs (`object`), bottom-left first | 4,576 (92.99%) | 4,576 (92.99%) |
+| cliffs (`lowest`, default), bottom-left first | 4,568 | |
+
+Split by NGIO's log (`object` order, bottom-left first): leaves with no
+cliff hit match 4,461 of 4,594 (97.1%, the cliffs-off level); leaves with a
+cliff hit match 115 of 327. NGIO and the compiler move 52,726 of the same
+positions (52,396 to the same height); NGIO makes 17,797 Tamriel moves the
+compiler does not.
+
+In sampled misses, a capsule that touches a cliff and another object is a
+cliff to NGIO but an object to the `object` order (so neither fixed order
+fits), and cells where both sides make the same moves still differ
+elsewhere in the cell.
+
 **Open:**
-- A second cliffs run (C2) to score on leaves stable under cliffs.
+- Havok's body order when a capsule touches a cliff and another object.
+- Why leaves differ when both sides make the same moves.
 - `fitsToSlope` is written to the shared `GrassParam`; whether it persists
   past the cell (and so changes later rotations) is **Unknown**.
 - The `CliffOrder` assumption (best: `object`, by 0.2%).

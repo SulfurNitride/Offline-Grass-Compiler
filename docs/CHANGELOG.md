@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-19 - Restart radius from the bottom-left cell
+
+- Match NGIO: with `--ngio-restart-after`, a launch's radius now comes from
+  the first check in the bottom-left cell of NGIO's first loaded grid, as
+  NGIO does, instead of the centre cell. Cliffs mode now matches 92.99% of
+  the leaves two cliffs runs agree on (was 87.3% and 81.8%).
+
 ## 2026-12-19 - NGIO grass cliffs (beta); Extend-grass-count run
 
 - Match NGIO: `--ngio-grass-cliffs` and `--ngio-grass-cliff-forms LIST`

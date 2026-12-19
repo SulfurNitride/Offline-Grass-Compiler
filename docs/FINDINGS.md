@@ -1,13 +1,18 @@
 # Current findings
 
-## 2026-12-19 - Grass cliffs are modelled but not yet verified
+## 2026-12-19 - A restarted NGIO process takes its radius in the bottom-left cell
 
-**Confirmed (run C):** when NGIO and the compiler both move a grass onto a
-cliff, the new height agrees in 39,163 of 39,397 cases. **Unknown:** the
-leaf-level accuracy of `--ngio-grass-cliffs`. One cliffs run gives 4,742 of
-7,371 matching leaves (cliffs off: 4,631), but identical engine runs differ
-in 2,140 leaves, so a second cliffs run is needed before scoring. The mode
-stays beta ([experiment](experiments/ngio-grass-cliffs.md)).
+**Confirmed (runs C, C2):** after a restart, NGIO's first check is in the
+bottom-left cell of the first loaded grid, which sets the process's capsule
+radius. The compiler took the centre cell and gave run C's launch 2 the
+wrong radius. Fixed; runs A and A2 are unaffected.
+
+## 2026-12-19 - Grass cliffs reach 93% of leaves two cliffs runs agree on
+
+**Confirmed (runs C, C2):** `--ngio-grass-cliffs` matches 4,576 of the 4,921
+leaves runs C and C2 agree on (92.99% against each run). Leaves without a
+cliff hit match at the cliffs-off level (97.1%); leaves with one match 115
+of 327, so cliffs stay beta ([experiment](experiments/ngio-grass-cliffs.md)).
 
 **Confirmed (run E):** `Extend-grass-count=true` changes nothing on
 Frostbound; Match Vanilla matches all 6,561 leaves three engine runs agree
