@@ -112,7 +112,12 @@ int main(int argc, char** argv)
                               << std::setprecision(9)
                               << decodedInstance.blockCoordinates[0] << ','
                               << decodedInstance.blockCoordinates[1] << ','
-                              << decodedInstance.blockCoordinates[2] << "]}\n";
+                              << decodedInstance.blockCoordinates[2] << "],\"orientation\":[";
+                    for (std::size_t k = 0; k < 9; ++k) {
+                        std::cout << (k ? "," : "") << decodedInstance.orientation[k];
+                    }
+                    std::cout << "],\"lighting\":" << decodedInstance.lighting
+                              << ",\"height\":" << decodedInstance.heightVariation << "}\n";
                 }
             }
             packedDigest = ogc::UpdatePackedWordsFnv1a64(

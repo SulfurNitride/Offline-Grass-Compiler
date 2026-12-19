@@ -1,3 +1,5 @@
+#include <cstdlib>
+#include <xmmintrin.h>
 #include "ogc/NifCompressedMeshGeometry.h"
 
 #include <algorithm>
@@ -317,7 +319,25 @@ namespace ogc
                 0.0, 1.0, 0.0,
                 0.0, 0.0, 1.0 };
             std::array<double, 3> translation{};
+            // The serialized quaternion (x, y, z, w) and translation, for
+            // the Havok float path.
+            std::array<float, 4> quaternion{ 0.0F, 0.0F, 0.0F, 1.0F };
+            std::array<float, 3> floatTranslation{};
         };
+
+        // Research: OGC_CMS_HAVOK decodes chunk vertices as hkpCompressedMeshShape
+        // does, in float: quantized * error + offset, then the chunk transform
+        // applied with hkVector4::setRotatedDir(hkQuaternion) (Hypothesis).
+        const bool kHavokFloat = [] {
+            const char* t = std::getenv("OGC_CMS_HAVOK");
+            return !t || t[0] != '0';
+        }();
+        // OGC_CMS_HAVOK=m: rotate with the hkRotation built from the quaternion.
+        const bool kHavokMatrix = [] {
+            const char* t = std::getenv("OGC_CMS_HAVOK");
+            return t && t[0] == 'm';
+        }();
+        thread_local float tError = 0.001F;
 
         [[nodiscard]] NifCompressedMeshGeometryResult ResolveChunkTransform(
             const NifCompressedMeshDataRecord& data,
@@ -353,6 +373,8 @@ namespace ogc
                     NifCompressedMeshGeometryStatus::nonFiniteCoordinate,
                     "CMSD selected transform quaternion is non-finite");
             }
+            result.quaternion = { transform.rotation[0], transform.rotation[1], transform.rotation[2], transform.rotation[3] };
+            result.floatTranslation = { transform.translation[0], transform.translation[1], transform.translation[2] };
             const double xx = x * x;
             const double yy = y * y;
             const double zz = z * z;
@@ -478,6 +500,12 @@ namespace ogc
             std::size_t index) noexcept
         {
             const std::size_t offset = index * 3u;
+            if (kHavokFloat) {
+                return {
+                    static_cast<float>(chunk.vertices[offset]) * tError + chunk.translation[0],
+                    static_cast<float>(chunk.vertices[offset + 1u]) * tError + chunk.translation[1],
+                    static_cast<float>(chunk.vertices[offset + 2u]) * tError + chunk.translation[2] };
+            }
             return {
                 static_cast<float>(chunk.vertices[offset]) / 1000.0F +
                     chunk.translation[0],
@@ -503,6 +531,61 @@ namespace ogc
             }
             if (!transform.active) {
                 result = raw;
+                return Success();
+            }
+            if (kHavokMatrix) {
+                const auto& q = transform.quaternion;
+                const float x2 = q[0] + q[0], y2 = q[1] + q[1], z2 = q[2] + q[2];
+                const float xx = q[0] * x2, xy = q[0] * y2, xz = q[0] * z2;
+                const float yy = q[1] * y2, yz = q[1] * z2, zz = q[2] * z2;
+                const float wx = q[3] * x2, wy = q[3] * y2, wz = q[3] * z2;
+                const float c0[3] = { 1.0F - (yy + zz), xy + wz, xz - wy };
+                const float c1[3] = { xy - wz, 1.0F - (xx + zz), yz + wx };
+                const float c2[3] = { xz + wy, yz - wx, 1.0F - (xx + yy) };
+                for (std::size_t axis = 0u; axis < 3u; ++axis) {
+                    result[axis] = ((c0[axis] * raw[0] + c1[axis] * raw[1]) + c2[axis] * raw[2]) +
+                        transform.floatTranslation[axis];
+                }
+                return Success();
+            }
+            const auto& tq = transform.quaternion;
+            const float unit = ((tq[0] * tq[0] + tq[1] * tq[1]) + tq[2] * tq[2]) + tq[3] * tq[3];
+            // Havok's formula assumes a unit quaternion; a clearly non-unit
+            // one keeps the normalizing double path.
+            if (kHavokFloat && std::abs(unit - 1.0F) < 1e-3F) {
+                // OGC_CMS_QNORM: s = normalize the quaternion with sqrt,
+                // r = with rsqrtss and one Newton step.
+                static const char qnorm = [] {
+                    const char* t = std::getenv("OGC_CMS_QNORM");
+                    return t ? t[0] : '\0';
+                }();
+                auto q = transform.quaternion;
+                if (qnorm) {
+                    const float l2 = ((q[0] * q[0] + q[1] * q[1]) + q[2] * q[2]) + q[3] * q[3];
+                    float inv;
+                    if (qnorm == 's') {
+                        inv = 1.0F / std::sqrt(l2);
+                    } else {
+                        const float e = _mm_cvtss_f32(_mm_rsqrt_ss(_mm_set_ss(l2)));
+                        inv = (0.5F * e) * (3.0F - (l2 * e) * e);
+                    }
+                    for (auto& c : q) c = c * inv;
+                }
+                const float w = q[3];
+                const float q2minus1 = w * w - 0.5F;
+                const float dot = q[0] * raw[0] + q[1] * raw[1] + q[2] * raw[2];
+                const float cross[3] = {
+                    q[1] * raw[2] - q[2] * raw[1],
+                    q[2] * raw[0] - q[0] * raw[2],
+                    q[0] * raw[1] - q[1] * raw[0],
+                };
+                for (std::size_t axis = 0u; axis < 3u; ++axis) {
+                    float r = raw[axis] * q2minus1;
+                    r = r + q[axis] * dot;
+                    r = r + cross[axis] * w;
+                    r = r + r;
+                    result[axis] = r + transform.floatTranslation[axis];
+                }
                 return Success();
             }
             for (std::size_t axis = 0u; axis < 3u; ++axis) {
@@ -577,6 +660,7 @@ namespace ogc
         NifCompressedMeshGeometryLimits limits)
     {
         try {
+            tError = data.error != 0.0F ? data.error : 0.001F;
             if (stableBodyIdentity == 0u) {
                 return Failure(
                     NifCompressedMeshGeometryStatus::invalidInput,

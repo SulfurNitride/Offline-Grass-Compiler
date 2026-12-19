@@ -1,5 +1,19 @@
 # Change log
 
+## 2026-12-19 - Cliffs mode reaches 95%: Havok body order and float normals
+
+- Match NGIO (grass cliffs): when a capsule touches a cliff and another
+  object, the reported body now follows a model of Havok's phantom overlap
+  list. Cliff normals are computed as Havok does in float: compressed-mesh
+  vertices decoded as Havok decodes them, `rsqrtss` normalization, Havok's
+  strip triangle order, and the body rotation from the engine's sin/cos
+  through a quaternion. Cliffs mode matches 4,686 of the 4,921 leaves runs
+  C and C2 agree on (95.22%, was 92.99%).
+- Compressed-mesh chunks now decode in Havok's float arithmetic everywhere
+  (`OGC_CMS_HAVOK=0` restores the double path). Cliffs-off output changes
+  in 3 Frostbound leaves.
+- `offline_cgid_inspect --instances` prints orientation, lighting and height.
+
 ## 2026-12-19 - Restart radius from the bottom-left cell
 
 - Match NGIO: with `--ngio-restart-after`, a launch's radius now comes from

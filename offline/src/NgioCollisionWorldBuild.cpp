@@ -337,6 +337,7 @@ namespace ogc
             }
             NgioInstance instance;
             instance.model = *worldModel[slot];
+            instance.angles = item.row.rotationRadians;
             instance.toWorld.rotation = NgioReferenceRotation(
                 item.row.rotationRadians, options.transposeReferenceRotation);
             // Research: OGC_NGIO_ROT="xyz+++" builds R_x(+x) R_y(+y) R_z(+z),

@@ -73,6 +73,14 @@ namespace ogc
     struct NgioModelCollision
     {
         std::vector<std::array<float, 3>> points;
+        // Research: each point in its shape's own frame, in Havok units, and
+        // each piece's shape-to-model rotation (an index into nodeRotations).
+        std::vector<std::array<float, 3>> localPoints;
+        std::vector<std::uint32_t> pieceNode;
+        // 0 other, 1 compressed big triangle, 2 compressed chunk, 3 compressed
+        // chunk with a transform, 4 packed strips, 5 tri strips.
+        std::vector<std::uint8_t> pieceKind;
+        std::vector<std::array<std::array<float, 3>, 3>> nodeRotations;
         std::vector<NgioConvexPiece> pieces;
         std::vector<std::uint32_t> order;
         std::vector<NgioBvhNode> nodes;
@@ -118,6 +126,8 @@ namespace ogc
     struct NgioInstance
     {
         std::uint32_t model{};
+        // The reference's rotation, in radians (x, y, z).
+        std::array<float, 3> angles{};
         NgioTransform toWorld;
         NgioTransform toModel;
         CollisionAabb worldBounds{};
@@ -465,7 +475,7 @@ namespace ogc
         // phantom: Havok's phantom overlap list (bodies in the order their
         // broadphase boxes began overlapping the capsule's), kept per cell.
         enum class CliffOrder : std::uint8_t { lowestInstance, cliffFirst, objectFirst, phantom };
-        CliffOrder cliffOrder{ CliffOrder::lowestInstance };
+        CliffOrder cliffOrder{ CliffOrder::phantom };
     };
 
     // The capsule radius NGIO computes for one grass check.
@@ -516,6 +526,10 @@ namespace ogc
         mutable std::uint32_t relocations_{};
         mutable std::vector<std::uint32_t> phantomList_;
         mutable std::optional<CollisionAabb> phantomBox_;
+        mutable std::vector<std::uint32_t> rayList_;
+        mutable std::optional<CollisionAabb> rayBox_;
+        void UpdatePhantom(std::vector<std::uint32_t>& list,
+            std::optional<CollisionAabb>& previous, const CollisionAabb& box) const;
         mutable std::optional<float> firstRadius_;
 
         // CreateGrassCliff: the new height and normal, if the grass moves.

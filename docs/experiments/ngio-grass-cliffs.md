@@ -126,18 +126,62 @@ elsewhere in the cell.
   past the cell (and so changes later rotations) is **Unknown**.
 - The `CliffOrder` assumption (best: `object`, by 0.2%).
 
-## Which body NGIO reports (2026-12-19, in progress)
+## Which body NGIO reports (2026-12-19)
 
 NGIO's collector stops at the first body in the Havok phantom's overlap
-list (`GetPenetrations`, `src/RaycastHelper.cpp:97-143,459-470`). In 8,800+
-checks where the capsule touches a cliff and another object, fixed rules
-(lowest instance, cliff first, object first) agree with NGIO at most 57%.
-**Inference (offline model, `OGC_NGIO_CLIFF_ORDER=phantom`):** a per-cell
-overlap list, newest body first, swap-removal, new pairs ordered as
-hkp3AxisSweep finds them (axes x, y, z; in the order the moving box's edge
-passes) and a 14-unit box margin agrees 96.5%
-(`OGC_NGIO_PHANTOM_REVERSE=1 OGC_NGIO_PHANTOM_ADD=sweep OGC_NGIO_PHANTOM_TOL=14`).
-Leaf score gain is small (4,576 to about 4,600 of 4,921), so the
-remaining cliff misses are elsewhere. Example: at Tamriel (181600,-75984)
-two grass types are checked at the same point; NGIO moves both, the
-compiler moves the first and fails the second's support rays (`support-far`).
+list (`GetPenetrations`, `src/RaycastHelper.cpp:97-143,459-470` at
+`0173e22`). In 8,800+ checks where the capsule touches a cliff and another
+object, fixed rules (lowest instance, cliff first, object first) agree with
+NGIO at most 73% (`object`: 5,293 of 7,249).
+
+**Inference (offline model, now the default `CliffOrder::phantom`):** a
+per-cell overlap list, newest body first, swap-removal, new pairs ordered
+as hkp3AxisSweep finds them (axes x, y, z, in the order the moving box's
+edge passes) and a 14-unit box margin agrees in 96.5% of those checks. The
+ray phantom (`hkpCastRay`, `:169-298`) keeps its own list the same way and
+visits it oldest first; newest first scores lower. Gain alone: 4,576 to
+4,604 of 4,921 leaves.
+
+## Cliff normals in Havok's float arithmetic (2026-12-19)
+
+In leaves where both sides make the same cliff moves, the remaining
+difference is the moved grass's normal, a few ulps off. Substituting NGIO's
+logged normals (`OGC_NGIO_NORMAL_ORACLE`) raises the score to 4,702, so the
+normal is worth about 2 points. NGIO only negates Havok's hit normal
+(`:743-763`).
+
+Fitted against the 61,073 moves both sides make (NGIO logs each normal in
+shortest round-trip form, so each is an exact float):
+
+| Step | Exact normals |
+|---|---|
+| Double-precision normal (before) | 233 |
+| Compressed-mesh vertices as Havok decodes them: `q * error + offset`, chunk transform by `hkVector4::setRotatedDir(hkQuaternion)` in float | 3,448 |
+| Triangle normal `normalize3` via `rsqrtss` and one Newton step, `(0.5e)(3 - (l e) e)` | 10,043 |
+| Odd strip triangles start at strip vertex i + 2 (identity-rotation cases: 1,856/1,978) | 14,267 |
+| Body rotation from the engine's own sin/cos (ADR-0027), through `hkQuaternion` and back to `hkRotation` | 50,765 (z-only rotations 92%, others 44%) |
+
+All cliff hits on Frostbound are compressed-mesh chunks with a transform.
+Each step is **Inference** (fitted to logged output, not read from the
+binary). `rsqrtss` is not specified bit-exactly across CPU vendors: the
+compiler runs it natively, as the game does, so it matches NGIO run on the
+same kind of CPU. Linux and Windows builds on one machine agree (7,371/7,371).
+
+**Confirmed (runs C, C2):** with these defaults cliffs mode matches 4,686
+of the 4,921 leaves C and C2 agree on (95.22% against each run). Cliffs-off
+output changes in 3 leaves, none of which matched an engine run before or
+after.
+
+**Open:**
+- General (non-z) rotations: 44% exact; the composition with NIF node
+  rotations or the other quaternion branch is the next suspect.
+- Hit heights match exactly in only 28% of moves; NGIO's substituted height
+  is worth 5 leaves.
+- 312 NGIO cliff moves the compiler does not make in stable leaves (support
+  rays, slope, and positions it never checks).
+
+Research switches (all default to the fitted model): `OGC_NGIO_CLIFF_ORDER`
+(`lowest|cliff|object|phantom`), `OGC_NGIO_PHANTOM_{TOL,REVERSE,ADD,REMOVE}`,
+`OGC_NGIO_RAY_ORDER`, `OGC_NGIO_HK_NORMAL`, `OGC_NGIO_NATIVE_ROT`,
+`OGC_CMS_HAVOK=0|m`, and the traces `OGC_NGIO_TRACE_BOTH`,
+`OGC_NGIO_TRACE_ALL`, `OGC_NGIO_RAY_DUMP`.

@@ -1,5 +1,28 @@
 # Research log
 
+## 2026-12-19 - Havok's body order and float normals for grass cliffs
+
+**Inference (runs C, C2 logs):** joining each check where a capsule touches
+a cliff and an object with NGIO's first "detected hit" form, a model of the
+hkpAabbPhantom overlap list (per-cell list, swap removal, newest first, new
+pairs in hkp3AxisSweep order, 14-unit margin) agrees in 8,537 of 8,844
+checks; the best fixed rule agreed in 5,293 of 7,249.
+
+**Confirmed (oracle):** substituting NGIO's logged normal and height for
+each moved grass lifts the stable-leaf score from 4,604 to 4,702; the
+height alone is worth 5 leaves.
+
+**Inference (fits to 61,073 joined moves):** exact normals rise from 233
+(double precision) to 50,765 with Havok's float compressed-mesh decode,
+`rsqrtss`-plus-Newton normalization, odd strip triangles starting at strip
+vertex i + 2, and a body rotation built from the engine's sin/cos
+(ADR-0027) and passed through `hkQuaternion::set(hkRotation)` and
+`hkRotation::set(hkQuaternion)`. A float matrix from the quaternion for the
+chunk transform, a normalized quaternion, and quaternions built directly
+from Euler angles all fit worse. With these defaults the score is 4,686 of
+4,921 against both C and C2. Linux and Windows builds agree on all 7,371
+leaves; ctest (65) and the plugin test pass.
+
 ## 2026-12-19 - Run C2 and the restart radius
 
 **Confirmed (run C2):** a second cliffs run, restarts after Tamriel(-21,-11)

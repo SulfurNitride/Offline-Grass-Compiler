@@ -2907,7 +2907,7 @@ int main(int argc, char** argv)
                 const std::string_view text(order);
                 objectCapsule.cliffOrder = text == "cliff" ? Order::cliffFirst :
                     text == "object" ? Order::objectFirst :
-                    text == "phantom" ? Order::phantom : Order::lowestInstance;
+                    text == "lowest" ? Order::lowestInstance : Order::phantom;
             }
         }
         if (objectCapsule.fixedWidth > 0.0) {

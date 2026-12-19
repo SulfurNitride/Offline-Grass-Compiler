@@ -1,5 +1,17 @@
 # Current findings
 
+## 2026-12-19 - Grass cliffs reach 95% with Havok's body order and float normals
+
+**Confirmed (runs C, C2):** cliffs mode matches 4,686 of the 4,921 leaves
+runs C and C2 agree on (95.22% against each run; was 92.99%).
+
+**Inference:** NGIO's reported body is the newest entry in Havok's phantom
+overlap list (96.5% agreement), and its cliff normals come from Havok's
+float arithmetic (Havok-decoded compressed-mesh vertices, `rsqrtss`
+normalization, odd strip triangles from vertex i + 2, rotation via the
+engine's sin/cos and a quaternion). Details and the remaining gaps:
+[experiment](experiments/ngio-grass-cliffs.md).
+
 ## 2026-12-19 - A restarted NGIO process takes its radius in the bottom-left cell
 
 **Confirmed (runs C, C2):** after a restart, NGIO's first check is in the

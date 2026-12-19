@@ -1,5 +1,6 @@
 #include "ogc/NgioCollisionWorld.h"
 
+#include "ogc/NativeRefrRotation.h"
 #include "ogc/NifBlockDirectory.h"
 #include "ogc/NifCollisionChain.h"
 #include "ogc/NifCompressedMeshGeometry.h"
@@ -10,6 +11,9 @@
 #include <cstdio>
 #include <bit>
 #include <cmath>
+#include <immintrin.h>
+#include <map>
+#include <tuple>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -189,8 +193,17 @@ namespace ogc
 
         private:
             void Piece(std::span<const Vec3> local, float radius,
-                const NgioTransform& transform, std::uint8_t layer)
+                const NgioTransform& transform, std::uint8_t layer,
+                std::span<const Vec3> havokLocal = {})
             {
+                for (std::size_t i = 0; i < local.size(); ++i) {
+                    out_.localPoints.push_back(i < havokLocal.size() ? havokLocal[i] : Mul(local[i], 1.0F / kNgioHavokToGame));
+                }
+                if (out_.nodeRotations.empty() || out_.nodeRotations.back() != transform.rotation) {
+                    out_.nodeRotations.push_back(transform.rotation);
+                }
+                out_.pieceNode.push_back(static_cast<std::uint32_t>(out_.nodeRotations.size() - 1));
+                out_.pieceKind.push_back(kind_);
                 NgioConvexPiece piece;
                 piece.firstPoint = static_cast<std::uint32_t>(out_.points.size());
                 piece.pointCount = static_cast<std::uint16_t>(local.size());
@@ -369,14 +382,52 @@ namespace ogc
                             geometry.error.substr(0, 40) + ">"];
                         return;
                     }
+                    std::size_t ordinal = 0;
+                    std::size_t chunk = 0;
+                    std::size_t chunkEnd = record.bigTriangles.size();
+                    const auto chunkTriangles = [&](std::size_t c) {
+                        std::size_t n = 0;
+                        std::size_t used = 0;
+                        for (const auto length : record.chunks[c].strips) {
+                            n += length >= 2 ? length - 2u : 0u;
+                            used += length;
+                        }
+                        return n + (record.chunks[c].indices.size() - used) / 3u;
+                    };
                     for (const auto& triangle : geometry.triangles) {
+                        if (ordinal < record.bigTriangles.size()) {
+                            kind_ = 1;
+                        } else {
+                            while (chunk < record.chunks.size() && ordinal >= chunkEnd + chunkTriangles(chunk)) {
+                                chunkEnd += chunkTriangles(chunk);
+                                ++chunk;
+                            }
+                            kind_ = chunk < record.chunks.size() && record.chunks[chunk].transformIndex != 0xFFFFu ? 3 : 2;
+                            // Research: +10 for an odd strip step, +20 for a list triangle.
+                            if (chunk < record.chunks.size()) {
+                                std::size_t local = ordinal - chunkEnd;
+                                bool listed = true;
+                                for (const auto length : record.chunks[chunk].strips) {
+                                    const std::size_t n = length >= 2 ? length - 2u : 0u;
+                                    if (local < n) {
+                                        kind_ = static_cast<std::uint8_t>(kind_ + ((local % 2u) ? 10 : 0));
+                                        listed = false;
+                                        break;
+                                    }
+                                    local -= n;
+                                }
+                                if (listed) kind_ = static_cast<std::uint8_t>(kind_ + 20);
+                            }
+                        }
+                        ++ordinal;
                         const std::array<Vec3, 3> corners{
                             Mul(triangle.vertices[0], k),
                             Mul(triangle.vertices[1], k),
                             Mul(triangle.vertices[2], k),
                         };
-                        Piece(corners, radius * k, transform, layer);
+                        Piece(corners, radius * k, transform, layer, triangle.vertices);
                     }
+                    kind_ = 0;
                     return;
                 }
                 if (type == "bhkPackedNiTriStripsShape") {
@@ -384,7 +435,9 @@ namespace ogc
                     if (!reader.At(8, radius) || !reader.At(52, data)) {
                         return;
                     }
+                    kind_ = 4;
                     PackedStrips(data, radius, transform, layer);
+                    kind_ = 0;
                     return;
                 }
                 if (type == "bhkNiTriStripsShape") {
@@ -403,7 +456,9 @@ namespace ogc
                     for (std::uint32_t i = 0; i < count; ++i) {
                         std::uint32_t part{};
                         if (reader.At(52 + 4u * i, part)) {
+                            kind_ = 5;
                             TriStrips(part, radius * k, unitScale, transform, layer);
+                            kind_ = 0;
                         }
                     }
                     return;
@@ -531,7 +586,10 @@ namespace ogc
                         }
                         offset += 12;
                     }
-                    points[i] = Mul(points[i], kNgioHavokToGame);
+                }
+                const std::vector<Vec3> raw = points;
+                for (auto& point : points) {
+                    point = Mul(point, kNgioHavokToGame);
                 }
                 for (std::uint32_t t = 0; t < triangles; ++t) {
                     std::uint16_t v[3]{};
@@ -543,12 +601,14 @@ namespace ogc
                         continue;
                     }
                     const std::array<Vec3, 3> corners{ points[v[0]], points[v[1]], points[v[2]] };
-                    Piece(corners, radius * kNgioHavokToGame, transform, layer);
+                    const std::array<Vec3, 3> rawCorners{ raw[v[0]], raw[v[1]], raw[v[2]] };
+                    Piece(corners, radius * kNgioHavokToGame, transform, layer, rawCorners);
                 }
             }
 
             const NifBlockDirectory& directory_;
             NgioModelCollision& out_;
+            std::uint8_t kind_{};
         };
 
         void BuildBvh(NgioModelCollision& model)
@@ -1336,6 +1396,33 @@ namespace ogc
         // order here (Havok's order: Inference).
         const auto cast = [&](const Vec3& begin, const Vec3& end) {
             auto hits = world_.CastRay(*worldspace_, begin, end, settings_.layerMask, present);
+            // Research: OGC_NGIO_RAY_ORDER=phantom visits bodies in the order
+            // of NGIO's hkpAabbPhantom overlap list (box = the ray segment);
+            // OGC_NGIO_RAY_REVERSE visits it newest first.
+            static const bool rayPhantom = [] {
+                const char* t = std::getenv("OGC_NGIO_RAY_ORDER");
+                return !t || std::string_view(t) == "phantom";
+            }();
+            static const bool rayReverse = std::getenv("OGC_NGIO_RAY_REVERSE") != nullptr;
+            if (rayPhantom) {
+                CollisionAabb box;
+                for (std::size_t axis = 0; axis < 3; ++axis) {
+                    box.minimum[axis] = std::min(begin[axis], end[axis]);
+                    box.maximum[axis] = std::max(begin[axis], end[axis]);
+                }
+                UpdatePhantom(rayList_, rayBox_, box);
+                std::vector<std::uint32_t> order(rayList_);
+                if (rayReverse) {
+                    std::reverse(order.begin(), order.end());
+                }
+                const auto rank = [&](std::uint32_t instance) {
+                    const auto found = std::find(order.begin(), order.end(), instance);
+                    return static_cast<std::size_t>(found - order.begin());
+                };
+                std::stable_sort(hits.begin(), hits.end(), [&](const NgioRayHit& l, const NgioRayHit& r) {
+                    return rank(l.instance) < rank(r.instance);
+                });
+            }
             std::vector<NgioRayHit> chain;
             float earlyOut = 1.0F;
             for (const auto& hit : hits) {
@@ -1365,6 +1452,7 @@ namespace ogc
         float best = z;
         float height = z;
         Vec3 normal{};
+        const NgioRayHit* normalHit = nullptr;
         for (const auto& hit : up) {
             if (hit.fraction >= 1.0F) continue;
             // glm: (end - begin) * hitFraction + begin, in float.
@@ -1376,6 +1464,7 @@ namespace ogc
                     return fail("slope");
                 }
                 normal = n;
+                normalHit = &hit;
                 height = posZ;
                 best = posZ;
             }
@@ -1407,8 +1496,218 @@ namespace ogc
         if (height == z) {
             return fail("same-height");
         }
+        // Research: OGC_NGIO_HK_NORMAL=<start><edges><normalize><rotate>
+        // recomputes the cliff normal in float from the shape-local triangle,
+        // as Havok's triangle ray cast might: start 0-2 picks the first
+        // vertex; edges a = (v1-v0, v2-v0), b = (v1-v0, v2-v1); normalize
+        // s = divide by sqrt, i = multiply by 1/sqrt, r/R = rsqrtss and one
+        // Newton step (two forms); rotate m = (ref * node) * n, t = ref * (node * n).
+        static const std::string hkNormal = [] {
+            const char* t = std::getenv("OGC_NGIO_HK_NORMAL");
+            return std::string(t ? t : "paRq");
+        }();
+        if (hkNormal.size() == 4 && normalHit) {
+            const auto& inst = world_.Instance(normalHit->instance);
+            const auto& model = world_.Model(inst.model);
+            const auto& piece = model.pieces[normalHit->piece];
+            if (piece.pointCount == 3) {
+                std::array<std::array<float, 3>, 3> v{};
+                // 'p': Havok's strip order, the odd step's first vertex is strip i + 2.
+                const int start = hkNormal[0] == 'p'
+                    ? ((model.pieceKind[normalHit->piece] % 20u) >= 10u ? 1 : 0)
+                    : hkNormal[0] - '0';
+                for (int i = 0; i < 3; ++i) {
+                    v[i] = model.localPoints[piece.firstPoint + static_cast<std::uint32_t>((start + i) % 3)];
+                }
+                const auto sub = [](const std::array<float, 3>& a, const std::array<float, 3>& b) {
+                    return std::array<float, 3>{ a[0] - b[0], a[1] - b[1], a[2] - b[2] };
+                };
+                const auto e1 = sub(v[1], v[0]);
+                const auto e2 = hkNormal[1] == 'b' ? sub(v[2], v[1]) : sub(v[2], v[0]);
+                std::array<float, 3> n{
+                    e1[1] * e2[2] - e1[2] * e2[1],
+                    e1[2] * e2[0] - e1[0] * e2[2],
+                    e1[0] * e2[1] - e1[1] * e2[0],
+                };
+                const float len2 = (n[0] * n[0] + n[1] * n[1]) + n[2] * n[2];
+                const auto rsqrt = [](float r) {
+                    return _mm_cvtss_f32(_mm_rsqrt_ss(_mm_set_ss(r)));
+                };
+                switch (hkNormal[2]) {
+                case 's': {
+                    const float len = std::sqrt(len2);
+                    for (auto& c : n) c = c / len;
+                    break;
+                }
+                case 'i': {
+                    const float inv = 1.0F / std::sqrt(len2);
+                    for (auto& c : n) c = c * inv;
+                    break;
+                }
+                case 'r': {
+                    const float e = rsqrt(len2);
+                    const float inv = e * (1.5F - (0.5F * len2) * (e * e));
+                    for (auto& c : n) c = c * inv;
+                    break;
+                }
+                default: {
+                    const float e = rsqrt(len2);
+                    const float inv = (0.5F * e) * (3.0F - (len2 * e) * e);
+                    for (auto& c : n) c = c * inv;
+                    break;
+                }
+                }
+                const auto& node = model.nodeRotations[model.pieceNode[normalHit->piece]];
+                // Research: OGC_NGIO_NATIVE_ROT=1 (or T, transposed) takes the
+                // reference rotation from the engine's own sin/cos (ADR-0027).
+                static const char nativeRot = [] {
+                    const char* t = std::getenv("OGC_NGIO_NATIVE_ROT");
+                    return t ? (t[0] == '0' ? '\0' : t[0]) : '1';
+                }();
+                auto ref = inst.toWorld.rotation;
+                if (nativeRot) {
+                    const auto native = BuildNativeRefrRotation({ std::bit_cast<std::uint32_t>(inst.angles[0]),
+                        std::bit_cast<std::uint32_t>(inst.angles[1]), std::bit_cast<std::uint32_t>(inst.angles[2]) });
+                    if (native) {
+                        for (int r = 0; r < 3; ++r) {
+                            for (int c = 0; c < 3; ++c) {
+                                const auto b = native.matrixBits[static_cast<std::size_t>(nativeRot == 'T' ? c * 3 + r : r * 3 + c)];
+                                ref[r][c] = std::bit_cast<float>(b);
+                            }
+                        }
+                    }
+                }
+                const auto rotate = [](const std::array<std::array<float, 3>, 3>& r, const std::array<float, 3>& x) {
+                    return std::array<float, 3>{
+                        (r[0][0] * x[0] + r[0][1] * x[1]) + r[0][2] * x[2],
+                        (r[1][0] * x[0] + r[1][1] * x[1]) + r[1][2] * x[2],
+                        (r[2][0] * x[0] + r[2][1] * x[1]) + r[2][2] * x[2],
+                    };
+                };
+                std::array<float, 3> w{};
+                if (hkNormal[3] == 'q') {
+                    // hkQuaternion::set(hkRotation) then hkRotation::set(hkQuaternion).
+                    std::array<std::array<float, 3>, 3> body{};
+                    for (int r = 0; r < 3; ++r) {
+                        for (int c = 0; c < 3; ++c) {
+                            body[r][c] = (ref[r][0] * node[0][c] + ref[r][1] * node[1][c]) + ref[r][2] * node[2][c];
+                        }
+                    }
+                    float q[4]{};
+                    const float trace = (body[0][0] + body[1][1]) + body[2][2];
+                    if (trace > 0.0F) {
+                        const float sq = std::sqrt(trace + 1.0F);
+                        const float t = 0.5F / sq;
+                        q[0] = (body[2][1] - body[1][2]) * t;
+                        q[1] = (body[0][2] - body[2][0]) * t;
+                        q[2] = (body[1][0] - body[0][1]) * t;
+                        q[3] = 0.5F * sq;
+                    } else {
+                        const int next[3] = { 1, 2, 0 };
+                        int i = 0;
+                        if (body[1][1] > body[0][0]) i = 1;
+                        if (body[2][2] > body[i][i]) i = 2;
+                        const int j = next[i];
+                        const int k = next[j];
+                        const float sq = std::sqrt((body[i][i] - (body[j][j] + body[k][k])) + 1.0F);
+                        const float t = 0.5F / sq;
+                        q[i] = 0.5F * sq;
+                        q[3] = (body[k][j] - body[j][k]) * t;
+                        q[j] = (body[j][i] + body[i][j]) * t;
+                        q[k] = (body[k][i] + body[i][k]) * t;
+                    }
+                    const float x2 = q[0] + q[0], y2 = q[1] + q[1], z2 = q[2] + q[2];
+                    const float xx = q[0] * x2, xy = q[0] * y2, xz = q[0] * z2;
+                    const float yy = q[1] * y2, yz = q[1] * z2, zz = q[2] * z2;
+                    const float wx = q[3] * x2, wy = q[3] * y2, wz = q[3] * z2;
+                    const std::array<std::array<float, 3>, 3> m{ {
+                        { 1.0F - (yy + zz), xy - wz, xz + wy },
+                        { xy + wz, 1.0F - (xx + zz), yz - wx },
+                        { xz - wy, yz + wx, 1.0F - (xx + yy) },
+                    } };
+                    w = rotate(m, n);
+                } else if (hkNormal[3] == 't') {
+                    w = rotate(ref, rotate(node, n));
+                } else {
+                    std::array<std::array<float, 3>, 3> body{};
+                    for (int r = 0; r < 3; ++r) {
+                        for (int c = 0; c < 3; ++c) {
+                            body[r][c] = (ref[r][0] * node[0][c] + ref[r][1] * node[1][c]) + ref[r][2] * node[2][c];
+                        }
+                    }
+                    w = rotate(body, n);
+                }
+                if (w[2] < 0.0F) {
+                    w = { -w[0], -w[1], -w[2] };
+                }
+                normal = { w[0], w[1], w[2] };
+            }
+        }
+        // Research: OGC_NGIO_NORMAL_ORACLE=file ("x y z height nx ny nz" per
+        // line) replaces a moved grass's height and normal with NGIO's own.
+        static const auto oracle = [] {
+            std::map<std::tuple<long, long, long>, std::array<float, 4>> table;
+            if (const char* path = std::getenv("OGC_NGIO_NORMAL_ORACLE")) {
+                if (FILE* file = std::fopen(path, "r")) {
+                    float v[7];
+                    while (std::fscanf(file, "%f %f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]) == 7) {
+                        table[{ std::lround(v[0] * 10), std::lround(v[1] * 10), std::lround(v[2] * 10) }] = { v[3], v[4], v[5], v[6] };
+                    }
+                    std::fclose(file);
+                }
+            }
+            return table;
+        }();
+        static const bool oracleHeight = std::getenv("OGC_NGIO_ORACLE_NO_HEIGHT") == nullptr;
+        if (!oracle.empty()) {
+            const auto found = oracle.find({ std::lround(x * 10), std::lround(y * 10), std::lround(z * 10) });
+            if (found != oracle.end()) {
+                if (oracleHeight) height = found->second[0];
+                normal = { found->second[1], found->second[2], found->second[3] };
+            }
+        }
+        // Research: OGC_NGIO_RAY_DUMP prints the piece behind a moved grass's normal.
+        static const bool dump = std::getenv("OGC_NGIO_RAY_DUMP") != nullptr;
+        if (dump && normalHit) {
+            const auto& inst = world_.Instance(normalHit->instance);
+            const auto& model = world_.Model(inst.model);
+            const auto& piece = model.pieces[normalHit->piece];
+            std::string line = "NGIODUMP " + std::to_string(x) + " " + std::to_string(y) + " " + std::to_string(z);
+            char buf[256];
+            std::snprintf(buf, sizeof buf, " kind %u", static_cast<unsigned>(model.pieceKind[normalHit->piece]));
+            line += buf;
+            std::snprintf(buf, sizeof buf, " n %a %a %a scale %a r", normalHit->normal[0], normalHit->normal[1],
+                normalHit->normal[2], inst.toWorld.scale);
+            line += buf;
+            for (const auto& row : inst.toWorld.rotation) {
+                std::snprintf(buf, sizeof buf, " %a %a %a", row[0], row[1], row[2]);
+                line += buf;
+            }
+            std::snprintf(buf, sizeof buf, " t %a %a %a radius %a pts", inst.toWorld.translation[0],
+                inst.toWorld.translation[1], inst.toWorld.translation[2], piece.radius);
+            line += buf;
+            for (std::uint32_t q = 0; q < piece.pointCount && q < 64; ++q) {
+                const auto& pt = model.points[piece.firstPoint + q];
+                std::snprintf(buf, sizeof buf, " %a %a %a", pt[0], pt[1], pt[2]);
+                line += buf;
+            }
+            line += " local";
+            for (std::uint32_t q = 0; q < piece.pointCount && q < 64; ++q) {
+                const auto& pt = model.localPoints[piece.firstPoint + q];
+                std::snprintf(buf, sizeof buf, " %a %a %a", pt[0], pt[1], pt[2]);
+                line += buf;
+            }
+            std::snprintf(buf, sizeof buf, " angles %a %a %a", inst.angles[0], inst.angles[1], inst.angles[2]);
+            line += buf;
+            line += " node";
+            for (const auto& row : model.nodeRotations[model.pieceNode[normalHit->piece]]) {
+                std::snprintf(buf, sizeof buf, " %a %a %a", row[0], row[1], row[2]);
+                line += buf;
+            }
+            std::fprintf(stderr, "%s\n", line.c_str());
+        }
         if (trace) {
-            std::fprintf(stderr, "NGIOCLIFF %.3f %.3f %.3f moved %.3f %.6f %.6f %.6f\n", x, y, z,
+            std::fprintf(stderr, "NGIOCLIFF %.3f %.3f %.3f moved %.3f %.9g %.9g %.9g\n", x, y, z,
                 height, normal[0], normal[1], normal[2]);
         }
         return std::make_pair(height, normal);
@@ -1446,6 +1745,101 @@ namespace ogc
         }
         std::sort(out.begin(), out.end());
         out.erase(std::unique(out.begin(), out.end()), out.end());
+    }
+
+    // Havok phantom overlap list: bodies whose boxes overlap box, in the
+    // order hkp3AxisSweep added them (see the grass-cliffs experiment).
+    void NgioWorldSceneQuery::UpdatePhantom(std::vector<std::uint32_t>& list,
+        std::optional<CollisionAabb>& previous, const CollisionAabb& box) const
+    {
+                static const bool copyRemove = [] {
+                    const char* t = std::getenv("OGC_NGIO_PHANTOM_REMOVE");
+                    return t && std::string_view(t) == "copy";
+                }();
+                // index, x, X (max x), y, Y, z, Z, -index
+                static const std::string addOrder = [] {
+                    const char* t = std::getenv("OGC_NGIO_PHANTOM_ADD");
+                    return std::string(t ? t : "sweep");
+                }();
+                std::vector<std::uint32_t> now;
+                world_.InstancesInBox(*worldspace_, box, now);
+                // Loaded cells only (ignore lists still sit in the broadphase).
+                std::erase_if(now, [&](std::uint32_t index) {
+                    const auto& instance = world_.Instance(index);
+                    if (!settings_.loadCentre || instance.persistent) {
+                        return false;
+                    }
+                    const auto& centre = *settings_.loadCentre;
+                    const auto ring = std::max(std::abs(instance.cell[0] - centre[0]),
+                        std::abs(instance.cell[1] - centre[1]));
+                    return !(ring <= settings_.gridHalf || (instance.large && ring <= settings_.largeHalf));
+                });
+                for (std::size_t i = list.size(); i-- > 0;) {
+                    if (!std::binary_search(now.begin(), now.end(), list[i])) {
+                        if (copyRemove) {
+                            list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
+                        } else {
+                            list[i] = list.back();
+                            list.pop_back();
+                        }
+                    }
+                }
+                std::vector<std::uint32_t> added;
+                for (const auto index : now) {
+                    if (std::find(list.begin(), list.end(), index) == list.end()) {
+                        added.push_back(index);
+                    }
+                }
+                if (addOrder == "sweep" && previous) {
+                    // hkp3AxisSweep: axes updated x, y, z; a pair appears on the
+                    // axis that completes the overlap, in the order the moving
+                    // box's edge passes the other box's edge.
+                    const auto old = *previous;
+                    struct Key { int axis; float edge; };
+                    const auto keyOf = [&](std::uint32_t i) -> Key {
+                        const auto& bb = world_.Instance(i).worldBounds;
+                        for (int k = 0; k < 3; ++k) {
+                            bool before = true;
+                            for (int axis = 0; axis < 3 && before; ++axis) {
+                                const auto& use = axis < k ? box : old;
+                                before = bb.minimum[axis] <= use.maximum[axis] && bb.maximum[axis] >= use.minimum[axis];
+                            }
+                            bool after = true;
+                            for (int axis = 0; axis < 3 && after; ++axis) {
+                                const auto& use = axis <= k ? box : old;
+                                after = bb.minimum[axis] <= use.maximum[axis] && bb.maximum[axis] >= use.minimum[axis];
+                            }
+                            if (!before && after) {
+                                const bool up = box.minimum[k] > old.minimum[k];
+                                return { k, up ? bb.minimum[k] : -bb.maximum[k] };
+                            }
+                        }
+                        return { 3, static_cast<float>(i) };
+                    };
+                    std::stable_sort(added.begin(), added.end(), [&](std::uint32_t l, std::uint32_t r) {
+                        const auto a = keyOf(l);
+                        const auto b = keyOf(r);
+                        return a.axis != b.axis ? a.axis < b.axis : a.edge < b.edge;
+                    });
+                } else if (addOrder != "index" && addOrder != "sweep") {
+                    const auto keyOf = [&](std::uint32_t i) -> float {
+                        const auto& bb = world_.Instance(i).worldBounds;
+                        switch (addOrder[0]) {
+                        case 'x': return bb.minimum[0];
+                        case 'X': return -bb.maximum[0];
+                        case 'y': return bb.minimum[1];
+                        case 'Y': return -bb.maximum[1];
+                        case 'z': return bb.minimum[2];
+                        case 'Z': return -bb.maximum[2];
+                        default: return -static_cast<float>(i);
+                        }
+                    };
+                    std::stable_sort(added.begin(), added.end(), [&](std::uint32_t l, std::uint32_t r) {
+                        return keyOf(l) < keyOf(r);
+                    });
+                }
+                list.insert(list.end(), added.begin(), added.end());
+                previous = box;
     }
 
     GrassSceneQueryResult NgioWorldSceneQuery::Evaluate(
@@ -1542,16 +1936,7 @@ namespace ogc
                 // OGC_NGIO_PHANTOM_ADD=x (new bodies by box min x; default index).
                 static const float tol = [] {
                     const char* t = std::getenv("OGC_NGIO_PHANTOM_TOL");
-                    return t ? std::strtof(t, nullptr) : 0.0F;
-                }();
-                static const bool copyRemove = [] {
-                    const char* t = std::getenv("OGC_NGIO_PHANTOM_REMOVE");
-                    return t && std::string_view(t) == "copy";
-                }();
-                // index, x, X (max x), y, Y, z, Z, -index
-                static const std::string addOrder = [] {
-                    const char* t = std::getenv("OGC_NGIO_PHANTOM_ADD");
-                    return std::string(t ? t : "index");
+                    return t ? std::strtof(t, nullptr) : 14.0F;
                 }();
                 CollisionAabb box;
                 const std::array<float, 3> a{ p[0], p[1], p[2] - settings_.depth };
@@ -1560,87 +1945,12 @@ namespace ogc
                     box.minimum[axis] = std::min(a[axis], b[axis]) - settings_.radius - tol;
                     box.maximum[axis] = std::max(a[axis], b[axis]) + settings_.radius + tol;
                 }
-                std::vector<std::uint32_t> now;
-                world_.InstancesInBox(*worldspace_, box, now);
-                // Loaded cells only (ignore lists still sit in the broadphase).
-                std::erase_if(now, [&](std::uint32_t index) {
-                    const auto& instance = world_.Instance(index);
-                    if (!settings_.loadCentre || instance.persistent) {
-                        return false;
-                    }
-                    const auto& centre = *settings_.loadCentre;
-                    const auto ring = std::max(std::abs(instance.cell[0] - centre[0]),
-                        std::abs(instance.cell[1] - centre[1]));
-                    return !(ring <= settings_.gridHalf || (instance.large && ring <= settings_.largeHalf));
-                });
-                auto& list = phantomList_;
-                for (std::size_t i = list.size(); i-- > 0;) {
-                    if (!std::binary_search(now.begin(), now.end(), list[i])) {
-                        if (copyRemove) {
-                            list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
-                        } else {
-                            list[i] = list.back();
-                            list.pop_back();
-                        }
-                    }
-                }
-                std::vector<std::uint32_t> added;
-                for (const auto index : now) {
-                    if (std::find(list.begin(), list.end(), index) == list.end()) {
-                        added.push_back(index);
-                    }
-                }
-                if (addOrder == "sweep" && phantomBox_) {
-                    // hkp3AxisSweep: axes updated x, y, z; a pair appears on the
-                    // axis that completes the overlap, in the order the moving
-                    // box's edge passes the other box's edge.
-                    const auto old = *phantomBox_;
-                    struct Key { int axis; float edge; };
-                    const auto keyOf = [&](std::uint32_t i) -> Key {
-                        const auto& bb = world_.Instance(i).worldBounds;
-                        for (int k = 0; k < 3; ++k) {
-                            bool before = true;
-                            for (int axis = 0; axis < 3 && before; ++axis) {
-                                const auto& use = axis < k ? box : old;
-                                before = bb.minimum[axis] <= use.maximum[axis] && bb.maximum[axis] >= use.minimum[axis];
-                            }
-                            bool after = true;
-                            for (int axis = 0; axis < 3 && after; ++axis) {
-                                const auto& use = axis <= k ? box : old;
-                                after = bb.minimum[axis] <= use.maximum[axis] && bb.maximum[axis] >= use.minimum[axis];
-                            }
-                            if (!before && after) {
-                                const bool up = box.minimum[k] > old.minimum[k];
-                                return { k, up ? bb.minimum[k] : -bb.maximum[k] };
-                            }
-                        }
-                        return { 3, static_cast<float>(i) };
-                    };
-                    std::stable_sort(added.begin(), added.end(), [&](std::uint32_t l, std::uint32_t r) {
-                        const auto a = keyOf(l);
-                        const auto b = keyOf(r);
-                        return a.axis != b.axis ? a.axis < b.axis : a.edge < b.edge;
-                    });
-                } else if (addOrder != "index" && addOrder != "sweep") {
-                    const auto keyOf = [&](std::uint32_t i) -> float {
-                        const auto& bb = world_.Instance(i).worldBounds;
-                        switch (addOrder[0]) {
-                        case 'x': return bb.minimum[0];
-                        case 'X': return -bb.maximum[0];
-                        case 'y': return bb.minimum[1];
-                        case 'Y': return -bb.maximum[1];
-                        case 'z': return bb.minimum[2];
-                        case 'Z': return -bb.maximum[2];
-                        default: return -static_cast<float>(i);
-                        }
-                    };
-                    std::stable_sort(added.begin(), added.end(), [&](std::uint32_t l, std::uint32_t r) {
-                        return keyOf(l) < keyOf(r);
-                    });
-                }
-                list.insert(list.end(), added.begin(), added.end());
-                phantomBox_ = box;
-                static const bool reverse = std::getenv("OGC_NGIO_PHANTOM_REVERSE") != nullptr;
+                UpdatePhantom(phantomList_, phantomBox_, box);
+                const auto& list = phantomList_;
+                static const bool reverse = [] {
+                    const char* t = std::getenv("OGC_NGIO_PHANTOM_REVERSE");
+                    return !t || t[0] != '0';
+                }();
                 if (cliff && object) {
                     std::vector<std::uint32_t> order(list);
                     if (reverse) {
@@ -1707,7 +2017,11 @@ namespace ogc
             }
             return static_cast<std::uint32_t>(std::strtoul(text, nullptr, 0));
         }();
-        const bool traceHit = traceHitsWorld && worldspace_ == traceHitsWorld && (hit || cliffHit);
+        static const bool traceAll = std::getenv("OGC_NGIO_TRACE_ALL") != nullptr;
+        if (traceAll && traceHitsWorld && worldspace_ == traceHitsWorld) {
+            std::fprintf(stderr, "NGIOPOS %.1f %.1f %.1f %d %d\n", p[0], p[1], p[2], hit ? 1 : 0, cliffHit ? 1 : 0);
+        }
+        const bool traceHit = !traceAll && traceHitsWorld && worldspace_ == traceHitsWorld && (hit || cliffHit);
         if (traceHit || (traceCell &&
             static_cast<std::int32_t>(std::floor(p[0] / 4096.0F)) == (*traceCell)[0] &&
             static_cast<std::int32_t>(std::floor(p[1] / 4096.0F)) == (*traceCell)[1])) {
