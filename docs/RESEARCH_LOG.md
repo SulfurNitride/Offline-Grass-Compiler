@@ -1,14 +1,35 @@
 # Research log
 
 
-## 2026-12-19 - Stage 2 audit: NGIO 1.6.4 ray cast and existing collision code
+## 2026-12-18 - NGIO reject register bug and replay oracle
+
+**Confirmed (disassembly, GrassOracle register traces):** NGIO's reject jump
+to `0x140203D1E` skips the engine's reload of `xmm7`, `xmm8` and `xmm11` and the
+clearing of `edx`. The next density-passing candidate, any column started in
+between, and (after a last-row reject) the next column's row count all use
+the stale values. GrassOracle gained a skip-seam mode
+(`GRASS_ORACLE_SKIP_SEAM=1`) that leaves `0x140203E74` to NGIO, plus a row-advance
+hook at `0x140203D1E`. In it, a traced grid matched the replay on 23 of 24
+leaves, so the hooks do not disturb NGIO.
+**Confirmed:** with each run's own logged rejections replayed, the compiler's
+register-level loop matches four of five single-cell engine traces draw for
+draw.
+**Confirmed:** two identical Frostbound ray-cast runs (A, A2) agree on 68.8%
+of leaves; 558 cells diverge at a check that hit in one run only. The replay
+matches 96.2–96.3% of the leaves the two runs agree on.
+**Inference:** a corrupted candidate in a loaded neighbour cell takes the TES
+height path; this accounts for about half of the remaining stable misses.
+Details in [the experiment](experiments/E-ngio-raycast-reference.md).
+
+## 2026-12-18 - Stage 2 audit: NGIO 1.6.4 ray cast and existing collision code
 
 **Inference (strong):** the NGIO-NG 1.6.4 DLL used in every sweep matches
 source commit `0173e22`, based on its version resource and on strings added
 by `5000c3b`, renamed by `0173e22` and added by `036c73e`.
 **Confirmed:** NGIO's reject path (patch at `0x140203E74`, reject target
-`0x140203D1E`) skips the engine's scale draw at `0x140203EB0`, so a rejection
-shifts the cell's random sequence for every later instance.
+`0x140203D1E`) skips the engine's scale draw at `0x140203EB0`. (Later the same
+day: the engine's own rejects skip it too; the cascade comes from the
+registers, see the entry above.)
 **Confirmed:** on Frostbound, `--collision-scene-preflight` takes 14.7 s and
 builds bodies for 3,109 of 331,780 references. 5,453 cells refuse because
 owner geometry is not admitted by the exact-transform gates. Details in

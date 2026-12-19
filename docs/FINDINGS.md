@@ -1,20 +1,61 @@
 # Current findings
 
 
-## 2026-12-19 - An NGIO ray-cast rejection shifts the rest of the cell
+## 2026-12-18 - NGIO's ray cast gives different results in identical runs
 
-**Status:** Confirmed by disassembly and the verified stage 1 draw order.
+**Status:** Confirmed by two engine runs with identical inputs.
 
-NGIO-NG 1.6.4 patches the engine's grass placement at `0x140203E74`, after the
-height-range checks and before the scale draw at `0x140203EB0`. A rejected
-instance jumps to the loop increment at `0x140203D1E`, skipping that draw. The
-engine uses one random generator per cell, so each rejection changes the
-random numbers of every later instance in the cell. One wrong decision
-offline changes the rest of the cell. Match NGIO accuracy must therefore be
-measured per check, against an engine trace, as well as per cache. See
+Two Frostbound runs with the same inputs and the ray cast on (A and A2) agree
+on only 5,073 of 7,371 leaves (68.8%). 1,609 of 4,829 hit sequences differ.
+In 558 of them the first difference is a check at the same point that hit in
+one run and not in the other; the objects are ordinary statics. NGIO checks
+one cell at a time, so this is not a race on its shared capsule.
+**Inference:** collision is sometimes not yet in the Havok world when a cell
+is checked. NGIO also logged 1,463 caught ray-cast exceptions in run A.
+
+So a single NGIO run is not a fixed target. Replaying each run's own logged
+rejections, the compiler matches 96.2% (A) and 96.3% (A2) of the leaves on
+which the two runs agree. Match NGIO is measured there, and per check against
+hits that repeated runs agree on (ADR-0125 amendment). See
 [the experiment](experiments/E-ngio-raycast-reference.md).
 
-## 2026-12-19 - The existing collision scene covers about 1% of Frostbound's objects
+## 2026-12-18 - An NGIO ray-cast rejection corrupts the engine's loop registers
+
+**Status:** Confirmed by disassembly, engine register traces and replay.
+Replaces the earlier entry of the same day, which blamed skipped random draws.
+
+NGIO-NG 1.6.4 patches the engine's grass placement (ID 15381) at
+`0x140203E74`. On a reject it jumps to `0x140203D1E`. Every engine path back
+to the loop reloads three registers first (`0x140203D02`, and the accept tail
+at `0x140204303`), and clears `edx` (`0x140203D1C`, `0x1402042ED`). NGIO's
+jump skips both. Until the next candidate that passes the density test, and
+in that candidate too:
+
+- `xmm7`, the density weight `1 - tx`, holds the rejected height;
+- `xmm8`, the block's cell x, holds the rejected world x, so the next
+  position is built from `x * 4096` and usually overflows binary16;
+- `xmm11`, the half cell width, holds the rejected local y. The next column's
+  x centre is computed from it (`0x140203A46`), so that whole column is
+  shifted;
+- `edx` holds a leftover value of the form `~(1 << k)` (five values seen in
+  traces). A column starts its row counter from `edx` (`0x140203A30`), so
+  after a reject on a column's last row the next column runs only its first
+  row.
+
+Skipping the scale draw does not matter: the engine's own rejects skip it too,
+and stage 1 already models that.
+
+The compiler now models the loop at register level (`GrassEngineLoopState`).
+Without a reject it is byte-identical to stage 1 (Frostbound 7,371 and
+vanilla 7,610 leaves). With each trace's own logged NGIO rejections
+replayed, four of five single-cell engine traces match draw for draw (234,
+673, 664 and 1,712 position draws). In the fifth (17,12), a corrupted
+candidate lands in loaded neighbour cell 18,12. The engine takes that cell's
+height from TES and places the instance; the compiler drops it. That path is
+not modelled yet (see
+[the experiment](experiments/E-ngio-raycast-reference.md)).
+
+## 2026-12-18 - The existing collision scene covers about 1% of Frostbound's objects
 
 **Status:** Confirmed by a run. Changes the stage 2 starting point.
 

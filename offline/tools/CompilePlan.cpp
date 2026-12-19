@@ -18,6 +18,7 @@
 #include "ogc/PluginScanner.h"
 #include "ogc/PackedInstance.h"
 #include "ogc/RecordReader.h"
+#include "ogc/SceneRejectionReplay.h"
 #include "ogc/WorldspaceRecords.h"
 
 #include <algorithm>
@@ -28,6 +29,7 @@
 #include <thread>
 #include <array>
 #include <bit>
+#include <cstdio>
 #include <chrono>
 #include <charconv>
 #include <cmath>
@@ -366,6 +368,13 @@ namespace
         std::ostringstream output;
         output << std::hex << std::setw(16) << std::setfill('0') << value;
         return output.str();
+    }
+
+    std::string RuntimeCellHex(std::uint32_t value)
+    {
+        char text[16];
+        std::snprintf(text, sizeof(text), "%08X", value);
+        return text;
     }
 
     std::string FormKeyText(const ogc::FormKey& key)
@@ -1437,6 +1446,23 @@ int main(int argc, char** argv)
         "\"event\":\"resolution\",\"winning_records\":" +
         std::to_string(winners.value.size()));
 
+    // Research oracle: replay an engine run's ray-cast rejections.
+    std::unique_ptr<ogc::SceneRejectionReplay> rejectionReplay;
+    if (cli.replayNgioRejectionsPath) {
+        std::string replayError;
+        rejectionReplay = ogc::SceneRejectionReplay::Load(
+            *cli.replayNgioRejectionsPath, replayError);
+        if (!rejectionReplay) {
+            EmitError(replayError);
+            return EXIT_FAILURE;
+        }
+        Emit(
+            "\"event\":\"rejection-replay-input\",\"cells\":" +
+            std::to_string(rejectionReplay->Summarize().cells) +
+            ",\"rejections\":" +
+            std::to_string(rejectionReplay->Summarize().rejections));
+    }
+
     if (grassControlConfigResolution &&
         grassControlConfigResolution->status ==
             ogc::NgioCollisionConfigStatus::ready) {
@@ -1846,6 +1872,64 @@ int main(int argc, char** argv)
             }
             return true;
         };
+    // Places one engine-matching cell, with the replayed rejections if any.
+    // Per replayed cell: worldspace, x, y, consumed, expected. Written to
+    // OGC_REPLAY_STATUS_FILE when set (research only).
+    std::mutex replayStatusMutex;
+    std::vector<std::string> replayStatus;
+    const auto placeEngineCell = [&](
+                                     const auto& job,
+                                     const auto& landscapeRecord) {
+        if (!rejectionReplay) {
+            return ogc::CompileBaseLandCell(
+                ogc::LandscapeSurfaceCellView{
+                    job.coordinates,
+                    &landscapeRecord,
+                },
+                job.effectiveGrassLinks,
+                baseLandGrassDefinitions,
+                job.waterResolution,
+                compileSettings);
+        }
+        const ogc::GrassSceneCellIdentity identity{
+            job.worldspace,
+            job.cell,
+            job.coordinates,
+        };
+        const auto runtimeCell = resolver.value.EncodeRuntimeFormId(job.cell);
+        const ogc::SceneRejectionReplayQuery query(
+            *rejectionReplay,
+            identity,
+            job.worldspaceEditorId,
+            runtimeCell ? runtimeCell.value : 0u);
+        auto settings = compileSettings;
+        settings.sceneQueryPolicy = ogc::GrassSceneQueryPolicy::requireQuery;
+        auto placed = ogc::CompileBaseLandCell(
+            ogc::LandscapeSurfaceCellView{
+                job.coordinates,
+                &landscapeRecord,
+            },
+            job.effectiveGrassLinks,
+            baseLandGrassDefinitions,
+            job.waterResolution,
+            settings,
+            &query,
+            &identity);
+        if (query.Expected() != 0) {
+            const std::scoped_lock lock(replayStatusMutex);
+            replayStatus.push_back(
+                job.worldspaceEditorId + '\t' +
+                std::to_string(job.coordinates[0]) + '\t' +
+                std::to_string(job.coordinates[1]) + '\t' +
+                std::to_string(query.Consumed()) + '\t' +
+                std::to_string(query.Expected()) + '\t' +
+                std::to_string(placed.counters.ngioCorruptedNearCandidates) +
+                '\t' +
+                std::to_string(placed.counters.ngioCorruptedDiscarded) +
+                '\t' + RuntimeCellHex(runtimeCell ? runtimeCell.value : 0u));
+        }
+        return placed;
+    };
     // Without collision preflight, placement needs only the job's own inputs,
     // so it runs after the loop, in parallel.
     const bool deferPlacement = compileBaseLand && !collisionScenePreflight;
@@ -2407,15 +2491,7 @@ int main(int argc, char** argv)
                     "planned missing-height LAND initialization was rejected on replay";
                 return;
             }
-            placements[index] = ogc::CompileBaseLandCell(
-                ogc::LandscapeSurfaceCellView{
-                    job.coordinates,
-                    &landscape.value,
-                },
-                job.effectiveGrassLinks,
-                baseLandGrassDefinitions,
-                job.waterResolution,
-                compileSettings);
+            placements[index] = placeEngineCell(job, landscape.value);
         });
         for (std::size_t index = 0; index < jobs.size(); ++index) {
             auto& job = jobs[index];
@@ -2974,15 +3050,7 @@ int main(int argc, char** argv)
                 }
             }
             else {
-                placement = ogc::CompileBaseLandCell(
-                    ogc::LandscapeSurfaceCellView{
-                        job.coordinates,
-                        &landscape.value,
-                    },
-                    job.effectiveGrassLinks,
-                    baseLandGrassDefinitions,
-                    job.waterResolution,
-                    compileSettings);
+                placement = placeEngineCell(job, landscape.value);
             }
             return ogc::AssembleNgioLogicalCgid(
                 placement,
@@ -4486,6 +4554,36 @@ int main(int argc, char** argv)
                 ",\"references\":" + std::to_string(count) +
                 ",\"policy\":\"resolved-to-source-plugin-inference\"");
         }
+    }
+    if (rejectionReplay) {
+        std::string samples;
+        for (const auto& cell : rejectionReplay->IncompleteCells(40)) {
+            if (!samples.empty()) {
+                samples += ',';
+            }
+            char text[48];
+            std::snprintf(
+                text, sizeof(text), "[\"%08X\",%u,%u]",
+                cell[0], cell[1], cell[2]);
+            samples += text;
+        }
+        if (const char* statusPath = std::getenv("OGC_REPLAY_STATUS_FILE")) {
+            std::ranges::sort(replayStatus);
+            std::ofstream status(statusPath);
+            for (const auto& line : replayStatus) {
+                status << line << '\n';
+            }
+        }
+        const auto summary = rejectionReplay->Summarize();
+        Emit(
+            "\"event\":\"rejection-replay-summary\",\"cells\":" +
+            std::to_string(summary.cells) +
+            ",\"rejections\":" + std::to_string(summary.rejections) +
+            ",\"placed_cells\":" + std::to_string(summary.placedCells) +
+            ",\"complete_cells\":" + std::to_string(summary.completeCells) +
+            ",\"consumed_rejections\":" +
+            std::to_string(summary.consumedRejections) +
+            ",\"incomplete_samples\":[" + samples + "]");
     }
     Emit(
         "\"event\":\"complete\",\"worldspaces_total\":" +

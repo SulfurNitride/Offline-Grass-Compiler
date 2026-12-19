@@ -149,6 +149,7 @@ add_library(
     src/NifCollisionAssetSelector.cpp
     src/NifSceneGraph.cpp
     src/NgioCollisionSceneQuery.cpp
+    src/SceneRejectionReplay.cpp
     src/NgioCollisionConfig.cpp
     src/NormalizedCollisionSceneProvider.cpp
     src/WorldspaceRecords.cpp

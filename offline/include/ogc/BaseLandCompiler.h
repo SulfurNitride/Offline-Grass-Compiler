@@ -46,6 +46,10 @@ namespace ogc
         GrassSceneQueryPolicy sceneQueryPolicy{
             GrassSceneQueryPolicy::primaryTerrainOnly
         };
+        // NGIO-NG 1.6.4's reject returns to the engine loop without the
+        // engine's register reload (see GrassEngineLoopState). Off models a
+        // reject that behaves like the engine's own rejects.
+        bool ngioRejectSkipsRegisterReload{ true };
     };
 
     enum class BaseLandCompileStatus
@@ -81,6 +85,11 @@ namespace ogc
         std::uint64_t sceneQueries{};
         std::uint64_t sceneAcceptedUnchanged{};
         std::uint64_t sceneRejected{};
+        // Candidates built from NGIO-corrupted registers that left the LAND:
+        // dropped because far from any loaded cell, or near one (not
+        // modelled, also dropped).
+        std::uint64_t ngioCorruptedDiscarded{};
+        std::uint64_t ngioCorruptedNearCandidates{};
         std::uint64_t sceneRelocated{};
         std::uint64_t sceneUnsupported{};
         std::uint64_t sceneErrors{};

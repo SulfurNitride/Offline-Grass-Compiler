@@ -55,3 +55,25 @@ The product has three behaviours:
   never treated as empty.
 - The existing preflight-only collision code (F-176…F-262) is the starting
   point; publication stays disabled until the Match NGIO gate passes.
+
+## Amendment 2026-12-18: how Match NGIO is measured
+
+Two engine runs with identical inputs and NGIO's ray cast on agree on only
+68.8% of Frostbound's leaves; the same check can hit in one run and miss in
+the other (see
+[E-ngio-raycast-reference](../experiments/E-ngio-raycast-reference.md)).
+A cache-level comparison with one NGIO run therefore cannot reach the 95–99%
+target, whatever the compiler does. The target keeps its meaning, "against
+the engine's own run-to-run variation", and is measured as:
+
+- **Leaf agreement on engine-stable leaves:** leaves on which at least two
+  engine runs agree. With each run's own rejections replayed, the compiler
+  reaches 96.2–96.3% there today. This tests everything but the collision
+  decision.
+- **Per-check decision agreement:** each NGIO check (a logged point) is
+  labelled by the runs that made it: rejected in all, accepted in all, or
+  unstable. The collision model is scored on the checks that are stable.
+  Unstable checks are reported, not counted.
+
+The emulation keeps NGIO's register bug (Confirmed: a reject skips the
+engine's register reload), because the engine's output depends on it.

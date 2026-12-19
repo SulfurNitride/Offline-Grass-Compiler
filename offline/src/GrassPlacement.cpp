@@ -441,6 +441,142 @@ namespace ogc
         return result;
     }
 
+    void BeginGrassEngineParameter(
+        GrassEngineLoopState& state,
+        const GrassCandidateGrid& grid,
+        const std::array<float, 2>& blockOrigin) noexcept
+    {
+        state = {};
+        state.halfCellWidth = grid.halfCellWidth;
+        state.blockCellX = blockOrigin[0] / kWorldUnitsPerCell;
+        state.blockOriginY = blockOrigin[1];
+        state.dimension = grid.dimension;
+        state.step = 2.0F / static_cast<float>(grid.dimension);
+        state.xmm8 = state.blockCellX;
+        state.xmm11 = state.halfCellWidth;
+    }
+
+    void BeginGrassEngineColumn(
+        GrassEngineLoopState& state,
+        std::uint32_t column) noexcept
+    {
+        // 0x140203A46-0x140203A8E. xmm11 is not reloaded here.
+        const float centre = static_cast<float>(column) + 0.5F;
+        state.columnCorrupted = state.stale;
+        state.columnRows = state.ngioRowCounterCarry
+            ? (std::min)(state.dimension, 1u)
+            : state.dimension;
+        state.columnCentreTerm = (state.xmm11 + state.xmm11) * centre;
+        const float gridX = state.step * centre;
+        const auto x0 = static_cast<std::int32_t>(gridX);
+        state.densityColumn = static_cast<std::uint32_t>(x0);
+        state.tx = gridX - static_cast<float>(x0);
+        state.inverseTx = 1.0F - state.tx;
+        state.xmm7 = state.inverseTx;
+    }
+
+    std::optional<GrassCandidate2D> EvaluateGrassEngineCandidate(
+        GrassEngineLoopState& state,
+        const GrassDensityGrid& density,
+        const std::array<float, 2>& patchBase,
+        std::uint32_t row,
+        GrassRandom& random) noexcept
+    {
+        // Every path but NGIO's reject clears edx before the row advance.
+        state.ngioRowCounterCarry = false;
+        // 0x140203AA0-0x140203B51: density sample with xmm7 as the
+        // first-column weight.
+        const float centreY = static_cast<float>(row) + 0.5F;
+        const float xCentre = state.columnCentreTerm + patchBase[0];
+        float yCentre = centreY * state.xmm11;
+        yCentre += yCentre;
+        yCentre += patchBase[1];
+        const float gridY = state.step * centreY;
+        const auto y0 = static_cast<std::int32_t>(gridY);
+        const float ty = gridY - static_cast<float>(y0);
+        const std::size_t index = state.densityColumn +
+            static_cast<std::size_t>(y0) * kGrassDensitySide;
+        if (index + 4 >= density.size()) {
+            return std::nullopt;
+        }
+        float firstRow = state.xmm7 * density[index];
+        firstRow += density[index + 1] * state.tx;
+        firstRow *= 1.0F - ty;
+        float secondRow = state.xmm7 * density[index + kGrassDensitySide];
+        secondRow += density[index + kGrassDensitySide + 1] * state.tx;
+        secondRow *= ty;
+        const float scaled = (firstRow + secondRow) * kGrassDensityDrawScale;
+        // cvttss2si rdi, then the low 32 bits.
+        std::int64_t truncated = (std::numeric_limits<std::int64_t>::min)();
+        if (std::isfinite(scaled) && scaled > -9.2233720368547758e18F &&
+            scaled < 9.2233720368547758e18F) {
+            truncated = static_cast<std::int64_t>(scaled);
+        }
+        const auto threshold = static_cast<std::int32_t>(
+            static_cast<std::uint32_t>(
+                static_cast<std::uint64_t>(truncated)));
+        if (threshold == 0) {
+            return std::nullopt;
+        }
+        const auto densityDraw = random.Draw(0x7FFFu);
+        if (static_cast<std::int32_t>(densityDraw) >= threshold) {
+            return std::nullopt;
+        }
+
+        // 0x140203B57-0x140203C16.
+        GrassCandidate2D result{};
+        result.column = 0;
+        result.row = row;
+        result.density = firstRow + secondRow;
+        result.densityThreshold = threshold;
+        result.densityDraw = densityDraw;
+        const auto drawX = random.Draw(0xFFFFFFFFu);
+        const auto drawY = random.Draw(0xFFFFFFFFu);
+        result.positionDraws = { drawX, drawY };
+        const auto unit = [](std::uint32_t draw) {
+            float value = static_cast<float>(draw) * kGrassUnsignedDrawScale;
+            value -= 0.5F;
+            return value + value;
+        };
+        const float blockOriginX = state.xmm8 * kWorldUnitsPerCell;
+        float packedX = unit(drawX) * state.xmm11;
+        packedX += xCentre;
+        packedX -= blockOriginX;
+        float packedY = unit(drawY) * state.xmm11;
+        packedY += yCentre;
+        packedY -= state.blockOriginY;
+        packedX = DecodeBinary16(EncodeBinary16(packedX));
+        packedY = DecodeBinary16(EncodeBinary16(packedY));
+        result.packedPosition = { packedX, packedY };
+        result.worldPosition = {
+            blockOriginX + packedX,
+            packedY + state.blockOriginY,
+        };
+        state.xmm8 = result.worldPosition[0];
+        state.xmm11 = packedY;
+        return result;
+    }
+
+    void RestoreGrassEngineRegisters(GrassEngineLoopState& state) noexcept
+    {
+        state.xmm7 = state.inverseTx;
+        state.xmm8 = state.blockCellX;
+        state.xmm11 = state.halfCellWidth;
+        state.stale = false;
+    }
+
+    void LeaveGrassEngineRegistersAfterNgioReject(
+        GrassEngineLoopState& state,
+        const GrassCandidate2D& candidate,
+        float height) noexcept
+    {
+        state.xmm7 = height;
+        state.xmm8 = candidate.worldPosition[0];
+        state.xmm11 = candidate.packedPosition[1];
+        state.stale = true;
+        state.ngioRowCounterCarry = true;
+    }
+
     GrassSlopeTable BuildGrassSlopeTable() noexcept
     {
         GrassSlopeTable result{};

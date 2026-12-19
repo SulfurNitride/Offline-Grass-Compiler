@@ -28,6 +28,8 @@ namespace ogc
         bool collisionRayPlacementPreflight{};
         bool collisionCgidAssemblyPreflight{};
         std::optional<std::filesystem::path> grassControlIniPath;
+        // Research oracle: engine ray-cast rejections to replay.
+        std::optional<std::filesystem::path> replayNgioRejectionsPath;
         std::optional<float> collisionRayDepth;
         std::optional<float> collisionRayHeight;
         std::optional<std::uint64_t> collisionLayerMask;

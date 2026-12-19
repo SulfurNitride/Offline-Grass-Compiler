@@ -153,6 +153,80 @@ namespace ogc
             std::uint32_t row,
             GrassRandom& random) noexcept;
 
+    // Register-level model of the engine's candidate loop for one grass
+    // parameter (ID 15381, 0x140203A30-0x140203D7C in 1.6.1170). Three
+    // registers carry loop state between candidates:
+    //   xmm7  - the density weight 1 - tx, reset at each column (0x140203A86)
+    //   xmm8  - the block cell x, scaled by 4096 for each candidate
+    //   xmm11 - the half cell width, also used for the y centre and for the
+    //           next column's x centre (0x140203A46)
+    // A candidate that passes the density test overwrites them. The engine
+    // reloads them on every path back to the loop (0x140203D02, and the
+    // accept tail at 0x140204303), but NGIO-NG's ray-cast reject jumps to
+    // 0x140203D1E and skips the reload. The next candidates then use the
+    // rejected candidate's height, world x and local y instead. Without such
+    // a reject this model equals EvaluateGrassCandidate2D bit for bit.
+    struct GrassEngineLoopState
+    {
+        // Values the engine reloads ([rbp+0x160], [rbp+0x170], [rsp+0x60]).
+        float halfCellWidth{};
+        float blockCellX{};
+        float blockOriginY{};
+        float step{};
+        std::uint32_t dimension{};
+        // Column state.
+        std::uint32_t densityColumn{};
+        float tx{};
+        float inverseTx{};
+        float columnCentreTerm{};
+        // Live registers at the top of the next candidate.
+        float xmm7{};
+        float xmm8{};
+        float xmm11{};
+        // True while xmm7, xmm8 and xmm11 hold a rejected candidate's values.
+        bool stale{};
+        // True when this column's x centre was computed from a stale xmm11.
+        bool columnCorrupted{};
+        // The row counter starts each column from edx (0x140203A30). Every
+        // engine path to the row advance clears edx (0x140203D1C, and the
+        // accept tail at 0x1402042ED); NGIO-NG's reject leaves 0xFF7FFFFF
+        // there. A column after a reject on the previous column's last row
+        // therefore runs only its first row.
+        bool ngioRowCounterCarry{};
+        // Rows the current column runs.
+        std::uint32_t columnRows{};
+    };
+
+    void BeginGrassEngineParameter(
+        GrassEngineLoopState& state,
+        const GrassCandidateGrid& grid,
+        const std::array<float, 2>& blockOrigin) noexcept;
+
+    void BeginGrassEngineColumn(
+        GrassEngineLoopState& state,
+        std::uint32_t column) noexcept;
+
+    // One candidate (row) of the current column. Draws exactly what the
+    // engine draws. A returned candidate leaves xmm7, xmm8 and xmm11
+    // modified; the caller must then call RestoreGrassEngineRegisters or
+    // LeaveGrassEngineRegistersAfterNgioReject.
+    [[nodiscard]] std::optional<GrassCandidate2D> EvaluateGrassEngineCandidate(
+        GrassEngineLoopState& state,
+        const GrassDensityGrid& density,
+        const std::array<float, 2>& patchBase,
+        std::uint32_t row,
+        GrassRandom& random) noexcept;
+
+    // The engine's reload on every path but NGIO's reject.
+    void RestoreGrassEngineRegisters(GrassEngineLoopState& state) noexcept;
+
+    // NGIO's reject: xmm7 keeps the height it passed to the check, xmm8 the
+    // candidate's world x and xmm11 its decoded local y.
+    void LeaveGrassEngineRegistersAfterNgioReject(
+        GrassEngineLoopState& state,
+        const GrassCandidate2D& candidate,
+        float height) noexcept;
+
     [[nodiscard]] GrassSlopeTable BuildGrassSlopeTable() noexcept;
 
     [[nodiscard]] float LookupGrassSlopeCosine(

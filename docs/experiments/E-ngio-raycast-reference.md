@@ -1,6 +1,6 @@
 # Experiment: NGIO ray-cast engine reference (stage 2)
 
-Status: in progress (2026-12-19). Feeds [ADR-0125](../decisions/0125-stage2-object-aware-modes.md).
+Status: in progress (2026-12-18). Runs A and A2 done; run B pending. Feeds [ADR-0125](../decisions/0125-stage2-object-aware-modes.md).
 
 ## Question
 
@@ -50,18 +50,53 @@ Stage 2 cites `0173e22`.
 NGIO patches the engine's grass placement function (ID 15381 at
 `0x140203810` in 1.6.1170) at `+0x664` = `0x140203E74`, after the engine's
 height-range checks (`Hooks.cpp:216` and the `Patch` arguments at
-`Hooks.cpp:320-327`, both at `0173e22`). A rejected instance jumps to `0x140203E74 - 0x156` =
-`0x140203D1E`, the loop increment. The engine's scale draw at
-`0x140203EA3/0x140203EB0` comes after the patch point. A rejected instance
-therefore skips that draw.
+`Hooks.cpp:320-327`, both at `0173e22`). It passes the candidate's world x, y
+(`[rsp+0x40/0x44]`) and the terrain height in `xmm7`. A rejected candidate
+jumps to `0x140203E74 - 0x156` = `0x140203D1E`, the row advance.
 
-The stage 1 compiler, verified against the engine, uses one random generator
-per cell (`BaseLandCompiler.cpp:243-246`). It draws the scale after the
-collision check site (`BaseLandCompiler.cpp:601-609`). So every rejection
-shifts the random sequence for the rest of that cell. One wrong decision
-changes every later instance in the cell, and cache-level agreement is a
-harsh measure. Decision accuracy must also be measured per check, against an
-engine trace of each check's input point and result.
+That jump skips more than the scale draw. The engine's candidate loop keeps
+state in registers, and every engine path back to the loop restores it:
+
+| Register | Holds | Reloaded at |
+| --- | --- | --- |
+| `xmm7` | density weight `1 - tx` (set per column at `0x140203A86`) | `0x140203D0B`, `0x14020430C` |
+| `xmm8` | block cell x (scaled by 4096 per candidate) | `0x140203D02`, `0x140204314` |
+| `xmm11` | half cell width | `0x140203D13`, `0x140204303` |
+| `edx` | 0, the next column's starting row (`mov r15d, edx` at `0x140203A30`) | `0x140203D1C`, `0x1402042ED` |
+
+After NGIO's reject, `xmm7` holds the rejected height, `xmm8` the rejected
+world x and `xmm11` its local y, until a candidate passes the density test.
+That candidate is built from them. Its x is usually beyond binary16 and its
+terrain lookup fails, which restores the registers (`0x140203D02`). A column
+started in between computes its x centre from the stale `xmm11`
+(`0x140203A46`). `edx` holds whatever NGIO's wrapper left. Traces show five
+values, all of the form `~(1 << k)`. After a reject on a column's last row,
+the next column therefore runs only its first row.
+
+GrassOracle (`GRASS_ORACLE_SKIP_SEAM=1`, which leaves `0x140203E74` to NGIO)
+logs these registers at the position draws (`0x140203B7D`) and `edx`/`r15d`
+at the row advance (`0x140203D1E`). In cell -43,38 the reject at
+(-176048, 157872) on the last row of column 0 is followed by `xmm8 = -176048`,
+`xmm11 = 10416` and an x-centre term of `31248 = 2 * 10416 * 1.5`. `r15d`
+then starts at `0xFF7FFFFF`.
+
+The compiler's `GrassEngineLoopState` (`GrassPlacement.h`) models this. Without
+a reject it equals `EvaluateGrassCandidate2D`, which a unit test checks, and
+plain `--mode engine-matching` output is byte-identical to stage 1 (Frostbound
+7,371 and vanilla 7,610 leaves).
+
+**Not modelled:** a corrupted candidate that lands in another loaded cell.
+The engine's fallback (`0x140203C78`) asks TES for the height
+(`0x14019FFC0`, which finds the cell through the grid or the worldspace map
+and requires cell state 3–7), normal (`0x1401A0100`) and colour
+(`0x1401A0240`). If water, slope and the ray cast pass, it places the
+instance. In cell 17,12 a candidate at x = 76096 (cell 18,12) was placed this
+way. **Inference:** the height uses the same three vertices and
+interpolation as the compiler's flags-5 path, because the descriptor flags
+only change the selected vertex (`0x1402A96E8`, `0x1402A97E8`); the normal is
+the flags-5 neighbour route of F-055. The colour (`0x1402AAE30`) is not
+analysed. Which cells are loaded depends on the cell buffer, so this path is
+history-dependent.
 
 ## Reference configs
 
@@ -81,6 +116,70 @@ Reproduce with `captures/private/stage2/run-frostbound-sweep.sh CONFIG RUN_ID`.
 The script sets the stage 1 environment and the new
 `OGC_SWEEP_RAYCAST_CONFIG` variable of `scripts/run-engine-reference-sweep.sh`.
 
+## Replay oracle
+
+With `Debug-Log-Enable`, NGIO logs one line per hit body of every rejected
+check, with the exact binary32 point (`RaycastHelper.cpp:594-603` at `0173e22`).
+`scripts/ngio-raycast-log-to-replay.py` turns a run's logs into the sequence
+of rejected checks per (worldspace pass, cell). NGIO names the LAND's cell, so
+a child worldspace on its parent's LAND (WindhelmWorld on Tamriel) logs under
+the parent's cell; the converter takes the pass from the preceding
+`Generating grass for WORLD(x, y)` line. `offline_compile_plan
+--replay-ngio-rejections FILE` rejects a check exactly when it equals the
+next logged rejection of its sequence. It is a research oracle, not a
+collision model. It tests everything except the collision decision itself.
+`OGC_REPLAY_STATUS_FILE` writes how far each sequence was consumed.
+
+Single-cell engine traces (`captures/private/stage2/trace-cell.sh X Y`, NGIO
+plus GrassOracle in skip-seam mode, one fresh launch):
+
+| Cell | Engine position draws | Replay of the same run |
+| --- | --- | --- |
+| -43,38 | 234 | identical |
+| 27,38 | 1,712 | identical; 23 of 24 grid leaves match, the 24th (27,36) has a hit point the compiler never generates (Unknown) |
+| 13,35 | 673 | identical |
+| 40,17 | 664 | identical |
+| 17,12 | 59 | differs at draw 27: the engine places a corrupted candidate in cell 18,12 (see above) |
+
 ## Results
 
-Run A (`20261219-engine-sweep-frostbound-raycast-a`): pending.
+Runs A (`20261219-engine-sweep-frostbound-raycast-a`) and A2
+(`20261219-engine-sweep-frostbound-raycast-a2`) have identical inputs. Both
+finished with 7,371 caches after crashing at the same two points (resume
+counts 802,910 and 805,856 progress entries). Both crashes were between tiles:
+each relaunch starts at the next tile centre.
+
+**Confirmed: NGIO's ray cast is not repeatable.**
+
+- Engine A vs A2: 723 identical, 4,350 aux-only, 2,140 different,
+  158 undecodable (multi-document). 5,073 leaves (68.8%) agree.
+- 1,609 of 4,829 hit sequences differ. In 558 of them the first differing
+  hit is at a point that A2 also checked, and accepted: the same check at the
+  same point gave a hit in one run and none in the other. The objects are
+  ordinary statics, one hit per check. In 635 more, A's point is never
+  checked in A2, so the runs had already diverged without a logged hit.
+- NGIO generates one cell at a time (no hit lines from two cells
+  interleave), so the shared capsule is not raced between grass threads.
+  **Inference:** an object's collision is sometimes not in the Havok world
+  yet when its cell is checked.
+- NGIO logged 1,463 "Exception occurred while attempting raycasting" errors
+  in run A. `GetPenetrations` is wrapped in `catch (...)`, and the hits
+  collected before the exception are kept (`RaycastHelper.cpp:454-468` at `0173e22`).
+
+Replay of each run's own hits, compared with that run's caches:
+
+| Replay | Identical | Aux-only | Different | Undecodable | Agree |
+| --- | --- | --- | --- | --- | --- |
+| A | 1,079 | 4,466 | 1,672 | 154 | 5,545 (75.2%) |
+| A2 | 1,141 | 4,426 | 1,651 | 153 | 5,567 (75.5%) |
+
+On the 5,073 leaves where A and A2 agree (engine-stable), the replay matches
+4,882 (96.2%) for A and 4,884 (96.3%) for A2. The 191 misses for A2:
+103 involve a corrupted candidate in a loaded neighbour cell (not modelled),
+62 fall out of step without one (Unknown), 22 have no replayed rejections
+(stage 1 residuals) and 4 are complete replays.
+
+Consequence for the gate: a cache-level comparison with one NGIO run cannot
+exceed what two NGIO runs agree on (68.8% here). Match NGIO should be
+measured on engine-stable leaves and per check against the hits that
+repeated runs agree on (see ADR-0125).

@@ -20,6 +20,9 @@ namespace grass_oracle
         constexpr std::uint32_t kLightingDrawReadyRva = 0x203EB5;
         constexpr std::uint32_t kRotationDrawReadyRva = 0x203F64;
         constexpr std::uint32_t kHeightDrawReadyRva = 0x2042BA;
+        // The row-advance join (addss xmm13, xmm10). Reached from 0x203D1C
+        // (xor edx, edx) and directly by NGIO-NG's ray-cast reject.
+        constexpr std::uint32_t kRowAdvanceRva = 0x203D1E;
         // ID 15383: rbx = the loaded grass model's root children[0], used
         // directly as the shape whose +0x158/+0x15A counts size CGID groups.
         constexpr std::uint32_t kGrassShapeRva = 0x2047E3;
@@ -40,6 +43,15 @@ namespace grass_oracle
         thread_local bool t_traceThisCell = true;
         std::int32_t g_fixtureCellX = 4;
         std::int32_t g_fixtureCellY = -12;
+
+        // GRASS_ORACLE_SKIP_SEAM=1 leaves 0x203E74 to NGIO-NG, whose ray-cast
+        // patch uses the same address.
+        bool SkipCandidateSeam()
+        {
+            char buffer[8]{};
+            return GetEnvironmentVariableA(
+                       "GRASS_ORACLE_SKIP_SEAM", buffer, sizeof(buffer)) > 0;
+        }
 
         void ReadTraceEnvironment()
         {
@@ -90,6 +102,7 @@ namespace grass_oracle
         std::atomic<bool> g_landTextureDataLogged{ false };
         std::atomic<std::size_t> g_randomSeedCount{ 0 };
         std::atomic<std::size_t> g_positionDrawCount{ 0 };
+        std::atomic<std::size_t> g_rowAdvanceCount{ 0 };
         std::atomic<std::size_t> g_lightingDrawCount{ 0 };
         std::atomic<std::size_t> g_rotationDrawCount{ 0 };
         std::atomic<std::size_t> g_heightDrawCount{ 0 };
@@ -763,12 +776,56 @@ namespace grass_oracle
             if (sequence >= kCandidateLimit) {
                 return;
             }
+            const auto low = [](const M128A& value) {
+                float result{};
+                std::memcpy(&result, &value, sizeof(result));
+                return result;
+            };
+            // Loop registers at the top of this candidate (see the offline
+            // GrassEngineLoopState): xmm7 density weight, xmm8 block cell x,
+            // xmm11 half cell width, xmm13 row centre, [rsp+0x38] column
+            // centre, [rsp+0x70] column x centre term.
             SKSE::log::info(
-                "Stage1 rng-position seq={} thread={} x-draw={} y-draw={}",
+                "Stage1 rng-position seq={} thread={} x-draw={} y-draw={} "
+                "xmm7={} xmm8={} xmm11={} xmm13={} col={} colterm={} "
+                "reload7={} reload8={} reload11={}",
                 sequence,
                 GetCurrentThreadId(),
                 static_cast<std::uint32_t>(context.Rdi),
-                static_cast<std::uint32_t>(context.Rax));
+                static_cast<std::uint32_t>(context.Rax),
+                low(context.Xmm7),
+                low(context.Xmm8),
+                low(context.Xmm11),
+                low(context.Xmm13),
+                Read<float>(context.Rsp + 0x38).value_or(-1.0F),
+                Read<float>(context.Rsp + 0x70).value_or(-1.0F),
+                Read<float>(context.Rbp + 0x168).value_or(-1.0F),
+                Read<float>(context.Rbp + 0x170).value_or(-1.0F),
+                Read<float>(context.Rbp + 0x160).value_or(-1.0F));
+        }
+
+        void OnRowAdvance(CONTEXT& context)
+        {
+            if (!t_traceThisCell) {
+                return;
+            }
+            const auto sequence =
+                g_rowAdvanceCount.fetch_add(1, std::memory_order_relaxed);
+            if (sequence >= kCandidateLimit) {
+                return;
+            }
+            float row{};
+            std::memcpy(&row, &context.Xmm13, sizeof(row));
+            SKSE::log::info(
+                "Stage1 row-advance seq={} thread={} edx={} r15d={} "
+                "row-centre={} rows={}",
+                sequence,
+                GetCurrentThreadId(),
+                static_cast<std::uint32_t>(context.Rdx),
+                static_cast<std::uint32_t>(context.R15),
+                row,
+                static_cast<std::uint32_t>(
+                    Read<std::uint64_t>(context.Rbp).value_or(0)));
         }
 
         void OnLightingDrawReady(CONTEXT& context)
@@ -872,12 +929,17 @@ namespace grass_oracle
         const auto lightingDrawAddress = moduleBase + kLightingDrawReadyRva;
         const auto rotationDrawAddress = moduleBase + kRotationDrawReadyRva;
         const auto heightDrawAddress = moduleBase + kHeightDrawReadyRva;
+        const auto rowAdvanceAddress = moduleBase + kRowAdvanceRva;
+        constexpr std::array<std::uint8_t, 5> rowAdvanceSignature{
+            0xF3, 0x45, 0x0F, 0x58, 0xEA
+        };
         constexpr std::array<std::uint8_t, 7> grassShapeSignature{
             0x48, 0x8B, 0x83, 0x28, 0x01, 0x00, 0x00
         };
         const auto grassShapeAddress = moduleBase + kGrassShapeRva;
         if (!SignatureMatches(entryAddress, entrySignature) ||
-            !SignatureMatches(candidateAddress, candidateSignature) ||
+            (!SkipCandidateSeam() &&
+             !SignatureMatches(candidateAddress, candidateSignature)) ||
             !SignatureMatches(packInputAddress, packInputSignature) ||
             !SignatureMatches(orientationAddress, orientationSignature) ||
             !SignatureMatches(commitAddress, commitSignature) ||
@@ -889,6 +951,8 @@ namespace grass_oracle
             !SignatureMatches(lightingDrawAddress, lightingDrawSignature) ||
             !SignatureMatches(rotationDrawAddress, rotationDrawSignature) ||
             !SignatureMatches(heightDrawAddress, heightDrawSignature) ||
+            (SkipCandidateSeam() &&
+             !SignatureMatches(rowAdvanceAddress, rowAdvanceSignature)) ||
             !SignatureMatches(grassShapeAddress, grassShapeSignature)) {
             SKSE::log::critical(
                 "Stage1 signature validation failed; no hooks installed");
@@ -903,11 +967,12 @@ namespace grass_oracle
                 static_cast<int>(entrySignature.size()),
                 OnLoopReady,
                 -static_cast<int>(entrySignature.size())) ||
-            !context_hook::Install(
+            (!SkipCandidateSeam() &&
+             !context_hook::Install(
                 candidateAddress,
                 static_cast<int>(candidateSignature.size()),
                 OnCandidateAccepted,
-                -static_cast<int>(candidateSignature.size())) ||
+                -static_cast<int>(candidateSignature.size()))) ||
             !context_hook::Install(
                 packInputAddress,
                 static_cast<int>(packInputSignature.size()),
@@ -948,6 +1013,12 @@ namespace grass_oracle
                 static_cast<int>(rotationDrawSignature.size()),
                 OnRotationDrawReady,
                 -static_cast<int>(rotationDrawSignature.size())) ||
+            (SkipCandidateSeam() &&
+             !context_hook::Install(
+                rowAdvanceAddress,
+                static_cast<int>(rowAdvanceSignature.size()),
+                OnRowAdvance,
+                -static_cast<int>(rowAdvanceSignature.size()))) ||
             !context_hook::Install(
                 heightDrawAddress,
                 static_cast<int>(heightDrawSignature.size()),

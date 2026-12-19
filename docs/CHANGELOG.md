@@ -1,5 +1,25 @@
 # Change log
 
+## 2026-12-18 - Stage 2: engine loop register model and NGIO replay oracle
+
+- The base-LAND candidate loop now runs through `GrassEngineLoopState`, a
+  register-level model of ID 15381's loop that includes NGIO-NG 1.6.4's reject
+  bug (stale `xmm7`/`xmm8`/`xmm11`, leftover `edx`). With no rejects it is
+  byte-identical to stage 1 (Frostbound 7,371, vanilla 7,610 leaves; unit test
+  against `EvaluateGrassCandidate2D`).
+- New research option `offline_compile_plan --replay-ngio-rejections FILE`
+  and `scripts/ngio-raycast-log-to-replay.py`: replay the rejections an NGIO
+  run logged, per worldspace pass and cell. `OGC_REPLAY_STATUS_FILE`,
+  `OGC_REPLAY_DUMP_CELL` and `OGC_TRACE_CELL` print research detail.
+- `offline_cgid_inspect --instances` lists each instance's block coordinates.
+- GrassOracle: `GRASS_ORACLE_SKIP_SEAM=1` leaves `0x140203E74` to NGIO and adds
+  a row-advance hook at `0x140203D1E`. The position-draw log now includes the loop
+  registers.
+- Two engine ray-cast runs (A, A2): engine-to-engine agreement is 68.8%; the
+  replay matches 96.2–96.3% of the leaves the runs agree on. ADR-0125 amended
+  with how Match NGIO is measured.
+- Dates of the stage 2 audit entries corrected to 2026-12-18.
+
 ## 2026-12-18 - Stage 2 started
 
 - New branch `stage2-object-aware`. Recorded the mode plan in

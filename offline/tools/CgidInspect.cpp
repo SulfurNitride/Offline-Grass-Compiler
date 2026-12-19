@@ -61,8 +61,15 @@ namespace
 
 int main(int argc, char** argv)
 {
+    // --instances prints each instance's decoded block coordinates.
+    bool listInstances = false;
+    if (argc == 3 && std::string_view(argv[1]) == "--instances") {
+        listInstances = true;
+        ++argv;
+        --argc;
+    }
     if (argc != 2) {
-        std::cerr << "usage: offline_cgid_inspect <cache.cgid>\n";
+        std::cerr << "usage: offline_cgid_inspect [--instances] <cache.cgid>\n";
         return EXIT_FAILURE;
     }
     std::vector<std::byte> bytes;
@@ -84,8 +91,30 @@ int main(int argc, char** argv)
         const auto& type = decoded.value.grassTypes[index];
         std::size_t typeInstances = 0;
         auto packedDigest = ogc::kPackedWordsFnv1a64Offset;
-        for (const auto& patch : type.patches) {
+        for (std::size_t patchIndex = 0;
+             patchIndex < type.patches.size();
+             ++patchIndex) {
+            const auto& patch = type.patches[patchIndex];
             typeInstances += patch.InstanceCount();
+            if (listInstances && patch.halfwordStride >= ogc::kPackedInstanceWordCount) {
+                for (std::size_t item = 0; item < patch.InstanceCount(); ++item) {
+                    ogc::PackedInstance packed{};
+                    for (std::size_t word = 0;
+                         word < ogc::kPackedInstanceWordCount;
+                         ++word) {
+                        packed.words[word] =
+                            patch.packedWords[item * patch.halfwordStride + word];
+                    }
+                    const auto decodedInstance = ogc::DecodeInstance(packed);
+                    std::cout << "{\"event\":\"instance\",\"type\":" << index
+                              << ",\"patch\":" << patchIndex
+                              << ",\"item\":" << item << ",\"block\":["
+                              << std::setprecision(9)
+                              << decodedInstance.blockCoordinates[0] << ','
+                              << decodedInstance.blockCoordinates[1] << ','
+                              << decodedInstance.blockCoordinates[2] << "]}\n";
+                }
+            }
             packedDigest = ogc::UpdatePackedWordsFnv1a64(
                 packedDigest,
                 patch.packedWords);

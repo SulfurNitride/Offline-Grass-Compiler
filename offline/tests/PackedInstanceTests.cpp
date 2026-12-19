@@ -3404,6 +3404,101 @@ namespace
                 std::array<float, 2>{ 8416.0F, -57172.0F },
             "candidate XY jitter and binary16 round trip match the engine");
 
+        {
+            // Without an NGIO reject the register-level loop model draws and
+            // places exactly like EvaluateGrassCandidate2D.
+            constexpr ogc::GrassDensityGrid denseMask{
+                0.6F, 0.2F, 0.9F,
+                0.4F, 0.8F, 0.1F,
+                0.7F, 0.3F, 0.5F,
+            };
+            const auto grid = ogc::BuildGrassCandidateGrid(128, 32.0F, 6);
+            const std::array<float, 2> patchBase{ 69632.0F, 50432.0F };
+            const std::array<float, 2> blockOrigin{ 49152.0F, 49152.0F };
+            ogc::GrassRandom referenceRandom(204u);
+            ogc::GrassRandom modelRandom(204u);
+            ogc::GrassEngineLoopState loop;
+            ogc::BeginGrassEngineParameter(loop, grid, blockOrigin);
+            std::size_t passes = 0;
+            bool same = true;
+            for (std::uint32_t column = 0; column < grid.dimension; ++column) {
+                ogc::BeginGrassEngineColumn(loop, column);
+                same = same && loop.columnRows == grid.dimension;
+                for (std::uint32_t row = 0; row < loop.columnRows; ++row) {
+                    const auto reference = ogc::EvaluateGrassCandidate2D(
+                        denseMask, grid, patchBase, blockOrigin, column, row,
+                        referenceRandom);
+                    auto model = ogc::EvaluateGrassEngineCandidate(
+                        loop, denseMask, patchBase, row, modelRandom);
+                    same = same && reference.has_value() == model.has_value();
+                    if (reference && model) {
+                        ++passes;
+                        same = same &&
+                            reference->densityThreshold ==
+                                model->densityThreshold &&
+                            reference->positionDraws == model->positionDraws &&
+                            reference->packedPosition == model->packedPosition &&
+                            reference->worldPosition == model->worldPosition;
+                        ogc::RestoreGrassEngineRegisters(loop);
+                    }
+                }
+            }
+            Require(
+                same && passes > 0 &&
+                    referenceRandom.Draw(0xFFFFFFFFu) ==
+                        modelRandom.Draw(0xFFFFFFFFu),
+                "engine loop model equals the 2D candidate without rejects");
+
+            // An NGIO reject leaves the rejected height in xmm7, its world x
+            // in xmm8 and its local y in xmm11. On a column's last row it
+            // also leaves edx non-zero, so the next column runs one row, and
+            // that column's x centre is built from the stale y.
+            // Full density: every candidate passes (threshold 32768).
+            constexpr ogc::GrassDensityGrid fullMask{
+                1.0F, 1.0F, 1.0F,
+                1.0F, 1.0F, 1.0F,
+                1.0F, 1.0F, 1.0F,
+            };
+            ogc::GrassRandom rejectRandom(204u);
+            ogc::BeginGrassEngineParameter(loop, grid, blockOrigin);
+            std::optional<ogc::GrassCandidate2D> lastRow;
+            ogc::BeginGrassEngineColumn(loop, 0);
+            for (std::uint32_t row = 0; row < loop.columnRows; ++row) {
+                auto candidate = ogc::EvaluateGrassEngineCandidate(
+                    loop, fullMask, patchBase, row, rejectRandom);
+                if (!candidate) {
+                    continue;
+                }
+                if (row + 1 == loop.columnRows) {
+                    lastRow = candidate;
+                    ogc::LeaveGrassEngineRegistersAfterNgioReject(
+                        loop, *candidate, -16970.0F);
+                } else {
+                    ogc::RestoreGrassEngineRegisters(loop);
+                }
+            }
+            Require(lastRow.has_value(), "test column's last row passes density");
+            Require(
+                loop.stale && loop.xmm7 == -16970.0F &&
+                    loop.xmm8 == lastRow->worldPosition[0] &&
+                    loop.xmm11 == lastRow->packedPosition[1],
+                "NGIO reject keeps the rejected candidate's registers");
+            ogc::BeginGrassEngineColumn(loop, 1);
+            Require(
+                loop.columnRows == 1 && loop.columnCorrupted &&
+                    loop.columnCentreTerm ==
+                        (lastRow->packedPosition[1] +
+                         lastRow->packedPosition[1]) * 1.5F,
+                "column after a last-row reject runs one row from a stale x centre");
+            ogc::RestoreGrassEngineRegisters(loop);
+            (void)ogc::EvaluateGrassEngineCandidate(
+                loop, fullMask, patchBase, 0, rejectRandom);
+            ogc::BeginGrassEngineColumn(loop, 2);
+            Require(
+                loop.columnRows == grid.dimension && !loop.columnCorrupted,
+                "any engine path back to the loop clears the reject effects");
+        }
+
         const auto acceptedTail = ogc::BuildGrassAcceptedInstanceTail(
             { 1.0F, 1.0F, 1.0F },
             { -0.0396201983F, 0.0396201983F, 0.998429006F },

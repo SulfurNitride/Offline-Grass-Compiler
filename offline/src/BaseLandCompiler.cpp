@@ -1,5 +1,8 @@
 #include "ogc/BaseLandCompiler.h"
 
+#include <cstdio>
+#include <cstdlib>
+
 #include "ogc/GrassPlacement.h"
 
 #include <algorithm>
@@ -82,6 +85,24 @@ namespace ogc
                 *coverage,
                 grass.data.density,
                 textureThreshold);
+        }
+
+        // Within the 5x5 grid NGIO keeps loaded around the cell.
+        [[nodiscard]] bool IsNearOwningCell(
+            const std::array<float, 2>& position,
+            const std::array<std::int32_t, 2>& cell) noexcept
+        {
+            for (std::size_t axis = 0; axis < 2; ++axis) {
+                const double low =
+                    (static_cast<double>(cell[axis]) - 2.0) * 4096.0;
+                const double high =
+                    (static_cast<double>(cell[axis]) + 3.0) * 4096.0;
+                if (!std::isfinite(position[axis]) ||
+                    position[axis] < low || position[axis] >= high) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         [[nodiscard]] BaseLandCompileResult Failure(
@@ -380,23 +401,60 @@ namespace ogc
                 };
                 auto parameterFitsToSlope =
                     (grass.data.flags & kGrassFitToSlope) != 0;
+                GrassEngineLoopState loop;
+                BeginGrassEngineParameter(loop, grid, blockOrigin);
                 for (std::uint32_t column = 0;
                      column < grid.dimension;
                      ++column) {
+                    BeginGrassEngineColumn(loop, column);
                     for (std::uint32_t row = 0;
-                         row < grid.dimension;
+                         row < loop.columnRows;
                          ++row) {
                         ++result.counters.candidatesTested;
-                        const auto candidate = EvaluateGrassCandidate2D(
+                        const float traceXmm7 = loop.xmm7;
+                        const float traceXmm8 = loop.xmm8;
+                        const float traceXmm11 = loop.xmm11;
+                        auto candidate = EvaluateGrassEngineCandidate(
+                            loop,
                             *density,
-                            grid,
                             anchor.worldBase,
-                            blockOrigin,
-                            column,
                             row,
                             random);
                         if (!candidate) {
                             continue;
+                        }
+                        candidate->column = column;
+                        const bool corrupted =
+                            loop.stale || loop.columnCorrupted;
+                        static const auto traceCell = []() -> std::optional<std::array<std::int32_t, 2>> {
+                            const char* text = std::getenv("OGC_TRACE_CELL");
+                            if (!text) {
+                                return std::nullopt;
+                            }
+                            std::array<std::int32_t, 2> value{};
+                            if (std::sscanf(text, "%d,%d", &value[0], &value[1]) != 2) {
+                                return std::nullopt;
+                            }
+                            return value;
+                        }();
+                        if (traceCell && *traceCell == owningCell.coordinates) {
+                            std::fprintf(
+                                stderr,
+                                "trace a=%zu g=%s:%06X c=%u r=%u stale=%d colbad=%d x=%.9g y=%.9g dx=%u dy=%u x7=%.9g x8=%.9g x11=%.9g\n",
+                                anchorIndex,
+                                parameter.grass.plugin.c_str(),
+                                parameter.grass.localId,
+                                column,
+                                row,
+                                loop.stale ? 1 : 0,
+                                loop.columnCorrupted ? 1 : 0,
+                                static_cast<double>(candidate->worldPosition[0]),
+                                static_cast<double>(candidate->worldPosition[1]),
+                                candidate->positionDraws[0],
+                                candidate->positionDraws[1],
+                                static_cast<double>(traceXmm7),
+                                static_cast<double>(traceXmm8),
+                                static_cast<double>(traceXmm11));
                         }
                         ++result.counters.candidatesPassingDensity;
 
@@ -431,6 +489,22 @@ namespace ogc
                             *reconstructedHeights,
                             owningCell.coordinates,
                             candidate->worldPosition);
+                        if (!surface && corrupted) {
+                            // A position built from NGIO-corrupted registers
+                            // that leaves the LAND or is not finite (binary16
+                            // overflow). The engine then asks TES for a loaded
+                            // cell's height; far and non-finite positions fail
+                            // and are dropped. Near ones are not modelled.
+                            if (IsNearOwningCell(
+                                    candidate->worldPosition,
+                                    owningCell.coordinates)) {
+                                ++result.counters.ngioCorruptedNearCandidates;
+                            } else {
+                                ++result.counters.ngioCorruptedDiscarded;
+                            }
+                            RestoreGrassEngineRegisters(loop);
+                            continue;
+                        }
                         if (!surface) {
                             auto status = BaseLandCompileStatus::invalidSurface;
                             if (surface.status ==
@@ -464,6 +538,7 @@ namespace ogc
                                 *water.waterHeight,
                                 static_cast<float>(grass.data.unitsFromWater))) {
                             ++result.counters.waterRejected;
+                            RestoreGrassEngineRegisters(loop);
                             continue;
                         }
 
@@ -478,6 +553,7 @@ namespace ogc
                                 minimumNormalZ,
                                 maximumNormalZ)) {
                             ++result.counters.slopeRejected;
+                            RestoreGrassEngineRegisters(loop);
                             continue;
                         }
 
@@ -508,6 +584,15 @@ namespace ogc
                             if (scene.status ==
                                     GrassSceneQueryStatus::rejected) {
                                 ++result.counters.sceneRejected;
+                                // NGIO-NG's reject returns past the
+                                // engine's register reload; see
+                                // GrassEngineLoopState.
+                                if (settings.ngioRejectSkipsRegisterReload) {
+                                    LeaveGrassEngineRegistersAfterNgioReject(
+                                        loop, *candidate, surface.value.height);
+                                } else {
+                                    RestoreGrassEngineRegisters(loop);
+                                }
                                 continue;
                             }
                             if (scene.status ==
@@ -612,6 +697,7 @@ namespace ogc
                             packed.words.begin(),
                             packed.words.end());
                         ++result.counters.acceptedInstances;
+                        RestoreGrassEngineRegisters(loop);
                     }
                 }
                 result.parameterBatches.push_back(std::move(batch));

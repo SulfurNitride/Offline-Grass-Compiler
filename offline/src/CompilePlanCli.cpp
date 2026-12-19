@@ -42,6 +42,8 @@ namespace ogc
             "      --grass-control-ini FILE        Read one explicit canonical GrassControl/NGIO\n"
             "                                      collision settings file (mutually exclusive with\n"
             "                                      manual collision ray settings).\n"
+            "      --replay-ngio-rejections FILE   Research: reject exactly the points an engine run's\n"
+            "                                      NGIO ray cast rejected (CELL_HEX, x, y, z per line).\n"
             "      --collision-ray-depth F          Explicit finite normalized ray depth (0..1000000).\n"
             "      --collision-ray-height F         Explicit finite normalized ray height (0..1000000].\n"
             "      --collision-layer-mask N        Explicit nonzero normalized collision-layer mask.\n"
@@ -189,6 +191,22 @@ namespace ogc
                     }
                     options.collisionCgidAssemblyPreflight = true;
                     ++index;
+                    continue;
+                }
+                if (option == "--replay-ngio-rejections") {
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(
+                            index,
+                            "option --replay-ngio-rejections requires a non-empty file path");
+                    }
+                    if (options.replayNgioRejectionsPath) {
+                        return Invalid(
+                            index,
+                            "option --replay-ngio-rejections must not be repeated");
+                    }
+                    options.replayNgioRejectionsPath = std::filesystem::path(
+                        std::string(arguments[index + 1u]));
+                    index += 2u;
                     continue;
                 }
                 if (option == "--grass-control-ini") {
