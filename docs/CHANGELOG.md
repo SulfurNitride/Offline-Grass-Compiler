@@ -13,6 +13,18 @@
   NGIO 1.6.4 source pin, ray-cast source behaviour, and the Frostbound
   ray-cast engine reference runs.
 
+## 2026-12-18 - Fix: engine-matching wrote nothing on stock load orders
+
+- `--mode engine-matching` now also sets `--allow-unverified-missing-ltex`.
+  Skyrim.esm's 37 zero-type CWTestHold LAND records link the absent LTEX
+  `skyrim.esm:000844`; that gate failed them, which blocked publication of
+  every cell. The README command for v1.0.1 therefore wrote no files on
+  vanilla or Frostbound. The engine leaves these cells empty, and with the
+  opt-in they are omitted.
+- **Verification:** vanilla (7,610 leaves) is byte-identical to the verified
+  candidate `20261217-candidate-resolver`; Frostbound gives the 7,371 leaves
+  of the stage 1 runs. Portable CTest 63/63.
+
 ## 2026-12-18 - v1.0.1
 
 - Compiler version 1.0.1, with the three engine-verified fixes below: LE grass

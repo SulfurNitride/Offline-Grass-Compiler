@@ -26,8 +26,9 @@ namespace ogc
             "      --mode engine-matching          Reproduce the stock engine's grass caches as\n"
             "                                      NGIO's PrecacheGrass sweep writes them: sets\n"
             "                                      --ngio-task-grid, --ngio-append-regenerations,\n"
-            "                                      --duplicate-land-last-loaded and\n"
-            "                                      --skip-duplicate-destinations. Needs\n"
+            "                                      --duplicate-land-last-loaded,\n"
+            "                                      --skip-duplicate-destinations and\n"
+            "                                      --allow-unverified-missing-ltex. Needs\n"
             "                                      --generate-grass.\n"
             "      --compile-base-land             Enable base-LAND placement.\n"
             "      --collision-scene-preflight    Assemble bounded normalized direct-CELL\n"
@@ -318,6 +319,10 @@ namespace ogc
                     options.ngioAppendRegenerations = true;
                     options.duplicateLandLastLoaded = true;
                     options.skipDuplicateDestinations = true;
+                    // The engine leaves these cells empty (verified on
+                    // Frostbound and vanilla), so the gate only blocked
+                    // the whole run.
+                    options.allowUnverifiedMissingLtex = true;
                     index += 2u;
                     continue;
                 }
