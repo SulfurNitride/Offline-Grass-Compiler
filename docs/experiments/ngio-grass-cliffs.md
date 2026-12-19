@@ -178,7 +178,10 @@ after.
 - Hit heights match exactly in only 28% of moves; NGIO's substituted height
   is worth 5 leaves.
 - 312 NGIO cliff moves the compiler does not make in stable leaves (support
-  rays, slope, and positions it never checks).
+  rays, slope, and positions it never checks). With cliffs on, NGIO places
+  grass at positions cliffs-off runs never produce, mostly after a cell's
+  first cliff move (**Hypothesis:** a cliff move changes engine state that
+  later placements read; see the research log, 2026-12-19).
 
 Research switches (all default to the fitted model): `OGC_NGIO_CLIFF_ORDER`
 (`lowest|cliff|object|phantom`), `OGC_NGIO_PHANTOM_{TOL,REVERSE,ADD,REMOVE}`,

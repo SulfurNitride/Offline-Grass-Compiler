@@ -1,5 +1,25 @@
 # Research log
 
+## 2026-12-19 - First divergence in the remaining cliffs-mode misses
+
+With NGIO's logged normals substituted (4,702 of 4,921), 200 stable leaves
+still differ; first divergence against run C's logs (**Confirmed**):
+
+| Cells | First difference |
+|---|---|
+| 115 | no cliff moves on either side; capsule hit sets differ (the cliffs-off gap) |
+| 17 | same cliff moves; hit sets differ |
+| 20 | NGIO moves grass at x, y positions the compiler never generates |
+| 31 | NGIO moves grass the compiler checks but does not move (12 support-far, 6 support-nothing, 5 slope, 7 no cliff hit, 1 up-not-cliff) |
+| 16 | the compiler moves grass NGIO does not (14 of them NGIO also hit) |
+
+The 20 "never generated" cells hold 360 such NGIO moves; 336 of those
+positions are absent from cliffs-off run A too, so grass cliffs create them.
+In 12 of the 20 cells they start after the cell's first cliff move.
+**Hypothesis:** a cliff move changes engine state that later placements
+read (in the cell, or carried to later cells through the shared
+`GrassParam`), so the cell's later positions shift.
+
 ## 2026-12-19 - Havok's body order and float normals for grass cliffs
 
 **Inference (runs C, C2 logs):** joining each check where a capsule touches
