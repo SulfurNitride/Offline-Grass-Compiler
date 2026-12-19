@@ -82,12 +82,17 @@ class CompilerDialog(QDialog):
         self._extend = QCheckBox(f"Extend grass count (NGIO setting; {source} says {detected})")
         self._extend.setToolTip("Must match NGIO's Extend-grass-count, or dense cells are laid "
                                 "out differently from what NGIO expects.")
+        cliffs = "on" if self._ngio.grass_cliffs else "off"
+        self._cliffs = QCheckBox(f"Grass cliffs (NGIO setting; {source} says {cliffs}) – beta")
+        self._cliffs.setToolTip("Match NGIO: grass under one of NGIO's cliff objects moves up onto "
+                                "the cliff, as NGIO's Grass-cliffs-enabled does.")
         self._enable = QCheckBox("Enable the mod and give it top priority when finished")
         self._owners = inputs.grass_cache_owners(organizer, self._mod_name_setting())
         self._disable_others = QCheckBox()
         self._disable_others.setToolTip("Old caches from another mod would mix with the new ones "
                                         "in cells this compile does not write.")
         options_layout.addWidget(self._extend)
+        options_layout.addWidget(self._cliffs)
         options_layout.addWidget(self._enable)
         options_layout.addWidget(self._disable_others)
         self._update_owner_toggle()
@@ -174,6 +179,8 @@ class CompilerDialog(QDialog):
         (self._ngio_mode if mode == "ngio" else self._vanilla).setChecked(True)
         extend = str(self._setting("extend_grass_count", "auto"))
         self._extend.setChecked(self._ngio.extend_grass_count if extend == "auto" else extend == "on")
+        cliffs = str(self._setting("grass_cliffs", "auto"))
+        self._cliffs.setChecked(self._ngio.grass_cliffs if cliffs == "auto" else cliffs == "on")
         self._enable.setChecked(bool(self._setting("enable_mod", True)))
         self._mod_name.setText(self._mod_name_setting())
         self._compiler.setText(str(self._setting("compiler_path", "")) or default_compiler_path())
@@ -190,6 +197,8 @@ class CompilerDialog(QDialog):
         set_("mode", "ngio" if self._ngio_mode.isChecked() else "vanilla")
         extend = "on" if self._extend.isChecked() else "off"
         set_("extend_grass_count", "auto" if self._extend.isChecked() == self._ngio.extend_grass_count else extend)
+        set_("grass_cliffs", "auto" if self._cliffs.isChecked() == self._ngio.grass_cliffs
+             else ("on" if self._cliffs.isChecked() else "off"))
         set_("enable_mod", self._enable.isChecked())
         set_("output_mod", self._mod_name.text().strip())
         compiler = self._compiler.text().strip()
@@ -210,6 +219,7 @@ class CompilerDialog(QDialog):
 
     def _update_advanced(self) -> None:
         self._advanced.setVisible(self._ngio_mode.isChecked())
+        self._cliffs.setVisible(self._ngio_mode.isChecked())
 
     # UI helpers ---------------------------------------------------------
     def _update_owner_toggle(self) -> None:
@@ -245,7 +255,7 @@ class CompilerDialog(QDialog):
         self._log.appendPlainText(text)
 
     def _set_running(self, running: bool) -> None:
-        for widget in (self._build, self._close, self._vanilla, self._ngio_mode, self._extend,
+        for widget in (self._build, self._close, self._vanilla, self._ngio_mode, self._extend, self._cliffs,
                        self._enable, self._disable_others, self._mod_name, self._compiler,
                        self._advanced):
             widget.setEnabled(not running)
@@ -325,6 +335,8 @@ class CompilerDialog(QDialog):
             arguments.append("--ngio-extend-grass-count")
         if object_aware:
             arguments += ray_arguments
+            if self._cliffs.isChecked():
+                arguments.append("--ngio-grass-cliffs")
         arguments.append("@" + arguments_file)
 
         self._log.clear()
@@ -393,8 +405,12 @@ class CompilerDialog(QDialog):
         elif kind == "object-settings":
             for warning in event.get("warnings") or []:
                 self._append("NGIO setting skipped, as NGIO skips it: " + str(warning))
+            if event.get("grass_cliffs"):
+                self._append(f"Grass cliffs: {event.get('cliff_instances', 0):,} cliff objects.")
             if event.get("ignored_instances"):
                 self._append(f"Ignoring {event['ignored_instances']:,} objects (Ray-cast-ignore-forms).")
+        elif kind == "object-aware-summary" and event.get("cliff_relocations"):
+            self._append(f"Moved {event['cliff_relocations']:,} grass placements onto cliffs.")
         elif kind == "missing-grass-model":
             self._append(f"Missing grass model: {event.get('model_path', '?')}")
         elif kind == "complete":

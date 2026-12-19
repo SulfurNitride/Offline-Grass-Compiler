@@ -2002,6 +2002,7 @@ int main(int argc, char** argv)
     ogc::NgioCapsuleSettings objectCapsule;
     ogc::NgioFormList objectIgnoredGrass;
     std::vector<std::uint8_t> objectIgnoredInstances;
+    std::vector<std::uint8_t> objectCliffInstances;
     // Research: one radius per engine launch (OGC_NGIO_LAUNCH_CENTRES,
     // OGC_NGIO_LAUNCH_RADII), keyed by each job's NGIO load centre.
     std::map<std::tuple<std::string, std::int32_t, std::int32_t>, int> objectLaunchOfCentre;
@@ -2016,6 +2017,7 @@ int main(int argc, char** argv)
     std::map<Key, std::size_t> objectScheduleOf;
     std::atomic<std::uint64_t> objectChecks{ 0 };
     std::atomic<std::uint64_t> objectRejections{ 0 };
+    std::atomic<std::uint64_t> objectCliffRelocations{ 0 };
     if (cli.objectAware && rejectionReplay) {
         EmitError("--mode object-aware and --replay-ngio-rejections are exclusive");
         return EXIT_FAILURE;
@@ -2102,6 +2104,7 @@ int main(int argc, char** argv)
                 neighborSurfaces ? &neighbors : nullptr);
             objectChecks += query.Checks();
             objectRejections += query.Rejections();
+            objectCliffRelocations += query.CliffRelocations();
             if (firstRadius) {
                 *firstRadius = query.FirstCandidateRadius();
             }
@@ -2877,6 +2880,35 @@ int main(int argc, char** argv)
                 objectCapsule.ignoredGrass = &objectIgnoredGrass.runtimeIds;
             }
         }
+        std::size_t cliffForms = 0;
+        std::size_t cliffInstanceCount = 0;
+        if (cli.ngioGrassCliffs) {
+            const auto list = ogc::ParseNgioFormList(
+                cli.ngioGrassCliffForms ? *cli.ngioGrassCliffForms :
+                    std::string(ogc::kNgioDefaultCliffForms),
+                resolver.value, formExists);
+            noteWarnings("Grass-cliffs-forms", list);
+            cliffForms = list.runtimeIds.size();
+            const auto& world = *objectScene.world;
+            objectCliffInstances.assign(world.InstanceCount(), 0);
+            for (std::uint32_t i = 0; i < world.InstanceCount(); ++i) {
+                const auto& instance = world.Instance(i);
+                const auto runtime = resolver.value.EncodeRuntimeFormId(
+                    ogc::FormKey{ instance.basePlugin, instance.baseLocalId });
+                if (runtime.error.empty() && list.runtimeIds.contains(runtime.value)) {
+                    objectCliffInstances[i] = 1;
+                    ++cliffInstanceCount;
+                }
+            }
+            objectCapsule.cliffs = true;
+            objectCapsule.cliffInstances = &objectCliffInstances;
+            if (const char* order = std::getenv("OGC_NGIO_CLIFF_ORDER")) {
+                using Order = ogc::NgioCapsuleSettings::CliffOrder;
+                const std::string_view text(order);
+                objectCapsule.cliffOrder = text == "cliff" ? Order::cliffFirst :
+                    text == "object" ? Order::objectFirst : Order::lowestInstance;
+            }
+        }
         if (objectCapsule.fixedWidth > 0.0) {
             objectCapsule.radius = ogc::NgioCheckRadius(objectCapsule, std::nullopt);
         }
@@ -2889,6 +2921,9 @@ int main(int argc, char** argv)
             ",\"ignored_forms\":" + std::to_string(ignoredForms) +
             ",\"ignored_instances\":" + std::to_string(ignoredInstanceCount) +
             ",\"ignored_grass_forms\":" + std::to_string(objectIgnoredGrass.runtimeIds.size()) +
+            ",\"grass_cliffs\":" + std::string(cli.ngioGrassCliffs ? "true" : "false") +
+            ",\"cliff_forms\":" + std::to_string(cliffForms) +
+            ",\"cliff_instances\":" + std::to_string(cliffInstanceCount) +
             ",\"warnings\":[" + listWarnings + "]");
         if (cli.ngioCapsuleRadius) {
             objectCapsule.radius = *cli.ngioCapsuleRadius;
@@ -5472,7 +5507,8 @@ int main(int argc, char** argv)
         Emit(
             "\"event\":\"object-aware-summary\",\"checks\":" +
             std::to_string(objectChecks.load()) +
-            ",\"rejections\":" + std::to_string(objectRejections.load()));
+            ",\"rejections\":" + std::to_string(objectRejections.load()) +
+            ",\"cliff_relocations\":" + std::to_string(objectCliffRelocations.load()));
     }
     if (rejectionReplay) {
         std::string samples;

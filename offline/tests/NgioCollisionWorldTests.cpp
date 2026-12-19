@@ -229,6 +229,66 @@ namespace
     }
 }
 
+namespace
+{
+    void RayPieces()
+    {
+        // Two-sided triangle at z = 10, hit from below and above.
+        const std::vector<Vec3> tri{ Vec3{ -10, -10, 10 }, Vec3{ 10, -10, 10 }, Vec3{ 0, 10, 10 } };
+        auto up = NgioRayPiece({ 0, 0, 0 }, { 0, 0, 100 }, tri, 0.0F);
+        Require(up && Near(up->fraction, 0.1F) && Near(up->normal, { 0, 0, -1 }), "triangle from below");
+        auto down = NgioRayPiece({ 0, 0, 100 }, { 0, 0, 0 }, tri, 0.0F);
+        Require(down && Near(down->fraction, 0.9F) && Near(down->normal, { 0, 0, 1 }), "triangle from above");
+        Require(!NgioRayPiece({ 20, 0, 0 }, { 20, 0, 100 }, tri, 0.0F), "triangle missed");
+        Require(!NgioRayPiece({ 0, 0, 0 }, { 0, 0, 5 }, tri, 0.0F), "triangle beyond the ray");
+        // Box hull from z = 20 to 30.
+        std::vector<Vec3> box;
+        for (int i = 0; i < 8; ++i) {
+            box.push_back({ i & 1 ? 5.0F : -5.0F, i & 2 ? 5.0F : -5.0F, i & 4 ? 30.0F : 20.0F });
+        }
+        auto hull = NgioRayPiece({ 1, 2, 0 }, { 1, 2, 100 }, box, 0.0F);
+        Require(hull && Near(hull->fraction, 0.2F, 1e-4F) && Near(hull->normal, { 0, 0, -1 }, 1e-3F),
+            "box from below");
+        auto grown = NgioRayPiece({ 1, 2, 0 }, { 1, 2, 100 }, box, 2.0F);
+        Require(grown && Near(grown->fraction, 0.18F, 1e-4F), "box with radius");
+        auto side = NgioRayPiece({ -50, 0, 25 }, { 50, 0, 25 }, box, 0.0F);
+        Require(side && Near(side->fraction, 0.45F, 1e-4F) && Near(side->normal, { -1, 0, 0 }, 1e-3F),
+            "box from the side");
+        Require(!NgioRayPiece({ 0, 0, 25 }, { 0, 0, 100 }, box, 0.0F), "a ray starting inside reports nothing");
+        // Sphere: one point with a radius.
+        const std::vector<Vec3> sphere{ Vec3{ 0, 0, 50 } };
+        auto ball = NgioRayPiece({ 3, 0, 0 }, { 3, 0, 100 }, sphere, 5.0F);
+        Require(ball && Near(ball->fraction, 0.46F, 1e-4F) && Near(ball->normal, { 0.6F, 0, -0.8F }, 1e-3F),
+            "sphere");
+        Require(!NgioRayPiece({ 6, 0, 0 }, { 6, 0, 100 }, sphere, 5.0F), "sphere missed");
+    }
+
+    void RayWorld()
+    {
+        NgioCollisionWorld world;
+        NgioModelCollision model;
+        model.points = { Vec3{ -10, -10, 0 }, Vec3{ 10, -10, 0 }, Vec3{ 0, 10, 0 } };
+        model.pieces.push_back({ 0, 3, 1, 0.0F, {} });
+        model.pieces[0].bounds = { { -10, -10, 0 }, { 10, 10, 0 } };
+        model.order = { 0 };
+        model.nodes.push_back({ model.pieces[0].bounds, 0, 1 });
+        model.bounds = model.pieces[0].bounds;
+        const auto index = world.AddModel(model);
+        for (const float height : { 300.0F, 100.0F }) {
+            NgioInstance instance;
+            instance.model = index;
+            instance.toWorld.translation = { 0, 0, height };
+            world.AddInstance(7, instance);
+        }
+        const auto hits = world.CastRay(7, { 0, 0, 0 }, { 0, 0, 600 }, 1ull << 1, [](const auto&) { return true; });
+        Require(hits.size() == 2 && hits[0].instance == 0 && Near(hits[0].fraction, 0.5F) &&
+                hits[1].instance == 1 && Near(hits[1].fraction, 100.0F / 600.0F),
+            "world ray: both instances, in instance order");
+        Require(world.CastRay(7, { 0, 0, 0 }, { 0, 0, 600 }, 1ull << 2, [](const auto&) { return true; }).empty(),
+            "world ray: layer mask");
+    }
+}
+
 int main()
 {
     try {
@@ -240,6 +300,8 @@ int main()
         OversizeInstances();
         CapsuleRadiusFromBounds();
         LargeTrianglePierce();
+        RayPieces();
+        RayWorld();
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';
         return 1;

@@ -12,6 +12,7 @@
 #include "ogc/GrassSceneQuery.h"
 #include "ogc/PluginScanner.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -141,6 +142,27 @@ namespace ogc
         std::uint32_t piece{};
     };
 
+    // A ray hit, in the frame the ray was given in: the fraction along the
+    // ray and the unit surface normal, facing the ray's start (as Havok
+    // reports it, which NGIO negates for an upward cliff ray).
+    struct NgioRayHit
+    {
+        float fraction{};
+        std::array<float, 3> normal{};
+        std::uint32_t instance{};
+        std::uint32_t piece{};
+    };
+
+    // Ray against one piece (model frame). Triangles are two-sided and take
+    // no radius unless triangleRadius is set; other pieces are the hull of
+    // their points grown by radius. A ray starting inside reports nothing.
+    [[nodiscard]] std::optional<NgioRayHit> NgioRayPiece(
+        const std::array<float, 3>& from,
+        const std::array<float, 3>& to,
+        std::span<const std::array<float, 3>> points,
+        float radius,
+        bool triangleRadius = false) noexcept;
+
     class NgioCollisionWorld
     {
     public:
@@ -163,6 +185,16 @@ namespace ogc
 
         // Research: the smallest (distance - reach) in game units over the
         // pieces within pad of the capsule, layer-filtered; pad if none.
+        // Every instance the segment hits, with its closest hit (world
+        // frame), in instance order.
+        template <typename BaseFilter>
+        [[nodiscard]] std::vector<NgioRayHit> CastRay(
+            std::uint32_t worldspace,
+            const std::array<float, 3>& from,
+            const std::array<float, 3>& to,
+            std::uint64_t layerMask,
+            BaseFilter&& baseAllowed) const;
+
         [[nodiscard]] float MinimumClearance(
             std::uint32_t worldspace,
             const std::array<float, 3>& p0,
@@ -201,6 +233,11 @@ namespace ogc
         static constexpr std::int32_t kOversizeCell = -0x7FFFFF;
         [[nodiscard]] static std::uint64_t GridKey(
             std::uint32_t worldspace, std::int32_t x, std::int32_t y) noexcept;
+        [[nodiscard]] std::optional<NgioRayHit> InstanceRay(
+            const NgioInstance& instance,
+            const std::array<float, 3>& from,
+            const std::array<float, 3>& to,
+            std::uint64_t layerMask) const;
         [[nodiscard]] bool InstanceHits(
             const NgioInstance& instance,
             const std::array<float, 3>& p0,
@@ -268,6 +305,60 @@ namespace ogc
             }
         }
         return best;
+    }
+
+    template <typename BaseFilter>
+    std::vector<NgioRayHit> NgioCollisionWorld::CastRay(
+        std::uint32_t worldspace,
+        const std::array<float, 3>& from,
+        const std::array<float, 3>& to,
+        std::uint64_t layerMask,
+        BaseFilter&& baseAllowed) const
+    {
+        CollisionAabb box;
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            box.minimum[axis] = from[axis] < to[axis] ? from[axis] : to[axis];
+            box.maximum[axis] = from[axis] > to[axis] ? from[axis] : to[axis];
+        }
+        const auto gx0 = static_cast<std::int32_t>(std::floor(box.minimum[0] / kGridSize));
+        const auto gx1 = static_cast<std::int32_t>(std::floor(box.maximum[0] / kGridSize));
+        const auto gy0 = static_cast<std::int32_t>(std::floor(box.minimum[1] / kGridSize));
+        const auto gy1 = static_cast<std::int32_t>(std::floor(box.maximum[1] / kGridSize));
+        std::vector<NgioRayHit> hits;
+        const auto visit = [&](const std::vector<std::uint32_t>& indices) {
+            for (const auto index : indices) {
+                const auto& instance = instances_[index];
+                bool overlaps = true;
+                for (std::size_t axis = 0; axis < 3 && overlaps; ++axis) {
+                    overlaps = instance.worldBounds.minimum[axis] <= box.maximum[axis] &&
+                        instance.worldBounds.maximum[axis] >= box.minimum[axis];
+                }
+                if (!overlaps || !baseAllowed(instance)) {
+                    continue;
+                }
+                if (auto hit = InstanceRay(instance, from, to, layerMask)) {
+                    hit->instance = index;
+                    hits.push_back(*hit);
+                }
+            }
+        };
+        for (auto gx = gx0; gx <= gx1; ++gx) {
+            for (auto gy = gy0; gy <= gy1; ++gy) {
+                if (const auto found = grid_.find(GridKey(worldspace, gx, gy)); found != grid_.end()) {
+                    visit(found->second);
+                }
+            }
+        }
+        if (const auto found = grid_.find(GridKey(worldspace, kOversizeCell, kOversizeCell));
+            found != grid_.end()) {
+            visit(found->second);
+        }
+        std::sort(hits.begin(), hits.end(),
+            [](const NgioRayHit& a, const NgioRayHit& b) { return a.instance < b.instance; });
+        hits.erase(std::unique(hits.begin(), hits.end(),
+            [](const NgioRayHit& a, const NgioRayHit& b) { return a.instance == b.instance; }),
+            hits.end());
+        return hits;
     }
 
     struct NgioWorldBuildOptions
@@ -361,6 +452,14 @@ namespace ogc
         // Ray-cast-ignore-forms, per world instance: their hits are dropped
         // (RaycastHelper.cpp:110-121). Empty: none.
         const std::vector<std::uint8_t>* ignoredInstances{};
+        // Grass-cliffs-enabled, with Grass-cliffs-forms per world instance
+        // (RaycastHelper.cpp:679-826, Hooks.cpp:215-330).
+        bool cliffs{};
+        const std::vector<std::uint8_t>* cliffInstances{};
+        // Which body a capsule touching both a cliff and another object
+        // reports first. Havok's order is Unknown; research switch.
+        enum class CliffOrder : std::uint8_t { lowestInstance, cliffFirst, objectFirst };
+        CliffOrder cliffOrder{ CliffOrder::lowestInstance };
     };
 
     // The capsule radius NGIO computes for one grass check.
@@ -393,6 +492,7 @@ namespace ogc
 
         [[nodiscard]] std::uint32_t Checks() const noexcept { return checks_; }
         [[nodiscard]] std::uint32_t Rejections() const noexcept { return rejections_; }
+        [[nodiscard]] std::uint32_t CliffRelocations() const noexcept { return relocations_; }
         // NGIO's radius for the first candidate evaluated: a process keeps
         // its first check's radius (hkpCapsuleShape resize writes +0x28).
         [[nodiscard]] std::optional<float> FirstCandidateRadius() const noexcept
@@ -407,7 +507,14 @@ namespace ogc
         GrassSceneCellIdentity identity_;
         mutable std::uint32_t checks_{};
         mutable std::uint32_t rejections_{};
+        mutable std::uint32_t relocations_{};
         mutable std::optional<float> firstRadius_;
+
+        // CreateGrassCliff: the new height and normal, if the grass moves.
+        // Sets fitsToSlope when NGIO sets GrassParam::fitsToSlope.
+        template <typename Present>
+        [[nodiscard]] std::optional<std::pair<float, std::array<float, 3>>> CreateGrassCliff(
+            const GrassSceneCandidate& candidate, Present&& present, bool& fitsToSlope) const;
     };
 }
 

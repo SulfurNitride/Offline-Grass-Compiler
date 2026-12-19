@@ -61,6 +61,9 @@ namespace ogc
             "                                      collision is ignored (ID:Plugin;...).\n"
             "      --ngio-ignore-grass-forms LIST  NGIO Ray-cast-ignore-grass-forms: grass placed\n"
             "                                      without a check (ID:Plugin;...).\n"
+            "      --ngio-grass-cliffs             NGIO Grass-cliffs-enabled: grass under a cliff\n"
+            "                                      form moves up onto it (research; unverified).\n"
+            "      --ngio-grass-cliff-forms LIST   NGIO Grass-cliffs-forms (default: NGIO's list).\n"
             "      --ngio-check-eval FILE          Research: predict labelled NGIO checks with the\n"
             "                                      Match NGIO collision scene and exit.\n"
             "      --replay-ngio-rejections FILE   Research: reject exactly the points an engine run's\n"
@@ -303,7 +306,8 @@ namespace ogc
                     std::optional<std::string>* text = option == "--ngio-collision-layers" ?
                         &options.ngioCollisionLayers : option == "--ngio-ignore-forms" ?
                         &options.ngioIgnoreForms : option == "--ngio-ignore-grass-forms" ?
-                        &options.ngioIgnoreGrassForms : nullptr;
+                        &options.ngioIgnoreGrassForms : option == "--ngio-grass-cliff-forms" ?
+                        &options.ngioGrassCliffForms : nullptr;
                     if (text) {
                         if (index + 1u >= arguments.size()) {
                             return Invalid(index, "option " + std::string(option) + " requires a value");
@@ -312,6 +316,11 @@ namespace ogc
                         index += 2u;
                         continue;
                     }
+                }
+                if (option == "--ngio-grass-cliffs") {
+                    options.ngioGrassCliffs = true;
+                    ++index;
+                    continue;
                 }
                 if (option == "--ngio-check-eval") {
                     if (IsValueMissing(arguments, index)) {
@@ -683,7 +692,8 @@ namespace ogc
             if (!options.objectAware &&
                 (options.ngioRayHeight || options.ngioRayDepth || options.ngioRayWidth ||
                     options.ngioRayWidthMultiplier || options.ngioCollisionLayers ||
-                    options.ngioIgnoreForms || options.ngioIgnoreGrassForms)) {
+                    options.ngioIgnoreForms || options.ngioIgnoreGrassForms ||
+                    options.ngioGrassCliffs || options.ngioGrassCliffForms)) {
                 return Invalid(
                     arguments.size(),
                     "NGIO ray-cast settings require --mode object-aware");

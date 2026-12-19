@@ -1,5 +1,18 @@
 # Current findings
 
+## 2026-12-19 - Grass cliffs are modelled but not yet verified
+
+**Confirmed (run C):** when NGIO and the compiler both move a grass onto a
+cliff, the new height agrees in 39,163 of 39,397 cases. **Unknown:** the
+leaf-level accuracy of `--ngio-grass-cliffs`. One cliffs run gives 4,742 of
+7,371 matching leaves (cliffs off: 4,631), but identical engine runs differ
+in 2,140 leaves, so a second cliffs run is needed before scoring. The mode
+stays beta ([experiment](experiments/ngio-grass-cliffs.md)).
+
+**Confirmed (run E):** `Extend-grass-count=true` changes nothing on
+Frostbound; Match Vanilla matches all 6,561 leaves three engine runs agree
+on.
+
 
 ## 2026-12-19 - Reference rotations use double sin/cos, rounded to float
 

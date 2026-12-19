@@ -277,7 +277,11 @@ def main(argv):
     direct = scratch / "direct"
     direct.mkdir()
     (direct / "inputs.txt").write_text("".join(a + "\n" for a in gathered.arguments), encoding="utf-8")
-    subprocess.run([compiler, "--mode", "object-aware", "--generate-grass", str(direct / "Grass"),
+    ngio = inputs.read_ngio_settings(organizer)
+    ngio_options = inputs.ray_arguments(ngio.ray_values())[0] + (
+        ["--ngio-grass-cliffs"] if ngio.grass_cliffs else [])
+    subprocess.run([compiler, "--mode", "object-aware", *ngio_options,
+                    "--generate-grass", str(direct / "Grass"),
                     "@" + str(direct / "inputs.txt")], stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, check=True)
     check(same_tree(direct / "Grass", out / "Grass"), "Match NGIO output equals a direct compiler run")
@@ -295,7 +299,9 @@ def main(argv):
     check(not messages, f"override build: no error dialogs {messages}")
     direct2 = scratch / "direct2"
     direct2.mkdir()
-    subprocess.run([compiler, "--mode", "object-aware", "--ngio-ignore-grass-forms", grass,
+    overridden = dict(ngio.ray_values(), **{"Ray-cast-ignore-grass-forms": grass})
+    subprocess.run([compiler, "--mode", "object-aware", *inputs.ray_arguments(overridden)[0],
+                    *(["--ngio-grass-cliffs"] if ngio.grass_cliffs else []),
                     "--generate-grass", str(direct2 / "Grass"), "@" + str(direct / "inputs.txt")],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
     check(same_tree(direct2 / "Grass", out / "Grass") and not same_tree(plain, out / "Grass"),

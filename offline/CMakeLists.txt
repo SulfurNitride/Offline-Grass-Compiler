@@ -152,6 +152,7 @@ add_library(
     src/SceneRejectionReplay.cpp
     src/NgioCollisionWorld.cpp
     src/NgioFormList.cpp
+    src/NgioCollisionRay.cpp
     src/NgioCollisionWorldBuild.cpp
     src/NgioCollisionConfig.cpp
     src/NormalizedCollisionSceneProvider.cpp

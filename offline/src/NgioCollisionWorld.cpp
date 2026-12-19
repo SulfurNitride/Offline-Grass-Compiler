@@ -1311,6 +1311,109 @@ namespace ogc
         return NgioCapsuleRadiusForBounds(bounds, settings.widthMultiplier);
     }
 
+    template <typename Present>
+    std::optional<std::pair<float, std::array<float, 3>>> NgioWorldSceneQuery::CreateGrassCliff(
+        const GrassSceneCandidate& candidate, Present&& present, bool& fitsToSlope) const
+    {
+        // Research: OGC_NGIO_TRACE_CLIFF prints every cliff attempt.
+        static const bool trace = std::getenv("OGC_NGIO_TRACE_CLIFF") != nullptr;
+        const auto fail = [&](const char* reason) -> std::optional<std::pair<float, std::array<float, 3>>> {
+            if (trace) {
+                std::fprintf(stderr, "NGIOCLIFF %.3f %.3f %.3f fail %s\n", candidate.terrainPosition[0],
+                    candidate.terrainPosition[1], candidate.terrainPosition[2], reason);
+            }
+            return std::nullopt;
+        };
+        // TESGrass::GRASS_WATER_STATE kBelowOnlyAtLeast / kBelowOnlyAtMost.
+        if (candidate.waterState == 6u || candidate.waterState == 7u) {
+            return fail("water");
+        }
+        const auto isCliff = [this](std::uint32_t instance) {
+            return (*settings_.cliffInstances)[instance] != 0;
+        };
+        // hkpCastRay: the collector's early-out keeps a hit only when it is
+        // closer than every earlier one. Bodies are visited in instance
+        // order here (Havok's order: Inference).
+        const auto cast = [&](const Vec3& begin, const Vec3& end) {
+            auto hits = world_.CastRay(*worldspace_, begin, end, settings_.layerMask, present);
+            std::vector<NgioRayHit> chain;
+            float earlyOut = 1.0F;
+            for (const auto& hit : hits) {
+                if (hit.fraction < earlyOut) {
+                    chain.push_back(hit);
+                    earlyOut = hit.fraction;
+                }
+            }
+            return chain;
+        };
+        const float x = candidate.terrainPosition[0];
+        const float y = candidate.terrainPosition[1];
+        const float z = candidate.terrainPosition[2];
+        const Vec3 begin{ x, y, z };
+        const Vec3 end{ x, y, z + 600.0F };
+        const auto up = cast(begin, end);
+        // IsCliffObject: the closest hit must be a cliff.
+        if (up.empty()) {
+            return fail("up-nothing");
+        }
+        if (!isCliff(up.back().instance)) {
+            return fail("up-not-cliff");
+        }
+        const auto acosf = [](float v) { return static_cast<float>(std::acos(static_cast<double>(v))); };
+        const float maxSlope = static_cast<float>(candidate.maximumSlopeDegrees) * 0.017453292F;
+        const float minSlope = static_cast<float>(candidate.minimumSlopeDegrees) * 0.017453292F;
+        float best = z;
+        float height = z;
+        Vec3 normal{};
+        for (const auto& hit : up) {
+            if (hit.fraction >= 1.0F) continue;
+            // glm: (end - begin) * hitFraction + begin, in float.
+            const float posZ = (end[2] - begin[2]) * hit.fraction + begin[2];
+            if (isCliff(hit.instance) && posZ > best) {
+                const Vec3 n{ -hit.normal[0], -hit.normal[1], -hit.normal[2] };
+                const float angle = acosf(n[2]);
+                if (angle > maxSlope || angle < minSlope) {
+                    return fail("slope");
+                }
+                normal = n;
+                height = posZ;
+                best = posZ;
+            }
+        }
+        fitsToSlope = true;
+        float width = 80.0F;
+        if (const auto& b = candidate.objectBounds; b && b->maximum[0] != 0 && b->minimum[0] != 0) {
+            const float widthX = std::abs(static_cast<float>(b->maximum[0] - b->minimum[0]) / 2);
+            const float widthY = std::abs(static_cast<float>(b->maximum[1] - b->minimum[1]) / 2);
+            width = std::max(widthX, widthY) + 40.0F;
+        }
+        const float dif = 30.0F;
+        const std::array<std::array<float, 2>, 4> offsets{ { { width, 0 }, { -width, 0 }, { 0, width }, { 0, -width } } };
+        for (const auto& offset : offsets) {
+            const Vec3 from{ x + offset[0], y + offset[1], height - dif };
+            const Vec3 to{ x + offset[0], y + offset[1], height + dif };
+            const auto support = cast(from, to);
+            if (support.empty()) {
+                return fail("support-nothing");
+            }
+            float top = from[2];
+            for (const auto& hit : support) {
+                top = std::max(top, (to[2] - from[2]) * hit.fraction + from[2]);
+            }
+            if (!isCliff(support.back().instance) && std::abs(top - height) > 20.0F) {
+                return fail("support-far");
+            }
+        }
+        if (height == z) {
+            return fail("same-height");
+        }
+        if (trace) {
+            std::fprintf(stderr, "NGIOCLIFF %.3f %.3f %.3f moved %.3f %.6f %.6f %.6f\n", x, y, z,
+                height, normal[0], normal[1], normal[2]);
+        }
+        return std::make_pair(height, normal);
+    }
+
     GrassSceneQueryResult NgioWorldSceneQuery::Evaluate(
         const GrassSceneCandidate& candidate) const
     {
@@ -1344,14 +1447,53 @@ namespace ogc
             return ring <= settings_.gridHalf ||
                 (instance.large && ring <= settings_.largeHalf);
         };
-        const auto hit = world_.QueryCapsule(
-            *worldspace_,
-            { p[0], p[1], p[2] - settings_.depth },
-            { p[0], p[1], p[2] + settings_.height },
-            settings_.radius,
-            settings_.layerMask,
-            any,
-            present);
+        const auto capsule = [&](auto&& filter) {
+            return world_.QueryCapsule(
+                *worldspace_,
+                { p[0], p[1], p[2] - settings_.depth },
+                { p[0], p[1], p[2] + settings_.height },
+                settings_.radius,
+                settings_.layerMask,
+                any,
+                filter);
+        };
+        std::optional<NgioCapsuleHit> hit;
+        std::optional<NgioCapsuleHit> cliffHit;
+        bool moved = false;
+        const bool cliffs = settings_.cliffs && settings_.cliffInstances &&
+            !settings_.cliffInstances->empty();
+        if (!cliffs) {
+            hit = capsule(present);
+        } else {
+            const auto isCliff = [this](const NgioInstance& instance) {
+                return (*settings_.cliffInstances)[world_.InstanceIndex(instance)] != 0;
+            };
+            const auto object = capsule([&](const NgioInstance& i) { return present(i) && !isCliff(i); });
+            const auto cliff = capsule([&](const NgioInstance& i) { return present(i) && isCliff(i); });
+            // The phantom's collector keeps only the first body it meets.
+            using Order = NgioCapsuleSettings::CliffOrder;
+            const bool hitCliff = cliff && (!object || settings_.cliffOrder == Order::cliffFirst ||
+                (settings_.cliffOrder == Order::lowestInstance && cliff->instance < object->instance));
+            hit = object ? object : cliff;
+            if (hitCliff) {
+                cliffHit = cliff;
+                bool fitsToSlope = false;
+                const auto relocation = CreateGrassCliff(candidate, present, fitsToSlope);
+                result.forceFitToSlope = fitsToSlope;
+                if (relocation) {
+                    ++relocations_;
+                    moved = true;
+                    hit.reset();
+                    result.status = GrassSceneQueryStatus::relocated;
+                    result.relocatedHeight = relocation->first;
+                    result.relocatedNormal = relocation->second;
+                } else {
+                    // falseCliff: CanPlaceGrass again with cliff hits ignored.
+                    ++checks_;
+                    hit = object;
+                }
+            }
+        }
         if (hit) {
             ++rejections_;
             result.status = GrassSceneQueryStatus::rejected;
@@ -1366,9 +1508,18 @@ namespace ogc
             }
             return cell;
         }();
-        if (traceCell &&
+        // Research: OGC_NGIO_TRACE_HITS=WORLD prints every hit or cliff attempt in that world.
+        static const std::optional<std::uint32_t> traceHitsWorld = []() -> std::optional<std::uint32_t> {
+            const char* text = std::getenv("OGC_NGIO_TRACE_HITS");
+            if (!text) {
+                return std::nullopt;
+            }
+            return static_cast<std::uint32_t>(std::strtoul(text, nullptr, 0));
+        }();
+        const bool traceHit = traceHitsWorld && worldspace_ == traceHitsWorld && (hit || cliffHit);
+        if (traceHit || (traceCell &&
             static_cast<std::int32_t>(std::floor(p[0] / 4096.0F)) == (*traceCell)[0] &&
-            static_cast<std::int32_t>(std::floor(p[1] / 4096.0F)) == (*traceCell)[1]) {
+            static_cast<std::int32_t>(std::floor(p[1] / 4096.0F)) == (*traceCell)[1])) {
             static std::once_flag dumped;
             std::call_once(dumped, [this] {
                 const char* text = std::getenv("OGC_NGIO_TRACE_INSTANCE");
@@ -1393,13 +1544,17 @@ namespace ogc
             });
             std::uint32_t instance = 0;
             std::uint32_t piece = 0;
-            const float clearance = world_.MinimumClearance(*worldspace_,
+            const float clearance = traceHit ? 0.0F : world_.MinimumClearance(*worldspace_,
                 { p[0], p[1], p[2] - settings_.depth },
                 { p[0], p[1], p[2] + settings_.height },
                 settings_.radius, settings_.layerMask, 4.0F, &instance, &piece);
-            std::fprintf(stderr, "NGIOCHECK %a %a %a r %a hit %d clear %.9g %a inst %u piece %u\n",
+            if (traceHit && hit) {
+                instance = hit->instance;
+            }
+            std::fprintf(stderr, "NGIOCHECK %a %a %a r %a hit %d clear %.9g %a inst %u piece %u cliff %d moved %d grass %x world %x\n",
                 p[0], p[1], p[2], settings_.radius, hit ? 1 : 0,
-                clearance, clearance, instance, piece);
+                clearance, clearance, instance, piece, cliffHit ? static_cast<int>(cliffHit->instance) : -1,
+                moved ? 1 : 0, candidate.runtimeGrassFormId, worldspace_.value_or(0));
         }
         return result;
     }

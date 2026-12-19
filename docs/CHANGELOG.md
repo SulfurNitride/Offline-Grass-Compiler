@@ -1,5 +1,24 @@
 # Change log
 
+## 2026-12-19 - NGIO grass cliffs (beta); Extend-grass-count run
+
+- Match NGIO: `--ngio-grass-cliffs` and `--ngio-grass-cliff-forms LIST`
+  model NGIO-NG's grass cliffs: grass whose capsule check touches a cliff
+  object is moved up onto it after NGIO's ray, slope and support-ray tests,
+  and checked again ignoring cliffs when they fail. New ray casts against
+  the collision scene (`NgioCollisionRay.cpp`: triangles, and GJK for
+  convex pieces) with hit normals; unit tests `RayPieces`, `RayWorld`.
+  `object-settings` reports `grass_cliffs`, `cliff_forms` and
+  `cliff_instances`; `object-aware-summary` reports `cliff_relocations`.
+  Output without the flag is unchanged.
+- MO2 plugin: "Grass cliffs (beta)" toggle, preset from
+  `Grass-cliffs-enabled`, and `Grass-cliffs-forms` among the overridable
+  settings.
+- Game run C (cliffs on) scored, not yet conclusive
+  ([experiment](experiments/ngio-grass-cliffs.md)). Game run E
+  (Extend-grass-count on): Match Vanilla matches all 6,561 leaves three
+  engine runs agree on.
+
 ## 2026-12-19 - NGIO ray-cast settings
 
 - Match NGIO takes NGIO's `[RayCastConfig]` values: `--ngio-ray-height`,

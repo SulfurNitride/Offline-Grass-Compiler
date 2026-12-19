@@ -53,6 +53,9 @@ namespace ogc
         std::optional<std::string> ngioCollisionLayers;
         std::optional<std::string> ngioIgnoreForms;
         std::optional<std::string> ngioIgnoreGrassForms;
+        // Grass-cliffs-enabled and Grass-cliffs-forms (default: NGIO's list).
+        bool ngioGrassCliffs{};
+        std::optional<std::string> ngioGrassCliffForms;
         // Research: predict labelled NGIO checks with the Match NGIO scene.
         std::optional<std::filesystem::path> ngioCheckEvalPath;
         std::optional<float> collisionRayDepth;

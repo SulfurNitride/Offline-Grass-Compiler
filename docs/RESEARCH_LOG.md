@@ -1,5 +1,24 @@
 # Research log
 
+## 2026-12-19 - Runs E (Extend-grass-count) and C (grass cliffs)
+
+**Confirmed (run E):** Frostbound with NGIO's ray cast off and
+`Extend-grass-count=true`, 3 launches, 7,371 leaves, plus a `.fail` marker
+for Tamriel(49,-1), a cell neither the engine nor the compiler writes a
+cache for. No leaf has a duplicated grass
+type, and `--ngio-extend-grass-count` output equals the plain Match Vanilla
+output on this load order. Match Vanilla matches 6,561 of 6,561 leaves that
+E and the two 2026-12-18 engine runs agree on. The duplicate-type rule
+itself is not exercised by Frostbound.
+
+**Confirmed (run C):** Frostbound with ray cast and grass cliffs on
+(NGIO's default cliff list), 3 launches, restarts after Tamriel(-16,-11) and
+Tamriel(14,-36). Where NGIO and the compiler both move a grass onto a cliff
+(39,397 positions), 39,163 heights agree. Leaf scores and the open
+questions are in [the experiment](experiments/ngio-grass-cliffs.md).
+**Confirmed (runs):** runs A and A2 (identical settings) differ in 2,140
+leaves, so a single run cannot score cliffs; a second cliffs run is needed.
+
 
 ## 2026-12-19 - NGIO-NG 0173e22 grass-cliff flow, read from source
 

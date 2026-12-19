@@ -18,6 +18,10 @@ Build the package with `scripts/package-mo2-plugin.sh`, then unzip
 - **Match NGIO (beta)**: grass kept out of objects, like an NGIO precache.
 - **Extend grass count**: preset from NGIO's `Extend-grass-count` in the
   `GrassControl.ini` MO2 resolves (NGIO's default when there is none).
+- **Grass cliffs (beta)** (Match NGIO): preset from NGIO's
+  `Grass-cliffs-enabled`. Grass under one of NGIO's cliff objects
+  (`Grass-cliffs-forms`) moves up onto the cliff instead of being removed.
+  Not yet verified against the game.
 - **Enable the mod**: enables the output mod and moves it to top priority.
 - **Disable other grass-cache mods**: shown when other active mods supply
   `Grass/*.cgid` files, which would otherwise mix with the new caches.
@@ -30,7 +34,7 @@ Build the package with `scripts/package-mo2-plugin.sh`, then unzip
 The compiler writes into `<mod>/.ogc-build/` and the result replaces the
 mod's `Grass` folder only when the compile succeeds. The plugin only writes
 to mods it created (marked in their `meta.ini`). NGIO settings the compiler
-does not follow yet (grass cliffs, `Ray-cast-texture-forms`, `*_NGIO.ini`
+does not follow yet (`Ray-cast-texture-forms`, `*_NGIO.ini`
 object configs, Super-dense-grass, `Use-grass-cache` off) are listed as
 warnings.
 
