@@ -3194,6 +3194,71 @@ namespace
                         kNeighborLandscapeMissing,
             "missing neighboring LAND is reported explicitly");
 
+        {
+            // TES colour (0x1402AAE30): three triangle vertices blended with
+            // fmodf(world, 128) / 128, which is negative west/south of 0.
+            ogc::LandscapeRecord gradient{};
+            gradient.colors.emplace();
+            for (std::size_t row = 0; row < 33; ++row) {
+                for (std::size_t column = 0; column < 33; ++column) {
+                    const auto index = (row * 33 + column) * 3;
+                    (*gradient.colors)[index] =
+                        static_cast<std::uint8_t>(column * 4);
+                    (*gradient.colors)[index + 1] =
+                        static_cast<std::uint8_t>(row * 4);
+                    (*gradient.colors)[index + 2] = 50;
+                }
+            }
+            constexpr float kScale = 0.003921568859368563F;
+            const auto channel = [&](std::size_t column, std::size_t row,
+                                     std::size_t c) {
+                return static_cast<float>(
+                    (*gradient.colors)[(row * 33 + column) * 3 + c]) * kScale;
+            };
+            // Cell (-1,-1), local (70, 20): even square, lower triangle,
+            // vertices (1,0), (0,0), (1,1).
+            const auto negative = ogc::ComposeTesLandscapeColor(
+                gradient, { -1, -1 }, { -4026.0F, -4076.0F });
+            const float fx = -58.0F * 0.0078125F;
+            const float fy = -108.0F * 0.0078125F;
+            bool negativeMatches = negative.has_value();
+            for (std::size_t c = 0; negativeMatches && c < 3; ++c) {
+                const float expected =
+                    (channel(1, 0, c) * fx + (1.0F - fx) * channel(0, 0, c)) *
+                        (1.0F - fy) +
+                    channel(1, 1, c) * fy;
+                negativeMatches = std::bit_cast<std::uint32_t>(
+                    (*negative)[c]) == std::bit_cast<std::uint32_t>(expected);
+            }
+            Require(
+                negativeMatches && (*negative)[0] < 0.0F,
+                "TES colour keeps fmodf's sign for negative coordinates");
+            // Cell (0,0), local (300, 200): vertex square (2,1) is odd;
+            // 44 + 72 <= 128 keeps the lower triangle: (2,1), (3,1), (2,2).
+            const auto positive = ogc::ComposeTesLandscapeColor(
+                gradient, { 0, 0 }, { 300.0F, 200.0F });
+            const float px = 44.0F * 0.0078125F;
+            const float py = 72.0F * 0.0078125F;
+            bool positiveMatches = positive.has_value();
+            for (std::size_t c = 0; positiveMatches && c < 3; ++c) {
+                const float expected =
+                    (channel(2, 1, c) * (1.0F - px) + channel(3, 1, c) * px) *
+                        (1.0F - py) +
+                    channel(2, 2, c) * py;
+                positiveMatches = std::bit_cast<std::uint32_t>(
+                    (*positive)[c]) == std::bit_cast<std::uint32_t>(expected);
+            }
+            Require(
+                positiveMatches,
+                "TES colour blends the odd square's lower triangle");
+            Require(
+                ogc::ComposeTesLandscapeColor(
+                    ogc::LandscapeRecord{}, { 0, 0 }, { 300.0F, 200.0F }) ==
+                    std::optional<std::array<float, 4>>{
+                        std::array<float, 4>{ 1.0F, 1.0F, 1.0F, 1.0F } },
+                "TES colour without VCLR is white");
+        }
+
         ogc::LandscapeRecord missingHeightSurface{};
         missingHeightSurface.normals.emplace();
         const auto missingHeight = ogc::ComposePrimaryLandscapeSurface(

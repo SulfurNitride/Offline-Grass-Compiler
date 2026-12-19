@@ -1,6 +1,20 @@
 # Current findings
 
 
+## 2026-12-18 - Corrupted candidates take a neighbour cell's TES surface
+
+**Status:** Confirmed (disassembly, two engine runs); loaded-set rule Inference.
+
+When NGIO's register bug moves a candidate off its LAND to a finite position,
+the engine asks TES for the height (`0x1402AA920`), normal and colour
+(`0x1402AAE30`) of whatever loaded cell holds it. The colour is a blend of
+three VCLR vertices weighted by `fmodf(world, 128) / 128`, which is negative
+west and south of the origin. A neighbour counts only if the same NGIO visit
+first loaded it, which the compiler's simulated NGIO schedule supplies. With this,
+the replay of each run's logged rejections matches 99.8% (A and A2)
+of engine-stable Frostbound leaves, up from 96.2–96.3%. Details in
+[the experiment](experiments/E-ngio-raycast-reference.md).
+
 ## 2026-12-18 - NGIO's ray cast gives different results in identical runs
 
 **Status:** Confirmed by two engine runs with identical inputs.
@@ -14,8 +28,10 @@ one cell at a time, so this is not a race on its shared capsule.
 is checked. NGIO also logged 1,463 caught ray-cast exceptions in run A.
 
 So a single NGIO run is not a fixed target. Replaying each run's own logged
-rejections, the compiler matches 96.2% (A) and 96.3% (A2) of the leaves on
-which the two runs agree. Match NGIO is measured there, and per check against
+rejections, the compiler matches 99.8% (A and A2) of the leaves on
+which the two runs agree (see the entry above). Some variation leaves no logged hit
+at all: where neither run logged a hit but they differ, the compile matches
+each run equally often (141 and 140 leaves). Its cause is Unknown. Match NGIO is measured there, and per check against
 hits that repeated runs agree on (ADR-0125 amendment). See
 [the experiment](experiments/E-ngio-raycast-reference.md).
 

@@ -173,11 +173,66 @@ Replay of each run's own hits, compared with that run's caches:
 | A | 1,079 | 4,466 | 1,672 | 154 | 5,545 (75.2%) |
 | A2 | 1,141 | 4,426 | 1,651 | 153 | 5,567 (75.5%) |
 
-On the 5,073 leaves where A and A2 agree (engine-stable), the replay matches
-4,882 (96.2%) for A and 4,884 (96.3%) for A2. The 191 misses for A2:
-103 involve a corrupted candidate in a loaded neighbour cell (not modelled),
-62 fall out of step without one (Unknown), 22 have no replayed rejections
-(stage 1 residuals) and 4 are complete replays.
+On the 5,073 leaves where A and A2 agree (engine-stable), this first replay
+matched 4,882 (96.2%) for A and 4,884 (96.3%) for A2. Nearly all misses
+involved a corrupted candidate that left its LAND, or a child-worldspace cell
+whose sequence the replay did not find. Both are now modelled:
+
+| Step (replay of A / A2, stable leaves) | A | A2 |
+| --- | --- | --- |
+| Corrupted candidates off the LAND discarded | 96.2% | 96.3% |
+| Neighbour LAND surface, every neighbour loaded | 95.8% | — |
+| Same, neighbour only if loaded by the same NGIO visit | 96.9% | — |
+| Plus the TES colour blend (`0x1402AAE30`) | 97.6% | — |
+| Plus coordinate lookup for runtime-created and child cells | 98.1% | — |
+| Plus a 9×9 search window (was 5×5) | 99.7% | 99.8% |
+| Plus child-worldspace clones finding their own neighbours | **99.8%** (5,063) | **99.8%** (5,065) |
+
+The last two rows use the compiler's simulated NGIO schedule; a cell→tile map
+taken from the logs gives the same numbers. Over all 7,371 leaves, including
+those the engine runs disagree on, the replay matches 78.7% (A) and 79.1%
+(A2). Allowing neighbours from the
+previous one or two visits does not help (99.7%, then 99.7% with one more
+miss), and allowing every cell of the current 5×5 square loses about 3%.
+Remaining misses: A 10 (6 with a near candidate, 4 without), A2 8.
+
+**Near-cell model.** A corrupted candidate whose position is finite and lies
+in another cell first loaded by the same NGIO visit (`--ngio-task-grid`
+schedule, `NgioWorldTaskSchedule::firstLoadCenter`) is placed on that cell's
+LAND:
+
+- Height: the triangle height of `0x1402AA920`, which calls `0x1402A9390` with
+  flags 0 and interpolates with the triangle-local position (`+0x1C`,
+  `+0x20`), as the primary path does (Confirmed from disassembly).
+- Normal: the flags-5 selected VNML (F-055 route). Inference.
+- Colour: `0x1402AAE30` (Confirmed from disassembly). It reads the three
+  triangle vertices' loaded VCLR at `+0x2D48` (quadrant-major 17×17, ×1/255)
+  and blends them with `fx = fmodf(x, 128) / 128`, `fy = fmodf(y, 128) / 128`.
+  Out-struct `+0x4C` is `oddSquare`, `+0x4D` is `alternateTriangle`, and
+  `+0x40/+0x44/+0x48` are `trianglePositions[0..2]`. Each of the four
+  triangle cases has its own formula and operation order. `fmodf` keeps the sign
+  of the dividend, so west and south of the origin the weights are negative and the
+  colour is extrapolated. No VCLR gives white (`0x142029E30..3C`). This fix
+  alone recovered 37 stable leaves whose only difference was the lighting
+  word.
+- Loaded set: **Inference.** The TES lookup accepts cell states 3–7; with
+  CommonLib's numbering an attached cell (8) fails, so a neighbour that an
+  earlier visit already attached is not used, while one still loading for
+  this visit is. Measured, not traced.
+
+**Replay lookup.** NGIO logs the cell that owns the LAND. Child worldspaces
+without a CELL at some coordinates get a runtime cell (`0xFF…` FormID), and
+some child cells are logged under another FormID. The replay now falls back
+to (worldspace pass, cell of the sequence's first rejection). That check
+precedes any corruption, so it lies in the generated cell. This removed the 22
+"no replayed rejections" misses.
+
+**Second source of run-to-run variation (Unknown).** On leaves where neither
+run logged any hit but A and A2 still differ, the compile equals A in 141,
+A2 in 140, and neither in 167. So some engine variation in ray-cast runs leaves no
+logged hit. Tiles with caught exceptions have a higher miss rate (12.5% vs
+5.3%), but most tiles have exceptions, so this proves nothing. Such leaves
+are excluded by the engine-stable measure.
 
 **Labelled checks.** With `OGC_REPLAY_CHECKS_FILE`, a replay writes every
 check it makes (point, grass form, object bounds, result).

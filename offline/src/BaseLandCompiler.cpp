@@ -93,10 +93,12 @@ namespace ogc
             const std::array<std::int32_t, 2>& cell) noexcept
         {
             for (std::size_t axis = 0; axis < 2; ++axis) {
+                // A 9x9 window: a 5x5 loaded grid can reach 4 cells from a
+                // cell on its edge.
                 const double low =
-                    (static_cast<double>(cell[axis]) - 2.0) * 4096.0;
+                    (static_cast<double>(cell[axis]) - 4.0) * 4096.0;
                 const double high =
-                    (static_cast<double>(cell[axis]) + 3.0) * 4096.0;
+                    (static_cast<double>(cell[axis]) + 5.0) * 4096.0;
                 if (!std::isfinite(position[axis]) ||
                     position[axis] < low || position[axis] >= high) {
                     return false;
@@ -160,7 +162,8 @@ namespace ogc
         const WaterResolution& water,
         const BaseLandCompileSettings& settings,
         const GrassSceneQuery* sceneQuery,
-        const GrassSceneCellIdentity* cellIdentity)
+        const GrassSceneCellIdentity* cellIdentity,
+        const NeighborLandscapeProvider* neighbors)
     {
         BaseLandCompileResult result;
         if (owningCell.landscape == nullptr) {
@@ -484,26 +487,76 @@ namespace ogc
                                 &parameter.grass);
                         }
 
-                        const auto surface = ComposePrimaryLandscapeSurface(
+                        auto surface = ComposePrimaryLandscapeSurface(
                             *owningCell.landscape,
                             *reconstructedHeights,
                             owningCell.coordinates,
                             candidate->worldPosition);
+                        bool neighborSurface = false;
                         if (!surface && corrupted) {
                             // A position built from NGIO-corrupted registers
                             // that leaves the LAND or is not finite (binary16
                             // overflow). The engine then asks TES for a loaded
-                            // cell's height; far and non-finite positions fail
-                            // and are dropped. Near ones are not modelled.
-                            if (IsNearOwningCell(
+                            // cell's height (0x14019FFC0), normal
+                            // (0x1401A0100) and colour (0x1401A0240), and
+                            // drops the candidate when no loaded cell has it.
+                            if (!IsNearOwningCell(
                                     candidate->worldPosition,
                                     owningCell.coordinates)) {
-                                ++result.counters.ngioCorruptedNearCandidates;
-                            } else {
                                 ++result.counters.ngioCorruptedDiscarded;
+                                RestoreGrassEngineRegisters(loop);
+                                continue;
                             }
-                            RestoreGrassEngineRegisters(loop);
-                            continue;
+                            ++result.counters.ngioCorruptedNearCandidates;
+                            const auto target = ComputeExteriorCellCoordinates(
+                                candidate->worldPosition);
+                            const LandscapeRecord* other =
+                                neighbors != nullptr && target &&
+                                    *target != owningCell.coordinates ?
+                                (*neighbors)(*target) : nullptr;
+                            if (other == nullptr) {
+                                RestoreGrassEngineRegisters(loop);
+                                continue;
+                            }
+                            // Inference: the TES height (flags 0) uses the
+                            // same triangle as the flags-5 path, and the
+                            // normal is the flags-5 selected VNML (F-055).
+                            auto otherSurface = ComposePrimaryLandscapeSurface(
+                                *other,
+                                *target,
+                                candidate->worldPosition);
+                            const LandscapeSurfaceCellView otherView{
+                                *target,
+                                other,
+                            };
+                            const auto otherNormal =
+                                ResolveFlags5LandscapeNormals(
+                                    otherView,
+                                    {},
+                                    candidate->worldPosition);
+                            if (!otherSurface || !otherNormal) {
+                                RestoreGrassEngineRegisters(loop);
+                                continue;
+                            }
+                            otherSurface.value.smoothNormal =
+                                otherNormal.value.smoothNormal;
+                            otherSurface.value.faceNormal =
+                                otherNormal.value.smoothNormal;
+                            otherSurface.value.usedFaceNormalBranch = false;
+                            // Colour comes from the TES path's blend, not the
+                            // selected vertex (0x1402AAE30).
+                            const auto tesColor = ComposeTesLandscapeColor(
+                                *other,
+                                *target,
+                                candidate->worldPosition);
+                            if (!tesColor) {
+                                RestoreGrassEngineRegisters(loop);
+                                continue;
+                            }
+                            otherSurface.value.color = *tesColor;
+                            surface = std::move(otherSurface);
+                            neighborSurface = true;
+                            ++result.counters.ngioCorruptedNeighborSurfaces;
                         }
                         if (!surface) {
                             auto status = BaseLandCompileStatus::invalidSurface;
@@ -697,6 +750,9 @@ namespace ogc
                             packed.words.begin(),
                             packed.words.end());
                         ++result.counters.acceptedInstances;
+                        if (neighborSurface) {
+                            ++result.counters.ngioCorruptedNeighborPlaced;
+                        }
                         RestoreGrassEngineRegisters(loop);
                     }
                 }

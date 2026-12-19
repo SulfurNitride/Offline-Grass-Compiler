@@ -1,5 +1,21 @@
 # Change log
 
+## 2026-12-18 - Stage 2: near-cell TES surface for corrupted candidates
+
+- A candidate moved off its LAND by NGIO's reject bug is placed on the LAND of
+  a neighbour that the same NGIO visit loaded, with the TES height, the flags-5
+  normal and the new `ComposeTesLandscapeColor` (`0x1402AAE30`). Unit tests
+  cover the negative-coordinate weights and the no-VCLR white.
+- NGIO's schedule is now simulated before placement; jobs carry their load
+  centre (`NgioWorldTaskSchedule::firstLoadCenter`).
+- The rejection replay falls back to the cell of a sequence's first
+  rejection, for runtime-created and child-worldspace cells.
+- Replay status lines gain neighbour-surface counters;
+  `OGC_NEIGHBOR_SURFACE=0` turns the path off (research).
+- Replay agreement on engine-stable Frostbound leaves: 99.8% for both runs.
+  Stage 1 output is unchanged (Frostbound 7,371 and vanilla 7,610 leaves
+  byte-identical).
+
 ## 2026-12-18 - Stage 2: engine loop register model and NGIO replay oracle
 
 - The base-LAND candidate loop now runs through `GrassEngineLoopState`, a

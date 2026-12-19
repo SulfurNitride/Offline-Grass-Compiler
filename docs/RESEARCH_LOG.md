@@ -1,6 +1,21 @@
 # Research log
 
 
+## 2026-12-18 - Near-cell TES path and replay at 99.8%
+
+**Confirmed (disassembly):** `0x1402AAE30` (TES colour) blends three triangle
+VCLR vertices with `fmodf(world, 128) / 128` weights in four flag cases;
+`0x1402AA920` (TES height) uses the triangle-local position like the primary
+path. Out-struct fields of `0x1402A9390`: `+0x18` quadrant, `+0x40..+0x48`
+triangle vertices, `+0x4C` odd square, `+0x4D` alternate triangle.
+**Confirmed (two engine runs):** placing corrupted candidates on a neighbour's
+LAND only when the same NGIO visit first loaded that neighbour gives the best
+match. A 9×9 search window, the TES colour and a coordinate fallback in the
+replay lookup together raise stable-leaf agreement from 96.2% to 99.8% for
+both runs. Neighbours from earlier visits, or from anywhere in the
+current square, do worse. **Unknown:** a second run-to-run variation with no
+logged hit.
+
 ## 2026-12-18 - NGIO reject register bug and replay oracle
 
 **Confirmed (disassembly, GrassOracle register traces):** NGIO's reject jump

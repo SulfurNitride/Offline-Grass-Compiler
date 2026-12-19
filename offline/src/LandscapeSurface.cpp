@@ -3,6 +3,7 @@
 #include <bit>
 #include <cstddef>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 namespace ogc
@@ -278,6 +279,89 @@ namespace ogc
             result.value.usedDefaultColor = true;
         }
         return result;
+    }
+
+    std::optional<std::array<float, 4>> ComposeTesLandscapeColor(
+        const LandscapeRecord& landscape,
+        const std::array<std::int32_t, 2>& cellCoordinates,
+        const std::array<float, 2>& worldPosition)
+    {
+        const auto descriptor = BuildLandscapeGrassDescriptor(
+            cellCoordinates,
+            worldPosition);
+        if (!descriptor) {
+            return std::nullopt;
+        }
+        // 0x1402AAE30 reads loaded colours at +0x2D48, quadrant-major
+        // 17x17, scaled by 1/255 (0x141AD2810).
+        std::array<std::array<float, 3>, 3> vertex{};
+        for (std::size_t index = 0; index < 3; ++index) {
+            if (!landscape.colors) {
+                // 0x142029E30..0x142029E3C: 1.0
+                vertex[index] = { 1.0F, 1.0F, 1.0F };
+                continue;
+            }
+            const auto cellVertex = ResolveLandscapeVertexIndex(
+                descriptor->quadrant,
+                descriptor->trianglePositions[index]);
+            if (!cellVertex) {
+                return std::nullopt;
+            }
+            const auto sampled = SampleSelectedColor(
+                *landscape.colors,
+                *cellVertex);
+            vertex[index] = { sampled[0], sampled[1], sampled[2] };
+        }
+        constexpr float kSpacing = 128.0F;            // 0x1417A7954
+        constexpr float kInverseSpacing = 0.0078125F; // 0x1417A793C
+        const float fx =
+            std::fmod(worldPosition[0], kSpacing) * kInverseSpacing;
+        const float fy =
+            std::fmod(worldPosition[1], kSpacing) * kInverseSpacing;
+        const float oneMinusX = 1.0F - fx;
+        const float oneMinusY = 1.0F - fy;
+        const float alpha = 1.0F;
+        std::array<float, 4> color{};
+        const auto& v0 = vertex[0];
+        const auto& v1 = vertex[1];
+        const auto& v2 = vertex[2];
+        if (!descriptor->oddSquare) {
+            if (!descriptor->alternateTriangle) {
+                // 0x1402AB08D
+                for (std::size_t c = 0; c < 3; ++c) {
+                    color[c] = (v0[c] * fx + oneMinusX * v1[c]) * oneMinusY +
+                        v2[c] * fy;
+                }
+                color[3] = (fx + oneMinusX) * alpha * oneMinusY + alpha * fy;
+            }
+            else {
+                // 0x1402AB126
+                for (std::size_t c = 0; c < 3; ++c) {
+                    color[c] = (v2[c] * fx + v0[c] * oneMinusX) * fy +
+                        oneMinusY * v1[c];
+                }
+                color[3] = oneMinusY * alpha + alpha * fy;
+            }
+        }
+        else {
+            if (!descriptor->alternateTriangle) {
+                // 0x1402AB1CD
+                for (std::size_t c = 0; c < 3; ++c) {
+                    color[c] = (v0[c] * oneMinusX + v1[c] * fx) * oneMinusY +
+                        v2[c] * fy;
+                }
+                color[3] = (fx + oneMinusX) * alpha * oneMinusY + alpha * fy;
+            }
+            else {
+                // 0x1402AB28F
+                for (std::size_t c = 0; c < 3; ++c) {
+                    color[c] = (v0[c] * fx + v2[c] * oneMinusX) * fy +
+                        oneMinusY * v1[c];
+                }
+                color[3] = oneMinusY * alpha + alpha * fy;
+            }
+        }
+        return color;
     }
 
     LandscapeSurfaceNormalResult ResolveFlags5LandscapeNormals(

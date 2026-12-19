@@ -85,6 +85,15 @@ namespace ogc
                 reconstructedHeights,
             const std::array<std::int32_t, 2>& cellCoordinates,
             const std::array<float, 2>& worldPosition);
+    // The TES colour lookup (0x1401A0240 -> 0x1402AAE30, Skyrim 1.6.1170):
+    // the three triangle vertices' VCLR colours blended with weights
+    // fmodf(world, 128) / 128. Those weights keep the sign of a negative
+    // world coordinate, so west and south of the origin they fall outside
+    // [0, 1]. No VCLR gives white. Nullopt when no descriptor exists.
+    [[nodiscard]] std::optional<std::array<float, 4>> ComposeTesLandscapeColor(
+        const LandscapeRecord& landscape,
+        const std::array<std::int32_t, 2>& cellCoordinates,
+        const std::array<float, 2>& worldPosition);
     [[nodiscard]] LandscapeSurfaceNormalResult ResolveFlags5LandscapeNormals(
         const LandscapeSurfaceCellView& owningCell,
         std::span<const LandscapeSurfaceCellView> neighboringCells,

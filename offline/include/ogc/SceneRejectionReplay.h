@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <map>
 #include <utility>
 #include <vector>
@@ -55,9 +56,15 @@ namespace ogc
             const std::filesystem::path& path,
             std::string& error);
 
+        // Looks the sequence up by runtime cell, then by the coordinates of
+        // its first rejection: that check precedes any register corruption,
+        // so it lies inside the generated cell. The fallback covers cells the
+        // engine creates at runtime (0xFF... FormIDs) and child-worldspace
+        // cells whose logged CELL differs from the plugin's.
         [[nodiscard]] const CellSequence* Find(
             const std::string& worldspaceEditorId,
-            std::uint32_t runtimeCellFormId) const noexcept;
+            std::uint32_t runtimeCellFormId,
+            const std::array<std::int32_t, 2>& coordinates) const noexcept;
 
         struct Summary
         {
@@ -78,6 +85,10 @@ namespace ogc
             std::pair<std::string, std::uint32_t>,
             std::unique_ptr<CellSequence>>
             cells_;
+        std::map<
+            std::tuple<std::string, std::int32_t, std::int32_t>,
+            const CellSequence*>
+            byCoordinates_;
         std::size_t rejections_{};
     };
 

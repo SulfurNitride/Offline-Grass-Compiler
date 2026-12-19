@@ -99,6 +99,7 @@ namespace ogc
                     };
                     result.loadedCells.insert(loaded);
                     ++result.generations[loaded];
+                    result.firstLoadCenter.emplace(loaded, loadedCenter);
                     const auto x = bestX + dx;
                     const auto y = bestY + dy;
                     if (x < 0 || x >= side || y < 0 || y >= side ||

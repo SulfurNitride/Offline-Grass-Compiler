@@ -145,6 +145,9 @@ namespace
         // Times NGIO's PrecacheGrass schedule makes the engine generate this
         // cell; each generation appends one CGID document.
         std::size_t ngioGenerations{ 1 };
+        // The centre of the loaded square during the first generation
+        // (--ngio-task-grid only).
+        std::optional<std::array<std::int32_t, 2>> ngioLoadCenter;
         std::string worldspaceEditorId;
         std::optional<std::uint8_t> rawWorldspaceFlags;
         std::optional<std::uint16_t> cellFlags;
@@ -1873,6 +1876,92 @@ int main(int argc, char** argv)
             return true;
         };
     // Places one engine-matching cell, with the replayed rejections if any.
+    // Neighbour LANDs for candidates that NGIO's reject bug moves into
+    // another cell. OGC_NEIGHBOR_SURFACE=0 disables it (research).
+    // Indexes positions in `jobs`; Reset() whenever `jobs` is reordered
+    // or replaced.
+    struct NeighborCache
+    {
+        std::mutex mutex;
+        bool indexed{};
+        std::map<std::tuple<std::string, std::int32_t, std::int32_t>, std::size_t>
+            jobByCell;
+        std::map<std::size_t, std::unique_ptr<ogc::LandscapeRecord>> decoded;
+
+        void Reset()
+        {
+            const std::scoped_lock lock(mutex);
+            indexed = false;
+            jobByCell.clear();
+            decoded.clear();
+        }
+    };
+    NeighborCache neighborCache;
+    const bool neighborSurfaces = [] {
+        const char* text = std::getenv("OGC_NEIGHBOR_SURFACE");
+        return text == nullptr || std::string_view(text) != "0";
+    }();
+    const auto neighborLandscape = [&](const CellJob& owner,
+                                       const std::array<std::int32_t, 2>& cell)
+        -> const ogc::LandscapeRecord* {
+        const std::scoped_lock lock(neighborCache.mutex);
+        if (!neighborCache.indexed) {
+            for (std::size_t index = 0; index < jobs.size(); ++index) {
+                neighborCache.jobByCell.emplace(
+                    std::make_tuple(
+                        jobs[index].worldspaceEditorId,
+                        jobs[index].coordinates[0],
+                        jobs[index].coordinates[1]),
+                    index);
+            }
+            neighborCache.indexed = true;
+        }
+        const auto found = neighborCache.jobByCell.find(
+            std::make_tuple(owner.worldspaceEditorId, cell[0], cell[1]));
+        if (found == neighborCache.jobByCell.end()) {
+            return nullptr;
+        }
+        // Only a neighbour first loaded by the same NGIO visit counts. One
+        // that an earlier visit loaded is attached by now, and the TES
+        // lookup (0x14019FFC0) accepts only cell states 3-7 (Inference:
+        // attached is 8). Measured on two engine runs; the square around the
+        // load centre loses about 3% of stable leaves.
+        const auto& neighborJob = jobs[found->second];
+        if (!owner.ngioLoadCenter || !neighborJob.ngioLoadCenter ||
+            *owner.ngioLoadCenter != *neighborJob.ngioLoadCenter) {
+            return nullptr;
+        }
+        auto& slot = neighborCache.decoded[found->second];
+        if (slot) {
+            return slot.get();
+        }
+        const auto& job = jobs[found->second];
+        if (job.soulCairnInitializationIndex != kNoSoulCairnInitialization) {
+            return nullptr;
+        }
+        const auto& input = inputs[job.winningPluginIndex];
+        const auto& record =
+            input.snapshot.Index().records[job.winningRecordIndex];
+        const auto payload =
+            ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
+        if (!payload) {
+            return nullptr;
+        }
+        auto landscape = ogc::DecodeLandscapeRecord(payload.bytes, record);
+        if (!landscape) {
+            return nullptr;
+        }
+        if (job.missingHeightLandDefault &&
+            !ogc::ApplyMissingHeightLandInitialization(
+                landscape.value,
+                *job.missingHeightLandDefault)) {
+            return nullptr;
+        }
+        slot = std::make_unique<ogc::LandscapeRecord>(
+            std::move(landscape.value));
+        return slot.get();
+    };
+
     // Per replayed cell: worldspace, x, y, consumed, expected. Written to
     // OGC_REPLAY_STATUS_FILE when set (research only).
     std::mutex replayStatusMutex;
@@ -1904,6 +1993,10 @@ int main(int argc, char** argv)
             runtimeCell ? runtimeCell.value : 0u);
         auto settings = compileSettings;
         settings.sceneQueryPolicy = ogc::GrassSceneQueryPolicy::requireQuery;
+        const ogc::NeighborLandscapeProvider neighbors =
+            [&](const std::array<std::int32_t, 2>& cell) {
+                return neighborLandscape(job, cell);
+            };
         auto placed = ogc::CompileBaseLandCell(
             ogc::LandscapeSurfaceCellView{
                 job.coordinates,
@@ -1914,7 +2007,8 @@ int main(int argc, char** argv)
             job.waterResolution,
             settings,
             &query,
-            &identity);
+            &identity,
+            neighborSurfaces ? &neighbors : nullptr);
         if (query.Expected() != 0) {
             const std::scoped_lock lock(replayStatusMutex);
             replayStatus.push_back(
@@ -1926,7 +2020,11 @@ int main(int argc, char** argv)
                 std::to_string(placed.counters.ngioCorruptedNearCandidates) +
                 '\t' +
                 std::to_string(placed.counters.ngioCorruptedDiscarded) +
-                '\t' + RuntimeCellHex(runtimeCell ? runtimeCell.value : 0u));
+                '\t' + RuntimeCellHex(runtimeCell ? runtimeCell.value : 0u) +
+                '\t' +
+                std::to_string(placed.counters.ngioCorruptedNeighborSurfaces) +
+                '\t' +
+                std::to_string(placed.counters.ngioCorruptedNeighborPlaced));
         }
         return placed;
     };
@@ -2448,6 +2546,93 @@ int main(int argc, char** argv)
     const auto soulCairnInitializationSnapshot =
         std::move(soulCairnInitializationContexts);
 
+    // NGIO's PrecacheGrass schedule (--ngio-task-grid). Simulated before
+    // placement: the neighbour LAND rule needs each cell's load centre.
+    std::map<Key, std::set<std::array<std::int32_t, 2>>> existingCells;
+    std::map<std::tuple<Key, std::int32_t, std::int32_t>, const CellDefinition*>
+        childCellAt;
+    for (const auto& winner : winners.value) {
+        if (!ngioTaskGrid) {
+            break;
+        }
+        const auto& input = inputs[winner.pluginIndex];
+        const auto& record =
+            input.snapshot.Index().records[winner.recordIndex];
+        if (winner.deleted || record.type != kCell ||
+            (record.flags & kRecordPersistentFlag) != 0 ||
+            record.worldspaceFormId == 0) {
+            continue;
+        }
+        const auto definition = cellDefinitions.find(MakeKey(winner.key));
+        if (definition == cellDefinitions.end() ||
+            !definition->second.record.coordinates) {
+            continue;
+        }
+        const auto worldspace = resolver.value.ResolveReference(
+            winner.pluginIndex,
+            record.worldspaceFormId,
+            ogc::OutOfRangeMasterPolicy::resolveToSource);
+        if (!worldspace || !worldspace.value) {
+            continue;
+        }
+        existingCells[MakeKey(*worldspace.value)].insert(
+            *definition->second.record.coordinates);
+        childCellAt.emplace(
+            std::make_tuple(
+                MakeKey(*worldspace.value),
+                (*definition->second.record.coordinates)[0],
+                (*definition->second.record.coordinates)[1]),
+            &definition->second);
+    }
+
+    // Fixed Dimensions worlds (DATA 0x40) always load the square
+    // around WCTR. Confirmed on all 13 five-master 0x40 worlds with
+    // grass, KatariahWorld and FallowstoneCaveWorldEnd included.
+    const auto fixedCenterOf = [](const WorldspaceDefinition& definition) {
+        std::optional<std::array<std::int32_t, 2>> fixedCenterCell;
+        if (definition.record.flags &&
+            (*definition.record.flags & ogc::kWorldspaceFixedDimensions) != 0 &&
+            definition.record.fixedCenterCell) {
+            fixedCenterCell = std::array<std::int32_t, 2>{
+                (*definition.record.fixedCenterCell)[0],
+                (*definition.record.fixedCenterCell)[1],
+            };
+        }
+        return fixedCenterCell;
+    };
+    // Each world's schedule is independent; simulate them in parallel.
+    std::vector<const std::pair<const Key, WorldspaceDefinition>*>
+        worldOrder;
+    for (const auto& entry : worldspaceDefinitions) {
+        worldOrder.push_back(&entry);
+    }
+    const std::set<std::array<std::int32_t, 2>> noCells;
+    std::vector<ogc::NgioWorldTaskSchedule> schedules(worldOrder.size());
+    ParallelFor(ngioTaskGrid ? worldOrder.size() : 0u, threads, [&](std::size_t index) {
+        const auto cells = existingCells.find(worldOrder[index]->first);
+        schedules[index] = ogc::SimulateNgioWorldTaskSchedule(
+            cells == existingCells.end() ? noCells : cells->second,
+            ngioGridsToLoad,
+            fixedCenterOf(worldOrder[index]->second));
+    });
+    if (ngioTaskGrid) {
+        std::map<Key, std::size_t> worldIndexOf;
+        for (std::size_t index = 0; index < worldOrder.size(); ++index) {
+            worldIndexOf.emplace(worldOrder[index]->first, index);
+        }
+        for (auto& job : jobs) {
+            const auto world = worldIndexOf.find(MakeKey(job.worldspace));
+            if (world == worldIndexOf.end()) {
+                continue;
+            }
+            const auto& centers = schedules[world->second].firstLoadCenter;
+            const auto center = centers.find(job.coordinates);
+            if (center != centers.end()) {
+                job.ngioLoadCenter = center->second;
+            }
+        }
+    }
+
     if (deferPlacement) {
         // The same inputs the plan loop used: the decoded LAND, the planned
         // Soul Cairn initialization, the effective grass links and the water.
@@ -2527,46 +2712,13 @@ int main(int argc, char** argv)
                    right.coordinates[1],
                    right.coordinates[0]);
     });
+    neighborCache.Reset();
     EmitLandSupplierConflicts(jobs, inputs, cellDefinitions);
 
     if (ngioTaskGrid) {
         // Publish exactly the cells NGIO's PrecacheGrass scheduler loads, and
         // build UseLandData child worlds from their parent's LAND. Both rules
         // are confirmed by experiments/engine-reference-sweep.md.
-        std::map<Key, std::set<std::array<std::int32_t, 2>>> existingCells;
-        std::map<std::tuple<Key, std::int32_t, std::int32_t>, const CellDefinition*>
-            childCellAt;
-        for (const auto& winner : winners.value) {
-            const auto& input = inputs[winner.pluginIndex];
-            const auto& record =
-                input.snapshot.Index().records[winner.recordIndex];
-            if (winner.deleted || record.type != kCell ||
-                (record.flags & kRecordPersistentFlag) != 0 ||
-                record.worldspaceFormId == 0) {
-                continue;
-            }
-            const auto definition = cellDefinitions.find(MakeKey(winner.key));
-            if (definition == cellDefinitions.end() ||
-                !definition->second.record.coordinates) {
-                continue;
-            }
-            const auto worldspace = resolver.value.ResolveReference(
-                winner.pluginIndex,
-                record.worldspaceFormId,
-                ogc::OutOfRangeMasterPolicy::resolveToSource);
-            if (!worldspace || !worldspace.value) {
-                continue;
-            }
-            existingCells[MakeKey(*worldspace.value)].insert(
-                *definition->second.record.coordinates);
-            childCellAt.emplace(
-                std::make_tuple(
-                    MakeKey(*worldspace.value),
-                    (*definition->second.record.coordinates)[0],
-                    (*definition->second.record.coordinates)[1]),
-                &definition->second);
-        }
-
         const auto landOwner = [&](const Key& start) -> std::optional<Key> {
             auto current = start;
             for (std::size_t depth = 0;
@@ -2601,36 +2753,6 @@ int main(int argc, char** argv)
                 index);
         }
 
-        // Fixed Dimensions worlds (DATA 0x40) always load the square
-        // around WCTR. Confirmed on all 13 five-master 0x40 worlds with
-        // grass, KatariahWorld and FallowstoneCaveWorldEnd included.
-        const auto fixedCenterOf = [](const WorldspaceDefinition& definition) {
-            std::optional<std::array<std::int32_t, 2>> fixedCenterCell;
-            if (definition.record.flags &&
-                (*definition.record.flags & ogc::kWorldspaceFixedDimensions) != 0 &&
-                definition.record.fixedCenterCell) {
-                fixedCenterCell = std::array<std::int32_t, 2>{
-                    (*definition.record.fixedCenterCell)[0],
-                    (*definition.record.fixedCenterCell)[1],
-                };
-            }
-            return fixedCenterCell;
-        };
-        // Each world's schedule is independent; simulate them in parallel.
-        std::vector<const std::pair<const Key, WorldspaceDefinition>*>
-            worldOrder;
-        for (const auto& entry : worldspaceDefinitions) {
-            worldOrder.push_back(&entry);
-        }
-        const std::set<std::array<std::int32_t, 2>> noCells;
-        std::vector<ogc::NgioWorldTaskSchedule> schedules(worldOrder.size());
-        ParallelFor(worldOrder.size(), threads, [&](std::size_t index) {
-            const auto cells = existingCells.find(worldOrder[index]->first);
-            schedules[index] = ogc::SimulateNgioWorldTaskSchedule(
-                cells == existingCells.end() ? noCells : cells->second,
-                ngioGridsToLoad,
-                fixedCenterOf(worldOrder[index]->second));
-        });
 
         std::vector<CellJob> scheduled;
         scheduled.reserve(jobs.size());
@@ -2644,6 +2766,14 @@ int main(int argc, char** argv)
                 [&](const std::array<std::int32_t, 2>& cell) -> std::size_t {
                 const auto found = schedule.generations.find(cell);
                 return found == schedule.generations.end() ? 1u : found->second;
+            };
+            const auto loadCenterAt = [&](const std::array<std::int32_t, 2>& cell)
+                -> std::optional<std::array<std::int32_t, 2>> {
+                const auto found = schedule.firstLoadCenter.find(cell);
+                if (found == schedule.firstLoadCenter.end()) {
+                    return std::nullopt;
+                }
+                return found->second;
             };
             const auto owner = landOwner(worldKey);
             std::size_t kept = 0;
@@ -2689,6 +2819,7 @@ int main(int argc, char** argv)
                         clone.placementResult.reset();
                     }
                     clone.ngioGenerations = generationsAt(cell);
+                    clone.ngioLoadCenter = loadCenterAt(cell);
                     scheduled.push_back(std::move(clone));
                     ++parentLand;
                 }
@@ -2704,6 +2835,8 @@ int main(int argc, char** argv)
                         scheduled.push_back(job);
                         scheduled.back().ngioGenerations =
                             generationsAt(job.coordinates);
+                        scheduled.back().ngioLoadCenter =
+                            loadCenterAt(job.coordinates);
                         ++kept;
                     } else {
                         ++omitted;
@@ -2746,6 +2879,7 @@ int main(int argc, char** argv)
                 std::to_string(missingParentLand));
         }
         jobs = std::move(scheduled);
+        neighborCache.Reset();
     }
 
     std::size_t generationFailedCells = generateGrass ?

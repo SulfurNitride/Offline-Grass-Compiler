@@ -7,6 +7,7 @@
 #include "ogc/WorldspaceRecords.h"
 
 #include <array>
+#include <functional>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -90,6 +91,12 @@ namespace ogc
         // modelled, also dropped).
         std::uint64_t ngioCorruptedDiscarded{};
         std::uint64_t ngioCorruptedNearCandidates{};
+        // Of those near ones, how many took another cell's LAND surface
+        // (the engine's TES fallback), and how many of those were placed.
+        // A placed one's colour is the selected VCLR; the engine's colour
+        // path (0x1402AAE30) is not verified.
+        std::uint64_t ngioCorruptedNeighborSurfaces{};
+        std::uint64_t ngioCorruptedNeighborPlaced{};
         std::uint64_t sceneRelocated{};
         std::uint64_t sceneUnsupported{};
         std::uint64_t sceneErrors{};
@@ -142,6 +149,13 @@ namespace ogc
         std::size_t newInstanceCount,
         std::uint32_t halfwordStride = kGrassInstanceHalfwordStride) noexcept;
 
+    // The LAND of another cell of the same worldspace pass, or null when that
+    // cell is not loaded or has none. Used only for candidates that NGIO's
+    // reject bug moves out of the owning LAND: the engine then takes the
+    // height from TES (0x140203C78). Must be thread-safe.
+    using NeighborLandscapeProvider = std::function<const LandscapeRecord*(
+        const std::array<std::int32_t, 2>&)>;
+
     [[nodiscard]] BaseLandCompileResult CompileBaseLandCell(
         const LandscapeSurfaceCellView& owningCell,
         const EffectiveLandscapeGrassLinks& grassLinks,
@@ -149,5 +163,6 @@ namespace ogc
         const WaterResolution& water,
         const BaseLandCompileSettings& settings = {},
         const GrassSceneQuery* sceneQuery = nullptr,
-        const GrassSceneCellIdentity* cellIdentity = nullptr);
+        const GrassSceneCellIdentity* cellIdentity = nullptr,
+        const NeighborLandscapeProvider* neighbors = nullptr);
 }

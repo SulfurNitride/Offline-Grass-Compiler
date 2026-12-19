@@ -25,6 +25,10 @@ namespace ogc
         // bGenerateGrassDataFiles the engine appends one CGID document per
         // generation, so this is the document count of the leaf.
         std::map<std::array<std::int32_t, 2>, std::size_t> generations;
+        // The load centre of each cell's first generation: the engine has
+        // the uGridsToLoad square around it attached while it generates.
+        std::map<std::array<std::int32_t, 2>, std::array<std::int32_t, 2>>
+            firstLoadCenter;
     };
 
     // Reproduces GidFileWorldGenerateTask::FindBestTodo/RunOne

@@ -103,18 +103,41 @@ namespace ogc
             });
             ++replay->rejections_;
         }
+        for (const auto& [key, sequence] : replay->cells_) {
+            if (key.first.empty() || sequence->rejections.empty()) {
+                continue;
+            }
+            const auto& first = sequence->rejections.front();
+            const auto cellX = static_cast<std::int32_t>(std::floor(
+                static_cast<double>(std::bit_cast<float>(first.x)) / 4096.0));
+            const auto cellY = static_cast<std::int32_t>(std::floor(
+                static_cast<double>(std::bit_cast<float>(first.y)) / 4096.0));
+            // Two sequences at the same coordinates: keep neither.
+            const auto [slot, inserted] = replay->byCoordinates_.emplace(
+                std::make_tuple(key.first, cellX, cellY), sequence.get());
+            if (!inserted) {
+                slot->second = nullptr;
+            }
+        }
         return replay;
     }
 
     const SceneRejectionReplay::CellSequence* SceneRejectionReplay::Find(
         const std::string& worldspaceEditorId,
-        std::uint32_t runtimeCellFormId) const noexcept
+        std::uint32_t runtimeCellFormId,
+        const std::array<std::int32_t, 2>& coordinates) const noexcept
     {
         auto position = cells_.find({ worldspaceEditorId, runtimeCellFormId });
         if (position == cells_.end()) {
             position = cells_.find({ std::string(), runtimeCellFormId });
         }
-        return position == cells_.end() ? nullptr : position->second.get();
+        if (position != cells_.end()) {
+            return position->second.get();
+        }
+        const auto byCoordinates = byCoordinates_.find(
+            { worldspaceEditorId, coordinates[0], coordinates[1] });
+        return byCoordinates == byCoordinates_.end() ?
+            nullptr : byCoordinates->second;
     }
 
     SceneRejectionReplay::Summary SceneRejectionReplay::Summarize()
@@ -166,7 +189,8 @@ namespace ogc
         const GrassSceneCellIdentity& identity,
         const std::string& worldspaceEditorId,
         std::uint32_t runtimeCellFormId) noexcept :
-        sequence_(replay.Find(worldspaceEditorId, runtimeCellFormId)),
+        sequence_(replay.Find(
+            worldspaceEditorId, runtimeCellFormId, identity.coordinates)),
         identity_(identity),
         worldspaceEditorId_(worldspaceEditorId),
         runtimeCell_(runtimeCellFormId)
