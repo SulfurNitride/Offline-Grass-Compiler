@@ -154,6 +154,34 @@ namespace
             "instances belong to one worldspace");
     }
 
+    void CapsuleRadiusFromBounds()
+    {
+        // NGIO 0173e22 src/RaycastHelper.cpp:321-339 with the default 0.3f.
+        GrassObjectBounds bounds;
+        bounds.minimum = { -50, -40, 0 };
+        bounds.maximum = { 49, 40, 30 };
+        Require(Near(NgioCapsuleRadiusForBounds(bounds), 7.425F), "width 99 gives 7.425");
+        bounds.minimum = { -20, -71, 0 };
+        bounds.maximum = { 20, 71, 30 };
+        Require(Near(NgioCapsuleRadiusForBounds(bounds), 10.65F), "the wider Y side decides");
+        bounds.minimum[0] = 0;
+        Require(Near(NgioCapsuleRadiusForBounds(bounds), 6.0F), "a zero X bound gives 20 x 0.3");
+        Require(Near(NgioCapsuleRadiusForBounds(std::nullopt), 6.0F), "no bounds gives 20 x 0.3");
+
+        // The query records the first candidate's radius, also in a world
+        // with no collision objects.
+        NgioCollisionWorld world;
+        const NgioWorldSceneQuery query(world, std::nullopt, {}, {});
+        GrassSceneCandidate first;
+        first.objectBounds = GrassObjectBounds{ { -50, -40, 0 }, { 49, 40, 30 } };
+        GrassSceneCandidate second;
+        Require(!query.FirstCandidateRadius(), "no radius before a check");
+        (void)query.Evaluate(first);
+        (void)query.Evaluate(second);
+        Require(query.FirstCandidateRadius() && Near(*query.FirstCandidateRadius(), 7.425F),
+            "the first candidate's radius is kept");
+    }
+
     void OversizeInstances()
     {
         NgioCollisionWorld world;
@@ -182,6 +210,7 @@ int main()
         TransformsAndRotation();
         CapsuleQueries();
         OversizeInstances();
+        CapsuleRadiusFromBounds();
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';
         return 1;

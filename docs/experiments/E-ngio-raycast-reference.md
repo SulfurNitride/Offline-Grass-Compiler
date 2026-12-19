@@ -411,3 +411,24 @@ progress) is covered by `FlatHullWithRepeatedPoints`.
 
 198 of the 204 missed stable leaves hold a mispredicted labelled check.
 The run uses run A's per-launch radii; the radius rule is still open.
+
+### Deriving the radius (2026-12-19)
+
+Object-aware mode without `--ngio-capsule-radius` places cells in NGIO's
+order until one has a candidate, and uses that candidate's radius. Order:
+worlds in reverse WRLD form-array order (`0173e22`
+`src/GidFileCache.cpp:388-409, 435-440`; matches run A's log), load centres
+in `SimulateNgioWorldTaskSchedule` order, the centre cell first, then the
+visit's other newly generated cells row by row from the bottom left
+(Inference). A cell's first candidate does not depend on the radius.
+
+| Load order | Derived | Deciding cell |
+| --- | --- | --- |
+| Frostbound | 7.425 | DLC2SolstheimWorld(-2,-2) (= launch-1 fit) |
+| Five masters | 7.95 | DLC2SolstheimWorld(-2,-2) |
+
+Frostbound with the derived radius only: 3,852 of 5,073 stable leaves
+(75.93%) against both runs. By world: 1,306 of 1,319 (99.0%) for worlds run
+A generated wholly in launch 1; 2,546 of 3,754 for worlds that span launches
+2 and 3, which used 10.65 and 8.775. The comparison needs a single-launch
+reference run to score the whole mode.

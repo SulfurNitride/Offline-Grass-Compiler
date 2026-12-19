@@ -1,6 +1,15 @@
 # Current findings
 
 
+## 2026-12-19 - The object-aware mode derives NGIO's capsule radius itself
+
+**Confirmed (source and measurement):** NGIO visits worlds in reverse WRLD
+form-array order, and its first check fixes the capsule radius for the
+process. Finding that check offline gives Frostbound's launch-1 radius
+(7.425 at DLC2SolstheimWorld(-2,-2)). A run that NGIO restarts takes a new
+radius at each restart; restarts are runtime events and stay **Unknown**
+offline, so the mode models one uninterrupted launch.
+
 ## 2026-12-19 - Objects outside the grid are present when they are large references
 
 **Confirmed (measurement):** in NGIO's physics world during a visit, objects

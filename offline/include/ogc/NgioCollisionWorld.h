@@ -322,6 +322,13 @@ namespace ogc
     // NGIO's capsule check (RaycastHelper.cpp at 0173e22): from z - 5 to
     // z + 150, one radius for the whole run (the resize never lands), the
     // default layer mask 1 2 13 20 31, first hit rejects.
+    // NGIO 0173e22 src/RaycastHelper.cpp:321-339: half the larger half-width
+    // of the grass bounds, times Ray-cast-width-multiplier (default 0.3f,
+    // include/GrassControl/Config.h:29); 20 times it when an X bound is 0.
+    [[nodiscard]] float NgioCapsuleRadiusForBounds(
+        const std::optional<GrassObjectBounds>& bounds,
+        double widthMultiplier = static_cast<double>(0.3F)) noexcept;
+
     struct NgioCapsuleSettings
     {
         float radius{ 6.0F };
@@ -363,6 +370,12 @@ namespace ogc
 
         [[nodiscard]] std::uint32_t Checks() const noexcept { return checks_; }
         [[nodiscard]] std::uint32_t Rejections() const noexcept { return rejections_; }
+        // NGIO's radius for the first candidate evaluated: a process keeps
+        // its first check's radius (hkpCapsuleShape resize writes +0x28).
+        [[nodiscard]] std::optional<float> FirstCandidateRadius() const noexcept
+        {
+            return firstRadius_;
+        }
 
     private:
         const NgioCollisionWorld& world_;
@@ -371,6 +384,7 @@ namespace ogc
         GrassSceneCellIdentity identity_;
         mutable std::uint32_t checks_{};
         mutable std::uint32_t rejections_{};
+        mutable std::optional<float> firstRadius_;
     };
 }
 

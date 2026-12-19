@@ -1,6 +1,22 @@
 # Research log
 
 
+## 2026-12-19 - NGIO's world order and the derived radius
+
+**Confirmed (source, `0173e22` `src/GidFileCache.cpp:388-409, 435-440`):**
+NGIO queues every WRLD from `TESDataHandler::GetFormArray<TESWorldSpace>()`
+and runs the queue from the back. Run A's logged order (DLC2ApocryphaWorld,
+DLC2SolstheimWorld, the Dawnguard worlds, then Skyrim.esm's in reverse,
+Tamriel last) is reverse definition order (**Confirmed**, run A log).
+**Confirmed (source, `src/RaycastHelper.cpp:321-339`,
+`include/GrassControl/Config.h:29`):** radius = max(|dX|, |dY|) / 4 x 0.3f,
+or 20 x 0.3f when an X bound is 0.
+**Confirmed (measurement):** the object-aware pre-pass derives 7.425 at
+DLC2SolstheimWorld(-2,-2) on Frostbound, the launch-1 radius fitted earlier.
+With it alone, stable leaves of launch-1 worlds match 1,306 of 1,319; worlds
+the reference runs split over later launches (different radii) do not.
+**Unknown:** a single-launch NGIO reference to measure the whole run.
+
 ## 2026-12-19 - Large references and a GJK degeneracy
 
 **Confirmed (measurement):** for objects one ring outside the visit's 5×5

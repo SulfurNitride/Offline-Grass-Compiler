@@ -1973,6 +1973,8 @@ int main(int argc, char** argv)
     std::map<std::tuple<std::string, std::int32_t, std::int32_t>, int> objectLaunchOfCentre;
     std::map<std::string, int> objectLaunchOfWorld;
     std::vector<float> objectLaunchRadii;
+    std::vector<Key> objectWorldVisitOrder;
+    std::map<Key, std::size_t> objectScheduleOf;
     std::atomic<std::uint64_t> objectChecks{ 0 };
     std::atomic<std::uint64_t> objectRejections{ 0 };
     if (cli.objectAware && rejectionReplay) {
@@ -1985,7 +1987,8 @@ int main(int argc, char** argv)
     std::vector<std::string> replayStatus;
     const auto placeEngineCell = [&](
                                      const auto& job,
-                                     const auto& landscapeRecord) {
+                                     const auto& landscapeRecord,
+                                     std::optional<float>* firstRadius = nullptr) {
         if (objectScene.world) {
             const ogc::GrassSceneCellIdentity identity{
                 job.worldspace,
@@ -2045,6 +2048,9 @@ int main(int argc, char** argv)
                 neighborSurfaces ? &neighbors : nullptr);
             objectChecks += query.Checks();
             objectRejections += query.Rejections();
+            if (firstRadius) {
+                *firstRadius = query.FirstCandidateRadius();
+            }
             return placed;
         }
         if (!rejectionReplay) {
@@ -2758,12 +2764,27 @@ int main(int argc, char** argv)
                 objectLaunchRadii.push_back(std::strtof(item.c_str(), nullptr));
             }
         }
-        if (!cli.ngioCapsuleRadius) {
-            EmitError("--mode object-aware needs --ngio-capsule-radius for now "
-                "(derivation of NGIO's first-check radius is not wired yet)");
-            return EXIT_FAILURE;
+        if (cli.ngioCapsuleRadius) {
+            objectCapsule.radius = *cli.ngioCapsuleRadius;
         }
-        objectCapsule.radius = *cli.ngioCapsuleRadius;
+        // NGIO's world order: the TESDataHandler WRLD form array (each world
+        // where its defining plugin adds it), run from the back.
+        for (std::size_t p = 0; p < inputs.size(); ++p) {
+            const auto name = ogc::NormalizePluginName(inputs[p].snapshot.Header().name);
+            for (const auto& record : inputs[p].snapshot.Index().records) {
+                if (record.type != kWorldspace) {
+                    continue;
+                }
+                const auto key = resolver.value.ResolveRecord(p, record.formId);
+                if (key && key.value.plugin == name) {
+                    objectWorldVisitOrder.push_back(MakeKey(key.value));
+                }
+            }
+        }
+        std::reverse(objectWorldVisitOrder.begin(), objectWorldVisitOrder.end());
+        for (std::size_t index = 0; index < worldOrder.size(); ++index) {
+            objectScheduleOf.emplace(worldOrder[index]->first, index);
+        }
         const auto& counters = objectScene.counters;
         std::string unsupported;
         for (const auto& [type, count] : objectScene.unsupported) {
@@ -2783,7 +2804,8 @@ int main(int argc, char** argv)
             ",\"instances\":" + std::to_string(counters.instances) +
             ",\"models\":" + std::to_string(counters.models) +
             ",\"pieces\":" + std::to_string(counters.pieces) +
-            ",\"capsule_radius\":" + std::to_string(objectCapsule.radius) +
+            ",\"capsule_radius\":" + (cli.ngioCapsuleRadius ?
+                std::to_string(objectCapsule.radius) : std::string("null")) +
             ",\"unsupported\":{" + unsupported + "}");
     }
 
@@ -3151,44 +3173,118 @@ int main(int argc, char** argv)
         std::vector<std::optional<ogc::BaseLandCompileResult>> placements(
             jobs.size());
         std::vector<std::string> placementFailures(jobs.size());
-        ParallelFor(jobs.size(), threads, [&](std::size_t index) {
-            const auto& job = jobs[index];
-            if (!job.placementDeferred) {
-                return;
-            }
+        const auto deferredLandscape = [&](const auto& job, std::string& error)
+            -> std::optional<ogc::LandscapeRecord> {
             const auto& input = inputs[job.winningPluginIndex];
             const auto& record =
                 input.snapshot.Index().records[job.winningRecordIndex];
             const auto payload =
                 ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
             if (!payload) {
-                placementFailures[index] = input.path.string() + ": " + payload.error;
-                return;
+                error = input.path.string() + ": " + payload.error;
+                return std::nullopt;
             }
             auto landscape = ogc::DecodeLandscapeRecord(payload.bytes, record);
             if (!landscape) {
-                placementFailures[index] =
-                    input.path.string() + ": " + landscape.error;
-                return;
+                error = input.path.string() + ": " + landscape.error;
+                return std::nullopt;
             }
             if (job.soulCairnInitializationIndex != kNoSoulCairnInitialization &&
                 !ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
                     landscape.value,
                     soulCairnInitializationSnapshot[
                         job.soulCairnInitializationIndex])) {
-                placementFailures[index] =
-                    "planned Soul Cairn initialization was rejected on replay";
-                return;
+                error = "planned Soul Cairn initialization was rejected on replay";
+                return std::nullopt;
             }
             if (job.missingHeightLandDefault &&
                 !ogc::ApplyMissingHeightLandInitialization(
                     landscape.value,
                     *job.missingHeightLandDefault)) {
-                placementFailures[index] =
-                    "planned missing-height LAND initialization was rejected on replay";
+                error = "planned missing-height LAND initialization was rejected on replay";
+                return std::nullopt;
+            }
+            return std::move(landscape.value);
+        };
+        // Object-aware without --ngio-capsule-radius: NGIO keeps its first
+        // check's radius for the process. The first check is the first
+        // candidate of the first cell NGIO generates that has one: worlds in
+        // reverse form-array order (0173e22 src/GidFileCache.cpp:388-409,
+        // 435-440), load centres in schedule order, the centre cell first
+        // (Inference, 3 of 3 launches), then the visit's other new cells
+        // row by row from the bottom left. A cell's first candidate does not
+        // depend on the radius, so the cells are placed until one has one.
+        if (objectScene.world && !cli.ngioCapsuleRadius) {
+            std::map<std::tuple<Key, std::int32_t, std::int32_t>, std::size_t> jobAt;
+            for (std::size_t index = 0; index < jobs.size(); ++index) {
+                if (jobs[index].placementDeferred) {
+                    jobAt.emplace(std::make_tuple(MakeKey(jobs[index].worldspace),
+                        jobs[index].coordinates[0], jobs[index].coordinates[1]), index);
+                }
+            }
+            std::optional<float> derived;
+            std::string decidedAt;
+            for (const auto& world : objectWorldVisitOrder) {
+                const auto schedule = objectScheduleOf.find(world);
+                if (schedule == objectScheduleOf.end()) {
+                    continue;
+                }
+                const auto& plan = schedules[schedule->second];
+                for (const auto& centre : plan.centers) {
+                    std::vector<std::array<std::int32_t, 2>> cells{ centre };
+                    for (std::int32_t dy = -ngioGridsToLoad / 2; dy <= ngioGridsToLoad / 2; ++dy) {
+                        for (std::int32_t dx = -ngioGridsToLoad / 2; dx <= ngioGridsToLoad / 2; ++dx) {
+                            if (dx != 0 || dy != 0) {
+                                cells.push_back({ centre[0] + dx, centre[1] + dy });
+                            }
+                        }
+                    }
+                    for (const auto& cell : cells) {
+                        const auto first = plan.firstLoadCenter.find(cell);
+                        if (first == plan.firstLoadCenter.end() || first->second != centre) {
+                            continue;
+                        }
+                        const auto found = jobAt.find(std::make_tuple(world, cell[0], cell[1]));
+                        if (found == jobAt.end()) {
+                            continue;
+                        }
+                        const auto& job = jobs[found->second];
+                        std::string error;
+                        const auto landscape = deferredLandscape(job, error);
+                        if (!landscape) {
+                            continue;
+                        }
+                        std::optional<float> radius;
+                        (void)placeEngineCell(job, *landscape, &radius);
+                        if (radius) {
+                            derived = radius;
+                            decidedAt = job.worldspaceEditorId + "(" +
+                                std::to_string(cell[0]) + "," + std::to_string(cell[1]) + ")";
+                            break;
+                        }
+                    }
+                    if (derived) break;
+                }
+                if (derived) break;
+            }
+            objectCapsule.radius = derived.value_or(objectCapsule.radius);
+            objectChecks = 0;
+            objectRejections = 0;
+            Emit("\"event\":\"object-capsule-radius\",\"radius\":" +
+                std::to_string(objectCapsule.radius) + ",\"source\":" +
+                JsonString(derived ? "first-check" : "default") +
+                ",\"cell\":" + JsonString(decidedAt));
+        }
+        ParallelFor(jobs.size(), threads, [&](std::size_t index) {
+            const auto& job = jobs[index];
+            if (!job.placementDeferred) {
                 return;
             }
-            placements[index] = placeEngineCell(job, landscape.value);
+            auto landscape = deferredLandscape(job, placementFailures[index]);
+            if (!landscape) {
+                return;
+            }
+            placements[index] = placeEngineCell(job, *landscape);
         });
         for (std::size_t index = 0; index < jobs.size(); ++index) {
             auto& job = jobs[index];

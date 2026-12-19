@@ -1270,10 +1270,28 @@ namespace ogc
         return best;
     }
 
+    float NgioCapsuleRadiusForBounds(
+        const std::optional<GrassObjectBounds>& bounds,
+        double widthMultiplier) noexcept
+    {
+        float radius = 20.0F;
+        if (bounds && bounds->maximum[0] != 0 && bounds->minimum[0] != 0) {
+            const float widthX = std::abs(static_cast<float>(
+                bounds->maximum[0] - bounds->minimum[0]) * 0.5F);
+            const float widthY = std::abs(static_cast<float>(
+                bounds->maximum[1] - bounds->minimum[1]) * 0.5F);
+            radius = std::max(widthX, widthY) * 0.5F;
+        }
+        return static_cast<float>(radius * widthMultiplier);
+    }
+
     GrassSceneQueryResult NgioWorldSceneQuery::Evaluate(
         const GrassSceneCandidate& candidate) const
     {
         GrassSceneQueryResult result;
+        if (!firstRadius_) {
+            firstRadius_ = NgioCapsuleRadiusForBounds(candidate.objectBounds);
+        }
         if (!worldspace_) {
             return result;
         }

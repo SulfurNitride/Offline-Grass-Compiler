@@ -1,5 +1,20 @@
 # Change log
 
+## 2026-12-19 - Stage 2: object-aware derives NGIO's capsule radius
+
+- `--mode object-aware` no longer needs `--ngio-capsule-radius`. Before
+  placement it finds NGIO's first check: worlds in reverse WRLD form-array
+  order, load centres in schedule order, the centre cell first, then the
+  visit's other new cells from the bottom-left row. The radius is reported in
+  a new `object-capsule-radius` event (radius, source, deciding cell).
+- New `NgioCapsuleRadiusForBounds` (NGIO's formula) and
+  `NgioWorldSceneQuery::FirstCandidateRadius`, with unit tests.
+- The deferred-placement LAND decode is shared with the pre-pass; Stage 1
+  output unchanged (Frostbound 7,371 and vanilla 7,610 leaves byte-identical).
+- Frostbound derives 7.425 at DLC2SolstheimWorld(-2,-2), the reference run's
+  first-launch radius; leaves of worlds generated wholly in that launch match
+  1,306 of 1,319 (99.0%). Vanilla derives 7.95 in the same cell.
+
 ## 2026-12-19 - Stage 2: large-reference presence and a GJK fix
 
 - `NgioCollisionWorld` marks large references: every plugin's WRLD RNAM is
