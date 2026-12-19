@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import configparser
 import os
+import re
 from dataclasses import dataclass, field
 
 import mobase
@@ -181,11 +182,73 @@ NGIO_DEFAULTS = {
     ("RayCastConfig", "Ray-cast-ignore-forms"): "",
     ("RayCastConfig", "Ray-cast-texture-forms"): "",
     ("RayCastConfig", "Ray-cast-ignore-grass-forms"): "",
-    ("RayCastConfig", "Ray-cast-mode"): "1",
     ("RayCastConfig", "Ray-cast-width"): "0",
     ("RayCastConfig", "Ray-cast-width-multiplier"): "0.3",
     ("RayCastConfig", "Grass-cliffs-enabled"): "true",
 }
+
+# The ray-cast settings the compiler applies: (INI key, compiler option, kind).
+RAY_SETTINGS = [
+    ("Ray-cast-height", "--ngio-ray-height", "number"),
+    ("Ray-cast-depth", "--ngio-ray-depth", "number"),
+    ("Ray-cast-collision-layers", "--ngio-collision-layers", "text"),
+    ("Ray-cast-width", "--ngio-ray-width", "number"),
+    ("Ray-cast-width-multiplier", "--ngio-ray-width-multiplier", "number"),
+    ("Ray-cast-ignore-forms", "--ngio-ignore-forms", "text"),
+    ("Ray-cast-ignore-grass-forms", "--ngio-ignore-grass-forms", "text"),
+]
+
+_DECIMAL = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+
+
+def simpleini_bool(value: str) -> bool:
+    """CSimpleIniA::GetBoolValue with NGIO's default of false."""
+    if value[:1] in ("t", "T", "y", "Y", "1"):
+        return True
+    if value[:2].lower() == "on":
+        return True
+    return False
+
+
+def simpleini_double(value: str) -> float | None:
+    """CSimpleIniA::GetDoubleValue: the whole value must be a number, else 0.
+
+    None when the value is not a plain decimal number (strtod forms such as hex
+    or inf that the compiler does not take)."""
+    if not value:
+        return 0.0
+    if _DECIMAL.fullmatch(value):
+        return float(value)
+    return None if re.fullmatch(r"[+-]?(0[xX][0-9a-fA-F.]+(p[+-]?\d+)?|inf(inity)?|nan)", value, re.I) else 0.0
+
+
+def simpleini_long(value: str) -> int:
+    """CSimpleIniA::GetLongValue: decimal or 0x hex, else 0."""
+    match = re.fullmatch(r"([+-]?)(0[xX][0-9a-fA-F]+|\d+)", value)
+    if not match:
+        return 0
+    number = int(match.group(2), 16 if match.group(2)[:2].lower() == "0x" else 10)
+    return -number if match.group(1) == "-" else number
+
+
+def read_simpleini(text: str) -> dict:
+    """Keys of an INI as CSimpleIniA (case-insensitive) reads them: values
+    trimmed, no inline comments, the last duplicate wins."""
+    values = {}
+    section = ""
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line[0] in ";#":
+            continue
+        if line.startswith("["):
+            close = line.find("]")
+            if close > 0:
+                section = line[1:close].strip().lower()
+            continue
+        key, equals, value = line.partition("=")
+        if equals and key.strip():
+            values[(section, key.strip().lower())] = value.strip()
+    return values
 
 
 @dataclass
@@ -193,22 +256,31 @@ class NgioSettings:
     installed: bool = False
     ini_path: str = ""
     values: dict = field(default_factory=dict)
+    object_configs: list = field(default_factory=list)
+
+    def present(self, section: str, key: str) -> bool:
+        return (section.lower(), key.lower()) in self.values
 
     def raw(self, section: str, key: str) -> str:
         return self.values.get((section.lower(), key.lower()), NGIO_DEFAULTS[(section, key)])
 
     def flag(self, section: str, key: str) -> bool:
-        return self.raw(section, key).strip().lower() in ("true", "1", "yes", "on")
+        return simpleini_bool(self.raw(section, key))
 
     def number(self, section: str, key: str) -> float:
-        try:
-            return float(self.raw(section, key).strip())
-        except ValueError:
-            return float(NGIO_DEFAULTS[(section, key)])
+        value = simpleini_double(self.raw(section, key))
+        return 0.0 if value is None else value
+
+    def integer(self, section: str, key: str) -> int:
+        return simpleini_long(self.raw(section, key))
 
     @property
     def extend_grass_count(self) -> bool:
         return self.flag("GrassConfig", "Extend-grass-count")
+
+    def ray_values(self) -> dict:
+        """The ray-cast settings as NGIO reads them, by INI key."""
+        return {key: self.raw("RayCastConfig", key) for key, _, _ in RAY_SETTINGS}
 
 
 def read_ngio_settings(organizer: mobase.IOrganizer) -> NgioSettings:
@@ -217,18 +289,36 @@ def read_ngio_settings(organizer: mobase.IOrganizer) -> NgioSettings:
                              for dll in ("NGIO-NG.dll", "GrassControl.dll"))
     settings.ini_path = organizer.resolvePath("SKSE/Plugins/GrassControl.ini") or ""
     if settings.ini_path:
-        parser = configparser.RawConfigParser(strict=False, interpolation=None,
-                                              inline_comment_prefixes=(";",))
-        parser.optionxform = str.lower
         try:
-            with open(settings.ini_path, encoding="utf-8-sig", errors="replace") as handle:
-                parser.read_string(handle.read())
-            for section in parser.sections():
-                for key, value in parser.items(section):
-                    settings.values[(section.lower(), key)] = value.strip().strip('"')
-        except (OSError, configparser.Error):
+            with open(settings.ini_path, "rb") as handle:
+                data = handle.read()
+            settings.values = read_simpleini(data.decode("utf-8-sig", errors="replace"))
+        except OSError:
             pass
+    # ObjectHandler.cpp: *.ini files in Data whose name contains "_NGIO".
+    try:
+        settings.object_configs = sorted(
+            os.path.basename(path) for path in organizer.findFiles("", "*.ini")
+            if "_NGIO" in os.path.basename(path))
+    except Exception:  # an MO2 without findFiles
+        settings.object_configs = []
     return settings
+
+
+def ray_arguments(values: dict) -> tuple[list[str], list[str]]:
+    """Compiler options for ray-cast values (INI key -> INI text), and errors."""
+    arguments, errors = [], []
+    for key, option, kind in RAY_SETTINGS:
+        value = values.get(key, NGIO_DEFAULTS[("RayCastConfig", key)]).strip()
+        if kind == "number":
+            number = simpleini_double(value)
+            if number is None or not 0.0 <= number <= 1000000.0:
+                errors.append(f"{key} = {value} is not supported (a number from 0 to 1000000).")
+                continue
+            arguments += [option, repr(number)]
+        else:
+            arguments += [option, value]
+    return arguments, errors
 
 
 def ngio_notes(settings: NgioSettings, match_ngio: bool) -> list[str]:
@@ -243,31 +333,22 @@ def ngio_notes(settings: NgioSettings, match_ngio: bool) -> list[str]:
                      "Set Use-grass-cache = True in GrassControl.ini.")
     if settings.flag("GrassConfig", "Super-dense-grass"):
         notes.append("NGIO's Super-dense-grass is on; the compiler does not model it.")
-    if settings.number("GrassConfig", "Ensure-max-grass-types-setting") > 0:
+    if settings.integer("GrassConfig", "Ensure-max-grass-types-setting") > 0:
         notes.append("NGIO's Ensure-max-grass-types-setting is set; the compiler uses the "
                      "INI's iMaxGrassTypesPerTexure instead.")
-    if settings.number("GrassConfig", "Overwrite-min-grass-size") >= 0:
+    if settings.integer("GrassConfig", "Overwrite-min-grass-size") >= 0:
         notes.append("NGIO's Overwrite-min-grass-size is set; the compiler uses the INI's "
                      "iMinGrassSize instead.")
     if match_ngio:
         if not settings.flag("RayCastConfig", "Ray-cast-enabled"):
-            notes.append("NGIO's ray cast is off in your setup, so NGIO itself would not keep "
-                         "grass out of objects. Match Vanilla matches that.")
+            notes.append("NGIO's ray cast is off in your setup, so NGIO itself does not keep "
+                         "grass out of objects: Match NGIO builds Match Vanilla's output.")
         if settings.flag("RayCastConfig", "Grass-cliffs-enabled"):
             notes.append("Grass cliffs are not modelled yet: cliffs get no extra grass.")
-        changed = [key for (section, key), default in NGIO_DEFAULTS.items()
-                   if section == "RayCastConfig"
-                   and key not in ("Ray-cast-enabled", "Grass-cliffs-enabled")
-                   and settings.raw(section, key).strip() != default
-                   and not _same_number(settings.raw(section, key), default)]
-        if changed:
-            notes.append("These NGIO ray-cast settings differ from NGIO's defaults and are not "
-                         "applied (NGIO's defaults are used): " + ", ".join(changed) + ".")
+        if settings.raw("RayCastConfig", "Ray-cast-texture-forms").strip():
+            notes.append("NGIO's Ray-cast-texture-forms is set but not applied yet: grass "
+                         "still grows on those landscape textures.")
+        if settings.object_configs:
+            notes.append("NGIO object configs are not applied yet: " +
+                         ", ".join(settings.object_configs) + ".")
     return notes
-
-
-def _same_number(a: str, b: str) -> bool:
-    try:
-        return float(a) == float(b)
-    except ValueError:
-        return False

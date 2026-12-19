@@ -50,6 +50,17 @@ namespace ogc
             "      --grass-control-ini FILE        Read one explicit canonical GrassControl/NGIO\n"
             "                                      collision settings file (mutually exclusive with\n"
             "                                      manual collision ray settings).\n"
+            "      --ngio-ray-height F             NGIO Ray-cast-height (default 150).\n"
+            "      --ngio-ray-depth F              NGIO Ray-cast-depth (default 5).\n"
+            "      --ngio-ray-width F              NGIO Ray-cast-width; above 0 fixes the capsule\n"
+            "                                      radius at half of it (default 0).\n"
+            "      --ngio-ray-width-multiplier F   NGIO Ray-cast-width-multiplier (default 0.3).\n"
+            "      --ngio-collision-layers TEXT    NGIO Ray-cast-collision-layers (default\n"
+            "                                      \"1 2 13 20 31\").\n"
+            "      --ngio-ignore-forms LIST        NGIO Ray-cast-ignore-forms: objects whose\n"
+            "                                      collision is ignored (ID:Plugin;...).\n"
+            "      --ngio-ignore-grass-forms LIST  NGIO Ray-cast-ignore-grass-forms: grass placed\n"
+            "                                      without a check (ID:Plugin;...).\n"
             "      --ngio-check-eval FILE          Research: predict labelled NGIO checks with the\n"
             "                                      Match NGIO collision scene and exit.\n"
             "      --replay-ngio-rejections FILE   Research: reject exactly the points an engine run's\n"
@@ -264,6 +275,43 @@ namespace ogc
                     options.ngioCapsuleRadius = radius;
                     index += 2u;
                     continue;
+                }
+                {
+                    // NGIO [RayCastConfig] numbers (SimpleIni GetDoubleValue).
+                    std::optional<double>* number = option == "--ngio-ray-height" ?
+                        &options.ngioRayHeight : option == "--ngio-ray-depth" ?
+                        &options.ngioRayDepth : option == "--ngio-ray-width" ?
+                        &options.ngioRayWidth : option == "--ngio-ray-width-multiplier" ?
+                        &options.ngioRayWidthMultiplier : nullptr;
+                    if (number) {
+                        if (IsValueMissing(arguments, index)) {
+                            return Invalid(index, "option " + std::string(option) + " requires a value");
+                        }
+                        const std::string text(arguments[index + 1u]);
+                        char* end{};
+                        const double value = std::strtod(text.c_str(), &end);
+                        if (end == text.c_str() || *end != '\0' || !std::isfinite(value) ||
+                            value < 0.0 || value > 1000000.0) {
+                            return Invalid(index, "option " + std::string(option) +
+                                " requires a number from 0 to 1000000");
+                        }
+                        *number = value;
+                        index += 2u;
+                        continue;
+                    }
+                    // NGIO [RayCastConfig] strings; may be empty.
+                    std::optional<std::string>* text = option == "--ngio-collision-layers" ?
+                        &options.ngioCollisionLayers : option == "--ngio-ignore-forms" ?
+                        &options.ngioIgnoreForms : option == "--ngio-ignore-grass-forms" ?
+                        &options.ngioIgnoreGrassForms : nullptr;
+                    if (text) {
+                        if (index + 1u >= arguments.size()) {
+                            return Invalid(index, "option " + std::string(option) + " requires a value");
+                        }
+                        *text = std::string(arguments[index + 1u]);
+                        index += 2u;
+                        continue;
+                    }
                 }
                 if (option == "--ngio-check-eval") {
                     if (IsValueMissing(arguments, index)) {
@@ -631,6 +679,14 @@ namespace ogc
                 return Invalid(
                     arguments.size(),
                     "generation policy and asset options require --generate-grass");
+            }
+            if (!options.objectAware &&
+                (options.ngioRayHeight || options.ngioRayDepth || options.ngioRayWidth ||
+                    options.ngioRayWidthMultiplier || options.ngioCollisionLayers ||
+                    options.ngioIgnoreForms || options.ngioIgnoreGrassForms)) {
+                return Invalid(
+                    arguments.size(),
+                    "NGIO ray-cast settings require --mode object-aware");
             }
             if (options.ngioAppendRegenerations &&
                 (!options.ngioTaskGrid || options.resumeIdentical)) {

@@ -1,6 +1,57 @@
 # Research log
 
 
+## 2026-12-19 - NGIO-NG 0173e22 grass-cliff flow, read from source
+
+**Confirmed (source):** the patch at `src/Hooks.cpp:215-330` calls
+`CanPlaceGrass`; when a capsule hit was on a cliff form it calls
+`CreateGrassCliff` (`src/RaycastHelper.cpp:679-826`). That casts a ray 600
+units up, takes the highest hit on a cliff form, checks the grass's slope
+limits against the negated hit normal, then casts four vertical support rays
+(at the grass bounds' half-width plus 40, or 80; 30 units each way, 80 for
+steep `*_NGIO.ini` cliffs). Every support ray must hit a cliff form or land
+within 20 units. On success the grass moves to the cliff's height and
+normal, and the shared `GrassParam` gets `fitsToSlope = true`. On failure
+`falseCliff` is set and `CanPlaceGrass` runs again ignoring cliff hits.
+**Confirmed (source):** with `Ray-cast-enabled` off and cliffs on,
+`CanPlaceGrassWrapper` never writes `hitCliff`, and the patch tests an
+uninitialised stack byte (`byte[rsp+0x40]`), so that combination is
+**Unknown** at runtime. Implementing cliffs needs ray casts with hit normals
+against the collision scene; the capsule test is overlap-only.
+
+
+## 2026-12-19 - NGIO-NG 0173e22 ray-cast settings, read from source
+
+**Confirmed (source, NGIO-NG `0173e22`):**
+
+- `src/Config.cpp:43-81`: `[RayCastConfig]` is read before `[GrassConfig]`;
+  `Ray-cast-mode` goes into `EnsureMaxGrassTypesPerTextureSetting` (line 70),
+  so `RayCastMode` stays 1 (capsule) and an INI without
+  `Ensure-max-grass-types-setting` takes the mode's value there. FasterNGIO's
+  README reports the same.
+- SimpleIni `GetBoolValue` is true for t/T/y/Y/1/"on" and otherwise false
+  (NGIO passes no default); `GetDoubleValue` gives 0 for an empty value or
+  one with trailing text, so an inline comment after a number reads as 0.
+- `src/Util.cpp:257-410` `CachedFormList::TryParse`: entries split on `;`
+  and not trimmed; the ID must be all hex before a leading `fe`/`0x` is
+  removed (so `0x...` is rejected); full plugins mask to 24 bits, light ones
+  to 12; the form must exist. A later entry with the same local ID from a
+  later-loaded plugin erases the earlier form while iterating (undefined
+  behaviour) but `Contains` uses `Ids`, which keeps both; one from an
+  earlier-loaded plugin is skipped.
+- `src/RaycastHelper.cpp:491-503`: layers split on space, comma, tab and
+  `+`; `std::stoi` each; 0..63 kept.
+- `src/RaycastHelper.cpp:545-551`: an ignored grass returns before the
+  phantom cast, so it neither checks nor sets the capsule radius.
+  `:66-121`: ignored bases are dropped per hit after the layer mask.
+- `:321-339`: a positive `Ray-cast-width` fixes the radius at half of it.
+
+**Confirmed (run, Frostbound):** see the
+[ray-cast settings experiment](experiments/ngio-ray-cast-settings.md):
+defaults unchanged (7,371 of 7,371 leaves), empty layers equal Match
+Vanilla, and the INI's double 0.3 gives the same output as `0.3f`.
+
+
 ## 2026-12-19 - The Linux/Windows leaf: a segment-triangle bug, not rounding alone
 
 **Confirmed (trace, `OGC_NGIO_TRACE_CELL=-9,4`):** both builds check the same

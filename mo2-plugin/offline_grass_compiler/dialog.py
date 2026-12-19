@@ -10,7 +10,7 @@ import time
 import mobase
 from PyQt6.QtCore import QProcess, Qt
 from PyQt6.QtWidgets import (
-    QButtonGroup, QCheckBox, QDialog, QFileDialog, QGroupBox, QHBoxLayout, QLabel,
+    QButtonGroup, QCheckBox, QDialog, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
     QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
     QVBoxLayout, QWidget,
 )
@@ -107,6 +107,23 @@ class CompilerDialog(QDialog):
         options_layout.addLayout(compiler_row)
         layout.addWidget(options_box)
 
+        # NGIO's ray-cast settings: shown as GrassControl.ini gives them, and
+        # editable only when overridden.
+        self._advanced = QGroupBox("Override NGIO's ray-cast settings")
+        self._advanced.setCheckable(True)
+        self._advanced.setChecked(False)
+        self._advanced.setToolTip("Off: use the values in your GrassControl.ini, as NGIO does. "
+                                  "On: build with the values below instead.")
+        advanced_layout = QFormLayout(self._advanced)
+        self._ray_fields: dict[str, QLineEdit] = {}
+        for key, _, _ in inputs.RAY_SETTINGS:
+            edit = QLineEdit()
+            edit.setPlaceholderText("(none)")
+            self._ray_fields[key] = edit
+            advanced_layout.addRow(key + ":", edit)
+        self._advanced.toggled.connect(self._on_override_toggled)
+        layout.addWidget(self._advanced)
+
         self._notes = QLabel()
         self._notes.setWordWrap(True)
         self._notes.setTextFormat(Qt.TextFormat.RichText)
@@ -140,6 +157,8 @@ class CompilerDialog(QDialog):
 
         self._load_settings()
         self._vanilla.toggled.connect(self._refresh_notes)
+        self._vanilla.toggled.connect(self._update_advanced)
+        self._update_advanced()
         self._refresh_notes()
 
     # Settings -----------------------------------------------------------
@@ -158,6 +177,13 @@ class CompilerDialog(QDialog):
         self._enable.setChecked(bool(self._setting("enable_mod", True)))
         self._mod_name.setText(self._mod_name_setting())
         self._compiler.setText(str(self._setting("compiler_path", "")) or default_compiler_path())
+        overrides = str(self._setting("ray_overrides", ""))
+        try:
+            values = json.loads(overrides) if overrides else None
+        except ValueError:
+            values = None
+        self._fill_ray_fields(values if isinstance(values, dict) else None)
+        self._advanced.setChecked(isinstance(values, dict))
 
     def _save_settings(self) -> None:
         set_ = lambda key, value: self._organizer.setPluginSetting(PLUGIN_NAME, key, value)
@@ -168,6 +194,22 @@ class CompilerDialog(QDialog):
         set_("output_mod", self._mod_name.text().strip())
         compiler = self._compiler.text().strip()
         set_("compiler_path", "" if compiler == default_compiler_path() else compiler)
+        set_("ray_overrides", json.dumps(self._ray_values()) if self._advanced.isChecked() else "")
+
+    def _fill_ray_fields(self, values: dict | None) -> None:
+        ini = self._ngio.ray_values()
+        for key, edit in self._ray_fields.items():
+            edit.setText(str((values or ini).get(key, ini[key])))
+
+    def _ray_values(self) -> dict:
+        return {key: edit.text().strip() for key, edit in self._ray_fields.items()}
+
+    def _on_override_toggled(self, checked: bool) -> None:
+        if not checked:
+            self._fill_ray_fields(None)
+
+    def _update_advanced(self) -> None:
+        self._advanced.setVisible(self._ngio_mode.isChecked())
 
     # UI helpers ---------------------------------------------------------
     def _update_owner_toggle(self) -> None:
@@ -204,7 +246,8 @@ class CompilerDialog(QDialog):
 
     def _set_running(self, running: bool) -> None:
         for widget in (self._build, self._close, self._vanilla, self._ngio_mode, self._extend,
-                       self._enable, self._disable_others, self._mod_name, self._compiler):
+                       self._enable, self._disable_others, self._mod_name, self._compiler,
+                       self._advanced):
             widget.setEnabled(not running)
         self._cancel.setEnabled(running)
 
@@ -250,6 +293,11 @@ class CompilerDialog(QDialog):
             except OSError as error:
                 QMessageBox.warning(self, PLUGIN_NAME, f"The compiler is not executable: {error}")
                 return
+        ray_arguments, ray_errors = inputs.ray_arguments(
+            self._ray_values() if self._advanced.isChecked() else self._ngio.ray_values())
+        if self._ngio_mode.isChecked() and ray_errors:
+            QMessageBox.warning(self, PLUGIN_NAME, "\n".join(ray_errors))
+            return
         gathered = inputs.gather_inputs(self._organizer, name)
         if gathered.errors:
             QMessageBox.warning(self, PLUGIN_NAME, "\n".join(gathered.errors))
@@ -269,10 +317,14 @@ class CompilerDialog(QDialog):
             handle.write("".join(a + "\n" for a in gathered.arguments))
 
         match_ngio = self._ngio_mode.isChecked()
-        arguments = ["--mode", "object-aware" if match_ngio else "engine-matching",
+        # With NGIO's ray cast off, NGIO keeps grass out of nothing.
+        object_aware = match_ngio and self._ngio.flag("RayCastConfig", "Ray-cast-enabled")
+        arguments = ["--mode", "object-aware" if object_aware else "engine-matching",
                      "--generate-grass", os.path.join(self._build_folder, "Grass")]
         if self._extend.isChecked():
             arguments.append("--ngio-extend-grass-count")
+        if object_aware:
+            arguments += ray_arguments
         arguments.append("@" + arguments_file)
 
         self._log.clear()
@@ -338,6 +390,11 @@ class CompilerDialog(QDialog):
                 event.get("instances", "?"), event.get("models", "?")))
         elif kind == "object-capsule-radius":
             self._append(f"NGIO capsule radius: {event.get('radius')} (from {event.get('cell')}).")
+        elif kind == "object-settings":
+            for warning in event.get("warnings") or []:
+                self._append("NGIO setting skipped, as NGIO skips it: " + str(warning))
+            if event.get("ignored_instances"):
+                self._append(f"Ignoring {event['ignored_instances']:,} objects (Ray-cast-ignore-forms).")
         elif kind == "missing-grass-model":
             self._append(f"Missing grass model: {event.get('model_path', '?')}")
         elif kind == "complete":

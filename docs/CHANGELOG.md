@@ -1,5 +1,21 @@
 # Change log
 
+## 2026-12-19 - NGIO ray-cast settings
+
+- Match NGIO takes NGIO's `[RayCastConfig]` values: `--ngio-ray-height`,
+  `--ngio-ray-depth`, `--ngio-ray-width`, `--ngio-ray-width-multiplier`,
+  `--ngio-collision-layers`, `--ngio-ignore-forms`,
+  `--ngio-ignore-grass-forms`, applied with NGIO-NG's own parsing
+  ([ADR 0128](decisions/0128-ngio-ray-cast-settings.md)). A new
+  `object-settings` event reports the values and skipped list entries.
+  Defaults give the same bytes as before.
+- MO2 plugin: reads these from `GrassControl.ini` as NGIO's SimpleIni does,
+  shows them in an "Override NGIO's ray-cast settings" section, and builds
+  Match Vanilla's output when NGIO's ray cast is off. Warns that
+  `Ray-cast-texture-forms`, `*_NGIO.ini` object configs and grass cliffs are
+  not applied yet. Plugin test: 22 checks.
+- `FormIdResolver::RuntimePlugin`; new `offline_ngio_form_list_tests`.
+
 ## 2026-12-19 - MO2 plugin
 
 - New `mo2-plugin/offline_grass_compiler`, a Tools-menu plugin for MO2

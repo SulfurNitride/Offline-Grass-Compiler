@@ -98,6 +98,9 @@ namespace ogc
             OutOfRangeMasterPolicy policy = OutOfRangeMasterPolicy::reject) const;
         [[nodiscard]] LoadOrderResult<std::uint32_t> EncodeRuntimeFormId(
             const FormKey& key) const;
+        // The runtime index and style of a plugin, by name (any case).
+        [[nodiscard]] std::optional<RuntimePluginContext> RuntimePlugin(
+            std::string_view name) const;
         [[nodiscard]] std::size_t PluginCount() const noexcept;
         // References resolved under OutOfRangeMasterPolicy::resolveToSource,
         // per source plugin.

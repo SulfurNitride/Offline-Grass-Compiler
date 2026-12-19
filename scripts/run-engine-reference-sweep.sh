@@ -23,6 +23,8 @@
 #   OGC_SWEEP_RAYCAST_CONFIG file whose lines replace the [RayCastConfig]
 #                            section of the generated GrassControl.ini
 #                            (default: ray cast and grass cliffs off)
+#   OGC_SWEEP_EXTEND_GRASS_COUNT  NGIO Extend-grass-count, true or false
+#                            (default false, the stock engine's types)
 #   OGC_SWEEP_EXTRA_SKSE     colon-separated SKSE/Plugins folders whose files
 #                            are copied next to NGIO (e.g. Engine Fixes and
 #                            Crash Logger, to keep a large modlist stable)
@@ -44,6 +46,9 @@ max_launches="${OGC_SWEEP_MAX_LAUNCHES:-60}"
 data_view="${OGC_SWEEP_DATA_VIEW:-}"
 ccc_source="${OGC_SWEEP_CCC:-}"
 extra_ini="${OGC_SWEEP_EXTRA_INI:-}"
+extend_grass_count="${OGC_SWEEP_EXTEND_GRASS_COUNT:-false}"
+[[ "${extend_grass_count}" == true || "${extend_grass_count}" == false ]] ||
+    { echo "OGC_SWEEP_EXTEND_GRASS_COUNT must be true or false" >&2; exit 2; }
 if [[ -n "${data_view}" ]]; then
     [[ -d "${data_view}/Data" && -f "${data_view}/plugins.txt" ]] || die "invalid data view: ${data_view}"
     plugins="$(tr -d '\r' < "${data_view}/load-order.txt" | tr '\n' ' ')"
@@ -140,7 +145,9 @@ Super-dense-grass = false
 Profiler-report = false
 Use-grass-cache = true
 Extend-grass-distance = false
-Extend-grass-count = false
+INI
+printf 'Extend-grass-count = %s\n' "${extend_grass_count}"
+cat <<'INI'
 Ensure-max-grass-types-setting = 0
 Overwrite-grass-distance = -1
 Overwrite-grass-fade-range = -1

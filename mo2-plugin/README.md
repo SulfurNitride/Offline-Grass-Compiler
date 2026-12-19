@@ -21,12 +21,18 @@ Build the package with `scripts/package-mo2-plugin.sh`, then unzip
 - **Enable the mod**: enables the output mod and moves it to top priority.
 - **Disable other grass-cache mods**: shown when other active mods supply
   `Grass/*.cgid` files, which would otherwise mix with the new caches.
+- **Override NGIO's ray-cast settings** (Match NGIO): shows the height,
+  depth, collision layers, width and ignore lists from `GrassControl.ini`.
+  Off, the build uses them as NGIO reads them; on, the values typed here. If
+  NGIO's ray cast is off, Match NGIO builds Match Vanilla's output, as NGIO
+  then checks nothing.
 
 The compiler writes into `<mod>/.ogc-build/` and the result replaces the
 mod's `Grass` folder only when the compile succeeds. The plugin only writes
 to mods it created (marked in their `meta.ini`). NGIO settings the compiler
-does not follow (grass cliffs, custom ray-cast settings, Super-dense-grass,
-`Use-grass-cache` off) are listed as warnings.
+does not follow yet (grass cliffs, `Ray-cast-texture-forms`, `*_NGIO.ini`
+object configs, Super-dense-grass, `Use-grass-cache` off) are listed as
+warnings.
 
 ## Test
 

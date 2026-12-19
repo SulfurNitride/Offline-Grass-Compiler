@@ -20,6 +20,7 @@
 #include "ogc/RecordReader.h"
 #include "ogc/SceneRejectionReplay.h"
 #include "ogc/NgioCollisionWorld.h"
+#include "ogc/NgioFormList.h"
 #include "ogc/WorldspaceRecords.h"
 
 #include <algorithm>
@@ -1999,6 +2000,8 @@ int main(int argc, char** argv)
     ogc::NgioWorldBuildResult objectScene;
     std::map<std::string, std::uint32_t> objectWorldOf;
     ogc::NgioCapsuleSettings objectCapsule;
+    ogc::NgioFormList objectIgnoredGrass;
+    std::vector<std::uint8_t> objectIgnoredInstances;
     // Research: one radius per engine launch (OGC_NGIO_LAUNCH_CENTRES,
     // OGC_NGIO_LAUNCH_RADII), keyed by each job's NGIO load centre.
     std::map<std::tuple<std::string, std::int32_t, std::int32_t>, int> objectLaunchOfCentre;
@@ -2808,6 +2811,85 @@ int main(int argc, char** argv)
                 objectLaunchRadii.push_back(std::strtof(item.c_str(), nullptr));
             }
         }
+        // NGIO's [RayCastConfig] values (RaycastHelper.cpp at 0173e22).
+        if (cli.ngioRayHeight) objectCapsule.height = static_cast<float>(*cli.ngioRayHeight);
+        if (cli.ngioRayDepth) objectCapsule.depth = static_cast<float>(*cli.ngioRayDepth);
+        if (cli.ngioRayWidth) objectCapsule.fixedWidth = *cli.ngioRayWidth;
+        if (cli.ngioRayWidthMultiplier) objectCapsule.widthMultiplier = *cli.ngioRayWidthMultiplier;
+        if (cli.ngioCollisionLayers) {
+            const auto layers = ogc::ParseNgioCollisionLayers(*cli.ngioCollisionLayers);
+            if (!layers.error.empty()) {
+                EmitError("--ngio-collision-layers: " + layers.error);
+                return EXIT_FAILURE;
+            }
+            objectCapsule.layerMask = layers.mask;
+        }
+        // A form exists when its own plugin defines it (LookupForm).
+        const auto formExists = [&](const ogc::FormKey& key) {
+            for (std::size_t p = 0; p < inputs.size(); ++p) {
+                if (ogc::NormalizePluginName(inputs[p].snapshot.Header().name) != key.plugin) {
+                    continue;
+                }
+                for (const auto& record : inputs[p].snapshot.Index().records) {
+                    if ((record.formId & 0xFFFFFFu) != (key.localId & 0xFFFFFFu)) continue;
+                    const auto resolved = resolver.value.ResolveRecord(p, record.formId);
+                    if (resolved.error.empty() && resolved.value.plugin == key.plugin &&
+                        resolved.value.localId == key.localId) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        };
+        std::string listWarnings;
+        const auto noteWarnings = [&](std::string_view setting, const ogc::NgioFormList& list) {
+            for (const auto& warning : list.warnings) {
+                if (!listWarnings.empty()) listWarnings += ',';
+                listWarnings += JsonString(std::string(setting) + " " + warning);
+            }
+        };
+        std::size_t ignoredForms = 0;
+        std::size_t ignoredInstanceCount = 0;
+        if (cli.ngioIgnoreForms) {
+            const auto list = ogc::ParseNgioFormList(*cli.ngioIgnoreForms, resolver.value, formExists);
+            noteWarnings("Ray-cast-ignore-forms", list);
+            ignoredForms = list.runtimeIds.size();
+            if (!list.runtimeIds.empty()) {
+                const auto& world = *objectScene.world;
+                objectIgnoredInstances.assign(world.InstanceCount(), 0);
+                for (std::uint32_t i = 0; i < world.InstanceCount(); ++i) {
+                    const auto& instance = world.Instance(i);
+                    const auto runtime = resolver.value.EncodeRuntimeFormId(
+                        ogc::FormKey{ instance.basePlugin, instance.baseLocalId });
+                    if (runtime.error.empty() && list.runtimeIds.contains(runtime.value)) {
+                        objectIgnoredInstances[i] = 1;
+                        ++ignoredInstanceCount;
+                    }
+                }
+                objectCapsule.ignoredInstances = &objectIgnoredInstances;
+            }
+        }
+        if (cli.ngioIgnoreGrassForms) {
+            objectIgnoredGrass = ogc::ParseNgioFormList(
+                *cli.ngioIgnoreGrassForms, resolver.value, formExists);
+            noteWarnings("Ray-cast-ignore-grass-forms", objectIgnoredGrass);
+            if (!objectIgnoredGrass.runtimeIds.empty()) {
+                objectCapsule.ignoredGrass = &objectIgnoredGrass.runtimeIds;
+            }
+        }
+        if (objectCapsule.fixedWidth > 0.0) {
+            objectCapsule.radius = ogc::NgioCheckRadius(objectCapsule, std::nullopt);
+        }
+        Emit(
+            "\"event\":\"object-settings\",\"height\":" + JsonNumber(objectCapsule.height) +
+            ",\"depth\":" + JsonNumber(objectCapsule.depth) +
+            ",\"layer_mask\":" + std::to_string(objectCapsule.layerMask) +
+            ",\"width\":" + JsonNumber(static_cast<float>(objectCapsule.fixedWidth)) +
+            ",\"width_multiplier\":" + JsonNumber(static_cast<float>(objectCapsule.widthMultiplier)) +
+            ",\"ignored_forms\":" + std::to_string(ignoredForms) +
+            ",\"ignored_instances\":" + std::to_string(ignoredInstanceCount) +
+            ",\"ignored_grass_forms\":" + std::to_string(objectIgnoredGrass.runtimeIds.size()) +
+            ",\"warnings\":[" + listWarnings + "]");
         if (cli.ngioCapsuleRadius) {
             objectCapsule.radius = *cli.ngioCapsuleRadius;
         }

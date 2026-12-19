@@ -22,6 +22,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace ogc
@@ -184,6 +185,11 @@ namespace ogc
         {
             return models_.size();
         }
+        [[nodiscard]] std::uint32_t InstanceIndex(const NgioInstance& instance) const noexcept
+        {
+            return static_cast<std::uint32_t>(&instance - instances_.data());
+        }
+
         [[nodiscard]] std::size_t InstanceCount() const noexcept
         {
             return instances_.size();
@@ -344,7 +350,23 @@ namespace ogc
         std::optional<std::array<std::int32_t, 2>> loadCentre;
         std::int32_t gridHalf{ 2 };
         std::int32_t largeHalf{ 5 };
+        // Ray-cast-width-multiplier and Ray-cast-width (RaycastHelper.cpp
+        // :321-339 at 0173e22): a positive width fixes the radius at half
+        // of it. They decide FirstCandidateRadius only; `radius` is used.
+        double widthMultiplier{ static_cast<double>(0.3F) };
+        double fixedWidth{ 0.0 };
+        // Ray-cast-ignore-grass-forms, by runtime GRAS FormID: such grass is
+        // placed with no check (RaycastHelper.cpp:545-551).
+        const std::unordered_set<std::uint32_t>* ignoredGrass{};
+        // Ray-cast-ignore-forms, per world instance: their hits are dropped
+        // (RaycastHelper.cpp:110-121). Empty: none.
+        const std::vector<std::uint8_t>* ignoredInstances{};
     };
+
+    // The capsule radius NGIO computes for one grass check.
+    [[nodiscard]] float NgioCheckRadius(
+        const NgioCapsuleSettings& settings,
+        const std::optional<GrassObjectBounds>& bounds) noexcept;
 
     class NgioWorldSceneQuery final : public GrassSceneQuery
     {

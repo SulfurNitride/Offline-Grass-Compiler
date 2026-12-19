@@ -322,8 +322,10 @@ namespace ogc
                     std::vector<Vec3> points;
                     for (int i = 0; i < 12; ++i) {
                         const float angle = static_cast<float>(i) * 0.5235988F;
-                        const auto offset = Add(Mul(u, std::cos(angle) * cylinder),
-                            Mul(v, std::sin(angle) * cylinder));
+                        // Double sin/cos, rounded: the same on every runtime.
+                        const auto offset = Add(
+                            Mul(u, static_cast<float>(std::cos(static_cast<double>(angle))) * cylinder),
+                            Mul(v, static_cast<float>(std::sin(static_cast<double>(angle))) * cylinder));
                         points.push_back(Mul(Add(a, offset), k));
                         points.push_back(Mul(Add(b, offset), k));
                     }
@@ -845,12 +847,18 @@ namespace ogc
         const std::array<float, 3>& radians,
         bool transpose) noexcept
     {
-        const float sx = std::sin(radians[0]);
-        const float sy = std::sin(radians[1]);
-        const float sz = std::sin(radians[2]);
-        const float cx = std::cos(radians[0]);
-        const float cy = std::cos(radians[1]);
-        const float cz = std::cos(radians[2]);
+        // Single-precision sin/cos differ by an ulp between glibc and the
+        // MSVC runtime, which moved grazing contacts between the Linux and
+        // Windows builds. Both runtimes' double results round to the same
+        // float.
+        const auto sin = [](float x) { return static_cast<float>(std::sin(static_cast<double>(x))); };
+        const auto cos = [](float x) { return static_cast<float>(std::cos(static_cast<double>(x))); };
+        const float sx = sin(radians[0]);
+        const float sy = sin(radians[1]);
+        const float sz = sin(radians[2]);
+        const float cx = cos(radians[0]);
+        const float cy = cos(radians[1]);
+        const float cz = cos(radians[2]);
         std::array<std::array<float, 3>, 3> m{ {
             { cy * cz, cy * sz, -sy },
             { sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy },
@@ -1293,12 +1301,28 @@ namespace ogc
         return static_cast<float>(radius * widthMultiplier);
     }
 
+    float NgioCheckRadius(
+        const NgioCapsuleSettings& settings,
+        const std::optional<GrassObjectBounds>& bounds) noexcept
+    {
+        if (settings.fixedWidth > 0.0) {
+            return static_cast<float>(settings.fixedWidth * 0.5F);
+        }
+        return NgioCapsuleRadiusForBounds(bounds, settings.widthMultiplier);
+    }
+
     GrassSceneQueryResult NgioWorldSceneQuery::Evaluate(
         const GrassSceneCandidate& candidate) const
     {
         GrassSceneQueryResult result;
+        // Ignored grass returns before the phantom cast, so it neither
+        // checks nor sizes the capsule.
+        if (settings_.ignoredGrass &&
+            settings_.ignoredGrass->contains(candidate.runtimeGrassFormId)) {
+            return result;
+        }
         if (!firstRadius_) {
-            firstRadius_ = NgioCapsuleRadiusForBounds(candidate.objectBounds);
+            firstRadius_ = NgioCheckRadius(settings_, candidate.objectBounds);
         }
         if (!worldspace_) {
             return result;
@@ -1307,6 +1331,10 @@ namespace ogc
         const auto& p = candidate.terrainPosition;
         const auto any = [](const auto&) { return true; };
         const auto present = [this](const NgioInstance& instance) {
+            if (settings_.ignoredInstances && !settings_.ignoredInstances->empty() &&
+                (*settings_.ignoredInstances)[world_.InstanceIndex(instance)]) {
+                return false;
+            }
             if (!settings_.loadCentre || instance.persistent) {
                 return true;
             }

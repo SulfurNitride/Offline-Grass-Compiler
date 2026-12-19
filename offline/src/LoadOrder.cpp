@@ -263,6 +263,18 @@ namespace ogc
         return result;
     }
 
+    std::optional<FormIdResolver::RuntimePluginContext> FormIdResolver::RuntimePlugin(
+        std::string_view name) const
+    {
+        const auto normalized = NormalizePluginName(name);
+        for (const auto& context : runtimeContexts_) {
+            if (context.name == normalized) {
+                return context;
+            }
+        }
+        return std::nullopt;
+    }
+
     std::size_t FormIdResolver::PluginCount() const noexcept
     {
         return contexts_.size();

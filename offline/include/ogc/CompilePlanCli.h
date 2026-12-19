@@ -44,6 +44,15 @@ namespace ogc
             std::int32_t y{};
         };
         std::vector<NgioRestart> ngioRestartsAfter;
+        // NGIO's [RayCastConfig] values, as GrassControl.ini gives them
+        // (object-aware only). Absent: NGIO's defaults.
+        std::optional<double> ngioRayHeight;
+        std::optional<double> ngioRayDepth;
+        std::optional<double> ngioRayWidth;
+        std::optional<double> ngioRayWidthMultiplier;
+        std::optional<std::string> ngioCollisionLayers;
+        std::optional<std::string> ngioIgnoreForms;
+        std::optional<std::string> ngioIgnoreGrassForms;
         // Research: predict labelled NGIO checks with the Match NGIO scene.
         std::optional<std::filesystem::path> ngioCheckEvalPath;
         std::optional<float> collisionRayDepth;

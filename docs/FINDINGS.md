@@ -1,6 +1,31 @@
 # Current findings
 
 
+## 2026-12-19 - Reference rotations use double sin/cos, rounded to float
+
+**Confirmed (trace):** with `--ngio-ignore-grass-forms`, the Linux and
+Windows builds still differed in one Frostbound leaf, Tamriel(-18,11). The
+check at (-69936, 47200, -11958) grazes Skyrim.esm instance 100692, piece
+18: Linux measured -0.00005 units (hit), Windows +0.0071 (clear). That is
+one float step at x = -69936, from glibc and the MSVC runtime rounding
+single-precision sin/cos differently. `NgioReferenceRotation` and the
+capsule-shape tessellation now take double sin/cos and round to float.
+**Inference:** both runtimes' double results round to the same float, so
+the builds agree. **Confirmed (run):** default output changes in that one
+leaf only, which differs from all three engine runs either way. NGIO's own
+result in such grazing contacts depends on Havok's float arithmetic and
+stays **Unknown**.
+
+## 2026-12-19 - NGIO's ray-cast settings are applied from source
+
+**Confirmed (source, test):** Match NGIO applies NGIO-NG `0173e22`'s
+height, depth, collision layers, width, width multiplier and both ignore
+lists with NGIO's own parsing; defaults are byte-identical to before
+([ADR 0128](decisions/0128-ngio-ray-cast-settings.md)). `Ray-cast-mode` is
+never used by NGIO (`src/Config.cpp:70`). **Unknown:** agreement with a game
+run for non-default values. `Ray-cast-texture-forms`, `*_NGIO.ini` object
+configs and grass cliffs are not applied, and the MO2 plugin says so.
+
 ## 2026-12-19 - Segment-triangle contact is tested without a distance tolerance
 
 **Confirmed (test, measurement):** the old pierce test accepted the computed

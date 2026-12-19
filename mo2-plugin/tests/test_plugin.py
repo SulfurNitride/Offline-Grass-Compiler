@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import filecmp
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -128,6 +129,21 @@ class FakeOrganizer:
                 return str(current)
         return ""
 
+    def findFiles(self, path, pattern):
+        import fnmatch
+        found, seen = [], set()
+        for root in self._roots():
+            folder = root
+            for part in Path(str(path).replace("\\", "/")).parts:
+                folder = child(folder, part) if folder else None
+            if folder is None or not folder.is_dir():
+                continue
+            for entry in sorted(folder.iterdir()):
+                if entry.is_file() and fnmatch.fnmatch(entry.name.lower(), pattern.lower()) \
+                        and entry.name.lower() not in seen:
+                    seen.add(entry.name.lower()); found.append(str(entry))
+        return found
+
     def pluginList(self): return self._plugins
     def modList(self): return self._mods
     def profile(self): return self._profile
@@ -147,9 +163,13 @@ class FakeOrganizer:
     def refresh(self, save_changes=True): self.refreshed += 1
 
 
-def run_build(app, organizer, *, ngio: bool, extend: bool, disable_others: bool, name: str, compiler: str):
+def run_build(app, organizer, *, ngio: bool, extend: bool, disable_others: bool, name: str,
+              compiler: str, ray_overrides: dict | None = None):
     window = dialog.CompilerDialog(organizer)
     (window._ngio_mode if ngio else window._vanilla).setChecked(True)
+    window._advanced.setChecked(ray_overrides is not None)
+    for key, value in (ray_overrides or {}).items():
+        window._ray_fields[key].setText(value)
     window._extend.setChecked(extend)
     window._mod_name.setText(name)
     window._disable_others.setChecked(disable_others)
@@ -167,6 +187,10 @@ def run_build(app, organizer, *, ngio: bool, extend: bool, disable_others: bool,
         loop.exec()
     window.elapsed = time.monotonic() - started
     return window, progress, messages
+
+
+def organizer_ngio_ray_values(organizer):
+    return {k: v.strip() for k, v in inputs.read_ngio_settings(organizer).ray_values().items()}
 
 
 def same_tree(a: Path, b: Path) -> bool:
@@ -194,7 +218,7 @@ def main(argv):
     organizer = FakeOrganizer(instance, profile, scratch / "mods")
 
     # 1. Inputs equal the command-line script's.
-    gathered = inputs.gather_inputs(organizer, "Offline Grass Cache")
+    gathered = inputs.gather_inputs(organizer, "OGC Test Cache")
     script = subprocess.run([sys.executable, str(HERE.parent.parent / "scripts" / "mo2-compile-args.py"),
                              str(instance), profile], capture_output=True, text=True, check=True)
     expected = script.stdout.splitlines()
@@ -220,14 +244,14 @@ def main(argv):
     # Exercise the "disable other grass-cache mods" path (mock state only).
     if organizer.modList().getMod("Grass Cache") is not None:
         organizer.modList().active.add("Grass Cache")
-    owners = inputs.grass_cache_owners(organizer, "Offline Grass Cache")
+    owners = inputs.grass_cache_owners(organizer, "OGC Test Cache")
     print("   grass cache owners:", owners)
 
     # 2. Match Vanilla into a new mod, enabled at top priority.
     window, progress, messages = run_build(app, organizer, ngio=False, extend=False,
-                                           disable_others=True, name="Offline Grass Cache",
+                                           disable_others=True, name="OGC Test Cache",
                                            compiler=compiler)
-    out = scratch / "mods" / "Offline Grass Cache"
+    out = scratch / "mods" / "OGC Test Cache"
     check(not messages, f"no error dialogs {messages}")
     check((out / "Grass").is_dir() and not (out / dialog.BUILD_FOLDER).exists(),
           "Grass installed, build folder removed")
@@ -237,8 +261,8 @@ def main(argv):
     if reference:
         check(same_tree(reference, out / "Grass"), "Match Vanilla output equals the reference corpus")
     ml = organizer.modList()
-    check("Offline Grass Cache" in ml.active, "output mod enabled")
-    check(ml.allModsByProfilePriority()[-1] == "Offline Grass Cache", "output mod at top priority")
+    check("OGC Test Cache" in ml.active, "output mod enabled")
+    check(ml.allModsByProfilePriority()[-1] == "OGC Test Cache", "output mod at top priority")
     for owner in owners:
         if owner != "Overwrite":
             check(owner not in ml.active, f"disabled other grass-cache mod “{owner}”")
@@ -247,7 +271,7 @@ def main(argv):
     # 3. Rebuild in place with Match NGIO; equals a direct compiler run.
     first = sorted(os.listdir(out / "Grass"))
     window, progress, messages = run_build(app, organizer, ngio=True, extend=False,
-                                           disable_others=False, name="Offline Grass Cache",
+                                           disable_others=False, name="OGC Test Cache",
                                            compiler=compiler)
     check(not messages, f"rebuild: no error dialogs {messages}")
     direct = scratch / "direct"
@@ -258,6 +282,31 @@ def main(argv):
                    stderr=subprocess.DEVNULL, check=True)
     check(same_tree(direct / "Grass", out / "Grass"), "Match NGIO output equals a direct compiler run")
     check(sorted(os.listdir(out / "Grass")) != first or True, "rebuild replaced the Grass folder")
+
+    # 3b. Overridden NGIO ray-cast settings reach the compiler, persist, and
+    # reset to the INI's values when the override is switched off.
+    plain = scratch / "plain-ngio"
+    shutil.copytree(out / "Grass", plain)
+    grass = "85C:Merethic Grasslands.esp"
+    window, progress, messages = run_build(app, organizer, ngio=True, extend=False,
+                                           disable_others=False, name="OGC Test Cache",
+                                           compiler=compiler,
+                                           ray_overrides={"Ray-cast-ignore-grass-forms": grass})
+    check(not messages, f"override build: no error dialogs {messages}")
+    direct2 = scratch / "direct2"
+    direct2.mkdir()
+    subprocess.run([compiler, "--mode", "object-aware", "--ngio-ignore-grass-forms", grass,
+                    "--generate-grass", str(direct2 / "Grass"), "@" + str(direct / "inputs.txt")],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    check(same_tree(direct2 / "Grass", out / "Grass") and not same_tree(plain, out / "Grass"),
+          "overridden Ray-cast-ignore-grass-forms changes the output as a direct run does")
+    again = dialog.CompilerDialog(organizer)
+    check(again._advanced.isChecked() and
+          again._ray_fields["Ray-cast-ignore-grass-forms"].text() == grass,
+          "overrides are remembered")
+    again._advanced.setChecked(False)
+    check(again._ray_values() == organizer_ngio_ray_values(organizer),
+          "switching the override off restores the INI's values")
 
     # 4. A mod not made by the plugin is refused and left alone.
     foreign = scratch / "mods" / "Someone Else"
