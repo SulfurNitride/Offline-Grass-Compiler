@@ -10,7 +10,9 @@
 - New research option `offline_compile_plan --replay-ngio-rejections FILE`
   and `scripts/ngio-raycast-log-to-replay.py`: replay the rejections an NGIO
   run logged, per worldspace pass and cell. `OGC_REPLAY_STATUS_FILE`,
-  `OGC_REPLAY_DUMP_CELL` and `OGC_TRACE_CELL` print research detail.
+  `OGC_REPLAY_CHECKS_FILE`, `OGC_REPLAY_DUMP_CELL` and `OGC_TRACE_CELL` print
+  research detail. Two runs' check dumps give 7.5 million accepted and 466,403
+  rejected checks that both runs agree on, for scoring the collision model.
 - `offline_cgid_inspect --instances` lists each instance's block coordinates.
 - GrassOracle: `GRASS_ORACLE_SKIP_SEAM=1` leaves `0x140203E74` to NGIO and adds
   a row-advance hook at `0x140203D1E`. The position-draw log now includes the loop

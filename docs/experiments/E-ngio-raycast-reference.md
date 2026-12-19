@@ -179,6 +179,16 @@ On the 5,073 leaves where A and A2 agree (engine-stable), the replay matches
 62 fall out of step without one (Unknown), 22 have no replayed rejections
 (stage 1 residuals) and 4 are complete replays.
 
+**Labelled checks.** With `OGC_REPLAY_CHECKS_FILE`, a replay writes every
+check it makes (point, grass form, object bounds, result).
+`captures/private/stage2/label-checks.py` walks the checks of the A and A2
+replays together, while both replays are trustworthy (complete, or before their last
+matched rejection) and both runs agree. That gives 7,529,891 checks accepted
+in both runs and 466,403 rejected in both; 215 checks differ at the first
+divergence and are marked unstable; 3,469,588 checks lie past a replay's
+trustworthy part and stay unlabelled. 5,767 of 7,527 placements are labelled
+completely. This set scores the collision model per check.
+
 Consequence for the gate: a cache-level comparison with one NGIO run cannot
 exceed what two NGIO runs agree on (68.8% here). Match NGIO should be
 measured on engine-stable leaves and per check against the hits that

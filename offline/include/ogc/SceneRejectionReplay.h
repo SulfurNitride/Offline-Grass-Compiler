@@ -111,6 +111,10 @@ namespace ogc
     private:
         const SceneRejectionReplay::CellSequence* sequence_{};
         GrassSceneCellIdentity identity_;
+        std::string worldspaceEditorId_;
+        // OGC_REPLAY_CHECKS_FILE: every check of this placement, written
+        // as one block on destruction.
+        mutable std::string checks_;
         std::uint32_t runtimeCell_{};
         mutable std::uint32_t cursor_{};
     };

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <vector>
 
@@ -167,6 +168,7 @@ namespace ogc
         std::uint32_t runtimeCellFormId) noexcept :
         sequence_(replay.Find(worldspaceEditorId, runtimeCellFormId)),
         identity_(identity),
+        worldspaceEditorId_(worldspaceEditorId),
         runtimeCell_(runtimeCellFormId)
     {
         if (sequence_ != nullptr) {
@@ -178,6 +180,29 @@ namespace ogc
     {
         if (sequence_ != nullptr) {
             AtomicMax(sequence_->consumed, cursor_);
+        }
+        if (!checks_.empty()) {
+            static std::mutex mutex;
+            static std::FILE* file = []() -> std::FILE* {
+                const char* path = std::getenv("OGC_REPLAY_CHECKS_FILE");
+                return path ? std::fopen(path, "wb") : nullptr;
+            }();
+            const std::scoped_lock lock(mutex);
+            if (file != nullptr) {
+                // One header line per placement, so repeated placements of
+                // the same cell stay separable.
+                std::fprintf(
+                    file,
+                    "#\t%s\t%08X\t%d\t%d\t%u\t%zu\n",
+                    worldspaceEditorId_.c_str(),
+                    runtimeCell_,
+                    identity_.coordinates[0],
+                    identity_.coordinates[1],
+                    cursor_,
+                    sequence_ ? sequence_->rejections.size() : 0u);
+                std::fwrite(checks_.data(), 1, checks_.size(), file);
+                std::fflush(file);
+            }
         }
     }
 
@@ -216,6 +241,28 @@ namespace ogc
                 static_cast<double>(candidate.terrainPosition[2]),
                 cursor_,
                 rejected ? 'R' : 'A');
+        }
+        static const bool dumpChecks =
+            std::getenv("OGC_REPLAY_CHECKS_FILE") != nullptr;
+        if (dumpChecks) {
+            char line[192];
+            const auto bounds = candidate.objectBounds.value_or(
+                GrassObjectBounds{});
+            std::snprintf(
+                line,
+                sizeof(line),
+                "%.9g\t%.9g\t%.9g\t%08X\t%d\t%d\t%d\t%d\t%u\t%c\n",
+                static_cast<double>(candidate.terrainPosition[0]),
+                static_cast<double>(candidate.terrainPosition[1]),
+                static_cast<double>(candidate.terrainPosition[2]),
+                candidate.runtimeGrassFormId,
+                bounds.minimum[0],
+                bounds.maximum[0],
+                bounds.minimum[1],
+                bounds.maximum[1],
+                cursor_,
+                rejected ? 'R' : 'A');
+            checks_ += line;
         }
         if (rejected) {
             ++cursor_;
