@@ -33,7 +33,7 @@ matches one of them. NGIO's in-game generation of the same list takes about
 - NGIO's ray cast (object avoidance), which is stage 2.
 - Skinned or triangle-strip grass models in the old Skyrim LE NIF format
   (ordinary LE `NiTriShape` models are supported).
-- An MO2 or Vortex plugin. v1 is command-line only.
+- A Vortex extension (an MO2 plugin is in [mo2-plugin](mo2-plugin/README.md)).
 
 Anything the compiler cannot reproduce exactly is reported in its output
 instead of being guessed. See [docs/STATUS.md](docs/STATUS.md) and
@@ -41,7 +41,11 @@ instead of being guessed. See [docs/STATUS.md](docs/STATUS.md) and
 
 ## Usage
 
-Download `offline_compile_plan` for Windows or Linux from the
+**Mod Organizer 2:** the plugin in [mo2-plugin](mo2-plugin/README.md) adds
+*Tools > Offline Grass Compiler*, which builds the caches for the active
+profile and installs them as a mod.
+
+**Command line:** download `offline_compile_plan` for Windows or Linux from the
 [releases](https://github.com/SulfurNitride/Offline-Grass-Compiler/releases).
 
 For an MO2 instance, generate the input list, then compile:

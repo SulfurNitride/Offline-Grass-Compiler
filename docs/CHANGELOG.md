@@ -1,5 +1,18 @@
 # Change log
 
+## 2026-12-19 - MO2 plugin
+
+- New `mo2-plugin/offline_grass_compiler`, a Tools-menu plugin for MO2
+  (Windows, and Linux MO2 builds with Python plugins): Match Vanilla or
+  Match NGIO, a progress bar, and the result installed into a mod that is
+  enabled at top priority. Optionally disables other grass-cache mods. Reads
+  NGIO's `Extend-grass-count` and warns about NGIO settings the compiler does
+  not follow ([ADR 0127](decisions/0127-mo2-plugin.md)).
+- `scripts/package-mo2-plugin.sh` bundles it with the Linux and Windows
+  compilers into `dist/OfflineGrassCompiler-MO2.zip`.
+- `mo2-plugin/tests/test_plugin.py`: end-to-end test against a read-only mock
+  organizer (15 checks, including byte-identical Match Vanilla output).
+
 ## 2026-12-19 - Segment-triangle pierce test fixed
 
 - `NgioSegmentTriangleDistanceSquared` decides whether the segment pierces

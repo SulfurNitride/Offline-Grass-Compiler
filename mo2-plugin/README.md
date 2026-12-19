@@ -1,0 +1,43 @@
+# Offline Grass Compiler for Mod Organizer 2
+
+A Tools-menu plugin that builds Skyrim SE grass caches for the active profile
+and installs them as a mod. It works in MO2 on Windows and in Linux builds of
+MO2 that load Python plugins (for example Fluorine).
+
+## Install
+
+Build the package with `scripts/package-mo2-plugin.sh`, then unzip
+`dist/OfflineGrassCompiler-MO2.zip` into MO2's `plugins` folder, so that
+`plugins/offline_grass_compiler/__init__.py` exists. Restart MO2.
+
+## Use
+
+*Tools > Offline Grass Compiler*:
+
+- **Match Vanilla**: the engine's own grass, byte for byte.
+- **Match NGIO (beta)**: grass kept out of objects, like an NGIO precache.
+- **Extend grass count**: preset from NGIO's `Extend-grass-count` in the
+  `GrassControl.ini` MO2 resolves (NGIO's default when there is none).
+- **Enable the mod**: enables the output mod and moves it to top priority.
+- **Disable other grass-cache mods**: shown when other active mods supply
+  `Grass/*.cgid` files, which would otherwise mix with the new caches.
+
+The compiler writes into `<mod>/.ogc-build/` and the result replaces the
+mod's `Grass` folder only when the compile succeeds. The plugin only writes
+to mods it created (marked in their `meta.ini`). NGIO settings the compiler
+does not follow (grass cliffs, custom ray-cast settings, Super-dense-grass,
+`Use-grass-cache` off) are listed as warnings.
+
+## Test
+
+`tests/test_plugin.py` drives the window against a mock organizer that reads
+a real MO2 instance read-only and creates mods in a scratch folder. Run it
+with MO2's Python, for example with Fluorine:
+
+```sh
+FB=~/.local/share/fluorine/bin
+QT_QPA_PLATFORM=offscreen QT_PLUGIN_PATH=$FB/qt6plugins \
+LD_LIBRARY_PATH=$FB/lib:$FB/python/lib PYTHONHOME=$FB/python PYTHONPATH=$FB/plugins/libs \
+$FB/python/bin/python3.12 mo2-plugin/tests/test_plugin.py \
+    INSTANCE PROFILE COMPILER SCRATCH [REFERENCE_VANILLA_GRASS]
+```

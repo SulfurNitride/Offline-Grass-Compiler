@@ -1,0 +1,425 @@
+"""The Offline Grass Compiler window: options, progress, and installing the result."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import stat
+import time
+
+import mobase
+from PyQt6.QtCore import QProcess, Qt
+from PyQt6.QtWidgets import (
+    QButtonGroup, QCheckBox, QDialog, QFileDialog, QGroupBox, QHBoxLayout, QLabel,
+    QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
+    QVBoxLayout, QWidget,
+)
+
+from . import inputs
+
+PLUGIN_NAME = "Offline Grass Compiler"
+BUILD_FOLDER = ".ogc-build"
+OWNER_KEY = "created_by_offline_grass_compiler"
+INVALID_NAME_CHARACTERS = set('<>:"/\\|?*')
+
+# Share of the progress bar per compiler stage (start, end), in percent.
+STAGES = {
+    "scan": (0, 8, "Reading plugins"),
+    "plan": (8, 40, "Planning cells"),
+    "place": (40, 70, "Placing grass"),
+    "assemble": (70, 85, "Assembling caches"),
+    "write": (85, 100, "Writing files"),
+}
+
+
+def default_compiler_path() -> str:
+    name = "offline_compile_plan.exe" if os.name == "nt" else "offline_compile_plan"
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin", name)
+
+
+class CompilerDialog(QDialog):
+    def __init__(self, organizer: mobase.IOrganizer, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._organizer = organizer
+        self._process: QProcess | None = None
+        self._buffer = b""
+        self._events: list[dict] = []
+        self._errors: list[str] = []
+        self._complete: dict | None = None
+        self._started = 0.0
+        self._mod_created = False
+        self._ngio = inputs.read_ngio_settings(organizer)
+
+        self.setWindowTitle(PLUGIN_NAME)
+        self.setMinimumWidth(620)
+        layout = QVBoxLayout(self)
+
+        mode_box = QGroupBox("Mode")
+        mode_layout = QVBoxLayout(mode_box)
+        self._vanilla = QRadioButton("Match Vanilla")
+        self._ngio_mode = QRadioButton("Match NGIO (beta)")
+        vanilla_help = QLabel("The game engine's own grass, byte for byte. Grass grows through "
+                              "rocks and floors, as in the unmodified game.")
+        ngio_help = QLabel("Keeps grass out of rocks, buildings and roads, like a No Grass In "
+                           "Objects precache. About 97% of cells identical to NGIO's.")
+        for label in (vanilla_help, ngio_help):
+            label.setWordWrap(True)
+            label.setContentsMargins(22, 0, 0, 6)
+            label.setStyleSheet("color: gray")
+        group = QButtonGroup(self)
+        group.addButton(self._vanilla)
+        group.addButton(self._ngio_mode)
+        mode_layout.addWidget(self._vanilla)
+        mode_layout.addWidget(vanilla_help)
+        mode_layout.addWidget(self._ngio_mode)
+        mode_layout.addWidget(ngio_help)
+        layout.addWidget(mode_box)
+
+        options_box = QGroupBox("Options")
+        options_layout = QVBoxLayout(options_box)
+        detected = "on" if self._ngio.extend_grass_count else "off"
+        source = "your GrassControl.ini" if self._ngio.ini_path else "NGIO's default"
+        self._extend = QCheckBox(f"Extend grass count (NGIO setting; {source} says {detected})")
+        self._extend.setToolTip("Must match NGIO's Extend-grass-count, or dense cells are laid "
+                                "out differently from what NGIO expects.")
+        self._enable = QCheckBox("Enable the mod and give it top priority when finished")
+        self._owners = inputs.grass_cache_owners(organizer, self._mod_name_setting())
+        self._disable_others = QCheckBox()
+        self._disable_others.setToolTip("Old caches from another mod would mix with the new ones "
+                                        "in cells this compile does not write.")
+        options_layout.addWidget(self._extend)
+        options_layout.addWidget(self._enable)
+        options_layout.addWidget(self._disable_others)
+        self._update_owner_toggle()
+        name_row = QHBoxLayout()
+        name_row.addWidget(QLabel("Output mod:"))
+        self._mod_name = QLineEdit()
+        self._mod_name.textChanged.connect(self._on_name_changed)
+        name_row.addWidget(self._mod_name)
+        options_layout.addLayout(name_row)
+        compiler_row = QHBoxLayout()
+        compiler_row.addWidget(QLabel("Compiler:"))
+        self._compiler = QLineEdit()
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(self._browse_compiler)
+        compiler_row.addWidget(self._compiler)
+        compiler_row.addWidget(browse)
+        options_layout.addLayout(compiler_row)
+        layout.addWidget(options_box)
+
+        self._notes = QLabel()
+        self._notes.setWordWrap(True)
+        self._notes.setTextFormat(Qt.TextFormat.RichText)
+        layout.addWidget(self._notes)
+
+        self._stage = QLabel("Ready.")
+        self._progress = QProgressBar()
+        self._progress.setRange(0, 100)
+        self._progress.setValue(0)
+        layout.addWidget(self._stage)
+        layout.addWidget(self._progress)
+        self._log = QPlainTextEdit()
+        self._log.setReadOnly(True)
+        self._log.setMaximumBlockCount(2000)
+        self._log.setMinimumHeight(120)
+        layout.addWidget(self._log)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self._build = QPushButton("Build")
+        self._build.setDefault(True)
+        self._build.clicked.connect(self.start)
+        self._cancel = QPushButton("Cancel")
+        self._cancel.setEnabled(False)
+        self._cancel.clicked.connect(self.cancel)
+        self._close = QPushButton("Close")
+        self._close.clicked.connect(self.reject)
+        for button in (self._build, self._cancel, self._close):
+            buttons.addWidget(button)
+        layout.addLayout(buttons)
+
+        self._load_settings()
+        self._vanilla.toggled.connect(self._refresh_notes)
+        self._refresh_notes()
+
+    # Settings -----------------------------------------------------------
+    def _setting(self, key: str, default):
+        value = self._organizer.pluginSetting(PLUGIN_NAME, key)
+        return default if value is None or value == "" else value
+
+    def _mod_name_setting(self) -> str:
+        return str(self._setting("output_mod", "Offline Grass Cache"))
+
+    def _load_settings(self) -> None:
+        mode = str(self._setting("mode", "vanilla"))
+        (self._ngio_mode if mode == "ngio" else self._vanilla).setChecked(True)
+        extend = str(self._setting("extend_grass_count", "auto"))
+        self._extend.setChecked(self._ngio.extend_grass_count if extend == "auto" else extend == "on")
+        self._enable.setChecked(bool(self._setting("enable_mod", True)))
+        self._mod_name.setText(self._mod_name_setting())
+        self._compiler.setText(str(self._setting("compiler_path", "")) or default_compiler_path())
+
+    def _save_settings(self) -> None:
+        set_ = lambda key, value: self._organizer.setPluginSetting(PLUGIN_NAME, key, value)
+        set_("mode", "ngio" if self._ngio_mode.isChecked() else "vanilla")
+        extend = "on" if self._extend.isChecked() else "off"
+        set_("extend_grass_count", "auto" if self._extend.isChecked() == self._ngio.extend_grass_count else extend)
+        set_("enable_mod", self._enable.isChecked())
+        set_("output_mod", self._mod_name.text().strip())
+        compiler = self._compiler.text().strip()
+        set_("compiler_path", "" if compiler == default_compiler_path() else compiler)
+
+    # UI helpers ---------------------------------------------------------
+    def _update_owner_toggle(self) -> None:
+        if self._owners:
+            self._disable_others.setText("Disable other grass-cache mods: " + ", ".join(
+                o for o in self._owners if o != "Overwrite"))
+            self._disable_others.setChecked(any(o != "Overwrite" for o in self._owners))
+            self._disable_others.setVisible(any(o != "Overwrite" for o in self._owners))
+        else:
+            self._disable_others.setChecked(False)
+            self._disable_others.setVisible(False)
+
+    def _on_name_changed(self) -> None:
+        self._owners = inputs.grass_cache_owners(self._organizer, self._mod_name.text().strip())
+        self._update_owner_toggle()
+        self._refresh_notes()
+
+    def _refresh_notes(self) -> None:
+        notes = inputs.ngio_notes(self._ngio, self._ngio_mode.isChecked())
+        if "Overwrite" in self._owners:
+            notes.append("Overwrite contains grass cache files, and Overwrite always wins over "
+                         "mods. Move or delete Overwrite's Grass folder.")
+        self._notes.setText("".join(f"<p>⚠ {n}</p>" for n in notes))
+        self._notes.setVisible(bool(notes))
+
+    def _browse_compiler(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Locate offline_compile_plan",
+                                              os.path.dirname(self._compiler.text()))
+        if path:
+            self._compiler.setText(path)
+
+    def _append(self, text: str) -> None:
+        self._log.appendPlainText(text)
+
+    def _set_running(self, running: bool) -> None:
+        for widget in (self._build, self._close, self._vanilla, self._ngio_mode, self._extend,
+                       self._enable, self._disable_others, self._mod_name, self._compiler):
+            widget.setEnabled(not running)
+        self._cancel.setEnabled(running)
+
+    def _set_stage(self, stage: str, fraction: float = 0.0) -> None:
+        start, end, label = STAGES[stage]
+        self._stage.setText(label + "…")
+        self._progress.setValue(int(start + (end - start) * max(0.0, min(1.0, fraction))))
+
+    # Build --------------------------------------------------------------
+    def _mod_folder(self, name: str) -> str:
+        return os.path.join(self._organizer.modsPath(), name)
+
+    def _prepare_mod(self, name: str) -> str | None:
+        """Creates the output mod, or checks an existing one is ours."""
+        existing = self._organizer.modList().getMod(name)
+        if existing is not None:
+            if not existing.pluginSetting(PLUGIN_NAME, OWNER_KEY, False):
+                QMessageBox.warning(self, PLUGIN_NAME,
+                                    f"A mod called “{name}” already exists and was not made by "
+                                    "this tool. Choose another output mod name.")
+                return None
+            return existing.absolutePath()
+        mod = self._organizer.createMod(mobase.GuessedString(name))
+        if mod is None:
+            QMessageBox.warning(self, PLUGIN_NAME, f"Could not create the mod “{name}”.")
+            return None
+        mod.setPluginSetting(PLUGIN_NAME, OWNER_KEY, True)
+        self._mod_created = True
+        return mod.absolutePath()
+
+    def start(self) -> None:
+        name = self._mod_name.text().strip()
+        if not name or any(c in INVALID_NAME_CHARACTERS for c in name) or name.endswith((" ", ".")):
+            QMessageBox.warning(self, PLUGIN_NAME, "Enter a valid output mod name.")
+            return
+        compiler = self._compiler.text().strip()
+        if not os.path.isfile(compiler):
+            QMessageBox.warning(self, PLUGIN_NAME, f"The compiler was not found:\n{compiler}")
+            return
+        if os.name != "nt" and not os.access(compiler, os.X_OK):
+            try:
+                os.chmod(compiler, os.stat(compiler).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            except OSError as error:
+                QMessageBox.warning(self, PLUGIN_NAME, f"The compiler is not executable: {error}")
+                return
+        gathered = inputs.gather_inputs(self._organizer, name)
+        if gathered.errors:
+            QMessageBox.warning(self, PLUGIN_NAME, "\n".join(gathered.errors))
+            return
+        self._save_settings()
+        self._mod_created = False
+        folder = self._prepare_mod(name)
+        if folder is None:
+            return
+        self._target_name = name
+        self._target_folder = folder
+        self._build_folder = os.path.join(folder, BUILD_FOLDER)
+        shutil.rmtree(self._build_folder, ignore_errors=True)
+        os.makedirs(self._build_folder)
+        arguments_file = os.path.join(self._build_folder, "inputs.txt")
+        with open(arguments_file, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("".join(a + "\n" for a in gathered.arguments))
+
+        match_ngio = self._ngio_mode.isChecked()
+        arguments = ["--mode", "object-aware" if match_ngio else "engine-matching",
+                     "--generate-grass", os.path.join(self._build_folder, "Grass")]
+        if self._extend.isChecked():
+            arguments.append("--ngio-extend-grass-count")
+        arguments.append("@" + arguments_file)
+
+        self._log.clear()
+        self._append(f"{gathered.plugins} plugins, {gathered.asset_sources} asset sources, "
+                     f"{gathered.settings_files} settings files.")
+        self._append(("Match NGIO" if match_ngio else "Match Vanilla") +
+                     (", extended grass count" if self._extend.isChecked() else "") +
+                     f" → mod “{name}”.")
+        self._buffer = b""
+        self._events = []
+        self._errors = []
+        self._complete = None
+        self._set_running(True)
+        self._set_stage("scan")
+        self._started = time.monotonic()
+        self._process = QProcess(self)
+        self._process.setProgram(compiler)
+        self._process.setArguments(arguments)
+        self._process.readyReadStandardOutput.connect(self._read_output)
+        self._process.readyReadStandardError.connect(self._read_errors)
+        self._process.finished.connect(self._finished)
+        self._process.errorOccurred.connect(self._process_error)
+        self._process.start()
+
+    def cancel(self) -> None:
+        if self._process is not None:
+            self._append("Cancelling…")
+            self._cancelled = True
+            self._process.kill()
+
+    def _read_errors(self) -> None:
+        text = bytes(self._process.readAllStandardError()).decode("utf-8", "replace").strip()
+        if text:
+            self._append(text)
+
+    def _read_output(self) -> None:
+        self._buffer += bytes(self._process.readAllStandardOutput())
+        *lines, self._buffer = self._buffer.split(b"\n")
+        for line in lines:
+            if b'"event":"cell"' in line or not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            self._handle(event)
+
+    def _handle(self, event: dict) -> None:
+        kind = event.get("event")
+        if kind == "progress":
+            stage = event.get("stage")
+            total = event.get("total") or 0
+            fraction = (event.get("completed") or 0) / total if total else 0.0
+            if stage in STAGES:
+                self._set_stage(stage, fraction)
+                if stage == "plan" and fraction >= 1.0:
+                    self._set_stage("place")
+        elif kind == "error":
+            self._errors.append(str(event.get("message")))
+            self._append("Error: " + str(event.get("message")))
+        elif kind == "object-scene":
+            self._append("Collision scene: {} objects, {} models.".format(
+                event.get("instances", "?"), event.get("models", "?")))
+        elif kind == "object-capsule-radius":
+            self._append(f"NGIO capsule radius: {event.get('radius')} (from {event.get('cell')}).")
+        elif kind == "missing-grass-model":
+            self._append(f"Missing grass model: {event.get('model_path', '?')}")
+        elif kind == "complete":
+            self._complete = event
+
+    def _process_error(self, error) -> None:
+        if error == QProcess.ProcessError.FailedToStart:
+            self._append("The compiler could not be started.")
+            self._finished(-1, QProcess.ExitStatus.CrashExit)
+
+    def _finished(self, exit_code: int, exit_status) -> None:
+        if self._process is None:
+            return
+        self._read_output()
+        self._process = None
+        elapsed = time.monotonic() - self._started
+        cancelled = getattr(self, "_cancelled", False)
+        self._cancelled = False
+        complete = self._complete or {}
+        ok = (not cancelled and exit_status == QProcess.ExitStatus.NormalExit and exit_code == 0
+              and not self._errors and complete.get("files_failed", 1) == 0)
+        if not ok:
+            self._cleanup_failed()
+            self._set_running(False)
+            self._stage.setText("Cancelled." if cancelled else "Failed.")
+            self._progress.setValue(0)
+            if not cancelled:
+                QMessageBox.warning(self, PLUGIN_NAME, "The compile failed:\n" + (
+                    "\n".join(self._errors) or f"exit code {exit_code}") +
+                    "\n\nNothing was changed in the output mod.")
+            return
+        try:
+            self._install()
+        except OSError as error:
+            self._cleanup_failed()
+            self._set_running(False)
+            self._stage.setText("Failed.")
+            QMessageBox.warning(self, PLUGIN_NAME, f"Could not install the result: {error}")
+            return
+        files = complete.get("files_published", 0)
+        self._progress.setValue(100)
+        self._stage.setText(f"Done: {files:,} grass cache files in {elapsed:.1f} s.")
+        self._append(self._stage.text())
+        self._set_running(False)
+
+    def _cleanup_failed(self) -> None:
+        shutil.rmtree(getattr(self, "_build_folder", ""), ignore_errors=True)
+        if self._mod_created:
+            mod = self._organizer.modList().getMod(self._target_name)
+            if mod is not None:
+                self._organizer.removeMod(mod)
+            self._mod_created = False
+
+    def _install(self) -> None:
+        """Swaps the new Grass folder in, then enables the mod."""
+        new_grass = os.path.join(self._build_folder, "Grass")
+        if not os.path.isdir(new_grass):
+            os.makedirs(new_grass)
+        for entry in os.listdir(self._target_folder):
+            if entry.lower() == "grass":
+                shutil.rmtree(os.path.join(self._target_folder, entry))
+        os.replace(new_grass, os.path.join(self._target_folder, "Grass"))
+        shutil.rmtree(self._build_folder, ignore_errors=True)
+
+        mod_list = self._organizer.modList()
+        mod = mod_list.getMod(self._target_name)
+        if mod is not None:
+            self._organizer.modDataChanged(mod)
+        if not self._disable_others.isHidden() and self._disable_others.isChecked():
+            for owner in self._owners:
+                if owner != "Overwrite":
+                    mod_list.setActive(owner, False)
+                    self._append(f"Disabled “{owner}”.")
+        if self._enable.isChecked():
+            mod_list.setActive(self._target_name, True)
+            top = max((mod_list.priority(n) for n in mod_list.allModsByProfilePriority()), default=0)
+            if mod_list.priority(self._target_name) < top:
+                mod_list.setPriority(self._target_name, top)
+            self._append(f"Enabled “{self._target_name}” at top priority.")
+        self._organizer.refresh()
+
+    def reject(self) -> None:
+        if self._process is not None:
+            return
+        super().reject()
