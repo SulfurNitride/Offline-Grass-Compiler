@@ -271,6 +271,21 @@ namespace
                     abcText.data(), abcText.size()))) ==
                     vectors.value.inputs[1].sha256,
             "public byte-span SHA-256 matches file provenance vectors");
+        // Two-block padding, and a million bytes through the block loop
+        // (the x86 SHA-extension path when the CPU has it).
+        constexpr std::string_view twoBlock =
+            "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+        const std::string million(1'000'000, 'a');
+        Require(
+            ogc::ComputeSha256(std::as_bytes(std::span<const char>(
+                twoBlock.data(), twoBlock.size()))) ==
+                    "248d6a61d20638b8e5c026930c3e6039"
+                    "a33ce45964ff2167f6ecedd419db06c1" &&
+                ogc::ComputeSha256(std::as_bytes(std::span<const char>(
+                    million.data(), million.size()))) ==
+                    "cdc76e5c9914fb9281a1c7e284d73e67"
+                    "f1809a48a497200e046d39ccc7112cd0",
+            "standard multi-block SHA-256 vectors");
 
         const auto snapshot = directory.Path() / "snapshot.ini";
         constexpr std::string_view original =

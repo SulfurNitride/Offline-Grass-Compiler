@@ -4,12 +4,25 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <fstream>
 #include <string>
 #include <system_error>
 #include <utility>
 #include <vector>
+
+#if defined(__x86_64__) || defined(_M_X64)
+#define OGC_SHA256_X86 1
+#include <immintrin.h>
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#define OGC_SHA256_TARGET
+#else
+#include <cpuid.h>
+#define OGC_SHA256_TARGET __attribute__((target("sha,sse4.1,ssse3")))
+#endif
+#endif
 
 namespace ogc
 {
@@ -110,6 +123,119 @@ namespace ogc
             state[7] += h;
         }
 
+#if defined(OGC_SHA256_X86)
+        // The x86 SHA extensions (Goldmont, Zen and later): the same
+        // compression function, about six times faster than the portable one.
+        [[nodiscard]] bool HasSha256Instructions() noexcept
+        {
+#if defined(_MSC_VER) && !defined(__clang__)
+            int leaf1[4]{};
+            int leaf7[4]{};
+            __cpuid(leaf1, 0);
+            if (leaf1[0] < 7) {
+                return false;
+            }
+            __cpuid(leaf1, 1);
+            __cpuidex(leaf7, 7, 0);
+            const auto ecx1 = static_cast<unsigned>(leaf1[2]);
+            const auto ebx7 = static_cast<unsigned>(leaf7[1]);
+#else
+            unsigned eax = 0, ebx = 0, ecx = 0, edx = 0;
+            if (__get_cpuid_max(0, nullptr) < 7 ||
+                __get_cpuid(1, &eax, &ebx, &ecx, &edx) == 0) {
+                return false;
+            }
+            const auto ecx1 = ecx;
+            if (__get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx) == 0) {
+                return false;
+            }
+            const auto ebx7 = ebx;
+#endif
+            const bool ssse3 = (ecx1 & (1u << 9u)) != 0;
+            const bool sse41 = (ecx1 & (1u << 19u)) != 0;
+            const bool sha = (ebx7 & (1u << 29u)) != 0;
+            return ssse3 && sse41 && sha;
+        }
+
+        OGC_SHA256_TARGET void TransformSha256BlocksX86(
+            const unsigned char* data,
+            std::size_t blocks,
+            std::array<std::uint32_t, 8>& state) noexcept
+        {
+            const __m128i byteSwap = _mm_set_epi64x(
+                0x0C0D0E0F08090A0BLL, 0x0405060700010203LL);
+            __m128i swapped = _mm_loadu_si128(
+                reinterpret_cast<const __m128i*>(&state[0]));
+            __m128i state1 = _mm_loadu_si128(
+                reinterpret_cast<const __m128i*>(&state[4]));
+            swapped = _mm_shuffle_epi32(swapped, 0xB1);      // CDAB
+            state1 = _mm_shuffle_epi32(state1, 0x1B);        // EFGH
+            __m128i state0 = _mm_alignr_epi8(swapped, state1, 8);  // ABEF
+            state1 = _mm_blend_epi16(state1, swapped, 0xF0);       // CDGH
+
+            for (; blocks != 0; --blocks, data += 64) {
+                const __m128i abefSaved = state0;
+                const __m128i cdghSaved = state1;
+                __m128i words[4]{};
+                // Sixteen groups of four rounds; words[g % 4] holds the
+                // schedule words of group g, extended four groups ahead.
+                for (std::size_t group = 0; group < 16; ++group) {
+                    auto& current = words[group % 4];
+                    if (group < 4) {
+                        current = _mm_shuffle_epi8(
+                            _mm_loadu_si128(reinterpret_cast<const __m128i*>(
+                                data + group * 16)),
+                            byteSwap);
+                    }
+                    __m128i message = _mm_add_epi32(current,
+                        _mm_loadu_si128(reinterpret_cast<const __m128i*>(
+                            &kSha256RoundConstants[group * 4])));
+                    state1 = _mm_sha256rnds2_epu32(state1, state0, message);
+                    if (group >= 3 && group <= 14) {
+                        auto& next = words[(group + 1) % 4];
+                        const __m128i carry = _mm_alignr_epi8(
+                            current, words[(group + 3) % 4], 4);
+                        next = _mm_sha256msg2_epu32(
+                            _mm_add_epi32(next, carry), current);
+                    }
+                    message = _mm_shuffle_epi32(message, 0x0E);
+                    state0 = _mm_sha256rnds2_epu32(state0, state1, message);
+                    if (group >= 1 && group <= 12) {
+                        auto& later = words[(group + 3) % 4];
+                        later = _mm_sha256msg1_epu32(later, current);
+                    }
+                }
+                state0 = _mm_add_epi32(state0, abefSaved);
+                state1 = _mm_add_epi32(state1, cdghSaved);
+            }
+
+            swapped = _mm_shuffle_epi32(state0, 0x1B);       // FEBA
+            state1 = _mm_shuffle_epi32(state1, 0xB1);        // DCHG
+            state0 = _mm_blend_epi16(swapped, state1, 0xF0); // DCBA
+            state1 = _mm_alignr_epi8(state1, swapped, 8);    // ABEF
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(&state[0]), state0);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(&state[4]), state1);
+        }
+#endif
+
+        void TransformSha256Blocks(
+            const unsigned char* data,
+            std::size_t blocks,
+            std::array<std::uint32_t, 8>& state) noexcept
+        {
+#if defined(OGC_SHA256_X86)
+            static const bool hardware =
+                HasSha256Instructions() && std::getenv("OGC_SHA256_PORTABLE") == nullptr;
+            if (hardware) {
+                TransformSha256BlocksX86(data, blocks, state);
+                return;
+            }
+#endif
+            for (std::size_t block = 0; block < blocks; ++block) {
+                TransformSha256Block(data + block * 64, state);
+            }
+        }
+
         [[nodiscard]] std::string Sha256(std::string_view input)
         {
             std::array<std::uint32_t, 8> state{
@@ -125,9 +251,7 @@ namespace ogc
             const auto* bytes = reinterpret_cast<const unsigned char*>(
                 input.data());
             const auto completeBytes = input.size() - input.size() % 64;
-            for (std::size_t offset = 0; offset < completeBytes; offset += 64) {
-                TransformSha256Block(bytes + offset, state);
-            }
+            TransformSha256Blocks(bytes, completeBytes / 64, state);
 
             std::array<unsigned char, 128> tail{};
             const auto remaining = input.size() - completeBytes;
@@ -141,10 +265,7 @@ namespace ogc
                 tail[tailSize - 1 - index] = static_cast<unsigned char>(
                     bitLength >> (index * 8));
             }
-            TransformSha256Block(tail.data(), state);
-            if (tailSize == 128u) {
-                TransformSha256Block(tail.data() + 64, state);
-            }
+            TransformSha256Blocks(tail.data(), tailSize / 64, state);
 
             constexpr std::string_view hex = "0123456789abcdef";
             std::string digest(64, '0');

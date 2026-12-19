@@ -268,6 +268,7 @@ namespace ogc
     {
         bool transposeReferenceRotation{};
         bool transposeNodeRotation{};
+        // Model-decode workers; 0 = one per hardware thread.
         std::size_t threads{ 1 };
     };
 

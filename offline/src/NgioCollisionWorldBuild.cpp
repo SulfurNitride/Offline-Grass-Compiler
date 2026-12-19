@@ -37,6 +37,9 @@ namespace ogc
         template <typename Body>
         void ParallelFor(std::size_t count, std::size_t threads, Body&& body)
         {
+            if (threads == 0) {
+                threads = std::max(1u, std::thread::hardware_concurrency());
+            }
             threads = std::max<std::size_t>(1, std::min(threads, count));
             std::atomic<std::size_t> next{ 0 };
             std::vector<std::thread> workers;
@@ -177,6 +180,11 @@ namespace ogc
             return std::pair<std::string, std::uint32_t>{ Lower(view->plugin), view->localId };
         };
 
+        // Research switches, read once.
+        const char* const dumpReference = std::getenv("OGC_NGIO_DUMP_REF");
+        const char* const dumpModel = std::getenv("OGC_NGIO_DUMP_MODEL");
+        const char* const convention = std::getenv("OGC_NGIO_ROT");
+
         // Pass 1: the models in use.
         struct Pending
         {
@@ -213,9 +221,9 @@ namespace ogc
                     continue;
                 }
                 const auto base = keyOf(row.base);
-                if (const char* dump = std::getenv("OGC_NGIO_DUMP_REF")) {
+                if (dumpReference) {
                     const auto reference = keyOf(row.reference);
-                    if (reference && reference->second == std::strtoul(dump, nullptr, 16)) {
+                    if (reference && reference->second == std::strtoul(dumpReference, nullptr, 16)) {
                         std::fprintf(stderr,
                             "ref %s:%06X flags %08X pos %.2f %.2f %.2f rot %.4f %.4f %.4f scale %.3f xesp %d kind %d group %u\n",
                             reference->first.c_str(), reference->second, row.recordFlags,
@@ -277,8 +285,7 @@ namespace ogc
             for (const auto& [type, count] : decoded[i].unsupported) {
                 result.unsupported[type] += count;
             }
-            if (const char* dump = std::getenv("OGC_NGIO_DUMP_MODEL");
-                dump && Lower(modelPaths[i]).find(Lower(dump)) != std::string::npos) {
+            if (dumpModel && Lower(modelPaths[i]).find(Lower(dumpModel)) != std::string::npos) {
                 for (std::size_t p = 0; p < decoded[i].pieces.size(); ++p) {
                     const auto& piece = decoded[i].pieces[p];
                     std::fprintf(stderr, "piece %s #%zu layer %u radius %.4f points %u\n",
@@ -334,8 +341,7 @@ namespace ogc
                 item.row.rotationRadians, options.transposeReferenceRotation);
             // Research: OGC_NGIO_ROT="xyz+++" builds R_x(+x) R_y(+y) R_z(+z),
             // product in the given axis order, with a sign per axis (x, y, z).
-            if (const char* convention = std::getenv("OGC_NGIO_ROT");
-                convention && std::strlen(convention) == 6) {
+            if (convention && std::strlen(convention) == 6) {
                 std::array<std::array<float, 3>, 3> m{ { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } };
                 for (int k = 0; k < 3; ++k) {
                     const int axis = convention[k] - 'x';

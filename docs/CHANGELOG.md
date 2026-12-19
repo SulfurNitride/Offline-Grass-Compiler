@@ -1,5 +1,27 @@
 # Change log
 
+## 2026-12-19 - Faster compiles: object-aware 8.0 s to 4.8 s
+
+Frostbound, 16 threads, same output (Frostbound and vanilla Stage 1 leaves
+byte-identical; object-aware leaves identical to the previous build):
+
+- The object-aware scene decoded its 5,804 collision models on one thread:
+  `NgioWorldBuildOptions::threads` 0 meant one worker, not one per hardware
+  thread. Fixed; decode 1.48 s to 0.13 s.
+- The object-aware scene is built on a background thread from the moment the
+  plugins are scanned, alongside cell planning.
+- Plugins are read, indexed and hashed in parallel; events stay in load
+  order.
+- SHA-256 uses the x86 SHA extensions when the CPU has them (runtime check;
+  the portable code stays the fallback, `OGC_SHA256_PORTABLE` forces it).
+  Skyrim.esm hashes in 0.10 s instead of 0.62 s. New multi-block test
+  vectors; lengths 0-1,100 checked against Python's hashlib.
+- Placement summaries (a per-instance FNV-1a digest) are computed in the
+  placement workers instead of afterwards; 0.40 s to nothing.
+- The research `getenv` switches in the scene build are read once.
+- Match Vanilla on Frostbound 5.3 s to 4.2 s; object-aware 8.0 s to 4.8 s.
+  The Windows cross-build compiles and gives the same 190 plugin hashes.
+
 ## 2026-12-19 - Stage 2: NGIO restarts in object-aware mode
 
 - New repeatable `--ngio-restart-after WORLD:X,Y`: NGIO's game process

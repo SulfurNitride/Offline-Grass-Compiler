@@ -1,6 +1,25 @@
 # Research log
 
 
+## 2026-12-19 - Compile time profile, and one Linux/Windows difference
+
+**Confirmed (measurement, Frostbound, 16 threads):** before this change an
+object-aware compile took 8.0 s at 3.2 cores on average. The serial stretches
+were the scene build (about 3.3 s, model decode alone 1.48 s on one thread
+because a thread count of 0 meant one worker), hashing Skyrim.esm (0.62 s),
+cell planning (1.04 s), placement summaries (0.40 s) and file publication
+(0.58 s). After the change: 4.7-4.9 s; Match Vanilla 4.2 s. Still serial:
+cell planning (now overlapped by the scene build, which is the longer of the
+two at about 1.9 s), file publication, and the final summary.
+**Confirmed (run):** the Windows build of `72c719a` under Wine and the Linux
+build differ in one object-aware leaf of 7,371, Tamriel(-9,4): 3,314
+instances against 3,312, first at `type[0].patch[1].instance[51]`. This
+change gives the same Windows output as `72c719a`, so the difference is older.
+**Hypothesis:** two borderline capsule checks round differently between the
+MSVC and glibc maths libraries (sin/cos in reference rotations, sqrt in
+GJK). **Inference:** engine-matching leaves are unaffected, as they do not
+use the object scene.
+
 ## 2026-12-19 - NGIO's sweep crashes at fixed centres, even on vanilla
 
 **Confirmed (runs):** every Frostbound sweep crashes in render culling

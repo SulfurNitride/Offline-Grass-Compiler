@@ -26,6 +26,7 @@
 #include <atomic>
 #include <mutex>
 #include <exception>
+#include <future>
 #include <memory>
 #include <thread>
 #include <array>
@@ -1392,14 +1393,26 @@ int main(int argc, char** argv)
     std::vector<PluginInput> inputs;
     inputs.reserve(static_cast<std::size_t>(pluginCount));
     std::size_t scannedBytes = 0;
-    for (const auto& pluginPath : pluginPaths) {
+    // Read, index and hash the plugins in parallel; report them in load
+    // order, stopping at the first failure as before.
+    std::vector<ogc::PluginSnapshotResult> scans(pluginPaths.size());
+    std::vector<char> readFailed(pluginPaths.size());
+    ParallelFor(pluginPaths.size(), threads, [&](std::size_t index) {
         std::vector<std::byte> bytes;
-        if (!ReadFile(pluginPath, bytes)) {
+        if (!ReadFile(pluginPaths[index], bytes)) {
+            readFailed[index] = 1;
+            return;
+        }
+        scans[index] = ogc::ScanPluginSnapshot(
+            std::move(bytes), pluginPaths[index].filename().string());
+    });
+    for (std::size_t scanIndex = 0; scanIndex < pluginPaths.size(); ++scanIndex) {
+        const auto& pluginPath = pluginPaths[scanIndex];
+        if (readFailed[scanIndex] != 0) {
             EmitError("could not read " + pluginPath.string());
             return EXIT_FAILURE;
         }
-        auto snapshot = ogc::ScanPluginSnapshot(
-            std::move(bytes), pluginPath.filename().string());
+        auto& snapshot = scans[scanIndex];
         if (!snapshot) {
             EmitError(
                 pluginPath.string() + ": scan failed at byte " +
@@ -1426,6 +1439,24 @@ int main(int argc, char** argv)
             ",\"eta_seconds\":" + std::to_string(EstimateRemaining(
                 elapsed, scannedBytes, totalBytes)));
         inputs.push_back(PluginInput{ pluginPath, std::move(*snapshot.value) });
+    }
+
+    // The object-aware scene needs only the plugins and the archives, both
+    // read-only from here on: build it while the cells are planned. Declared
+    // after both, so an early return waits for it before they go away.
+    std::future<ogc::NgioWorldBuildResult> objectSceneBuild;
+    if (cli.objectAware) {
+        std::vector<const ogc::ScannedPluginSnapshot*> snapshots;
+        for (const auto& input : inputs) {
+            snapshots.push_back(&input.snapshot);
+        }
+        ogc::NgioWorldBuildOptions buildOptions;
+        buildOptions.threads = threads;
+        objectSceneBuild = std::async(std::launch::async,
+            [snapshots = std::move(snapshots), &assetSources, buildOptions] {
+                return ogc::BuildNgioCollisionWorld(
+                    snapshots, assetSources.sources, buildOptions);
+            });
     }
 
     std::vector<ogc::PluginHeader> headers;
@@ -2742,14 +2773,7 @@ int main(int argc, char** argv)
             EmitError("--mode object-aware needs the NGIO task grid");
             return EXIT_FAILURE;
         }
-        std::vector<const ogc::ScannedPluginSnapshot*> snapshots;
-        for (const auto& input : inputs) {
-            snapshots.push_back(&input.snapshot);
-        }
-        ogc::NgioWorldBuildOptions buildOptions;
-        buildOptions.threads = threads;
-        objectScene = ogc::BuildNgioCollisionWorld(
-            snapshots, assetSources.sources, buildOptions);
+        objectScene = objectSceneBuild.get();
         if (!objectScene.world) {
             EmitError("object-aware scene: " + objectScene.error);
             return EXIT_FAILURE;
@@ -3334,8 +3358,11 @@ int main(int argc, char** argv)
             }
             objectCapsule.radius = objectLaunchRadius.front();
         }
+        // Each worker writes only its own job; failures are reported in job
+        // order below.
+        std::vector<char> summaryOverflowed(jobs.size());
         ParallelFor(jobs.size(), threads, [&](std::size_t index) {
-            const auto& job = jobs[index];
+            auto& job = jobs[index];
             if (!job.placementDeferred) {
                 return;
             }
@@ -3344,6 +3371,9 @@ int main(int argc, char** argv)
                 return;
             }
             placements[index] = placeEngineCell(job, *landscape);
+            if (placements[index] && !applyPlacementSummary(job, *placements[index])) {
+                summaryOverflowed[index] = 1;
+            }
         });
         for (std::size_t index = 0; index < jobs.size(); ++index) {
             auto& job = jobs[index];
@@ -3355,7 +3385,7 @@ int main(int argc, char** argv)
                     "deferred placement did not run" : placementFailures[index]);
                 return EXIT_FAILURE;
             }
-            if (!applyPlacementSummary(job, *placements[index])) {
+            if (summaryOverflowed[index] != 0) {
                 EmitError("logical placement payload size overflowed");
                 return EXIT_FAILURE;
             }

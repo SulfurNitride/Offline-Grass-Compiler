@@ -449,3 +449,12 @@ load-order content.
 
 Derived radii: launch 1 7.425 at DLC2SolstheimWorld(-2,-2), launch 2 10.65 at
 Tamriel(-18,-29) (visit -16,-31), launch 3 8.775 at Tamriel(14,-21).
+
+### Linux and Windows builds (2026-12-19)
+
+Open: the Windows build (under Wine) and the Linux build differ in one
+object-aware leaf of 7,371 on Frostbound, Tamriel(-9,4), by two instances
+(3,314 against 3,312). Already present at `72c719a`. Hypothesis: two
+borderline capsule checks round differently between the MSVC and glibc
+maths libraries. To test: log the per-check distances for that cell on both
+builds and find the two that cross the radius.
