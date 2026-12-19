@@ -1,5 +1,16 @@
 # Change log
 
+## 2026-12-19 - Stage 2: NGIO restarts in object-aware mode
+
+- New repeatable `--ngio-restart-after WORLD:X,Y`: NGIO's game process
+  restarted after generating that load centre, and the next process derives
+  its own first-check radius. One `object-capsule-radius` event per process.
+- Frostbound with the two observed restarts (Tamriel -16,-36 and 14,-36)
+  derives 7.425, 10.65 and 8.775, the per-launch fits, and matches 96.88% of
+  the 4,424 leaves all three engine runs (A, A2, B1) agree on.
+- CLI tests for the option. Stage 1 output unchanged (Frostbound 7,371 and
+  vanilla 7,610 leaves byte-identical).
+
 ## 2026-12-19 - Stage 2: object-aware derives NGIO's capsule radius
 
 - `--mode object-aware` no longer needs `--ngio-capsule-radius`. Before

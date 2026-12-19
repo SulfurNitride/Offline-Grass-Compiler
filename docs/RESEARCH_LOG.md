@@ -1,6 +1,24 @@
 # Research log
 
 
+## 2026-12-19 - NGIO's sweep crashes at fixed centres, even on vanilla
+
+**Confirmed (runs):** every Frostbound sweep crashes in render culling
+(`BSCullingProcess::SubmitCullResults`, `BSJobs` job threads) right after
+NGIO moves to Tamriel(-16,-36) and Tamriel(14,-36), after jumping from the
+top row of the world. The earlier five-master sweeps restarted at the same
+centres (they had no crash logger, so the restarts were not labelled as
+crashes). A resumed launch reproduces the second crash with every mod plugin
+removed, without lodlite LOD, and without SSE Engine Fixes. Inference: an
+engine race during NGIO's long jumps under Proton, independent of the load
+order. Not pursued further: changing it would change NGIO or the engine.
+**Confirmed (run B1):** a third reference run (lodlite LOD left out, which
+cannot affect grass) restarted at the same two centres. A vs B1 agree on
+66.45% of leaves; A, A2 and B1 together on 4,424 (60.02%).
+**Confirmed (measurement):** with `--ngio-restart-after` at those centres the
+derived radii equal the per-launch fits, and object-aware matches 96.88% of
+the three-run stable leaves (95.96% of the A/A2 ones).
+
 ## 2026-12-19 - NGIO's world order and the derived radius
 
 **Confirmed (source, `0173e22` `src/GidFileCache.cpp:388-409, 435-440`):**

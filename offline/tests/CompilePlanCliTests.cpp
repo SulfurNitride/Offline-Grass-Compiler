@@ -550,6 +550,38 @@ namespace
                 Contains(mutuallyExclusive.error, "mutually exclusive"),
             "resume-identical and replacement are mutually exclusive");
     }
+
+    void TestObjectAwareOptions()
+    {
+        const auto parsed = Parse({
+            "--mode", "object-aware",
+            "--generate-grass", "/absolute/output/Grass",
+            "--asset-source", "loose=/Data",
+            "--ngio-restart-after", "Tamriel:-16,-36",
+            "--ngio-restart-after", "Dragon:World:14,-36",
+            "plugin.esm",
+        });
+        Require(static_cast<bool>(parsed) && parsed.options.objectAware &&
+                !parsed.options.ngioCapsuleRadius &&
+                parsed.options.ngioRestartsAfter.size() == 2u,
+            "object-aware takes restart centres and derives the radius");
+        const auto& first = parsed.options.ngioRestartsAfter[0];
+        const auto& second = parsed.options.ngioRestartsAfter[1];
+        Require(first.worldspace == "Tamriel" && first.x == -16 && first.y == -36 &&
+                second.worldspace == "Dragon:World" && second.x == 14 && second.y == -36,
+            "restart centres keep world, x and y (last colon splits)");
+        for (const auto bad : { "Tamriel", "Tamriel:1", ":1,2", "Tamriel:a,2", "Tamriel:1,2x" }) {
+            const auto rejected = Parse({
+                "--mode", "object-aware",
+                "--generate-grass", "/absolute/output/Grass",
+                "--asset-source", "loose=/Data",
+                "--ngio-restart-after", bad, "plugin.esm",
+            });
+            Require(rejected.status == ogc::CompilePlanCliStatus::invalidInput &&
+                    Contains(rejected.error, "--ngio-restart-after"),
+                "malformed restart centres are rejected");
+        }
+    }
 }
 
 int main()
@@ -562,5 +594,6 @@ int main()
     TestGenerationConstraints();
     TestCollisionScenePreflightConstraints();
     TestResumePolicy();
+    TestObjectAwareOptions();
     return EXIT_SUCCESS;
 }

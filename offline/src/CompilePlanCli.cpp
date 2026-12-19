@@ -35,7 +35,9 @@ namespace ogc
             "                                      order (Match NGIO; research, unpublished).\n"
             "      --ngio-capsule-radius R         Capsule radius for the whole run. Default: the\n"
             "                                      first check's, which NGIO keeps for a whole\n"
-            "                                      game process (reported as object-capsule-radius).\n"
+            "                                      game process (reported as object-capsule-radius).\n"            "      --ngio-restart-after WORLD:X,Y  NGIO's game restarted after generating the load\n"
+            "                                      centre X,Y of WORLD; the next process takes its\n"
+            "                                      own first-check radius. Repeatable.\n"
             "      --compile-base-land             Enable base-LAND placement.\n"
             "      --collision-scene-preflight    Assemble bounded normalized direct-CELL\n"
             "                                      scenes for the compile jobs (no cache or CGIDs).\n"
@@ -214,6 +216,36 @@ namespace ogc
                     }
                     options.replayNgioRejectionsPath = std::filesystem::path(
                         std::string(arguments[index + 1u]));
+                    index += 2u;
+                    continue;
+                }
+                if (option == "--ngio-restart-after") {
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(index, "option --ngio-restart-after requires WORLD:X,Y");
+                    }
+                    const std::string text(arguments[index + 1u]);
+                    const auto colon = text.rfind(':');
+                    const auto comma = text.find(',', colon == std::string::npos ? 0 : colon);
+                    CompilePlanCliOptions::NgioRestart restart;
+                    char* end{};
+                    bool valid = colon != std::string::npos && colon > 0 &&
+                        comma != std::string::npos;
+                    if (valid) {
+                        restart.worldspace = text.substr(0, colon);
+                        const std::string xs = text.substr(colon + 1, comma - colon - 1);
+                        const std::string ys = text.substr(comma + 1);
+                        const long x = std::strtol(xs.c_str(), &end, 10);
+                        valid = !xs.empty() && *end == '\0';
+                        const long y = std::strtol(ys.c_str(), &end, 10);
+                        valid = valid && !ys.empty() && *end == '\0' &&
+                            x >= -100000 && x <= 100000 && y >= -100000 && y <= 100000;
+                        restart.x = static_cast<std::int32_t>(x);
+                        restart.y = static_cast<std::int32_t>(y);
+                    }
+                    if (!valid) {
+                        return Invalid(index, "option --ngio-restart-after requires WORLD:X,Y");
+                    }
+                    options.ngioRestartsAfter.push_back(std::move(restart));
                     index += 2u;
                     continue;
                 }

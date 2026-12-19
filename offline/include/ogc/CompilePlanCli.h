@@ -35,6 +35,15 @@ namespace ogc
         bool objectAware{};
         // Capsule radius for the whole run; derived when absent.
         std::optional<float> ngioCapsuleRadius;
+        // Load centres after which NGIO's game process restarted (crashed and
+        // resumed): each new process derives its own first-check radius.
+        struct NgioRestart
+        {
+            std::string worldspace;
+            std::int32_t x{};
+            std::int32_t y{};
+        };
+        std::vector<NgioRestart> ngioRestartsAfter;
         // Research: predict labelled NGIO checks with the Match NGIO scene.
         std::optional<std::filesystem::path> ngioCheckEvalPath;
         std::optional<float> collisionRayDepth;

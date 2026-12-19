@@ -1974,6 +1974,11 @@ int main(int argc, char** argv)
     std::map<std::string, int> objectLaunchOfWorld;
     std::vector<float> objectLaunchRadii;
     std::vector<Key> objectWorldVisitOrder;
+    // Per NGIO process (split by --ngio-restart-after): the derived radius,
+    // and each visit's process.
+    std::vector<float> objectLaunchRadius;
+    std::map<std::tuple<Key, std::int32_t, std::int32_t>, std::size_t> objectVisitLaunch;
+    std::map<Key, std::size_t> objectWorldFirstLaunch;
     std::map<Key, std::size_t> objectScheduleOf;
     std::atomic<std::uint64_t> objectChecks{ 0 };
     std::atomic<std::uint64_t> objectRejections{ 0 };
@@ -2001,6 +2006,21 @@ int main(int argc, char** argv)
                 sceneWorld = found->second;
             }
             auto capsule = objectCapsule;
+            if (!objectLaunchRadius.empty() && !firstRadius) {
+                std::optional<std::size_t> launch;
+                if (job.ngioLoadCenter) {
+                    const auto found = objectVisitLaunch.find(std::make_tuple(
+                        MakeKey(job.worldspace), (*job.ngioLoadCenter)[0], (*job.ngioLoadCenter)[1]));
+                    if (found != objectVisitLaunch.end()) launch = found->second;
+                }
+                if (!launch) {
+                    const auto found = objectWorldFirstLaunch.find(MakeKey(job.worldspace));
+                    if (found != objectWorldFirstLaunch.end()) launch = found->second;
+                }
+                if (launch && *launch < objectLaunchRadius.size()) {
+                    capsule.radius = objectLaunchRadius[*launch];
+                }
+            }
             if (!objectLaunchRadii.empty()) {
                 int launch = 0;
                 if (job.ngioLoadCenter) {
@@ -3222,58 +3242,97 @@ int main(int argc, char** argv)
                         jobs[index].coordinates[0], jobs[index].coordinates[1]), index);
                 }
             }
-            std::optional<float> derived;
-            std::string decidedAt;
+            const auto lower = [](std::string text) {
+                for (auto& c : text) {
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                }
+                return text;
+            };
+            // NGIO's visits in order; a restart begins a new process after
+            // the named centre (--ngio-restart-after).
+            struct Visit
+            {
+                Key world;
+                std::size_t schedule;
+                std::array<std::int32_t, 2> centre;
+                std::size_t launch;
+            };
+            std::vector<Visit> visits;
+            std::size_t launch = 0;
             for (const auto& world : objectWorldVisitOrder) {
                 const auto schedule = objectScheduleOf.find(world);
                 if (schedule == objectScheduleOf.end()) {
                     continue;
                 }
-                const auto& plan = schedules[schedule->second];
-                for (const auto& centre : plan.centers) {
-                    std::vector<std::array<std::int32_t, 2>> cells{ centre };
-                    for (std::int32_t dy = -ngioGridsToLoad / 2; dy <= ngioGridsToLoad / 2; ++dy) {
-                        for (std::int32_t dx = -ngioGridsToLoad / 2; dx <= ngioGridsToLoad / 2; ++dx) {
-                            if (dx != 0 || dy != 0) {
-                                cells.push_back({ centre[0] + dx, centre[1] + dy });
-                            }
+                const auto definition = worldspaceDefinitions.find(world);
+                const auto editor = definition == worldspaceDefinitions.end() ?
+                    std::string() : lower(definition->second.record.editorId);
+                for (const auto& centre : schedules[schedule->second].centers) {
+                    visits.push_back({ world, schedule->second, centre, launch });
+                    for (const auto& restart : cli.ngioRestartsAfter) {
+                        if (lower(restart.worldspace) == editor &&
+                            restart.x == centre[0] && restart.y == centre[1]) {
+                            ++launch;
                         }
                     }
-                    for (const auto& cell : cells) {
-                        const auto first = plan.firstLoadCenter.find(cell);
-                        if (first == plan.firstLoadCenter.end() || first->second != centre) {
-                            continue;
-                        }
-                        const auto found = jobAt.find(std::make_tuple(world, cell[0], cell[1]));
-                        if (found == jobAt.end()) {
-                            continue;
-                        }
-                        const auto& job = jobs[found->second];
-                        std::string error;
-                        const auto landscape = deferredLandscape(job, error);
-                        if (!landscape) {
-                            continue;
-                        }
-                        std::optional<float> radius;
-                        (void)placeEngineCell(job, *landscape, &radius);
-                        if (radius) {
-                            derived = radius;
-                            decidedAt = job.worldspaceEditorId + "(" +
-                                std::to_string(cell[0]) + "," + std::to_string(cell[1]) + ")";
-                            break;
-                        }
-                    }
-                    if (derived) break;
                 }
-                if (derived) break;
             }
-            objectCapsule.radius = derived.value_or(objectCapsule.radius);
+            objectLaunchRadius.assign(launch + 1, objectCapsule.radius);
+            std::vector<std::string> decidedAt(launch + 1);
+            std::vector<bool> derived(launch + 1, false);
+            for (const auto& visit : visits) {
+                objectVisitLaunch.emplace(
+                    std::make_tuple(visit.world, visit.centre[0], visit.centre[1]), visit.launch);
+                objectWorldFirstLaunch.emplace(visit.world, visit.launch);
+                if (derived[visit.launch]) {
+                    continue;
+                }
+                const auto& plan = schedules[visit.schedule];
+                const auto& centre = visit.centre;
+                std::vector<std::array<std::int32_t, 2>> cells{ centre };
+                for (std::int32_t dy = -ngioGridsToLoad / 2; dy <= ngioGridsToLoad / 2; ++dy) {
+                    for (std::int32_t dx = -ngioGridsToLoad / 2; dx <= ngioGridsToLoad / 2; ++dx) {
+                        if (dx != 0 || dy != 0) {
+                            cells.push_back({ centre[0] + dx, centre[1] + dy });
+                        }
+                    }
+                }
+                for (const auto& cell : cells) {
+                    const auto first = plan.firstLoadCenter.find(cell);
+                    if (first == plan.firstLoadCenter.end() || first->second != centre) {
+                        continue;
+                    }
+                    const auto found = jobAt.find(std::make_tuple(visit.world, cell[0], cell[1]));
+                    if (found == jobAt.end()) {
+                        continue;
+                    }
+                    const auto& job = jobs[found->second];
+                    std::string error;
+                    const auto landscape = deferredLandscape(job, error);
+                    if (!landscape) {
+                        continue;
+                    }
+                    std::optional<float> radius;
+                    (void)placeEngineCell(job, *landscape, &radius);
+                    if (radius) {
+                        objectLaunchRadius[visit.launch] = *radius;
+                        derived[visit.launch] = true;
+                        decidedAt[visit.launch] = job.worldspaceEditorId + "(" +
+                            std::to_string(cell[0]) + "," + std::to_string(cell[1]) + ")";
+                        break;
+                    }
+                }
+            }
             objectChecks = 0;
             objectRejections = 0;
-            Emit("\"event\":\"object-capsule-radius\",\"radius\":" +
-                std::to_string(objectCapsule.radius) + ",\"source\":" +
-                JsonString(derived ? "first-check" : "default") +
-                ",\"cell\":" + JsonString(decidedAt));
+            for (std::size_t l = 0; l < objectLaunchRadius.size(); ++l) {
+                Emit("\"event\":\"object-capsule-radius\",\"launch\":" +
+                    std::to_string(l + 1) + ",\"radius\":" +
+                    std::to_string(objectLaunchRadius[l]) + ",\"source\":" +
+                    JsonString(derived[l] ? "first-check" : "default") +
+                    ",\"cell\":" + JsonString(decidedAt[l]));
+            }
+            objectCapsule.radius = objectLaunchRadius.front();
         }
         ParallelFor(jobs.size(), threads, [&](std::size_t index) {
             const auto& job = jobs[index];

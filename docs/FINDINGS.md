@@ -1,6 +1,18 @@
 # Current findings
 
 
+## 2026-12-19 - NGIO's restarts are at fixed centres in our harness
+
+**Confirmed (runs):** NGIO's sweep crashes, and the harness restarts it, after
+Tamriel(-16,-36) and Tamriel(14,-36) in every Frostbound and five-master run
+under Proton. Since a process keeps its first check's radius, these restarts
+set the radius of the cells that follow. Given them
+(`--ngio-restart-after`), object-aware mode derives every radius and matches
+96.88% of the leaves three engine runs agree on.
+**Unknown:** whether a Windows game crashes at the same centres; without the
+option the mode models one uninterrupted process.
+This supersedes "launch boundaries are Unknown offline" for this harness.
+
 ## 2026-12-19 - The object-aware mode derives NGIO's capsule radius itself
 
 **Confirmed (source and measurement):** NGIO visits worlds in reverse WRLD

@@ -432,3 +432,20 @@ Frostbound with the derived radius only: 3,852 of 5,073 stable leaves
 A generated wholly in launch 1; 2,546 of 3,754 for worlds that span launches
 2 and 3, which used 10.65 and 8.775. The comparison needs a single-launch
 reference run to score the whole mode.
+
+### Restarts and a third run (2026-12-19)
+
+Run B1 (same settings as A, lodlite LOD left out) crashed at the same two
+centres. A plugin bisection from the launch-2 progress state reproduced the
+second crash with no mod plugins, without lodlite, and without SSE Engine
+Fixes; the five-master sweeps of 2026-12-17 restarted at the same centres.
+The crash is an engine render-culling fault during NGIO's long jumps, not
+load-order content.
+
+| Object-aware | Three-run stable (4,424) | A/A2 stable (5,073) | All leaves A / A2 / B1 |
+| --- | --- | --- | --- |
+| One process (no restarts) | 79.07% | 75.93% | 57.7 / 57.4 / 56.8% |
+| `--ngio-restart-after Tamriel:-16,-36 --ngio-restart-after Tamriel:14,-36` | **96.88%** | **95.96%** | 74.5 / 74.7 / 73.3% |
+
+Derived radii: launch 1 7.425 at DLC2SolstheimWorld(-2,-2), launch 2 10.65 at
+Tamriel(-18,-29) (visit -16,-31), launch 3 8.775 at Tamriel(14,-21).
