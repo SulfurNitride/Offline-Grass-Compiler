@@ -2906,7 +2906,8 @@ int main(int argc, char** argv)
                 using Order = ogc::NgioCapsuleSettings::CliffOrder;
                 const std::string_view text(order);
                 objectCapsule.cliffOrder = text == "cliff" ? Order::cliffFirst :
-                    text == "object" ? Order::objectFirst : Order::lowestInstance;
+                    text == "object" ? Order::objectFirst :
+                    text == "phantom" ? Order::phantom : Order::lowestInstance;
             }
         }
         if (objectCapsule.fixedWidth > 0.0) {

@@ -1414,6 +1414,40 @@ namespace ogc
         return std::make_pair(height, normal);
     }
 
+    void NgioCollisionWorld::InstancesInBox(std::uint32_t worldspace, const CollisionAabb& box,
+        std::vector<std::uint32_t>& out) const
+    {
+        out.clear();
+        const auto gx0 = static_cast<std::int32_t>(std::floor(box.minimum[0] / kGridSize));
+        const auto gx1 = static_cast<std::int32_t>(std::floor(box.maximum[0] / kGridSize));
+        const auto gy0 = static_cast<std::int32_t>(std::floor(box.minimum[1] / kGridSize));
+        const auto gy1 = static_cast<std::int32_t>(std::floor(box.maximum[1] / kGridSize));
+        const auto visit = [&](const std::vector<std::uint32_t>& indices) {
+            for (const auto index : indices) {
+                const auto& b = instances_[index].worldBounds;
+                bool overlaps = true;
+                for (std::size_t axis = 0; axis < 3 && overlaps; ++axis) {
+                    overlaps = b.minimum[axis] <= box.maximum[axis] && b.maximum[axis] >= box.minimum[axis];
+                }
+                if (overlaps) {
+                    out.push_back(index);
+                }
+            }
+        };
+        for (auto gx = gx0; gx <= gx1; ++gx) {
+            for (auto gy = gy0; gy <= gy1; ++gy) {
+                if (const auto found = grid_.find(GridKey(worldspace, gx, gy)); found != grid_.end()) {
+                    visit(found->second);
+                }
+            }
+        }
+        if (const auto found = grid_.find(GridKey(worldspace, kOversizeCell, kOversizeCell)); found != grid_.end()) {
+            visit(found->second);
+        }
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
+    }
+
     GrassSceneQueryResult NgioWorldSceneQuery::Evaluate(
         const GrassSceneCandidate& candidate) const
     {
@@ -1470,10 +1504,167 @@ namespace ogc
             };
             const auto object = capsule([&](const NgioInstance& i) { return present(i) && !isCliff(i); });
             const auto cliff = capsule([&](const NgioInstance& i) { return present(i) && isCliff(i); });
+            // Research: OGC_NGIO_TRACE_BOTH prints every overlapping instance
+            // when a capsule touches both a cliff and another object.
+            static const bool traceBoth = std::getenv("OGC_NGIO_TRACE_BOTH") != nullptr;
+            if (traceBoth && cliff && object) {
+                std::vector<std::uint32_t> seen;
+                std::string line = "NGIOBOTH " + std::to_string(p[0]) + " " + std::to_string(p[1]) + " " +
+                    std::to_string(p[2]);
+                for (;;) {
+                    const auto next = capsule([&](const NgioInstance& i) {
+                        const auto index = world_.InstanceIndex(i);
+                        return present(i) && std::find(seen.begin(), seen.end(), index) == seen.end();
+                    });
+                    if (!next || seen.size() > 16) {
+                        break;
+                    }
+                    seen.push_back(next->instance);
+                    const auto& inst = world_.Instance(next->instance);
+                    char buffer[512];
+                    std::snprintf(buffer, sizeof buffer, " | %u %c ref %s:%06X base %s:%06X cell %d,%d pos %.1f,%.1f,%.1f min %.1f,%.1f,%.1f%s%s",
+                        next->instance, isCliff(inst) ? 'C' : 'O', inst.referencePlugin.c_str(), inst.referenceLocalId,
+                        inst.basePlugin.c_str(), inst.baseLocalId, inst.cell[0], inst.cell[1],
+                        inst.toWorld.translation[0], inst.toWorld.translation[1], inst.toWorld.translation[2],
+                        inst.worldBounds.minimum[0], inst.worldBounds.minimum[1], inst.worldBounds.minimum[2],
+                        inst.persistent ? " persistent" : "", inst.large ? " large" : "");
+                    line += buffer;
+                }
+                std::fprintf(stderr, "%s\n", line.c_str());
+            }
             // The phantom's collector keeps only the first body it meets.
             using Order = NgioCapsuleSettings::CliffOrder;
-            const bool hitCliff = cliff && (!object || settings_.cliffOrder == Order::cliffFirst ||
+            bool hitCliff = cliff && (!object || settings_.cliffOrder == Order::cliffFirst ||
                 (settings_.cliffOrder == Order::lowestInstance && cliff->instance < object->instance));
+            if (settings_.cliffOrder == Order::phantom) {
+                // Research switches: OGC_NGIO_PHANTOM_TOL (box growth),
+                // OGC_NGIO_PHANTOM_REMOVE=copy (ordered removal; default swap),
+                // OGC_NGIO_PHANTOM_ADD=x (new bodies by box min x; default index).
+                static const float tol = [] {
+                    const char* t = std::getenv("OGC_NGIO_PHANTOM_TOL");
+                    return t ? std::strtof(t, nullptr) : 0.0F;
+                }();
+                static const bool copyRemove = [] {
+                    const char* t = std::getenv("OGC_NGIO_PHANTOM_REMOVE");
+                    return t && std::string_view(t) == "copy";
+                }();
+                // index, x, X (max x), y, Y, z, Z, -index
+                static const std::string addOrder = [] {
+                    const char* t = std::getenv("OGC_NGIO_PHANTOM_ADD");
+                    return std::string(t ? t : "index");
+                }();
+                CollisionAabb box;
+                const std::array<float, 3> a{ p[0], p[1], p[2] - settings_.depth };
+                const std::array<float, 3> b{ p[0], p[1], p[2] + settings_.height };
+                for (std::size_t axis = 0; axis < 3; ++axis) {
+                    box.minimum[axis] = std::min(a[axis], b[axis]) - settings_.radius - tol;
+                    box.maximum[axis] = std::max(a[axis], b[axis]) + settings_.radius + tol;
+                }
+                std::vector<std::uint32_t> now;
+                world_.InstancesInBox(*worldspace_, box, now);
+                // Loaded cells only (ignore lists still sit in the broadphase).
+                std::erase_if(now, [&](std::uint32_t index) {
+                    const auto& instance = world_.Instance(index);
+                    if (!settings_.loadCentre || instance.persistent) {
+                        return false;
+                    }
+                    const auto& centre = *settings_.loadCentre;
+                    const auto ring = std::max(std::abs(instance.cell[0] - centre[0]),
+                        std::abs(instance.cell[1] - centre[1]));
+                    return !(ring <= settings_.gridHalf || (instance.large && ring <= settings_.largeHalf));
+                });
+                auto& list = phantomList_;
+                for (std::size_t i = list.size(); i-- > 0;) {
+                    if (!std::binary_search(now.begin(), now.end(), list[i])) {
+                        if (copyRemove) {
+                            list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
+                        } else {
+                            list[i] = list.back();
+                            list.pop_back();
+                        }
+                    }
+                }
+                std::vector<std::uint32_t> added;
+                for (const auto index : now) {
+                    if (std::find(list.begin(), list.end(), index) == list.end()) {
+                        added.push_back(index);
+                    }
+                }
+                if (addOrder == "sweep" && phantomBox_) {
+                    // hkp3AxisSweep: axes updated x, y, z; a pair appears on the
+                    // axis that completes the overlap, in the order the moving
+                    // box's edge passes the other box's edge.
+                    const auto old = *phantomBox_;
+                    struct Key { int axis; float edge; };
+                    const auto keyOf = [&](std::uint32_t i) -> Key {
+                        const auto& bb = world_.Instance(i).worldBounds;
+                        for (int k = 0; k < 3; ++k) {
+                            bool before = true;
+                            for (int axis = 0; axis < 3 && before; ++axis) {
+                                const auto& use = axis < k ? box : old;
+                                before = bb.minimum[axis] <= use.maximum[axis] && bb.maximum[axis] >= use.minimum[axis];
+                            }
+                            bool after = true;
+                            for (int axis = 0; axis < 3 && after; ++axis) {
+                                const auto& use = axis <= k ? box : old;
+                                after = bb.minimum[axis] <= use.maximum[axis] && bb.maximum[axis] >= use.minimum[axis];
+                            }
+                            if (!before && after) {
+                                const bool up = box.minimum[k] > old.minimum[k];
+                                return { k, up ? bb.minimum[k] : -bb.maximum[k] };
+                            }
+                        }
+                        return { 3, static_cast<float>(i) };
+                    };
+                    std::stable_sort(added.begin(), added.end(), [&](std::uint32_t l, std::uint32_t r) {
+                        const auto a = keyOf(l);
+                        const auto b = keyOf(r);
+                        return a.axis != b.axis ? a.axis < b.axis : a.edge < b.edge;
+                    });
+                } else if (addOrder != "index" && addOrder != "sweep") {
+                    const auto keyOf = [&](std::uint32_t i) -> float {
+                        const auto& bb = world_.Instance(i).worldBounds;
+                        switch (addOrder[0]) {
+                        case 'x': return bb.minimum[0];
+                        case 'X': return -bb.maximum[0];
+                        case 'y': return bb.minimum[1];
+                        case 'Y': return -bb.maximum[1];
+                        case 'z': return bb.minimum[2];
+                        case 'Z': return -bb.maximum[2];
+                        default: return -static_cast<float>(i);
+                        }
+                    };
+                    std::stable_sort(added.begin(), added.end(), [&](std::uint32_t l, std::uint32_t r) {
+                        return keyOf(l) < keyOf(r);
+                    });
+                }
+                list.insert(list.end(), added.begin(), added.end());
+                phantomBox_ = box;
+                static const bool reverse = std::getenv("OGC_NGIO_PHANTOM_REVERSE") != nullptr;
+                if (cliff && object) {
+                    std::vector<std::uint32_t> order(list);
+                    if (reverse) {
+                        std::reverse(order.begin(), order.end());
+                    }
+                    for (const auto index : order) {
+                        if (index == cliff->instance || index == object->instance) {
+                            hitCliff = index == cliff->instance;
+                            break;
+                        }
+                        // Another overlapping body that the capsule really touches comes first.
+                        const auto touched = capsule([&](const NgioInstance& i) {
+                            return world_.InstanceIndex(i) == index && present(i);
+                        });
+                        if (touched) {
+                            hitCliff = isCliff(world_.Instance(index));
+                            break;
+                        }
+                    }
+                }
+            }
+            if (traceBoth && cliff && object) {
+                std::fprintf(stderr, "NGIOCHOICE %f %f %f %c\n", p[0], p[1], p[2], hitCliff ? 'C' : 'O');
+            }
             hit = object ? object : cliff;
             if (hitCliff) {
                 cliffHit = cliff;

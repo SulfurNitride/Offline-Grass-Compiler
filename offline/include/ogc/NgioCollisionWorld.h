@@ -222,6 +222,10 @@ namespace ogc
             return static_cast<std::uint32_t>(&instance - instances_.data());
         }
 
+        // Every instance whose world box overlaps box, each once.
+        void InstancesInBox(std::uint32_t worldspace, const CollisionAabb& box,
+            std::vector<std::uint32_t>& out) const;
+
         [[nodiscard]] std::size_t InstanceCount() const noexcept
         {
             return instances_.size();
@@ -458,7 +462,9 @@ namespace ogc
         const std::vector<std::uint8_t>* cliffInstances{};
         // Which body a capsule touching both a cliff and another object
         // reports first. Havok's order is Unknown; research switch.
-        enum class CliffOrder : std::uint8_t { lowestInstance, cliffFirst, objectFirst };
+        // phantom: Havok's phantom overlap list (bodies in the order their
+        // broadphase boxes began overlapping the capsule's), kept per cell.
+        enum class CliffOrder : std::uint8_t { lowestInstance, cliffFirst, objectFirst, phantom };
         CliffOrder cliffOrder{ CliffOrder::lowestInstance };
     };
 
@@ -508,6 +514,8 @@ namespace ogc
         mutable std::uint32_t checks_{};
         mutable std::uint32_t rejections_{};
         mutable std::uint32_t relocations_{};
+        mutable std::vector<std::uint32_t> phantomList_;
+        mutable std::optional<CollisionAabb> phantomBox_;
         mutable std::optional<float> firstRadius_;
 
         // CreateGrassCliff: the new height and normal, if the grass moves.

@@ -125,3 +125,19 @@ elsewhere in the cell.
 - `fitsToSlope` is written to the shared `GrassParam`; whether it persists
   past the cell (and so changes later rotations) is **Unknown**.
 - The `CliffOrder` assumption (best: `object`, by 0.2%).
+
+## Which body NGIO reports (2026-12-19, in progress)
+
+NGIO's collector stops at the first body in the Havok phantom's overlap
+list (`GetPenetrations`, `src/RaycastHelper.cpp:97-143,459-470`). In 8,800+
+checks where the capsule touches a cliff and another object, fixed rules
+(lowest instance, cliff first, object first) agree with NGIO at most 57%.
+**Inference (offline model, `OGC_NGIO_CLIFF_ORDER=phantom`):** a per-cell
+overlap list, newest body first, swap-removal, new pairs ordered as
+hkp3AxisSweep finds them (axes x, y, z; in the order the moving box's edge
+passes) and a 14-unit box margin agrees 96.5%
+(`OGC_NGIO_PHANTOM_REVERSE=1 OGC_NGIO_PHANTOM_ADD=sweep OGC_NGIO_PHANTOM_TOL=14`).
+Leaf score gain is small (4,576 to about 4,600 of 4,921), so the
+remaining cliff misses are elsewhere. Example: at Tamriel (181600,-75984)
+two grass types are checked at the same point; NGIO moves both, the
+compiler moves the first and fails the second's support rays (`support-far`).
