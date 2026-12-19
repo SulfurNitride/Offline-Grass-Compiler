@@ -1,6 +1,20 @@
 # Current findings
 
 
+## 2026-12-19 - Objects outside the grid are present when they are large references
+
+**Confirmed (measurement):** in NGIO's physics world during a visit, objects
+outside the 5×5 load grid are present when they are large references (an own
+cell entry in any plugin's WRLD RNAM) within 5 cells, or persistent;
+otherwise mostly absent. With this rule and a GJK degeneracy fix, the scene
+predicts 99.995% of 7.75 million engine-stable checks, and the object-aware
+compile reproduces 95.98% of engine-stable Frostbound leaves.
+**Inference:** the 5-cell window is the default `uLargeRefLODGridSize` (11).
+**Unknown:** ordinary references one ring out that NGIO still hit (about 1,100
+checks, some of which also touch an in-grid object), and the per-launch
+capsule radius, which still has to be given.
+This supersedes "one ring out they are present for about 90% of checks".
+
 ## 2026-12-19 - Object-aware compile matches 91% of stable leaves
 
 **Confirmed (measurement):** `--mode object-aware` on Frostbound reproduces

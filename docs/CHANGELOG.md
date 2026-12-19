@@ -1,5 +1,24 @@
 # Change log
 
+## 2026-12-19 - Stage 2: large-reference presence and a GJK fix
+
+- `NgioCollisionWorld` marks large references: every plugin's WRLD RNAM is
+  accumulated and an entry counts where its grid cell is the reference's own
+  (F-074). Instances also carry `large`.
+- Object-aware mode keeps objects outside the visit's 5×5 grid only when
+  persistent, or a large reference within 5 cells (`NgioCapsuleSettings`
+  `loadCentre`, `gridHalf`, `largeHalf`). `OGC_NGIO_PRESENCE=all` turns it off
+  (research).
+- Fixed `NgioSegmentHullDistance`: a flat GJK tetrahedron (coplanar or
+  near-repeated hull points) was reported as contact. New unit test
+  `FlatHullWithRepeatedPoints` fails on the old code.
+- Research switches: `OGC_NGIO_PRESENCE`, `OGC_NGIO_LARGE_HALF`,
+  `OGC_NGIO_DEPTH`, `OGC_NGIO_HEIGHT`, `OGC_NGIO_ROT`, `OGC_NGIO_DUMP_MODEL`.
+  The eval's clearance column now uses the check's launch radius.
+- Frostbound: 95.98% of engine-stable leaves match both NGIO runs (was
+  91.25%); check accuracy 99.995%. Stage 1 output unchanged (7,371 leaves
+  byte-identical).
+
 ## 2026-12-19 - Stage 2: object-aware mode and tri-strip collision
 
 - New `offline_compile_plan --mode object-aware` (Match NGIO, research): the

@@ -2019,6 +2019,10 @@ int main(int argc, char** argv)
                     capsule.radius = objectLaunchRadii[static_cast<std::size_t>(launch - 1)];
                 }
             }
+            if (std::getenv("OGC_NGIO_PRESENCE") == nullptr ||
+                std::string_view(std::getenv("OGC_NGIO_PRESENCE")) != "all") {
+                capsule.loadCentre = job.ngioLoadCenter;
+            }
             const ogc::NgioWorldSceneQuery query(
                 *objectScene.world, sceneWorld, capsule, identity);
             auto settings = compileSettings;
@@ -2808,12 +2812,13 @@ int main(int argc, char** argv)
         std::fprintf(stderr,
             "world: cells %zu refs %zu disabled %zu no-model %zu missing-asset %zu "
             "undecoded %zu no-collision %zu instances %zu | models %zu missing %zu "
-            "undecoded %zu empty %zu pieces %zu | %.1fs\n",
+            "undecoded %zu empty %zu pieces %zu large-refs %zu | %.1fs\n",
             counters.cells, counters.references, counters.disabledReferences,
             counters.referencesWithoutModel, counters.referencesMissingAsset,
             counters.referencesUndecodedModel, counters.referencesWithoutCollision,
             counters.instances, counters.models, counters.modelsMissing,
             counters.modelsUndecoded, counters.modelsWithoutCollision, counters.pieces,
+            counters.largeReferences,
             std::chrono::duration<double>(std::chrono::steady_clock::now() - buildStart).count());
         for (const auto& [type, count] : built.unsupported) {
             std::fprintf(stderr, "unsupported %8zu %s\n", count, type.c_str());
@@ -2938,8 +2943,10 @@ int main(int argc, char** argv)
                 checks.push_back(std::move(check));
             }
         }
-        const float depth = 5.0F;
-        const float height = 150.0F;
+        const float depth = std::getenv("OGC_NGIO_DEPTH") ?
+            std::strtof(std::getenv("OGC_NGIO_DEPTH"), nullptr) : 5.0F;
+        const float height = std::getenv("OGC_NGIO_HEIGHT") ?
+            std::strtof(std::getenv("OGC_NGIO_HEIGHT"), nullptr) : 150.0F;
         const float inflate = std::getenv("OGC_NGIO_INFLATE") ?
             std::strtof(std::getenv("OGC_NGIO_INFLATE"), nullptr) : 0.0F;
         std::uint64_t layerMask = (1ull << 1) | (1ull << 2) | (1ull << 13) |
@@ -2951,6 +2958,13 @@ int main(int argc, char** argv)
         // hits (objects one ring further out are in the Havok world), so no
         // filter unless OGC_NGIO_WINDOW_HALF asks for one.
         const bool windowFilter = std::getenv("OGC_NGIO_WINDOW_HALF") != nullptr;
+        // Research: OGC_NGIO_PRESENCE=large keeps objects outside the visit's
+        // square only when persistent or a large reference within
+        // OGC_NGIO_LARGE_HALF (default 5, uLargeRefLODGridSize 11) cells.
+        const bool presenceLarge = std::getenv("OGC_NGIO_PRESENCE") != nullptr &&
+            std::string_view(std::getenv("OGC_NGIO_PRESENCE")) == "large";
+        const int largeHalf = std::getenv("OGC_NGIO_LARGE_HALF") ?
+            std::atoi(std::getenv("OGC_NGIO_LARGE_HALF")) : 5;
         // NGIO 0173e22 resizes its capsule by writing hkpCapsuleShape+0x28,
         // but m_radius is at +0x20 (constructor 0x140B1EED0), so a process
         // keeps its first check's radius. Research: per-launch radii, with
@@ -3037,7 +3051,12 @@ int main(int argc, char** argv)
                         (std::abs(cell[0] - (*centre)[0]) <= half &&
                          std::abs(cell[1] - (*centre)[1]) <= half);
                 },
-                [](const ogc::NgioInstance&) { return true; });
+                [&](const ogc::NgioInstance& instance) {
+                    if (!presenceLarge || !centre || instance.persistent) return true;
+                    const auto ring = std::max(std::abs(instance.cell[0] - (*centre)[0]),
+                        std::abs(instance.cell[1] - (*centre)[1]));
+                    return ring <= half || (instance.large && ring <= largeHalf);
+                });
             if (hit) {
                 hitInstance[i] = static_cast<std::int32_t>(hit->instance);
             }
@@ -3048,7 +3067,7 @@ int main(int argc, char** argv)
                     world->second,
                     { check.x, check.y, check.z - depth },
                     { check.x, check.y, check.z + height },
-                    check.radius, layerMask, 64.0F, &nearInstance, &nearPiece);
+                    radius, layerMask, 64.0F, &nearInstance, &nearPiece);
                 if (clearance[i] < 64.0F) {
                     const auto& instance = built.world->Instance(nearInstance);
                     const auto& piece = built.world->Model(instance.model).pieces[nearPiece];
@@ -3114,7 +3133,7 @@ int main(int argc, char** argv)
                         instance.basePlugin.c_str(), instance.baseLocalId,
                         instance.referencePlugin.c_str(), instance.referenceLocalId,
                         instance.hasEnableParent ? "+xesp" : "",
-                        instance.persistent ? "+persistent" : "",
+                        instance.persistent ? "+persistent" : instance.large ? "+large" : "",
                         instance.cell[0], instance.cell[1]);
                     out << buffer;
                 } else {

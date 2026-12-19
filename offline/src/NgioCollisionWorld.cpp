@@ -744,7 +744,17 @@ namespace ogc
             const std::array<std::array<int, 4>, 4> faces{ {
                 { 0, 1, 2, 3 }, { 0, 1, 3, 2 }, { 0, 2, 3, 1 }, { 1, 2, 3, 0 },
             } };
-            bool inside = true;
+            // A flat tetrahedron (coplanar or repeated hull points) has no
+            // separating face, so the sign test would call the origin
+            // inside. It is the closest of its faces instead.
+            float longest = 0.0F;
+            for (std::size_t i = 1; i < 4; ++i) {
+                const auto edge = Sub(simplex[i], a);
+                longest = std::max(longest, Dot(edge, edge));
+            }
+            const float volume = Dot(Sub(b, a), Cross(Sub(c, a), Sub(d, a)));
+            const bool flat = std::abs(volume) <= 1e-5F * longest * std::sqrt(longest);
+            bool inside = !flat;
             float bestDistance = std::numeric_limits<float>::max();
             std::vector<Vec3> bestSimplex;
             Vec3 bestPoint{};
@@ -756,7 +766,7 @@ namespace ogc
                 const auto normal = Cross(Sub(p1, p0), Sub(p2, p0));
                 const float originSide = Dot(Sub(origin, p0), normal);
                 const float otherSide = Dot(Sub(opposite, p0), normal);
-                if (originSide * otherSide < 0) {
+                if (flat || originSide * otherSide < 0) {
                     inside = false;
                     std::vector<Vec3> triangle{ p0, p1, p2 };
                     const auto point = ClosestOnSimplex(triangle);
@@ -924,11 +934,23 @@ namespace ogc
             if (vv - Dot(v, w) <= 1e-6F * vv + 1e-9F) {
                 return std::sqrt(vv);
             }
+            // A support point already in the simplex adds nothing.
+            for (const auto& point : simplex) {
+                const auto difference = Sub(point, w);
+                if (Dot(difference, difference) <= 1e-10F * (1.0F + vv)) {
+                    return std::sqrt(vv);
+                }
+            }
             simplex.push_back(w);
-            v = ClosestOnSimplex(simplex);
+            const auto next = ClosestOnSimplex(simplex);
             if (simplex.size() == 4) {
                 return 0.0F;
             }
+            // No progress: v is the closest point to float precision.
+            if (Dot(next, next) >= vv) {
+                return std::sqrt(vv);
+            }
+            v = next;
         }
         return std::sqrt(Dot(v, v));
     }
@@ -1258,6 +1280,16 @@ namespace ogc
         ++checks_;
         const auto& p = candidate.terrainPosition;
         const auto any = [](const auto&) { return true; };
+        const auto present = [this](const NgioInstance& instance) {
+            if (!settings_.loadCentre || instance.persistent) {
+                return true;
+            }
+            const auto& centre = *settings_.loadCentre;
+            const auto ring = std::max(std::abs(instance.cell[0] - centre[0]),
+                std::abs(instance.cell[1] - centre[1]));
+            return ring <= settings_.gridHalf ||
+                (instance.large && ring <= settings_.largeHalf);
+        };
         const auto hit = world_.QueryCapsule(
             *worldspace_,
             { p[0], p[1], p[2] - settings_.depth },
@@ -1265,7 +1297,7 @@ namespace ogc
             settings_.radius,
             settings_.layerMask,
             any,
-            any);
+            present);
         if (hit) {
             ++rejections_;
             result.status = GrassSceneQueryStatus::rejected;

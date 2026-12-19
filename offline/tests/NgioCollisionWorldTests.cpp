@@ -66,6 +66,32 @@ namespace
             "segment above a cube");
     }
 
+    void FlatHullWithRepeatedPoints()
+    {
+        // A wide, low hull with a sloped rim and near-repeated points (as
+        // in buried rocks and campfires). GJK once met a flat tetrahedron
+        // here, found no separating face and reported contact. Expected
+        // distances are exact (convex hull, point-triangle) to 0.25 units.
+        std::vector<Vec3> hull;
+        for (int k = 0; k < 12; ++k) {
+            const float a = 2.0F * std::numbers::pi_v<float> * static_cast<float>(k) / 12.0F;
+            hull.push_back({ 350.0F * std::cos(a), 350.0F * std::sin(a), -1.0F });
+            hull.push_back({ 550.0F * std::cos(a + 0.1F), 550.0F * std::sin(a + 0.1F), -63.0F });
+        }
+        hull.push_back({ 0.0F, -36.7F, 41.0F });
+        hull.push_back({ 0.0F, -36.62F, 41.0F });
+        hull.push_back({ 271.6F, 250.9F, -0.9F });
+        hull.push_back({ 271.68F, 250.9F, -0.91F });
+        const auto vertical = [&](float x, float y, float z) {
+            return NgioSegmentHullDistance({ x, y, z }, { x, y, z + 150.0F }, hull);
+        };
+        Require(Near(vertical(-470.0F, -28.0F, 0.0F), 37.003F, 0.3F), "above the sloped rim");
+        Require(Near(vertical(0.0F, 0.0F, 60.0F), 22.844F, 0.3F), "above the apex pair");
+        Require(Near(vertical(-450.0F, 300.0F, -20.0F), 43.008F, 0.3F), "beside the rim");
+        Require(Near(vertical(440.0F, -30.0F, -10.0F), 21.104F, 0.3F), "over the far rim");
+        Require(Near(vertical(0.0F, 0.0F, 30.0F), 0.0F, 1e-3F), "through the apex");
+    }
+
     void TransformsAndRotation()
     {
         // Measured on the Frostbound checks: M * p, not its transpose, so a
@@ -152,6 +178,7 @@ int main()
     try {
         SegmentTriangleDistance();
         SegmentHullDistance();
+        FlatHullWithRepeatedPoints();
         TransformsAndRotation();
         CapsuleQueries();
         OversizeInstances();

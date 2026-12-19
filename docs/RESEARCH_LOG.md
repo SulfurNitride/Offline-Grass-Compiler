@@ -1,6 +1,29 @@
 # Research log
 
 
+## 2026-12-19 - Large references and a GJK degeneracy
+
+**Confirmed (measurement):** for objects one ring outside the visit's 5×5
+grid, large references (own-cell RNAM entry) are present for 17,296 of 17,313
+hit checks; other references for 1,108 of 2,808. Keeping objects outside the
+grid only when persistent or a large reference within 5 cells cuts false hits
+from 2,483 to 785 (misses 197 → 198). A 3-cell large window adds 20 misses,
+4 adds 5, 7 changes nothing; 5 matches the default `uLargeRefLODGridSize` 11
+(Inference).
+**Confirmed (measurement):** capsule depth 5 is right: depth 0 gives 38,107
+misses. Reference rotation `R_x(-x) R_y(-y) R_z(-z)` is right: every other
+order or sign tried gives over 150,000 errors.
+**Confirmed (exact geometry, then unit test):** of the 785 false hits, 605
+were more than 3 units deep. For `GiantCampfire01Off` (ref `0EA543`) an exact
+hull distance separates NGIO's answers with 1 error where ours gave 17. Our
+GJK called a flat tetrahedron (repeated hull points 0.07 units apart) a
+contact. Fixed: false hits 785 → 218, misses 198 → 200 (99.995% of
+7,748,404 checks).
+**Confirmed (measurement):** object-aware Frostbound compile now matches 4,869
+of 5,073 engine-stable leaves (95.98%) against both runs; 74.5% of all leaves
+(A vs A2: 68.8%). Every one of the 204 missed stable leaves but 6 holds a
+mispredicted labelled check.
+
 ## 2026-12-19 - Object-aware compile and tri-strip shapes
 
 **Confirmed (measurement):** the 9 unsupported `bhkNiTriStripsShape` blocks

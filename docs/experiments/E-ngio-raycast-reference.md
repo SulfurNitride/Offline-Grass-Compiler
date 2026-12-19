@@ -368,3 +368,46 @@ groups always present, 92 always absent, 95 mixed (largest: `0614C7`, 773
 present, 7 absent). Cells that newly enter the 7×7 in that visit are present
 84% of the time; cells already in an earlier visit's 7×7, 95-97%. Presence
 does not depend on the checked cell's rank in the visit's generation order.
+
+### Large references and the GJK fix (2026-12-19)
+
+**Presence rule (Confirmed by measurement).** Splitting ring-3 hits by whether
+the object is a large reference (any plugin's WRLD RNAM, entry in its own
+cell; F-074):
+
+| Ring-3 object | Present (R, hit) | Absent (A, hit) |
+| --- | --- | --- |
+| Large reference | 17,296 | 17 |
+| Other | 1,108 | 1,700 |
+
+Persistent references further out are also present (812 vs 12 at ring 9+).
+Rule: outside the 5×5 grid, keep persistent objects and large references
+within `largeHalf` cells. Window sweep: 3 → 784/218 (false hits/misses),
+4 → 784/203, 5 → 785/198, 7 → 785/198.
+
+**Ruled out.** Capsule depth (0, -5, -10 below the default 5 add 38k-110k
+misses) and rotation convention (`OGC_NGIO_ROT`; every other axis order or
+sign gives over 150,000 errors).
+
+**GJK degeneracy (Confirmed).** 605 of the 785 remaining false hits were more
+than 3 units deep. Reference `Skyrim.esm:0EA543` (`GiantCampfire01Off`, a
+550-unit hull with a sloped rim) showed interleaved hits and misses at our
+reported depth. An exact convex-hull distance in Python reproduced NGIO's 45
+labels with 1 error; ours had 17. The tetrahedron step treated a flat
+simplex (repeated points 0.07 apart) as containing the origin. The fix
+(closest face for a flat tetrahedron, stop on a repeated support point or no
+progress) is covered by `FlatHullWithRepeatedPoints`.
+
+| Model | Accepted, predicted hit | Rejected, predicted clear | Check accuracy |
+| --- | --- | --- | --- |
+| Tri-strips (previous) | 2,483 | 197 | 99.965% |
+| Plus large-reference presence | 785 | 198 | 99.987% |
+| Plus GJK fix | **218** | **200** | **99.995%** |
+
+| Object-aware leaves | vs run A | vs run A2 |
+| --- | --- | --- |
+| 5,073 that A and A2 agree on | 4,869 (95.98%) | 4,869 (95.98%) |
+| All 7,371 (A vs A2: 68.8%) | 74.52% | 74.68% |
+
+198 of the 204 missed stable leaves hold a mispredicted labelled check.
+The run uses run A's per-launch radii; the radius rule is still open.

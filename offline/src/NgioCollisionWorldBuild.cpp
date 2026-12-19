@@ -2,18 +2,23 @@
 
 #include "ogc/BaseObjectRecords.h"
 #include "ogc/EnableStateGraph.h"
+#include "ogc/LargeReferenceOccurrences.h"
 #include "ogc/LoadOrder.h"
 #include "ogc/PhysicalReferenceIndex.h"
 #include "ogc/PlacedReferenceRecords.h"
+#include "ogc/RecordReader.h"
+#include "ogc/WorldspaceRecords.h"
 #include "ogc/WinningRecordIndex.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <atomic>
 #include <cctype>
 #include <cmath>
 #include <thread>
+#include <unordered_set>
 #include <utility>
 
 namespace ogc
@@ -81,6 +86,37 @@ namespace ogc
         const auto physical = PhysicalReferenceIndex::Create(
             views, indexes, resolver.value, winning.value, references.value, &enable.value);
         if (!physical) return fail("physical index: " + physical.error);
+
+        // Large references: every plugin's WRLD RNAM is accumulated, and an
+        // entry counts when its outer grid cell is the reference's own cell
+        // (F-074: BGSLargeRefData's filtered map).
+        std::unordered_set<std::uint32_t> largeReferences;
+        {
+            constexpr std::uint32_t kWorldspaceType = 0x444C5257u;
+            std::vector<WorldspaceLargeReferenceDefinition> definitions;
+            for (std::size_t p = 0; p < indexes.size(); ++p) {
+                for (std::size_t r = 0; r < indexes[p].records.size(); ++r) {
+                    const auto& record = indexes[p].records[r];
+                    if (record.type != kWorldspaceType) continue;
+                    const auto payload = ReadRecordPayload(views[p], record);
+                    if (!payload) return fail("WRLD payload: " + payload.error);
+                    auto definition = DecodeWorldspaceLargeReferenceDefinition(
+                        payload.bytes, record, p, r);
+                    if (!definition) return fail("WRLD RNAM: " + definition.error);
+                    definitions.push_back(std::move(definition.value));
+                }
+            }
+            const auto occurrences = LargeReferenceOccurrenceIndex::Create(
+                definitions, resolver.value, winning.value);
+            if (!occurrences) return fail("large references: " + occurrences.error);
+            for (const auto& row : occurrences.value.Occurrences()) {
+                const auto id = row.reference.WinningRecord();
+                if (id && !row.FilteredOutCandidate()) {
+                    largeReferences.insert(id->value);
+                }
+            }
+            result.counters.largeReferences = largeReferences.size();
+        }
 
         // Authored enable state: a reference with an enable parent follows
         // the parent (inverted by the Opposite flag) and ignores its own
@@ -241,6 +277,18 @@ namespace ogc
             for (const auto& [type, count] : decoded[i].unsupported) {
                 result.unsupported[type] += count;
             }
+            if (const char* dump = std::getenv("OGC_NGIO_DUMP_MODEL");
+                dump && Lower(modelPaths[i]).find(Lower(dump)) != std::string::npos) {
+                for (std::size_t p = 0; p < decoded[i].pieces.size(); ++p) {
+                    const auto& piece = decoded[i].pieces[p];
+                    std::fprintf(stderr, "piece %s #%zu layer %u radius %.4f points %u\n",
+                        modelPaths[i].c_str(), p, piece.layer, piece.radius, piece.pointCount);
+                    for (std::uint32_t k = 0; k < piece.pointCount; ++k) {
+                        const auto& point = decoded[i].points[piece.firstPoint + k];
+                        std::fprintf(stderr, "  %.3f %.3f %.3f\n", point[0], point[1], point[2]);
+                    }
+                }
+            }
             if (states[i] == ModelState::ready) {
                 result.counters.pieces += decoded[i].pieces.size();
                 worldModel[i] = result.world->AddModel(std::move(decoded[i]));
@@ -284,6 +332,29 @@ namespace ogc
             instance.model = *worldModel[slot];
             instance.toWorld.rotation = NgioReferenceRotation(
                 item.row.rotationRadians, options.transposeReferenceRotation);
+            // Research: OGC_NGIO_ROT="xyz+++" builds R_x(+x) R_y(+y) R_z(+z),
+            // product in the given axis order, with a sign per axis (x, y, z).
+            if (const char* convention = std::getenv("OGC_NGIO_ROT");
+                convention && std::strlen(convention) == 6) {
+                std::array<std::array<float, 3>, 3> m{ { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } };
+                for (int k = 0; k < 3; ++k) {
+                    const int axis = convention[k] - 'x';
+                    const float sign = convention[3 + axis] == '-' ? -1.0F : 1.0F;
+                    const float a = sign * item.row.rotationRadians[static_cast<std::size_t>(axis)];
+                    const float c = std::cos(a);
+                    const float sn = std::sin(a);
+                    std::array<std::array<float, 3>, 3> r{};
+                    if (axis == 0) r = { { { 1, 0, 0 }, { 0, c, -sn }, { 0, sn, c } } };
+                    if (axis == 1) r = { { { c, 0, sn }, { 0, 1, 0 }, { -sn, 0, c } } };
+                    if (axis == 2) r = { { { c, -sn, 0 }, { sn, c, 0 }, { 0, 0, 1 } } };
+                    std::array<std::array<float, 3>, 3> product{};
+                    for (int i = 0; i < 3; ++i)
+                        for (int j = 0; j < 3; ++j)
+                            for (int t = 0; t < 3; ++t) product[i][j] += m[i][t] * r[t][j];
+                    m = product;
+                }
+                instance.toWorld.rotation = m;
+            }
             instance.toWorld.translation = item.row.position;
             instance.toWorld.scale = item.row.scale;
             instance.basePlugin = item.base.first;
@@ -295,6 +366,7 @@ namespace ogc
             }
             instance.hasEnableParent = item.row.hasEnableParent;
             instance.persistent = item.row.childGroupType == 8u;
+            instance.large = largeReferences.contains(item.row.reference.value);
             result.world->AddInstance(item.worldspace, std::move(instance));
             ++result.counters.instances;
         }

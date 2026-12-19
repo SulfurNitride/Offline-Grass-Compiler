@@ -129,6 +129,9 @@ namespace ogc
         bool hasEnableParent{};
         // From the worldspace's persistent cell (CELL child group 8).
         bool persistent{};
+        // Listed in its worldspace's large-reference data (RNAM) for its
+        // own cell.
+        bool large{};
     };
 
     struct NgioCapsuleHit
@@ -277,6 +280,7 @@ namespace ogc
         std::size_t referencesMissingAsset{};
         std::size_t referencesUndecodedModel{};
         std::size_t referencesWithoutCollision{};
+        std::size_t largeReferences{};
         std::size_t instances{};
         std::size_t models{};
         std::size_t modelsMissing{};
@@ -325,6 +329,13 @@ namespace ogc
         float height{ 150.0F };
         std::uint64_t layerMask{ (1ull << 1u) | (1ull << 2u) | (1ull << 13u) |
             (1ull << 20u) | (1ull << 31u) };
+        // The visit's load centre. With one, an object outside the
+        // (2 * gridHalf + 1) square counts only when persistent, or when a
+        // large reference within largeHalf cells (uLargeRefLODGridSize 11).
+        // Without one, every object counts.
+        std::optional<std::array<std::int32_t, 2>> loadCentre;
+        std::int32_t gridHalf{ 2 };
+        std::int32_t largeHalf{ 5 };
     };
 
     class NgioWorldSceneQuery final : public GrassSceneQuery

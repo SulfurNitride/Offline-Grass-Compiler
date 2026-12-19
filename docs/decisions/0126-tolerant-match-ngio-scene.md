@@ -35,3 +35,11 @@ identical runs agree on only 68.8% of leaves (E-ngio-raycast-reference).
   multi-launch case reported as a known difference.
 - Which neighbouring objects are in NGIO's physics world when a cell is
   generated is partly timing-dependent and is the largest remaining error.
+
+## Amendment (2026-12-19)
+
+- Object presence is modelled per visit: inside the 5×5 grid every object;
+  outside it, persistent objects and large references within 5 cells. Large
+  references come from every plugin's WRLD RNAM (own-cell entries), not the
+  winning WRLD alone. Measured error with this rule: 99.995% of checks,
+  95.98% of engine-stable leaves.
