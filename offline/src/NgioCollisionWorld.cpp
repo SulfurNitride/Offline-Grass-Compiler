@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <numeric>
@@ -382,7 +383,111 @@ namespace ogc
                     PackedStrips(data, radius, transform, layer);
                     return;
                 }
+                if (type == "bhkNiTriStripsShape") {
+                    // nifly bhk.cpp:233-246 at 965a1da: material, radius,
+                    // five unused words, growBy, scale (Vector4), then the
+                    // NiTriStripsData references and their filters.
+                    std::uint32_t count{};
+                    if (!reader.At(4, radius) || !reader.At(48, count) || count > 4096u) {
+                        ++out_.unsupported["<bad tri strips shape>"];
+                        return;
+                    }
+                    static const float unitScale = [] {
+                        const char* text = std::getenv("OGC_NGIO_TRISTRIP_SCALE");
+                        return text ? std::strtof(text, nullptr) : 1.0F;
+                    }();
+                    for (std::uint32_t i = 0; i < count; ++i) {
+                        std::uint32_t part{};
+                        if (reader.At(52 + 4u * i, part)) {
+                            TriStrips(part, radius * k, unitScale, transform, layer);
+                        }
+                    }
+                    return;
+                }
                 ++out_.unsupported[std::string(type)];
+            }
+
+            // NiTriStripsData (nifly Geometry.cpp:36-110, 2004, 2224-2245 at
+            // 965a1da), 20.2.0.7 with stream > 34.
+            void TriStrips(std::uint32_t index, float radius, float unitScale,
+                const NgioTransform& transform, std::uint8_t layer)
+            {
+                const auto view = directory_.Block(index);
+                if (!view || view->type != "NiTriStripsData") {
+                    ++out_.unsupported["<tri strips data>"];
+                    return;
+                }
+                const Reader reader(view->bytes);
+                std::uint16_t vertexCount{};
+                std::uint8_t hasVertices{};
+                if (!reader.At(4, vertexCount) || !reader.At(8, hasVertices) || hasVertices == 0) {
+                    ++out_.unsupported["<tri strips data>"];
+                    return;
+                }
+                std::size_t offset = 9;
+                std::vector<Vec3> points(vertexCount);
+                for (std::uint16_t i = 0; i < vertexCount; ++i) {
+                    if (!reader.Vec(offset, points[i])) {
+                        ++out_.unsupported["<tri strips data>"];
+                        return;
+                    }
+                    points[i] = Mul(points[i], unitScale);
+                    offset += 12;
+                }
+                std::uint16_t dataFlags{};
+                std::uint8_t hasNormals{};
+                if (!reader.At(offset, dataFlags) || !reader.At(offset + 6, hasNormals)) {
+                    return;
+                }
+                offset += 2 + 4 + 1;  // data flags, material CRC, has normals
+                if (hasNormals != 0) {
+                    offset += 12u * vertexCount;
+                    if ((dataFlags & 0xF000u) != 0) {
+                        offset += 24u * vertexCount;
+                    }
+                }
+                offset += 16;  // bounding sphere
+                std::uint8_t hasColors{};
+                if (!reader.At(offset, hasColors)) {
+                    return;
+                }
+                offset += 1 + (hasColors != 0 ? 16u * vertexCount : 0u);
+                offset += (dataFlags & 1u) != 0 ? 8u * vertexCount : 0u;
+                offset += 2 + 4 + 2;  // consistency flags, additional data, triangles
+                std::uint16_t stripCount{};
+                if (!reader.At(offset, stripCount)) {
+                    return;
+                }
+                offset += 2;
+                std::vector<std::uint16_t> lengths(stripCount);
+                for (auto& length : lengths) {
+                    if (!reader.At(offset, length)) {
+                        return;
+                    }
+                    offset += 2;
+                }
+                std::uint8_t hasPoints{};
+                if (!reader.At(offset, hasPoints) || hasPoints == 0) {
+                    return;
+                }
+                offset += 1;
+                for (const auto length : lengths) {
+                    std::uint16_t a{}, b{};
+                    for (std::uint16_t j = 0; j < length; ++j) {
+                        std::uint16_t c{};
+                        if (!reader.At(offset, c)) {
+                            return;
+                        }
+                        offset += 2;
+                        if (j >= 2 && a != b && b != c && a != c &&
+                            a < vertexCount && b < vertexCount && c < vertexCount) {
+                            const std::array<Vec3, 3> corners{ points[a], points[b], points[c] };
+                            Piece(corners, radius, transform, layer);
+                        }
+                        a = b;
+                        b = c;
+                    }
+                }
             }
 
             void PackedStrips(std::uint32_t index, float radius,
@@ -1142,4 +1247,30 @@ namespace ogc
         }
         return best;
     }
+
+    GrassSceneQueryResult NgioWorldSceneQuery::Evaluate(
+        const GrassSceneCandidate& candidate) const
+    {
+        GrassSceneQueryResult result;
+        if (!worldspace_) {
+            return result;
+        }
+        ++checks_;
+        const auto& p = candidate.terrainPosition;
+        const auto any = [](const auto&) { return true; };
+        const auto hit = world_.QueryCapsule(
+            *worldspace_,
+            { p[0], p[1], p[2] - settings_.depth },
+            { p[0], p[1], p[2] + settings_.height },
+            settings_.radius,
+            settings_.layerMask,
+            any,
+            any);
+        if (hit) {
+            ++rejections_;
+            result.status = GrassSceneQueryStatus::rejected;
+        }
+        return result;
+    }
 }
+

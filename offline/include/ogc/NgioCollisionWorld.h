@@ -9,6 +9,7 @@
 
 #include "ogc/AssetProvider.h"
 #include "ogc/CollisionGeometry.h"
+#include "ogc/GrassSceneQuery.h"
 #include "ogc/PluginScanner.h"
 
 #include <array>
@@ -126,6 +127,8 @@ namespace ogc
         std::string referencePlugin;
         std::uint32_t referenceLocalId{};
         bool hasEnableParent{};
+        // From the worldspace's persistent cell (CELL child group 8).
+        bool persistent{};
     };
 
     struct NgioCapsuleHit
@@ -311,4 +314,52 @@ namespace ogc
         std::span<const ScannedPluginSnapshot* const> plugins,
         std::span<const AssetSourcePtr> orderedSources,
         const NgioWorldBuildOptions& options);
+
+    // NGIO's capsule check (RaycastHelper.cpp at 0173e22): from z - 5 to
+    // z + 150, one radius for the whole run (the resize never lands), the
+    // default layer mask 1 2 13 20 31, first hit rejects.
+    struct NgioCapsuleSettings
+    {
+        float radius{ 6.0F };
+        float depth{ 5.0F };
+        float height{ 150.0F };
+        std::uint64_t layerMask{ (1ull << 1u) | (1ull << 2u) | (1ull << 13u) |
+            (1ull << 20u) | (1ull << 31u) };
+    };
+
+    class NgioWorldSceneQuery final : public GrassSceneQuery
+    {
+    public:
+        // Without a worldspace every candidate is accepted.
+        NgioWorldSceneQuery(
+            const NgioCollisionWorld& world,
+            std::optional<std::uint32_t> worldspace,
+            const NgioCapsuleSettings& settings,
+            const GrassSceneCellIdentity& identity) noexcept
+            : world_(world), worldspace_(worldspace), settings_(settings),
+              identity_(identity)
+        {
+        }
+
+        [[nodiscard]] const GrassSceneCellIdentity& CellIdentity()
+            const noexcept override
+        {
+            return identity_;
+        }
+
+        [[nodiscard]] GrassSceneQueryResult Evaluate(
+            const GrassSceneCandidate& candidate) const override;
+
+        [[nodiscard]] std::uint32_t Checks() const noexcept { return checks_; }
+        [[nodiscard]] std::uint32_t Rejections() const noexcept { return rejections_; }
+
+    private:
+        const NgioCollisionWorld& world_;
+        std::optional<std::uint32_t> worldspace_;
+        NgioCapsuleSettings settings_;
+        GrassSceneCellIdentity identity_;
+        mutable std::uint32_t checks_{};
+        mutable std::uint32_t rejections_{};
+    };
 }
+

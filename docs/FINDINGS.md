@@ -1,6 +1,18 @@
 # Current findings
 
 
+## 2026-12-19 - Object-aware compile matches 91% of stable leaves
+
+**Confirmed (measurement):** `--mode object-aware` on Frostbound reproduces
+91.25% of the leaves both NGIO reference runs agree on, given the reference
+runs' per-launch capsule radii. NIF tri-strip collision
+(`bhkNiTriStripsShape`) is in game units and is now decoded; per-check accuracy
+is 99.965%. 455 of 462 missed stable leaves contain a mispredicted check.
+**Unknown:** which objects one ring outside the visit's grid are in NGIO's
+physics world (present for about 91.5% of their checks), and where NGIO
+restarts the game, which sets the radius. Both keep the mode below the 95-99%
+target.
+
 ## 2026-12-19 - NGIO's capsule keeps its first radius for the whole process
 
 **Confirmed (disassembly):** NGIO-NG `0173e22` resizes its shared capsule by

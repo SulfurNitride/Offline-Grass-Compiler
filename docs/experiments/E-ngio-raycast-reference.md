@@ -256,8 +256,8 @@ that decodes is used, and anything not decoded is counted by type.
 **Scene on Frostbound:** 363,994 references; 229,098 instances from 5,804
 models (1,344,297 convex pieces or triangles). Every model decodes. Skyrim LE
 stream-83 NIFs share the node layout up to the collision reference, and are
-read too. 76 `bhkSPCollisionObject` and 9 `bhkNiTriStripsShape` blocks are
-reported as unsupported. The build takes about 2 s.
+read too. 76 `bhkSPCollisionObject` blocks are reported as unsupported
+(`bhkNiTriStripsShape` was until the tri-strip section below). The build takes about 2 s.
 
 **Labels refreshed.** The check dumps behind the first label set predated the
 replay's coordinate fallback, so child worldspaces that borrow their parent's
@@ -332,3 +332,39 @@ reference `Skyrim.esm:0614C7` (MountainTrim01, cell (-8,-14)) is missing for
 checks of its own cell. **Hypothesis:** generation runs while later cells are
 still loading, so ring-3 presence depends on timing.
 
+
+### Tri-strip shapes and the object-aware compile (2026-12-19)
+
+`bhkNiTriStripsShape` (radius at byte 4, part count at 48, NiTriStripsData
+references from 52) is decoded. Its NiTriStripsData vertices are in game
+units: scale 1 fits best of the scales tried (`OGC_NGIO_TRISTRIP_SCALE`;
+**Confirmed** by measurement). `TreePineForestUprooted01` alone accounted for 548 of the 576
+misses more than one unit from the capsule.
+
+| Model | Accepted, predicted hit | Rejected, predicted clear | Check accuracy |
+| --- | --- | --- | --- |
+| Previous best | 2,483 | 755 | 99.958% |
+| Plus `bhkNiTriStripsShape` | 2,483 | **197** | **99.965%** |
+
+`offline_compile_plan --mode object-aware --ngio-capsule-radius R` runs the
+same scene inside the engine-matching compile (`NgioWorldSceneQuery`, capsule
+from z-5 to z+150, layers 1, 2, 13, 20, 31). With run A's launch radii
+(research switches `OGC_NGIO_LAUNCH_CENTRES` and `OGC_NGIO_LAUNCH_RADII`) a
+Frostbound compile takes about 10 s and makes 11,233,284 checks and 796,998
+rejections.
+
+| Leaves | vs run A | vs run A2 |
+| --- | --- | --- |
+| 5,073 that A and A2 agree on | 4,629 (91.25%) | 4,629 (91.25%) |
+| All 7,371 (A vs A2: 68.8%) | 70.10% | 70.55% |
+
+455 of the 462 missed stable leaves contain a mispredicted labelled check.
+Before the tri-strip fix the check errors were: about 1,700 false hits on
+objects one ring outside the grid, about 577 false hits inside it, 155 false
+hits and 125 misses within 0.5 units of the capsule, and 576 far misses.
+
+**Ring-3 presence (Unknown rule).** Grouped by (visit, object cell): 990
+groups always present, 92 always absent, 95 mixed (largest: `0614C7`, 773
+present, 7 absent). Cells that newly enter the 7×7 in that visit are present
+84% of the time; cells already in an earlier visit's 7×7, 95-97%. Presence
+does not depend on the checked cell's rank in the visit's generation order.

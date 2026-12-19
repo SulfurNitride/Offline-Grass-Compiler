@@ -30,6 +30,12 @@ namespace ogc
             "                                      --skip-duplicate-destinations and\n"
             "                                      --allow-unverified-missing-ltex. Needs\n"
             "                                      --generate-grass.\n"
+            "      --mode object-aware             As engine-matching, plus NGIO's ray-cast check\n"
+            "                                      against a collision scene built from the load\n"
+            "                                      order (Match NGIO; research, unpublished).\n"
+            "      --ngio-capsule-radius R         Capsule radius for the whole run, as NGIO keeps\n"
+            "                                      its first check's. Required with object-aware\n"
+            "                                      until the first-check rule is derived.\n"
             "      --compile-base-land             Enable base-LAND placement.\n"
             "      --collision-scene-preflight    Assemble bounded normalized direct-CELL\n"
             "                                      scenes for the compile jobs (no cache or CGIDs).\n"
@@ -211,6 +217,22 @@ namespace ogc
                     index += 2u;
                     continue;
                 }
+                if (option == "--ngio-capsule-radius") {
+                    float radius{};
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(index, "option --ngio-capsule-radius requires a value");
+                    }
+                    const std::string text(arguments[index + 1u]);
+                    char* end{};
+                    radius = std::strtof(text.c_str(), &end);
+                    if (end == text.c_str() || *end != '\0' || !std::isfinite(radius) ||
+                        radius <= 0.0F || radius > 1000.0F) {
+                        return Invalid(index, "option --ngio-capsule-radius requires a positive number");
+                    }
+                    options.ngioCapsuleRadius = radius;
+                    index += 2u;
+                    continue;
+                }
                 if (option == "--ngio-check-eval") {
                     if (IsValueMissing(arguments, index)) {
                         return Invalid(
@@ -341,11 +363,12 @@ namespace ogc
                         return Invalid(index, "option --mode requires a value");
                     }
                     const std::string_view mode = arguments[index + 1u];
-                    if (mode != "engine-matching") {
+                    if (mode != "engine-matching" && mode != "object-aware") {
                         return Invalid(
                             index,
-                            "unknown --mode value (supported: engine-matching)");
+                            "unknown --mode value (supported: engine-matching, object-aware)");
                     }
+                    options.objectAware = mode == "object-aware";
                     options.ngioTaskGrid = true;
                     options.ngioAppendRegenerations = true;
                     options.duplicateLandLastLoaded = true;

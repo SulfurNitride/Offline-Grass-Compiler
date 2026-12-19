@@ -1,6 +1,24 @@
 # Research log
 
 
+## 2026-12-19 - Object-aware compile and tri-strip shapes
+
+**Confirmed (measurement):** the 9 unsupported `bhkNiTriStripsShape` blocks
+belong to models such as `TreePineForestUprooted01`, which caused 548 of 576
+far misses. Their NiTriStripsData vertices are in game units (scale 1 fits best
+of the scales tried, `OGC_NGIO_TRISTRIP_SCALE`). With them, check accuracy is 99.965% (2,483 false
+hits, 197 misses of 7,748,404).
+**Confirmed (measurement):** `--mode object-aware` with run A's three launch
+radii reproduces 4,629 of the 5,073 engine-stable leaves (91.25%) against both
+runs; over all 7,371 leaves it agrees with A on 70.1% and A2 on 70.55%, where
+A and A2 agree on 68.8%. 455 of the 462 missed stable leaves hold at least one
+mispredicted labelled check, so the remaining error is in the scene.
+**Confirmed (measurement):** objects one ring outside the generating visit's
+5×5 grid are present per (visit, object cell) group: 990 groups all present,
+92 all absent, 95 mixed. Cells newly entering the 7×7 in that visit are
+present 84% of the time, cells already in an earlier 7×7 95-97%. Presence does
+not follow generation order within the visit. **Unknown:** the rule.
+
 ## 2026-12-19 - Tolerant collision scene scored per check
 
 New research option `--ngio-check-eval` builds `NgioCollisionWorld` (every

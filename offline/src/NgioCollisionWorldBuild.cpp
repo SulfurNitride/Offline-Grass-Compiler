@@ -294,6 +294,7 @@ namespace ogc
                 instance.referenceLocalId = reference->second;
             }
             instance.hasEnableParent = item.row.hasEnableParent;
+            instance.persistent = item.row.childGroupType == 8u;
             result.world->AddInstance(item.worldspace, std::move(instance));
             ++result.counters.instances;
         }

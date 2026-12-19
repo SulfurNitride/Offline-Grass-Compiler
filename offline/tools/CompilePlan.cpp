@@ -1963,6 +1963,22 @@ int main(int argc, char** argv)
         return slot.get();
     };
 
+    // --mode object-aware: the Match NGIO scene (ADR-0126), built after the
+    // NGIO schedule. Worldspace editor id -> scene worldspace.
+    ogc::NgioWorldBuildResult objectScene;
+    std::map<std::string, std::uint32_t> objectWorldOf;
+    ogc::NgioCapsuleSettings objectCapsule;
+    // Research: one radius per engine launch (OGC_NGIO_LAUNCH_CENTRES,
+    // OGC_NGIO_LAUNCH_RADII), keyed by each job's NGIO load centre.
+    std::map<std::tuple<std::string, std::int32_t, std::int32_t>, int> objectLaunchOfCentre;
+    std::map<std::string, int> objectLaunchOfWorld;
+    std::vector<float> objectLaunchRadii;
+    std::atomic<std::uint64_t> objectChecks{ 0 };
+    std::atomic<std::uint64_t> objectRejections{ 0 };
+    if (cli.objectAware && rejectionReplay) {
+        EmitError("--mode object-aware and --replay-ngio-rejections are exclusive");
+        return EXIT_FAILURE;
+    }
     // Per replayed cell: worldspace, x, y, consumed, expected. Written to
     // OGC_REPLAY_STATUS_FILE when set (research only).
     std::mutex replayStatusMutex;
@@ -1970,6 +1986,63 @@ int main(int argc, char** argv)
     const auto placeEngineCell = [&](
                                      const auto& job,
                                      const auto& landscapeRecord) {
+        if (objectScene.world) {
+            const ogc::GrassSceneCellIdentity identity{
+                job.worldspace,
+                job.cell,
+                job.coordinates,
+            };
+            std::optional<std::uint32_t> sceneWorld;
+            if (const auto found = objectWorldOf.find(job.worldspaceEditorId);
+                found != objectWorldOf.end()) {
+                sceneWorld = found->second;
+            }
+            auto capsule = objectCapsule;
+            if (!objectLaunchRadii.empty()) {
+                int launch = 0;
+                if (job.ngioLoadCenter) {
+                    const auto found = objectLaunchOfCentre.find(std::make_tuple(
+                        job.worldspaceEditorId,
+                        (*job.ngioLoadCenter)[0],
+                        (*job.ngioLoadCenter)[1]));
+                    if (found != objectLaunchOfCentre.end()) {
+                        launch = found->second;
+                    }
+                }
+                if (launch == 0) {
+                    const auto found = objectLaunchOfWorld.find(job.worldspaceEditorId);
+                    if (found != objectLaunchOfWorld.end()) {
+                        launch = found->second;
+                    }
+                }
+                if (launch >= 1 && static_cast<std::size_t>(launch) <= objectLaunchRadii.size()) {
+                    capsule.radius = objectLaunchRadii[static_cast<std::size_t>(launch - 1)];
+                }
+            }
+            const ogc::NgioWorldSceneQuery query(
+                *objectScene.world, sceneWorld, capsule, identity);
+            auto settings = compileSettings;
+            settings.sceneQueryPolicy = ogc::GrassSceneQueryPolicy::requireQuery;
+            const ogc::NeighborLandscapeProvider neighbors =
+                [&](const std::array<std::int32_t, 2>& cell) {
+                    return neighborLandscape(job, cell);
+                };
+            auto placed = ogc::CompileBaseLandCell(
+                ogc::LandscapeSurfaceCellView{
+                    job.coordinates,
+                    &landscapeRecord,
+                },
+                job.effectiveGrassLinks,
+                baseLandGrassDefinitions,
+                job.waterResolution,
+                settings,
+                &query,
+                &identity,
+                neighborSurfaces ? &neighbors : nullptr);
+            objectChecks += query.Checks();
+            objectRejections += query.Rejections();
+            return placed;
+        }
         if (!rejectionReplay) {
             return ogc::CompileBaseLandCell(
                 ogc::LandscapeSurfaceCellView{
@@ -2634,6 +2707,82 @@ int main(int argc, char** argv)
         }
     }
 
+    if (cli.objectAware) {
+        if (!ngioTaskGrid) {
+            EmitError("--mode object-aware needs the NGIO task grid");
+            return EXIT_FAILURE;
+        }
+        std::vector<const ogc::ScannedPluginSnapshot*> snapshots;
+        for (const auto& input : inputs) {
+            snapshots.push_back(&input.snapshot);
+        }
+        ogc::NgioWorldBuildOptions buildOptions;
+        buildOptions.threads = threads;
+        objectScene = ogc::BuildNgioCollisionWorld(
+            snapshots, assetSources.sources, buildOptions);
+        if (!objectScene.world) {
+            EmitError("object-aware scene: " + objectScene.error);
+            return EXIT_FAILURE;
+        }
+        for (const auto* entry : worldOrder) {
+            std::string plugin = entry->first.first;
+            for (auto& c : plugin) {
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            }
+            const auto found = objectScene.worldspaces.find({ plugin, entry->first.second });
+            if (found != objectScene.worldspaces.end()) {
+                objectWorldOf[entry->second.record.editorId] = found->second;
+            }
+        }
+        if (const char* path = std::getenv("OGC_NGIO_LAUNCH_CENTRES")) {
+            std::ifstream in(path);
+            std::string world;
+            std::int32_t x{}, y{};
+            int launch{};
+            while (in >> std::ws && std::getline(in, world, '\t') && in >> x >> y >> launch) {
+                objectLaunchOfCentre.emplace(std::make_tuple(world, x, y), launch);
+                const auto [slot, inserted] = objectLaunchOfWorld.emplace(world, launch);
+                if (!inserted && slot->second != launch) {
+                    slot->second = 0;
+                }
+            }
+        }
+        if (const char* text = std::getenv("OGC_NGIO_LAUNCH_RADII")) {
+            std::stringstream stream(text);
+            std::string item;
+            while (std::getline(stream, item, ',')) {
+                objectLaunchRadii.push_back(std::strtof(item.c_str(), nullptr));
+            }
+        }
+        if (!cli.ngioCapsuleRadius) {
+            EmitError("--mode object-aware needs --ngio-capsule-radius for now "
+                "(derivation of NGIO's first-check radius is not wired yet)");
+            return EXIT_FAILURE;
+        }
+        objectCapsule.radius = *cli.ngioCapsuleRadius;
+        const auto& counters = objectScene.counters;
+        std::string unsupported;
+        for (const auto& [type, count] : objectScene.unsupported) {
+            if (!unsupported.empty()) {
+                unsupported += ',';
+            }
+            unsupported += JsonString(type) + ':' + std::to_string(count);
+        }
+        Emit(
+            "\"event\":\"object-scene\",\"references\":" +
+            std::to_string(counters.references) +
+            ",\"disabled\":" + std::to_string(counters.disabledReferences) +
+            ",\"without_model\":" + std::to_string(counters.referencesWithoutModel) +
+            ",\"missing_asset\":" + std::to_string(counters.referencesMissingAsset) +
+            ",\"undecoded_model\":" + std::to_string(counters.referencesUndecodedModel) +
+            ",\"without_collision\":" + std::to_string(counters.referencesWithoutCollision) +
+            ",\"instances\":" + std::to_string(counters.instances) +
+            ",\"models\":" + std::to_string(counters.models) +
+            ",\"pieces\":" + std::to_string(counters.pieces) +
+            ",\"capsule_radius\":" + std::to_string(objectCapsule.radius) +
+            ",\"unsupported\":{" + unsupported + "}");
+    }
+
     if (cli.ngioCheckEvalPath) {
         // Research: predict each labelled NGIO check with the Match NGIO
         // scene. Labels: WORLD CELL CX CY X Y Z GRASS BMIN0 BMAX0 BMIN1 BMAX1
@@ -2961,10 +3110,11 @@ int main(int argc, char** argv)
                     const auto& instance = built.world->Instance(
                         static_cast<std::uint32_t>(hitInstance[i]));
                     char buffer[192];
-                    std::snprintf(buffer, sizeof(buffer), "%s:%06X@%s:%06X%s#%d,%d",
+                    std::snprintf(buffer, sizeof(buffer), "%s:%06X@%s:%06X%s%s#%d,%d",
                         instance.basePlugin.c_str(), instance.baseLocalId,
                         instance.referencePlugin.c_str(), instance.referenceLocalId,
                         instance.hasEnableParent ? "+xesp" : "",
+                        instance.persistent ? "+persistent" : "",
                         instance.cell[0], instance.cell[1]);
                     out << buffer;
                 } else {
@@ -5031,6 +5181,12 @@ int main(int argc, char** argv)
                 ",\"references\":" + std::to_string(count) +
                 ",\"policy\":\"resolved-to-source-plugin-inference\"");
         }
+    }
+    if (objectScene.world) {
+        Emit(
+            "\"event\":\"object-aware-summary\",\"checks\":" +
+            std::to_string(objectChecks.load()) +
+            ",\"rejections\":" + std::to_string(objectRejections.load()));
     }
     if (rejectionReplay) {
         std::string samples;

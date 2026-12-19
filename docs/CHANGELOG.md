@@ -1,5 +1,19 @@
 # Change log
 
+## 2026-12-19 - Stage 2: object-aware mode and tri-strip collision
+
+- New `offline_compile_plan --mode object-aware` (Match NGIO, research): the
+  engine-matching compile plus NGIO's capsule check against `NgioCollisionWorld`,
+  through the new `NgioWorldSceneQuery`. The capsule radius is given with
+  `--ngio-capsule-radius R` for now; deriving NGIO's first-check radius is not
+  wired yet and the mode refuses to run without it. A run reports its checks
+  and rejections in an `object-aware-summary` event.
+- `NgioCollisionWorld` decodes `bhkNiTriStripsShape` (NiTriStripsData in game
+  units). Instances record whether their reference is persistent.
+- Frostbound: 91.25% of the 5,073 leaves both engine runs agree on are
+  matched (both runs), in about 10 s. Check accuracy 99.965%.
+  Stage 1 output unchanged (7,371 leaves byte-identical).
+
 ## 2026-12-19 - Stage 2: tolerant collision scene and per-check evaluation
 
 - New `NgioCollisionWorld` (`offline/include/ogc/NgioCollisionWorld.h`): a
