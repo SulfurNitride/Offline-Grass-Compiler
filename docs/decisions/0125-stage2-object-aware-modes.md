@@ -1,0 +1,57 @@
+# ADR 0125: stage 2 modes — Match NGIO first, Improved variant last
+
+Date: 2026-12-18. Status: accepted (user decision).
+
+## Context
+
+Stage 1 (`--mode engine-matching`) reproduces the engine's grass caches with
+NGIO's ray cast off. Stage 2's goal, in the user's words, is grass that
+"avoids objects and is placed accurately to what's there and what isn't
+there". The closest engine reference is NGIO's ray cast (NGIO-NG commit
+`cae68b63291b221dc79d36dc2751da35735c3ed6`, `src/RaycastHelper.cpp:299-489,
+521-640`, hooked at `src/Hooks.cpp:11-27,213-328`).
+
+That reference has quirks that limit exact matching:
+
+- **Confirmed (source):** one capsule is reused across checks and only resized
+  when the radius changes by more than 1 unit, so its size depends on the
+  previous grass type (`RaycastHelper.cpp:356-372`).
+- **Confirmed (source):** cells not attached to the physics world are let
+  through unchecked (`RaycastHelper.cpp:551-555`).
+- **Confirmed (source, F-259):** `Ray-cast-mode` is read into another
+  setting, so the effective mode is always the default capsule mode 1.
+
+## Decision
+
+The product has three behaviours:
+
+| Label | CLI | Behaviour |
+| --- | --- | --- |
+| Match Vanilla | `--mode engine-matching` (existing) | Stage 1, unchanged. |
+| Match NGIO | `--mode object-aware` | Reproduces NGIO's ray-cast result, quirks included. |
+| Match NGIO, improved | `--mode object-aware --improved` (name provisional) | Faster, more accurate object avoidance; built last. |
+
+- **Match NGIO target:** 95–99% agreement with engine caches made with NGIO's
+  ray cast on, measured per grass instance against the engine's own
+  run-to-run variation, with every remaining difference attributed to a
+  cause. Byte-exact cells are reported but are not the gate.
+- **Order:** the Match NGIO mode is verified against the engine before any
+  improved behaviour is built. Each improvement is measured as a difference
+  from the verified Match NGIO output.
+- **Grass cliffs:** part of Match NGIO as a toggle that defaults to on, as in
+  NGIO. NGIO moves grass that hits a listed cliff object up onto the
+  object's surface and tilts it to the surface (`RaycastHelper.cpp:694-845`);
+  it creates no new grass. Built after object removal is verified.
+- **Improved mode's overhead rule:** how grass under bridges, arches and
+  canopies behaves is deferred until the Improved mode is built.
+- **Hardware:** a GPU may be used if profiling shows it is needed. Match NGIO
+  stays on a deterministic CPU path.
+
+## Consequences
+
+- Engine reference runs with the ray cast on are required (Frostbound's own
+  `No Grass In Objects` GrassControl.ini already enables it).
+- Unsupported collision shapes or scene members must be reported per cell,
+  never treated as empty.
+- The existing preflight-only collision code (F-176…F-262) is the starting
+  point; publication stays disabled until the Match NGIO gate passes.

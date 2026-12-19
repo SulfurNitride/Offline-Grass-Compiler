@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-18 - Stage 2 started
+
+- New branch `stage2-object-aware`. Recorded the mode plan in
+  [ADR-0125](decisions/0125-stage2-object-aware-modes.md): Match Vanilla
+  (`engine-matching`), Match NGIO (`object-aware`, 95–99% target), and an
+  improved variant built last.
+
 ## 2026-12-18 - v1.0.1
 
 - Compiler version 1.0.1, with the three engine-verified fixes below: LE grass
