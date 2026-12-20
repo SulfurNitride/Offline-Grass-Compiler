@@ -57,7 +57,7 @@ class CompilerDialog(QDialog):
         mode_box = QGroupBox("Mode")
         mode_layout = QVBoxLayout(mode_box)
         self._vanilla = QRadioButton("Match Vanilla")
-        self._ngio_mode = QRadioButton("Match NGIO (beta)")
+        self._ngio_mode = QRadioButton("Match NGIO")
         vanilla_help = QLabel("The game engine's own grass, byte for byte. Grass grows through "
                               "rocks and floors, as in the unmodified game.")
         ngio_help = QLabel("Keeps grass out of rocks, buildings and roads, like a No Grass In "

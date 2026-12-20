@@ -15,13 +15,16 @@ Build the package with `scripts/package-mo2-plugin.sh`, then unzip
 *Tools > Offline Grass Compiler*:
 
 - **Match Vanilla**: the engine's own grass, byte for byte.
-- **Match NGIO (beta)**: grass kept out of objects, like an NGIO precache.
+- **Match NGIO**: grass kept out of objects, like an NGIO precache. On the
+  test load order it matches about 97% of the cells where two game runs
+  agree (95% with grass cliffs on).
 - **Extend grass count**: preset from NGIO's `Extend-grass-count` in the
   `GrassControl.ini` MO2 resolves (NGIO's default when there is none).
 - **Grass cliffs (beta)** (Match NGIO): preset from NGIO's
   `Grass-cliffs-enabled`. Grass under one of NGIO's cliff objects
   (`Grass-cliffs-forms`) moves up onto the cliff instead of being removed.
-  Not yet verified against the game.
+  Beta: matches 95% of stable cells; some cells place grass differently
+  after a cliff move.
 - **Enable the mod**: enables the output mod and moves it to top priority.
 - **Disable other grass-cache mods**: shown when other active mods supply
   `Grass/*.cgid` files, which would otherwise mix with the new caches.

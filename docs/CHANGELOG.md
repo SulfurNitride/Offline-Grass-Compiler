@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-19 - Match NGIO out of beta; large-load-order benchmark
+
+- MO2 plugin: "Match NGIO" is no longer marked beta (about 97% of stable
+  cells on the test load order; 95% with grass cliffs, which stay beta).
+  README states the measured figures.
+- Benchmark on a 1,135-plugin test load order (16 threads): all three modes
+  compile all 16,066 caches with no failed files. Match Vanilla 13.5 s,
+  Match NGIO 13.5 s, Match NGIO with cliffs 16.3 s; peak memory 6.6-7.0 GB.
+
 ## 2026-12-19 - Cliffs mode reaches 95%: Havok body order and float normals
 
 - Match NGIO (grass cliffs): when a capsule touches a cliff and another
