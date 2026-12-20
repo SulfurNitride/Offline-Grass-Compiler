@@ -1,5 +1,31 @@
 # Research log
 
+## 2026-12-20 - Phase times on the 1,135-plugin list
+
+**Confirmed** (`phase-times` event, one run each, Linux native; runs vary by
+about a second, and doubled when the machine was busy):
+
+| Phase | Match NGIO | `--improved` |
+| --- | ---: | ---: |
+| startup (archive listing) | 0.57 | 0.58 |
+| scan | 0.19 | 0.18 |
+| resolve + index records | 0.60 | 0.55 |
+| plan cells | 1.61 | 1.58 |
+| NGIO schedule | 1.25 | 1.23 |
+| wait for object scene | 0.55 | 0.70 |
+| place cells (grass + checks) | 2.29 | 4.03 |
+| task grid + assemble | 0.98 | 1.00 |
+| write 16,066 files | 2.47 | 2.32 |
+| summary | 0.40 | 0.40 |
+| total | 10.36 | 12.01 |
+
+The object scene builds in the background in 4.0 s, during planning.
+Improved's extra placement time, by skipping one check at a time (research
+switch, not kept): upward solid ray 1.2 s, footprint 0.2 s, trunks 0.2 s;
+with all three skipped placement takes 2.24 s, as Match NGIO. Most grass has
+nothing above, so a nearest-hit ray saves little (0.1 s). Writing is
+sequential, with a read-back, decode and two re-encodes per file.
+
 ## 2026-12-20 - Improved changes 2 and 3 measured and slice-checked
 
 - Footprint (quarter width) and tree trunks (layer 9) built into
