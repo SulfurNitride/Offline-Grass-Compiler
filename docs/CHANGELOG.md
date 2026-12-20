@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-19 - Lower peak memory between placement and assembly
+
+- Each cell's placement result is packed as soon as the cell is placed
+  (`ogc/CompactPlacement.h`: one word buffer per cell, 24-byte batch headers,
+  each grass key stored once) and expanded only to assemble that cell. On the
+  1,135-plugin test load order peak memory falls from 6.6 to 4.1 GB (Match
+  Vanilla) and from 6.9-7.0 to 4.8 GB (Match NGIO, with or without cliffs);
+  all 16,066 caches are byte-identical in every mode, and Frostbound and the
+  Windows build are unchanged. Unit test `offline_compact_placement_tests`.
+
 ## 2026-12-19 - Match NGIO out of beta; large-load-order benchmark
 
 - MO2 plugin: "Match NGIO" is no longer marked beta (about 97% of stable

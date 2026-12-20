@@ -1,4 +1,5 @@
 #include "ogc/BaseLandCompiler.h"
+#include "ogc/CompactPlacement.h"
 #include "ogc/AssetSourceConfig.h"
 #include "ogc/CollisionScenePreflight.h"
 #include "ogc/CgidOutputRun.h"
@@ -200,7 +201,8 @@ namespace
         // Placement computed outside the plan loop (in parallel). Kept for
         // assembly unless the job's placement inputs change afterwards.
         bool placementDeferred{};
-        std::shared_ptr<const ogc::BaseLandCompileResult> placementResult;
+        // Held compactly between the passes (ogc/CompactPlacement.h).
+        std::shared_ptr<const ogc::CompactPlacement> placementResult;
         // The assembled file, kept for publication.
         std::shared_ptr<const ogc::CgidFile> assembledFile;
         std::string collisionRayPlacementStatus{ "not-requested" };
@@ -3334,6 +3336,10 @@ int main(int argc, char** argv)
         // Soul Cairn initialization, the effective grass links and the water.
         std::vector<std::optional<ogc::BaseLandCompileResult>> placements(
             jobs.size());
+        // Each result is compacted as soon as its cell is placed, so the
+        // full per-batch form of every cell is never held at once.
+        std::vector<std::shared_ptr<const ogc::CompactPlacement>> compactPlacements(
+            jobs.size());
         std::vector<std::string> placementFailures(jobs.size());
         const auto deferredLandscape = [&](const auto& job, std::string& error)
             -> std::optional<ogc::LandscapeRecord> {
@@ -3494,6 +3500,18 @@ int main(int argc, char** argv)
             if (placements[index] && !applyPlacementSummary(job, *placements[index])) {
                 summaryOverflowed[index] = 1;
             }
+            if (placements[index] && generateGrass && !selfCheck) {
+                auto compact = ogc::CompactPlacementResult(*placements[index]);
+                if (!compact) {
+                    placementFailures[index] = "placement result does not fit the compact form";
+                    placements[index].reset();
+                    return;
+                }
+                compactPlacements[index] =
+                    std::make_shared<const ogc::CompactPlacement>(std::move(*compact));
+                placements[index].reset();
+                placements[index].emplace();  // marks the cell as placed
+            }
         });
         for (std::size_t index = 0; index < jobs.size(); ++index) {
             auto& job = jobs[index];
@@ -3510,9 +3528,7 @@ int main(int argc, char** argv)
                 return EXIT_FAILURE;
             }
             if (generateGrass && !selfCheck) {
-                job.placementResult =
-                    std::make_shared<const ogc::BaseLandCompileResult>(
-                        std::move(*placements[index]));
+                job.placementResult = std::move(compactPlacements[index]);
             }
             placements[index].reset();
         }
@@ -3793,7 +3809,7 @@ int main(int argc, char** argv)
             if (!collisionAware && job.placementResult) {
                 // The plan's placement for exactly these inputs.
                 return ogc::AssembleNgioLogicalCgid(
-                    *job.placementResult,
+                    ogc::ExpandPlacement(*job.placementResult),
                     resolvedGeometry,
                     job.coordinates,
                     ogc::CgidTriangleTotalPolicy::canonicalZero,

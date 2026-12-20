@@ -1,5 +1,18 @@
 # Research log
 
+## 2026-12-19 - Where the compiler's peak memory goes
+
+**Confirmed (1,135-plugin test load order, RSS sampled by stage):** memory
+reaches its peak (6.6 GB, Match Vanilla) at the end of the placement pass
+and stays flat. The plugins and land take about 1.5 GB; the rest is the
+held placement results: 16.4 million parameter batches (5.3 million empty)
+of 96 bytes each (a `FormKey` with a `std::string` per batch), plus 2.1 GB of
+packed words in 2.6 GB of vector capacity. Packing each result right after
+placement lowers the peak to 4.1 GB with byte-identical output. The
+remaining peak is mostly the packed words of every cell, held because
+assembly needs the grass-model catalog, which is built from the grass types
+all cells use.
+
 ## 2026-12-19 - Benchmark on a 1,135-plugin test load order
 
 **Confirmed (this host, 16 threads, Linux build at the cliffs-normal

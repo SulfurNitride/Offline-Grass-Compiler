@@ -93,6 +93,7 @@ add_library(
     src/BaseObjectRecords.cpp
     src/BsaAssetSource.cpp
     src/BaseLandCompiler.cpp
+    src/CompactPlacement.cpp
     src/Cgid.cpp
     src/CgidFile.cpp
     src/CgidOutputRun.cpp
@@ -846,6 +847,14 @@ if(BUILD_TESTING)
         NAME offline_base_object_records_tests
         COMMAND offline_base_object_records_tests
     )
+
+    add_executable(
+        offline_compact_placement_tests
+        tests/CompactPlacementTests.cpp
+    )
+    target_link_libraries(offline_compact_placement_tests PRIVATE OfflineGrass::Core)
+    target_compile_features(offline_compact_placement_tests PRIVATE cxx_std_20)
+    add_test(NAME offline_compact_placement_tests COMMAND offline_compact_placement_tests)
 
     add_executable(
         offline_grass_core_tests
