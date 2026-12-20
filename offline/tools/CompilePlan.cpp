@@ -34,6 +34,7 @@
 #include <array>
 #include <bit>
 #include <cstdio>
+#include <cstdlib>
 #include <chrono>
 #include <charconv>
 #include <cmath>
@@ -5656,10 +5657,17 @@ int main(int argc, char** argv)
         "\"ngio_direct_task_grid_status\":" +
         std::string(ngioTaskGrid ? "\"applied\"," : "\"not-applied\",") +
         "\"elapsed_seconds\":" + std::to_string(SecondsSince(started)));
-    return (compileBaseLand &&
+    const int exitCode = (compileBaseLand &&
         (placementFailedCells != 0 || missingCellCoordinates != 0 ||
             missingContextReferences != 0)) ||
         (generateGrass && generationHasFailures) ||
         collisionCgidAssemblyOperationalFailure ?
         EXIT_FAILURE : EXIT_SUCCESS;
+    // Every file is published and every event flushed. Skip tearing down the
+    // tens of millions of small allocations: the OS reclaims them at once,
+    // whereas freeing them one by one took minutes under Wine's heap.
+    std::cout.flush();
+    std::cerr.flush();
+    std::fflush(nullptr);
+    std::_Exit(exitCode);
 }

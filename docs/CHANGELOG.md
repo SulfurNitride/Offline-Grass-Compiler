@@ -1,5 +1,23 @@
 # Change log
 
+## 2026-12-19 - v1.1.0
+
+- Compiler version 1.1.0: Match NGIO (`--mode object-aware`) with NGIO's
+  settings, grass cliffs (beta), the MO2 plugin, and the lower peak memory
+  below. README status updated for both modes.
+- **Timing (Frostbound, 16 threads):** Match Vanilla 3.7 s / 1.4 GB, Match
+  NGIO with cliffs 4.3 s / 2.2 GB; NGIO-NG's in-game precache of the same
+  list (engine run C, two crash restarts) took 13.5 minutes.
+- The compiler now exits straight after its final `complete` event instead
+  of freeing every allocation first: under Wine, Match NGIO spent minutes
+  after finishing in heap teardown. Output is unchanged.
+- README shortened; details stay in `docs/`.
+- **Verification:** the Linux release build and the Windows build (under
+  Wine) are byte-identical to the development build on Frostbound in all
+  three modes (Match Vanilla, Match NGIO, Match NGIO with cliffs; 7,371 files
+  each). Under Wine each mode takes about 24 s: per-file filesystem calls
+  dominate. Portable CTest 66/66.
+
 ## 2026-12-19 - Lower peak memory between placement and assembly
 
 - Each cell's placement result is packed as soon as the cell is placed

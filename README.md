@@ -1,82 +1,55 @@
 # Offline Grass Compiler
 
-Builds Skyrim Special Edition grass caches (`Data/Grass/*.cgid`) for a load order
+Builds Skyrim Special Edition grass caches (`Grass/*.cgid`) for your load order
 in seconds, without launching the game.
 
-Grass caches are normally generated in-game with
+Normally grass caches are generated in game with
 [No Grass In Objects](https://github.com/DwemerEngineer/No-Grass-In-Objects-NG)
-(NGIO): the game loads every exterior cell, which takes a long time and often
-crashes along the way. This compiler reads the plugins, landscape and grass
-models directly and writes the same files.
+(NGIO), which loads every exterior cell, takes 15 minutes or more and often
+crashes along the way. This tool reads your plugins, landscape and meshes
+directly and writes the same files.
 
-## Goal
+## Modes
 
-1. **Engine Matching:** produce the same bytes the game engine writes. *(v1)*
-2. **Object-aware:** keep grass out of rocks, floors and buildings, so it is
-   placed where it belongs. *(in development)*
+| Mode | What you get | Matches the game |
+|---|---|---|
+| **Match Vanilla** | The caches the game itself writes | byte for byte |
+| **Match NGIO** | Grass kept out of rocks and buildings, like an NGIO precache | about 97% of cells |
+| **Grass cliffs** *(beta, Match NGIO option)* | Grass moved onto cliffs, like NGIO's grass cliffs | about 95% of cells |
 
-## Status (v1.0.0)
-
-Engine Matching is checked against real engine runs, file by file:
-
-| Load order | Engine files compared | Result | Compile time |
-|---|---|---|---|
-| Vanilla (5 masters) | 7,610 | every file the engine reproduces matches byte for byte | about 5 s |
-| Frostbound (190 plugins) | 7,371 | all 5,678 files that three engine runs agree on match byte for byte | about 5 s |
-
-The engine itself does not always write the same cache: crashes and restarts
-during NGIO's run change some cells. Where engine runs disagree, the compiler
-matches one of them. NGIO's in-game generation of the same list takes about
-15 minutes.
-
-**Not supported yet:**
-- NGIO's ray cast (object avoidance), which is stage 2.
-- Skinned or triangle-strip grass models in the old Skyrim LE NIF format
-  (ordinary LE `NiTriShape` models are supported).
-- A Vortex extension (an MO2 plugin is in [mo2-plugin](mo2-plugin/README.md)).
-
-Anything the compiler cannot reproduce exactly is reported in its output
-instead of being guessed. See [docs/STATUS.md](docs/STATUS.md) and
-[docs/FINDINGS.md](docs/FINDINGS.md).
+A 190-plugin list builds in about 4 seconds; a 1,135-plugin list in about 15.
 
 ## Usage
 
-**Mod Organizer 2:** the plugin in [mo2-plugin](mo2-plugin/README.md) adds
-*Tools > Offline Grass Compiler*, which builds the caches for the active
-profile and installs them as a mod.
+**Mod Organizer 2:** unzip `OfflineGrassCompiler-MO2.zip` from the
+[releases](https://github.com/SulfurNitride/Offline-Grass-Compiler/releases)
+into MO2's `plugins` folder, then use *Tools > Offline Grass Compiler*. The
+result is installed as a new mod. See [mo2-plugin](mo2-plugin/README.md).
 
-**Command line:** download `offline_compile_plan` for Windows or Linux from the
-[releases](https://github.com/SulfurNitride/Offline-Grass-Compiler/releases).
-
-For an MO2 instance, generate the input list, then compile:
+**Command line:**
 
 ```sh
-python3 scripts/mo2-compile-args.py "/path/to/MO2 instance" "Profile name" > inputs.txt
-offline_compile_plan --mode engine-matching --generate-grass /abs/path/to/output/Grass @inputs.txt
+python3 scripts/mo2-compile-args.py "/path/to/MO2 instance" "Profile" > inputs.txt
+offline_compile_plan --mode object-aware --generate-grass /abs/path/Grass @inputs.txt
 ```
 
-`@inputs.txt` lists the plugins in load order, the asset sources (loose mod
-folders and BSAs) and the INI files, one argument per line. Put the generated
-`Grass` folder in a mod and enable *Use-grass-cache* in NGIO.
+Use `--mode engine-matching` for Match Vanilla and add `--ngio-grass-cliffs`
+for cliffs. `offline_compile_plan --help` lists every option. In game, keep
+NGIO installed with *Use-grass-cache* on.
 
-Run `offline_compile_plan --help` for every option.
+## Limitations
+
+Some NGIO options are not supported yet (`Ray-cast-texture-forms`,
+`*_NGIO.ini` configs, Super-dense-grass); the compiler warns when they are set.
+Anything it cannot reproduce is reported, never guessed. Details are in
+[docs/STATUS.md](docs/STATUS.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
 
 ## Building
 
-- **Linux:** `cmake -S offline -B build/offline && cmake --build build/offline`.
-  Needs a C++20 compiler, zlib and OpenSSL (OpenSSL is used only by research
-  targets). lz4 is optional but needed for compressed BSAs.
-- **Windows (cross-built from Linux):** `scripts/build-offline-windows.sh`.
-
-## Documentation
-
-- [docs/STATUS.md](docs/STATUS.md): current checkpoint.
-- [docs/FINDINGS.md](docs/FINDINGS.md): conclusions, with evidence labels.
-- [docs/experiments/engine-reference-sweep.md](docs/experiments/engine-reference-sweep.md):
-  how parity is measured.
-- [docs/decisions/](docs/decisions/): architecture decisions.
-- [docs/RESEARCH_HISTORY.md](docs/RESEARCH_HISTORY.md): the previous README.
+Linux: `cmake -S offline -B build/offline && cmake --build build/offline`
+(C++20, zlib, lz4). Windows is cross-built with
+`scripts/build-offline-windows.sh`.
 
 ## License
 
-[GPL-3.0](LICENSE).
+[GPL-3.0](LICENSE)
