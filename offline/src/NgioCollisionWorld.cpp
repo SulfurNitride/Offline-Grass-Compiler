@@ -2127,22 +2127,51 @@ namespace ogc
         GrassSceneQueryResult result;
         const auto& p = candidate.terrainPosition;
         float height = 1.0F;
+        float footprint = settings_.radius;
         if (const auto& b = candidate.objectBounds) {
             height = std::max(1.0F, static_cast<float>(b->maximum[2]));
+            const float spanX = std::abs(static_cast<float>(b->maximum[0]) - b->minimum[0]);
+            const float spanY = std::abs(static_cast<float>(b->maximum[1]) - b->minimum[1]);
+            // A capsule of radius r is 2r across: a share f of the width is
+            // radius f * width / 2.
+            footprint = std::max(footprint,
+                0.5F * settings_.improvedFootprint * std::max(spanX, spanY));
         }
         const auto any = [](const auto&) { return true; };
         const auto every = [this](const NgioInstance& instance) {
             return !(settings_.ignoredInstances && !settings_.ignoredInstances->empty() &&
                 (*settings_.ignoredInstances)[world_.InstanceIndex(instance)]);
         };
-        const auto own = world_.QueryCapsule(*worldspace_,
-            { p[0], p[1], p[2] - settings_.depth }, { p[0], p[1], p[2] + height },
+        const std::array<float, 3> low{ p[0], p[1], p[2] - settings_.depth };
+        const std::array<float, 3> top{ p[0], p[1], p[2] + height };
+        constexpr std::uint64_t kTrunks = 1ull << 9u;  // SKYRIMCOLLISIONLAYER L_TREES
+        // In order, first hit decides: own space at NGIO's radius, then the
+        // footprint, then trunks, then a solid above.
+        const auto own = world_.QueryCapsule(*worldspace_, low, top,
             settings_.radius, settings_.layerMask, any, every);
+        std::optional<NgioCapsuleHit> foot;
+        if (!own && footprint > settings_.radius) {
+            // The wide capsule stays inside the grass's own span, z - depth
+            // to its top: its round ends would otherwise reach a radius
+            // below the ground and hit rocks buried under the terrain.
+            float lo = p[2] - settings_.depth + footprint;
+            float hi = p[2] + height - footprint;
+            if (hi < lo) {
+                lo = hi = 0.5F * (p[2] - settings_.depth + p[2] + height);
+            }
+            foot = world_.QueryCapsule(*worldspace_, { p[0], p[1], lo }, { p[0], p[1], hi },
+                footprint, settings_.layerMask, any, every);
+        }
+        std::optional<NgioCapsuleHit> trunk;
+        if (!own && !foot && settings_.improvedTrunks && !(settings_.layerMask & kTrunks)) {
+            trunk = world_.QueryCapsule(*worldspace_, low, top,
+                settings_.radius, kTrunks, any, every);
+        }
         std::optional<std::uint32_t> solid;
-        if (!own) {
+        if (!own && !foot && !trunk) {
             solid = SolidAbove(p);
         }
-        const bool reject = own || solid;
+        const bool reject = own || foot || trunk || solid;
         if (reject) {
             ++rejections_;
             result.status = GrassSceneQueryStatus::rejected;
@@ -2180,11 +2209,19 @@ namespace ogc
             } else if (!ngio && own) {
                 audit_.Add("improved/removed-object-outside-ngio-grid");
                 audit_.AddObject("improved/removed-object-outside-ngio-grid", name(own->instance));
+            } else if (!ngio && foot) {
+                audit_.Add("improved/removed-footprint-clip");
+                audit_.AddObject("improved/removed-footprint-clip", name(foot->instance));
+            } else if (!ngio && trunk) {
+                audit_.Add("improved/removed-trunk");
+                audit_.AddObject("improved/removed-trunk", name(trunk->instance));
             } else if (!ngio && solid) {
                 audit_.Add("improved/removed-inside-solid");
                 audit_.AddObject("improved/removed-inside-solid", name(*solid));
             } else if (ngio) {
                 audit_.Add(solid ? "improved/removed-by-both/inside-solid" :
+                    trunk ? "improved/removed-by-both/trunk" :
+                    foot ? "improved/removed-by-both/footprint" :
                     "improved/removed-by-both/own-space");
             } else {
                 audit_.Add("improved/kept-by-both");
@@ -2200,11 +2237,13 @@ namespace ogc
             const auto key = every_n && changed ? sampleCounter++ : 1u;
             if (every_n && changed && key % every_n == 0) {
                 const std::uint32_t instance = !reject ? ngio->instance :
-                    own ? own->instance : *solid;
+                    own ? own->instance : foot ? foot->instance :
+                    trunk ? trunk->instance : *solid;
                 char head[256];
                 std::snprintf(head, sizeof head, "IMPSAMPLE %llu %s %u %.3f %.3f %.3f %.1f %u %s\n",
                     static_cast<unsigned long long>(key),
-                    !reject ? "kept" : own ? "outside-grid" : "inside-solid",
+                    !reject ? "kept" : own ? "outside-grid" : foot ? "footprint" :
+                    trunk ? "trunk" : "inside-solid",
                     *worldspace_, p[0], p[1], p[2], height, instance, name(instance).c_str());
                 // Slices of every triangle near the point in the planes
                 // y = p.y (axis x) and x = p.x (axis y): IMPSLICE lines with
@@ -2219,7 +2258,7 @@ namespace ogc
                     const auto& inst = world_.Instance(index);
                     const auto& model = world_.Model(inst.model);
                     for (const auto& piece : model.pieces) {
-                        if (piece.pointCount != 3 || !((settings_.layerMask >> piece.layer) & 1u)) continue;
+                        if (piece.pointCount != 3 || !(((settings_.layerMask | kTrunks) >> piece.layer) & 1u)) continue;
                         const std::array<std::array<float, 3>, 3> v{
                             inst.toWorld.Apply(model.points[piece.firstPoint]),
                             inst.toWorld.Apply(model.points[piece.firstPoint + 1]),

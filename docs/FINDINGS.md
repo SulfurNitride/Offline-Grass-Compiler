@@ -1,5 +1,14 @@
 # Current findings
 
+## 2026-12-20 - A wide footprint must not reach below the ground
+
+**Confirmed** (slice samples, [E-improved-mode-audit](experiments/E-improved-mode-audit.md)):
+a capsule as wide as a grass's footprint, run from z - 5 like NGIO's, has a
+bottom sphere a full radius below the ground and mostly hits rocks buried
+under the terrain. Kept inside the grass's own span, footprint removals fall
+from 94,021 to 14,509 on Frostbound and are rock faces and wood beside the
+grass. A quarter of the width removes 5-30 times less than half.
+
 ## 2026-12-20 - Improved mode change 1: room under objects, nothing inside solids
 
 **Confirmed (runs):** `--mode object-aware --improved` keeps grass whose own

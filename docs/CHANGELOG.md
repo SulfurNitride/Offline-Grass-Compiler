@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-20 - `--improved` changes 2 and 3: footprint and tree trunks
+
+- `--improved` also removes grass whose footprint (a quarter of its width,
+  `--improved-footprint F`) clips an object above the ground, and grass
+  inside tree trunks (layer 9; `--improved-no-trunks`). Match NGIO output
+  unchanged. Unit test `ImprovedFootprintAndTrunks`.
+
 ## 2026-12-20 - `--improved` (Improved mode, change 1)
 
 - New `offline_compile_plan --mode object-aware --improved` (research,

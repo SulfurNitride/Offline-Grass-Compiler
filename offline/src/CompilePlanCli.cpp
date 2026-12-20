@@ -38,6 +38,11 @@ namespace ogc
             "                                      with room under overhangs, removes grass inside\n"
             "                                      solids, sees every object). Not with\n"
             "                                      --ngio-grass-cliffs (research, unpublished).\n"
+            "      --improved-footprint F          With --improved: check this share of each\n"
+            "                                      grass's width (0 to 1). Default 0.25, a\n"
+            "                                      quarter; 0 checks NGIO's radius only.\n"
+            "      --improved-no-trunks            With --improved: leave tree trunks (layer 9)\n"
+            "                                      out of the check.\n"
             "      --ngio-capsule-radius R         Capsule radius for the whole run. Default: the\n"
             "                                      first check's, which NGIO keeps for a whole\n"
             "                                      game process (reported as object-capsule-radius).\n"            "      --ngio-restart-after WORLD:X,Y  NGIO's game restarted after generating the load\n"
@@ -325,6 +330,26 @@ namespace ogc
                 if (option == "--improved") {
                     options.improved = true;
                     ++index;
+                    continue;
+                }
+                if (option == "--improved-no-trunks") {
+                    options.improvedNoTrunks = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--improved-footprint") {
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(index, "option --improved-footprint requires a value");
+                    }
+                    const std::string text(arguments[index + 1u]);
+                    char* end{};
+                    const double value = std::strtod(text.c_str(), &end);
+                    if (end == text.c_str() || *end != '\0' || !std::isfinite(value) ||
+                        value < 0.0 || value > 1.0) {
+                        return Invalid(index, "option --improved-footprint requires a number from 0 to 1");
+                    }
+                    options.improvedFootprint = value;
+                    index += 2u;
                     continue;
                 }
                 if (option == "--ngio-grass-cliffs") {
@@ -710,6 +735,10 @@ namespace ogc
             }
             if (options.improved && !options.objectAware) {
                 return Invalid(arguments.size(), "--improved requires --mode object-aware");
+            }
+            if ((options.improvedFootprint || options.improvedNoTrunks) && !options.improved) {
+                return Invalid(arguments.size(),
+                    "--improved-footprint and --improved-no-trunks require --improved");
             }
             if (options.improved && options.ngioGrassCliffs) {
                 return Invalid(arguments.size(),

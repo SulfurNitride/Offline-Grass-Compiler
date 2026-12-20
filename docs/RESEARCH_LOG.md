@@ -1,5 +1,14 @@
 # Research log
 
+## 2026-12-20 - Improved changes 2 and 3 measured and slice-checked
+
+- Footprint (quarter width) and tree trunks (layer 9) built into
+  `--improved`; audit and `OGC_IMPROVED_SAMPLES` runs on Frostbound, vanilla
+  and the 1,135-plugin list; half-width comparison runs. Details and counts
+  in E-improved-mode-audit, "Change 2 and 3".
+- First footprint version hit buried rocks (seen in slices); fixed by keeping
+  the capsule inside the grass's span. Match NGIO hashes unchanged.
+
 ## 2026-12-20 - Improved change 1 measured and slice-checked
 
 **Confirmed (runs):** see FINDINGS 2026-12-20 and

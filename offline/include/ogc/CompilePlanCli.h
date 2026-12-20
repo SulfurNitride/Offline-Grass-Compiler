@@ -57,6 +57,10 @@ namespace ogc
         bool ngioGrassCliffs{};
         // --improved: Improved object avoidance on top of Match NGIO (ADR 0125).
         bool improved{};
+        // --improved-footprint F: share of the grass width checked (0..1).
+        std::optional<double> improvedFootprint;
+        // --improved-no-trunks: leave tree trunks (layer 9) out.
+        bool improvedNoTrunks{};
         std::optional<std::string> ngioGrassCliffForms;
         // Research: predict labelled NGIO checks with the Match NGIO scene.
         std::optional<std::filesystem::path> ngioCheckEvalPath;

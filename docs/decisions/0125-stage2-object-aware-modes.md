@@ -103,9 +103,11 @@ practical". Evidence: [E-improved-mode-audit](../experiments/E-improved-mode-aud
 - **Every object counts,** not only those in NGIO's load window.
 - **Change 1 (built, `--improved`):** the two rules above, at NGIO's capsule
   radius. Not with `--ngio-grass-cliffs` (refused).
-- **Planned, in order:** a per-grass footprint at a quarter of the bounds'
-  width (half its half-span), adjustable; tree trunks (layer 9) at NGIO's
-  radius; visual meshes (#7) last. Shrubs on layer 15 and objects without
+- **Changes 2 and 3 (built):** a per-grass footprint at a quarter of the
+  bounds' width (`--improved-footprint`, 0 to 1), its capsule kept inside
+  the grass's own span so buried rocks do not count; tree trunks (layer 9)
+  at NGIO's radius (`--improved-no-trunks` to leave them out).
+- **Planned:** visual meshes (#7) last. Shrubs on layer 15 and objects without
   collision are left alone (grass in shrubs looks natural; the rest are
   effects).
 - **Known limit:** a single-sided walkable surface with no underside (e.g. a

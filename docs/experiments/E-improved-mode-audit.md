@@ -188,3 +188,56 @@ under up-facing mountain surfaces 100-650 units above, or under a floor with
 walls around it; and for 16 random "kept" samples a closed shape with a
 down-facing underside above the grass. **Inference:** the rule does what it
 is meant to on these samples. Not yet seen in game.
+
+## Change 2 and 3: footprint and tree trunks (built)
+
+Rules (ADR 0125 amendment 2026-12-20), checked in order after the own-space
+check of change 1, first hit decides:
+
+- **Footprint (`--improved-footprint F`, default 0.25):** a capsule as wide
+  as a share F of the grass's width (OBND's larger span; radius F x width / 2,
+  never under NGIO's radius) against every object on NGIO's layers. Its
+  round ends stay inside the grass's own span: lowest point z - 5, highest
+  the bounds top (when the span is shorter than the diameter, one sphere at
+  its middle). `0` turns it off.
+- **Tree trunks (on; `--improved-no-trunks` turns them off):** layer 9
+  (`L_TREES`, not in NGIO's default layers) at NGIO's radius in the grass's
+  own space. Skipped when the layer list already has layer 9.
+
+Code: `NgioWorldSceneQuery::EvaluateImproved`; unit test
+`ImprovedFootprintAndTrunks` (6 wall cases and a buried rock).
+
+**Confirmed (slices):** a first version used the full capsule from z - 5 to
+the bounds top, whose bottom sphere reached a radius below the ground. Of 16
+sampled Frostbound footprint removals most were rocks buried 10-40 units
+under the terrain, not grass poking into anything; it removed 94,021 on
+Frostbound. Keeping the capsule inside the grass's span cut that to 14,509;
+16 new samples show rock faces, cliff walls and driftwood rising beside the
+grass within its height. Trunk samples show no triangles in the slices
+because trunks are convex pieces, which the slice renderer does not draw
+(**Inference**: the trunk objects are all tree models, e.g. `TreeAspen05`,
+`TreePineForest01`).
+
+**Confirmed (runs):** deterministic (audit on and off give identical
+caches); Match NGIO unchanged (Frostbound `b61a8e92213ebe3f`, large list
+`58224ce41d477acd`). Times with `--improved`: Frostbound 4.42 s, vanilla
+4.62 s, large list 12.78 s.
+
+**Confirmed (measurement):** change against Match NGIO's decision.
+
+| | Frostbound | Vanilla | 1,135 plugins |
+| --- | ---: | ---: | ---: |
+| checks | 11,084,836 | 20,024,751 | 59,247,647 |
+| kept: room under the object | 23,860 | 68,558 | 134,239 |
+| removed: inside a solid | 147,976 | 288,913 | 1,773,559 |
+| removed: footprint clip | 14,509 | 1,191 | 87,882 |
+| removed: tree trunk | 32,122 | 44,475 | 3,224 |
+| removed: object outside NGIO's grid | 1,880 | 2,439 | 30,948 |
+| removed by both | 737,404 | 967,858 | 3,549,280 |
+
+Footprint at half the width (`--improved-footprint 0.5`) removes 97,575 /
+34,121 / 411,099: 5 to 30 times the quarter. The quarter stays the default.
+
+**Unknown:** why the large list has few trunk removals (3,224). Likely its
+tree mods give trunk collision on a layer NGIO already checks (so "removed
+by both"), or no trunk collision; not checked.

@@ -494,6 +494,13 @@ namespace ogc
         // this radius) against every object, then remove grass whose first
         // surface straight above faces up (inside a solid).
         bool improved{};
+        // --improved-footprint: the grass's own space is this share of its
+        // width (OBND's larger span) across, never narrower than `radius`.
+        // 0.25: a quarter of the width (ADR 0125). 0: `radius` only.
+        float improvedFootprint{ 0.25F };
+        // --improved trunks: tree trunks (layer 9, outside NGIO's default
+        // layers) are checked at `radius` in the grass's own space.
+        bool improvedTrunks{ true };
         const NgioCollisionWorld* auditBoxes{};
         const std::vector<std::string>* auditBoxKind{};
     };

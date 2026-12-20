@@ -335,6 +335,78 @@ namespace
             Require(rejected(improved) == c.improvedRejects, c.what);
         }
     }
+
+    // --improved footprint and trunks: a wall standing beside the grass.
+    void ImprovedFootprintAndTrunks()
+    {
+        const auto wall = [](float x, std::uint8_t layer) {
+            NgioModelCollision model;
+            model.points = { { x, -50, -10 }, { x, 50, -10 }, { x, 0, 100 } };
+            NgioConvexPiece piece;
+            piece.firstPoint = 0;
+            piece.pointCount = 3;
+            piece.layer = layer;
+            piece.bounds.minimum = { x, -50, -10 };
+            piece.bounds.maximum = { x, 50, 100 };
+            model.pieces.push_back(piece);
+            return model;
+        };
+        struct Case
+        {
+            float x;
+            std::uint8_t layer;
+            float footprint;
+            bool trunks;
+            bool ngioRejects;
+            bool improvedRejects;
+            const char* what;
+        };
+        // Grass 120 wide: a quarter of it is radius 15; NGIO's radius is 6.
+        const Case cases[] = {
+            { 10.0F, 1, 0.25F, true, false, true, "a wall 10 away clips a quarter of the width" },
+            { 10.0F, 1, 0.0F, true, false, false, "footprint 0 checks NGIO's radius only" },
+            { 20.0F, 1, 0.25F, true, false, false, "a wall 20 away is outside a quarter" },
+            { 4.0F, 9, 0.25F, true, false, true, "a trunk within NGIO's radius" },
+            { 4.0F, 9, 0.25F, false, false, false, "trunks left out" },
+            { 10.0F, 9, 0.25F, true, false, false, "trunks use NGIO's radius, not the footprint" },
+        };
+        for (const auto& c : cases) {
+            NgioCollisionWorld world;
+            NgioInstance instance;
+            instance.model = world.AddModel(wall(c.x, c.layer));
+            world.AddInstance(0, instance);
+            GrassSceneCandidate candidate;
+            candidate.terrainPosition = { 0.0F, 0.0F, 0.0F };
+            candidate.objectBounds = GrassObjectBounds{ { -60, -60, 0 }, { 60, 60, 40 } };
+            NgioCapsuleSettings settings;
+            settings.loadCentre = std::array<std::int32_t, 2>{ 0, 0 };
+            const NgioWorldSceneQuery ngio(world, 0u, settings, {});
+            settings.improved = true;
+            settings.improvedFootprint = c.footprint;
+            settings.improvedTrunks = c.trunks;
+            const NgioWorldSceneQuery improved(world, 0u, settings, {});
+            const auto rejected = [&](const NgioWorldSceneQuery& query) {
+                return query.Evaluate(candidate).status == GrassSceneQueryStatus::rejected;
+            };
+            Require(rejected(ngio) == c.ngioRejects, c.what);
+            Require(rejected(improved) == c.improvedRejects, c.what);
+        }
+        // A rock buried 12 under the ground: the wide capsule stays above
+        // z - depth, so it is not touched.
+        NgioCollisionWorld world;
+        NgioInstance instance;
+        instance.model = world.AddModel(OneTriangle());
+        instance.toWorld.translation = { 0.0F, 0.0F, -12.0F };
+        world.AddInstance(0, instance);
+        GrassSceneCandidate candidate;
+        candidate.terrainPosition = { 0.0F, 0.0F, 0.0F };
+        candidate.objectBounds = GrassObjectBounds{ { -60, -60, 0 }, { 60, 60, 40 } };
+        NgioCapsuleSettings settings;
+        settings.improved = true;
+        const NgioWorldSceneQuery improved(world, 0u, settings, {});
+        Require(improved.Evaluate(candidate).status != GrassSceneQueryStatus::rejected,
+            "a rock buried under the ground does not clip the footprint");
+    }
 }
 
 int main()
@@ -351,6 +423,7 @@ int main()
         RayPieces();
         RayWorld();
         ImprovedDecision();
+        ImprovedFootprintAndTrunks();
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';
         return 1;

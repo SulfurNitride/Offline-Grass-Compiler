@@ -2830,6 +2830,10 @@ int main(int argc, char** argv)
         }
         // NGIO's [RayCastConfig] values (RaycastHelper.cpp at 0173e22).
         objectCapsule.improved = cli.improved;
+        if (cli.improvedFootprint) {
+            objectCapsule.improvedFootprint = static_cast<float>(*cli.improvedFootprint);
+        }
+        objectCapsule.improvedTrunks = !cli.improvedNoTrunks;
         if (cli.ngioRayHeight) objectCapsule.height = static_cast<float>(*cli.ngioRayHeight);
         if (cli.ngioRayDepth) objectCapsule.depth = static_cast<float>(*cli.ngioRayDepth);
         if (cli.ngioRayWidth) objectCapsule.fixedWidth = *cli.ngioRayWidth;
@@ -2939,6 +2943,8 @@ int main(int argc, char** argv)
             ",\"ignored_grass_forms\":" + std::to_string(objectIgnoredGrass.runtimeIds.size()) +
             ",\"grass_cliffs\":" + std::string(cli.ngioGrassCliffs ? "true" : "false") +
             ",\"improved\":" + std::string(cli.improved ? "true" : "false") +
+            ",\"improved_footprint\":" + JsonNumber(objectCapsule.improvedFootprint) +
+            ",\"improved_trunks\":" + std::string(objectCapsule.improvedTrunks ? "true" : "false") +
             ",\"cliff_forms\":" + std::to_string(cliffForms) +
             ",\"cliff_instances\":" + std::to_string(cliffInstanceCount) +
             ",\"warnings\":[" + listWarnings + "]");
