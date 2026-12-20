@@ -42,8 +42,10 @@ The product has three behaviours:
   NGIO. NGIO moves grass that hits a listed cliff object up onto the
   object's surface and tilts it to the surface (`RaycastHelper.cpp:694-845`);
   it creates no new grass. Built after object removal is verified.
-- **Improved mode's overhead rule:** how grass under bridges, arches and
-  canopies behaves is deferred until the Improved mode is built.
+- **Improved mode's overhead rule (decided 2026-12-19):** grass under
+  bridges, arches and canopies is kept when there is room for it under the
+  object, i.e. the grass instance's own space near the ground is clear;
+  no fixed height threshold. Match NGIO keeps NGIO's top-down ray behaviour.
 - **Hardware:** a GPU may be used if profiling shows it is needed. Match NGIO
   stays on a deterministic CPU path.
 

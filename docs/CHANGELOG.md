@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-19 - Improved mode's overhead rule decided
+
+- ADR 0125: under bridges, arches and canopies the Improved mode keeps grass
+  when there is room for it under the object (no height threshold).
+
 ## 2026-12-19 - NGIO confirmed required in game
 
 - Recorded an in-game test: without NGIO, `bAllowLoadGrass=1` does not load
