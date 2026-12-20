@@ -255,6 +255,81 @@ namespace ogc
         return result;
     }
 
+    CgidResult<StagedCgidFile> CgidOutputRun::Stage(
+        std::string_view worldspaceEditorId,
+        std::int32_t cellX,
+        std::int32_t cellY,
+        const CgidFile& file,
+        std::size_t documentCount) const
+    {
+        CgidResult<StagedCgidFile> result;
+        const auto filename = BuildGrassCacheFilename(
+            worldspaceEditorId, cellX, cellY);
+        if (!filename) {
+            result.error = "unsafe CGID filename: " + filename.error;
+            return result;
+        }
+        if (const auto directoryError =
+                ValidatePreparedDirectory(directory_);
+            !directoryError.empty()) {
+            result.error = "output Grass directory is no longer safe: " +
+                directoryError;
+            return result;
+        }
+        const auto encoded = EncodeCgid(file);
+        if (!encoded) {
+            result.error = "could not encode CGID: " + encoded.error;
+            return result;
+        }
+        return StageEncodedCgidFile(
+            directory_ / filename.filename,
+            file,
+            encoded.value,
+            WriteModeForPolicy(policy_),
+            documentCount);
+    }
+
+    CgidOutputPublishResult CgidOutputRun::Commit(
+        CgidResult<StagedCgidFile>& staged,
+        std::string_view worldspaceEditorId,
+        std::int32_t cellX,
+        std::int32_t cellY)
+    {
+        ++progress_.filesAttempted;
+        CgidOutputPublishResult result;
+        const auto fail = [&](std::string error) {
+            ++progress_.filesFailed;
+            result.progress = progress_;
+            result.error = std::move(error);
+            return result;
+        };
+        const auto filename = BuildGrassCacheFilename(
+            worldspaceEditorId, cellX, cellY);
+        if (!filename) {
+            return fail("unsafe CGID filename: " + filename.error);
+        }
+        result.filename = filename.filename;
+        if (!staged) {
+            return fail(staged.error);
+        }
+        if (const auto directoryError =
+                ValidatePreparedDirectory(directory_);
+            !directoryError.empty()) {
+            return fail("output Grass directory is no longer safe: " +
+                directoryError);
+        }
+        const auto published = CommitStagedCgidFile(
+            staged.value, WriteModeForPolicy(policy_));
+        if (!published) {
+            return fail(published.error);
+        }
+        ++progress_.filesPublished;
+        AddPublishedBytes(progress_, published.value);
+        result.bytesPublished = published.value;
+        result.progress = progress_;
+        return result;
+    }
+
     CgidOutputPublishResult CgidOutputRun::ReuseIdentical(
         std::string_view worldspaceEditorId,
         std::int32_t cellX,

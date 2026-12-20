@@ -545,6 +545,70 @@ namespace
     }
 }
 
+namespace
+{
+    // Stage writes and verifies a temporary file; Commit publishes it in
+    // order. Dropping a staged file removes its temporary file.
+    void TestStageAndCommit()
+    {
+        TestDirectory temporary;
+        const auto grass = temporary.Path() / "Grass";
+        auto prepared = ogc::PrepareCgidOutputRun(grass);
+        Require(static_cast<bool>(prepared), "prepare run for staging");
+        const auto file = BuildCgid("Landscape\\Grass\\One.nif");
+        const auto encoded = ogc::EncodeCgid(file);
+        const auto entries = [&] {
+            std::size_t count = 0;
+            for ([[maybe_unused]] const auto& entry : std::filesystem::directory_iterator(grass)) {
+                ++count;
+            }
+            return count;
+        };
+
+        auto first = prepared.run->Stage("Tamriel", 1, 2, file);
+        auto dropped = prepared.run->Stage("Tamriel", 3, 4, file);
+        Require(first && dropped, "stage two files");
+        Require(entries() == 2u, "staging writes temporary files only");
+        Require(!std::filesystem::exists(grass / "Tamrielx0001y0002.cgid"),
+            "staging does not publish");
+        Require(prepared.run->Progress().filesAttempted == 0u,
+            "staging is not an attempt");
+
+        const auto published = prepared.run->Commit(first, "Tamriel", 1, 2);
+        Require(published && published.filename == "Tamrielx0001y0002.cgid" &&
+                published.bytesPublished == encoded.value.size(),
+            "commit publishes the staged file");
+        Require(ReadBytes(grass / published.filename) == encoded.value,
+            "committed bytes are the encoding");
+        Require(published.progress.filesAttempted == 1u &&
+                published.progress.filesPublished == 1u,
+            "commit counts the attempt");
+
+        dropped = {};
+        Require(entries() == 1u, "a dropped staged file leaves nothing behind");
+
+        // Create-new: a destination that appears after staging is refused,
+        // and the temporary file is removed with the staged result.
+        {
+            auto late = prepared.run->Stage("Tamriel", 5, 6, file);
+            Require(static_cast<bool>(late), "stage before the destination exists");
+            WriteMarker(grass / "Tamrielx0005y0006.cgid");
+            const auto refused = prepared.run->Commit(late, "Tamriel", 5, 6);
+            Require(!refused && refused.progress.filesFailed == 1u,
+                "commit refuses a destination created after staging");
+        }
+        Require(entries() == 2u, "the refused temporary file is removed");
+
+        // A staging failure surfaces at its commit, counted as a failure.
+        auto unsafe = prepared.run->Stage("../Tamriel", 0, 0, file);
+        Require(!unsafe, "staging rejects an unsafe name");
+        const auto failed = prepared.run->Commit(unsafe, "../Tamriel", 0, 0);
+        Require(!failed && prepared.run->Progress().filesAttempted == 3u &&
+                prepared.run->Progress().filesFailed == 2u,
+            "a staging failure is a failed attempt at commit");
+    }
+}
+
 int main()
 {
     TestExactIdentityComparison();
@@ -554,6 +618,7 @@ int main()
     TestUnsafeDirectoryPaths();
     TestInvalidPublicModes();
     TestDirectoryRevalidationBeforePublish();
+    TestStageAndCommit();
     std::cout << "CGID output-run tests passed\n";
     return EXIT_SUCCESS;
 }

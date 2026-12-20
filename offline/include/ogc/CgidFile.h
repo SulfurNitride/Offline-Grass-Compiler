@@ -47,6 +47,50 @@ namespace ogc
         const std::filesystem::path& path,
         std::span<const std::byte> expectedBytes);
 
+    // A verified temporary CGID beside its destination, not yet published.
+    // Move-only; destroying an uncommitted one removes the temporary file.
+    class StagedCgidFile
+    {
+    public:
+        StagedCgidFile() = default;
+        StagedCgidFile(std::filesystem::path temporary,
+            std::filesystem::path destination, std::size_t bytes) noexcept;
+        StagedCgidFile(StagedCgidFile&& other) noexcept;
+        StagedCgidFile& operator=(StagedCgidFile&& other) noexcept;
+        StagedCgidFile(const StagedCgidFile&) = delete;
+        StagedCgidFile& operator=(const StagedCgidFile&) = delete;
+        ~StagedCgidFile();
+
+        [[nodiscard]] const std::filesystem::path& Temporary() const noexcept { return temporary_; }
+        [[nodiscard]] const std::filesystem::path& Destination() const noexcept { return destination_; }
+        [[nodiscard]] std::size_t Bytes() const noexcept { return bytes_; }
+        // After a successful publish: nothing left to remove.
+        void Release() noexcept { temporary_.clear(); }
+
+    private:
+        void Remove() noexcept;
+
+        std::filesystem::path temporary_;
+        std::filesystem::path destination_;
+        std::size_t bytes_{};
+    };
+
+    // The first half of WriteEncodedCgidFileAtomically: checks the
+    // destination, writes the temporary file and verifies it (reread, decode,
+    // round trip). Safe to run for different destinations in parallel.
+    [[nodiscard]] CgidResult<StagedCgidFile> StageEncodedCgidFile(
+        const std::filesystem::path& destination,
+        const CgidFile& expectedFile,
+        std::span<const std::byte> encodedBytes,
+        CgidWriteMode mode = CgidWriteMode::createNew,
+        std::size_t documentCount = 1);
+
+    // The second half: checks the destination again and publishes the
+    // staged file atomically. Returns the bytes published.
+    [[nodiscard]] CgidResult<std::size_t> CommitStagedCgidFile(
+        StagedCgidFile& staged,
+        CgidWriteMode mode = CgidWriteMode::createNew);
+
     [[nodiscard]] CgidResult<std::size_t> WriteCgidFileAtomically(
         const std::filesystem::path& destination,
         const CgidFile& file,

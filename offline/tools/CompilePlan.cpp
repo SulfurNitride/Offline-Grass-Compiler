@@ -4680,7 +4680,35 @@ int main(int argc, char** argv)
                     resumeIdentical ? "resume-identical" :
                     (replaceExisting ? "replace-existing" : "create-new")));
             const auto publicationStarted = std::chrono::steady_clock::now();
+            // Assembled files are staged (written to a temporary file and
+            // verified) in parallel, a batch ahead, then published one by one
+            // in job order: a failure stops at the same job as before, and
+            // the batch's other temporary files are removed.
+            const auto stagedDirectly = [&](const CellJob& job) {
+                return job.publicationStatus != "skipped-duplicate-destination" &&
+                    !job.publicationStatus.starts_with("omitted-native-") &&
+                    job.assembledFile && !(resumeIdentical && job.preflightIdentical);
+            };
+            std::vector<std::optional<ogc::CgidResult<ogc::StagedCgidFile>>> staged(jobs.size());
+            const std::size_t stageWorkers = threads != 0 ?
+                threads : std::max(1u, std::thread::hardware_concurrency());
+            const std::size_t stageBatch = std::max<std::size_t>(64u, stageWorkers * 8u);
+            std::size_t stagedUpTo = 0;
             for (std::size_t index = 0; index < jobs.size(); ++index) {
+                if (index >= stagedUpTo) {
+                    stagedUpTo = std::min(jobs.size(), index + stageBatch);
+                    ParallelFor(stagedUpTo - index, threads, [&](std::size_t offset) {
+                        const auto& stageJob = jobs[index + offset];
+                        if (stagedDirectly(stageJob)) {
+                            staged[index + offset] = outputRun->Stage(
+                                stageJob.worldspaceEditorId,
+                                stageJob.coordinates[0],
+                                stageJob.coordinates[1],
+                                *stageJob.assembledFile,
+                                ngioAppendRegenerations ? stageJob.ngioGenerations : 1u);
+                        }
+                    });
+                }
                 auto& job = jobs[index];
                 if (job.publicationStatus == "skipped-duplicate-destination" ||
                     job.publicationStatus.starts_with("omitted-native-")) {
@@ -4689,12 +4717,12 @@ int main(int argc, char** argv)
                 if (job.assembledFile &&
                     !(resumeIdentical && job.preflightIdentical)) {
                     // Assembled and encoded once in the assemble stage.
-                    const auto published = outputRun->Publish(
+                    const auto published = outputRun->Commit(
+                        *staged[index],
                         job.worldspaceEditorId,
                         job.coordinates[0],
-                        job.coordinates[1],
-                        *job.assembledFile,
-                        ngioAppendRegenerations ? job.ngioGenerations : 1u);
+                        job.coordinates[1]);
+                    staged[index].reset();
                     if (published) {
                         job.publicationStatus = "published";
                         job.publishedPath =

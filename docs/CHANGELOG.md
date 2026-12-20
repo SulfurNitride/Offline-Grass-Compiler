@@ -1,5 +1,16 @@
 # Change log
 
+## 2026-12-20 - Faster cache writing
+
+- Cache files are staged in parallel (temporary file written, read back,
+  decoded and re-encoded as before) a batch ahead, then published one by one
+  in the same order. A failure still stops at the same file; the batch's
+  other temporary files are removed. The destination and the output folder
+  are now checked at both staging and publishing. Writing 16,066 files on
+  the 1,135-plugin list: 2.4 s to 0.8 s. Caches unchanged.
+- New `StageEncodedCgidFile` / `CommitStagedCgidFile` and
+  `CgidOutputRun::Stage` / `Commit`; unit test `TestStageAndCommit`.
+
 ## 2026-12-20 - Phase timers
 
 - `offline_compile_plan` ends with a `phase-times` event: wall time of each

@@ -1,5 +1,17 @@
 # Research log
 
+## 2026-12-20 - Parallel staging of cache writes
+
+**Confirmed** (runs): byte-identical caches for Match NGIO and `--improved`
+on Frostbound and the 1,135-plugin list. Write phase 2.47 s to 0.80 s on the
+large list (total 10.4 s to 8.5 s Match NGIO, 12.0 s to 10.2 s Improved);
+Frostbound 0.54 s to 0.24 s. Mid-write failure check (scratch script,
+Frostbound, `--replace-existing`): a cache leaf replaced by a directory after
+the write stage began, at file 7,340 of 7,371 and at the last file. Both runs
+published every earlier file, failed at that file with exit 1, and left no
+temporary files. A directory planted before the run is refused earlier, by
+the output preflight.
+
 ## 2026-12-20 - Phase times on the 1,135-plugin list
 
 **Confirmed** (`phase-times` event, one run each, Linux native; runs vary by

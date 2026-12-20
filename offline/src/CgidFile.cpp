@@ -36,33 +36,6 @@ namespace ogc
             return { 0, std::move(message), 0 };
         }
 
-        class TemporaryFile
-        {
-        public:
-            explicit TemporaryFile(std::filesystem::path path) :
-                path_(std::move(path))
-            {}
-
-            TemporaryFile(const TemporaryFile&) = delete;
-            TemporaryFile& operator=(const TemporaryFile&) = delete;
-
-            ~TemporaryFile()
-            {
-                if (!path_.empty()) {
-                    std::error_code ignored;
-                    std::filesystem::remove(path_, ignored);
-                }
-            }
-
-            [[nodiscard]] const std::filesystem::path& Path() const noexcept
-            {
-                return path_;
-            }
-
-        private:
-            std::filesystem::path path_;
-        };
-
         FILE* OpenExclusive(
             const std::filesystem::path& path,
             int& openError)
@@ -419,19 +392,66 @@ namespace ogc
             destination, file, encoded.value, mode, documentCount);
     }
 
-    CgidResult<std::size_t> WriteEncodedCgidFileAtomically(
+    StagedCgidFile::StagedCgidFile(std::filesystem::path temporary,
+        std::filesystem::path destination, std::size_t bytes) noexcept :
+        temporary_(std::move(temporary)),
+        destination_(std::move(destination)),
+        bytes_(bytes)
+    {}
+
+    StagedCgidFile::StagedCgidFile(StagedCgidFile&& other) noexcept :
+        temporary_(std::move(other.temporary_)),
+        destination_(std::move(other.destination_)),
+        bytes_(other.bytes_)
+    {
+        other.temporary_.clear();
+    }
+
+    StagedCgidFile& StagedCgidFile::operator=(StagedCgidFile&& other) noexcept
+    {
+        if (this != &other) {
+            Remove();
+            temporary_ = std::move(other.temporary_);
+            destination_ = std::move(other.destination_);
+            bytes_ = other.bytes_;
+            other.temporary_.clear();
+        }
+        return *this;
+    }
+
+    StagedCgidFile::~StagedCgidFile()
+    {
+        Remove();
+    }
+
+    void StagedCgidFile::Remove() noexcept
+    {
+        if (!temporary_.empty()) {
+            std::error_code ignored;
+            std::filesystem::remove(temporary_, ignored);
+            temporary_.clear();
+        }
+    }
+
+    CgidResult<StagedCgidFile> StageEncodedCgidFile(
         const std::filesystem::path& destination,
         const CgidFile& expectedFile,
         std::span<const std::byte> encodedBytes,
         CgidWriteMode mode,
         std::size_t documentCount)
     {
+        const auto fail = [](std::string message, std::size_t offset = 0) {
+            CgidResult<StagedCgidFile> result;
+            result.error = std::move(message);
+            result.errorOffset = offset;
+            return result;
+        };
         if (documentCount == 0) {
-            return Failure("a CGID leaf needs at least one document");
+            return fail("a CGID leaf needs at least one document");
         }
         if (const auto error = ValidateDestination(destination, mode);
             !error.empty()) {
-            return Failure(error);
+            return fail(error);
         }
 
         FILE* stream{};
@@ -446,15 +466,15 @@ namespace ogc
                 break;
             }
             if (openError != EEXIST) {
-                return Failure(
+                return fail(
                     "could not create same-directory temporary CGID: " +
                     std::string(std::strerror(openError)));
             }
         }
         if (stream == nullptr) {
-            return Failure("could not allocate a unique temporary CGID name");
+            return fail("could not allocate a unique temporary CGID name");
         }
-        TemporaryFile temporary(temporaryPath);
+        StagedCgidFile staged(temporaryPath, destination, 0);
 
         std::string writeError;
         bool wrote = true;
@@ -467,15 +487,15 @@ namespace ogc
             writeError = "failed to close the temporary CGID";
         }
         if (!wrote || !writeError.empty()) {
-            return Failure(std::move(writeError));
+            return fail(std::move(writeError));
         }
 
-        const auto reread = ReadRegularFile(temporary.Path());
+        const auto reread = ReadRegularFile(staged.Temporary());
         if (!reread) {
-            return Failure("temporary CGID validation failed: " + reread.error);
+            return fail("temporary CGID validation failed: " + reread.error);
         }
         if (reread.value.size() != encodedBytes.size() * documentCount) {
-            return Failure("temporary CGID reread differs from staged bytes");
+            return fail("temporary CGID reread differs from staged bytes");
         }
         for (std::size_t document = 0; document < documentCount; ++document) {
             const auto begin = reread.value.begin() +
@@ -485,7 +505,7 @@ namespace ogc
                     begin + static_cast<std::ptrdiff_t>(encodedBytes.size()),
                     encodedBytes.begin(),
                     encodedBytes.end())) {
-                return Failure("temporary CGID reread differs from staged bytes");
+                return fail("temporary CGID reread differs from staged bytes");
             }
         }
         const std::vector<std::byte> firstDocument(
@@ -494,32 +514,64 @@ namespace ogc
                 static_cast<std::ptrdiff_t>(encodedBytes.size()));
         const auto decoded = DecodeCgid(firstDocument);
         if (!decoded) {
-            CgidResult<std::size_t> result = Failure(
-                "temporary CGID decode failed: " + decoded.error);
-            result.errorOffset = decoded.errorOffset;
-            return result;
+            return fail("temporary CGID decode failed: " + decoded.error,
+                decoded.errorOffset);
         }
         const auto measured = MeasureCgid(decoded.value);
         if (!measured || measured.value != firstDocument.size()) {
-            return Failure("temporary CGID measured size does not match file size");
+            return fail("temporary CGID measured size does not match file size");
         }
         const auto roundTrip = EncodeCgid(decoded.value);
         if (!roundTrip || roundTrip.value != firstDocument) {
-            return Failure("temporary CGID semantic round trip is not byte exact");
+            return fail("temporary CGID semantic round trip is not byte exact");
         }
         const auto expected = EncodeCgid(expectedFile);
         if (!expected || expected.value != firstDocument) {
-            return Failure("temporary CGID does not encode the expected semantic file");
+            return fail("temporary CGID does not encode the expected semantic file");
         }
+        CgidResult<StagedCgidFile> result;
+        result.value = StagedCgidFile(staged.Temporary(), destination, reread.value.size());
+        staged.Release();
+        return result;
+    }
 
+    CgidResult<std::size_t> CommitStagedCgidFile(
+        StagedCgidFile& staged,
+        CgidWriteMode mode)
+    {
+        if (staged.Temporary().empty()) {
+            return Failure("no staged CGID to publish");
+        }
+        if (const auto error = ValidateDestination(staged.Destination(), mode);
+            !error.empty()) {
+            return Failure(error);
+        }
         const auto publishError = mode == CgidWriteMode::replaceExisting ?
-            PublishReplace(temporary.Path(), destination) :
-            PublishNoReplace(temporary.Path(), destination);
+            PublishReplace(staged.Temporary(), staged.Destination()) :
+            PublishNoReplace(staged.Temporary(), staged.Destination());
         if (publishError) {
             return Failure(
                 "could not atomically publish CGID: " +
                 publishError.message());
         }
-        return { reread.value.size(), {}, 0 };
+        staged.Release();
+        return { staged.Bytes(), {}, 0 };
+    }
+
+    CgidResult<std::size_t> WriteEncodedCgidFileAtomically(
+        const std::filesystem::path& destination,
+        const CgidFile& expectedFile,
+        std::span<const std::byte> encodedBytes,
+        CgidWriteMode mode,
+        std::size_t documentCount)
+    {
+        auto staged = StageEncodedCgidFile(
+            destination, expectedFile, encodedBytes, mode, documentCount);
+        if (!staged) {
+            CgidResult<std::size_t> result = Failure(std::move(staged.error));
+            result.errorOffset = staged.errorOffset;
+            return result;
+        }
+        return CommitStagedCgidFile(staged.value, mode);
     }
 }

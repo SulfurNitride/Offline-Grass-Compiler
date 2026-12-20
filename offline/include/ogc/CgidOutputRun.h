@@ -65,6 +65,23 @@ namespace ogc
             const CgidFile& file,
             std::size_t documentCount = 1);
 
+        // Publish in two halves, for writing many files: Stage checks the
+        // directory and writes and verifies the temporary file (const, safe
+        // to call in parallel); Commit, called in order, counts the attempt,
+        // checks the directory again and publishes. Stage then Commit is
+        // Publish.
+        [[nodiscard]] CgidResult<StagedCgidFile> Stage(
+            std::string_view worldspaceEditorId,
+            std::int32_t cellX,
+            std::int32_t cellY,
+            const CgidFile& file,
+            std::size_t documentCount = 1) const;
+        [[nodiscard]] CgidOutputPublishResult Commit(
+            CgidResult<StagedCgidFile>& staged,
+            std::string_view worldspaceEditorId,
+            std::int32_t cellX,
+            std::int32_t cellY);
+
         // Revalidates an existing resume candidate against freshly encoded
         // canonical bytes. This never writes and does not count as an attempt.
         [[nodiscard]] CgidOutputPublishResult ReuseIdentical(
