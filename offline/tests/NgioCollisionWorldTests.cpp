@@ -288,6 +288,47 @@ namespace
             "world ray: layer mask");
     }
 
+    // NearestRay gives CastRay's nearest hit (ties to the lower instance).
+    void NearestRayMatchesCastRay()
+    {
+        NgioCollisionWorld world;
+        std::uint32_t seed = 12345u;
+        const auto next = [&seed](float lo, float hi) {
+            seed = seed * 1664525u + 1013904223u;
+            return lo + (hi - lo) * static_cast<float>(seed >> 8) / 16777216.0F;
+        };
+        const auto model = world.AddModel(OneTriangle());
+        for (int i = 0; i < 400; ++i) {
+            NgioInstance instance;
+            instance.model = model;
+            instance.toWorld.translation = { next(-300, 300), next(-300, 300), next(-50, 3000) };
+            world.AddInstance(0, instance);
+            if (i % 10 == 0) {
+                world.AddInstance(0, instance);  // an exact tie
+            }
+        }
+        const auto any = [](const auto&) { return true; };
+        for (int r = 0; r < 2000; ++r) {
+            const std::array<float, 3> from{ next(-300, 300), next(-300, 300), next(-100, 100) };
+            const std::array<float, 3> to = r % 2 ?
+                std::array<float, 3>{ from[0], from[1], from[2] + 4096.0F } :
+                std::array<float, 3>{ from[0] + next(-500, 500), from[1] + next(-500, 500), from[2] + 3000.0F };
+            const auto hits = world.CastRay(0, from, to, 1ull << 1u, any);
+            const NgioRayHit* expected = nullptr;
+            for (const auto& h : hits) {
+                if (!expected || h.fraction < expected->fraction) {
+                    expected = &h;
+                }
+            }
+            const auto got = world.NearestRay(0, from, to, 1ull << 1u, any);
+            Require(got.has_value() == (expected != nullptr), "nearest ray: hit or miss");
+            if (got && expected) {
+                Require(got->instance == expected->instance && got->piece == expected->piece &&
+                    got->fraction == expected->fraction, "nearest ray: same hit");
+            }
+        }
+    }
+
     // --improved (ADR 0125): the grass's own space, then the first surface
     // straight above (up-facing: inside a solid), against every object.
     void ImprovedDecision()
@@ -417,6 +458,7 @@ int main()
         FlatHullWithRepeatedPoints();
         TransformsAndRotation();
         CapsuleQueries();
+        NearestRayMatchesCastRay();
         OversizeInstances();
         CapsuleRadiusFromBounds();
         LargeTrianglePierce();

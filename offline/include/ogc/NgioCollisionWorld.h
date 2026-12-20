@@ -207,6 +207,17 @@ namespace ogc
             std::uint64_t layerMask,
             BaseFilter&& baseAllowed) const;
 
+        // The CastRay hit with the smallest fraction, ties to the lower
+        // instance: the same answer, but instances that begin beyond the
+        // best hit so far are skipped. Fractions are along from..to.
+        template <typename BaseFilter>
+        [[nodiscard]] std::optional<NgioRayHit> NearestRay(
+            std::uint32_t worldspace,
+            const std::array<float, 3>& from,
+            const std::array<float, 3>& to,
+            std::uint64_t layerMask,
+            BaseFilter&& baseAllowed) const;
+
         [[nodiscard]] float MinimumClearance(
             std::uint32_t worldspace,
             const std::array<float, 3>& p0,
@@ -249,11 +260,14 @@ namespace ogc
         static constexpr std::int32_t kOversizeCell = -0x7FFFFF;
         [[nodiscard]] static std::uint64_t GridKey(
             std::uint32_t worldspace, std::int32_t x, std::int32_t y) noexcept;
+        // maxFraction: pieces wholly beyond it along the ray are skipped;
+        // hits are still measured along the whole from..to.
         [[nodiscard]] std::optional<NgioRayHit> InstanceRay(
             const NgioInstance& instance,
             const std::array<float, 3>& from,
             const std::array<float, 3>& to,
-            std::uint64_t layerMask) const;
+            std::uint64_t layerMask,
+            float maxFraction = 1.0F) const;
         [[nodiscard]] bool InstanceHits(
             const NgioInstance& instance,
             const std::array<float, 3>& p0,
@@ -375,6 +389,102 @@ namespace ogc
             [](const NgioRayHit& a, const NgioRayHit& b) { return a.instance == b.instance; }),
             hits.end());
         return hits;
+    }
+
+    template <typename BaseFilter>
+    std::optional<NgioRayHit> NgioCollisionWorld::NearestRay(
+        std::uint32_t worldspace,
+        const std::array<float, 3>& from,
+        const std::array<float, 3>& to,
+        std::uint64_t layerMask,
+        BaseFilter&& baseAllowed) const
+    {
+        CollisionAabb box;
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            box.minimum[axis] = from[axis] < to[axis] ? from[axis] : to[axis];
+            box.maximum[axis] = from[axis] > to[axis] ? from[axis] : to[axis];
+        }
+        // Where the ray enters an instance's box, as a fraction (padded by
+        // one unit); none when it misses the box.
+        const auto entry = [&](const CollisionAabb& b) -> std::optional<float> {
+            float t0 = 0.0F;
+            float t1 = 1.0F;
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                const float d = to[axis] - from[axis];
+                const float lo = b.minimum[axis] - 1.0F;
+                const float hi = b.maximum[axis] + 1.0F;
+                if (d == 0.0F) {
+                    if (from[axis] < lo || from[axis] > hi) {
+                        return std::nullopt;
+                    }
+                    continue;
+                }
+                float a = (lo - from[axis]) / d;
+                float c = (hi - from[axis]) / d;
+                if (a > c) {
+                    std::swap(a, c);
+                }
+                t0 = a > t0 ? a : t0;
+                t1 = c < t1 ? c : t1;
+                if (t0 > t1) {
+                    return std::nullopt;
+                }
+            }
+            return t0;
+        };
+        thread_local std::vector<std::pair<float, std::uint32_t>> candidates;
+        candidates.clear();
+        const auto visit = [&](const std::vector<std::uint32_t>& indices) {
+            for (const auto index : indices) {
+                const auto& instance = instances_[index];
+                bool overlaps = true;
+                for (std::size_t axis = 0; axis < 3 && overlaps; ++axis) {
+                    overlaps = instance.worldBounds.minimum[axis] <= box.maximum[axis] &&
+                        instance.worldBounds.maximum[axis] >= box.minimum[axis];
+                }
+                if (!overlaps) {
+                    continue;
+                }
+                if (const auto t = entry(instance.worldBounds); t && baseAllowed(instance)) {
+                    candidates.emplace_back(*t, index);
+                }
+            }
+        };
+        const auto gx0 = static_cast<std::int32_t>(std::floor(box.minimum[0] / kGridSize));
+        const auto gx1 = static_cast<std::int32_t>(std::floor(box.maximum[0] / kGridSize));
+        const auto gy0 = static_cast<std::int32_t>(std::floor(box.minimum[1] / kGridSize));
+        const auto gy1 = static_cast<std::int32_t>(std::floor(box.maximum[1] / kGridSize));
+        for (auto gx = gx0; gx <= gx1; ++gx) {
+            for (auto gy = gy0; gy <= gy1; ++gy) {
+                if (const auto found = grid_.find(GridKey(worldspace, gx, gy)); found != grid_.end()) {
+                    visit(found->second);
+                }
+            }
+        }
+        if (const auto found = grid_.find(GridKey(worldspace, kOversizeCell, kOversizeCell));
+            found != grid_.end()) {
+            visit(found->second);
+        }
+        std::sort(candidates.begin(), candidates.end());
+        candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+        // Margin on fractions for the skip: far above float error.
+        constexpr float kSlack = 1.0e-3F;
+        std::optional<NgioRayHit> best;
+        for (const auto& [t, index] : candidates) {
+            if (best && t > best->fraction + kSlack) {
+                break;
+            }
+            const float limit = best ? best->fraction + kSlack : 1.0F;
+            if (auto hit = InstanceRay(instances_[index], from, to, layerMask,
+                    limit < 1.0F ? limit : 1.0F)) {
+                hit->instance = index;
+                if (!best || hit->fraction < best->fraction ||
+                    (hit->fraction == best->fraction && index < best->instance)) {
+                    best = *hit;
+                }
+            }
+        }
+        return best;
     }
 
     struct NgioWorldBuildOptions

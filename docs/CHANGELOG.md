@@ -5,6 +5,11 @@
 - `offline_compile_plan` ends with a `phase-times` event: wall time of each
   phase in order, the object scene's background build time, and the total.
   Output caches unchanged.
+- The collision preflight integration test drops the `phase-times` event
+  (and zeroes `elapsed_seconds`, as before) before comparing two runs.
+- `--improved`'s solid-above ray uses `NgioCollisionWorld::NearestRay`:
+  the same nearest hit as `CastRay` (unit test `NearestRayMatchesCastRay`),
+  skipping objects that begin beyond the best hit. Caches unchanged.
 
 ## 2026-12-20 - `--improved` changes 2 and 3: footprint and tree trunks
 

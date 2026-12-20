@@ -244,7 +244,8 @@ namespace ogc
         const NgioInstance& instance,
         const std::array<float, 3>& worldFrom,
         const std::array<float, 3>& worldTo,
-        std::uint64_t layerMask) const
+        std::uint64_t layerMask,
+        float maxFraction) const
     {
         const auto& model = models_[instance.model];
         if (model.nodes.empty()) return std::nullopt;
@@ -252,10 +253,17 @@ namespace ogc
         static const bool noRadius = std::getenv("OGC_NGIO_RAY_NO_RADIUS") != nullptr;
         const auto from = instance.toModel.Apply(worldFrom);
         const auto to = instance.toModel.Apply(worldTo);
+        // The searched part of the ray: from..from + maxFraction (to - from).
+        std::array<float, 3> end = to;
+        if (maxFraction < 1.0F) {
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                end[axis] = from[axis] + (to[axis] - from[axis]) * maxFraction;
+            }
+        }
         CollisionAabb box;
         for (std::size_t axis = 0; axis < 3; ++axis) {
-            box.minimum[axis] = std::min(from[axis], to[axis]);
-            box.maximum[axis] = std::max(from[axis], to[axis]);
+            box.minimum[axis] = std::min(from[axis], end[axis]);
+            box.maximum[axis] = std::max(from[axis], end[axis]);
         }
         const auto overlaps = [&](const CollisionAabb& other, float pad) {
             for (std::size_t axis = 0; axis < 3; ++axis) {

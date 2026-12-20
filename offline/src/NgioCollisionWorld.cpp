@@ -2091,15 +2091,9 @@ namespace ogc
             return !(settings_.ignoredInstances && !settings_.ignoredInstances->empty() &&
                 (*settings_.ignoredInstances)[world_.InstanceIndex(instance)]);
         };
-        const auto hits = world_.CastRay(*worldspace_, p, { p[0], p[1], p[2] + kUp },
+        // Nearest hit, ties to the lower instance.
+        const auto nearest = world_.NearestRay(*worldspace_, p, { p[0], p[1], p[2] + kUp },
             settings_.layerMask, every);
-        const NgioRayHit* nearest = nullptr;
-        for (const auto& h : hits) {
-            // Ties go to the lower instance (hits are in instance order).
-            if (!nearest || h.fraction < nearest->fraction) {
-                nearest = &h;
-            }
-        }
         if (!nearest) {
             return std::nullopt;
         }
