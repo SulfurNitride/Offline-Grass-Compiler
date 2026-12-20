@@ -18,6 +18,20 @@ Build the package with `scripts/package-mo2-plugin.sh`, then unzip
 - **Match NGIO**: grass kept out of objects, like an NGIO precache. On the
   test load order it matches about 97% of the cells where two game runs
   agree (95% with grass cliffs on).
+- **Improved (beta)**: Match NGIO with less clipping (the compiler's
+  `--improved`). Grass inside rocks and cliffs is removed wherever they are,
+  grass under bridges and overhangs with room above it stays. Its settings:
+  - **Clear of objects beside the grass** (default 25%): grass is removed
+    when an object beside it comes within this share of the grass's width
+    (`--improved-footprint`; 0% turns it off).
+  - **Remove grass inside tree trunks** (default on;
+    `--improved-no-trunks` when off).
+  - **Use the shape of solid objects that have no collision** (default on;
+    `--improved-no-visual` when off): driftwood, branch piles and similar
+    objects, from their opaque visible mesh.
+
+  Uses NGIO's ray-cast settings (and their override) like Match NGIO; grass
+  cliffs are not available with it yet.
 - **Extend grass count**: preset from NGIO's `Extend-grass-count` in the
   `GrassControl.ini` MO2 resolves (NGIO's default when there is none).
 - **Grass cliffs (beta)** (Match NGIO): preset from NGIO's

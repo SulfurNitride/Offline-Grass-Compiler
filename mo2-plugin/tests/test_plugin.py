@@ -164,9 +164,14 @@ class FakeOrganizer:
 
 
 def run_build(app, organizer, *, ngio: bool, extend: bool, disable_others: bool, name: str,
-              compiler: str, ray_overrides: dict | None = None):
+              compiler: str, ray_overrides: dict | None = None, improved: dict | None = None):
     window = dialog.CompilerDialog(organizer)
-    (window._ngio_mode if ngio else window._vanilla).setChecked(True)
+    (window._improved if improved is not None else
+     window._ngio_mode if ngio else window._vanilla).setChecked(True)
+    if improved is not None:
+        window._footprint.setValue(improved.get("footprint", 25))
+        window._trunks.setChecked(improved.get("trunks", True))
+        window._visual.setChecked(improved.get("visual", True))
     window._advanced.setChecked(ray_overrides is not None)
     for key, value in (ray_overrides or {}).items():
         window._ray_fields[key].setText(value)
@@ -313,6 +318,31 @@ def main(argv):
     again._advanced.setChecked(False)
     check(again._ray_values() == organizer_ngio_ray_values(organizer),
           "switching the override off restores the INI's values")
+
+    # 3c. Improved mode: default settings, then changed ones, each equal to a
+    # direct compiler run; the window shows its box and hides grass cliffs.
+    for settings, extra in (({}, []),
+                            ({"footprint": 40, "trunks": False, "visual": False},
+                             ["--improved-footprint", "0.4", "--improved-no-trunks",
+                              "--improved-no-visual"])):
+        window, progress, messages = run_build(app, organizer, ngio=False, extend=False,
+                                               disable_others=False, name="OGC Test Cache",
+                                               compiler=compiler, improved=settings)
+        check(not messages, f"improved {settings}: no error dialogs {messages}")
+        check(window._improved_box.isVisibleTo(window) and not window._cliffs.isVisibleTo(window),
+              "improved: settings shown, grass cliffs hidden")
+        target = scratch / ("improved-" + str(len(extra)))
+        target.mkdir()
+        subprocess.run([compiler, "--mode", "object-aware", *inputs.ray_arguments(ngio.ray_values())[0],
+                        "--improved", *extra, "--generate-grass", str(target / "Grass"),
+                        "@" + str(direct / "inputs.txt")], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, check=True)
+        check(same_tree(target / "Grass", out / "Grass") and not same_tree(plain, out / "Grass"),
+              f"improved {settings or 'defaults'} equals a direct run and differs from Match NGIO")
+    again = dialog.CompilerDialog(organizer)
+    check(again._improved.isChecked() and again._footprint.value() == 40 and
+          not again._trunks.isChecked() and not again._visual.isChecked(),
+          "improved settings are remembered")
 
     # 4. A mod not made by the plugin is refused and left alone.
     foreign = scratch / "mods" / "Someone Else"

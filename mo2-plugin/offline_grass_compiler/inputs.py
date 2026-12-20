@@ -350,8 +350,9 @@ def ray_arguments(values: dict) -> tuple[list[str], list[str]]:
     return arguments, errors
 
 
-def ngio_notes(settings: NgioSettings, match_ngio: bool) -> list[str]:
-    """Warnings about NGIO settings the output does not follow."""
+def ngio_notes(settings: NgioSettings, match_ngio: bool, improved: bool = False) -> list[str]:
+    """Warnings about NGIO settings the output does not follow. match_ngio:
+    an object-aware mode (Match NGIO or Improved)."""
     notes = []
     if not settings.installed:
         notes.append("No Grass In Objects (NGIO) was not found. The game only loads "
@@ -369,7 +370,7 @@ def ngio_notes(settings: NgioSettings, match_ngio: bool) -> list[str]:
         notes.append("NGIO's Overwrite-min-grass-size is set; the compiler uses the INI's "
                      "iMinGrassSize instead.")
     if match_ngio:
-        if not settings.flag("RayCastConfig", "Ray-cast-enabled"):
+        if not improved and not settings.flag("RayCastConfig", "Ray-cast-enabled"):
             notes.append("NGIO's ray cast is off in your setup, so NGIO itself does not keep "
                          "grass out of objects: Match NGIO builds Match Vanilla's output.")
         if settings.raw("RayCastConfig", "Ray-cast-texture-forms").strip():

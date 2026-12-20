@@ -11,7 +11,7 @@ import mobase
 from PyQt6.QtCore import QProcess, Qt
 from PyQt6.QtWidgets import (
     QButtonGroup, QCheckBox, QDialog, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
+    QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QSpinBox,
     QVBoxLayout, QWidget,
 )
 
@@ -58,22 +58,50 @@ class CompilerDialog(QDialog):
         mode_layout = QVBoxLayout(mode_box)
         self._vanilla = QRadioButton("Match Vanilla")
         self._ngio_mode = QRadioButton("Match NGIO")
+        self._improved = QRadioButton("Improved – beta")
         vanilla_help = QLabel("The game engine's own grass, byte for byte. Grass grows through "
                               "rocks and floors, as in the unmodified game.")
         ngio_help = QLabel("Keeps grass out of rocks, buildings and roads, like a No Grass In "
                            "Objects precache. About 97% of cells identical to NGIO's.")
-        for label in (vanilla_help, ngio_help):
+        improved_help = QLabel("Match NGIO with less clipping: also removes grass inside rocks "
+                               "anywhere, against walls and trunks, and in driftwood or branch "
+                               "piles. Grass under bridges and overhangs with room keeps it.")
+        for label in (vanilla_help, ngio_help, improved_help):
             label.setWordWrap(True)
             label.setContentsMargins(22, 0, 0, 6)
             label.setStyleSheet("color: gray")
         group = QButtonGroup(self)
         group.addButton(self._vanilla)
         group.addButton(self._ngio_mode)
+        group.addButton(self._improved)
         mode_layout.addWidget(self._vanilla)
         mode_layout.addWidget(vanilla_help)
         mode_layout.addWidget(self._ngio_mode)
         mode_layout.addWidget(ngio_help)
+        mode_layout.addWidget(self._improved)
+        mode_layout.addWidget(improved_help)
         layout.addWidget(mode_box)
+
+        # Improved mode's own settings (compiler --improved-*).
+        self._improved_box = QGroupBox("Improved settings")
+        improved_layout = QFormLayout(self._improved_box)
+        self._footprint = QSpinBox()
+        self._footprint.setRange(0, 100)
+        self._footprint.setSuffix(" %")
+        self._footprint.setToolTip("Grass is removed when an object beside it comes within this "
+                                   "share of the grass's width (25% by default; 0 turns it off). "
+                                   "Higher values clear more grass around rocks and walls.")
+        self._trunks = QCheckBox("Remove grass inside tree trunks")
+        self._trunks.setToolTip("Tree trunks are not in NGIO's collision layers, so NGIO lets "
+                                "grass grow through them.")
+        self._visual = QCheckBox("Use the shape of solid objects that have no collision")
+        self._visual.setToolTip("Driftwood, branch piles and similar objects have no collision, "
+                                "so NGIO cannot see them. Their visible, opaque mesh is used "
+                                "instead; effects, foliage and glow cards are ignored.")
+        improved_layout.addRow("Clear of objects beside the grass:", self._footprint)
+        improved_layout.addRow(self._trunks)
+        improved_layout.addRow(self._visual)
+        layout.addWidget(self._improved_box)
 
         options_box = QGroupBox("Options")
         options_layout = QVBoxLayout(options_box)
@@ -161,8 +189,9 @@ class CompilerDialog(QDialog):
         layout.addLayout(buttons)
 
         self._load_settings()
-        self._vanilla.toggled.connect(self._refresh_notes)
-        self._vanilla.toggled.connect(self._update_advanced)
+        for button in (self._vanilla, self._ngio_mode, self._improved):
+            button.toggled.connect(self._refresh_notes)
+            button.toggled.connect(self._update_advanced)
         self._update_advanced()
         self._refresh_notes()
 
@@ -171,12 +200,23 @@ class CompilerDialog(QDialog):
         value = self._organizer.pluginSetting(PLUGIN_NAME, key)
         return default if value is None or value == "" else value
 
+    def _flag_setting(self, key: str, default: bool) -> bool:
+        value = self._setting(key, default)
+        return value if isinstance(value, bool) else str(value).lower() in ("true", "1", "on")
+
     def _mod_name_setting(self) -> str:
         return str(self._setting("output_mod", "Offline Grass Cache"))
 
     def _load_settings(self) -> None:
         mode = str(self._setting("mode", "vanilla"))
-        (self._ngio_mode if mode == "ngio" else self._vanilla).setChecked(True)
+        {"ngio": self._ngio_mode, "improved": self._improved}.get(mode, self._vanilla).setChecked(True)
+        try:
+            footprint = int(self._setting("improved_footprint", 25))
+        except (TypeError, ValueError):
+            footprint = 25
+        self._footprint.setValue(max(0, min(100, footprint)))
+        self._trunks.setChecked(self._flag_setting("improved_trunks", True))
+        self._visual.setChecked(self._flag_setting("improved_visual", True))
         extend = str(self._setting("extend_grass_count", "auto"))
         self._extend.setChecked(self._ngio.extend_grass_count if extend == "auto" else extend == "on")
         cliffs = str(self._setting("grass_cliffs", "auto"))
@@ -194,7 +234,11 @@ class CompilerDialog(QDialog):
 
     def _save_settings(self) -> None:
         set_ = lambda key, value: self._organizer.setPluginSetting(PLUGIN_NAME, key, value)
-        set_("mode", "ngio" if self._ngio_mode.isChecked() else "vanilla")
+        set_("mode", "improved" if self._improved.isChecked() else
+             "ngio" if self._ngio_mode.isChecked() else "vanilla")
+        set_("improved_footprint", self._footprint.value())
+        set_("improved_trunks", self._trunks.isChecked())
+        set_("improved_visual", self._visual.isChecked())
         extend = "on" if self._extend.isChecked() else "off"
         set_("extend_grass_count", "auto" if self._extend.isChecked() == self._ngio.extend_grass_count else extend)
         set_("grass_cliffs", "auto" if self._cliffs.isChecked() == self._ngio.grass_cliffs
@@ -218,8 +262,10 @@ class CompilerDialog(QDialog):
             self._fill_ray_fields(None)
 
     def _update_advanced(self) -> None:
-        self._advanced.setVisible(self._ngio_mode.isChecked())
+        self._advanced.setVisible(not self._vanilla.isChecked())
+        # The compiler does not combine Improved with grass cliffs yet.
         self._cliffs.setVisible(self._ngio_mode.isChecked())
+        self._improved_box.setVisible(self._improved.isChecked())
 
     # UI helpers ---------------------------------------------------------
     def _update_owner_toggle(self) -> None:
@@ -238,7 +284,8 @@ class CompilerDialog(QDialog):
         self._refresh_notes()
 
     def _refresh_notes(self) -> None:
-        notes = inputs.ngio_notes(self._ngio, self._ngio_mode.isChecked())
+        notes = inputs.ngio_notes(self._ngio, not self._vanilla.isChecked(),
+                                  improved=self._improved.isChecked())
         if "Overwrite" in self._owners:
             notes.append("Overwrite contains grass cache files, and Overwrite always wins over "
                          "mods. Move or delete Overwrite's Grass folder.")
@@ -255,9 +302,9 @@ class CompilerDialog(QDialog):
         self._log.appendPlainText(text)
 
     def _set_running(self, running: bool) -> None:
-        for widget in (self._build, self._close, self._vanilla, self._ngio_mode, self._extend, self._cliffs,
-                       self._enable, self._disable_others, self._mod_name, self._compiler,
-                       self._advanced):
+        for widget in (self._build, self._close, self._vanilla, self._ngio_mode, self._improved,
+                       self._extend, self._cliffs, self._enable, self._disable_others,
+                       self._mod_name, self._compiler, self._advanced, self._improved_box):
             widget.setEnabled(not running)
         self._cancel.setEnabled(running)
 
@@ -305,7 +352,7 @@ class CompilerDialog(QDialog):
                 return
         ray_arguments, ray_errors = inputs.ray_arguments(
             self._ray_values() if self._advanced.isChecked() else self._ngio.ray_values())
-        if self._ngio_mode.isChecked() and ray_errors:
+        if not self._vanilla.isChecked() and ray_errors:
             QMessageBox.warning(self, PLUGIN_NAME, "\n".join(ray_errors))
             return
         gathered = inputs.gather_inputs(self._organizer, name)
@@ -327,22 +374,32 @@ class CompilerDialog(QDialog):
             handle.write("".join(a + "\n" for a in gathered.arguments))
 
         match_ngio = self._ngio_mode.isChecked()
-        # With NGIO's ray cast off, NGIO keeps grass out of nothing.
-        object_aware = match_ngio and self._ngio.flag("RayCastConfig", "Ray-cast-enabled")
+        improved = self._improved.isChecked()
+        # With NGIO's ray cast off, NGIO keeps grass out of nothing; Improved
+        # still checks objects, at NGIO's ray-cast settings.
+        object_aware = improved or (match_ngio and self._ngio.flag("RayCastConfig", "Ray-cast-enabled"))
         arguments = ["--mode", "object-aware" if object_aware else "engine-matching",
                      "--generate-grass", os.path.join(self._build_folder, "Grass")]
         if self._extend.isChecked():
             arguments.append("--ngio-extend-grass-count")
         if object_aware:
             arguments += ray_arguments
-            if self._cliffs.isChecked():
+            if improved:
+                arguments.append("--improved")
+                if self._footprint.value() != 25:
+                    arguments += ["--improved-footprint", repr(self._footprint.value() / 100.0)]
+                if not self._trunks.isChecked():
+                    arguments.append("--improved-no-trunks")
+                if not self._visual.isChecked():
+                    arguments.append("--improved-no-visual")
+            elif self._cliffs.isChecked():
                 arguments.append("--ngio-grass-cliffs")
         arguments.append("@" + arguments_file)
 
         self._log.clear()
         self._append(f"{gathered.plugins} plugins, {gathered.asset_sources} asset sources, "
                      f"{gathered.settings_files} settings files.")
-        self._append(("Match NGIO" if match_ngio else "Match Vanilla") +
+        self._append(("Improved" if improved else "Match NGIO" if match_ngio else "Match Vanilla") +
                      (", extended grass count" if self._extend.isChecked() else "") +
                      f" → mod “{name}”.")
         self._buffer = b""
@@ -400,6 +457,9 @@ class CompilerDialog(QDialog):
         elif kind == "object-scene":
             self._append("Collision scene: {} objects, {} models.".format(
                 event.get("instances", "?"), event.get("models", "?")))
+            if event.get("visual_models"):
+                self._append("Objects without collision: {:,} solid models, {:,} placed.".format(
+                    event["visual_models"], event.get("visual_instances", 0)))
         elif kind == "object-capsule-radius":
             self._append(f"NGIO capsule radius: {event.get('radius')} (from {event.get('cell')}).")
         elif kind == "object-settings":

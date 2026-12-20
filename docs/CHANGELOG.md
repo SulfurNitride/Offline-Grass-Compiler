@@ -1,5 +1,17 @@
 # Change log
 
+## 2026-12-20 - MO2 plugin: Improved mode
+
+- The plugin has a third mode, **Improved (beta)**, with its settings:
+  footprint share (0-100%, default 25%), tree trunks and objects without
+  collision (both on by default). They are remembered per instance. Grass
+  cliffs are hidden in Improved (the compiler refuses the combination); the
+  ray-cast override applies. With NGIO's ray cast off, Improved still
+  checks objects.
+- `tests/test_plugin.py` checks that Improved builds with default and
+  changed settings equal direct compiler runs and differ from Match NGIO,
+  and that the settings are remembered (Frostbound: 0 failures).
+
 ## 2026-12-20 - `--improved` visual meshes (#7)
 
 - With `--improved`, models without usable collision add the triangles of
