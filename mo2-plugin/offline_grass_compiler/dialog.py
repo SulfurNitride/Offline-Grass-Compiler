@@ -8,11 +8,11 @@ import stat
 import time
 
 import mobase
-from PyQt6.QtCore import QProcess, Qt
+from PyQt6.QtCore import QProcess, QSize, Qt
 from PyQt6.QtWidgets import (
     QButtonGroup, QCheckBox, QDialog, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QSpinBox,
-    QVBoxLayout, QWidget,
+    QFrame, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
+    QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from . import inputs
@@ -30,6 +30,25 @@ STAGES = {
     "assemble": (70, 85, "Assembling caches"),
     "write": (85, 100, "Writing files"),
 }
+
+
+class _Log(QPlainTextEdit):
+    """Asks for a small height, so the window opens compact; grows when resized."""
+
+    def sizeHint(self) -> QSize:
+        return QSize(super().sizeHint().width(), 100)
+
+
+class _Settings(QScrollArea):
+    """The settings: as tall as their content while the screen has room,
+    scrolling on short screens instead of squeezing."""
+
+    def sizeHint(self) -> QSize:
+        content = self.widget().sizeHint()
+        screen = self.screen()
+        room = screen.availableGeometry().height() - 320 if screen else content.height()
+        return QSize(content.width() + self.verticalScrollBar().sizeHint().width(),
+                     max(200, min(content.height(), room)))
 
 
 def default_compiler_path() -> str:
@@ -52,7 +71,16 @@ class CompilerDialog(QDialog):
 
         self.setWindowTitle(PLUGIN_NAME)
         self.setMinimumWidth(620)
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self._settings = _Settings()
+        self._settings.setWidget(content)
+        self._settings.setWidgetResizable(True)
+        self._settings.setFrameShape(QFrame.Shape.NoFrame)
+        self._settings.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        outer.addWidget(self._settings, 0)
 
         mode_box = QGroupBox("Mode")
         mode_layout = QVBoxLayout(mode_box)
@@ -68,6 +96,8 @@ class CompilerDialog(QDialog):
                                "piles. Grass under bridges and overhangs with room keeps it.")
         for label in (vanilla_help, ngio_help, improved_help):
             label.setWordWrap(True)
+            # Never squeezed below their wrapped height on short screens.
+            label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
             label.setContentsMargins(22, 0, 0, 6)
             label.setStyleSheet("color: gray")
         group = QButtonGroup(self)
@@ -142,12 +172,13 @@ class CompilerDialog(QDialog):
 
         # NGIO's ray-cast settings: shown as GrassControl.ini gives them, and
         # editable only when overridden.
-        self._advanced = QGroupBox("Override NGIO's ray-cast settings")
-        self._advanced.setCheckable(True)
+        self._advanced = QCheckBox("Override NGIO's ray-cast settings")
         self._advanced.setChecked(False)
         self._advanced.setToolTip("Off: use the values in your GrassControl.ini, as NGIO does. "
                                   "On: build with the values below instead.")
-        advanced_layout = QFormLayout(self._advanced)
+        # The fields show only while the override is on.
+        self._ray_container = QGroupBox()
+        advanced_layout = QFormLayout(self._ray_container)
         self._ray_fields: dict[str, QLineEdit] = {}
         for key, _, _ in inputs.RAY_SETTINGS:
             edit = QLineEdit()
@@ -156,6 +187,7 @@ class CompilerDialog(QDialog):
             advanced_layout.addRow(key + ":", edit)
         self._advanced.toggled.connect(self._on_override_toggled)
         layout.addWidget(self._advanced)
+        layout.addWidget(self._ray_container)
 
         self._notes = QLabel()
         self._notes.setWordWrap(True)
@@ -166,13 +198,13 @@ class CompilerDialog(QDialog):
         self._progress = QProgressBar()
         self._progress.setRange(0, 100)
         self._progress.setValue(0)
-        layout.addWidget(self._stage)
-        layout.addWidget(self._progress)
-        self._log = QPlainTextEdit()
+        outer.addWidget(self._stage)
+        outer.addWidget(self._progress)
+        self._log = _Log()
         self._log.setReadOnly(True)
         self._log.setMaximumBlockCount(2000)
-        self._log.setMinimumHeight(120)
-        layout.addWidget(self._log)
+        self._log.setMinimumHeight(80)
+        outer.addWidget(self._log, 1)
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
@@ -186,7 +218,7 @@ class CompilerDialog(QDialog):
         self._close.clicked.connect(self.reject)
         for button in (self._build, self._cancel, self._close):
             buttons.addWidget(button)
-        layout.addLayout(buttons)
+        outer.addLayout(buttons)
 
         self._load_settings()
         for button in (self._vanilla, self._ngio_mode, self._improved):
@@ -258,14 +290,18 @@ class CompilerDialog(QDialog):
         return {key: edit.text().strip() for key, edit in self._ray_fields.items()}
 
     def _on_override_toggled(self, checked: bool) -> None:
+        self._update_advanced()
         if not checked:
             self._fill_ray_fields(None)
 
     def _update_advanced(self) -> None:
         self._advanced.setVisible(not self._vanilla.isChecked())
+        self._ray_container.setVisible(not self._vanilla.isChecked() and self._advanced.isChecked())
         # The compiler does not combine Improved with grass cliffs yet.
         self._cliffs.setVisible(self._ngio_mode.isChecked())
         self._improved_box.setVisible(self._improved.isChecked())
+        self._settings.updateGeometry()
+        self.adjustSize()
 
     # UI helpers ---------------------------------------------------------
     def _update_owner_toggle(self) -> None:
@@ -304,7 +340,8 @@ class CompilerDialog(QDialog):
     def _set_running(self, running: bool) -> None:
         for widget in (self._build, self._close, self._vanilla, self._ngio_mode, self._improved,
                        self._extend, self._cliffs, self._enable, self._disable_others,
-                       self._mod_name, self._compiler, self._advanced, self._improved_box):
+                       self._mod_name, self._compiler, self._advanced, self._ray_container,
+                       self._improved_box):
             widget.setEnabled(not running)
         self._cancel.setEnabled(running)
 
