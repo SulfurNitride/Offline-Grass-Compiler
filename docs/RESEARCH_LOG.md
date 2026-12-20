@@ -1,5 +1,13 @@
 # Research log
 
+## 2026-12-20 - Improved change 1 measured and slice-checked
+
+**Confirmed (runs):** see FINDINGS 2026-12-20 and
+[E-improved-mode-audit](experiments/E-improved-mode-audit.md), "Change 1".
+Slices of 16 + 16 random Frostbound samples: removed grass lies under
+up-facing mountain surfaces or floors inside walls; kept grass lies under
+closed shapes with a down-facing underside.
+
 ## 2026-12-20 - Improved mode audit on three load orders
 
 **Confirmed (runs):** `OGC_IMPROVED_AUDIT` classifies every Match NGIO check

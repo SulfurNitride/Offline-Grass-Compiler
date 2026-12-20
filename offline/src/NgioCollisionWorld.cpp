@@ -7,6 +7,7 @@
 #include "ogc/NifSceneGraph.h"  // kNifNoReference
 
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <cstdio>
 #include <bit>
@@ -2082,6 +2083,185 @@ namespace ogc
         }
     }
 
+    std::optional<std::uint32_t> NgioWorldSceneQuery::SolidAbove(
+        const std::array<float, 3>& p) const
+    {
+        constexpr float kUp = 4096.0F;
+        const auto every = [this](const NgioInstance& instance) {
+            return !(settings_.ignoredInstances && !settings_.ignoredInstances->empty() &&
+                (*settings_.ignoredInstances)[world_.InstanceIndex(instance)]);
+        };
+        const auto hits = world_.CastRay(*worldspace_, p, { p[0], p[1], p[2] + kUp },
+            settings_.layerMask, every);
+        const NgioRayHit* nearest = nullptr;
+        for (const auto& h : hits) {
+            // Ties go to the lower instance (hits are in instance order).
+            if (!nearest || h.fraction < nearest->fraction) {
+                nearest = &h;
+            }
+        }
+        if (!nearest) {
+            return std::nullopt;
+        }
+        const auto& instance = world_.Instance(nearest->instance);
+        const auto& model = world_.Model(instance.model);
+        const auto& piece = model.pieces[nearest->piece];
+        if (piece.pointCount != 3) {
+            return std::nullopt;  // a convex piece hit from outside
+        }
+        const auto v0 = instance.toWorld.Apply(model.points[piece.firstPoint]);
+        const auto v1 = instance.toWorld.Apply(model.points[piece.firstPoint + 1]);
+        const auto v2 = instance.toWorld.Apply(model.points[piece.firstPoint + 2]);
+        const float up = (v1[0] - v0[0]) * (v2[1] - v0[1]) - (v1[1] - v0[1]) * (v2[0] - v0[0]);
+        if (up > 0.0F) {
+            return nearest->instance;
+        }
+        return std::nullopt;
+    }
+
+    // --improved (ADR 0125). Deterministic: QueryCapsule returns the lowest
+    // instance index that touches, CastRay sorts by instance.
+    GrassSceneQueryResult NgioWorldSceneQuery::EvaluateImproved(
+        const GrassSceneCandidate& candidate) const
+    {
+        GrassSceneQueryResult result;
+        const auto& p = candidate.terrainPosition;
+        float height = 1.0F;
+        if (const auto& b = candidate.objectBounds) {
+            height = std::max(1.0F, static_cast<float>(b->maximum[2]));
+        }
+        const auto any = [](const auto&) { return true; };
+        const auto every = [this](const NgioInstance& instance) {
+            return !(settings_.ignoredInstances && !settings_.ignoredInstances->empty() &&
+                (*settings_.ignoredInstances)[world_.InstanceIndex(instance)]);
+        };
+        const auto own = world_.QueryCapsule(*worldspace_,
+            { p[0], p[1], p[2] - settings_.depth }, { p[0], p[1], p[2] + height },
+            settings_.radius, settings_.layerMask, any, every);
+        std::optional<std::uint32_t> solid;
+        if (!own) {
+            solid = SolidAbove(p);
+        }
+        const bool reject = own || solid;
+        if (reject) {
+            ++rejections_;
+            result.status = GrassSceneQueryStatus::rejected;
+        }
+        if (settings_.audit) {
+            // Research: the change against Match NGIO's decision.
+            const auto present = [this](const NgioInstance& instance) {
+                if (settings_.ignoredInstances && !settings_.ignoredInstances->empty() &&
+                    (*settings_.ignoredInstances)[world_.InstanceIndex(instance)]) {
+                    return false;
+                }
+                if (!settings_.loadCentre || instance.persistent) {
+                    return true;
+                }
+                const auto& centre = *settings_.loadCentre;
+                const auto ring = std::max(std::abs(instance.cell[0] - centre[0]),
+                    std::abs(instance.cell[1] - centre[1]));
+                return ring <= settings_.gridHalf ||
+                    (instance.large && ring <= settings_.largeHalf);
+            };
+            const auto ngio = world_.QueryCapsule(*worldspace_,
+                { p[0], p[1], p[2] - settings_.depth }, { p[0], p[1], p[2] + settings_.height },
+                settings_.radius, settings_.layerMask, any, present);
+            const auto name = [&](std::uint32_t index) {
+                const auto& instance = world_.Instance(index);
+                char text[96];
+                std::snprintf(text, sizeof text, "%s:%06X", instance.basePlugin.c_str(),
+                    instance.baseLocalId);
+                return std::string(text);
+            };
+            audit_.Add("improved/checks");
+            if (ngio && !reject) {
+                audit_.Add("improved/kept-room-under-object");
+                audit_.AddObject("improved/kept-room-under-object", name(ngio->instance));
+            } else if (!ngio && own) {
+                audit_.Add("improved/removed-object-outside-ngio-grid");
+                audit_.AddObject("improved/removed-object-outside-ngio-grid", name(own->instance));
+            } else if (!ngio && solid) {
+                audit_.Add("improved/removed-inside-solid");
+                audit_.AddObject("improved/removed-inside-solid", name(*solid));
+            } else if (ngio) {
+                audit_.Add(solid ? "improved/removed-by-both/inside-solid" :
+                    "improved/removed-by-both/own-space");
+            } else {
+                audit_.Add("improved/kept-by-both");
+            }
+            // Research: OGC_IMPROVED_SAMPLES=N writes every Nth changed check
+            // (position, class, instance) to stderr as IMPSAMPLE lines.
+            static const unsigned every_n = [] {
+                const char* t = std::getenv("OGC_IMPROVED_SAMPLES");
+                return t ? static_cast<unsigned>(std::strtoul(t, nullptr, 10)) : 0u;
+            }();
+            static std::atomic<std::uint64_t> sampleCounter{ 0 };
+            const bool changed = (ngio != std::nullopt) != reject;
+            const auto key = every_n && changed ? sampleCounter++ : 1u;
+            if (every_n && changed && key % every_n == 0) {
+                const std::uint32_t instance = !reject ? ngio->instance :
+                    own ? own->instance : *solid;
+                char head[256];
+                std::snprintf(head, sizeof head, "IMPSAMPLE %llu %s %u %.3f %.3f %.3f %.1f %u %s\n",
+                    static_cast<unsigned long long>(key),
+                    !reject ? "kept" : own ? "outside-grid" : "inside-solid",
+                    *worldspace_, p[0], p[1], p[2], height, instance, name(instance).c_str());
+                // Slices of every triangle near the point in the planes
+                // y = p.y (axis x) and x = p.x (axis y): IMPSLICE lines with
+                // the segment (horizontal, z) and whether the triangle faces up.
+                std::string lines;
+                CollisionAabb box;
+                box.minimum = { p[0] - 400.0F, p[1] - 400.0F, p[2] - 400.0F };
+                box.maximum = { p[0] + 400.0F, p[1] + 400.0F, p[2] + 1200.0F };
+                std::vector<std::uint32_t> near;
+                world_.InstancesInBox(*worldspace_, box, near);
+                for (const auto index : near) {
+                    const auto& inst = world_.Instance(index);
+                    const auto& model = world_.Model(inst.model);
+                    for (const auto& piece : model.pieces) {
+                        if (piece.pointCount != 3 || !((settings_.layerMask >> piece.layer) & 1u)) continue;
+                        const std::array<std::array<float, 3>, 3> v{
+                            inst.toWorld.Apply(model.points[piece.firstPoint]),
+                            inst.toWorld.Apply(model.points[piece.firstPoint + 1]),
+                            inst.toWorld.Apply(model.points[piece.firstPoint + 2]) };
+                        const float nz = (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) -
+                            (v[1][1] - v[0][1]) * (v[2][0] - v[0][0]);
+                        for (int axis = 0; axis < 2; ++axis) {
+                            const int c = axis == 0 ? 1 : 0;  // the fixed coordinate
+                            const int h = axis == 0 ? 0 : 1;  // the drawn coordinate
+                            const float plane = p[static_cast<std::size_t>(c)];
+                            std::array<std::array<float, 2>, 2> seg{};
+                            int found = 0;
+                            for (int e = 0; e < 3 && found < 2; ++e) {
+                                const auto& a = v[static_cast<std::size_t>(e)];
+                                const auto& b = v[static_cast<std::size_t>((e + 1) % 3)];
+                                const float da = a[static_cast<std::size_t>(c)] - plane;
+                                const float db = b[static_cast<std::size_t>(c)] - plane;
+                                if ((da < 0.0F) == (db < 0.0F) || da == db) continue;
+                                const float t = da / (da - db);
+                                seg[static_cast<std::size_t>(found++)] = {
+                                    a[static_cast<std::size_t>(h)] + t * (b[static_cast<std::size_t>(h)] - a[static_cast<std::size_t>(h)]),
+                                    a[2] + t * (b[2] - a[2]) };
+                            }
+                            if (found < 2) continue;
+                            const float centre = p[static_cast<std::size_t>(h)];
+                            if (std::max(seg[0][0], seg[1][0]) < centre - 400.0F ||
+                                std::min(seg[0][0], seg[1][0]) > centre + 400.0F) continue;
+                            char text[160];
+                            std::snprintf(text, sizeof text, "IMPSLICE %llu %c %.1f %.1f %.1f %.1f %d %u\n",
+                                static_cast<unsigned long long>(key), axis == 0 ? 'x' : 'y',
+                                seg[0][0] - centre, seg[0][1] - p[2], seg[1][0] - centre, seg[1][1] - p[2],
+                                nz > 0.0F ? 1 : 0, index);
+                            lines += text;
+                        }
+                    }
+                }
+                std::fprintf(stderr, "%s%s", head, lines.c_str());
+            }
+        }
+        return result;
+    }
+
     GrassSceneQueryResult NgioWorldSceneQuery::Evaluate(
         const GrassSceneCandidate& candidate) const
     {
@@ -2107,6 +2287,9 @@ namespace ogc
         ++checks_;
         const auto& p = candidate.terrainPosition;
         const auto any = [](const auto&) { return true; };
+        if (settings_.improved) {
+            return EvaluateImproved(candidate);
+        }
         const auto present = [this](const NgioInstance& instance) {
             if (settings_.ignoredInstances && !settings_.ignoredInstances->empty() &&
                 (*settings_.ignoredInstances)[world_.InstanceIndex(instance)]) {

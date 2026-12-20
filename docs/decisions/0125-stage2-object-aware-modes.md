@@ -88,3 +88,26 @@ The first Context bullet is superseded. NGIO's resize writes
 process (Confirmed by disassembly and by a per-launch fit; see
 [E-ngio-raycast-reference](../experiments/E-ngio-raycast-reference.md) and
 [ADR-0126](0126-tolerant-match-ngio-scene.md)).
+
+## Amendment 2026-12-20: Improved mode's rules (delegated to Claude)
+
+The user left the Improved rules to "whatever looks best and is most
+practical". Evidence: [E-improved-mode-audit](../experiments/E-improved-mode-audit.md).
+
+- **Overhead rule, refined:** grass is kept when its own space (z - 5 to the
+  top of its bounds) is clear **and** the first surface straight above it is
+  not an up-facing triangle. An up-facing triangle seen from below means the
+  grass is inside a solid (Inference: 84% of collision meshes are wound
+  outward; slice images of sampled checks agree). Without this test the
+  2026-12-19 rule would keep grass inside mountains (about 90% of its cases).
+- **Every object counts,** not only those in NGIO's load window.
+- **Change 1 (built, `--improved`):** the two rules above, at NGIO's capsule
+  radius. Not with `--ngio-grass-cliffs` (refused).
+- **Planned, in order:** a per-grass footprint at a quarter of the bounds'
+  width (half its half-span), adjustable; tree trunks (layer 9) at NGIO's
+  radius; visual meshes (#7) last. Shrubs on layer 15 and objects without
+  collision are left alone (grass in shrubs looks natural; the rest are
+  effects).
+- **Known limit:** a single-sided walkable surface with no underside (e.g. a
+  deck modelled only from above) reads as a solid, so grass under it is
+  removed, as Match NGIO does within 150 units.

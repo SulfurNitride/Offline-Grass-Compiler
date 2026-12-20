@@ -489,6 +489,11 @@ namespace ogc
         // Research (OGC_IMPROVED_AUDIT): classify every check for the
         // Improved mode's measurement. Never changes the result.
         bool audit{};
+        // --improved (ADR 0125): instead of NGIO's z - depth .. z + height
+        // capsule, the grass's own space (z - depth .. top of its bounds,
+        // this radius) against every object, then remove grass whose first
+        // surface straight above faces up (inside a solid).
+        bool improved{};
         const NgioCollisionWorld* auditBoxes{};
         const std::vector<std::string>* auditBoxKind{};
     };
@@ -564,6 +569,12 @@ namespace ogc
             std::optional<CollisionAabb>& previous, const CollisionAabb& box) const;
         mutable std::optional<float> firstRadius_;
         mutable NgioImprovedAudit audit_;
+        // The first surface straight above p within 4096 units, when it is a
+        // triangle facing up (p is inside a solid, for outward winding).
+        [[nodiscard]] GrassSceneQueryResult EvaluateImproved(
+            const GrassSceneCandidate& candidate) const;
+        [[nodiscard]] std::optional<std::uint32_t> SolidAbove(
+            const std::array<float, 3>& p) const;
         template <typename Present>
         void Audit(const GrassSceneCandidate& candidate,
             const std::optional<NgioCapsuleHit>& hit, Present&& present) const;

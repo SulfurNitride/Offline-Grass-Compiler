@@ -33,6 +33,11 @@ namespace ogc
             "      --mode object-aware             As engine-matching, plus NGIO's ray-cast check\n"
             "                                      against a collision scene built from the load\n"
             "                                      order (Match NGIO; research, unpublished).\n"
+            "      --improved                      With --mode object-aware: Improved object\n"
+            "                                      avoidance instead of NGIO's check (keeps grass\n"
+            "                                      with room under overhangs, removes grass inside\n"
+            "                                      solids, sees every object). Not with\n"
+            "                                      --ngio-grass-cliffs (research, unpublished).\n"
             "      --ngio-capsule-radius R         Capsule radius for the whole run. Default: the\n"
             "                                      first check's, which NGIO keeps for a whole\n"
             "                                      game process (reported as object-capsule-radius).\n"            "      --ngio-restart-after WORLD:X,Y  NGIO's game restarted after generating the load\n"
@@ -316,6 +321,11 @@ namespace ogc
                         index += 2u;
                         continue;
                     }
+                }
+                if (option == "--improved") {
+                    options.improved = true;
+                    ++index;
+                    continue;
                 }
                 if (option == "--ngio-grass-cliffs") {
                     options.ngioGrassCliffs = true;
@@ -697,6 +707,13 @@ namespace ogc
                 return Invalid(
                     arguments.size(),
                     "NGIO ray-cast settings require --mode object-aware");
+            }
+            if (options.improved && !options.objectAware) {
+                return Invalid(arguments.size(), "--improved requires --mode object-aware");
+            }
+            if (options.improved && options.ngioGrassCliffs) {
+                return Invalid(arguments.size(),
+                    "--improved does not support --ngio-grass-cliffs yet");
             }
             if (options.ngioAppendRegenerations &&
                 (!options.ngioTaskGrid || options.resumeIdentical)) {

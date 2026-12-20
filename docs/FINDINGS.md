@@ -1,5 +1,15 @@
 # Current findings
 
+## 2026-12-20 - Improved mode change 1: room under objects, nothing inside solids
+
+**Confirmed (runs):** `--mode object-aware --improved` keeps grass whose own
+space is clear unless an up-facing surface is straight above it (inside a
+solid), against every object. Against Match NGIO it keeps 25,896 / 68,981 /
+144,830 instances (Frostbound / vanilla / 1,135 plugins) and removes
+149,760 / 289,042 / 1,785,287 buried ones, deterministically, and builds
+faster (Frostbound 4.32 s vs 4.75 s). Match NGIO output is unchanged.
+See [the experiment](experiments/E-improved-mode-audit.md).
+
 ## 2026-12-20 - Most grass "under overhangs" is inside mountains
 
 **Confirmed (measurement, [audit](experiments/E-improved-mode-audit.md)):**

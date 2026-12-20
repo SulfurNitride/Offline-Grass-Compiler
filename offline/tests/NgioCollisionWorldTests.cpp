@@ -287,6 +287,54 @@ namespace
         Require(world.CastRay(7, { 0, 0, 0 }, { 0, 0, 600 }, 1ull << 2, [](const auto&) { return true; }).empty(),
             "world ray: layer mask");
     }
+
+    // --improved (ADR 0125): the grass's own space, then the first surface
+    // straight above (up-facing: inside a solid), against every object.
+    void ImprovedDecision()
+    {
+        struct Case
+        {
+            float z;
+            bool facesUp;
+            std::array<std::int32_t, 2> cell;
+            bool ngioRejects;
+            bool improvedRejects;
+            const char* what;
+        };
+        const Case cases[] = {
+            { 100.0F, false, { 0, 0 }, true, false, "an underside 100 above leaves room" },
+            { 100.0F, true, { 0, 0 }, true, true, "an up-facing surface above is inside a solid" },
+            { 20.0F, false, { 0, 0 }, true, true, "an object within the grass's height" },
+            { 300.0F, false, { 0, 0 }, false, false, "an underside 300 above" },
+            { 1000.0F, true, { 0, 0 }, false, true, "buried 1000 under a solid" },
+            { 20.0F, false, { 9, 9 }, false, true, "an object outside NGIO's load window" },
+        };
+        for (const auto& c : cases) {
+            NgioCollisionWorld world;
+            auto model = OneTriangle();
+            if (!c.facesUp) {
+                std::swap(model.points[1], model.points[2]);
+            }
+            NgioInstance instance;
+            instance.model = world.AddModel(std::move(model));
+            instance.toWorld.translation = { 0.0F, 0.0F, c.z };
+            instance.cell = c.cell;
+            world.AddInstance(0, instance);
+            GrassSceneCandidate candidate;
+            candidate.terrainPosition = { 0.0F, 0.0F, 0.0F };
+            candidate.objectBounds = GrassObjectBounds{ { -20, -20, 0 }, { 20, 20, 30 } };
+            NgioCapsuleSettings settings;
+            settings.loadCentre = std::array<std::int32_t, 2>{ 0, 0 };
+            const NgioWorldSceneQuery ngio(world, 0u, settings, {});
+            settings.improved = true;
+            const NgioWorldSceneQuery improved(world, 0u, settings, {});
+            const auto rejected = [&](const NgioWorldSceneQuery& query) {
+                return query.Evaluate(candidate).status == GrassSceneQueryStatus::rejected;
+            };
+            Require(rejected(ngio) == c.ngioRejects, c.what);
+            Require(rejected(improved) == c.improvedRejects, c.what);
+        }
+    }
 }
 
 int main()
@@ -302,6 +350,7 @@ int main()
         LargeTrianglePierce();
         RayPieces();
         RayWorld();
+        ImprovedDecision();
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';
         return 1;

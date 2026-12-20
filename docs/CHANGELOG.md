@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-20 - `--improved` (Improved mode, change 1)
+
+- New `offline_compile_plan --mode object-aware --improved` (research,
+  unpublished; not in the MO2 plugin yet): grass is kept when its own space
+  is clear and it is not inside a solid; every object counts. Refuses
+  `--ngio-grass-cliffs`. Match NGIO output unchanged.
+- Research switch `OGC_IMPROVED_SAMPLES=N`: sampled changed checks with
+  vertical mesh slices.
+- ADR 0125 amended with the Improved rules; unit test `ImprovedDecision`.
+
 ## 2026-12-20 - Improved mode audit (research)
 
 - New research switch `OGC_IMPROVED_AUDIT=FILE` for `--mode object-aware`:

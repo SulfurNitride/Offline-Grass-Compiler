@@ -1,7 +1,7 @@
 # Experiment: where Match NGIO's object check falls short (Improved mode audit)
 
-Date: 2026-12-20. Status: measured on three load orders; no Improved
-behaviour built. Output of Match NGIO is unchanged (verified, below).
+Date: 2026-12-20. Status: measured on three load orders; change 1 built
+(`--improved`, below). Output of Match NGIO is unchanged (verified, below).
 
 ## Question
 
@@ -145,3 +145,46 @@ Undecoded shapes (#6) touch 11 Frostbound and 308 large-list checks.
   the engine's register reload, so later instances in the cell shift); this
   audit counts per check only.
 - OBND is a box; the visual grass footprint is smaller (#7, later).
+
+## Change 1: `--improved` (built)
+
+Rule (ADR 0125 amendment 2026-12-20): reject when the grass's own space
+(z - 5 to bounds top, NGIO's capsule radius, every object, NGIO's layers)
+touches an object, or when the first surface within 4,096 units straight
+above is an up-facing triangle. Code: `NgioWorldSceneQuery::EvaluateImproved`
+and `SolidAbove`; unit test `ImprovedDecision` (6 cases).
+
+**Confirmed (runs):** deterministic (two runs per load order give identical
+caches); Match NGIO output unchanged with the final build (Frostbound
+`b61a8e92213ebe3f`, large list `58224ce41d477acd`). Faster than Match NGIO:
+Frostbound 4.32 s (Match NGIO 4.75 s), vanilla 4.27 s (4.07 s), large list
+12.02 s (13.38 s).
+
+**Confirmed (measurement, `OGC_IMPROVED_AUDIT` with `--improved`):** change
+against Match NGIO's decision for the same check. Check counts differ from
+Match NGIO's because a changed decision shifts the engine's random sequence
+for later candidates.
+
+| | Frostbound | Vanilla | 1,135 plugins |
+| --- | ---: | ---: | ---: |
+| checks | 11,139,549 | 20,099,828 | 59,339,011 |
+| kept: room under the object (NGIO removed) | 25,896 | 68,981 | 144,830 |
+| removed: inside a solid (NGIO kept) | 149,760 | 289,042 | 1,785,287 |
+| removed: object outside NGIO's grid | 1,855 | 2,433 | 30,963 |
+| removed by both | 739,588 | 970,013 | 3,557,243 |
+
+Newly kept grass is under rock lips (`DirtCliffsCornerIn01`), tree canopies
+(`SoulCairnTreeGroup01_L1`, `ReachCliffTree*`) and ice floes. Removed grass
+is under mountain and cliff meshes (84% / 77% / 84% landscape in the top
+200 objects), plus Soul Cairn platforms and spires and building footprints
+(Blue Palace, `Inn01`, Nordic walls).
+
+**Slice check (offline).** `OGC_IMPROVED_SAMPLES=N` writes every Nth changed
+check with vertical slices (planes through the point along x and y) of every
+triangle within 400 units, coloured by facing. Rendered panels
+(`captures/private/stage2/improved-audit/slices/`, private; renderer kept in
+the session scratchpad) show for 16 random "inside a solid" samples the grass
+under up-facing mountain surfaces 100-650 units above, or under a floor with
+walls around it; and for 16 random "kept" samples a closed shape with a
+down-facing underside above the grass. **Inference:** the rule does what it
+is meant to on these samples. Not yet seen in game.

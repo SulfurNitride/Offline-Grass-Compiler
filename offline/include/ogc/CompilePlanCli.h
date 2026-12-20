@@ -55,6 +55,8 @@ namespace ogc
         std::optional<std::string> ngioIgnoreGrassForms;
         // Grass-cliffs-enabled and Grass-cliffs-forms (default: NGIO's list).
         bool ngioGrassCliffs{};
+        // --improved: Improved object avoidance on top of Match NGIO (ADR 0125).
+        bool improved{};
         std::optional<std::string> ngioGrassCliffForms;
         // Research: predict labelled NGIO checks with the Match NGIO scene.
         std::optional<std::filesystem::path> ngioCheckEvalPath;
