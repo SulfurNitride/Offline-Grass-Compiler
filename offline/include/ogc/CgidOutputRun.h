@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <mutex>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -52,6 +53,8 @@ namespace ogc
         CgidOutputRun& operator=(const CgidOutputRun&) = delete;
         CgidOutputRun(CgidOutputRun&&) = delete;
         CgidOutputRun& operator=(CgidOutputRun&&) = delete;
+        // Removes the staging directory, if Stage made one.
+        ~CgidOutputRun();
 
         [[nodiscard]] const std::filesystem::path& Directory() const noexcept;
         [[nodiscard]] CgidWriteMode WriteMode() const noexcept;
@@ -69,7 +72,10 @@ namespace ogc
         // directory and writes and verifies the temporary file (const, safe
         // to call in parallel); Commit, called in order, counts the attempt,
         // checks the directory again and publishes. Stage then Commit is
-        // Publish.
+        // Publish. Temporary files go to one staging directory inside the
+        // output directory (".ogc-staging-*", made on first use, removed by
+        // RemoveStaging or the destructor); in create-new mode the
+        // destination is checked only by the atomic no-replace rename.
         [[nodiscard]] CgidResult<StagedCgidFile> Stage(
             std::string_view worldspaceEditorId,
             std::int32_t cellX,
@@ -81,6 +87,9 @@ namespace ogc
             std::string_view worldspaceEditorId,
             std::int32_t cellX,
             std::int32_t cellY);
+
+        // Removes the staging directory and anything left in it.
+        void RemoveStaging() noexcept;
 
         // Revalidates an existing resume candidate against freshly encoded
         // canonical bytes. This never writes and does not count as an attempt.
@@ -97,9 +106,15 @@ namespace ogc
             std::filesystem::path directory,
             CgidOutputRunPolicy policy);
 
+        // The staging directory, made on first use; empty when it could not
+        // be made (temporary files then go beside their destinations).
+        [[nodiscard]] const std::filesystem::path& Staging() const;
+
         std::filesystem::path directory_;
         CgidOutputRunPolicy policy_{ CgidOutputRunPolicy::createNew };
         CgidOutputRunProgress progress_;
+        mutable std::once_flag stagingOnce_;
+        mutable std::filesystem::path staging_;
     };
 
     struct CgidOutputRunResult

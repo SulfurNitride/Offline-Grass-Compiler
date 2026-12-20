@@ -4852,6 +4852,9 @@ int main(int argc, char** argv)
                     ",\"eta_seconds\":" + std::to_string(
                         EstimateRemaining(elapsed, index + 1u, jobs.size())));
             }
+            // Staged files left after a failure, then the staging folder.
+            staged.clear();
+            outputRun->RemoveStaging();
         }
     }
     }

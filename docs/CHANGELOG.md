@@ -1,5 +1,17 @@
 # Change log
 
+## 2026-12-20 - Faster writing under Wine; version 1.2.0
+
+- Staged cache files are written to one staging folder inside the output
+  folder (`.ogc-staging-*`, removed when writing ends), and in create-new
+  mode the destination is checked only by the atomic no-replace rename
+  (`renameat2 RENAME_NOREPLACE` / `MoveFileExW` without replace), which
+  also refuses a destination that appears after staging. Replace mode keeps
+  its checks. Under Wine, writing the 1,135-plugin list's 16,066 files: 62.7
+  s to 20.5 s (whole run 84 s to 42 s); Frostbound 14.9 s to 5.6 s. Output
+  unchanged in every mode on Linux and Windows.
+- Version 1.2.0 (compiler and MO2 plugin).
+
 ## 2026-12-20 - Same Improved output on Windows and Linux
 
 - A ray through an edge shared by two triangles of one model hit both at

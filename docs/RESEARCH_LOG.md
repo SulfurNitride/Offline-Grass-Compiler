@@ -1,5 +1,17 @@
 # Research log
 
+## 2026-12-20 - One directory lookup per file under Wine
+
+**Confirmed** (runs under Wine 11.23, output on the btrfs disk, old and new
+Windows builds back to back): with temporary files in a staging folder and
+no separate destination lookups in create-new mode, writing takes Frostbound
+14.9 s to 5.6 s and the 1,135-plugin list 62.7 s to 20.5 s (runs 22.3 s to
+12.8 s and 84.2 s to 42.2 s). Byte-identical output to the old build and to
+Linux (Frostbound Improved `1f282eb7518301e8`, large list
+`efa23df2b138fbfb`); Linux Match Vanilla, Match NGIO, grass cliffs and
+Improved hashes unchanged; no staging folder left behind. **Inference:**
+the remaining time is the rename's lookup of the new name, one per file.
+
 ## 2026-12-20 - Windows build under Wine: identical output, slow writes
 
 **Confirmed** (runs, Windows build cross-compiled with clang-cl, Wine

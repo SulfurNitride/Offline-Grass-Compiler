@@ -36,7 +36,7 @@ class OfflineGrassCompilerTool(mobase.IPluginTool):
                 "(Match Vanilla or Match NGIO) and installs them as a mod.")
 
     def version(self) -> mobase.VersionInfo:
-        return mobase.VersionInfo(1, 1, 0, 0, mobase.ReleaseType.BETA)
+        return mobase.VersionInfo(1, 2, 0, 0, mobase.ReleaseType.BETA)
 
     def requirements(self):
         return [mobase.PluginRequirementFactory.gameDependency("Skyrim Special Edition")]

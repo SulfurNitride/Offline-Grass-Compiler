@@ -56,7 +56,8 @@ namespace ogc
 
         std::filesystem::path MakeTemporaryPath(
             const std::filesystem::path& destination,
-            std::uint64_t attempt)
+            std::uint64_t attempt,
+            const std::filesystem::path& directory)
         {
             const auto now = static_cast<std::uint64_t>(
                 std::chrono::steady_clock::now().time_since_epoch().count());
@@ -68,7 +69,8 @@ namespace ogc
                 std::to_string(sequence) + '-' +
                 std::to_string(attempt)).native();
             name += suffix;
-            return destination.parent_path() / std::filesystem::path(name);
+            return (directory.empty() ? destination.parent_path() : directory) /
+                std::filesystem::path(name);
         }
 
         bool WriteAll(
@@ -184,6 +186,29 @@ namespace ogc
                 return "CGID destination has an unsafe filesystem type";
             }
             return {};
+        }
+
+        // The name checks of ValidateDestination without looking the
+        // destination up.
+        std::string ValidateDestinationName(const std::filesystem::path& destination)
+        {
+            if (destination.empty() || destination.filename().empty() ||
+                destination.filename() == "." ||
+                destination.filename() == "..") {
+                return "CGID destination has no safe filename";
+            }
+            return {};
+        }
+
+        bool IsAlreadyExists(const std::error_code& error)
+        {
+#if defined(_WIN32)
+            if (error.category() == std::system_category() &&
+                (error.value() == ERROR_ALREADY_EXISTS || error.value() == ERROR_FILE_EXISTS)) {
+                return true;
+            }
+#endif
+            return error == std::errc::file_exists;
         }
 
         std::error_code PublishNoReplace(
@@ -438,7 +463,8 @@ namespace ogc
         const CgidFile& expectedFile,
         std::span<const std::byte> encodedBytes,
         CgidWriteMode mode,
-        std::size_t documentCount)
+        std::size_t documentCount,
+        const std::filesystem::path& stagingDirectory)
     {
         const auto fail = [](std::string message, std::size_t offset = 0) {
             CgidResult<StagedCgidFile> result;
@@ -449,7 +475,9 @@ namespace ogc
         if (documentCount == 0) {
             return fail("a CGID leaf needs at least one document");
         }
-        if (const auto error = ValidateDestination(destination, mode);
+        const bool lookUp = stagingDirectory.empty() || mode != CgidWriteMode::createNew;
+        if (const auto error = lookUp ? ValidateDestination(destination, mode) :
+                ValidateDestinationName(destination);
             !error.empty()) {
             return fail(error);
         }
@@ -460,7 +488,7 @@ namespace ogc
         for (std::size_t attempt = 0;
              attempt < kTemporaryAttempts;
             ++attempt) {
-            temporaryPath = MakeTemporaryPath(destination, attempt);
+            temporaryPath = MakeTemporaryPath(destination, attempt, stagingDirectory);
             stream = OpenExclusive(temporaryPath, openError);
             if (stream != nullptr) {
                 break;
@@ -537,18 +565,24 @@ namespace ogc
 
     CgidResult<std::size_t> CommitStagedCgidFile(
         StagedCgidFile& staged,
-        CgidWriteMode mode)
+        CgidWriteMode mode,
+        bool checkDestination)
     {
         if (staged.Temporary().empty()) {
             return Failure("no staged CGID to publish");
         }
-        if (const auto error = ValidateDestination(staged.Destination(), mode);
-            !error.empty()) {
-            return Failure(error);
+        if (checkDestination || mode != CgidWriteMode::createNew) {
+            if (const auto error = ValidateDestination(staged.Destination(), mode);
+                !error.empty()) {
+                return Failure(error);
+            }
         }
         const auto publishError = mode == CgidWriteMode::replaceExisting ?
             PublishReplace(staged.Temporary(), staged.Destination()) :
             PublishNoReplace(staged.Temporary(), staged.Destination());
+        if (publishError && IsAlreadyExists(publishError)) {
+            return Failure("CGID destination already exists");
+        }
         if (publishError) {
             return Failure(
                 "could not atomically publish CGID: " +

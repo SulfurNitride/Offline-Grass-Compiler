@@ -1,4 +1,5 @@
 #include "ogc/CgidOutputRun.h"
+#include <chrono>
 
 #include "ogc/GrassCacheFilename.h"
 
@@ -191,6 +192,44 @@ namespace ogc
         policy_(policy)
     {}
 
+    CgidOutputRun::~CgidOutputRun()
+    {
+        RemoveStaging();
+    }
+
+    const std::filesystem::path& CgidOutputRun::Staging() const
+    {
+        std::call_once(stagingOnce_, [this] {
+            const auto now = static_cast<std::uint64_t>(
+                std::chrono::steady_clock::now().time_since_epoch().count());
+            for (int attempt = 0; attempt < 16; ++attempt) {
+                const auto path = directory_ / (".ogc-staging-" + std::to_string(now) +
+                    '-' + std::to_string(attempt));
+                std::error_code error;
+                if (!std::filesystem::create_directory(path, error) || error) {
+                    continue;
+                }
+                const auto status = std::filesystem::symlink_status(path, error);
+                if (!error && std::filesystem::is_directory(status) &&
+                    !std::filesystem::is_symlink(status)) {
+                    staging_ = path;
+                }
+                return;
+            }
+        });
+        return staging_;
+    }
+
+    void CgidOutputRun::RemoveStaging() noexcept
+    {
+        if (!staging_.empty()) {
+            std::error_code ignored;
+            // remove_all does not follow symbolic links.
+            std::filesystem::remove_all(staging_, ignored);
+            staging_.clear();
+        }
+    }
+
     const std::filesystem::path& CgidOutputRun::Directory() const noexcept
     {
         return directory_;
@@ -276,6 +315,16 @@ namespace ogc
                 directoryError;
             return result;
         }
+        const auto& staging = Staging();
+        if (!staging.empty()) {
+            std::error_code error;
+            const auto status = std::filesystem::symlink_status(staging, error);
+            if (error || !std::filesystem::is_directory(status) ||
+                std::filesystem::is_symlink(status)) {
+                result.error = "output staging directory is no longer safe";
+                return result;
+            }
+        }
         const auto encoded = EncodeCgid(file);
         if (!encoded) {
             result.error = "could not encode CGID: " + encoded.error;
@@ -286,7 +335,8 @@ namespace ogc
             file,
             encoded.value,
             WriteModeForPolicy(policy_),
-            documentCount);
+            documentCount,
+            staging);
     }
 
     CgidOutputPublishResult CgidOutputRun::Commit(
@@ -318,8 +368,11 @@ namespace ogc
             return fail("output Grass directory is no longer safe: " +
                 directoryError);
         }
+        // Staged in the staging directory: in create-new mode the no-replace
+        // rename is the destination check.
         const auto published = CommitStagedCgidFile(
-            staged.value, WriteModeForPolicy(policy_));
+            staged.value, WriteModeForPolicy(policy_),
+            staged.value.Temporary().parent_path() != staging_ || staging_.empty());
         if (!published) {
             return fail(published.error);
         }

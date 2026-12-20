@@ -557,10 +557,30 @@ namespace
         Require(static_cast<bool>(prepared), "prepare run for staging");
         const auto file = BuildCgid("Landscape\\Grass\\One.nif");
         const auto encoded = ogc::EncodeCgid(file);
+        // Files directly in Grass, and staged files (in .ogc-staging-*).
         const auto entries = [&] {
             std::size_t count = 0;
-            for ([[maybe_unused]] const auto& entry : std::filesystem::directory_iterator(grass)) {
-                ++count;
+            for (const auto& entry : std::filesystem::directory_iterator(grass)) {
+                count += entry.is_regular_file() ? 1u : 0u;
+            }
+            return count;
+        };
+        const auto stagingFolders = [&] {
+            std::vector<std::filesystem::path> folders;
+            for (const auto& entry : std::filesystem::directory_iterator(grass)) {
+                if (entry.is_directory() &&
+                    entry.path().filename().string().starts_with(".ogc-staging-")) {
+                    folders.push_back(entry.path());
+                }
+            }
+            return folders;
+        };
+        const auto stagedFiles = [&] {
+            std::size_t count = 0;
+            for (const auto& folder : stagingFolders()) {
+                for ([[maybe_unused]] const auto& entry : std::filesystem::directory_iterator(folder)) {
+                    ++count;
+                }
             }
             return count;
         };
@@ -568,7 +588,8 @@ namespace
         auto first = prepared.run->Stage("Tamriel", 1, 2, file);
         auto dropped = prepared.run->Stage("Tamriel", 3, 4, file);
         Require(first && dropped, "stage two files");
-        Require(entries() == 2u, "staging writes temporary files only");
+        Require(entries() == 0u && stagingFolders().size() == 1u && stagedFiles() == 2u,
+            "staging writes temporary files into one staging folder");
         Require(!std::filesystem::exists(grass / "Tamrielx0001y0002.cgid"),
             "staging does not publish");
         Require(prepared.run->Progress().filesAttempted == 0u,
@@ -585,27 +606,54 @@ namespace
             "commit counts the attempt");
 
         dropped = {};
-        Require(entries() == 1u, "a dropped staged file leaves nothing behind");
+        Require(entries() == 1u && stagedFiles() == 0u,
+            "a dropped staged file leaves nothing behind");
 
-        // Create-new: a destination that appears after staging is refused,
-        // and the temporary file is removed with the staged result.
+        // Create-new: a destination that appears after staging is refused by
+        // the no-replace rename, and the temporary file is removed with the
+        // staged result.
         {
             auto late = prepared.run->Stage("Tamriel", 5, 6, file);
             Require(static_cast<bool>(late), "stage before the destination exists");
             WriteMarker(grass / "Tamrielx0005y0006.cgid");
             const auto refused = prepared.run->Commit(late, "Tamriel", 5, 6);
-            Require(!refused && refused.progress.filesFailed == 1u,
+            Require(!refused && refused.progress.filesFailed == 1u &&
+                    refused.error == "CGID destination already exists",
                 "commit refuses a destination created after staging");
+            Require(ReadBytes(grass / "Tamrielx0005y0006.cgid") != encoded.value,
+                "the refused destination is untouched");
         }
-        Require(entries() == 2u, "the refused temporary file is removed");
+        Require(entries() == 2u && stagedFiles() == 0u,
+            "the refused temporary file is removed");
+        // A directory planted at a destination is refused the same way.
+        {
+            auto late = prepared.run->Stage("Tamriel", 7, 8, file);
+            std::filesystem::create_directory(grass / "Tamrielx0007y0008.cgid");
+            const auto refused = prepared.run->Commit(late, "Tamriel", 7, 8);
+            Require(!refused && std::filesystem::is_directory(grass / "Tamrielx0007y0008.cgid"),
+                "commit refuses a directory at the destination");
+        }
 
         // A staging failure surfaces at its commit, counted as a failure.
         auto unsafe = prepared.run->Stage("../Tamriel", 0, 0, file);
         Require(!unsafe, "staging rejects an unsafe name");
         const auto failed = prepared.run->Commit(unsafe, "../Tamriel", 0, 0);
-        Require(!failed && prepared.run->Progress().filesAttempted == 3u &&
-                prepared.run->Progress().filesFailed == 2u,
+        Require(!failed && prepared.run->Progress().filesAttempted == 4u &&
+                prepared.run->Progress().filesFailed == 3u,
             "a staging failure is a failed attempt at commit");
+
+        // The staging folder goes with the run.
+        prepared.run->RemoveStaging();
+        Require(stagingFolders().empty(), "RemoveStaging removes the staging folder");
+        {
+            // Without a staging folder, temporary files go beside their
+            // destinations, as before.
+            auto again = prepared.run->Stage("Tamriel", 9, 9, file);
+            Require(again && stagingFolders().empty() && entries() == 3u,
+                "staging after RemoveStaging writes beside the destination");
+            const auto committed = prepared.run->Commit(again, "Tamriel", 9, 9);
+            Require(committed && entries() == 3u, "and still commits");
+        }
     }
 }
 
