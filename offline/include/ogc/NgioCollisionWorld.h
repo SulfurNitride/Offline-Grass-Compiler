@@ -96,6 +96,53 @@ namespace ogc
         [[nodiscard]] bool Empty() const noexcept { return pieces.empty(); }
     };
 
+    // --improved, visual meshes (ADR 0125 #7): for models without usable
+    // collision, the triangles of the shapes that look solid, on their own
+    // layer so Match NGIO's layer mask never sees them.
+    inline constexpr std::uint8_t kNgioVisualLayer = 62;
+    // Visual meshes that are not closed and wound outward (planes, city LOD
+    // sheets): they count where grass touches them, never as "inside".
+    inline constexpr std::uint8_t kNgioVisualOpenLayer = 61;
+
+    // One shape of a NIF as the visual decoder read it (research report and
+    // the nifly cross-check).
+    struct NgioVisualShape
+    {
+        std::uint32_t block{};
+        std::string type;
+        std::string shader;  // shader property block type, "-" if none
+        std::uint32_t shaderType{};
+        std::uint32_t flags1{};
+        std::uint32_t flags2{};
+        bool hasAlpha{};
+        std::uint16_t alphaFlags{};
+        std::uint8_t alphaThreshold{};
+        std::uint32_t vertices{};
+        std::uint32_t triangles{};
+        std::array<float, 3> minimum{};
+        std::array<float, 3> maximum{};
+        // Empty when the shape is solid; otherwise why it is left out.
+        std::string skipped;
+    };
+
+    struct NgioVisualExtract
+    {
+        // Solid shapes' triangles, root frame: layer kNgioVisualLayer when
+        // closed, else kNgioVisualOpenLayer.
+        NgioModelCollision model;
+        std::vector<NgioVisualShape> shapes;
+        // Share of distinct edges (positions rounded to 0.1 unit) used by
+        // exactly two triangles, and signed volume (positive: wound outward).
+        double pairedEdges{};
+        double volume{};
+        // pairedEdges >= kNgioVisualClosedEdges and volume > 0.
+        bool closed{};
+    };
+    inline constexpr double kNgioVisualClosedEdges = 0.95;
+
+    [[nodiscard]] NgioVisualExtract ExtractNgioVisualSolids(
+        std::span<const std::byte> nifBytes);
+
     struct NgioModelExtractOptions
     {
         // Research switches for conventions that are not yet confirmed.
@@ -495,6 +542,10 @@ namespace ogc
         std::size_t threads{ 1 };
         // Research (OGC_IMPROVED_AUDIT): also build auditBoxes.
         bool auditBoxes{};
+        // --improved: references whose model has no usable collision get
+        // its solid visual triangles (ExtractNgioVisualSolids), as instances
+        // after every collision instance, so those keep their indices.
+        bool visualMeshes{};
     };
 
     struct NgioWorldBuildCounters
@@ -513,6 +564,11 @@ namespace ogc
         std::size_t modelsUndecoded{};
         std::size_t modelsWithoutCollision{};
         std::size_t pieces{};
+        // Visual meshes (visualMeshes): models with solid triangles, their
+        // triangles, and the references placed with them.
+        std::size_t visualModels{};
+        std::size_t visualTriangles{};
+        std::size_t visualInstances{};
     };
 
     struct NgioWorldBuildResult
@@ -525,6 +581,9 @@ namespace ogc
         std::map<std::string, std::size_t> unsupported;
         // Model decode errors, first words, counted by model.
         std::map<std::string, std::size_t> modelErrors;
+        // Visual meshes: shapes by verdict ("solid" or why left out), and
+        // shapes or roots not read, summed over the models read.
+        std::map<std::string, std::size_t> visualShapes;
         // Research: per base with references, its model and decode state.
         struct BaseModel
         {

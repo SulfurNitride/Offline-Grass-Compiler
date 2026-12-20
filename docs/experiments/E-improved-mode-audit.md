@@ -241,3 +241,47 @@ Footprint at half the width (`--improved-footprint 0.5`) removes 97,575 /
 **Unknown:** why the large list has few trunk removals (3,224). Likely its
 tree mods give trunk collision on a layer NGIO already checks (so "removed
 by both"), or no trunk collision; not checked.
+
+## Change 4: visual meshes, #7 (built)
+
+Rules (ADR 0125 amendment 2026-12-20): for each model without usable
+collision (`ExtractNgioVisualSolids`), walk the scene from the first root
+(its own transform replaced by the reference's) and keep the triangles of
+`BSTriShape`, `BSMeshLODTriShape`, `BSSubIndexTriShape`, `NiTriShape` and
+`BSLODTriShape` shapes that have a `BSLightingShaderProperty`, no alpha
+blend (NiAlphaProperty flag 0x1) or test (0x200), no decal (SLSF1 bits
+26-27), no tree animation (SLSF2 bit 29), no LOD or cloud shader type (8,
+9, 13, 15, 17, 18, 19), and no skin. A model is closed when at least 95%
+of its edges are shared by exactly two triangles and its signed volume is
+positive: then layer 62, used by the own-space, footprint and inside
+checks; else layer 61, own space and footprint only. Neither layer is in
+NGIO's mask. Not read: `BSDynamicTriShape`, `NiTriStrips`, shapes reached
+only from extra roots (reported in `visual_shapes`).
+
+**Confirmed (cross-check):** see RESEARCH_LOG 2026-12-20 "Visual meshes
+(#7) built and measured": the decoder agrees with nifly 965a1da on every
+shape both read.
+
+**Confirmed (slices):** branch piles and driftwood removals are grass
+standing in the wood; Whiterun district terrain LOD removals are grass
+buried 30-80 units in the LOD ground sheet; young conifer clusters are
+trunk and branch geometry at the grass point. Before the closed rule,
+`Markers\BlackPlane01` and city LOD sheets removed grass far under them as
+"inside"; with it, 0 / 2 / 494 inside removals remain.
+
+**Confirmed (measurement):** removals added by visual meshes.
+
+| | Frostbound | Vanilla | 1,135 plugins |
+| --- | ---: | ---: | ---: |
+| own space | 3,179 | 3,009 | 31,883 |
+| footprint | 1,212 | 146 | 9,724 |
+| inside a closed mesh | 0 | 2 | 494 |
+| total | 4,391 | 3,157 | 42,101 |
+
+Match NGIO unchanged; `--improved-no-visual` reproduces the change 2/3
+caches. Large list 10.4 s with `--improved` (+0.2 s).
+
+**Unknown:** whether the game draws shapes reached only from extra roots;
+whether open sheets that are LOD stand-ins are shown near the player (if
+not, grass touching them is removed where it would be visible).
+

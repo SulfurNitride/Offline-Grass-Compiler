@@ -1,5 +1,15 @@
 # Current findings
 
+## 2026-12-20 - Visual meshes are solid only when closed and wound outward
+
+**Confirmed** (nifly cross-check, slices, [E-improved-mode-audit](experiments/E-improved-mode-audit.md)):
+of the models without collision, lit opaque shapes are the solid ones, and
+the decoder reads them as nifly does. Only closed meshes wound outward
+(driftwood, branch piles) can say grass is inside them; open sheets (marker
+planes, city LOD terrain wound inward) count only where they touch the
+grass. Visual meshes add 4,391 / 3,157 / 42,101 removals on Frostbound /
+vanilla / the 1,135-plugin list.
+
 ## 2026-12-20 - A wide footprint must not reach below the ground
 
 **Confirmed** (slice samples, [E-improved-mode-audit](experiments/E-improved-mode-audit.md)):

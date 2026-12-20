@@ -2093,7 +2093,7 @@ namespace ogc
         };
         // Nearest hit, ties to the lower instance.
         const auto nearest = world_.NearestRay(*worldspace_, p, { p[0], p[1], p[2] + kUp },
-            settings_.layerMask, every);
+            settings_.layerMask | (1ull << kNgioVisualLayer), every);
         if (!nearest) {
             return std::nullopt;
         }
@@ -2139,10 +2139,13 @@ namespace ogc
         const std::array<float, 3> low{ p[0], p[1], p[2] - settings_.depth };
         const std::array<float, 3> top{ p[0], p[1], p[2] + height };
         constexpr std::uint64_t kTrunks = 1ull << 9u;  // SKYRIMCOLLISIONLAYER L_TREES
+        // Visual meshes of objects without collision (#7) count as objects.
+        const std::uint64_t mask = settings_.layerMask | (1ull << kNgioVisualLayer) |
+            (1ull << kNgioVisualOpenLayer);
         // In order, first hit decides: own space at NGIO's radius, then the
         // footprint, then trunks, then a solid above.
         const auto own = world_.QueryCapsule(*worldspace_, low, top,
-            settings_.radius, settings_.layerMask, any, every);
+            settings_.radius, mask, any, every);
         std::optional<NgioCapsuleHit> foot;
         if (!own && footprint > settings_.radius) {
             // The wide capsule stays inside the grass's own span, z - depth
@@ -2154,7 +2157,7 @@ namespace ogc
                 lo = hi = 0.5F * (p[2] - settings_.depth + p[2] + height);
             }
             foot = world_.QueryCapsule(*worldspace_, { p[0], p[1], lo }, { p[0], p[1], hi },
-                footprint, settings_.layerMask, any, every);
+                footprint, mask, any, every);
         }
         std::optional<NgioCapsuleHit> trunk;
         if (!own && !foot && settings_.improvedTrunks && !(settings_.layerMask & kTrunks)) {
@@ -2197,6 +2200,21 @@ namespace ogc
                 return std::string(text);
             };
             audit_.Add("improved/checks");
+            // A removal NGIO would not make, decided by a visual mesh.
+            const auto visualHit = [&](std::uint32_t index) {
+                const auto& model = world_.Model(world_.Instance(index).model);
+                return !model.pieces.empty() && (model.pieces.front().layer == kNgioVisualLayer ||
+                    model.pieces.front().layer == kNgioVisualOpenLayer);
+            };
+            const std::optional<std::uint32_t> decider = own ? std::optional(own->instance) :
+                foot ? std::optional(foot->instance) : solid;
+            if (!ngio && reject && decider && visualHit(*decider)) {
+                audit_.Add("improved/removed-visual-mesh");
+                audit_.Add(own ? "improved/removed-visual-mesh/own-space" :
+                    foot ? "improved/removed-visual-mesh/footprint" :
+                    "improved/removed-visual-mesh/inside");
+                audit_.AddObject("improved/removed-visual-mesh", name(*decider));
+            }
             if (ngio && !reject) {
                 audit_.Add("improved/kept-room-under-object");
                 audit_.AddObject("improved/kept-room-under-object", name(ngio->instance));
@@ -2236,7 +2254,8 @@ namespace ogc
                 char head[256];
                 std::snprintf(head, sizeof head, "IMPSAMPLE %llu %s %u %.3f %.3f %.3f %.1f %u %s\n",
                     static_cast<unsigned long long>(key),
-                    !reject ? "kept" : own ? "outside-grid" : foot ? "footprint" :
+                    !reject ? "kept" : decider && visualHit(*decider) ? "visual" :
+                    own ? "outside-grid" : foot ? "footprint" :
                     trunk ? "trunk" : "inside-solid",
                     *worldspace_, p[0], p[1], p[2], height, instance, name(instance).c_str());
                 // Slices of every triangle near the point in the planes
@@ -2252,7 +2271,7 @@ namespace ogc
                     const auto& inst = world_.Instance(index);
                     const auto& model = world_.Model(inst.model);
                     for (const auto& piece : model.pieces) {
-                        if (piece.pointCount != 3 || !(((settings_.layerMask | kTrunks) >> piece.layer) & 1u)) continue;
+                        if (piece.pointCount != 3 || !(((mask | kTrunks) >> piece.layer) & 1u)) continue;
                         const std::array<std::array<float, 3>, 3> v{
                             inst.toWorld.Apply(model.points[piece.firstPoint]),
                             inst.toWorld.Apply(model.points[piece.firstPoint + 1]),

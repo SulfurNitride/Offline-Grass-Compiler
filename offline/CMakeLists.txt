@@ -155,6 +155,7 @@ add_library(
     src/NgioFormList.cpp
     src/NgioCollisionRay.cpp
     src/NgioCollisionWorldBuild.cpp
+    src/NgioVisualMesh.cpp
     src/NgioCollisionConfig.cpp
     src/NormalizedCollisionSceneProvider.cpp
     src/WorldspaceRecords.cpp
@@ -966,6 +967,23 @@ if(BUILD_TESTING)
     )
 
     add_executable(
+        offline_ngio_visual_mesh_tests
+        tests/NgioVisualMeshTests.cpp
+    )
+    target_link_libraries(
+        offline_ngio_visual_mesh_tests
+        PRIVATE OfflineGrass::Core
+    )
+    target_compile_features(
+        offline_ngio_visual_mesh_tests
+        PRIVATE cxx_std_20
+    )
+    add_test(
+        NAME offline_ngio_visual_mesh_tests
+        COMMAND offline_ngio_visual_mesh_tests
+    )
+
+    add_executable(
         offline_ngio_collision_world_tests
         tests/NgioCollisionWorldTests.cpp
     )
@@ -1303,6 +1321,18 @@ if(BUILD_TESTING)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/NifCollisionAssetSelectCliTests.cmake
     )
 endif()
+
+# Research: the visual-mesh decoder's reading of NIF files, in the same
+# columns as research/tools/nifly-shape-report, for a cross-check.
+add_executable(
+    offline_visual_shape_report
+    tools/VisualShapeReport.cpp
+)
+target_link_libraries(
+    offline_visual_shape_report
+    PRIVATE OfflineGrass::Core
+)
+target_compile_features(offline_visual_shape_report PRIVATE cxx_std_20)
 
 add_executable(
     offline_compile_plan

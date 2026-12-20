@@ -448,6 +448,45 @@ namespace
         Require(improved.Evaluate(candidate).status != GrassSceneQueryStatus::rejected,
             "a rock buried under the ground does not clip the footprint");
     }
+
+    // --improved visual meshes: layer 62 (closed) counts for contact and
+    // inside; layer 61 (open sheets) for contact only; NGIO sees neither.
+    void ImprovedVisualLayers()
+    {
+        struct Case
+        {
+            float z;
+            std::uint8_t layer;
+            bool improvedRejects;
+            const char* what;
+        };
+        const Case cases[] = {
+            { 20.0F, kNgioVisualLayer, true, "a closed visual mesh within the grass's height" },
+            { 20.0F, kNgioVisualOpenLayer, true, "an open visual sheet within the grass's height" },
+            { 1000.0F, kNgioVisualLayer, true, "buried under a closed visual mesh" },
+            { 1000.0F, kNgioVisualOpenLayer, false, "an open visual sheet far above is not inside" },
+        };
+        for (const auto& c : cases) {
+            NgioCollisionWorld world;
+            auto model = OneTriangle();
+            model.pieces.front().layer = c.layer;
+            NgioInstance instance;
+            instance.model = world.AddModel(std::move(model));
+            instance.toWorld.translation = { 0.0F, 0.0F, c.z };
+            world.AddInstance(0, instance);
+            GrassSceneCandidate candidate;
+            candidate.terrainPosition = { 0.0F, 0.0F, 0.0F };
+            candidate.objectBounds = GrassObjectBounds{ { -20, -20, 0 }, { 20, 20, 30 } };
+            NgioCapsuleSettings settings;
+            settings.loadCentre = std::array<std::int32_t, 2>{ 0, 0 };
+            const NgioWorldSceneQuery ngio(world, 0u, settings, {});
+            settings.improved = true;
+            const NgioWorldSceneQuery improved(world, 0u, settings, {});
+            Require(ngio.Evaluate(candidate).status != GrassSceneQueryStatus::rejected, c.what);
+            Require((improved.Evaluate(candidate).status == GrassSceneQueryStatus::rejected) ==
+                c.improvedRejects, c.what);
+        }
+    }
 }
 
 int main()
@@ -466,6 +505,7 @@ int main()
         RayWorld();
         ImprovedDecision();
         ImprovedFootprintAndTrunks();
+        ImprovedVisualLayers();
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';
         return 1;

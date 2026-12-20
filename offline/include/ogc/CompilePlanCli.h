@@ -61,6 +61,8 @@ namespace ogc
         std::optional<double> improvedFootprint;
         // --improved-no-trunks: leave tree trunks (layer 9) out.
         bool improvedNoTrunks{};
+        // --improved-no-visual: leave visual meshes out.
+        bool improvedNoVisual{};
         std::optional<std::string> ngioGrassCliffForms;
         // Research: predict labelled NGIO checks with the Match NGIO scene.
         std::optional<std::filesystem::path> ngioCheckEvalPath;

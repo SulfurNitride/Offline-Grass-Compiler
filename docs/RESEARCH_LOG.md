@@ -1,5 +1,55 @@
 # Research log
 
+## 2026-12-20 - Visual meshes (#7) built and measured
+
+**Confirmed** (decoder against nifly 965a1da1be7bff145b7b3435def5c04d6e8c8cce,
+`research/tools/nifly-shape-report`; NIFs of every model without usable
+collision, written by `OGC_VISUAL_DUMP`: Frostbound 901, 1,135-plugin list
+1,298, all "no collision", none undecodable): per (file, block), the same
+shapes, shape types, shader blocks, shader flags, alpha flags and
+thresholds, vertex and triangle counts and bounds within 0.05 units for
+every shape both read (2,724 and 3,838). Differences are reporting only
+(nifly prints shader type 1 for non-lighting shaders; skinned shapes are not
+read). Seven shapes nifly lists are only extra roots in the footer, placed
+by no node (`Effects\FXrapidsBig01.nif` 6, also `FireSpitCooking`,
+`LineHanging02`, a High Hrothgar tower mod with 28): reported as
+`not-read <extra root>`, not used. One mod NIF
+(`winterholdrubblewood02.nif`) has BSXFlags as its only root, so its scene
+is not reached, the same as for its collision. **Unknown:** whether the game
+draws shapes that only extra roots reach.
+
+**Confirmed** (shapes by verdict, large list): solid 1,282, effect shader
+1,374, alpha test 730, no shader 167, skinned 151, alpha blend 99, water
+23, decal 11, tree animation 1. Solid triangles: 396 models, 901,350
+triangles, 26,075 instances (Frostbound 187 models, 232,227 triangles,
+7,861 instances).
+
+**Confirmed** (closedness and winding, `offline_visual_shape_report`):
+driftwood, branch piles and forest debris have 96-100% of edges shared by
+exactly two triangles and positive signed volume. City LOD meshes
+(`WR*DistrictTerrainLOD`, `MrkCityLandscapeLOD`, Windhelm `*LOD02`) have
+negative volume (wound inward) and 78-95% paired edges; `Markers\BlackPlane01`
+is a flat plane. A first build that used every visual mesh for "inside a
+solid" removed grass hundreds of units under such sheets (slices of
+`BlackPlane01` and `WRWindDistrictTerrainLOD` samples): 393 / 1,173 /
+18,057 "inside" removals on Frostbound / vanilla / large list. With only
+closed, outward meshes (>= 95% paired edges, positive volume) used for
+"inside": 0 / 2 / 494. Of 396 large-list solid models 164 are closed.
+
+**Confirmed** (runs, removals added by visual meshes, against Match NGIO's
+decision): Frostbound 4,391 (own space 3,179, footprint 1,212), vanilla
+3,157 (3,009 / 146 / inside 2), large list 42,101 (31,883 / 9,724 / 494).
+Top objects: `ReachBranchPile01/02`, `CoastDriftWood01-03`, `TreeAspen04`
+(trunk, no collision), Nature of the Wild Lands branches and forest debris,
+`conifer_young_cluster01/02`, and the Whiterun district terrain LOD sheets
+(grass buried in the LOD ground, slices). Match NGIO unchanged (Frostbound
+`b61a8e92213ebe3f`, large list `58224ce41d477acd`);
+`--improved-no-visual` reproduces the previous Improved caches
+(`8ded4459bdd9e61a`, `64b5580bfb09c9cd`). Improved with visual meshes:
+`687f801ddcc5ddb8`, vanilla `7f884e2069229a98`, large list
+`aa0b1f435c0298d5`. Time on the large list 10.4 s (scene build 4.1 s in the
+background, +0.2 s); Frostbound 3.9 s.
+
 ## 2026-12-20 - What #7 (visual meshes) would cover
 
 **Confirmed** (earlier `OGC_IMPROVED_AUDIT` runs, OBND boxes of references

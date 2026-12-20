@@ -43,6 +43,8 @@ namespace ogc
             "                                      quarter; 0 checks NGIO's radius only.\n"
             "      --improved-no-trunks            With --improved: leave tree trunks (layer 9)\n"
             "                                      out of the check.\n"
+            "      --improved-no-visual            With --improved: leave out the visual meshes of\n"
+            "                                      objects without collision.\n"
             "      --ngio-capsule-radius R         Capsule radius for the whole run. Default: the\n"
             "                                      first check's, which NGIO keeps for a whole\n"
             "                                      game process (reported as object-capsule-radius).\n"            "      --ngio-restart-after WORLD:X,Y  NGIO's game restarted after generating the load\n"
@@ -334,6 +336,11 @@ namespace ogc
                 }
                 if (option == "--improved-no-trunks") {
                     options.improvedNoTrunks = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--improved-no-visual") {
+                    options.improvedNoVisual = true;
                     ++index;
                     continue;
                 }
@@ -736,9 +743,10 @@ namespace ogc
             if (options.improved && !options.objectAware) {
                 return Invalid(arguments.size(), "--improved requires --mode object-aware");
             }
-            if ((options.improvedFootprint || options.improvedNoTrunks) && !options.improved) {
+            if ((options.improvedFootprint || options.improvedNoTrunks ||
+                    options.improvedNoVisual) && !options.improved) {
                 return Invalid(arguments.size(),
-                    "--improved-footprint and --improved-no-trunks require --improved");
+                    "--improved-footprint, --improved-no-trunks and --improved-no-visual require --improved");
             }
             if (options.improved && options.ngioGrassCliffs) {
                 return Invalid(arguments.size(),

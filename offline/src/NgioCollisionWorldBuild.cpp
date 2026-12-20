@@ -187,6 +187,7 @@ namespace ogc
         const char* const dumpReference = std::getenv("OGC_NGIO_DUMP_REF");
         const char* const dumpModel = std::getenv("OGC_NGIO_DUMP_MODEL");
         const char* const convention = std::getenv("OGC_NGIO_ROT");
+        const char* const dumpVisual = std::getenv("OGC_VISUAL_DUMP");
 
         // Pass 1: the models in use.
         struct Pending
@@ -258,6 +259,7 @@ namespace ogc
         // Pass 2: decode the models in parallel.
         enum class ModelState : std::uint8_t { ready, missing, undecoded, empty };
         std::vector<NgioModelCollision> decoded(modelPaths.size());
+        std::vector<NgioVisualExtract> visual(options.visualMeshes ? modelPaths.size() : 0u);
         std::vector<ModelState> states(modelPaths.size(), ModelState::missing);
         NgioModelExtractOptions extract;
         extract.transposeNodeRotation = options.transposeNodeRotation;
@@ -270,7 +272,31 @@ namespace ogc
             decoded[i] = ExtractNgioModelCollision(asset.bytes, extract);
             states[i] = !decoded[i].error.empty() ? ModelState::undecoded :
                 decoded[i].Empty() ? ModelState::empty : ModelState::ready;
+            if (options.visualMeshes && states[i] != ModelState::ready) {
+                visual[i] = ExtractNgioVisualSolids(asset.bytes);
+            }
+            // Research: OGC_VISUAL_DUMP=DIR writes each model without usable
+            // collision as DIR/<slot>.nif (paths in DIR/models.tsv).
+            if (dumpVisual && states[i] != ModelState::ready) {
+                const auto path = std::string(dumpVisual) + "/" + std::to_string(i) + ".nif";
+                if (FILE* out = std::fopen(path.c_str(), "wb")) {
+                    std::fwrite(asset.bytes.data(), 1, asset.bytes.size(), out);
+                    std::fclose(out);
+                }
+            }
         });
+        if (dumpVisual) {
+            if (FILE* out = std::fopen((std::string(dumpVisual) + "/models.tsv").c_str(), "w")) {
+                for (std::size_t i = 0; i < modelPaths.size(); ++i) {
+                    if (states[i] == ModelState::empty || states[i] == ModelState::undecoded) {
+                        std::fprintf(out, "%zu\t%s\t%s\n", i,
+                            states[i] == ModelState::empty ? "no-collision" : "undecoded",
+                            modelPaths[i].c_str());
+                    }
+                }
+                std::fclose(out);
+            }
+        }
         result.world = std::make_unique<NgioCollisionWorld>();
         std::vector<std::optional<std::uint32_t>> worldModel(modelPaths.size());
         for (std::size_t i = 0; i < modelPaths.size(); ++i) {
@@ -439,6 +465,50 @@ namespace ogc
             instance.large = largeReferences.contains(item.row.reference.value);
             result.world->AddInstance(item.worldspace, std::move(instance));
             ++result.counters.instances;
+        }
+
+        // Visual meshes, after every collision instance.
+        std::vector<std::optional<std::uint32_t>> visualModel(visual.size());
+        for (std::size_t i = 0; i < visual.size(); ++i) {
+            for (const auto& shape : visual[i].shapes) {
+                ++result.visualShapes[shape.skipped.empty() ? "solid" : shape.skipped];
+            }
+            for (const auto& [type, count] : visual[i].model.unsupported) {
+                result.visualShapes["not-read " + type] += count;
+            }
+            if (!visual[i].model.error.empty()) {
+                ++result.visualShapes["model-error"];
+            }
+            if (!visual[i].model.pieces.empty()) {
+                ++result.counters.visualModels;
+                result.counters.visualTriangles += visual[i].model.pieces.size();
+                visualModel[i] = result.world->AddModel(std::move(visual[i].model));
+            }
+        }
+        for (const auto& item : pending) {
+            const auto slot = modelSlot.at(item.model);
+            if (worldModel[slot] || slot >= visualModel.size() || !visualModel[slot]) {
+                continue;
+            }
+            NgioInstance instance;
+            instance.model = *visualModel[slot];
+            instance.angles = item.row.rotationRadians;
+            instance.toWorld.rotation = NgioReferenceRotation(
+                item.row.rotationRadians, options.transposeReferenceRotation);
+            instance.toWorld.translation = item.row.position;
+            instance.toWorld.scale = item.row.scale;
+            instance.basePlugin = item.base.first;
+            instance.baseLocalId = item.base.second;
+            instance.cell = item.cell;
+            if (const auto reference = keyOf(item.row.reference)) {
+                instance.referencePlugin = reference->first;
+                instance.referenceLocalId = reference->second;
+            }
+            instance.hasEnableParent = item.row.hasEnableParent;
+            instance.persistent = item.row.childGroupType == 8u;
+            instance.large = largeReferences.contains(item.row.reference.value);
+            result.world->AddInstance(item.worldspace, std::move(instance));
+            ++result.counters.visualInstances;
         }
         return result;
     }

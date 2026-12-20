@@ -1,5 +1,26 @@
 # Change log
 
+## 2026-12-20 - `--improved` visual meshes (#7)
+
+- With `--improved`, models without usable collision add the triangles of
+  their solid-looking shapes: lit (`BSLightingShaderProperty`), opaque (no
+  alpha blend or test), no decal, no tree animation, no LOD or cloud shader
+  type, not skinned. Effect, water and sky shapes and shapes without a
+  shader are left out. Closed meshes wound outward (layer 62) count for
+  touching the grass and for "inside a solid"; open ones (layer 61: planes,
+  LOD terrain sheets) only for touching. Visual instances come after every
+  collision instance; Match NGIO output unchanged. `--improved-no-visual`
+  leaves them out.
+- New `ExtractNgioVisualSolids` (`offline/src/NgioVisualMesh.cpp`),
+  `offline_visual_shape_report` (research), the nifly cross-check
+  `research/tools/nifly-shape-report`, and `OGC_VISUAL_DUMP=DIR` (research:
+  writes the NIFs of models without usable collision).
+- `object-scene` event: `visual_models`, `visual_triangles`,
+  `visual_instances`, `visual_shapes` (shapes by verdict);
+  `object-settings`: `improved_visual`. Audit cause
+  `improved/removed-visual-mesh` (by own space, footprint, inside).
+- Unit tests `offline_ngio_visual_mesh_tests` and `ImprovedVisualLayers`.
+
 ## 2026-12-20 - Faster cache writing
 
 - Cache files are staged in parallel (temporary file written, read back,

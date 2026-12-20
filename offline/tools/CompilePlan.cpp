@@ -1479,6 +1479,7 @@ int main(int argc, char** argv)
         ogc::NgioWorldBuildOptions buildOptions;
         buildOptions.threads = threads;
         buildOptions.auditBoxes = std::getenv("OGC_IMPROVED_AUDIT") != nullptr;
+        buildOptions.visualMeshes = cli.improved && !cli.improvedNoVisual;
         objectSceneBuild = std::async(std::launch::async,
             [snapshots = std::move(snapshots), &assetSources, buildOptions,
                 &objectSceneBuildSeconds] {
@@ -2977,6 +2978,7 @@ int main(int argc, char** argv)
             ",\"improved\":" + std::string(cli.improved ? "true" : "false") +
             ",\"improved_footprint\":" + JsonNumber(objectCapsule.improvedFootprint) +
             ",\"improved_trunks\":" + std::string(objectCapsule.improvedTrunks ? "true" : "false") +
+            ",\"improved_visual\":" + std::string(cli.improved && !cli.improvedNoVisual ? "true" : "false") +
             ",\"cliff_forms\":" + std::to_string(cliffForms) +
             ",\"cliff_instances\":" + std::to_string(cliffInstanceCount) +
             ",\"warnings\":[" + listWarnings + "]");
@@ -3009,6 +3011,14 @@ int main(int argc, char** argv)
             }
             unsupported += JsonString(type) + ':' + std::to_string(count);
         }
+        // Visual meshes (--improved): shapes read, by verdict.
+        std::string visualShapes;
+        for (const auto& [verdict, count] : objectScene.visualShapes) {
+            if (!visualShapes.empty()) {
+                visualShapes += ',';
+            }
+            visualShapes += JsonString(verdict) + ':' + std::to_string(count);
+        }
         Emit(
             "\"event\":\"object-scene\",\"references\":" +
             std::to_string(counters.references) +
@@ -3022,7 +3032,11 @@ int main(int argc, char** argv)
             ",\"pieces\":" + std::to_string(counters.pieces) +
             ",\"capsule_radius\":" + (cli.ngioCapsuleRadius ?
                 std::to_string(objectCapsule.radius) : std::string("null")) +
-            ",\"unsupported\":{" + unsupported + "}");
+            ",\"unsupported\":{" + unsupported + "}" +
+            ",\"visual_models\":" + std::to_string(counters.visualModels) +
+            ",\"visual_triangles\":" + std::to_string(counters.visualTriangles) +
+            ",\"visual_instances\":" + std::to_string(counters.visualInstances) +
+            ",\"visual_shapes\":{" + visualShapes + "}");
     }
 
     if (cli.ngioCheckEvalPath) {

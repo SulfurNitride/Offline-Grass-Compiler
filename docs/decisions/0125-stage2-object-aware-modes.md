@@ -107,9 +107,12 @@ practical". Evidence: [E-improved-mode-audit](../experiments/E-improved-mode-aud
   bounds' width (`--improved-footprint`, 0 to 1), its capsule kept inside
   the grass's own span so buried rocks do not count; tree trunks (layer 9)
   at NGIO's radius (`--improved-no-trunks` to leave them out).
-- **Planned:** visual meshes (#7) last. Shrubs on layer 15 and objects without
-  collision are left alone (grass in shrubs looks natural; the rest are
-  effects).
+- **Visual meshes, #7 (built):** for models without usable collision, the
+  triangles of lit, opaque, non-decal, non-skinned shapes. Closed meshes
+  wound outward (layer 62) count for touching and inside; open ones (layer
+  61) for touching only. They are instances after every collision instance,
+  so Match NGIO never sees them. `--improved-no-visual` leaves them out.
+  Shrubs on layer 15 are still left alone (grass in shrubs looks natural).
 - **Known limit:** a single-sided walkable surface with no underside (e.g. a
   deck modelled only from above) reads as a solid, so grass under it is
   removed, as Match NGIO does within 150 units.
