@@ -22,6 +22,8 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
+#include <functional>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -381,6 +383,8 @@ namespace ogc
         bool transposeNodeRotation{};
         // Model-decode workers; 0 = one per hardware thread.
         std::size_t threads{ 1 };
+        // Research (OGC_IMPROVED_AUDIT): also build auditBoxes.
+        bool auditBoxes{};
     };
 
     struct NgioWorldBuildCounters
@@ -420,6 +424,12 @@ namespace ogc
             std::string unsupported;
         };
         std::map<std::pair<std::string, std::uint32_t>, BaseModel> baseModels;
+        // Research (OGC_IMPROVED_AUDIT): one box per enabled reference whose
+        // model gives no usable collision (no collision, undecoded or
+        // missing), from its base's OBND, with the same worldspace ids.
+        // auditBoxKind names each box instance's reason and record type.
+        std::unique_ptr<NgioCollisionWorld> auditBoxes;
+        std::vector<std::string> auditBoxKind;
         std::string error;
     };
 
@@ -476,7 +486,26 @@ namespace ogc
         // broadphase boxes began overlapping the capsule's), kept per cell.
         enum class CliffOrder : std::uint8_t { lowestInstance, cliffFirst, objectFirst, phantom };
         CliffOrder cliffOrder{ CliffOrder::phantom };
+        // Research (OGC_IMPROVED_AUDIT): classify every check for the
+        // Improved mode's measurement. Never changes the result.
+        bool audit{};
+        const NgioCollisionWorld* auditBoxes{};
+        const std::vector<std::string>* auditBoxKind{};
     };
+
+    // Research (OGC_IMPROVED_AUDIT): per-check counts by cause, and per cause
+    // the objects involved. Queries add theirs when they are destroyed.
+    struct NgioImprovedAudit
+    {
+        std::map<std::string, std::uint64_t, std::less<>> counts;
+        std::map<std::string, std::map<std::string, std::uint64_t, std::less<>>, std::less<>> objects;
+
+        void Add(std::string_view cause, std::uint64_t n = 1);
+        void AddObject(std::string_view cause, std::string_view object);
+        void Merge(const NgioImprovedAudit& other);
+    };
+    void NgioImprovedAuditCollect(const NgioImprovedAudit& audit);
+    [[nodiscard]] NgioImprovedAudit NgioImprovedAuditTotal();
 
     // The capsule radius NGIO computes for one grass check.
     [[nodiscard]] float NgioCheckRadius(
@@ -496,6 +525,9 @@ namespace ogc
               identity_(identity)
         {
         }
+        NgioWorldSceneQuery(const NgioWorldSceneQuery&) = delete;
+        NgioWorldSceneQuery& operator=(const NgioWorldSceneQuery&) = delete;
+        ~NgioWorldSceneQuery() override;
 
         [[nodiscard]] const GrassSceneCellIdentity& CellIdentity()
             const noexcept override
@@ -531,6 +563,10 @@ namespace ogc
         void UpdatePhantom(std::vector<std::uint32_t>& list,
             std::optional<CollisionAabb>& previous, const CollisionAabb& box) const;
         mutable std::optional<float> firstRadius_;
+        mutable NgioImprovedAudit audit_;
+        template <typename Present>
+        void Audit(const GrassSceneCandidate& candidate,
+            const std::optional<NgioCapsuleHit>& hit, Present&& present) const;
 
         // CreateGrassCliff: the new height and normal, if the grass moves.
         // Sets fitsToSlope when NGIO sets GrassParam::fitsToSlope.

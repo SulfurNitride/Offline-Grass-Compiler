@@ -1,0 +1,147 @@
+# Experiment: where Match NGIO's object check falls short (Improved mode audit)
+
+Date: 2026-12-20. Status: measured on three load orders; no Improved
+behaviour built. Output of Match NGIO is unchanged (verified, below).
+
+## Question
+
+Where does Match NGIO (`--mode object-aware`) remove grass that has room,
+and where does it keep grass inside objects? How much grass does each
+candidate Improved rule (ADR 0125) change, measured per check against
+Match NGIO's own decision?
+
+## Method
+
+`OGC_IMPROVED_AUDIT=FILE` (research only) classifies every check Match NGIO
+makes, in `NgioWorldSceneQuery::Audit` (`offline/src/NgioCollisionWorld.cpp`),
+and writes counts by cause and the objects involved (base form, model path)
+as JSON. The check's result is not changed. The radius search pass is not
+audited, so the audit's check count equals the run's `object-aware-summary`
+count.
+
+The **Improved test** used here is the grass instance's own space: a capsule
+from z - 5 to the top of the grass bounds (GRAS OBND max z, at least 1),
+with radius the larger half-span of the bounds, against every object (no
+load window), on NGIO's layers (1 2 13 20 31). Scale variance is not applied
+(bounds unscaled). Each check gets one primary cause:
+
+| Cause | Meaning |
+| --- | --- |
+| removed-by-both | NGIO removes it; the Improved test also hits |
+| kept/1-overhang-room | NGIO removes it; its own space is clear, also at NGIO's radius: NGIO's hit is above the grass |
+| kept/3-narrower-than-ngio | NGIO removes it; clear at the grass's half-span, not at NGIO's radius |
+| removed/2-footprint-clip | NGIO keeps it; the Improved test hits an object NGIO's scene holds |
+| removed/4-outside-ngio-grid | NGIO keeps it; only an object outside NGIO's load window hits |
+| kept-by-both | neither removes it |
+
+For checks the Improved test keeps, gaps that may remain are counted too
+(not exclusive):
+
+- **#8 excluded layer:** the same capsule on every collision layer hits.
+- **#5/#6 no usable collision:** a box from the base's OBND (one per enabled
+  reference whose model has no collision, failed to decode, is missing, or
+  has undecoded shapes) overlaps the capsule. Boxes over-cover the object
+  (upper bound), and the lowest-index box is reported first.
+- **#9 buried:** a ray from the ground point 4,096 units up meets first a
+  triangle that faces up, i.e. the point is seen from inside a solid if the
+  mesh is wound outward. Also used to split `kept/1` by the surface above:
+  D (faces down: an underside), H (convex piece), U (faces up), N (none).
+
+Winding check: the signed volume of each collision triangle mesh (4+
+triangles, model frame).
+
+Runs: `captures/private/stage2/improved-audit/run.sh` (private), Match NGIO
+settings from `bench/ray-args.txt` (NGIO defaults) plus
+`--ngio-extend-grass-count`, no cliffs, derived capsule radius.
+Vanilla: Skyrim.esm, Update.esm, Dawnguard.esm, HearthFires.esm,
+Dragonborn.esm with `Skyrim - Meshes0/1.bsa`, `Skyrim - Misc.bsa` and
+`Skyrim_Default.ini`.
+
+## Results
+
+**Confirmed (run): output unchanged.** With the audit on and off, every
+cache is byte-identical (Frostbound 7,371 leaves, vanilla 7,610, 1,135-plugin
+list 16,066). The 1,135-plugin output with the audit off is also identical to
+the stored pre-change benchmark (`bench/ngio`, hash `58224ce41d477acd`).
+Audit cost: Frostbound 4.75 -> 5.41 s, vanilla 4.07 -> 5.97 s, large list
+13.38 -> 16.94 s.
+
+**Confirmed (measurement): counts per check.**
+
+| Cause | Frostbound | Vanilla (5) | 1,135 plugins |
+| --- | ---: | ---: | ---: |
+| checks | 11,259,230 | 20,387,472 | 61,006,923 |
+| NGIO removes | 777,118 | 1,039,739 | 3,790,443 |
+| removed-by-both | 686,094 | 774,270 | |
+| kept/1 overhang room, surface D or H (open below) | 6,146 | 23,451 | 34,526 |
+| kept/1 overhang room, surface U (inside a solid) | 83,676 | 238,994 | 455,925 |
+| kept/1 overhang room, nothing straight above | 1,138 | 3,024 | |
+| kept/3 narrower than NGIO's capsule | 64 | 0 | 0 |
+| removed/2 footprint clip (full half-span) | 830,215 | 566,882 | 3,125,607 |
+| footprint clip at half the half-span | 343,795 | 174,472 | 1,284,109 |
+| removed/4 object outside NGIO's grid | 3,882 | 4,224 | 95,460 |
+| #8 other layer, at grass half-span | 378,806 | 555,264 | 396,329 |
+| #8 other layer, at NGIO's radius | 170,965 | 400,909 | 166,547 |
+| #9 buried, kept by NGIO | 314,497 | 795,935 | 3,478,444 |
+
+Grass half-spans on Frostbound: 646,024 checks under 15 units, 1,409,751
+at 15-30, 6,794,723 at 30-60, 2,408,732 at 60 or more. Vanilla has none
+at 60 or more.
+
+**Overhangs.** The `kept/1` objects are mostly mountain and cliff meshes
+(`MountainTrimSlab`, `MountainCliff02`, `MountainCliffSlope`, `RockCliff*`),
+and 92% / 90% / 92% of `kept/1` checks see an up-facing surface first.
+The open-below cases (D, H) are tree canopies (`SoulCairnTreeGroup01_L1`,
+`ReachCliffTree*`, `ReachTree*`, juniper), ice floes and icebergs, and cliff
+lips. No bridge or arch appears in the top objects.
+
+**Inference (84% of meshes):** collision triangle meshes are wound outward:
+2,994 of 3,564 Frostbound meshes have positive signed volume, 563 negative.
+So "U" is grass inside a solid, and the overhang rule as written in ADR 0125
+("keep grass when its own space near the ground is clear") would keep about
+84,000 / 239,000 / 456,000 instances inside mountains unless it also tests
+for being inside a solid. Not yet seen in game.
+
+**#9 buried.** The top objects are the same mountain, cliff and iceberg
+meshes; most (76% Frostbound) have nothing within 150 units above, which is
+why NGIO keeps them. These instances are hidden by the rock; removing them
+would cut 3.0% / 4.1% / 6.1% of the grass NGIO keeps (a performance gain).
+Depends on the winding inference.
+
+**#2 footprint.** The removed instances sit at the foot of the same
+mountains and rocks. The full OBND half-span is large for Frostbound's grass
+(over 30 units for 82% of checks), so the full-footprint rule would remove
+7.9% of the grass NGIO keeps on Frostbound; half the span removes 3.3%.
+How much clipping looks wrong is a visual question.
+
+**#8 layers.** Layer 9 (trees: trunks of `TreePineForest*`, `TreeAspen*`)
+and layer 15 (non-collidable: `FallForestShrub*`, `SoulCairnShrub*`,
+`ReachShrub*`) account for nearly all. Layer names are from Skyrim's
+collision layer list (Inference: not checked against source here).
+
+**#5/#6 no usable collision.** The boxes are dominated by effects (steam,
+blowing snow, drips, mist), sky, markers, water planes and fog: 6.19 M
+Frostbound checks, all not solid. Without those, the top objects are shrubs,
+thickets, bushes and branch piles (about 57,000 Frostbound, 74,000 vanilla,
+291,000 large-list checks, upper bound): plants, where grass looks natural.
+Undecoded shapes (#6) touch 11 Frostbound and 308 large-list checks.
+
+## What it means for Improved mode
+
+1. The overhang rule needs an inside-solid test to be safe; with it, the
+   rule keeps few instances on these load orders (6,146 / 23,451 / 34,526,
+   mostly under tree canopies and ice) and removes many buried ones.
+2. The footprint rule (#2, #3) is the largest visible change and needs a
+   size choice, best decided by looking in game.
+3. #4 (all objects) is small: 3,882 / 4,224 / 95,460.
+4. #5 and #6 matter little for these load orders.
+
+## Open
+
+- **Hypothesis:** "U" means inside a solid for open meshes too (signed
+  volume is reliable only for closed meshes). Test: in-game look at sample
+  coordinates from each class.
+- **Unknown:** the RNG cascade of an actual Improved build (a rejection skips
+  the engine's register reload, so later instances in the cell shift); this
+  audit counts per check only.
+- OBND is a box; the visual grass footprint is smaller (#7, later).

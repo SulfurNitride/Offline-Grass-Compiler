@@ -1,5 +1,18 @@
 # Change log
 
+## 2026-12-20 - Improved mode audit (research)
+
+- New research switch `OGC_IMPROVED_AUDIT=FILE` for `--mode object-aware`:
+  classifies every NGIO check by what an Improved rule would change, with the
+  objects involved, and builds an OBND box scene for references without usable
+  collision. Match NGIO output is unchanged (verified on three load orders).
+- New experiment `E-improved-mode-audit`; FINDINGS and RESEARCH_LOG updated.
+
+## 2026-12-20 - Seasons of Skyrim reviewed
+
+- RESEARCH_LOG: Seasons of Skyrim swaps grass lists and object models at
+  runtime; NGIO's cache has one file per cell, with no season.
+
 ## 2026-12-19 - Improved mode's overhead rule decided
 
 - ADR 0125: under bridges, arches and canopies the Improved mode keeps grass

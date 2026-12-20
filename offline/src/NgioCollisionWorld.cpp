@@ -1842,6 +1842,246 @@ namespace ogc
                 previous = box;
     }
 
+    void NgioImprovedAudit::Add(std::string_view cause, std::uint64_t n)
+    {
+        const auto found = counts.find(cause);
+        if (found != counts.end()) {
+            found->second += n;
+        } else {
+            counts.emplace(std::string(cause), n);
+        }
+    }
+
+    void NgioImprovedAudit::AddObject(std::string_view cause, std::string_view object)
+    {
+        auto slot = objects.find(cause);
+        if (slot == objects.end()) {
+            slot = objects.emplace(std::string(cause),
+                std::map<std::string, std::uint64_t, std::less<>>{}).first;
+        }
+        const auto found = slot->second.find(object);
+        if (found != slot->second.end()) {
+            ++found->second;
+        } else {
+            slot->second.emplace(std::string(object), 1u);
+        }
+    }
+
+    void NgioImprovedAudit::Merge(const NgioImprovedAudit& other)
+    {
+        for (const auto& [cause, n] : other.counts) {
+            Add(cause, n);
+        }
+        for (const auto& [cause, map] : other.objects) {
+            auto& mine = objects[cause];
+            for (const auto& [object, n] : map) {
+                mine[object] += n;
+            }
+        }
+    }
+
+    namespace
+    {
+        std::mutex auditMutex;
+        NgioImprovedAudit auditTotal;
+    }
+
+    void NgioImprovedAuditCollect(const NgioImprovedAudit& audit)
+    {
+        const std::lock_guard lock(auditMutex);
+        auditTotal.Merge(audit);
+    }
+
+    NgioImprovedAudit NgioImprovedAuditTotal()
+    {
+        const std::lock_guard lock(auditMutex);
+        return auditTotal;
+    }
+
+    NgioWorldSceneQuery::~NgioWorldSceneQuery()
+    {
+        if (settings_.audit && !audit_.counts.empty()) {
+            NgioImprovedAuditCollect(audit_);
+        }
+    }
+
+    // Research (OGC_IMPROVED_AUDIT). The Improved test here is the grass
+    // instance's own space: a capsule from z - depth to the top of the
+    // grass bounds (OBND max z), as wide as the bounds' larger half-span,
+    // against every object (no load window), NGIO's layers. Each check
+    // gets one primary cause against Match NGIO's decision, plus the
+    // gaps a kept instance may still have (#5, #6, #8, #9).
+    template <typename Present>
+    void NgioWorldSceneQuery::Audit(const GrassSceneCandidate& candidate,
+        const std::optional<NgioCapsuleHit>& hit, Present&& present) const
+    {
+        auto& a = audit_;
+        const auto& p = candidate.terrainPosition;
+        float height = 1.0F;
+        float half = settings_.radius;
+        if (const auto& b = candidate.objectBounds) {
+            height = std::max(1.0F, static_cast<float>(b->maximum[2]));
+            const float spanX = std::abs(static_cast<float>(b->maximum[0]) - b->minimum[0]);
+            const float spanY = std::abs(static_cast<float>(b->maximum[1]) - b->minimum[1]);
+            if (std::max(spanX, spanY) > 0.0F) {
+                half = 0.5F * std::max(spanX, spanY);
+            }
+        } else {
+            a.Add("grass-without-bounds");
+        }
+        const auto any = [](const auto&) { return true; };
+        const auto every = [this](const NgioInstance& instance) {
+            return !(settings_.ignoredInstances && !settings_.ignoredInstances->empty() &&
+                (*settings_.ignoredInstances)[world_.InstanceIndex(instance)]);
+        };
+        const std::array<float, 3> low{ p[0], p[1], p[2] - settings_.depth };
+        const std::array<float, 3> top{ p[0], p[1], p[2] + height };
+        const auto volume = [&](float radius, auto&& filter, std::uint64_t mask) {
+            return world_.QueryCapsule(*worldspace_, low, top, radius, mask, any, filter);
+        };
+        const auto name = [&](std::uint32_t index) {
+            const auto& instance = world_.Instance(index);
+            char text[96];
+            std::snprintf(text, sizeof text, "%s:%06X", instance.basePlugin.c_str(),
+                instance.baseLocalId);
+            return std::string(text);
+        };
+        // The nearest surface straight above the ground point, and which
+        // way it faces: D down (an underside: open below), U up (seen from
+        // behind: the point is inside a solid, if the winding is outward),
+        // H a hull (hit from outside), N nothing within 4096 units.
+        struct Above
+        {
+            char facing{ 'N' };
+            float gap{};
+            std::uint32_t instance{};
+        };
+        std::optional<Above> aboveMemo;
+        const auto above = [&]() -> const Above& {
+            if (aboveMemo) {
+                return *aboveMemo;
+            }
+            constexpr float kUp = 4096.0F;
+            const auto hits = world_.CastRay(*worldspace_, p,
+                { p[0], p[1], p[2] + kUp }, settings_.layerMask, every);
+            Above result;
+            const NgioRayHit* nearest = nullptr;
+            for (const auto& h : hits) {
+                if (!nearest || h.fraction < nearest->fraction) {
+                    nearest = &h;
+                }
+            }
+            if (nearest) {
+                result.gap = nearest->fraction * kUp;
+                result.instance = nearest->instance;
+                const auto& instance = world_.Instance(nearest->instance);
+                const auto& model = world_.Model(instance.model);
+                const auto& piece = model.pieces[nearest->piece];
+                if (piece.pointCount == 3) {
+                    const auto v0 = instance.toWorld.Apply(model.points[piece.firstPoint]);
+                    const auto v1 = instance.toWorld.Apply(model.points[piece.firstPoint + 1]);
+                    const auto v2 = instance.toWorld.Apply(model.points[piece.firstPoint + 2]);
+                    const float ax = v1[0] - v0[0], ay = v1[1] - v0[1];
+                    const float bx = v2[0] - v0[0], by = v2[1] - v0[1];
+                    result.facing = ax * by - ay * bx > 0.0F ? 'U' : 'D';
+                } else {
+                    result.facing = 'H';
+                }
+            }
+            aboveMemo = result;
+            return *aboveMemo;
+        };
+        const auto gapBucket = [](float gap) {
+            return gap < 50.0F ? "<50" : gap < 100.0F ? "50-100" :
+                gap < 150.0F ? "100-150" : ">=150";
+        };
+        a.Add("checks");
+        a.Add(half < 15.0F ? "footprint-half/<15" : half < 30.0F ? "footprint-half/15-30" :
+            half < 60.0F ? "footprint-half/30-60" : "footprint-half/>=60");
+        a.Add(height < 15.0F ? "grass-height/<15" : height < 30.0F ? "grass-height/15-30" :
+            height < 60.0F ? "grass-height/30-60" : "grass-height/>=60");
+        const auto improved = volume(half, every, settings_.layerMask);
+        const auto improvedHalf = volume(half * 0.5F, every, settings_.layerMask);
+        if (hit) {
+            a.Add("ngio-removed");
+            if (improved) {
+                a.Add("removed-by-both");
+            } else if (!volume(settings_.radius, present, settings_.layerMask)) {
+                // NGIO's hit is above the grass: an overhang with room.
+                const auto& up = above();
+                const std::string cause = std::string("kept/1-overhang-room/surface-") + up.facing;
+                a.Add("kept/1-overhang-room");
+                a.Add(cause);
+                a.Add(cause + "/gap" + gapBucket(up.gap));
+                a.AddObject("kept/1-overhang-room", name(hit->instance));
+                if (up.facing != 'N') {
+                    a.AddObject(cause, name(up.instance));
+                }
+            } else {
+                a.Add("kept/3-narrower-than-ngio");
+                a.AddObject("kept/3-narrower-than-ngio", name(hit->instance));
+            }
+            if (!improvedHalf) {
+                a.Add("half-footprint/kept-of-ngio-removed");
+            }
+        } else {
+            a.Add("ngio-kept");
+            if (improved) {
+                if (volume(half, present, settings_.layerMask)) {
+                    a.Add("removed/2-footprint-clip");
+                    a.AddObject("removed/2-footprint-clip", name(improved->instance));
+                } else {
+                    a.Add("removed/4-outside-ngio-grid");
+                    a.AddObject("removed/4-outside-ngio-grid", name(improved->instance));
+                }
+            } else {
+                a.Add("kept-by-both");
+            }
+            if (improvedHalf) {
+                a.Add("half-footprint/removed-of-ngio-kept");
+            }
+        }
+        if (improved) {
+            return;
+        }
+        // Kept by the Improved test: what could still hide it?
+        if (const auto anyLayer = volume(half, every, ~0ull)) {
+            const auto& instance = world_.Instance(anyLayer->instance);
+            const auto layer = world_.Model(instance.model).pieces[anyLayer->piece].layer;
+            a.Add("kept-but/8-excluded-layer");
+            a.Add("kept-but/8-excluded-layer/" + std::to_string(layer));
+            a.AddObject("kept-but/8-excluded-layer", name(anyLayer->instance) + " layer " +
+                std::to_string(layer));
+            if (volume(settings_.radius, every, ~0ull)) {
+                a.Add("kept-but/8-excluded-layer/at-ngio-radius");
+            }
+        }
+        if (settings_.auditBoxes && settings_.auditBoxKind) {
+            if (const auto box = settings_.auditBoxes->QueryCapsule(*worldspace_, low, top,
+                    half, ~0ull, any, any)) {
+                const auto& kind = (*settings_.auditBoxKind)[box->instance];
+                const auto& instance = settings_.auditBoxes->Instance(box->instance);
+                char text[96];
+                std::snprintf(text, sizeof text, "%s:%06X", instance.basePlugin.c_str(),
+                    instance.baseLocalId);
+                const auto reason = kind.substr(0, kind.find(' '));
+                a.Add("kept-but/5-6-box");
+                a.Add("kept-but/5-6-box/" + kind);
+                a.AddObject("kept-but/5-6-box/" + reason, text + std::string(" ") + kind);
+                if (settings_.auditBoxes->QueryCapsule(*worldspace_, low, top,
+                        settings_.radius, ~0ull, any, any)) {
+                    a.Add("kept-but/5-6-box/at-ngio-radius");
+                }
+            }
+        }
+        const auto& up = above();
+        if (up.facing == 'U') {
+            a.Add("kept-but/9-buried");
+            a.Add(std::string("kept-but/9-buried/gap") + gapBucket(up.gap));
+            a.AddObject("kept-but/9-buried", name(up.instance));
+        }
+    }
+
     GrassSceneQueryResult NgioWorldSceneQuery::Evaluate(
         const GrassSceneCandidate& candidate) const
     {
@@ -1850,12 +2090,18 @@ namespace ogc
         // checks nor sizes the capsule.
         if (settings_.ignoredGrass &&
             settings_.ignoredGrass->contains(candidate.runtimeGrassFormId)) {
+            if (settings_.audit) {
+                audit_.Add("ignored-grass");
+            }
             return result;
         }
         if (!firstRadius_) {
             firstRadius_ = NgioCheckRadius(settings_, candidate.objectBounds);
         }
         if (!worldspace_) {
+            if (settings_.audit) {
+                audit_.Add("no-scene-worldspace");
+            }
             return result;
         }
         ++checks_;
@@ -1998,6 +2244,13 @@ namespace ogc
         if (hit) {
             ++rejections_;
             result.status = GrassSceneQueryStatus::rejected;
+        }
+        if (settings_.audit) {
+            if (moved) {
+                audit_.Add("cliff-relocated");
+            } else {
+                Audit(candidate, hit, present);
+            }
         }
         // Research: OGC_NGIO_TRACE_CELL=X,Y prints every check in that cell,
         // inputs as hex floats, with the clearance to the nearest piece.

@@ -1,5 +1,48 @@
 # Research log
 
+## 2026-12-20 - Improved mode audit on three load orders
+
+**Confirmed (runs):** `OGC_IMPROVED_AUDIT` classifies every Match NGIO check
+without changing output (all caches byte-identical with it on and off; the
+1,135-plugin output with it off matches the stored `bench/ngio` benchmark).
+Results, causes and method:
+[E-improved-mode-audit](experiments/E-improved-mode-audit.md). Largest
+effects: footprint clipping at the grass's full OBND half-span (830,215
+Frostbound checks, 7.9% of what NGIO keeps), buried grass (314,497), grass
+in tree trunks and non-collidable shrubs on layers 9 and 15 (170,965 at
+NGIO's radius). Objects without collision are almost all effects, sky and
+markers; the rest are shrubs.
+
+## 2026-12-20 - Seasons of Skyrim and grass caches (source review)
+
+**Confirmed (source, Seasons of Skyrim `09d30b121a21ef0cf6b322ca9b84a0337b1bbe64`):**
+the plugin changes grass in two ways, both at runtime:
+
+- `include/LandscapeSwap.h` (namespace `Grass`) replaces the engine's
+  land-texture grass-list getter (`RELOCATION_ID(18414, 18845)`) so a
+  texture returns its seasonal swap's grass list (for example snow grass in
+  winter). Swaps come from `Data/Seasons/*_<SUFFIX>.ini` form-swap files and,
+  for winter, from snow variants generated from each texture's material
+  (`src/FormSwapMap.cpp:3-90`, hard-coded Skyrim.esm texture FormIDs).
+- `include/FormSwap.h` swaps a reference's base object when its model is
+  queued (`ModelLoader::QueueReference`, `RELOCATION_ID(12910, 13057)+0x3E`),
+  so statics, trees, activators, furniture, movable statics and flora can
+  change model, and with it collision.
+
+The season follows the in-game month (`src/SeasonManager.cpp:20-45`) or a
+permanent-season setting (`include/Seasons.h:16-24`), per valid worldspace.
+
+**Confirmed (source, NGIO-NG `7027f2cfd0abffaa60e913bf6a05c3b7913dbc55`,
+2026-12-18, and `0173e22`):** NGIO knows about the seasonal grass-list
+getter (`include/GrassControl/Engine.h:5`) but keeps one cache file per
+cell, `Grass\<world>x<x>y<y>.cgid` (`src/Hooks.cpp:849-870`), with no
+season in the name.
+
+**Inference:** with caches loaded (`Only-load-from-cache`), grass types are
+whatever was compiled, so Seasons' seasonal grass does not change with the
+season. Season-specific caches would need a loader that picks a file by
+season; NGIO has none.
+
 ## 2026-12-19 - Caches without NGIO
 
 **Confirmed:** one Frostbound launch with NGIO disabled, the engine's

@@ -1,5 +1,18 @@
 # Current findings
 
+## 2026-12-20 - Most grass "under overhangs" is inside mountains
+
+**Confirmed (measurement, [audit](experiments/E-improved-mode-audit.md)):**
+of the checks Match NGIO rejects although the grass's own space is clear
+(Frostbound 90,960; vanilla 265,469; 1,135 plugins 493,591), 90-92% have an
+up-facing collision triangle straight above, on mountain and cliff meshes.
+Open undersides are 6,146 / 23,451 / 34,526 checks, mostly tree canopies and
+ice floes. **Inference:** collision meshes are wound outward (84% of
+Frostbound's meshes have positive signed volume), so the up-facing cases are
+grass inside a solid. ADR 0125's overhang rule therefore needs an
+inside-solid test; with one, it also finds 314,497 / 795,935 / 3,478,444
+buried instances that Match NGIO keeps. Not yet seen in game.
+
 ## 2026-12-19 - NGIO is required to load the caches in game
 
 **Confirmed (one Frostbound launch, observed in game):** with NGIO disabled,
