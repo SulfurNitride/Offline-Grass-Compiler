@@ -449,6 +449,46 @@ namespace
             "a rock buried under the ground does not clip the footprint");
     }
 
+    // Equal-fraction hits inside one model go to the lowest piece, whatever
+    // order the model's tree visits them in (std::nth_element orders equal
+    // keys differently between standard libraries).
+    void RayTiesGoToLowestPiece()
+    {
+        // 64 copies of a flat pair sharing the edge x = 0 at z = 10: the
+        // first triangle of each pair faces down, the second up.
+        NgioModelCollision model;
+        for (std::uint32_t copy = 0; copy < 64; ++copy) {
+            const auto base = static_cast<std::uint32_t>(model.points.size());
+            model.points.push_back({ 0, -50, 10 });
+            model.points.push_back({ 0, 50, 10 });
+            model.points.push_back({ -50, 0, 10 });
+            model.points.push_back({ 50, 0, 10 });
+            const std::array<std::array<std::uint32_t, 3>, 2> triangles{ {
+                { base, base + 1u, base + 2u },
+                { base, base + 3u, base + 1u },
+            } };
+            for (const auto& t : triangles) {
+                NgioConvexPiece piece;
+                piece.firstPoint = static_cast<std::uint32_t>(model.points.size());
+                piece.pointCount = 3;
+                piece.layer = 1;
+                for (const auto index : t) {
+                    model.points.push_back(model.points[index]);
+                }
+                piece.bounds.minimum = { -50, -50, 10 };
+                piece.bounds.maximum = { 50, 50, 10 };
+                model.pieces.push_back(piece);
+            }
+        }
+        NgioCollisionWorld world;
+        NgioInstance instance;
+        instance.model = world.AddModel(std::move(model));
+        world.AddInstance(0, instance);
+        const auto any = [](const auto&) { return true; };
+        const auto hit = world.NearestRay(0, { 0, 0, 0 }, { 0, 0, 100 }, 1ull << 1u, any);
+        Require(hit && hit->piece == 0u, "a ray through a shared edge reports the lowest piece");
+    }
+
     // --improved visual meshes: layer 62 (closed) counts for contact and
     // inside; layer 61 (open sheets) for contact only; NGIO sees neither.
     void ImprovedVisualLayers()
@@ -506,6 +546,7 @@ int main()
         ImprovedDecision();
         ImprovedFootprintAndTrunks();
         ImprovedVisualLayers();
+        RayTiesGoToLowestPiece();
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';
         return 1;

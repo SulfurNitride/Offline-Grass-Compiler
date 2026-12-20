@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-20 - Same Improved output on Windows and Linux
+
+- A ray through an edge shared by two triangles of one model hit both at
+  the same fraction; the kept hit depended on the order the model's tree
+  visits its pieces, which `std::nth_element` sets differently in libstdc++
+  and the MSVC STL. Equal fractions now go to the lower piece. Improved's
+  output changed in 11 of 7,371 Frostbound caches; Match Vanilla, Match NGIO
+  and grass cliffs are unchanged. Unit test `RayTiesGoToLowestPiece`.
+
 ## 2026-12-20 - MO2 plugin: Improved mode
 
 - The plugin has a third mode, **Improved (beta)**, with its settings:

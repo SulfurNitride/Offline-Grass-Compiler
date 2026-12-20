@@ -297,7 +297,12 @@ namespace ogc
                 const std::span<const std::array<float, 3>> points(
                     model.points.data() + piece.firstPoint, piece.pointCount);
                 auto hit = NgioRayPiece(from, to, points, noRadius ? 0.0F : piece.radius, triangleRadius);
-                if (hit && (!best || hit->fraction < best->fraction)) {
+                // Equal fractions (a ray through a shared edge) go to the
+                // lower piece: the visit order comes from std::nth_element,
+                // which orders equal keys differently in libstdc++ and the
+                // MSVC STL.
+                if (hit && (!best || hit->fraction < best->fraction ||
+                        (hit->fraction == best->fraction && pieceIndex < best->piece))) {
                     hit->piece = pieceIndex;
                     best = hit;
                 }

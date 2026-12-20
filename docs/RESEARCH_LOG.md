@@ -1,5 +1,33 @@
 # Research log
 
+## 2026-12-20 - Windows build under Wine: identical output, slow writes
+
+**Confirmed** (runs, Windows build cross-compiled with clang-cl, Wine
+11.23, against the Linux build): Frostbound Match Vanilla
+`e2b2183c5ef6fdad`, Match NGIO `b61a8e92213ebe3f`, Match NGIO with grass
+cliffs `d9dd227e855587c4`, Improved `1f282eb7518301e8`, and the 1,135-plugin
+list Improved `efa23df2b138fbfb`: byte-identical on both. The one-leaf
+difference of 2026-12-19 is gone. Before the tie fix, Improved differed in
+9 Frostbound leaves: a solid-above ray through the shared edge of two
+coplanar triangles facing opposite ways (instance 114485, pieces 357/358,
+identical fraction 0.0433579236) kept a different piece on each platform,
+because `std::nth_element` (model tree build) orders equal keys differently
+in libstdc++ and the MSVC STL. Both builds are deterministic run to run.
+New Linux Improved hashes: Frostbound `1f282eb7518301e8`, vanilla
+`eb941234860ca5ae`, large list `efa23df2b138fbfb`.
+
+**Confirmed** (timing under Wine): Frostbound 18-19 s per mode (Linux
+3.3-4.0 s), of which writing is 11.7 s; the large list 72.5 s with 50.8 s of
+writing (Linux 11.3 s, 0.8 s). The cost per written file rises linearly
+with the files already in the folder (0.2 ms at 500 to 1.7 ms at 7,000
+publications), so total write time grows with the square of the file
+count. Removing `MOVEFILE_WRITE_THROUGH` or the per-file directory-chain
+check changed little. **Inference:** Wine resolves each lookup or creation
+of a not-yet-existing name by scanning the directory case-insensitively;
+each file makes several such lookups (destination checks at staging and at
+publishing, temporary-file creation, the rename). **Unknown:** time on
+native Windows (NTFS has no such scan).
+
 ## 2026-12-20 - Visual meshes (#7) built and measured
 
 **Confirmed** (decoder against nifly 965a1da1be7bff145b7b3435def5c04d6e8c8cce,
