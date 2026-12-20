@@ -872,6 +872,25 @@ namespace
             std::chrono::steady_clock::now() - start).count();
     }
 
+    // Wall time per phase of main, in order (phase-times event). Each Mark
+    // closes the running phase and starts the next.
+    struct PhaseClock
+    {
+        std::chrono::steady_clock::time_point last{ std::chrono::steady_clock::now() };
+        std::string current{ "startup" };
+        std::vector<std::pair<std::string, double>> done;
+
+        void Mark(std::string next)
+        {
+            const auto now = std::chrono::steady_clock::now();
+            done.emplace_back(std::move(current),
+                std::chrono::duration<double>(now - last).count());
+            current = std::move(next);
+            last = now;
+        }
+    };
+    PhaseClock phases;
+
     double EstimateRemaining(
         double elapsed,
         std::size_t completed,
@@ -1394,6 +1413,7 @@ int main(int argc, char** argv)
         ogc::kTexturePctThresholdSettingKey,
         resolvedSettings.value.texturePctThreshold));
 
+    phases.Mark("scan");
     std::vector<PluginInput> inputs;
     inputs.reserve(static_cast<std::size_t>(pluginCount));
     std::size_t scannedBytes = 0;
@@ -1448,6 +1468,8 @@ int main(int argc, char** argv)
     // The object-aware scene needs only the plugins and the archives, both
     // read-only from here on: build it while the cells are planned. Declared
     // after both, so an early return waits for it before they go away.
+    // Background build time of the object scene (seconds).
+    std::atomic<double> objectSceneBuildSeconds{ 0.0 };
     std::future<ogc::NgioWorldBuildResult> objectSceneBuild;
     if (cli.objectAware) {
         std::vector<const ogc::ScannedPluginSnapshot*> snapshots;
@@ -1458,12 +1480,17 @@ int main(int argc, char** argv)
         buildOptions.threads = threads;
         buildOptions.auditBoxes = std::getenv("OGC_IMPROVED_AUDIT") != nullptr;
         objectSceneBuild = std::async(std::launch::async,
-            [snapshots = std::move(snapshots), &assetSources, buildOptions] {
-                return ogc::BuildNgioCollisionWorld(
+            [snapshots = std::move(snapshots), &assetSources, buildOptions,
+                &objectSceneBuildSeconds] {
+                const auto buildStarted = std::chrono::steady_clock::now();
+                auto result = ogc::BuildNgioCollisionWorld(
                     snapshots, assetSources.sources, buildOptions);
+                objectSceneBuildSeconds = SecondsSince(buildStarted);
+                return result;
             });
     }
 
+    phases.Mark("resolve");
     std::vector<ogc::PluginHeader> headers;
     std::vector<ogc::PluginIndex> indexes;
     headers.reserve(inputs.size());
@@ -1582,6 +1609,7 @@ int main(int argc, char** argv)
             std::to_string(authoringCounters.assets));
     }
 
+    phases.Mark("index-records");
     std::map<Key, CellDefinition> cellDefinitions;
     std::map<Key, WorldspaceDefinition> worldspaceDefinitions;
     std::map<Key, ogc::GrassRecord> grassDefinitions;
@@ -2179,6 +2207,7 @@ int main(int argc, char** argv)
     // Without collision preflight, placement needs only the job's own inputs,
     // so it runs after the loop, in parallel.
     const bool deferPlacement = compileBaseLand && !collisionScenePreflight;
+    phases.Mark("plan-cells");
     const auto planningStarted = std::chrono::steady_clock::now();
     for (std::size_t position = 0; position < winners.value.size(); ++position) {
         const auto& winner = winners.value[position];
@@ -2736,6 +2765,7 @@ int main(int argc, char** argv)
     // Fixed Dimensions worlds (DATA 0x40) always load the square
     // around WCTR. Confirmed on all 13 five-master 0x40 worlds with
     // grass, KatariahWorld and FallowstoneCaveWorldEnd included.
+    phases.Mark("ngio-schedule");
     const auto fixedCenterOf = [](const WorldspaceDefinition& definition) {
         std::optional<std::array<std::int32_t, 2>> fixedCenterCell;
         if (definition.record.flags &&
@@ -2786,7 +2816,9 @@ int main(int argc, char** argv)
             EmitError("--mode object-aware needs the NGIO task grid");
             return EXIT_FAILURE;
         }
+        phases.Mark("object-scene-wait");
         objectScene = objectSceneBuild.get();
+        phases.Mark("object-settings");
         if (!objectScene.world) {
             EmitError("object-aware scene: " + objectScene.error);
             return EXIT_FAILURE;
@@ -3402,6 +3434,7 @@ int main(int argc, char** argv)
         // (Inference, 3 of 3 launches), then the visit's other new cells
         // row by row from the bottom left. A cell's first candidate does not
         // depend on the radius, so the cells are placed until one has one.
+        phases.Mark("ngio-radius");
         if (objectScene.world && !cli.ngioCapsuleRadius) {
             std::map<std::tuple<Key, std::int32_t, std::int32_t>, std::size_t> jobAt;
             for (std::size_t index = 0; index < jobs.size(); ++index) {
@@ -3507,6 +3540,7 @@ int main(int argc, char** argv)
         // Each worker writes only its own job; failures are reported in job
         // order below.
         std::vector<char> summaryOverflowed(jobs.size());
+        phases.Mark("place-cells");
         ParallelFor(jobs.size(), threads, [&](std::size_t index) {
             auto& job = jobs[index];
             if (!job.placementDeferred) {
@@ -3553,6 +3587,7 @@ int main(int argc, char** argv)
             placements[index].reset();
         }
     }
+    phases.Mark("ngio-task-grid");
     std::ranges::sort(jobs, [](const CellJob& left, const CellJob& right) {
         return std::tie(
                    left.worldspace.plugin,
@@ -3735,6 +3770,7 @@ int main(int argc, char** argv)
         neighborCache.Reset();
     }
 
+    phases.Mark("assemble");
     std::size_t generationFailedCells = generateGrass ?
         missingCellCoordinates + missingContextReferences : 0u;
     std::size_t generationBlockedCells = 0;
@@ -4224,6 +4260,7 @@ int main(int argc, char** argv)
                 }
             }
         }
+    phases.Mark("write");
     if (generateGrass) {
         std::map<std::string, std::size_t> destinations;
         std::vector<std::size_t> skippedDuplicatePriors;
@@ -4777,6 +4814,7 @@ int main(int argc, char** argv)
     }
     }
 
+    phases.Mark("summary");
     std::map<Key, WorldspaceSummary> worldspaces;
     for (const auto& job : jobs) {
         auto& world = worldspaces[MakeKey(job.worldspace)];
@@ -5637,6 +5675,20 @@ int main(int argc, char** argv)
             ",\"consumed_rejections\":" +
             std::to_string(summary.consumedRejections) +
             ",\"incomplete_samples\":[" + samples + "]");
+    }
+    phases.Mark("end");
+    {
+        std::string fields = "\"event\":\"phase-times\",\"phases\":[";
+        bool first = true;
+        for (const auto& [name, seconds] : phases.done) {
+            fields += std::string(first ? "" : ",") + "{\"phase\":" + JsonString(name) +
+                ",\"seconds\":" + JsonNumber(static_cast<float>(seconds)) + "}";
+            first = false;
+        }
+        fields += "],\"object_scene_build_seconds\":" +
+            JsonNumber(static_cast<float>(objectSceneBuildSeconds.load())) +
+            ",\"total_seconds\":" + JsonNumber(static_cast<float>(SecondsSince(started)));
+        Emit(fields);
     }
     Emit(
         "\"event\":\"complete\",\"worldspaces_total\":" +

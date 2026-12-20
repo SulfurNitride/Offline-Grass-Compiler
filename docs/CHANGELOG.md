@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-20 - Phase timers
+
+- `offline_compile_plan` ends with a `phase-times` event: wall time of each
+  phase in order, the object scene's background build time, and the total.
+  Output caches unchanged.
+
 ## 2026-12-20 - `--improved` changes 2 and 3: footprint and tree trunks
 
 - `--improved` also removes grass whose footprint (a quarter of its width,
