@@ -1,5 +1,12 @@
 # Research log
 
+## 2026-12-19 - Caches without NGIO
+
+**Confirmed:** one Frostbound launch with NGIO disabled, the engine's
+loader enabled (`bAllowLoadGrass=1`) and grass creation off
+(`bAllowCreateGrass=0`) showed no grass anywhere, so the compiler's caches
+were not loaded. The profile was restored from backups afterwards.
+
 ## 2026-12-19 - Where the compiler's peak memory goes
 
 **Confirmed (1,135-plugin test load order, RSS sampled by stage):** memory

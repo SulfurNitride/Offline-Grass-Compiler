@@ -1,5 +1,17 @@
 # Current findings
 
+## 2026-12-19 - NGIO is required to load the caches in game
+
+**Confirmed (one Frostbound launch, observed in game):** with NGIO disabled,
+`[Grass] bAllowLoadGrass=1` and `bAllowCreateGrass=0` in the profile
+`Skyrim.ini`, and the compiler's 7,371 caches enabled, no grass appears.
+The engine's own cache loader does not load them without NGIO.
+
+**Inference:** NGIO's cache patches (`src/GidFileCache.cpp` at NGIO-NG
+`0173e22`, which also sets `bAllowLoadGrass` at runtime) are what make the
+loader work. Which patch is needed is **Unknown**. NGIO stays a requirement
+in the README, the MO2 plugin documentation and the release notes.
+
 ## 2026-12-19 - Grass cliffs reach 95% with Havok's body order and float normals
 
 **Confirmed (runs C, C2):** cliffs mode matches 4,686 of the 4,921 leaves

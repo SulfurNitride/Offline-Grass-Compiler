@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-19 - NGIO confirmed required in game
+
+- Recorded an in-game test: without NGIO, `bAllowLoadGrass=1` does not load
+  the compiler's caches (no grass). FINDINGS and RESEARCH_LOG updated.
+
 ## 2026-12-19 - v1.1.0
 
 - Compiler version 1.1.0: Match NGIO (`--mode object-aware`) with NGIO's
