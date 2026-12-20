@@ -1,5 +1,30 @@
 # Research log
 
+## 2026-12-20 - What #7 (visual meshes) would cover
+
+**Confirmed** (earlier `OGC_IMPROVED_AUDIT` runs, OBND boxes of references
+without usable collision; kept grass whose space touches such a box):
+Frostbound 6,190,114, vanilla 10,539,946, 1,135-plugin list 25,841,031. The
+top 200 objects hold 99.8-100% of it. By model path they are almost all
+effects and sky: `FXDweSteam01`, falling and blowing snow, drips, mist and
+fog volumes, `Sky\CloudDistant*`, markers. With `Effects\`, `Sky\`,
+`Markers\`, `Magic\`, `Water\` and fog/cloud/marker names removed, 64
+(Frostbound) and 59 (large list) of the 200 remain, with 58,486 and 308,267
+box touches: mostly shrubs, bushes, ferns and thickets (left alone by ADR
+0125), window glow cards and river effect meshes (not solid), and a few
+solid wooden objects: `ReachBranchPile01/02`, `CoastDriftWood01-03`.
+
+**Inference:** visual meshes would change little grass if effects, alpha
+foliage and glow cards are excluded: the solid remainder is driftwood and
+branch piles, and boxes overstate their triangles. Radium
+(`/home/luke/Documents/Radium`, `src/nif_context/nifly_bridge.cpp`) reads
+per shape the shader block, shader type and flags and the NiAlphaProperty,
+the fields needed to exclude effect, alpha-tested and glow shapes;
+this project's `NifGeometry` reads `BSTriShape`/`NiTriShape` triangles but
+skips shader and alpha references. Radium's full-profile audit read 62,722
+NIFs with no failures (`audit-output/red-face-nif-audit.json`, 38 s for the
+whole audit).
+
 ## 2026-12-20 - Parallel staging of cache writes
 
 **Confirmed** (runs): byte-identical caches for Match NGIO and `--improved`
