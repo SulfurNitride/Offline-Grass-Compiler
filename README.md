@@ -39,6 +39,8 @@ NGIO installed with *Use-grass-cache* on.
 
 ## Limitations
 
+**Tested on Linux only.** Every result here was checked on Linux: the Linux build natively and the Windows build under Wine/Proton. Both give byte-identical output, but the Windows build and the MO2 plugin have not yet been run on real Windows. Reports from Windows users are welcome.
+
 Some NGIO options are not supported yet (`Ray-cast-texture-forms`,
 `*_NGIO.ini` configs, Super-dense-grass); the compiler warns when they are set.
 Anything it cannot reproduce is reported, never guessed. Details are in

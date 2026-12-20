@@ -17,6 +17,9 @@
   three modes (Match Vanilla, Match NGIO, Match NGIO with cliffs; 7,371 files
   each). Under Wine each mode takes about 24 s: per-file filesystem calls
   dominate. Portable CTest 66/66.
+- All v1.1.0 testing ran on Linux (native build, and the Windows build under
+  Wine/Proton); nothing has been run on real Windows yet. The README and the
+  release notes say so.
 
 ## 2026-12-19 - Lower peak memory between placement and assembly
 
