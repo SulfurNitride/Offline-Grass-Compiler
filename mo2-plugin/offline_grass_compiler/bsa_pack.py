@@ -2,9 +2,12 @@
 
 The archive is written by bsa-ba2-tool (MIT, bundled in bin/), the plugin
 here. Skyrim loads an archive only beside an active plugin of the same base
-name, so each archive gets an empty ESL-flagged .esp. NGIO shows a "grass
-cache files are missing" box when Data/Grass is empty, so a short note file
-stays in Grass/; NGIO's own cleanup only touches .cgid, .dgid and .fail.
+name, so each archive gets an empty ESL-flagged .esp.
+
+NGIO 2.3 shows a "grass cache files are missing" box at the main menu when
+its index of loose Data/Grass/<world>x<X>y<Y>.cgid files is empty (unless
+Load-from-BSA is on), so Grass/ keeps an empty marker cache named for a
+worldspace that does not exist: indexed, never loaded. A note explains it.
 
 Nothing here needs Qt, so it can be tested on its own.
 """
@@ -19,6 +22,9 @@ from dataclasses import dataclass, field
 
 TOOL_NAME = "bsa-ba2-tool.exe" if os.name == "nt" else "bsa-ba2-tool"
 NOTE_PREFIX = "Grass cache is in "
+# Parsed by NGIO's cache index as world "offlinegrasscompilerpacked", cell
+# (0, 0); no worldspace has that editor ID, so the game never opens it.
+MARKER_NAME = "OfflineGrassCompilerPackedx0000y0000.cgid"
 
 
 class PackError(Exception):
@@ -163,11 +169,14 @@ def pack_grass(mod_folder: str, base_name: str, tool: str | None = None,
     os.makedirs(grass)
     note = NOTE_PREFIX + (result.archives[0] if len(result.archives) == 1
                           else f"{base_name} Part 1-{len(result.archives)}.bsa") + ".txt"
+    open(os.path.join(grass, MARKER_NAME), "wb").close()
     with open(os.path.join(grass, note), "w", encoding="utf-8") as handle:
         handle.write(
             "The grass cache files of this mod are packed into "
             + ", ".join(result.archives) + ", loaded by the plugin(s) "
             + ", ".join(result.plugins) + ".\n"
-            "This note keeps the Grass folder from being empty: NGIO warns at the main menu "
-            "when it is (unless Load-from-BSA is on in GrassControl.ini).\n")
+            "NGIO warns at the main menu when it finds no loose cache files (unless "
+            "Load-from-BSA is on in GrassControl.ini). " + MARKER_NAME + " is an empty "
+            "placeholder for a worldspace that does not exist, so the warning stays away; "
+            "the game never loads it.\n")
     return result

@@ -1,5 +1,33 @@
 # Research log
 
+## 2026-12-21 - NGIO 2.3 reads archived caches only in cache-only mode
+
+**Confirmed** (user, in game): with the plugin's packed output and only a
+`.txt` note in `Grass/`, NGIO still showed its missing-cache message. The
+installed NGIO-NG is **2.3.1** (DLL file version), not the `cae68b6` source
+read before. **Confirmed** (source, NGIO-NG `519649f`, the 2.3.0 tree
+before the 2.3.2 bump `d04b10c`; same code at `7027f2c`):
+
+- `src/Main.cpp:84`: the message shows when `GrassCacheIndex::Empty()`;
+  `src/DistantGrass.cpp` `GrassCacheIndex::Scan/AddFile` index only loose
+  `Data/Grass/<world>x<X>y<Y>.cgid` names. Other files do not count.
+- `Only-load-from-cache = true` (`src/Hooks.cpp:586`): cells in range load
+  through `CacheOnlyCells::Load` → `AddCellGrassFromFile`, the game's own
+  loader, without the index, so archives work. This is the user's setting,
+  which explains the earlier test.
+- Off: whether a cell uses its cache comes from the index
+  (`DistantGrass.cpp:299/346/827/833`, `GrassPatchCreation.cpp:391`).
+  **Inference:** packed caches are then ignored and NGIO builds the grass
+  in game; distant cells get LOD only. In `7027f2c`,
+  `GrassPatchCreation::UsesCache` also reads archives for loaded cells when
+  `Load-from-BSA` is on; distant cells still use the index.
+
+Change: the packed mod keeps an empty marker
+`OfflineGrassCompilerPackedx0000y0000.cgid` (indexed as world
+`offlinegrasscompilerpacked`, which no worldspace is, so never loaded); the
+plugin advises against packing when `Only-load-from-cache` is off.
+**Hypothesis:** the marker stops the message; to check in game.
+
 ## 2026-12-21 - NGIO loads grass caches from a BSA, extended distance included
 
 **Confirmed** (in game, Frostbound, user's test): the Frostbound Match NGIO
@@ -13,7 +41,8 @@ that distant cells would lose their grass. **Confirmed:** with
 `Load-from-BSA = false` NGIO showed its "grass cache missing" message at
 the main menu; NGIO-NG `cae68b6` `src/Main.cpp:33` shows it only when
 `data/grass` is missing or empty, so a note file there suppresses it
-(**Inference**, not yet checked in game). Archive checked offline: our own
+(**Inference**, refuted the same day for the installed NGIO 2.3.1; see the
+entry above). Archive checked offline: our own
 BSA reader reads back all 7,371 files identical to the loose ones; the
 Linux and Windows (Wine) builds of the packer write byte-identical archives.
 

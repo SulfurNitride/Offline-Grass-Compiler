@@ -390,8 +390,10 @@ def main(argv):
         check(names == ["Grass", "OGC BSA Test.bsa", "OGC BSA Test.esp", "meta.ini"] or
               names == ["Grass", "OGC BSA Test.bsa", "OGC BSA Test.esp"], f"bsa: mod holds {names}")
         note = os.listdir(packed / "Grass")
-        check(len(note) == 1 and note[0] == "Grass cache is in OGC BSA Test.bsa.txt",
-              f"bsa: only the note stays in Grass ({note})")
+        check(sorted(note) == sorted(["Grass cache is in OGC BSA Test.bsa.txt",
+                                      dialog.bsa_pack.MARKER_NAME]) and
+              (packed / "Grass" / dialog.bsa_pack.MARKER_NAME).stat().st_size == 0,
+              f"bsa: only the note and the empty marker stay in Grass ({note})")
         esp = (packed / "OGC BSA Test.esp").read_bytes()
         check(esp == dialog.bsa_pack.light_plugin_bytes() and
               int.from_bytes(esp[8:12], "little") & 0x200, "bsa: the plugin is an empty ESL")

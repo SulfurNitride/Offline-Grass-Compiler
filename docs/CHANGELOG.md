@@ -16,6 +16,13 @@
   grass-cache mod. A rebuild removes the previous archive and plugin.
   Over 2 GiB the cache splits into `<mod> Part N.bsa` + `.esp` pairs.
   See [the experiment](experiments/E-grass-cache-in-bsa.md).
+- Fix (same day, second in-game try): NGIO 2.3 checks for loose
+  `<world>x<X>y<Y>.cgid` files, not a non-empty folder, so the packed mod
+  keeps an empty marker `OfflineGrassCompilerPackedx0000y0000.cgid` (a
+  worldspace that does not exist; never loaded). With NGIO's
+  `Only-load-from-cache` off the plugin asks with a warning (default No),
+  even when packing is the remembered choice: NGIO 2.3 then uses only
+  loose caches.
 - Fix (same day, first in-game try): the plugin was enabled before Fluorine
   listed it ("Plugin not found"); it now waits until the plugin list has
   it (up to 15 s, then says to tick it). A rebuild no longer reads the

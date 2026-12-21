@@ -49,9 +49,13 @@ Build the package with `scripts/package-mo2-plugin.sh`, then unzip
   empty light plugin `<mod>.esp` that makes the game load it (light plugins
   do not count toward the plugin limit) and enables that plugin. The
   archive is checked against the build before the loose files go; if
-  packing fails, the loose files stay. A note file stays in `Grass/` so NGIO
-  does not warn about missing caches at the main menu. NGIO loads caches
-  from the archive, extended grass distance included (tested in game).
+  packing fails, the loose files stay. `Grass/` keeps a note and an empty
+  marker cache (`OfflineGrassCompilerPackedx0000y0000.cgid`, for a
+  worldspace that does not exist) so NGIO does not warn about missing
+  caches at the main menu. Needs NGIO's `Only-load-from-cache = true`: NGIO
+  2.3 reads caches from an archive only then (tested in game, extended
+  grass distance included); with it off, the plugin advises keeping the
+  files loose.
   Packing uses [bsa-ba2-tool](https://github.com/SulfurNitride/Rust-BSA-BA2-Handler)
   (MIT, bundled).
 - **Enable the mod**: enables the output mod and moves it to top priority.

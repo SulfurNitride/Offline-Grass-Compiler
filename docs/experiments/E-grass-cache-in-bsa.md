@@ -30,8 +30,18 @@ into `Offline Grass Cache BSA Test.bsa` with an empty ESL
 **Confirmed:** grass visible from Riverwood almost to Whiterun; the
 missing-cache message showed at the main menu.
 
+## Second test (2026-12-21, plugin's packed output)
+
+**Confirmed:** a `.txt` note in `Grass/` does not stop the message. NGIO
+installed is 2.3.1, whose check is its loose `.cgid` index (see the
+research log). The plugin now also leaves an empty marker
+`OfflineGrassCompilerPackedx0000y0000.cgid`.
+
 ## Open
 
-- **Inference:** a note file in `Grass/` stops the main-menu message.
-  Check in game with the plugin's packed output and `Load-from-BSA = false`.
+- **Hypothesis:** the marker stops the main-menu message (NGIO 2.3.1,
+  `Load-from-BSA = false`). Check in game.
+- **Inference:** with `Only-load-from-cache = false`, NGIO 2.3 ignores
+  packed caches and builds grass in game. Not tested; the plugin advises
+  against packing in that case.
 - **Unknown:** loading speed versus loose files; not measured.

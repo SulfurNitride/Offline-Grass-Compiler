@@ -723,17 +723,27 @@ class CompilerDialog(QDialog):
     def _decide_pack(self, files: int) -> bool:
         """Whether to pack the result into a BSA: the setting, or ask."""
         choice = self._after_build.currentData()
-        if choice != "ask":
+        # NGIO 2.3 reads archived caches only with Only-load-from-cache on;
+        # otherwise it decides from the loose files and builds grass in game.
+        ngio = inputs.read_ngio_settings(self._organizer)
+        cache_only = ngio.flag("GrassConfig", "Only-load-from-cache")
+        if choice == "loose" or (choice == "bsa" and cache_only):
             return choice == "bsa"
         box = QMessageBox(self)
         box.setWindowTitle(PLUGIN_NAME)
         box.setIcon(QMessageBox.Icon.Question)
         box.setText(f"Pack the {files:,} grass cache files into a BSA with an empty ESL plugin?")
-        box.setInformativeText(
-            "One archive instead of thousands of loose files. The game loads it through a light "
-            "plugin of the same name, which does not count toward the plugin limit.")
+        info = ("One archive instead of thousands of loose files. The game loads it through a light "
+                "plugin of the same name, which does not count toward the plugin limit.")
+        if not cache_only:
+            info += ("\n\nNot recommended with your settings: NGIO's Only-load-from-cache is off "
+                     "in GrassControl.ini. Then NGIO only uses loose cache files and builds the "
+                     "grass of packed cells while you play instead. Keep the files loose, or set "
+                     "Only-load-from-cache = true.")
+        box.setInformativeText(info)
         box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-        box.setDefaultButton(QMessageBox.StandardButton.Yes)
+        box.setDefaultButton(QMessageBox.StandardButton.Yes if cache_only
+                             else QMessageBox.StandardButton.No)
         remember = QCheckBox("Remember my choice")
         box.setCheckBox(remember)
         pack = box.exec() == QMessageBox.StandardButton.Yes

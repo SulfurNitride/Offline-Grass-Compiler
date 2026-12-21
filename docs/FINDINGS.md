@@ -2,10 +2,13 @@
 
 ## 2026-12-21 - Grass caches work from a BSA
 
-**Confirmed** in game: NGIO loads `.cgid` files from a BSA that an active
-(empty, ESL) plugin loads, including NGIO's extended grass distance. Its
-`Load-from-BSA` setting only silences the main-menu missing-cache message,
-which a non-empty `Data/Grass` also avoids (**Inference**, `src/Main.cpp:33`).
+**Confirmed** in game with NGIO 2.3.1 and `Only-load-from-cache = true`:
+NGIO loads `.cgid` files from a BSA that an active (empty, ESL) plugin
+loads, including NGIO's extended grass distance. In that mode every cell
+loads through the game's file loader. **Inference** (source): with it off,
+NGIO 2.3 decides from an index of loose `.cgid` files and ignores packed
+ones. The main-menu message checks that index, so only a loose
+`<world>x<X>y<Y>.cgid` name silences it (or `Load-from-BSA = true`).
 [E-grass-cache-in-bsa](experiments/E-grass-cache-in-bsa.md).
 
 ## 2026-12-20 - Visual meshes are solid only when closed and wound outward
