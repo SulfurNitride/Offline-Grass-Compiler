@@ -5,6 +5,7 @@
 #include "ogc/NifGeometry.h"
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -49,6 +50,8 @@ namespace ogc
         std::size_t requestIndex{};
         FormKey grass;
         NifGeometryStatus nifStatus{ NifGeometryStatus::invalidHeader };
+        // For an unreadable model: the asset source that supplied it.
+        std::optional<AssetProvenance> provenance;
 
         [[nodiscard]] explicit operator bool() const noexcept
         {

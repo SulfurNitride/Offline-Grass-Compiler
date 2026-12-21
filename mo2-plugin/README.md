@@ -39,6 +39,11 @@ Build the package with `scripts/package-mo2-plugin.sh`, then unzip
   (`Grass-cliffs-forms`) moves up onto the cliff instead of being removed.
   Beta: matches 95% of stable cells; some cells place grass differently
   after a cliff move.
+- **Skip grass models the compiler cannot read** (default on): a grass mesh
+  the compiler cannot read is left out, as a missing one is, and the log
+  names the file, the mod that supplies it and why
+  (`--skip-unreadable-grass-models`). Off, the build stops at the first one.
+  Please report such files; *Copy log* copies the whole log.
 - **Enable the mod**: enables the output mod and moves it to top priority.
 - **Disable other grass-cache mods**: shown when other active mods supply
   `Grass/*.cgid` files, which would otherwise mix with the new caches.

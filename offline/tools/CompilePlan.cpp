@@ -1830,6 +1830,33 @@ int main(int argc, char** argv)
                             JsonString(normalized.path) +
                             ",\"policy\":\"skip-parameter\""
                             ",\"evidence\":\"engine-tested\"");
+                    } else if (asset.status == ogc::AssetReadStatus::found &&
+                        cli.skipUnreadableGrassModels) {
+                        // A model the compiler cannot decode is skipped like
+                        // a missing one when asked. That the engine also
+                        // skips a NIF it cannot load is an inference, so the
+                        // event says so.
+                        const auto geometry =
+                            ogc::DecodeSseGrassNifGeometry(asset.bytes);
+                        if (!geometry) {
+                            modelMissing = true;
+                            std::string source = asset.provenance.sourceName;
+                            for (const auto& specification : assetSources.specifications) {
+                                if (specification.sourceName == asset.provenance.sourceName) {
+                                    source = specification.path.string();
+                                }
+                            }
+                            Emit(
+                                "\"event\":\"unreadable-grass-model\",\"grass\":" +
+                                JsonString(FormKeyText(formKey)) +
+                                ",\"model_path\":" +
+                                JsonString(normalized.path) +
+                                ",\"source\":" + JsonString(source) +
+                                ",\"bytes\":" + std::to_string(asset.bytes.size()) +
+                                ",\"error\":" + JsonString(geometry.error) +
+                                ",\"policy\":\"skip-parameter\""
+                                ",\"evidence\":\"inference\"");
+                        }
                     }
                 }
             }
@@ -3939,10 +3966,21 @@ int main(int argc, char** argv)
             requests,
             assetSources.sources);
         if (!catalog) {
+            // Name the mod folder or archive that supplied the model.
+            std::string from;
+            if (catalog.provenance) {
+                for (const auto& specification : assetSources.specifications) {
+                    if (specification.sourceName == catalog.provenance->sourceName) {
+                        from = "; supplied by " + specification.path.string() +
+                            (catalog.provenance->location.empty() ? std::string() :
+                                " (" + catalog.provenance->location + ")");
+                    }
+                }
+            }
             EmitError(
                 "grass geometry " + FormKeyText(catalog.grass) +
                 " at request " + std::to_string(catalog.requestIndex) +
-                ": " + catalog.error);
+                ": " + catalog.error + from);
             return EXIT_FAILURE;
         }
         resolvedGeometry.reserve(catalog.entries.size());

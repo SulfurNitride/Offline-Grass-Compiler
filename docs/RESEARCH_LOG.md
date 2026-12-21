@@ -1,5 +1,14 @@
 # Research log
 
+## 2026-12-21 - A user's grass model the compiler cannot read
+
+**Confirmed** (user report, 974 plugins, Match NGIO): the build stopped at
+`skyrim.esm:048749` (`RockGrass01`). The winning `RockGrass01.nif` from an
+unknown mod failed the NIF header check: either fewer than 2 blocks, more
+than 1,048,576 blocks, or a header cut short. **Hypothesis:** the engine
+skips such a model as it skips a missing one. Plan in
+[the experiment](experiments/E-unreadable-grass-model.md).
+
 ## 2026-12-21 - First per-step timing from a Windows user
 
 **Confirmed** (the user's report, test2 build, 11 plugins, Match Vanilla):

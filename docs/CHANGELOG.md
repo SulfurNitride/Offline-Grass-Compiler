@@ -1,5 +1,19 @@
 # Change log
 
+## 2026-12-21 - Unreadable grass models: clearer error, option to skip
+
+- A grass model the compiler cannot read now names the check that failed
+  (too few blocks, implausible block count, header cut short), the file
+  size and the mod folder or archive that supplied it. Before, the error
+  gave only the GRAS FormKey.
+- `--skip-unreadable-grass-models` skips such a model like a missing one
+  and reports an `unreadable-grass-model` event (`"evidence":"inference"`).
+  Without it the build stops, as before. Output is unchanged when every
+  model reads.
+- MO2 plugin: *Skip grass models the compiler cannot read* (on by default),
+  log lines asking for a report with the mod's name, and a *Copy log*
+  button. See [the experiment](experiments/E-unreadable-grass-model.md).
+
 ## 2026-12-21 - Refactor plan and output lock
 
 - `docs/REFACTOR_PLAN.md`: the handoff for the refactor (inventory of

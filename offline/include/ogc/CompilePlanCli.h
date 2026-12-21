@@ -63,6 +63,9 @@ namespace ogc
         bool improvedNoTrunks{};
         // --improved-no-visual: leave visual meshes out.
         bool improvedNoVisual{};
+        // --skip-unreadable-grass-models: skip a grass model whose NIF the
+        // compiler cannot read, like a missing one, instead of stopping.
+        bool skipUnreadableGrassModels{};
         std::optional<std::string> ngioGrassCliffForms;
         // Research: predict labelled NGIO checks with the Match NGIO scene.
         std::optional<std::filesystem::path> ngioCheckEvalPath;

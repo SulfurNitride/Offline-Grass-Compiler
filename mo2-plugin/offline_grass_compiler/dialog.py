@@ -10,7 +10,7 @@ import time
 import mobase
 from PyQt6.QtCore import QProcess, QSize, Qt
 from PyQt6.QtWidgets import (
-    QButtonGroup, QCheckBox, QDialog, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
+    QApplication, QButtonGroup, QCheckBox, QDialog, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
     QFrame, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
     QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
 from . import inputs
 
 PLUGIN_NAME = "Offline Grass Compiler"
+ISSUES_URL = "https://github.com/SulfurNitride/Offline-Grass-Compiler/issues"
 BUILD_FOLDER = ".ogc-build"
 OWNER_KEY = "created_by_offline_grass_compiler"
 INVALID_NAME_CHARACTERS = set('<>:"/\\|?*')
@@ -79,6 +80,19 @@ _PHASES = {
 
 def _seconds(value: float) -> str:
     return f"{value:.2f} s" if value < 10 else f"{value:.1f} s"
+
+
+def _unreadable_model_lines(event) -> list:
+    # A grass mesh the compiler could not read, skipped on request. Ask for
+    # a report: either the file is damaged or the compiler should read it.
+    path = str(event.get("model_path", "?"))
+    return [
+        f"Skipped unreadable grass model {path} (grass {event.get('grass', '?')}): "
+        f"{event.get('error', '?')}",
+        f"  It comes from {event.get('source', '?')}. That grass type is left out, which is "
+        "probably what the game does too.",
+        "  Please report it, with this log (Copy log) and the mod's name, at " + ISSUES_URL,
+    ]
 
 
 def _phase_lines(event) -> list:
@@ -237,6 +251,11 @@ class CompilerDialog(QDialog):
         self._cliffs = QCheckBox(f"Grass cliffs (NGIO setting; {source} says {cliffs}) – beta")
         self._cliffs.setToolTip("Match NGIO: grass under one of NGIO's cliff objects moves up onto "
                                 "the cliff, as NGIO's Grass-cliffs-enabled does.")
+        self._skip_unreadable = QCheckBox("Skip grass models the compiler cannot read (listed in the log)")
+        self._skip_unreadable.setToolTip(
+            "A grass mesh the compiler cannot read is skipped like a missing one: that grass "
+            "type is left out, which is probably what the game does too. Off: the build stops "
+            "at the first such mesh.")
         self._enable = QCheckBox("Enable the mod and give it top priority when finished")
         self._owners = inputs.grass_cache_owners(organizer, self._mod_name_setting())
         self._disable_others = QCheckBox()
@@ -244,6 +263,7 @@ class CompilerDialog(QDialog):
                                         "in cells this compile does not write.")
         options_layout.addWidget(self._extend)
         options_layout.addWidget(self._cliffs)
+        options_layout.addWidget(self._skip_unreadable)
         options_layout.addWidget(self._enable)
         options_layout.addWidget(self._disable_others)
         self._update_owner_toggle()
@@ -309,6 +329,10 @@ class CompilerDialog(QDialog):
         self._cancel.clicked.connect(self.cancel)
         self._close = QPushButton("Close")
         self._close.clicked.connect(self.reject)
+        copy_log = QPushButton("Copy log")
+        copy_log.setToolTip("Copy the whole log, to paste into a bug report.")
+        copy_log.clicked.connect(self._copy_log)
+        buttons.insertWidget(0, copy_log)
         for button in (self._build, self._cancel, self._close):
             buttons.addWidget(button)
         outer.addLayout(buttons)
@@ -347,6 +371,7 @@ class CompilerDialog(QDialog):
         cliffs = str(self._setting("grass_cliffs", "auto"))
         self._cliffs.setChecked(self._ngio.grass_cliffs if cliffs == "auto" else cliffs == "on")
         self._enable.setChecked(bool(self._setting("enable_mod", True)))
+        self._skip_unreadable.setChecked(self._flag_setting("skip_unreadable_models", True))
         self._mod_name.setText(self._mod_name_setting())
         self._compiler.setText(str(self._setting("compiler_path", "")) or default_compiler_path())
         overrides = str(self._setting("ray_overrides", ""))
@@ -369,6 +394,7 @@ class CompilerDialog(QDialog):
         set_("grass_cliffs", "auto" if self._cliffs.isChecked() == self._ngio.grass_cliffs
              else ("on" if self._cliffs.isChecked() else "off"))
         set_("enable_mod", self._enable.isChecked())
+        set_("skip_unreadable_models", self._skip_unreadable.isChecked())
         set_("output_mod", self._mod_name.text().strip())
         compiler = self._compiler.text().strip()
         set_("compiler_path", "" if compiler == default_compiler_path() else compiler)
@@ -430,9 +456,14 @@ class CompilerDialog(QDialog):
     def _append(self, text: str) -> None:
         self._log.appendPlainText(text)
 
+    def _copy_log(self) -> None:
+        QApplication.clipboard().setText(self._log.toPlainText())
+        self._stage.setText("Log copied.")
+
     def _set_running(self, running: bool) -> None:
         for widget in (self._build, self._close, self._vanilla, self._ngio_mode, self._improved,
-                       self._extend, self._cliffs, self._enable, self._disable_others,
+                       self._extend, self._cliffs, self._skip_unreadable, self._enable,
+                       self._disable_others,
                        self._mod_name, self._compiler, self._advanced, self._ray_container,
                        self._improved_box):
             widget.setEnabled(not running)
@@ -512,6 +543,8 @@ class CompilerDialog(QDialog):
                      "--generate-grass", os.path.join(self._build_folder, "Grass")]
         if self._extend.isChecked():
             arguments.append("--ngio-extend-grass-count")
+        if self._skip_unreadable.isChecked():
+            arguments.append("--skip-unreadable-grass-models")
         if object_aware:
             arguments += ray_arguments
             if improved:
@@ -582,8 +615,15 @@ class CompilerDialog(QDialog):
                 if stage == "plan" and fraction >= 1.0:
                     self._set_stage("place")
         elif kind == "error":
-            self._errors.append(str(event.get("message")))
-            self._append("Error: " + str(event.get("message")))
+            message = str(event.get("message"))
+            self._errors.append(message)
+            self._append("Error: " + message)
+            if message.startswith("grass geometry ") and not self._skip_unreadable.isChecked():
+                self._append("To build anyway, tick \u201cSkip grass models the compiler cannot "
+                             "read\u201d. Please report the file named above: " + ISSUES_URL)
+        elif kind == "unreadable-grass-model":
+            for line in _unreadable_model_lines(event):
+                self._append(line)
         elif kind == "object-scene":
             self._append("Collision scene: {} objects, {} models.".format(
                 event.get("instances", "?"), event.get("models", "?")))

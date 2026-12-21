@@ -592,12 +592,25 @@ namespace ogc
                 NifGeometryStatus::unsupportedEndian,
                 "only little-endian SSE NIF input is supported");
         }
-        if (blockCount < 2u || blockCount > kMaximumBlocks ||
-            !SkipByteString(cursor) || !SkipByteString(cursor) ||
-            !SkipByteString(cursor)) {
+        // Say which check failed: a grass model needs a root node and at
+        // least one shape, so one block is refused as well as none.
+        if (blockCount < 2u) {
             return Failure(
                 NifGeometryStatus::invalidHeader,
-                "NIF block count or Bethesda header strings are invalid");
+                "NIF has " + std::to_string(blockCount) +
+                    " block(s); a grass model needs a root node and a shape");
+        }
+        if (blockCount > kMaximumBlocks) {
+            return Failure(
+                NifGeometryStatus::invalidHeader,
+                "NIF claims " + std::to_string(blockCount) +
+                    " blocks, more than any valid file; it is probably damaged");
+        }
+        if (!SkipByteString(cursor) || !SkipByteString(cursor) ||
+            !SkipByteString(cursor)) {
+            return Failure(
+                NifGeometryStatus::truncated,
+                "NIF ends inside its Bethesda header (the file is cut short)");
         }
 
         std::uint16_t blockTypeCount{};

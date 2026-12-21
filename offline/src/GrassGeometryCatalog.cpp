@@ -81,12 +81,17 @@ namespace ogc
 
             const auto geometry = DecodeSseGrassNifGeometry(asset.bytes);
             if (!geometry) {
-                return Failure(
+                // Name the file and keep where it came from, so the caller
+                // can point the user at the mod that supplies it.
+                auto failure = Failure(
                     GrassGeometryCatalogStatus::unsupportedNif,
                     index,
                     request.grass,
-                    geometry.error,
+                    normalized.path + " (" + std::to_string(asset.bytes.size()) +
+                        " bytes): " + geometry.error,
                     geometry.status);
+                failure.provenance = asset.provenance;
+                return failure;
             }
             result.entries.push_back(ResolvedGrassGeometry{
                 {

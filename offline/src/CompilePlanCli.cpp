@@ -45,6 +45,9 @@ namespace ogc
             "                                      out of the check.\n"
             "      --improved-no-visual            With --improved: leave out the visual meshes of\n"
             "                                      objects without collision.\n"
+            "      --skip-unreadable-grass-models  Skip a grass model the compiler cannot read, as\n"
+            "                                      a missing model is skipped (reported as\n"
+            "                                      unreadable-grass-model). Default: stop.\n"
             "      --ngio-capsule-radius R         Capsule radius for the whole run. Default: the\n"
             "                                      first check's, which NGIO keeps for a whole\n"
             "                                      game process (reported as object-capsule-radius).\n"            "      --ngio-restart-after WORLD:X,Y  NGIO's game restarted after generating the load\n"
@@ -341,6 +344,11 @@ namespace ogc
                 }
                 if (option == "--improved-no-visual") {
                     options.improvedNoVisual = true;
+                    ++index;
+                    continue;
+                }
+                if (option == "--skip-unreadable-grass-models") {
+                    options.skipUnreadableGrassModels = true;
                     ++index;
                     continue;
                 }
