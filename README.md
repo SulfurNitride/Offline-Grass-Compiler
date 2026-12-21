@@ -21,7 +21,7 @@ directly and writes the same files.
 **Improved** starts from Match NGIO and also removes grass inside rocks,
 cliffs, tree trunks and solid objects that have no collision (driftwood,
 branch piles), while keeping grass under bridges and overhangs that has room
-above it. It removes about 4–7% more grass than Match NGIO.
+above it. It removes about 3.5–7% more grass than Match NGIO on the test lists.
 
 A 190-plugin list builds in about 4 seconds; a 1,135-plugin list in about
 12 (Linux, 16 threads).
