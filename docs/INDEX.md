@@ -1,5 +1,7 @@
 # Documentation index
 
+**Refactor in progress:** start with [the refactor plan](REFACTOR_PLAN.md).
+
 Start with the [current project checkpoint](STATUS.md) for build instructions,
 the development-machine migration, and remaining compiler boundaries.
 The [native supplier probe](experiments/land-supplier-probe-v1.md) and

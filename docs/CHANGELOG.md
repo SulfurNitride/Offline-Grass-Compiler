@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-21 - Refactor plan and output lock
+
+- `docs/REFACTOR_PLAN.md`: the handoff for the refactor (inventory of
+  research code in the product, target layout, steps, verification, open
+  decisions), with [ADR 0129](decisions/0129-refactor-separate-product-and-research.md).
+- `scripts/hash-lock.sh` with `scripts/hash-lock.tsv`: builds Match
+  Vanilla, Match NGIO, grass cliffs and Improved on three private load
+  orders and compares Grass-folder fingerprints. Baseline recorded from
+  v1.2.0 on Linux, and matched by the Windows build under Wine.
+
 ## 2026-12-21 - Note on slow writing on Windows
 
 - A Windows report (11 plugins, Match Vanilla) spent 12.1 of 16.8 s writing
