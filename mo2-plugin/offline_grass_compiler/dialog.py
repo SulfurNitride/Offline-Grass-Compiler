@@ -39,6 +39,36 @@ class _Log(QPlainTextEdit):
         return QSize(super().sizeHint().width(), 100)
 
 
+# Grass models a base-game record names but the game never shipped.
+_KNOWN_MISSING_MODELS = {
+    "meshes/landscape/grass/dlc02volcanicashrocks01.nif": "Dragonborn.esm",
+}
+
+
+def _missing_model_text(event) -> str:
+    path = str(event.get("model_path", "?"))
+    owner = _KNOWN_MISSING_MODELS.get(path.lower().replace("\\", "/"))
+    if owner:
+        return (f"Skipped {path.rsplit('/', 1)[-1]}: {owner} names a grass model the game "
+                "never shipped. The game skips it too; nothing to fix.")
+    grass = str(event.get("grass", "?"))
+    plugin = grass.split(":", 1)[0]
+    return (f"Missing grass model {path} (grass {grass}, from {plugin}). The game skips it "
+            "too, so the only effect is no grass of this type; install the mod that "
+            "provides the mesh if you expect it.")
+
+
+def _phase_text(event) -> str:
+    # The compiler's own phase timings, longest first, so a slow run can
+    # be reported with where its time went.
+    phases = [(str(p.get("phase")), float(p.get("seconds") or 0.0))
+              for p in event.get("phases") or []]
+    shown = sorted((p for p in phases if p[1] >= 0.1), key=lambda p: -p[1])
+    parts = ", ".join(f"{name} {seconds:.1f}" for name, seconds in shown[:8])
+    total = float(event.get("total_seconds") or 0.0)
+    return f"Compiler time {total:.1f} s: {parts or 'all phases under 0.1 s'}."
+
+
 class _Settings(QScrollArea):
     """The settings: as tall as their content while the screen has room,
     scrolling on short screens instead of squeezing."""
@@ -509,7 +539,9 @@ class CompilerDialog(QDialog):
         elif kind == "object-aware-summary" and event.get("cliff_relocations"):
             self._append(f"Moved {event['cliff_relocations']:,} grass placements onto cliffs.")
         elif kind == "missing-grass-model":
-            self._append(f"Missing grass model: {event.get('model_path', '?')}")
+            self._append(_missing_model_text(event))
+        elif kind == "phase-times":
+            self._append(_phase_text(event))
         elif kind == "complete":
             self._complete = event
 

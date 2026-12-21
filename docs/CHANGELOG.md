@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-20 - MO2 plugin: clearer missing-model note, phase times
+
+- The one missing grass model in the base game (Dragonborn.esm names
+  `dlc02volcanicashrocks01.nif`, which is in no game archive) is reported as
+  harmless; other missing models say the game skips them too and name the
+  plugin.
+- The log ends with the compiler's own phase times, so a slow run can be
+  reported with where its time went.
+
 ## 2026-12-20 - Faster writing under Wine; version 1.2.0
 
 - Staged cache files are written to one staging folder inside the output
