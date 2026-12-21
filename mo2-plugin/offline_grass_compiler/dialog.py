@@ -8,7 +8,7 @@ import stat
 import time
 
 import mobase
-from PyQt6.QtCore import QProcess, QSize, Qt
+from PyQt6.QtCore import QProcess, QSize, Qt, QTimer
 from PyQt6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
     QFrame, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
@@ -787,20 +787,40 @@ class CompilerDialog(QDialog):
             if mod_list.priority(self._target_name) < top:
                 mod_list.setPriority(self._target_name, top)
             self._append(f"Enabled “{self._target_name}” at top priority.")
-            if self._packed:
-                plugins = list(self._packed.plugins)
-                # MO2 lists a new plugin only after its refresh.
-                self._organizer.onNextRefresh(lambda: self._enable_plugins(plugins), False)
         elif self._packed:
             self._append("Enable " + ", ".join(self._packed.plugins) +
                          " in the plugin list to load the archive.")
         self._organizer.refresh()
+        if self._enable.isChecked() and self._packed:
+            self._enable_plugins(list(self._packed.plugins))
 
-    def _enable_plugins(self, plugins: list[str]) -> None:
+    def _enable_plugins(self, plugins: list[str], tries: int = 60) -> None:
+        """Enables the new plugins once the plugin list has them. MO2 (and
+        Fluorine) list a new plugin only some time after the refresh, and
+        onNextRefresh can fire before that, so this checks every 250 ms."""
         plugin_list = self._organizer.pluginList()
+        waiting = []
         for plugin in plugins:
+            try:
+                listed = plugin_list.state(plugin) != mobase.PluginState.MISSING
+            except Exception:
+                listed = False
+            if not listed:
+                waiting.append(plugin)
+                continue
             plugin_list.setState(plugin, mobase.PluginState.ACTIVE)
             self._append(f"Enabled the plugin “{plugin}”.")
+        if not waiting:
+            return
+        if tries <= 0:
+            self._append("Could not enable " + ", ".join(waiting) + ": MO2 has not listed it. "
+                         "Tick it in the plugin list to load the archive.")
+            return
+        # Owned by the window, so it stops if the window closes.
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.timeout.connect(lambda: (timer.deleteLater(), self._enable_plugins(waiting, tries - 1)))
+        timer.start(250)
 
     def reject(self) -> None:
         if self._process is not None:

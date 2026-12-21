@@ -89,7 +89,18 @@ def active_mods_highest_first(organizer: mobase.IOrganizer, skip: str = "") -> l
 
 def gather_inputs(organizer: mobase.IOrganizer, output_mod: str) -> CompileInputs:
     out = CompileInputs()
-    order = active_plugins(organizer)
+    # The output mod's own packed cache (an empty plugin and the grass
+    # archive) is never an input: a rebuild reads the same load order
+    # whether the previous build was packed or loose.
+    own: set[str] = set()
+    mod = organizer.modList().getMod(output_mod) if output_mod else None
+    if mod is not None:
+        try:
+            own = {entry.lower() for entry in os.listdir(mod.absolutePath())
+                   if entry.lower().endswith((".esp", ".bsa"))}
+        except OSError:
+            pass
+    order = [name for name in active_plugins(organizer) if name.lower() not in own]
     plugin_paths = []
     for name in order:
         path = organizer.resolvePath(name)
@@ -112,7 +123,7 @@ def gather_inputs(organizer: mobase.IOrganizer, output_mod: str) -> CompileInput
     listed: set[str] = set()
 
     def add_archive(name: str) -> None:
-        if name.lower() in listed:
+        if name.lower() in listed or name.lower() in own:
             return
         path = organizer.resolvePath(name)
         if path:

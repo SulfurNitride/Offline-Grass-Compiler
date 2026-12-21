@@ -16,6 +16,10 @@
   grass-cache mod. A rebuild removes the previous archive and plugin.
   Over 2 GiB the cache splits into `<mod> Part N.bsa` + `.esp` pairs.
   See [the experiment](experiments/E-grass-cache-in-bsa.md).
+- Fix (same day, first in-game try): the plugin was enabled before Fluorine
+  listed it ("Plugin not found"); it now waits until the plugin list has
+  it (up to 15 s, then says to tick it). A rebuild no longer reads the
+  output mod's own empty plugin and archive as inputs.
 
 ## 2026-12-21 - Version 1.2.1
 

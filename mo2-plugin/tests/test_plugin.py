@@ -72,8 +72,16 @@ class FakePluginList:
         self.order = order
 
     def pluginNames(self): return list(reversed(self.order))  # any order
-    def state(self, name): return getattr(self, "states", {}).get(name, mobase.PluginState.ACTIVE)
+    def state(self, name):
+        # As MO2: a plugin is MISSING until a refresh has listed it, and when
+        # the mod that supplies it is disabled.
+        resolve = getattr(self, "resolve", None)
+        if name in self.order and (resolve is None or resolve(name)):
+            return getattr(self, "states", {}).get(name, mobase.PluginState.ACTIVE)
+        return mobase.PluginState.MISSING
     def setState(self, name, state):
+        if name not in self.order:
+            raise AssertionError(f"Plugin not found: {name}")
         self.__dict__.setdefault("states", {})[name] = state
     def loadOrder(self, name): return self.order.index(name)
 
@@ -108,6 +116,7 @@ class FakeOrganizer:
             if line.startswith("*") and line[1:].lower() not in seen:
                 seen.add(line[1:].lower()); order.append(line[1:])
         self._plugins = FakePluginList(order)
+        self._plugins.resolve = self.resolvePath
         self.settings: dict = {}
         self.refreshed = 0
         self.next_refresh: list = []
@@ -170,6 +179,16 @@ class FakeOrganizer:
         callbacks, self.next_refresh = self.next_refresh, []
         for callback in callbacks:
             callback()
+        # The plugin list picks up new plugins a little later, as in Fluorine.
+        def list_plugins():
+            for name in self._mods.active:
+                mod = self._mods.getMod(name)
+                for entry in sorted(Path(mod.absolutePath()).glob("*.esp")) if mod else []:
+                    if entry.name not in self._plugins.order:
+                        self._plugins.order.append(entry.name)
+                        self._plugins.__dict__.setdefault("states", {})[entry.name] = \
+                            mobase.PluginState.INACTIVE
+        QTimer.singleShot(600, list_plugins)
 
 
 def run_build(app, organizer, *, ngio: bool, extend: bool, disable_others: bool, name: str,
@@ -376,14 +395,25 @@ def main(argv):
         esp = (packed / "OGC BSA Test.esp").read_bytes()
         check(esp == dialog.bsa_pack.light_plugin_bytes() and
               int.from_bytes(esp[8:12], "little") & 0x200, "bsa: the plugin is an empty ESL")
-        check(organizer.pluginList().state("OGC BSA Test.esp") == mobase.PluginState.ACTIVE and
-              not organizer.next_refresh, "bsa: the plugin is enabled after MO2's refresh")
+        deadline = time.monotonic() + 5
+        while (organizer.pluginList().state("OGC BSA Test.esp") != mobase.PluginState.ACTIVE
+               and time.monotonic() < deadline):
+            app.processEvents(); time.sleep(0.02)
+        check(organizer.pluginList().state("OGC BSA Test.esp") == mobase.PluginState.ACTIVE,
+              "bsa: the plugin is enabled once MO2 lists it (after the refresh)")
         extracted = scratch / "bsa-extract"
         subprocess.run([tool, "extract", str(packed / "OGC BSA Test.bsa"), str(extracted)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         unpacked = {p.name.lower(): p.read_bytes() for p in extracted.rglob("*") if p.is_file()}
         check(unpacked == loose, f"bsa: the archive holds exactly the loose build "
                                  f"({len(unpacked)} vs {len(loose)} files)")
+        organizer.refresh()  # lists the new plugin, as MO2 does
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            app.processEvents(); time.sleep(0.02)
+        rebuild = inputs.gather_inputs(organizer, "OGC BSA Test")
+        check(not rebuild.errors and not any("OGC BSA Test." in a for a in rebuild.arguments),
+              "bsa: a rebuild reads neither the mod's own plugin nor its archive")
         check("OGC BSA Test" in inputs.grass_cache_owners(organizer, "Another Name"),
               "bsa: a packed cache mod is still found as a grass cache owner")
         # Rebuilding loose removes the archive and plugin.
