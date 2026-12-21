@@ -16,8 +16,15 @@ directly and writes the same files.
 | **Match Vanilla** | The caches the game itself writes | byte for byte |
 | **Match NGIO** | Grass kept out of rocks and buildings, like an NGIO precache | about 97% of cells |
 | **Grass cliffs** *(beta, Match NGIO option)* | Grass moved onto cliffs, like NGIO's grass cliffs | about 95% of cells |
+| **Improved** *(beta)* | Match NGIO with less grass clipping through objects | by design, no |
 
-A 190-plugin list builds in about 4 seconds; a 1,135-plugin list in about 15.
+**Improved** starts from Match NGIO and also removes grass inside rocks,
+cliffs, tree trunks and solid objects that have no collision (driftwood,
+branch piles), while keeping grass under bridges and overhangs that has room
+above it. It removes about 4–7% more grass than Match NGIO.
+
+A 190-plugin list builds in about 4 seconds; a 1,135-plugin list in about
+12 (Linux, 16 threads).
 
 ## Usage
 
@@ -33,8 +40,8 @@ python3 scripts/mo2-compile-args.py "/path/to/MO2 instance" "Profile" > inputs.t
 offline_compile_plan --mode object-aware --generate-grass /abs/path/Grass @inputs.txt
 ```
 
-Use `--mode engine-matching` for Match Vanilla and add `--ngio-grass-cliffs`
-for cliffs. `offline_compile_plan --help` lists every option. In game, keep
+Use `--mode engine-matching` for Match Vanilla, add `--ngio-grass-cliffs`
+for cliffs or `--improved` for Improved. `offline_compile_plan --help` lists every option. In game, keep
 NGIO installed with *Use-grass-cache* on.
 
 ## Slow writing on Windows
