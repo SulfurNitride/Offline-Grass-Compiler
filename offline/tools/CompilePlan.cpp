@@ -874,11 +874,81 @@ namespace
 
     // Wall time per phase of main, in order (phase-times event). Each Mark
     // closes the running phase and starts the next.
+    // Times one item of a step (a plugin, a cell, a file) into its slot.
+    struct ItemTimer
+    {
+        float& seconds;
+        std::chrono::steady_clock::time_point start{ std::chrono::steady_clock::now() };
+        ~ItemTimer() { seconds = static_cast<float>(SecondsSince(start)); }
+    };
+
+    template <typename Job>
+    std::string CellText(const Job& job)
+    {
+        return job.worldspaceEditorId + " (" + std::to_string(job.coordinates[0]) +
+            ',' + std::to_string(job.coordinates[1]) + ')';
+    }
+
+    // Keeps the slowest of a sequential loop's items.
+    struct SlowestTimer
+    {
+        double& slowestSeconds;
+        std::size_t& slowestPosition;
+        std::size_t position;
+        std::chrono::steady_clock::time_point start{ std::chrono::steady_clock::now() };
+        ~SlowestTimer()
+        {
+            const auto seconds = SecondsSince(start);
+            if (seconds > slowestSeconds) {
+                slowestSeconds = seconds;
+                slowestPosition = position;
+            }
+        }
+    };
+
+    struct PhaseDetail
+    {
+        std::size_t items{};
+        double slowestSeconds{ -1.0 };
+        std::string slowest;
+        std::vector<std::pair<std::string, double>> parts;
+    };
+
     struct PhaseClock
     {
         std::chrono::steady_clock::time_point last{ std::chrono::steady_clock::now() };
         std::string current{ "startup" };
         std::vector<std::pair<std::string, double>> done;
+        // Per step: how many items it handled and the slowest one. Only
+        // for the log; it changes nothing written.
+        std::map<std::string, PhaseDetail> details;
+
+        // seconds[i] < 0: item i was not timed (skipped).
+        template <typename Describe>
+        void Items(const std::string& phase, const std::vector<float>& seconds,
+            Describe&& describe)
+        {
+            auto& detail = details[phase];
+            std::size_t best = seconds.size();
+            for (std::size_t i = 0; i < seconds.size(); ++i) {
+                if (seconds[i] < 0.0F) {
+                    continue;
+                }
+                ++detail.items;
+                if (best == seconds.size() || seconds[i] > seconds[best]) {
+                    best = i;
+                }
+            }
+            if (best != seconds.size() && seconds[best] > detail.slowestSeconds) {
+                detail.slowestSeconds = seconds[best];
+                detail.slowest = describe(best);
+            }
+        }
+
+        void Part(const std::string& phase, std::string name, double seconds)
+        {
+            details[phase].parts.emplace_back(std::move(name), seconds);
+        }
 
         void Mark(std::string next)
         {
@@ -1421,7 +1491,9 @@ int main(int argc, char** argv)
     // order, stopping at the first failure as before.
     std::vector<ogc::PluginSnapshotResult> scans(pluginPaths.size());
     std::vector<char> readFailed(pluginPaths.size());
+    std::vector<float> scanSeconds(pluginPaths.size(), -1.0F);
     ParallelFor(pluginPaths.size(), threads, [&](std::size_t index) {
+        const ItemTimer timer{ scanSeconds[index] };
         std::vector<std::byte> bytes;
         if (!ReadFile(pluginPaths[index], bytes)) {
             readFailed[index] = 1;
@@ -1429,6 +1501,9 @@ int main(int argc, char** argv)
         }
         scans[index] = ogc::ScanPluginSnapshot(
             std::move(bytes), pluginPaths[index].filename().string());
+    });
+    phases.Items("scan", scanSeconds, [&](std::size_t index) {
+        return pluginPaths[index].filename().string();
     });
     for (std::size_t scanIndex = 0; scanIndex < pluginPaths.size(); ++scanIndex) {
         const auto& pluginPath = pluginPaths[scanIndex];
@@ -2210,11 +2285,14 @@ int main(int argc, char** argv)
     const bool deferPlacement = compileBaseLand && !collisionScenePreflight;
     phases.Mark("plan-cells");
     const auto planningStarted = std::chrono::steady_clock::now();
+    double slowestLandSeconds = -1.0;
+    std::size_t slowestLand = 0;
     for (std::size_t position = 0; position < winners.value.size(); ++position) {
         const auto& winner = winners.value[position];
         const auto& input = inputs[winner.pluginIndex];
         const auto& record = input.snapshot.Index().records[winner.recordIndex];
         if (!winner.deleted && record.type == kLandscape) {
+            const SlowestTimer landTimer{ slowestLandSeconds, slowestLand, position };
             ++landscapeCount;
             const auto payload = ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
             if (!payload) {
@@ -2721,6 +2799,22 @@ int main(int argc, char** argv)
         }
     }
 
+    {
+        auto& detail = phases.details["plan-cells"];
+        detail.items = landscapeCount;
+        if (slowestLandSeconds >= 0.0) {
+            const auto& winner = winners.value[slowestLand];
+            const auto& input = inputs[winner.pluginIndex];
+            char formId[16];
+            std::snprintf(formId, sizeof formId, "%08X",
+                input.snapshot.Index().records[winner.recordIndex].formId);
+            detail.slowest = "LAND " + std::string(formId) + " in " +
+                input.path.filename().string();
+            detail.slowestSeconds = slowestLandSeconds;
+        }
+        detail.parts.emplace_back("landscape records", SecondsSince(planningStarted));
+    }
+    const auto cellIndexStarted = std::chrono::steady_clock::now();
     const auto soulCairnInitializationSnapshot =
         std::move(soulCairnInitializationContexts);
 
@@ -2766,6 +2860,7 @@ int main(int argc, char** argv)
     // Fixed Dimensions worlds (DATA 0x40) always load the square
     // around WCTR. Confirmed on all 13 five-master 0x40 worlds with
     // grass, KatariahWorld and FallowstoneCaveWorldEnd included.
+    phases.Part("plan-cells", "cell index", SecondsSince(cellIndexStarted));
     phases.Mark("ngio-schedule");
     const auto fixedCenterOf = [](const WorldspaceDefinition& definition) {
         std::optional<std::array<std::int32_t, 2>> fixedCenterCell;
@@ -2787,12 +2882,17 @@ int main(int argc, char** argv)
     }
     const std::set<std::array<std::int32_t, 2>> noCells;
     std::vector<ogc::NgioWorldTaskSchedule> schedules(worldOrder.size());
+    std::vector<float> scheduleSeconds(worldOrder.size(), -1.0F);
     ParallelFor(ngioTaskGrid ? worldOrder.size() : 0u, threads, [&](std::size_t index) {
+        const ItemTimer timer{ scheduleSeconds[index] };
         const auto cells = existingCells.find(worldOrder[index]->first);
         schedules[index] = ogc::SimulateNgioWorldTaskSchedule(
             cells == existingCells.end() ? noCells : cells->second,
             ngioGridsToLoad,
             fixedCenterOf(worldOrder[index]->second));
+    });
+    phases.Items("ngio-schedule", scheduleSeconds, [&](std::size_t index) {
+        return worldOrder[index]->second.record.editorId;
     });
     if (ngioTaskGrid) {
         std::map<Key, std::size_t> worldIndexOf;
@@ -3555,11 +3655,13 @@ int main(int argc, char** argv)
         // order below.
         std::vector<char> summaryOverflowed(jobs.size());
         phases.Mark("place-cells");
+        std::vector<float> placeSeconds(jobs.size(), -1.0F);
         ParallelFor(jobs.size(), threads, [&](std::size_t index) {
             auto& job = jobs[index];
             if (!job.placementDeferred) {
                 return;
             }
+            const ItemTimer timer{ placeSeconds[index] };
             auto landscape = deferredLandscape(job, placementFailures[index]);
             if (!landscape) {
                 return;
@@ -3581,6 +3683,8 @@ int main(int argc, char** argv)
                 placements[index].emplace();  // marks the cell as placed
             }
         });
+        phases.Items("place-cells", placeSeconds,
+            [&](std::size_t index) { return CellText(jobs[index]); });
         for (std::size_t index = 0; index < jobs.size(); ++index) {
             auto& job = jobs[index];
             if (!job.placementDeferred) {
@@ -4133,11 +4237,15 @@ int main(int argc, char** argv)
         // Collision assembly rebuilds collision scenes and stays serial.
         std::vector<std::optional<AssemblyOutcome>> outcomes(jobs.size());
         if (!collisionCgidAssemblyPreflight) {
+            std::vector<float> assembleSeconds(jobs.size(), -1.0F);
             ParallelFor(jobs.size(), threads, [&](std::size_t index) {
                 if (assemblyWanted(jobs[index])) {
+                    const ItemTimer timer{ assembleSeconds[index] };
                     outcomes[index] = computeAssembly(jobs[index]);
                 }
             });
+            phases.Items("assemble", assembleSeconds,
+                [&](std::size_t index) { return CellText(jobs[index]); });
         }
         for (std::size_t index = 0; index < jobs.size(); ++index) {
             auto& job = jobs[index];
@@ -4708,12 +4816,20 @@ int main(int argc, char** argv)
                 threads : std::max(1u, std::thread::hardware_concurrency());
             const std::size_t stageBatch = std::max<std::size_t>(64u, stageWorkers * 8u);
             std::size_t stagedUpTo = 0;
+            // Per file: writing and checking the temporary file, then
+            // publishing it; for the log only.
+            std::vector<float> stageSeconds(jobs.size(), -1.0F);
+            std::vector<float> commitSeconds(jobs.size(), -1.0F);
+            double stageWall = 0.0;
+            double commitWall = 0.0;
             for (std::size_t index = 0; index < jobs.size(); ++index) {
                 if (index >= stagedUpTo) {
                     stagedUpTo = std::min(jobs.size(), index + stageBatch);
+                    const auto batchStarted = std::chrono::steady_clock::now();
                     ParallelFor(stagedUpTo - index, threads, [&](std::size_t offset) {
                         const auto& stageJob = jobs[index + offset];
                         if (stagedDirectly(stageJob)) {
+                            const ItemTimer timer{ stageSeconds[index + offset] };
                             staged[index + offset] = outputRun->Stage(
                                 stageJob.worldspaceEditorId,
                                 stageJob.coordinates[0],
@@ -4722,6 +4838,7 @@ int main(int argc, char** argv)
                                 ngioAppendRegenerations ? stageJob.ngioGenerations : 1u);
                         }
                     });
+                    stageWall += SecondsSince(batchStarted);
                 }
                 auto& job = jobs[index];
                 if (job.publicationStatus == "skipped-duplicate-destination" ||
@@ -4731,12 +4848,15 @@ int main(int argc, char** argv)
                 if (job.assembledFile &&
                     !(resumeIdentical && job.preflightIdentical)) {
                     // Assembled and encoded once in the assemble stage.
+                    const auto commitStarted = std::chrono::steady_clock::now();
                     const auto published = outputRun->Commit(
                         *staged[index],
                         job.worldspaceEditorId,
                         job.coordinates[0],
                         job.coordinates[1]);
                     staged[index].reset();
+                    commitSeconds[index] = static_cast<float>(SecondsSince(commitStarted));
+                    commitWall += commitSeconds[index];
                     if (published) {
                         job.publicationStatus = "published";
                         job.publishedPath =
@@ -4855,6 +4975,18 @@ int main(int argc, char** argv)
             // Staged files left after a failure, then the staging folder.
             staged.clear();
             outputRun->RemoveStaging();
+            std::vector<float> fileSeconds(jobs.size(), -1.0F);
+            for (std::size_t index = 0; index < jobs.size(); ++index) {
+                if (commitSeconds[index] >= 0.0F) {
+                    fileSeconds[index] = std::max(0.0F, stageSeconds[index]) + commitSeconds[index];
+                }
+            }
+            phases.Items("write", fileSeconds, [&](std::size_t index) {
+                return ogc::BuildGrassCacheFilename(jobs[index].worldspaceEditorId,
+                    jobs[index].coordinates[0], jobs[index].coordinates[1]).filename;
+            });
+            phases.Part("write", "writing and checking", stageWall);
+            phases.Part("write", "publishing", commitWall);
         }
     }
     }
@@ -5727,7 +5859,26 @@ int main(int argc, char** argv)
         bool first = true;
         for (const auto& [name, seconds] : phases.done) {
             fields += std::string(first ? "" : ",") + "{\"phase\":" + JsonString(name) +
-                ",\"seconds\":" + JsonNumber(static_cast<float>(seconds)) + "}";
+                ",\"seconds\":" + JsonNumber(static_cast<float>(seconds));
+            if (const auto detail = phases.details.find(name);
+                detail != phases.details.end()) {
+                fields += ",\"items\":" + std::to_string(detail->second.items);
+                if (!detail->second.slowest.empty()) {
+                    fields += ",\"slowest\":{\"item\":" + JsonString(detail->second.slowest) +
+                        ",\"seconds\":" +
+                        JsonNumber(static_cast<float>(detail->second.slowestSeconds)) + "}";
+                }
+                if (!detail->second.parts.empty()) {
+                    fields += ",\"parts\":[";
+                    for (std::size_t part = 0; part < detail->second.parts.size(); ++part) {
+                        fields += std::string(part == 0 ? "" : ",") + "{\"name\":" +
+                            JsonString(detail->second.parts[part].first) + ",\"seconds\":" +
+                            JsonNumber(static_cast<float>(detail->second.parts[part].second)) + "}";
+                    }
+                    fields += "]";
+                }
+            }
+            fields += "}";
             first = false;
         }
         fields += "],\"object_scene_build_seconds\":" +

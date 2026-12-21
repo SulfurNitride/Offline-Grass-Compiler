@@ -58,15 +58,62 @@ def _missing_model_text(event) -> str:
             "provides the mesh if you expect it.")
 
 
-def _phase_text(event) -> str:
-    # The compiler's own phase timings, longest first, so a slow run can
-    # be reported with where its time went.
-    phases = [(str(p.get("phase")), float(p.get("seconds") or 0.0))
-              for p in event.get("phases") or []]
-    shown = sorted((p for p in phases if p[1] >= 0.1), key=lambda p: -p[1])
-    parts = ", ".join(f"{name} {seconds:.1f}" for name, seconds in shown[:8])
+# The compiler's steps, in the words the log uses, with what each counts.
+_PHASES = {
+    "startup": ("Start up", None),
+    "scan": ("Read plugins", "plugins"),
+    "resolve": ("Resolve load order", None),
+    "index-records": ("Index records", None),
+    "plan-cells": ("Plan cells", "landscapes"),
+    "ngio-schedule": ("NGIO cell load order", "worldspaces"),
+    "object-scene-wait": ("Wait for object scene", None),
+    "object-settings": ("NGIO settings", None),
+    "ngio-radius": ("NGIO capsule radius", None),
+    "place-cells": ("Place grass", "cells"),
+    "ngio-task-grid": ("NGIO task grid", None),
+    "assemble": ("Assemble caches", "cells"),
+    "write": ("Write files", "files"),
+    "summary": ("Summary", None),
+}
+
+
+def _seconds(value: float) -> str:
+    return f"{value:.2f} s" if value < 10 else f"{value:.1f} s"
+
+
+def _phase_lines(event) -> list:
+    # The compiler's own timing of each step: how long, how many items and
+    # how fast, the slowest item, and which step took longest.
+    lines = []
     total = float(event.get("total_seconds") or 0.0)
-    return f"Compiler time {total:.1f} s: {parts or 'all phases under 0.1 s'}."
+    lines.append(f"Time by step (compiler {_seconds(total)}):")
+    longest = None
+    for phase in event.get("phases") or []:
+        name = str(phase.get("phase"))
+        seconds = float(phase.get("seconds") or 0.0)
+        label, unit = _PHASES.get(name, (name, None))
+        text = f"  {label}: {_seconds(seconds)}"
+        items = int(phase.get("items") or 0)
+        if items and unit:
+            rate = f", {items / seconds:,.0f}/s" if seconds >= 0.01 else ""
+            text += f" \u2013 {items:,} {unit}{rate}"
+        slowest = phase.get("slowest") or {}
+        if slowest.get("item"):
+            text += f"; slowest {slowest['item']} ({_seconds(float(slowest.get('seconds') or 0.0))})"
+        parts = phase.get("parts") or []
+        if parts:
+            text += " [" + ", ".join(
+                f"{part.get('name')} {_seconds(float(part.get('seconds') or 0.0))}"
+                for part in parts) + "]"
+        lines.append(text)
+        if longest is None or seconds > longest[1]:
+            longest = (label, seconds)
+    scene = float(event.get("object_scene_build_seconds") or 0.0)
+    if scene > 0:
+        lines.append(f"  Object scene (built alongside the steps above): {_seconds(scene)}")
+    if longest:
+        lines.append(f"Longest step: {longest[0]} ({_seconds(longest[1])}).")
+    return lines
 
 
 class _Settings(QScrollArea):
@@ -541,7 +588,8 @@ class CompilerDialog(QDialog):
         elif kind == "missing-grass-model":
             self._append(_missing_model_text(event))
         elif kind == "phase-times":
-            self._append(_phase_text(event))
+            for line in _phase_lines(event):
+                self._append(line)
         elif kind == "complete":
             self._complete = event
 

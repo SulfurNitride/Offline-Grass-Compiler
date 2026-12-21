@@ -1,5 +1,14 @@
 # Research log
 
+## 2026-12-20 - Where the Windows build's write time goes under Wine
+
+**Confirmed** (new per-step timing, Frostbound, Match Vanilla, Windows build
+under Wine 11.23): the write step's 5.7 s is 1.15 s writing and checking the
+temporary files (in parallel) and 4.4 s publishing them (renaming each into
+the Grass folder, in order); on Linux the two are 0.13 s and 0.10 s.
+**Inference:** what is left of the Wine slowdown is the rename into a large
+folder. Native Windows: **Unknown** until a tester's run reports its steps.
+
 ## 2026-12-20 - One directory lookup per file under Wine
 
 **Confirmed** (runs under Wine 11.23, output on the btrfs disk, old and new

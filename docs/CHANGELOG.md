@@ -1,13 +1,17 @@
 # Change log
 
-## 2026-12-20 - MO2 plugin: clearer missing-model note, phase times
+## 2026-12-20 - Time and slowest item of each step; clearer missing-model note
 
 - The one missing grass model in the base game (Dragonborn.esm names
   `dlc02volcanicashrocks01.nif`, which is in no game archive) is reported as
   harmless; other missing models say the game skips them too and name the
   plugin.
-- The log ends with the compiler's own phase times, so a slow run can be
-  reported with where its time went.
+- The log ends with the time of each step: how many items it handled
+  (plugins, landscapes, worldspaces, cells, files) and how fast, the slowest
+  item, and the longest step. The write step is split into writing and
+  checking versus publishing. The compiler's `phase-times` event carries
+  the new `items`, `slowest` and `parts` fields; cache output is unchanged
+  in every mode on Linux and Windows.
 
 ## 2026-12-20 - Faster writing under Wine; version 1.2.0
 
