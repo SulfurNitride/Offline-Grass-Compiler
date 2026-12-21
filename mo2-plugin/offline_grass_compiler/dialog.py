@@ -116,6 +116,22 @@ def _phase_lines(event) -> list:
     return lines
 
 
+def _write_tip(event, windows: bool):
+    # On Windows, antivirus scanning of each new file is the usual reason
+    # writing dominates a build; say what to do about it.
+    if not windows:
+        return None
+    total = float(event.get("total_seconds") or 0.0)
+    write = sum(float(p.get("seconds") or 0.0) for p in event.get("phases") or []
+                if p.get("phase") == "write")
+    if write < 2.0 or write < total / 2:
+        return None
+    return ("Writing took most of the time. On Windows the likely cause is antivirus "
+            "scanning each new file: excluding your MO2 mods folder from Windows "
+            "Defender (Windows Security > Virus & threat protection > Manage "
+            "settings > Exclusions) can make it much faster.")
+
+
 class _Settings(QScrollArea):
     """The settings: as tall as their content while the screen has room,
     scrolling on short screens instead of squeezing."""
@@ -590,6 +606,9 @@ class CompilerDialog(QDialog):
         elif kind == "phase-times":
             for line in _phase_lines(event):
                 self._append(line)
+            tip = _write_tip(event, os.name == "nt")
+            if tip:
+                self._append(tip)
         elif kind == "complete":
             self._complete = event
 

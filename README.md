@@ -37,6 +37,15 @@ Use `--mode engine-matching` for Match Vanilla and add `--ngio-grass-cliffs`
 for cliffs. `offline_compile_plan --help` lists every option. In game, keep
 NGIO installed with *Use-grass-cache* on.
 
+## Slow writing on Windows
+
+On Windows, antivirus real-time scanning (Windows Defender included) checks
+every new file, and a build writes thousands of small cache files. If the
+log's *Time by step* shows *Write files* taking most of the time, add your
+MO2 `mods` folder as an exclusion (*Windows Security > Virus & threat
+protection > Manage settings > Exclusions > Add an exclusion > Folder*).
+Everything else in the build is unaffected.
+
 ## Limitations
 
 **Tested on Linux only.** Every result here was checked on Linux: the Linux build natively and the Windows build under Wine/Proton. Both give byte-identical output, but the Windows build and the MO2 plugin have not yet been run on real Windows. Reports from Windows users are welcome.

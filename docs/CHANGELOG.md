@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-21 - Note on slow writing on Windows
+
+- A Windows report (11 plugins, Match Vanilla) spent 12.1 of 16.8 s writing
+  files: 8.2 s writing and checking, 3.1 s publishing, one 1–2 KB file
+  taking 0.46 s; every other step ran at Linux speed. **Inference:**
+  antivirus real-time scanning of each new file. The README and the MO2
+  plugin's README suggest excluding the MO2 `mods` folder, and on Windows
+  the plugin's log says so when writing takes over half the build.
+
 ## 2026-12-20 - Time and slowest item of each step; clearer missing-model note
 
 - The one missing grass model in the base game (Dragonborn.esm names

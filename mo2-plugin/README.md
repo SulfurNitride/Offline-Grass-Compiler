@@ -48,6 +48,13 @@ Build the package with `scripts/package-mo2-plugin.sh`, then unzip
   NGIO's ray cast is off, Match NGIO builds Match Vanilla's output, as NGIO
   then checks nothing.
 
+The log ends with *Time by step*: each step's time, how many items it
+handled, its slowest item and the longest step. On Windows, if *Write files*
+takes most of the time, antivirus scanning of each new file is the likely
+cause: excluding the MO2 `mods` folder from Windows Defender (*Windows
+Security > Virus & threat protection > Manage settings > Exclusions*) speeds
+it up. The log says so when writing takes over half the build.
+
 The compiler writes into `<mod>/.ogc-build/` and the result replaces the
 mod's `Grass` folder only when the compile succeeds. The plugin only writes
 to mods it created (marked in their `meta.ini`). NGIO settings the compiler
