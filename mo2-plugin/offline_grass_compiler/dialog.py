@@ -174,6 +174,7 @@ class CompilerDialog(QDialog):
         self._complete: dict | None = None
         self._started = 0.0
         self._mod_created = False
+        self._enabled_output: set[str] = set()
         self._ngio = inputs.read_ngio_settings(organizer)
 
         self.setWindowTitle(PLUGIN_NAME)
@@ -511,6 +512,7 @@ class CompilerDialog(QDialog):
             return None
         mod.setPluginSetting(PLUGIN_NAME, OWNER_KEY, True)
         self._mod_created = True
+        self._created_mod = mod
         return mod.absolutePath()
 
     def start(self) -> None:
@@ -715,11 +717,18 @@ class CompilerDialog(QDialog):
     def _cleanup_failed(self) -> None:
         shutil.rmtree(getattr(self, "_build_folder", ""), ignore_errors=True)
         if self._mod_created:
-            mod = self._organizer.modList().getMod(self._target_name)
-            if mod is not None:
-                self._organizer.removeMod(mod)
+            # MO2 may not have indexed a mod made moments ago, so remove the
+            # one createMod returned, or its folder.
+            mod = self._organizer.modList().getMod(self._target_name) or self._created_mod
+            removed = False
+            try:
+                removed = bool(self._organizer.removeMod(mod))
+            except Exception:
+                removed = False
+            if not removed:
+                shutil.rmtree(self._target_folder, ignore_errors=True)
+                self._organizer.refresh()
             self._mod_created = False
-
     def _decide_pack(self, files: int) -> bool:
         """Whether to pack the result into a BSA: the setting, or ask."""
         choice = self._after_build.currentData()
@@ -768,6 +777,7 @@ class CompilerDialog(QDialog):
         shutil.rmtree(self._build_folder, ignore_errors=True)
 
         self._packed = None
+        self._enabled_output = set()
         if pack:
             self._stage.setText("Packing into a BSA…")
             QApplication.processEvents()
@@ -791,45 +801,63 @@ class CompilerDialog(QDialog):
                 if owner != "Overwrite":
                     mod_list.setActive(owner, False)
                     self._append(f"Disabled “{owner}”.")
-        if self._enable.isChecked():
-            mod_list.setActive(self._target_name, True)
-            top = max((mod_list.priority(n) for n in mod_list.allModsByProfilePriority()), default=0)
-            if mod_list.priority(self._target_name) < top:
-                mod_list.setPriority(self._target_name, top)
-            self._append(f"Enabled “{self._target_name}” at top priority.")
-        elif self._packed:
+        if not self._enable.isChecked() and self._packed:
             self._append("Enable " + ", ".join(self._packed.plugins) +
                          " in the plugin list to load the archive.")
         self._organizer.refresh()
-        if self._enable.isChecked() and self._packed:
-            self._enable_plugins(list(self._packed.plugins))
+        if self._enable.isChecked():
+            self._enable_output(self._target_name,
+                                list(self._packed.plugins) if self._packed else [])
 
-    def _enable_plugins(self, plugins: list[str], tries: int = 60) -> None:
-        """Enables the new plugins once the plugin list has them. MO2 (and
-        Fluorine) list a new plugin only some time after the refresh, and
-        onNextRefresh can fire before that, so this checks every 250 ms."""
-        plugin_list = self._organizer.pluginList()
+    def _enable_output(self, name: str, plugins: list[str], tries: int = 60) -> None:
+        """Enables the output mod at top priority, then its plugins.
+
+        A mod made by createMod is not in MO2's (and Fluorine's) mod index
+        until a refresh has run, and a new plugin is listed only some time
+        after that; onNextRefresh can fire before either. So this retries
+        every 250 ms, for up to 15 s."""
+        mod_list = self._organizer.modList()
+        mod_ready = mod_list.getMod(name) is not None
+        if mod_ready:
+            if not mod_list.state(name) & mobase.ModState.ACTIVE:
+                mod_list.setActive(name, True)
+            mod_ready = bool(mod_list.state(name) & mobase.ModState.ACTIVE)
+        if mod_ready and name not in self._enabled_output:
+            top = max((mod_list.priority(n) for n in mod_list.allModsByProfilePriority()), default=0)
+            if mod_list.priority(name) < top:
+                mod_list.setPriority(name, top)
+            self._enabled_output.add(name)
+            self._append(f"Enabled “{name}” at top priority.")
         waiting = []
-        for plugin in plugins:
-            try:
-                listed = plugin_list.state(plugin) != mobase.PluginState.MISSING
-            except Exception:
-                listed = False
-            if not listed:
-                waiting.append(plugin)
-                continue
-            plugin_list.setState(plugin, mobase.PluginState.ACTIVE)
-            self._append(f"Enabled the plugin “{plugin}”.")
-        if not waiting:
+        if mod_ready:
+            plugin_list = self._organizer.pluginList()
+            for plugin in plugins:
+                try:
+                    listed = plugin_list.state(plugin) != mobase.PluginState.MISSING
+                except Exception:
+                    listed = False
+                if not listed:
+                    waiting.append(plugin)
+                    continue
+                plugin_list.setState(plugin, mobase.PluginState.ACTIVE)
+                self._append(f"Enabled the plugin “{plugin}”.")
+        if mod_ready and not waiting:
             return
         if tries <= 0:
-            self._append("Could not enable " + ", ".join(waiting) + ": MO2 has not listed it. "
-                         "Tick it in the plugin list to load the archive.")
+            if not mod_ready:
+                self._append(f"Could not enable “{name}”: MO2 has not listed it yet. "
+                             "Enable it in the mod list.")
+            left = waiting if mod_ready else plugins
+            if left:
+                self._append("Could not enable " + ", ".join(left) + ": MO2 has not listed it. "
+                             "Tick it in the plugin list to load the archive.")
             return
         # Owned by the window, so it stops if the window closes.
         timer = QTimer(self)
         timer.setSingleShot(True)
-        timer.timeout.connect(lambda: (timer.deleteLater(), self._enable_plugins(waiting, tries - 1)))
+        timer.timeout.connect(lambda: (timer.deleteLater(),
+                                       self._enable_output(name, waiting if mod_ready else plugins,
+                                                           tries - 1)))
         timer.start(250)
 
     def reject(self) -> None:

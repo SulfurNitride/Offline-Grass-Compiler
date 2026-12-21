@@ -16,6 +16,12 @@
   grass-cache mod. A rebuild removes the previous archive and plugin.
   Over 2 GiB the cache splits into `<mod> Part N.bsa` + `.esp` pairs.
   See [the experiment](experiments/E-grass-cache-in-bsa.md).
+- Fix (same day, third try): *Enable the mod* did nothing when the plugin
+  had just made the mod: Fluorine's `createMod` does not update its mod
+  index until a refresh (comment in its `OrganizerCore::createMod`). The
+  plugin now enables the mod, its top priority and the packed plugin once
+  MO2 lists them (retrying for up to 15 s), and a failed build into a new
+  mod removes the folder even when MO2 has not indexed it yet.
 - Fix (same day, second in-game try): NGIO 2.3 checks for loose
   `<world>x<X>y<Y>.cgid` files, not a non-empty folder, so the packed mod
   keeps an empty marker `OfflineGrassCompilerPackedx0000y0000.cgid` (a

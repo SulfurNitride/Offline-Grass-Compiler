@@ -120,6 +120,7 @@ class FakeOrganizer:
         self.settings: dict = {}
         self.refreshed = 0
         self.next_refresh: list = []
+        self.pending_mods: list = []
 
     # Files, as MO2's VFS: overwrite, mods by priority, then game Data.
     def _roots(self):
@@ -167,9 +168,13 @@ class FakeOrganizer:
     def createMod(self, guessed):
         name = str(guessed)
         path = self.scratch / name; path.mkdir(parents=True)
-        mod = FakeMod(name, path); self._mods.mods.insert(0, mod); return mod
+        # As Fluorine's createMod: the mod index learns of the mod only at
+        # the next refresh, a little after it.
+        mod = FakeMod(name, path); self.pending_mods.append(mod); return mod
     def removeMod(self, mod):
         import shutil
+        if mod not in self._mods.mods:
+            return False  # not indexed yet, as Fluorine after createMod
         shutil.rmtree(mod.absolutePath(), ignore_errors=True); self._mods.mods.remove(mod); return True
     def modDataChanged(self, mod): pass
     def onNextRefresh(self, callback, immediate_if_possible=True):
@@ -179,8 +184,12 @@ class FakeOrganizer:
         callbacks, self.next_refresh = self.next_refresh, []
         for callback in callbacks:
             callback()
-        # The plugin list picks up new plugins a little later, as in Fluorine.
+        # The mod index and plugin list catch up a little later, as in Fluorine.
         def list_plugins():
+            for mod in self.pending_mods:
+                if Path(mod.absolutePath()).is_dir():  # a refresh rescans the folder
+                    self._mods.mods.insert(0, mod)
+            self.pending_mods.clear()
             for name in self._mods.active:
                 mod = self._mods.getMod(name)
                 for entry in sorted(Path(mod.absolutePath()).glob("*.esp")) if mod else []:
@@ -221,6 +230,10 @@ def run_build(app, organizer, *, ngio: bool, extend: bool, disable_others: bool,
         window._process.finished.connect(lambda *_: QTimer.singleShot(0, loop.quit))
         loop.exec()
     window.elapsed = time.monotonic() - started
+    # The mod and plugin are enabled once MO2 has listed them.
+    deadline = time.monotonic() + 1.5
+    while time.monotonic() < deadline:
+        app.processEvents(); time.sleep(0.02)
     return window, progress, messages
 
 
