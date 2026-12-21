@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-21 - Version 1.2.1
+
+- Hotfix release: unreadable grass models (named in the error, skippable)
+  and the MO2 plugin's *Copy log* button, as below.
+
 ## 2026-12-21 - Unreadable grass models: clearer error, option to skip
 
 - A grass model the compiler cannot read now names the check that failed
