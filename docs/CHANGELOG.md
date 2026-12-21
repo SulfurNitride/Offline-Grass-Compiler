@@ -1,5 +1,22 @@
 # Change log
 
+## 2026-12-21 - MO2 plugin: pack the cache into a BSA with an ESL plugin
+
+- After a successful build the plugin can pack `Grass/*.cgid` into
+  `<mod>.bsa` with an empty light plugin `<mod>.esp` (one TES4 header, ESL
+  flag, no records or masters) and enable the plugin. *After building*:
+  Ask (default, with *Remember my choice*), Pack, or Keep loose files.
+- The packer is bsa-ba2-tool 0.0.4 (MIT), the command-line builds of its
+  release, pinned by hash in `scripts/package-mo2-plugin.sh` and bundled
+  with its licence. Every archive is verified (file count and decoded
+  bytes against the loose build) before the loose files are removed; on
+  any failure the loose files stay installed.
+- A note file stays in `Grass/` so NGIO does not report missing caches at
+  the main menu; the plugin finds a packed mod through it as an existing
+  grass-cache mod. A rebuild removes the previous archive and plugin.
+  Over 2 GiB the cache splits into `<mod> Part N.bsa` + `.esp` pairs.
+  See [the experiment](experiments/E-grass-cache-in-bsa.md).
+
 ## 2026-12-21 - Version 1.2.1
 
 - Hotfix release: unreadable grass models (named in the error, skippable)

@@ -44,6 +44,16 @@ Build the package with `scripts/package-mo2-plugin.sh`, then unzip
   names the file, the mod that supplies it and why
   (`--skip-unreadable-grass-models`). Off, the build stops at the first one.
   Please report such files; *Copy log* copies the whole log.
+- **After building**: *Ask* (default), *Pack into a BSA with an ESL plugin*
+  or *Keep loose files*. Packing puts the caches into `<mod>.bsa` with an
+  empty light plugin `<mod>.esp` that makes the game load it (light plugins
+  do not count toward the plugin limit) and enables that plugin. The
+  archive is checked against the build before the loose files go; if
+  packing fails, the loose files stay. A note file stays in `Grass/` so NGIO
+  does not warn about missing caches at the main menu. NGIO loads caches
+  from the archive, extended grass distance included (tested in game).
+  Packing uses [bsa-ba2-tool](https://github.com/SulfurNitride/Rust-BSA-BA2-Handler)
+  (MIT, bundled).
 - **Enable the mod**: enables the output mod and moves it to top priority.
 - **Disable other grass-cache mods**: shown when other active mods supply
   `Grass/*.cgid` files, which would otherwise mix with the new caches.

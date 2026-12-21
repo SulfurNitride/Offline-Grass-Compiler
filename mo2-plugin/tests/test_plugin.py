@@ -72,7 +72,9 @@ class FakePluginList:
         self.order = order
 
     def pluginNames(self): return list(reversed(self.order))  # any order
-    def state(self, name): return mobase.PluginState.ACTIVE
+    def state(self, name): return getattr(self, "states", {}).get(name, mobase.PluginState.ACTIVE)
+    def setState(self, name, state):
+        self.__dict__.setdefault("states", {})[name] = state
     def loadOrder(self, name): return self.order.index(name)
 
 
@@ -108,6 +110,7 @@ class FakeOrganizer:
         self._plugins = FakePluginList(order)
         self.settings: dict = {}
         self.refreshed = 0
+        self.next_refresh: list = []
 
     # Files, as MO2's VFS: overwrite, mods by priority, then game Data.
     def _roots(self):
@@ -160,12 +163,20 @@ class FakeOrganizer:
         import shutil
         shutil.rmtree(mod.absolutePath(), ignore_errors=True); self._mods.mods.remove(mod); return True
     def modDataChanged(self, mod): pass
-    def refresh(self, save_changes=True): self.refreshed += 1
+    def onNextRefresh(self, callback, immediate_if_possible=True):
+        self.next_refresh.append(callback); return True
+    def refresh(self, save_changes=True):
+        self.refreshed += 1
+        callbacks, self.next_refresh = self.next_refresh, []
+        for callback in callbacks:
+            callback()
 
 
 def run_build(app, organizer, *, ngio: bool, extend: bool, disable_others: bool, name: str,
-              compiler: str, ray_overrides: dict | None = None, improved: dict | None = None):
+              compiler: str, ray_overrides: dict | None = None, improved: dict | None = None,
+              after_build: str = "loose"):
     window = dialog.CompilerDialog(organizer)
+    window._after_build.setCurrentIndex(window._after_build.findData(after_build))
     (window._improved if improved is not None else
      window._ngio_mode if ngio else window._vanilla).setChecked(True)
     if improved is not None:
@@ -343,6 +354,59 @@ def main(argv):
     check(again._improved.isChecked() and again._footprint.value() == 40 and
           not again._trunks.isChecked() and not again._visual.isChecked(),
           "improved settings are remembered")
+
+    # 3d. Packing into a BSA with an ESL plugin (needs OGC_BSA_TOOL).
+    if os.environ.get("OGC_BSA_TOOL"):
+        tool = os.environ["OGC_BSA_TOOL"]
+        packed = scratch / "mods" / "OGC BSA Test"
+        run_build(app, organizer, ngio=False, extend=False, disable_others=False,
+                  name="OGC BSA Test", compiler=compiler)
+        loose = {p.name.lower(): p.read_bytes() for p in (packed / "Grass").iterdir()}
+        check(len(loose) > 1000, f"loose build: {len(loose)} files")
+        window, progress, messages = run_build(app, organizer, ngio=False, extend=False,
+                                               disable_others=False, name="OGC BSA Test",
+                                               compiler=compiler, after_build="bsa")
+        check(not messages, f"bsa: no error dialogs {messages}")
+        names = sorted(os.listdir(packed))
+        check(names == ["Grass", "OGC BSA Test.bsa", "OGC BSA Test.esp", "meta.ini"] or
+              names == ["Grass", "OGC BSA Test.bsa", "OGC BSA Test.esp"], f"bsa: mod holds {names}")
+        note = os.listdir(packed / "Grass")
+        check(len(note) == 1 and note[0] == "Grass cache is in OGC BSA Test.bsa.txt",
+              f"bsa: only the note stays in Grass ({note})")
+        esp = (packed / "OGC BSA Test.esp").read_bytes()
+        check(esp == dialog.bsa_pack.light_plugin_bytes() and
+              int.from_bytes(esp[8:12], "little") & 0x200, "bsa: the plugin is an empty ESL")
+        check(organizer.pluginList().state("OGC BSA Test.esp") == mobase.PluginState.ACTIVE and
+              not organizer.next_refresh, "bsa: the plugin is enabled after MO2's refresh")
+        extracted = scratch / "bsa-extract"
+        subprocess.run([tool, "extract", str(packed / "OGC BSA Test.bsa"), str(extracted)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        unpacked = {p.name.lower(): p.read_bytes() for p in extracted.rglob("*") if p.is_file()}
+        check(unpacked == loose, f"bsa: the archive holds exactly the loose build "
+                                 f"({len(unpacked)} vs {len(loose)} files)")
+        check("OGC BSA Test" in inputs.grass_cache_owners(organizer, "Another Name"),
+              "bsa: a packed cache mod is still found as a grass cache owner")
+        # Rebuilding loose removes the archive and plugin.
+        run_build(app, organizer, ngio=False, extend=False, disable_others=False,
+                  name="OGC BSA Test", compiler=compiler)
+        names = sorted(os.listdir(packed))
+        check(not any(n.endswith((".bsa", ".esp")) for n in names) and
+              len(os.listdir(packed / "Grass")) == len(loose), "loose rebuild removes the archive")
+        # "Ask": a yes packs, and the setting stays on Ask.
+        original_exec = dialog.QMessageBox.exec
+        dialog.QMessageBox.exec = lambda self: dialog.QMessageBox.StandardButton.Yes
+        try:
+            window, progress, messages = run_build(app, organizer, ngio=False, extend=False,
+                                                   disable_others=False, name="OGC BSA Test",
+                                                   compiler=compiler, after_build="ask")
+        finally:
+            dialog.QMessageBox.exec = original_exec
+        reopened = dialog.CompilerDialog(organizer)
+        check((packed / "OGC BSA Test.bsa").is_file() and
+              reopened._after_build.currentData() == "ask",
+              "ask: yes packs, and the choice is not remembered unasked")
+    else:
+        print("skip BSA packing: set OGC_BSA_TOOL to the packer")
 
     # 4. A mod not made by the plugin is refused and left alone.
     foreign = scratch / "mods" / "Someone Else"

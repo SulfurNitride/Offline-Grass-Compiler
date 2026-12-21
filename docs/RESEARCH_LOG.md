@@ -1,5 +1,22 @@
 # Research log
 
+## 2026-12-21 - NGIO loads grass caches from a BSA, extended distance included
+
+**Confirmed** (in game, Frostbound, user's test): the Frostbound Match NGIO
+cache packed by bsa-ba2-tool 0.0.4 into a BSA beside an empty ESL plugin,
+loose `Offline Grass Cache` disabled, NGIO `Extend-grass-distance = true`
+and `Overwrite-grass-distance = 40000`: grass showed from Riverwood almost
+to Whiterun, so caches for cells outside the loaded grid are read from the
+archive. This refutes the earlier **inference** from NGIO-NG
+`DistantGrass.cpp:18-38` (`checkHasFile` uses `std::filesystem::exists`)
+that distant cells would lose their grass. **Confirmed:** with
+`Load-from-BSA = false` NGIO showed its "grass cache missing" message at
+the main menu; NGIO-NG `cae68b6` `src/Main.cpp:33` shows it only when
+`data/grass` is missing or empty, so a note file there suppresses it
+(**Inference**, not yet checked in game). Archive checked offline: our own
+BSA reader reads back all 7,371 files identical to the loose ones; the
+Linux and Windows (Wine) builds of the packer write byte-identical archives.
+
 ## 2026-12-21 - A user's grass model the compiler cannot read
 
 **Confirmed** (user report, 974 plugins, Match NGIO): the build stopped at

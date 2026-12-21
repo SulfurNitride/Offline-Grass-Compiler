@@ -10,12 +10,12 @@ import time
 import mobase
 from PyQt6.QtCore import QProcess, QSize, Qt
 from PyQt6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QDialog, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
     QFrame, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
     QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
 
-from . import inputs
+from . import bsa_pack, inputs
 
 PLUGIN_NAME = "Offline Grass Compiler"
 ISSUES_URL = "https://github.com/SulfurNitride/Offline-Grass-Compiler/issues"
@@ -267,6 +267,19 @@ class CompilerDialog(QDialog):
         options_layout.addWidget(self._enable)
         options_layout.addWidget(self._disable_others)
         self._update_owner_toggle()
+        after_row = QHBoxLayout()
+        after_row.addWidget(QLabel("After building:"))
+        self._after_build = QComboBox()
+        for label, value in (("Ask", "ask"),
+                             ("Pack into a BSA with an ESL plugin", "bsa"),
+                             ("Keep loose files", "loose")):
+            self._after_build.addItem(label, value)
+        self._after_build.setToolTip(
+            "A BSA holds the whole cache in one archive instead of thousands of loose files. "
+            "An empty light (ESL) plugin of the same name makes the game load it; it does not "
+            "count toward the plugin limit.")
+        after_row.addWidget(self._after_build, 1)
+        options_layout.addLayout(after_row)
         name_row = QHBoxLayout()
         name_row.addWidget(QLabel("Output mod:"))
         self._mod_name = QLineEdit()
@@ -372,6 +385,8 @@ class CompilerDialog(QDialog):
         self._cliffs.setChecked(self._ngio.grass_cliffs if cliffs == "auto" else cliffs == "on")
         self._enable.setChecked(bool(self._setting("enable_mod", True)))
         self._skip_unreadable.setChecked(self._flag_setting("skip_unreadable_models", True))
+        after = self._after_build.findData(str(self._setting("after_build", "ask")))
+        self._after_build.setCurrentIndex(max(after, 0))
         self._mod_name.setText(self._mod_name_setting())
         self._compiler.setText(str(self._setting("compiler_path", "")) or default_compiler_path())
         overrides = str(self._setting("ray_overrides", ""))
@@ -395,6 +410,7 @@ class CompilerDialog(QDialog):
              else ("on" if self._cliffs.isChecked() else "off"))
         set_("enable_mod", self._enable.isChecked())
         set_("skip_unreadable_models", self._skip_unreadable.isChecked())
+        set_("after_build", self._after_build.currentData())
         set_("output_mod", self._mod_name.text().strip())
         compiler = self._compiler.text().strip()
         set_("compiler_path", "" if compiler == default_compiler_path() else compiler)
@@ -462,7 +478,8 @@ class CompilerDialog(QDialog):
 
     def _set_running(self, running: bool) -> None:
         for widget in (self._build, self._close, self._vanilla, self._ngio_mode, self._improved,
-                       self._extend, self._cliffs, self._skip_unreadable, self._enable,
+                       self._extend, self._cliffs, self._skip_unreadable, self._after_build,
+                       self._enable,
                        self._disable_others,
                        self._mod_name, self._compiler, self._advanced, self._ray_container,
                        self._improved_box):
@@ -678,8 +695,9 @@ class CompilerDialog(QDialog):
                     "\n".join(self._errors) or f"exit code {exit_code}") +
                     "\n\nNothing was changed in the output mod.")
             return
+        pack = self._decide_pack(complete.get("files_published", 0))
         try:
-            self._install()
+            self._install(pack)
         except OSError as error:
             self._cleanup_failed()
             self._set_running(False)
@@ -688,7 +706,9 @@ class CompilerDialog(QDialog):
             return
         files = complete.get("files_published", 0)
         self._progress.setValue(100)
-        self._stage.setText(f"Done: {files:,} grass cache files in {elapsed:.1f} s.")
+        packed = getattr(self, "_packed", None)
+        where = f", packed into {', '.join(packed.archives)}" if packed else ""
+        self._stage.setText(f"Done: {files:,} grass cache files in {elapsed:.1f} s{where}.")
         self._append(self._stage.text())
         self._set_running(False)
 
@@ -700,16 +720,57 @@ class CompilerDialog(QDialog):
                 self._organizer.removeMod(mod)
             self._mod_created = False
 
-    def _install(self) -> None:
-        """Swaps the new Grass folder in, then enables the mod."""
+    def _decide_pack(self, files: int) -> bool:
+        """Whether to pack the result into a BSA: the setting, or ask."""
+        choice = self._after_build.currentData()
+        if choice != "ask":
+            return choice == "bsa"
+        box = QMessageBox(self)
+        box.setWindowTitle(PLUGIN_NAME)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setText(f"Pack the {files:,} grass cache files into a BSA with an empty ESL plugin?")
+        box.setInformativeText(
+            "One archive instead of thousands of loose files. The game loads it through a light "
+            "plugin of the same name, which does not count toward the plugin limit.")
+        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        box.setDefaultButton(QMessageBox.StandardButton.Yes)
+        remember = QCheckBox("Remember my choice")
+        box.setCheckBox(remember)
+        pack = box.exec() == QMessageBox.StandardButton.Yes
+        if remember.isChecked():
+            self._after_build.setCurrentIndex(self._after_build.findData("bsa" if pack else "loose"))
+            self._save_settings()
+        return pack
+
+    def _install(self, pack: bool = False) -> None:
+        """Swaps the new Grass folder in, packs it if asked, then enables the mod."""
         new_grass = os.path.join(self._build_folder, "Grass")
         if not os.path.isdir(new_grass):
             os.makedirs(new_grass)
         for entry in os.listdir(self._target_folder):
             if entry.lower() == "grass":
                 shutil.rmtree(os.path.join(self._target_folder, entry))
+        # An archive from an earlier build would mix old cells into this one.
+        removed = bsa_pack.remove_previous_outputs(self._target_folder)
+        if removed:
+            self._append("Removed the previous build's " + ", ".join(removed) + ".")
         os.replace(new_grass, os.path.join(self._target_folder, "Grass"))
         shutil.rmtree(self._build_folder, ignore_errors=True)
+
+        self._packed = None
+        if pack:
+            self._stage.setText("Packing into a BSA…")
+            QApplication.processEvents()
+            try:
+                self._packed = bsa_pack.pack_grass(self._target_folder, self._target_name)
+                result = self._packed
+                self._append(
+                    f"Packed {result.files:,} files ({result.loose_bytes / 2**20:,.0f} MB) into "
+                    f"{', '.join(result.archives)} ({result.archive_bytes / 2**20:,.0f} MB) with "
+                    f"the light plugin{'s' if len(result.plugins) > 1 else ''} "
+                    f"{', '.join(result.plugins)}.")
+            except (bsa_pack.PackError, OSError) as error:
+                self._append(f"Packing failed: {error}. The loose files are installed instead.")
 
         mod_list = self._organizer.modList()
         mod = mod_list.getMod(self._target_name)
@@ -726,7 +787,20 @@ class CompilerDialog(QDialog):
             if mod_list.priority(self._target_name) < top:
                 mod_list.setPriority(self._target_name, top)
             self._append(f"Enabled “{self._target_name}” at top priority.")
+            if self._packed:
+                plugins = list(self._packed.plugins)
+                # MO2 lists a new plugin only after its refresh.
+                self._organizer.onNextRefresh(lambda: self._enable_plugins(plugins), False)
+        elif self._packed:
+            self._append("Enable " + ", ".join(self._packed.plugins) +
+                         " in the plugin list to load the archive.")
         self._organizer.refresh()
+
+    def _enable_plugins(self, plugins: list[str]) -> None:
+        plugin_list = self._organizer.pluginList()
+        for plugin in plugins:
+            plugin_list.setState(plugin, mobase.PluginState.ACTIVE)
+            self._append(f"Enabled the plugin “{plugin}”.")
 
     def reject(self) -> None:
         if self._process is not None:

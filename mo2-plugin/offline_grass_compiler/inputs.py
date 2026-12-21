@@ -146,14 +146,18 @@ def gather_inputs(organizer: mobase.IOrganizer, output_mod: str) -> CompileInput
 
 
 def grass_cache_owners(organizer: mobase.IOrganizer, skip: str) -> list[str]:
-    """Active mods (and Overwrite) that already supply Grass/*.cgid files."""
+    """Active mods (and Overwrite) that already supply Grass/*.cgid files, loose
+    or packed by this plugin. Caches packed by other tools are not detected."""
     def has_cgid(root: str) -> bool:
         try:
             with os.scandir(root) as entries:
                 grass = [e.path for e in entries if e.is_dir() and e.name.lower() == "grass"]
             for folder in grass:
                 with os.scandir(folder) as files:
-                    if any(f.name.lower().endswith(".cgid") for f in files):
+                    # Loose caches, or a cache this plugin packed into a BSA
+                    # (it leaves a note file in Grass/).
+                    if any(f.name.lower().endswith(".cgid") or
+                           f.name.startswith("Grass cache is in ") for f in files):
                         return True
         except OSError:
             pass

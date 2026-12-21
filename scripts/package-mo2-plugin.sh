@@ -16,6 +16,38 @@ for compiler in "${linux}" "${windows}"; do
         echo "warning: compiler not found, not bundled: ${compiler}" >&2
     fi
 done
+# The BSA packer: bsa-ba2-tool (MIT), the command-line builds of its pinned
+# release, checked against these hashes from the release's SHA256SUMS.
+bsa_tag="0.0.4"
+bsa_url="https://github.com/SulfurNitride/Rust-BSA-BA2-Handler/releases/download/${bsa_tag}"
+bsa_cache="${root}/build/bsa-ba2-tool-${bsa_tag}"
+mkdir -p "${bsa_cache}"
+while read -r hash asset; do
+    if [[ ! -f "${bsa_cache}/${asset}" ]]; then
+        curl -fsSL -o "${bsa_cache}/${asset}.part" "${bsa_url}/${asset}"
+        mv "${bsa_cache}/${asset}.part" "${bsa_cache}/${asset}"
+    fi
+    echo "${hash}  ${bsa_cache}/${asset}" | sha256sum -c --quiet - || {
+        echo "error: ${asset} does not match its pinned hash" >&2; exit 1; }
+done <<'HASHES'
+c25a2bebf478364fe4ca1a493473a6508a73feb73876764635dddd036c7bf14c bsa-ba2-tool-cli-linux-x86_64.tar.gz
+719a0e8243e1de37d536be891b458b29b84e6606e3c9e8f91bda04650504482f bsa-ba2-tool-cli-windows-x86_64.zip
+HASHES
+tar -xzf "${bsa_cache}/bsa-ba2-tool-cli-linux-x86_64.tar.gz" -C "${stage}/offline_grass_compiler/bin" \
+    --wildcards --no-anchored bsa-ba2-tool
+python3 - "${bsa_cache}/bsa-ba2-tool-cli-windows-x86_64.zip" "${stage}/offline_grass_compiler" <<'PY'
+import os, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    for name in archive.namelist():
+        base = os.path.basename(name)
+        target = {"bsa-ba2-tool.exe": "bin/bsa-ba2-tool.exe",
+                  "LICENSE": "LICENSE-bsa-ba2-tool"}.get(base)
+        if target:
+            with open(os.path.join(sys.argv[2], target), "wb") as out:
+                out.write(archive.read(name))
+PY
+find "${stage}/offline_grass_compiler/bin" -mindepth 2 -name bsa-ba2-tool -exec mv {} "${stage}/offline_grass_compiler/bin/" \;
+find "${stage}/offline_grass_compiler/bin" -mindepth 1 -type d -exec rm -rf {} +
 chmod +x "${stage}/offline_grass_compiler/bin/"* 2>/dev/null || true
 cp "${root}/LICENSE" "${stage}/offline_grass_compiler/"
 rm -f "${root}/dist/OfflineGrassCompiler-MO2.zip"
