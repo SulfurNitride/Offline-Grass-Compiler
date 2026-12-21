@@ -48,7 +48,7 @@ Everything else in the build is unaffected.
 
 ## Limitations
 
-**Tested on Linux only.** Every result here was checked on Linux: the Linux build natively and the Windows build under Wine/Proton. Both give byte-identical output, but the Windows build and the MO2 plugin have not yet been run on real Windows. Reports from Windows users are welcome.
+**Checked on Linux, run on Windows.** Every result here was checked on Linux: the Linux build natively and the Windows build under Wine/Proton, which give byte-identical output. The Windows build and the MO2 plugin have also run on Windows, but their output there has not been compared byte for byte yet. Reports from Windows users are welcome.
 
 Some NGIO options are not supported yet (`Ray-cast-texture-forms`,
 `*_NGIO.ini` configs, Super-dense-grass); the compiler warns when they are set.

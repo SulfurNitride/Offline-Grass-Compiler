@@ -7,8 +7,8 @@ compiler 16.8 s, of which writing 7,610 files took 12.1 s (writing and
 checking 8.19 s in parallel, publishing 3.07 s, slowest file 0.46 s); all
 other steps 4.7 s together, as fast as Linux. **Inference:** antivirus
 real-time scanning of each new file. **Hypothesis**, to test with the
-output folder excluded from Defender: writing drops to about 1 s. Whether
-the run was native Windows: **Unknown** (assumed).
+output folder excluded from Defender: writing drops to about 1 s. The user
+confirmed the run was on Windows (2026-12-21).
 
 ## 2026-12-20 - Where the Windows build's write time goes under Wine
 
