@@ -10,9 +10,11 @@ Rules:
   you do not know.
 - The order is the same on every run, apart from scan progress.
 - `--help` and `--version` print plain text instead.
-- An `error` event ends the run with a nonzero exit code. Problems with single
-  cells do not: those runs still end with `complete`, but exit nonzero. A
-  build succeeded when the exit code is 0 and `complete.files_failed` is 0.
+- An `error` event ends the run with a nonzero exit code. A cell that cannot be
+  built does not: it is left out and reported (`failed-cells`,
+  `landscape-failure`), and the exit code is 0. Only when no cell at all could
+  be built is the exit code nonzero. A build succeeded when the exit code is 0
+  and `complete.files_failed` is 0.
 - FormKeys are `plugin.esp:XXXXXX`: the plugin that defines the record, in
   lower case, and its local ID.
 
@@ -29,7 +31,7 @@ Rules:
 | `worldspace-parent-unresolved` | a parent that does not exist and is not needed; ignored | `plugin`, `worldspace`, `raw_parent_form_id` |
 | `missing-grass-model` | a grass type left out, as the game does | `grass`, `model_path` |
 | `unreadable-grass-model` | a grass type left out with `--skip-unreadable-grass-models` | `grass`, `model_path`, `source`, `error` |
-| `landscape-failure` | a LAND record that gives no cell | `status`, `error` |
+| `landscape-failure` | a LAND record no cell can be made from; that cell is left out | `landscape`, `cell`, `plugin`, `path`, `status`, `error` |
 | `object-settings` | the ray-cast settings in use (object-aware) | `height`, `depth`, `layer_mask`, `width`, `cliff_instances`, `ignored_instances`, `improved…`, `warnings` |
 | `object-scene` | the collision scene (object-aware) | `references`, `instances`, `models`, `missing_asset`, `undecoded_model`, `unsupported`, `visual_…` |
 | `object-capsule-radius` | NGIO's check radius, per game launch it models | `launch`, `radius`, `source`, `cell` |
@@ -43,7 +45,7 @@ Rules:
 | `water-resolution` | how many cells got their water height which way | one count per status |
 | `missing-height-land-worldspace`, `missing-height-land` | cells without height data, set to the worldspace's default | `cells`, `default_land_height`, `unresolved_default_cells` |
 | `out-of-range-master-references` | FormIDs that point past the plugin's master list | `plugin`, `references` |
-| `failed-cells` | why cells could not be built, per reason, worldspace and plugin; cells that only wait for others are not listed | `status`, `error`, `water_status`, `worldspace_editor_id`, `land_plugin`, `cells`, `examples` |
+| `failed-cells` | cells left out because they cannot be built, per reason, worldspace and set of plugins | `status`, `error`, `water_status`, `worldspace_editor_id`, `cells`, `examples`, `records` (each record that decides the cell, with the `plugin` and `path` that changed it last; the likely cause first) |
 | `object-aware-summary` | the object checks made | `checks`, `rejections`, `cliff_relocations` |
 | `phase-times` | time per step, with the slowest item | `phases`, `object_scene_build_seconds`, `total_seconds` |
 | `complete` | the final totals | `files_published`, `files_failed`, `published_bytes`, `elapsed_seconds` |
@@ -58,6 +60,7 @@ Rules:
 | `omitted-native-no-grass` | the worldspace is flagged *No Grass* |
 | `omitted-native-superseded-land` | another LAND record supplies this cell |
 | `skipped-duplicate-destination` | two LAND records of one plugin claim one file; neither is written |
+| `skipped-failed-cell`, `missing-worldspace-data-flags`, `invalid-filename` | the cell cannot be built and was left out; `publication_error` says why |
 | anything else | this cell failed or was blocked; `publication_error` says why |
 
 Some fields are fixed text left from earlier versions (`placement_mode`,

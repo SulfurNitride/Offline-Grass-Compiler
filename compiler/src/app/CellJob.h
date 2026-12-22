@@ -98,6 +98,7 @@ namespace ogc
         std::size_t totalCappedAnchorLinks{};
         std::string placementStatus{ "not-requested" };
         std::string placementError;
+        FormKey placementFailedGrass;  // the grass placement stopped at, if any
         std::size_t placementTypes{};
         std::size_t placementParameterBatches{};
         std::uint64_t placementCandidates{};

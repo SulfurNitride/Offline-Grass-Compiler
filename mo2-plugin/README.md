@@ -67,6 +67,10 @@ Build the package with `scripts/package-mo2-plugin.sh`, then unzip
   NGIO's ray cast is off, Match NGIO builds Match Vanilla's output, as NGIO
   then checks nothing.
 
+A cell that cannot be built is skipped and the rest is built. A warning then
+names the plugins that last changed those cells and asks for the log; the log
+lists each reason and record.
+
 The log ends with *Time by step*: each step's time, how many items it
 handled, its slowest item and the longest step. On Windows, if *Write files*
 takes most of the time, antivirus scanning of each new file is the likely

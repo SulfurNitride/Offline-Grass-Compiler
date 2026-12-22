@@ -112,31 +112,73 @@ def write_tip(event, windows: bool) -> str | None:
 _FAILURES = {
     "unsupported-water": "the water height is unknown",
     "missing-worldspace-data-flags": "the worldspace record has no flags (DATA)",
-    "destination-exists": "the output folder already has the file",
+    "missing-normal-data": "the land has no usable normals (VNML)",
+    "missing-height-data": "the land has no usable heights (VHGT)",
+    "missing-grass-definition": "a grass type does not exist",
+    "invalid-grass-definition": "a grass type has values outside the known range",
 }
+_RECORDS = {"LAND": "land", "CELL": "cell", "WRLD": "worldspace", "GRAS": "grass type"}
+
+
+def _plugin_text(plugin, path) -> str:
+    """"X.esp (mod “Y”)", with the mod's name from the folder it is in."""
+    parts = str(path or "").replace("\\", "/").split("/")
+    folder = parts[-2] if len(parts) > 1 else ""
+    if not folder or folder.lower() == "data":
+        return str(plugin)
+    return f"{plugin} (mod \u201c{folder}\u201d)"
 
 
 def failed_cells_lines(event) -> list[str]:
     status = str(event.get("status"))
     reason = _FAILURES.get(status, status)
-    detail = str(event.get("error") or "")
-    if status == "unsupported-water":
-        detail = str(event.get("water_status") or detail)
+    detail = str((event.get("water_status") if status == "unsupported-water" else
+                  event.get("error")) or "")
     where = ", ".join(f"({x},{y})" for x, y in event.get("examples") or [])
     cells = event.get("cells", 0)
-    return [
-        f"Not built: {cells:,} cell{'' if cells == 1 else 's'} in "
-        f"{event.get('worldspace_editor_id')}, for example {where}: {reason}"
-        + (f" ({detail})" if detail and detail != reason else "") + ".",
-        f"  The worldspace is {event.get('worldspace')}; the land comes from "
-        f"{event.get('land_plugin')}.",
-    ]
+    lines = [f"Skipped {cells:,} cell{'' if cells == 1 else 's'} in "
+             f"{event.get('worldspace_editor_id')} {where}{' \u2026' if cells > 5 else ''}: "
+             f"{reason}" + (f" ({detail})" if detail else "") + "."]
+    for index, record in enumerate(event.get("records") or []):
+        kind = _RECORDS.get(record.get("type"), str(record.get("type")))
+        lines.append(f"  {kind} {record.get('form_key')}, last changed by "
+                     f"{_plugin_text(record.get('plugin'), record.get('path'))}"
+                     + (" \u2013 likely cause" if index == 0 else ""))
+    return lines
 
 
-def landscape_failure_text(event) -> str:
-    return (f"Not built: the land record {event.get('landscape')}"
-            + (f" of cell {event['cell']}" if event.get("cell") else "")
-            + f": {event.get('error')}.")
+def landscape_failure_lines(event) -> list[str]:
+    cell = f" of cell {event['cell']}" if event.get("cell") else ""
+    return [f"Skipped 1 cell: its land record cannot be used: {event.get('error')}.",
+            f"  land {event.get('landscape')}{cell}, last changed by "
+            f"{_plugin_text(event.get('plugin'), event.get('path'))} \u2013 likely cause"]
+
+
+def skipped_cells(event) -> tuple[int, str]:
+    """How many cells an event says were left out, and the likely plugin."""
+    if event.get("event") == "failed-cells":
+        record = (event.get("records") or [{}])[0]
+        return int(event.get("cells") or 0), _plugin_text(record.get("plugin", "?"), record.get("path"))
+    if event.get("event") == "landscape-failure":
+        return 1, _plugin_text(event.get("plugin", "?"), event.get("path"))
+    return 0, ""
+
+
+def skipped_cells_warning(skipped: dict[str, int], built: bool) -> str:
+    """The message after a build that left cells out; `skipped` is the number
+    of cells for each likely plugin."""
+    total = sum(skipped.values())
+    ranked = sorted(skipped.items(), key=lambda item: -item[1])
+    names = "\n".join(f"\u2022 {plugin}: {cells:,}" for plugin, cells in ranked[:8])
+    if len(ranked) > 8:
+        names += f"\n\u2022 and {len(ranked) - 8} more, in the log"
+    outcome = ("Every other cell was built." if built else
+               "No other cell had grass to build, so nothing was changed in the output mod.")
+    return (f"{total:,} cell{'' if total == 1 else 's'} could not be built and "
+            f"{'was' if total == 1 else 'were'} skipped. {outcome}\n\n"
+            f"Plugins that last changed the skipped cells:\n{names}\n\n"
+            "Please report this so it can be fixed: press Copy log and paste it on the "
+            f"mod's Nexus page or on GitHub:\n{ISSUES_URL}")
 
 
 def event_lines(event: dict, *, skip_unreadable: bool, windows: bool) -> list[str]:
@@ -173,7 +215,7 @@ def event_lines(event: dict, *, skip_unreadable: bool, windows: bool) -> list[st
     elif kind == "failed-cells":
         lines += failed_cells_lines(event)
     elif kind == "landscape-failure":
-        lines.append(landscape_failure_text(event))
+        lines += landscape_failure_lines(event)
     elif kind == "phase-times":
         lines += phase_lines(event)
         tip = write_tip(event, windows)

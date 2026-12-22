@@ -143,6 +143,11 @@ namespace ogc
         // Plan
         [[nodiscard]] bool PlanCells();
         [[nodiscard]] bool PlanLandscape(const ResolvedRecord& winner);
+        void ReportBadLandscape(
+            const ResolvedRecord& winner,
+            std::string_view status,
+            std::string_view error,
+            const std::optional<FormKey>& cell = {}) const;
         [[nodiscard]] bool ResolveTextureLinks(
             const ResolvedRecord& winner,
             const EffectiveLandscapeTextureLayout& textures,
@@ -215,6 +220,15 @@ namespace ogc
         [[nodiscard]] std::size_t ReportWorldspaces() const;
         void ReportNotes() const;
         void ReportFailedCells() const;
+        // The records that decide a cell, each with the plugin that changed it
+        // last; the first is the likely cause of its failure.
+        struct RecordSource
+        {
+            std::string_view type;
+            FormKey key;
+            std::size_t pluginIndex{};
+        };
+        [[nodiscard]] std::vector<RecordSource> CellSources(const CellJob& job) const;
         [[nodiscard]] bool ReportObjectChecks();
         void ReportPhaseTimes();
 
@@ -301,6 +315,7 @@ namespace ogc
         std::size_t generationFailedCells{};
         std::size_t generationBlockedCells{};
         std::size_t generationSkippedDuplicateCells{};
+        std::size_t generationSkippedFailedCells{};
         std::size_t generationSupersededLandCells{};
         std::size_t generationOmittedEmptyCells{};
         std::size_t generationOmittedNoGrassCells{};

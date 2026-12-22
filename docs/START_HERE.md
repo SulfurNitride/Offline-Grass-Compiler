@@ -28,7 +28,8 @@ as the list of stages; each stage has its own file beside it:
 5. **Objects:** (object-aware modes) the collision scene and NGIO's settings.
 6. **Place:** the grass positions of each cell, in parallel.
 7. **Assemble:** each cell's file, in memory.
-8. **Write:** check everything first, then write.
+8. **Write:** check everything first, then write. A cell that cannot be built
+   is left out and reported; the others are written.
 9. **Summary:** the totals the MO2 plugin and the tests read.
 
 ## Where to look

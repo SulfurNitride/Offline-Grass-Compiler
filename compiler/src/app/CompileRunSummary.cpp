@@ -404,41 +404,98 @@ namespace ogc
         return worldspaces.size();
     }
 
-    // Why cells could not be built: one event per reason and worldspace, the
-    // most cells first. Cells that only wait for another one are left out.
+    std::vector<CompileRun::RecordSource> CompileRun::CellSources(const CellJob& job) const
+    {
+        // A child world's cell is built from its parent's job, so its own
+        // worldspace is the one with the job's editor id.
+        auto world = worldspaceDefinitions.find(MakeKey(job.worldspace));
+        if (world == worldspaceDefinitions.end() ||
+            world->second.record.editorId != job.worldspaceEditorId) {
+            const auto named = std::ranges::find_if(worldspaceDefinitions,
+                [&](const auto& entry) {
+                    return entry.second.record.editorId == job.worldspaceEditorId;
+                });
+            if (named != worldspaceDefinitions.end()) {
+                world = named;
+            }
+        }
+        std::vector<RecordSource> sources{
+            { "LAND", job.landscape, job.winningPluginIndex } };
+        const bool child = world != worldspaceDefinitions.end() &&
+            world->first != MakeKey(job.worldspace);
+        if (!child) {
+            if (const auto cell = cellDefinitions.find(MakeKey(job.cell));
+                cell != cellDefinitions.end()) {
+                sources.push_back({ "CELL", job.cell, cell->second.source.pluginIndex });
+            }
+        }
+        auto cause = std::string_view("LAND");
+        if (world != worldspaceDefinitions.end()) {
+            // Water may come from a parent worldspace; name the one it stops at.
+            auto source = world;
+            const auto water = job.waterResolution.status;
+            if (job.placementStatus == "unsupported-water") {
+                cause = water == WaterResolutionStatus::missingCellFlags ||
+                        water == WaterResolutionStatus::interior ? "CELL" : "WRLD";
+                const auto index = job.waterResolution.sourceWorldspaceIndex;
+                if (index && *index < worldspaceNodeKeys.size()) {
+                    source = worldspaceDefinitions.find(worldspaceNodeKeys[*index]);
+                }
+            } else if (job.publicationStatus == "missing-worldspace-data-flags" ||
+                job.publicationStatus == "invalid-filename") {
+                cause = "WRLD";
+            }
+            sources.push_back({ "WRLD",
+                FormKey{ source->first.first, source->first.second },
+                source->second.source.pluginIndex });
+        }
+        if (job.placementFailedGrass.localId != 0) {
+            const auto grass = std::ranges::find_if(winners, [&](const auto& winner) {
+                return winner.key == job.placementFailedGrass;
+            });
+            if (grass != winners.end()) {
+                sources.push_back({ "GRAS", grass->key, grass->pluginIndex });
+                if (job.placementStatus == "invalid-grass-definition" ||
+                    job.placementStatus == "work-limit-exceeded") {
+                    cause = "GRAS";
+                }
+            }
+        }
+        std::ranges::stable_partition(sources, [&](const RecordSource& source) {
+            return source.type == cause;
+        });
+        return sources;
+    }
+
+    // Why cells could not be built: one event per reason, worldspace and set
+    // of plugins, the most cells first.
     void CompileRun::ReportFailedCells() const
     {
         struct Group
         {
             std::size_t cells{};
             std::vector<const CellJob*> examples;
+            std::vector<RecordSource> sources;
         };
         constexpr std::size_t kExamples = 5;
-        std::map<std::array<std::string, 4>, Group> groups;
+        std::map<std::vector<std::string>, Group> groups;
         for (const auto& job : jobs) {
-            const auto& publication = job.publicationStatus;
-            std::string status;
-            std::string error;
-            if (publication.starts_with("omitted-native-") ||
-                publication == "skipped-duplicate-destination") {
+            if (job.publicationStatus != "skipped-failed-cell" &&
+                job.publicationStatus != "missing-worldspace-data-flags" &&
+                job.publicationStatus != "invalid-filename") {
                 continue;
             }
-            if (job.placementStatus != "ready") {
-                status = job.placementStatus;
-                error = job.placementError;
-            } else if (job.assemblyStatus != "ready") {
-                status = job.assemblyStatus;
-                error = job.assemblyError;
-            } else if (publication != "published" && publication != "validated" &&
-                !publication.starts_with("blocked-")) {
-                status = publication;
-                error = job.publicationError;
-            } else {
-                continue;
+            const auto& status = job.placementStatus != "ready" ? job.placementStatus :
+                job.assemblyStatus != "ready" ? job.assemblyStatus : job.publicationStatus;
+            auto sources = CellSources(job);
+            std::vector<std::string> key{ status, job.publicationError, job.worldspaceEditorId };
+            for (const auto& source : sources) {
+                key.push_back(std::string(source.type) + std::to_string(source.pluginIndex));
             }
-            auto& group = groups[{ status, error, job.worldspaceEditorId,
-                inputs[job.winningPluginIndex].snapshot.Header().name }];
-            ++group.cells;
+            auto& group = groups[std::move(key)];
+            if (++group.cells == 1) {
+                group.sources = std::move(sources);
+            }
             if (group.examples.size() < kExamples) {
                 group.examples.push_back(&job);
             }
@@ -451,26 +508,37 @@ namespace ogc
             return left->second.cells > right->second.cells;
         });
         for (const auto* entry : order) {
-            const auto& [status, error, worldspace, plugin] = entry->first;
-            const auto& first = *entry->second.examples.front();
+            const auto& [key, group] = *entry;
+            const auto& first = *group.examples.front();
             std::string examples;
-            for (const auto* job : entry->second.examples) {
+            for (const auto* job : group.examples) {
                 if (!examples.empty()) {
                     examples += ',';
                 }
                 examples += '[' + std::to_string(job->coordinates[0]) + ',' +
                     std::to_string(job->coordinates[1]) + ']';
             }
+            std::string records;
+            for (const auto& source : group.sources) {
+                const auto& input = inputs[source.pluginIndex];
+                if (!records.empty()) {
+                    records += ',';
+                }
+                records += "{\"type\":" + JsonString(source.type) +
+                    ",\"form_key\":" + JsonString(FormKeyText(source.key)) +
+                    ",\"plugin\":" + JsonString(input.snapshot.Header().name) +
+                    ",\"path\":" + JsonString(input.path.string()) + "}";
+            }
             Emit(
-                "\"event\":\"failed-cells\",\"status\":" + JsonString(status) +
-                ",\"error\":" + JsonString(error) +
-                ",\"worldspace\":" + JsonString(FormKeyText(first.worldspace)) +
-                ",\"worldspace_editor_id\":" + JsonString(worldspace) +
-                ",\"land_plugin\":" + JsonString(plugin) +
+                "\"event\":\"failed-cells\",\"status\":" + JsonString(key[0]) +
+                ",\"error\":" + JsonString(key[1]) +
                 ",\"water_status\":" + JsonString(
                     WaterResolutionStatusText(first.waterResolution.status)) +
-                ",\"cells\":" + std::to_string(entry->second.cells) +
-                ",\"examples\":[" + examples + "]");
+                ",\"worldspace_editor_id\":" + JsonString(key[2]) +
+                ",\"cells\":" + std::to_string(group.cells) +
+                ",\"examples\":[" + examples + "]" +
+                // The likely cause first; forms are the first example's.
+                ",\"records\":[" + records + "]");
         }
     }
 
@@ -674,7 +742,8 @@ namespace ogc
             "\"ngio_worldspace_filter_status\":\"not-applied\","
             "\"ngio_direct_task_grid_status\":\"applied\","
             "\"elapsed_seconds\":" + std::to_string(SecondsSince(started)));
-        return totals.placementFailedCells == 0 && missingCellCoordinates == 0 &&
-            missingContextReferences == 0 && !generationHasFailures;
+        // Cells left out are reported (failed-cells, landscape-failure) and do
+        // not fail the run.
+        return !generationHasFailures;
     }
 }

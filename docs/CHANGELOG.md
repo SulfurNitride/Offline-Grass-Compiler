@@ -1,17 +1,22 @@
 # Change log
 
-## 2026-12-21 - A failed build says which cells failed and why
+## 2026-12-21 - One bad cell no longer stops a build
 
-- A user's build of a 959-plugin list ended with only "exit code 1". One cell
-  that cannot be built stops the whole build before anything is written, and
-  the reason was only in the per-cell events, which the MO2 plugin skips.
-- New event `failed-cells`: the reason, worldspace, plugin and example
-  coordinates. The plugin's log shows it as "Not built: ...", and the error
-  window says how many cells and where to look. `landscape-failure` events are
-  shown too.
+- A user's build of a 959-plugin list ended with only "exit code 1": one cell
+  that could not be built stopped everything, and the reason was only in the
+  per-cell events, which the MO2 plugin skips.
+- Such a cell is now left out and the rest is written (user decision). This
+  covers cells whose water, land, normals, flags or grass data cannot be used,
+  and LAND records that cannot be read. Only a run where no cell can be built
+  fails. Problems with the output folder still stop a run before it writes.
+- Cells where no grass is selected have no file in the game either, so bad data
+  there is no longer a failure.
+- `failed-cells` (new) and `landscape-failure` events give the reason and, for
+  each record that decides the cell, the plugin that changed it last. The MO2
+  plugin logs them, and after the build warns with the plugins' names and asks
+  for the log on the Nexus page or GitHub.
 - **Unknown:** the cause on that list. **Confirmed (test):** a worldspace
-  without flags or without a default water height gives the same symptom, also
-  when its cells have no grass.
+  without flags or without a default water height gave the same symptom.
 - `scripts/mo2-compile-args.py` finds the game folder from `ModOrganizer.ini`
   when it is not called `Stock Game`.
 

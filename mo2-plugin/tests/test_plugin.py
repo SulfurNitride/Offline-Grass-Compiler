@@ -471,6 +471,35 @@ def main(argv):
     check(not (scratch / "mods" / "Broken Build").exists() and ml.getMod("Broken Build") is None,
           "a failed compile removes the mod it created")
 
+    # 6. A cell that cannot be built is skipped with a warning that names the
+    # plugin; everything else is installed. The worldspace has no water height.
+    fixtures = HERE.parent.parent / "compiler" / "tests"
+    sys.path[:0] = [str(fixtures), str(fixtures / "fixtures")]
+    import CompilePlanPublicationGateIntegration as synthetic
+    import generate_land_texture_selection_fixture_v3 as fixture
+    broken = bytearray(synthetic.renamed(
+        synthetic.nonempty_worldspace_plugin(fixture, 0, b"BrokenRealm"), b"WRLD", 0x800, b"DNAM"))
+    cell = synthetic.record_payload_bounds(broken, b"CELL", 0xA00)
+    broken[synthetic.subrecord_offset(broken, cell, b"DATA") + 6] |= 0x02
+    realm = scratch / "mods" / "Realm Mod"
+    model = realm / "meshes" / "grass" / "policy.nif"
+    model.parent.mkdir(parents=True)
+    model.write_bytes(synthetic.grass_model_nif())
+    (realm / "BrokenRealm.esp").write_bytes(broken)
+    ml.mods.append(FakeMod("Realm Mod", realm)); ml.active.add("Realm Mod")
+    organizer.pluginList().order.append("BrokenRealm.esp")
+    window, progress, messages = run_build(app, organizer, ngio=False, extend=False,
+                                           disable_others=False, name="Skipping Build",
+                                           compiler=compiler)
+    installed = scratch / "mods" / "Skipping Build" / "Grass"
+    check(installed.is_dir() and len(os.listdir(installed)) == len(first),
+          "a cell that cannot be built does not stop the others")
+    check(len(messages) == 1 and "BrokenRealm.esp (mod “Realm Mod”): 1" in messages[0] and
+          "Nexus" in messages[0] and "GitHub" in messages[0], f"the warning names the plugin {messages}")
+    log = window._log.toPlainText()
+    check("Skipped 1 cell in BrokenRealm (0,0)" in log and "likely cause" in log,
+          "the log says which cell and why")
+
     print(f"\n{len(failures)} failure(s)")
     return 1 if failures else 0
 

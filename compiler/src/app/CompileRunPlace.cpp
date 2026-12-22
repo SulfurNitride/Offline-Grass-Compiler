@@ -53,6 +53,9 @@ namespace ogc
             job.placementStatus = std::string(
                 BaseLandCompileStatusText(placement.status));
             job.placementError = placement.error;
+            if (!placement) {
+                job.placementFailedGrass = placement.location.grass;
+            }
             job.placementTypes = placement.encounteredGrasses.size();
             job.placementParameterBatches = placement.parameterBatches.size();
             job.placementCandidates = placement.counters.candidatesTested;
@@ -338,14 +341,18 @@ namespace ogc
             [&](std::size_t index) { return CellText(jobs[index]); });
         for (std::size_t index = 0; index < jobs.size(); ++index) {
             auto& job = jobs[index];
-            if (!placementFailures[index].empty() || !placements[index]) {
-                EmitError(placementFailures[index].empty() ?
-                    "deferred placement did not run" : placementFailures[index]);
-                return false;
-            }
             if (summaryOverflowed[index] != 0) {
-                EmitError("logical placement payload size overflowed");
-                return false;
+                placementFailures[index] = "logical placement payload size overflowed";
+            }
+            if (!placementFailures[index].empty() || !placements[index]) {
+                // Only this cell is lost; ReportFailedCells says why.
+                job.placementStatus = "placement-failed";
+                job.placementError = placementFailures[index].empty() ?
+                    "deferred placement did not run" : placementFailures[index];
+                job.placementTypeSummaries.clear();
+                placements[index].reset();
+                compactPlacements[index].reset();
+                continue;
             }
             if (!cli.selfCheck) {
                 job.placementResult = std::move(compactPlacements[index]);

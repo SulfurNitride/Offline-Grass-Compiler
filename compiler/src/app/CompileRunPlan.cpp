@@ -155,6 +155,24 @@ namespace ogc
         return std::nullopt;
     }
 
+    // A LAND no cell can be made from. The build goes on without that cell.
+    void CompileRun::ReportBadLandscape(
+        const ResolvedRecord& winner,
+        std::string_view status,
+        std::string_view error,
+        const std::optional<FormKey>& cell) const
+    {
+        const auto& input = inputs[winner.pluginIndex];
+        Emit(
+            "\"event\":\"landscape-failure\",\"landscape\":" +
+            JsonString(FormKeyText(winner.key)) +
+            ",\"cell\":" + JsonFormKey(cell) +
+            ",\"plugin\":" + JsonString(input.snapshot.Header().name) +
+            ",\"path\":" + JsonString(input.path.string()) +
+            ",\"status\":" + JsonString(status) +
+            ",\"error\":" + JsonString(error));
+    }
+
     bool CompileRun::PlanLandscape(const ResolvedRecord& winner)
     {
         const auto& input = inputs[winner.pluginIndex];
@@ -162,27 +180,27 @@ namespace ogc
         ++landscapeCount;
         const auto payload = ReadRecordPayload(input.snapshot.Bytes(), record);
         if (!payload) {
-            EmitError(input.path.string() + ": " + payload.error);
-            return false;
+            ReportBadLandscape(winner, "unreadable-land", payload.error);
+            return true;
         }
         auto landscape = DecodeLandscapeRecord(
             payload.bytes,
             record);
         if (!landscape) {
-            EmitError(input.path.string() + ": " + landscape.error);
-            return false;
+            ReportBadLandscape(winner, "unreadable-land", landscape.error);
+            return true;
         }
         const auto effectiveTextures =
             BuildEffectiveLandscapeTextureLayout(landscape.value);
         if (!effectiveTextures) {
-            EmitError(input.path.string() + ": " + effectiveTextures.error);
-            return false;
+            ReportBadLandscape(winner, "unreadable-land", effectiveTextures.error);
+            return true;
         }
         const auto alphaPlane =
             ExpandLandscapeAlphaPlane(landscape.value);
         if (!alphaPlane) {
-            EmitError(input.path.string() + ": " + alphaPlane.error);
-            return false;
+            ReportBadLandscape(winner, "unreadable-land", alphaPlane.error);
+            return true;
         }
         const auto worldspace = resolver.ResolveReference(
             winner.pluginIndex,
@@ -193,33 +211,26 @@ namespace ogc
             landscape.value.cellFormId,
             OutOfRangeMasterPolicy::resolveToSource);
         if (!worldspace || !cell) {
-            EmitError(input.path.string() + ": failed to resolve LAND context");
-            return false;
+            ReportBadLandscape(winner, "missing-context-reference",
+                "failed to resolve the LAND's WRLD or CELL reference");
+            return true;
         }
         if (!worldspace.value || !cell.value) {
             ++missingContextReferences;
-            Emit(
-                "\"event\":\"landscape-failure\",\"landscape\":" +
-                JsonString(FormKeyText(winner.key)) +
-                ",\"status\":\"missing-context-reference\","
-                "\"error\":\"winning LAND has an unresolved WRLD or CELL reference\"");
+            ReportBadLandscape(winner, "missing-context-reference",
+                "winning LAND has an unresolved WRLD or CELL reference");
             return true;
         }
         CellJob job{};
         if (!ResolveTextureLinks(winner, effectiveTextures.value, job)) {
-            return false;
+            return true;  // reported; only this cell is lost
         }
         const auto cellDefinition = cellDefinitions.find(MakeKey(*cell.value));
         if (cellDefinition == cellDefinitions.end() ||
             !cellDefinition->second.record.coordinates) {
             ++missingCellCoordinates;
-            Emit(
-                "\"event\":\"landscape-failure\",\"landscape\":" +
-                JsonString(FormKeyText(winner.key)) +
-                ",\"cell\":" +
-                JsonString(FormKeyText(*cell.value)) +
-                ",\"status\":\"missing-cell-coordinates\","
-                "\"error\":\"winning LAND CELL has no usable XCLC coordinates\"");
+            ReportBadLandscape(winner, "missing-cell-coordinates",
+                "winning LAND CELL has no usable XCLC coordinates", *cell.value);
             return true;
         }
         const auto& cellRecord = cellDefinition->second.record;
@@ -230,7 +241,7 @@ namespace ogc
         job.winningRecordIndex = winner.recordIndex;
         job.coordinates = *cellRecord.coordinates;
         if (!SelectAnchorLinks(winner, alphaPlane.value, job)) {
-            return false;
+            return true;  // reported; only this cell is lost
         }
         const auto worldspaceDefinition =
             worldspaceDefinitions.find(MakeKey(*worldspace.value));
@@ -341,9 +352,8 @@ namespace ogc
             }
         }
         if (!resolved) {
-            EmitError(
-                inputs[winner.pluginIndex].path.string() +
-                ": failed to resolve LAND texture layer");
+            ReportBadLandscape(
+                winner, "unreadable-land", "failed to resolve LAND texture layer");
             return false;
         }
         for (const auto& [plugin, localId] : unresolvedTextures) {
@@ -358,12 +368,10 @@ namespace ogc
         const std::array<std::uint8_t, kLandscapeAlphaPlaneSize>& alphaPlane,
         CellJob& job)
     {
-        const auto& path = inputs[winner.pluginIndex].path;
         const auto anchors = BuildGrassPatchAnchors(job.coordinates, 1, 128);
         if (!anchors) {
-            EmitError(
-                path.string() +
-                ": failed to construct captured inset-one grass anchors");
+            ReportBadLandscape(
+                winner, "unreadable-land", "failed to construct the grass anchors");
             return false;
         }
         job.grassAnchors = anchors->size();
@@ -376,7 +384,7 @@ namespace ogc
                 anchor.landscapePosition,
                 compileSettings.maxGrassTypesPerTexture);
             if (!selection) {
-                EmitError(path.string() + ": " + selection.error);
+                ReportBadLandscape(winner, "unreadable-land", selection.error);
                 return false;
             }
             const auto& selected = selection.value;

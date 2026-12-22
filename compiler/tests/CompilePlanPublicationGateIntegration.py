@@ -447,21 +447,87 @@ def check_omissions(compiler: Path, root: Path, baseline: bytes) -> None:
     code, rows, grass = run_case(
         compiler, root, "missing-worldspace-data", missing_worldspace_data_plugin(baseline), ()
     )
-    require(code == 1, "missing WRLD DATA refuses")
-    check_preflight(rows, 13, unique_destinations=13, failed_cells=13)
-    require(statuses(rows) == {"missing-worldspace-data-flags": 13}, "for every cell")
+    require(code == 0, "missing WRLD DATA does not matter to cells without grass")
+    check_preflight(rows, 13, omitted_empty_cells=13)
     require(
         all(row["raw_worldspace_flags"] is None for row in events(rows, "cell")),
         "missing raw flags remain visible",
     )
-    failed = events(rows, "failed-cells")
-    require(
-        len(failed) == 1 and failed[0]["status"] == "missing-worldspace-data-flags"
-        and failed[0]["cells"] == 13 and len(failed[0]["examples"]) == 5
-        and failed[0]["land_plugin"] == "PolicyFixture.esp" and failed[0]["error"],
-        f"one event says why: {failed}",
+    require(not events(rows, "failed-cells"), "and nothing is reported as failed")
+
+
+def renamed(data: bytes, tag: bytes, form_id: int, subrecord: bytes) -> bytes:
+    """The plugin with one subrecord made unknown, as if it were missing."""
+    result = bytearray(data)
+    offset = subrecord_offset(result, record_payload_bounds(result, tag, form_id), subrecord)
+    result[offset : offset + 4] = b"XXXQ"
+    return bytes(result)
+
+
+def check_failed_cells_are_skipped(compiler: Path, root: Path, fixture: object) -> None:
+    """A cell that cannot be built costs only itself, and its plugin is named."""
+    model = grass_model_nif()
+    good = nonempty_worldspace_plugin(fixture, 0, b"GoodWorld")
+    code, rows, grass = run_case(compiler, root, "good", good, (), model)
+    require(code == 0 and len(leaves(grass)) == 1, "the good world alone")
+    expected = leaves(grass)[0].read_bytes()
+
+    world = nonempty_worldspace_plugin(fixture, 0, b"BadWorld")
+    dry = bytearray(renamed(world, b"WRLD", 0x800, b"DNAM"))
+    cell = record_payload_bounds(dry, b"CELL", 0xA00)
+    dry[subrecord_offset(dry, cell, b"DATA") + 6] |= 0x02  # has water
+    for name, bad, status, cause in (
+        ("no-default-water", bytes(dry), "unsupported-water", "WRLD"),
+        ("no-flags", renamed(world, b"WRLD", 0x800, b"DATA"),
+         "missing-worldspace-data-flags", "WRLD"),
+        ("no-normals", renamed(world, b"LAND", 0xB00, b"VNML"), "missing-normal-data", "LAND"),
+    ):
+        plugins = (("Good.esp", good), ("Bad.esp", bad))
+        code, rows, grass = run_case(compiler, root, name, plugins, (), model)
+        require(code == 0, f"{name}: the build goes on")
+        require(
+            [leaf.read_bytes() for leaf in leaves(grass)] == [expected]
+            and leaves(grass)[0].name.startswith("GoodWorld"),
+            f"{name}: the good cell is written, unchanged",
+        )
+        check_preflight(rows, 2, unique_destinations=1)
+        failed = events(rows, "failed-cells")
+        require(len(failed) == 1, f"{name}: one event: {failed}")
+        require(
+            failed[0]["status"] == status and failed[0]["cells"] == 1
+            and failed[0]["examples"] == [[0, 0]] and failed[0]["error"]
+            and failed[0]["worldspace_editor_id"] == "BadWorld",
+            f"{name}: says why: {failed}",
+        )
+        records = failed[0]["records"]
+        require(records[0]["type"] == cause, f"{name}: likely cause first: {records}")
+        require(
+            {record["type"] for record in records} >= {"LAND", "CELL", "WRLD"}
+            and all(record["plugin"] == "Bad.esp" and record["path"].endswith("Bad.esp")
+                    for record in records),
+            f"{name}: names the plugin: {records}",
+        )
+
+        # Alone, nothing can be built: a failed run, with the same report.
+        code, rows, grass = run_case(compiler, root, name + "-alone", bad, (), model)
+        require(code == 1 and not leaves(grass), f"{name}: alone it fails")
+        require(len(events(rows, "failed-cells")) == 1, f"{name}: and says why")
+
+    # A LAND record that cannot be read at all.
+    broken = bytearray(world)
+    land = record_payload_bounds(broken, b"LAND", 0xB00)
+    heights = subrecord_offset(broken, land, b"VHGT")
+    struct.pack_into("<H", broken, heights + 4, 0xFFFF)
+    code, rows, grass = run_case(
+        compiler, root, "broken-land", (("Good.esp", good), ("Bad.esp", bytes(broken))), (), model
     )
-    require(not grass.exists(), "a refused build leaves the Grass directory absent")
+    require(code == 0, "a broken LAND costs only its cell")
+    require([leaf.read_bytes() for leaf in leaves(grass)] == [expected], "the rest is written")
+    failures = events(rows, "landscape-failure")
+    require(
+        len(failures) == 1 and failures[0]["plugin"] == "Bad.esp" and failures[0]["error"],
+        f"and is named: {failures}",
+    )
 
 
 def check_published_grass(compiler: Path, root: Path, fixture: object) -> None:
@@ -477,24 +543,6 @@ def check_published_grass(compiler: Path, root: Path, fixture: object) -> None:
     require(len(leaves(grass)) == 1, "one leaf")
     control_bytes = leaves(grass)[0].read_bytes()
     require(len(control_bytes) > 4, "the leaf is nonempty")
-
-    # A cell that needs its worldspace's default water height, which is missing.
-    # The other cells of the build wait for it and are not reported.
-    dry = bytearray(clear_world)
-    world = record_payload_bounds(dry, b"WRLD", 0x800)
-    dnam = subrecord_offset(dry, world, b"DNAM")
-    dry[dnam : dnam + 4] = b"XNAM"
-    cell = record_payload_bounds(dry, b"CELL", 0xA00)
-    cell_flags = subrecord_offset(dry, cell, b"DATA")
-    dry[cell_flags + 6] |= 0x02
-    code, rows, dry_grass = run_case(compiler, root, "no-default-water", bytes(dry), (), model)
-    failed = events(rows, "failed-cells")
-    require(code == 1 and not leaves(dry_grass), "missing default water refuses")
-    require(
-        len(failed) == 1 and failed[0]["cells"] == 1 and failed[0]["examples"] == [[0, 0]]
-        and failed[0]["water_status"].startswith("missing"),
-        f"and says so: {failed}",
-    )
 
     # The same build again: refused, then allowed to replace.
     leaves(grass)[0].write_bytes(b"old")
@@ -557,6 +605,7 @@ def main() -> None:
         check_land_supplier_conflicts(compiler, root, fixture)
         check_omissions(compiler, root, fixture.build_fixture().bytes)
         check_published_grass(compiler, root, fixture)
+        check_failed_cells_are_skipped(compiler, root, fixture)
 
 
 if __name__ == "__main__":

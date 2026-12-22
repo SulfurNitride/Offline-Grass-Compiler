@@ -75,15 +75,41 @@ class LogText(unittest.TestCase):
                                 "Grass cliffs: 1,234 cliff objects.",
                                 "Ignoring 5 objects (Ray-cast-ignore-forms)."])
 
+    FAILED = {
+        "event": "failed-cells", "status": "unsupported-water", "error": "x",
+        "worldspace_editor_id": "Realm", "water_status": "missing-parent", "cells": 1200,
+        "examples": [[3, -2], [4, -2]],
+        "records": [
+            {"type": "WRLD", "form_key": "a.esm:000800", "plugin": "A Patch.esp",
+             "path": "D:\\List\\mods\\Realm Patch\\A Patch.esp"},
+            {"type": "LAND", "form_key": "a.esm:000B00", "plugin": "A.esm",
+             "path": "/games/Skyrim/Data/A.esm"}]}
+
     def test_failed_cells(self):
-        event = {"event": "failed-cells", "status": "unsupported-water", "error": "x",
-                 "worldspace": "a.esp:000800", "worldspace_editor_id": "Realm",
-                 "land_plugin": "A.esp", "water_status": "missing-parent", "cells": 1200,
-                 "examples": [[3, -2], [4, -2]]}
-        self.assertEqual(lines(event), [
-            "Not built: 1,200 cells in Realm, for example (3,-2), (4,-2): "
-            "the water height is unknown (missing-parent).",
-            "  The worldspace is a.esp:000800; the land comes from A.esp."])
+        self.assertEqual(lines(self.FAILED), [
+            "Skipped 1,200 cells in Realm (3,-2), (4,-2) \u2026: the water height is unknown "
+            "(missing-parent).",
+            "  worldspace a.esm:000800, last changed by A Patch.esp (mod \u201cRealm Patch\u201d)"
+            " \u2013 likely cause",
+            "  land a.esm:000B00, last changed by A.esm"])
+        self.assertEqual(log_text.skipped_cells(self.FAILED),
+                         (1200, "A Patch.esp (mod \u201cRealm Patch\u201d)"))
+
+    def test_unusable_land(self):
+        event = {"event": "landscape-failure", "landscape": "a.esm:000B00", "cell": None,
+                 "plugin": "B.esp", "path": "/l/mods/B/B.esp", "error": "bad"}
+        self.assertEqual(len(lines(event)), 2)
+        self.assertEqual(log_text.skipped_cells(event), (1, "B.esp (mod \u201cB\u201d)"))
+
+    def test_skipped_cells_warning(self):
+        text = log_text.skipped_cells_warning({"A.esp": 1, "B.esp": 1200}, built=True)
+        self.assertTrue(text.startswith("1,201 cells could not be built and were skipped. "
+                                        "Every other cell was built."))
+        self.assertLess(text.index("B.esp: 1,200"), text.index("A.esp: 1"))
+        self.assertIn("Nexus", text)
+        self.assertIn(log_text.ISSUES_URL, text)
+        self.assertIn("nothing was changed",
+                      log_text.skipped_cells_warning({"A.esp": 1}, built=False))
 
     def test_phase_times(self):
         event = {"event": "phase-times", "total_seconds": 12.0, "object_scene_build_seconds": 3.0,

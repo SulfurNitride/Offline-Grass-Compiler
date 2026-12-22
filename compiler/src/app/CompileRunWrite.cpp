@@ -79,14 +79,22 @@ namespace ogc
             if (job.publicationStatus == "omitted-native-superseded-land") {
                 continue;
             }
+            // No grass is selected anywhere in the cell, so it has no file
+            // whether or not the rest of its data is usable.
+            if (job.selectedAnchorGrassLinks == 0) {
+                job.publicationStatus = "omitted-native-empty";
+                job.publicationError.clear();
+                ++generationOmittedEmptyCells;
+                continue;
+            }
+            // A cell that cannot be built is left out and reported
+            // (ReportFailedCells); the others are still written.
             if (job.placementStatus != "ready" ||
                 job.assemblyStatus != "ready") {
-                job.publicationStatus = "blocked-preflight";
+                job.publicationStatus = "skipped-failed-cell";
                 job.publicationError = job.assemblyError.empty() ?
                     job.placementError : job.assemblyError;
-                ++generationFailedCells;
-                generationEstimateComplete = false;
-                preflightReady = false;
+                ++generationSkippedFailedCells;
                 continue;
             }
             if (!CheckedAccumulate(
@@ -107,9 +115,8 @@ namespace ogc
             if (!filename) {
                 job.publicationStatus = "invalid-filename";
                 job.publicationError = filename.error;
-                ++generationFailedCells;
-                generationEstimateComplete = false;
-                preflightReady = false;
+                generationEstimatedBytes -= job.assemblyBytes;
+                ++generationSkippedFailedCells;
                 continue;
             }
             const auto [existing, inserted] = destinations.emplace(
@@ -132,9 +139,9 @@ namespace ogc
                 job.publicationStatus = "missing-worldspace-data-flags";
                 job.publicationError =
                     "winning WRLD DATA flags are missing; CGID publication policy is unknown";
-                ++generationFailedCells;
-                generationEstimateComplete = false;
-                preflightReady = false;
+                generationEstimatedBytes -= job.assemblyBytes;
+                destinations.erase(FoldAsciiCase(filename.filename));
+                ++generationSkippedFailedCells;
                 continue;
             }
             // The stock engine reference sweep (experiments/
@@ -157,6 +164,12 @@ namespace ogc
                     generationOmittedNoGrassCells);
                 continue;
             }
+        }
+        // Nothing at all could be built: that is a failed run.
+        if (destinations.empty() && generationSkippedFailedCells != 0) {
+            generationFailedCells = generationSkippedFailedCells;
+            generationEstimateComplete = false;
+            preflightReady = false;
         }
     }
 
@@ -447,9 +460,7 @@ namespace ogc
         // in job order: a failure stops at the same job as before, and
         // the batch's other temporary files are removed.
         const auto stagedDirectly = [&](const CellJob& job) {
-            return job.publicationStatus != "skipped-duplicate-destination" &&
-                !job.publicationStatus.starts_with("omitted-native-") &&
-                job.assembledFile;
+            return job.publicationStatus == "validated" && job.assembledFile;
         };
         std::vector<std::optional<CgidResult<StagedCgidFile>>> staged(jobs.size());
         const std::size_t stageWorkers = cli.threads != 0 ?
@@ -481,9 +492,8 @@ namespace ogc
                 stageWall += SecondsSince(batchStarted);
             }
             auto& job = jobs[index];
-            if (job.publicationStatus == "skipped-duplicate-destination" ||
-                job.publicationStatus.starts_with("omitted-native-")) {
-                continue;
+            if (job.publicationStatus != "validated") {
+                continue;  // omitted or skipped
             }
             if (job.assembledFile) {
                 // Assembled and encoded once in the assemble stage.

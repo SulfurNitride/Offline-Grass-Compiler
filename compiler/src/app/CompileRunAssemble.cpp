@@ -42,8 +42,7 @@ namespace ogc
     bool CompileRun::ResolveGeometry()
     {
         phases.Mark("assemble");
-        generationFailedCells = missingCellCoordinates + missingContextReferences;
-        generationEstimateComplete = generationFailedCells == 0;
+        generationEstimateComplete = true;
         std::set<Key> requestedKeys;
         std::vector<GrassGeometryRequest> requests;
         for (const auto& job : jobs) {
@@ -242,6 +241,10 @@ namespace ogc
             }
         }
         const auto placement = PlaceCell(job, landscape.value);
+        if (!placement) {
+            failed.error = placement.error;
+            return failed;
+        }
 
         return AssembleNgioLogicalCgid(
             placement,

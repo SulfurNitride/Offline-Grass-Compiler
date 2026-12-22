@@ -510,7 +510,10 @@ class CompilerDialog(QDialog):
             self._set_running(False)
             self._stage.setText("Cancelled." if result.cancelled else "Failed.")
             self._progress.setValue(0)
-            if not result.cancelled:
+            if result.skipped and not result.cancelled and not result.errors:
+                QMessageBox.warning(self, PLUGIN_NAME,
+                                    log_text.skipped_cells_warning(result.skipped, built=False))
+            elif not result.cancelled:
                 QMessageBox.warning(self, PLUGIN_NAME, "The compile failed:\n" + (
                     "\n".join(result.errors) or f"exit code {result.exit_code}") +
                     "\n\nNothing was changed in the output mod.")
@@ -526,10 +529,15 @@ class CompilerDialog(QDialog):
             return
         self._progress.setValue(100)
         where = f", packed into {', '.join(self._packed.archives)}" if self._packed else ""
+        skipped = sum(result.skipped.values())
+        left_out = f"; {skipped:,} cells skipped, see the log" if skipped else ""
         self._stage.setText(
-            f"Done: {result.files:,} grass cache files in {result.seconds:.1f} s{where}.")
+            f"Done: {result.files:,} grass cache files in {result.seconds:.1f} s{where}{left_out}.")
         self._append(self._stage.text())
         self._set_running(False)
+        if skipped:
+            QMessageBox.warning(self, PLUGIN_NAME,
+                                log_text.skipped_cells_warning(result.skipped, built=True))
 
     # Installing the result ----------------------------------------------
     def _cleanup_failed(self) -> None:
