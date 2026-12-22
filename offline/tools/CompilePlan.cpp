@@ -13,8 +13,6 @@
 #include "ogc/LoadOrder.h"
 #include "ogc/LogicalCgidAssembler.h"
 #include "ogc/NgioTaskSchedule.h"
-#include "ogc/NgioCollisionConfig.h"
-#include "ogc/NgioCollisionSceneQuery.h"
 #include "ogc/PluginScanner.h"
 #include "ogc/PackedInstance.h"
 #include "ogc/RecordReader.h"

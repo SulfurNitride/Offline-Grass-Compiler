@@ -2,9 +2,8 @@
 
 #include "ogc/NativeRefrRotation.h"
 #include "ogc/NifBlockDirectory.h"
-#include "ogc/NifCollisionChain.h"
+#include "ogc/NifCompressedMeshData.h"
 #include "ogc/NifCompressedMeshGeometry.h"
-#include "ogc/NifSceneGraph.h"  // kNifNoReference
 
 #include <algorithm>
 #include <cstdio>
@@ -368,7 +367,7 @@ namespace ogc
                     NifCompressedMeshDataRecord record;
                     const auto status = DecodeSseCompressedMeshDataBlock(
                         directory_, data, record, 256u * 1024u * 1024u);
-                    if (status != NifCollisionChainStatus::serializedReady) {
+                    if (status != NifMeshDataStatus::ready) {
                         ++out_.unsupported["<compressed mesh data>"];
                         return;
                     }

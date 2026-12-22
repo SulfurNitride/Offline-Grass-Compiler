@@ -1,5 +1,18 @@
 # Change log
 
+## 2026-12-21 - Removed NIF and collision code nothing used
+
+- A linker report of the shipped programs showed which files none of them
+  reach. Removed: `NgioCollisionConfig` and `NgioCollisionSceneQuery` (the
+  first Match NGIO design, replaced by `NgioCollisionWorld`), `NifSceneGraph`,
+  and the collision chain and primitive shape decoders.
+- `NifCollisionChain` is now `NifCompressedMeshData` and holds the one decoder
+  in use, for `bhkCompressedMeshShapeData` blocks. Its tests cover that block:
+  every field, every truncated length, and each limit.
+- NGIO's default grass cliff list moved to `NgioFormList.h`, and
+  `kNifNoReference` to `NifBlockDirectory.h`.
+- **Confirmed:** the output lock matches 21 of 21 on Linux and Windows.
+
 ## 2026-12-21 - `--mode` is required; the separate research options are gone
 
 - A build now always takes `--mode`, `--generate-grass` and at least one

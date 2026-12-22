@@ -11,7 +11,6 @@
 
 #include "ogc/NgioCollisionWorld.h"
 #include "ogc/NifBlockDirectory.h"
-#include "ogc/NifSceneGraph.h"
 
 #include <algorithm>
 #include <array>

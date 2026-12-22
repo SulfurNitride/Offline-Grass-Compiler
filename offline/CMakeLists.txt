@@ -46,17 +46,14 @@ add_library(
     src/NativeRefrRotation.cpp
     src/NifGeometry.cpp
     src/NifBlockDirectory.cpp
-    src/NifCollisionChain.cpp
+    src/NifCompressedMeshData.cpp
     src/NifCompressedMeshGeometry.cpp
-    src/NifSceneGraph.cpp
-    src/NgioCollisionSceneQuery.cpp
     src/ImprovedAudit.cpp
     src/NgioCollisionWorld.cpp
     src/NgioFormList.cpp
     src/NgioCollisionRay.cpp
     src/NgioCollisionWorldBuild.cpp
     src/NgioVisualMesh.cpp
-    src/NgioCollisionConfig.cpp
     src/WorldspaceRecords.cpp
     src/WinningRecordIndex.cpp
 )
@@ -180,40 +177,20 @@ if(BUILD_TESTING)
     )
 
     add_executable(
-        offline_nif_scene_graph_tests
-        tests/NifSceneGraphTests.cpp
+        offline_nif_compressed_mesh_data_tests
+        tests/NifCompressedMeshDataTests.cpp
     )
     target_link_libraries(
-        offline_nif_scene_graph_tests
+        offline_nif_compressed_mesh_data_tests
         PRIVATE OfflineGrass::Core
     )
     target_compile_features(
-        offline_nif_scene_graph_tests
+        offline_nif_compressed_mesh_data_tests
         PRIVATE cxx_std_20
     )
     add_test(
-        NAME offline_nif_scene_graph_tests
-        COMMAND offline_nif_scene_graph_tests
-    )
-
-    add_executable(
-        offline_nif_collision_chain_tests
-        tests/NifCollisionChainTests.cpp
-    )
-    # The chain fixture target also covers the additive exact direct-primitive
-    # leaves; keeping it beside the dominant MOPP tests preserves one CTest
-    # regression boundary for both parsers.
-    target_link_libraries(
-        offline_nif_collision_chain_tests
-        PRIVATE OfflineGrass::Core
-    )
-    target_compile_features(
-        offline_nif_collision_chain_tests
-        PRIVATE cxx_std_20
-    )
-    add_test(
-        NAME offline_nif_collision_chain_tests
-        COMMAND offline_nif_collision_chain_tests
+        NAME offline_nif_compressed_mesh_data_tests
+        COMMAND offline_nif_compressed_mesh_data_tests
     )
 
     add_executable(
@@ -329,23 +306,6 @@ if(BUILD_TESTING)
     )
 
     add_executable(
-        offline_ngio_collision_scene_query_tests
-        tests/NgioCollisionSceneQueryTests.cpp
-    )
-    target_link_libraries(
-        offline_ngio_collision_scene_query_tests
-        PRIVATE OfflineGrass::Core
-    )
-    target_compile_features(
-        offline_ngio_collision_scene_query_tests
-        PRIVATE cxx_std_20
-    )
-    add_test(
-        NAME offline_ngio_collision_scene_query_tests
-        COMMAND offline_ngio_collision_scene_query_tests
-    )
-
-    add_executable(
         offline_ngio_visual_mesh_tests
         tests/NgioVisualMeshTests.cpp
     )
@@ -394,23 +354,6 @@ if(BUILD_TESTING)
     add_test(
         NAME offline_ngio_form_list_tests
         COMMAND offline_ngio_form_list_tests
-    )
-
-    add_executable(
-        offline_ngio_collision_config_tests
-        tests/NgioCollisionConfigTests.cpp
-    )
-    target_link_libraries(
-        offline_ngio_collision_config_tests
-        PRIVATE OfflineGrass::Core
-    )
-    target_compile_features(
-        offline_ngio_collision_config_tests
-        PRIVATE cxx_std_20
-    )
-    add_test(
-        NAME offline_ngio_collision_config_tests
-        COMMAND offline_ngio_collision_config_tests
     )
 
     add_executable(

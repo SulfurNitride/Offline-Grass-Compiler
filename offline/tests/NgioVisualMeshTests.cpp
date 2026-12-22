@@ -1,7 +1,7 @@
 // ExtractNgioVisualSolids (ADR 0125 #7) on synthetic SSE NIFs: which shapes
 // count as solid, the node transforms, closedness and the layers.
 #include "ogc/NgioCollisionWorld.h"
-#include "ogc/NifSceneGraph.h"
+#include "ogc/NifBlockDirectory.h"
 
 #include <array>
 #include <bit>

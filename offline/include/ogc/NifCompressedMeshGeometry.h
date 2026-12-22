@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ogc/CollisionGeometry.h"
-#include "ogc/NifCollisionChain.h"
+#include "ogc/NifCompressedMeshData.h"
 
 #include <cstddef>
 #include <cstdint>

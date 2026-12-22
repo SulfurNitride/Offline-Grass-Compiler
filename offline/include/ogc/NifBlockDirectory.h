@@ -10,6 +10,9 @@
 
 namespace ogc
 {
+    // A block reference that names no block.
+    inline constexpr std::uint32_t kNifNoReference = 0xFFFFFFFFu;
+
     struct NifBlockDirectoryResult;
 
     enum class NifBlockDirectoryStatus : std::uint8_t
