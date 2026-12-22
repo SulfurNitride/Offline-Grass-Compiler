@@ -70,6 +70,8 @@ def main() -> int:
     parser.add_argument("--cache", type=Path, action="append", default=[],
                         help="a .fnvgrass file; also adds GrassCacheFNV.dll")
     parser.add_argument("--distant", type=int, default=6, help="Cells in GrassCacheFNV.ini")
+    parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                        help="another setting in GrassCacheFNV.ini")
     parser.add_argument("--size", default="1280x720")
     parser.add_argument("--play", action="store_true",
                         help="for a person: the profile's own display settings; ends with the game")
@@ -107,8 +109,11 @@ def main() -> int:
         if args.cache:
             shutil.copy2(ROOT / "build/fnv/GrassCacheFNV.dll", plugins)
             ini = (ROOT / "fnv/plugin/GrassCacheFNV.ini").read_text()
-            (plugins / "GrassCacheFNV.ini").write_text(
-                re.sub(r"(?m)^Cells=.*", f"Cells={args.distant}", ini))
+            for setting in [f"Cells={args.distant}", *args.set]:
+                ini, found = re.subn(rf"(?m)^{re.escape(setting.split('=')[0])}=.*", setting, ini)
+                if found != 1:
+                    sys.exit(f"no such setting: {setting}")
+            (plugins / "GrassCacheFNV.ini").write_text(ini)
             (mod / "Grass").mkdir()
             for path in args.cache:
                 shutil.copy2(path, mod / "Grass")

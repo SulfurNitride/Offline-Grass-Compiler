@@ -1,6 +1,6 @@
 # Experiment: what New Vegas grass costs, and what could make it cheaper
 
-- Status: Measured on one machine; no remedy built yet
+- Status: Hiding grass behind land and drawing near plants first are built; one machine
 - Priority: P1
 
 ## Question
@@ -24,6 +24,8 @@ Median frame in ms, mean of the 9 views (captures `gpu-*`):
 | Game's own grass | 7.0 | 2.2 |
 | Density 6, no distant grass | 10.0 | 2.7 |
 | Density 6 and distant grass | 10.7 | not run |
+| Density 4 and distant grass | 9.3 | not run |
+| Density 2 and distant grass | 7.7 | not run |
 
 - **Confirmed:** at 4K the dense grass near the player costs 3.0 ms on average
   (0.5 to 6.8), the distant grass 0.7 ms (0.3 to 1.1).
@@ -37,10 +39,35 @@ Median frame in ms, mean of the 9 views (captures `gpu-*`):
   the second.
 - **Confirmed:** a plant has 63 triangles on average, up to 281.
 
-## What follows
+## Remedies (same views, density 6, 6 cells of distant grass, 3840x2160)
 
-- 2D far grass and culling of far grass can save at most the 0.7 ms at 6 cells.
-  They matter for a longer reach or more far plants.
-- **Hypothesis:** drawing near grass front to back saves most, because the card
-  can skip plants behind others. Next to test.
-- A lower density close up is the certain remedy.
+The cache holds the lowest land of each 256-unit square. The plugin hides a
+group of up to 228 plants when the land blocks the line to every fourth of them
+(`HideBehindHills`), and sorts the plants of a group by distance
+(`NearestFirst`), within 0.3 ms a frame.
+
+| | mean of 9 views | heaviest view |
+|---|---|---|
+| neither (two runs) | 10.7, 10.7 | 16.7, 16.7 |
+| behind hills | 9.9 | 14.3 |
+| nearest first | 10.3 | 14.9 |
+| both | 9.7 | 12.6 |
+| both, as committed | 9.6 | 12.7 |
+| both, density 4 | 8.7 | 11.3 |
+
+- **Confirmed:** both help, most where grass is dense. Sorting the groups as well
+  gave nothing (10.3 and 9.8) and was removed.
+- **Confirmed:** on a walk over open plains the mean frame only fell from 7.62 to
+  7.52 ms: little is hidden there (captures `w-on`, `w-off`).
+- **Confirmed:** pictures of both walks and of the views show the same grass.
+- A view from below the land hides nothing, so that holes in it are safe.
+
+## Open
+
+- 2D far grass can save at most the 0.7 ms of distant grass at 6 cells. It
+  matters for a longer reach or more far plants.
+- **Unknown:** whether re-sorting while walking shows as a flicker in the wind;
+  only still pictures were compared.
+- **Unknown:** distant land is simplified, so grass right behind a ridge might be
+  hidden where the simplified land is lower.
+- Slow single frames (16 to 19 ms) while walking, with and without the remedies.

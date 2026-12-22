@@ -22,6 +22,8 @@
 #include <cstring>
 #include <cstdlib>
 #include <iterator>
+#include <type_traits>
+#include <cmath>
 #include <list>
 #include <map>
 #include <memory>
@@ -78,6 +80,10 @@ namespace
     constexpr std::uintptr_t kGridCell = 0x00451900;
     constexpr std::uintptr_t kStartFade = 0x011CA450 + 4;  // fGrassStartFadeDistance
     constexpr std::uintptr_t kFadeRange = 0x011CA498 + 4;  // fGrassFadeRange
+    // The scene graph, its camera, and a scene object's place in the world.
+    char** const kSceneGraph = reinterpret_cast<char**>(0x011DEB7C);
+    constexpr std::size_t kCamera = 0xAC, kWorldPosition = 0x8C, kFlags = 0x30;
+    constexpr std::uint32_t kHidden = 1;  // in the flags
     void** const kTes = reinterpret_cast<void**>(0x011DEA10);
     void** const kGrassNode = reinterpret_cast<void**>(0x011CA438);
     constexpr std::size_t kInterior = 0x34;       // in TES: the interior cell, or null
@@ -129,7 +135,7 @@ namespace
             _fseeki64(cache->file_, 0, SEEK_END);
             cache->size_ = std::uint64_t(_ftelli64(cache->file_));
             const auto tables = sizeof header + std::uint64_t(header.grassCount) * sizeof(GrassEntry) +
-                std::uint64_t(header.cellCount) * sizeof(CellEntry);
+                std::uint64_t(header.cellCount) * (sizeof(CellEntry) + sizeof(LowestLand));
             if (tables > cache->size_) {
                 Log("%s: incomplete", path.c_str());
                 return nullptr;
@@ -197,6 +203,22 @@ namespace
 
         const std::vector<GrassEntry>& Grasses() const { return grasses_; }
 
+        // The lowest land of a cell, or null. All are read at the first use.
+        const std::int16_t* Land(int x, int y)
+        {
+            if (land_.empty() && !cells_.empty()) {
+                land_.assign(cells_.size() * std::extent_v<LowestLand>, -32768);
+                _fseeki64(file_, std::int64_t(sizeof(Header) + grasses_.size() * sizeof(GrassEntry) +
+                    cells_.size() * sizeof(CellEntry)), SEEK_SET);
+                if (!Read(land_.data(), land_.size())) {
+                    land_.assign(land_.size(), -32768);
+                }
+            }
+            const auto entry = Entry(x, y);
+            return entry == cells_.end() ? nullptr :
+                land_.data() + (entry - cells_.begin()) * std::ptrdiff_t(std::extent_v<LowestLand>);
+        }
+
         std::uint32_t worldspace{};
 
     private:
@@ -206,13 +228,19 @@ namespace
             return count == 0 || std::fread(to, sizeof(T), count, file_) == count;
         }
 
-        std::unique_ptr<Cell> Load(int x, int y)
+        std::vector<CellEntry>::const_iterator Entry(int x, int y) const
         {
             const auto entry = std::lower_bound(cells_.begin(), cells_.end(), std::pair{ y, x },
                 [](const CellEntry& cell, const std::pair<int, int>& key) {
                     return std::pair<int, int>{ cell.y, cell.x } < key;
                 });
-            if (entry == cells_.end() || entry->x != x || entry->y != y) {
+            return entry != cells_.end() && entry->x == x && entry->y == y ? entry : cells_.end();
+        }
+
+        std::unique_ptr<Cell> Load(int x, int y)
+        {
+            const auto entry = Entry(x, y);
+            if (entry == cells_.end()) {
                 return nullptr;
             }
             const auto bytes = std::uint64_t(entry->chunkCount) * sizeof(ChunkEntry) +
@@ -242,6 +270,7 @@ namespace
         std::uint64_t size_{};
         std::vector<GrassEntry> grasses_;
         std::vector<CellEntry> cells_;
+        std::vector<std::int16_t> land_;
         std::unordered_map<std::uint32_t, int> grassIndex_;
         std::list<std::pair<std::pair<int, int>, std::unique_ptr<Cell>>> recent_;
     };
@@ -511,6 +540,206 @@ namespace
         std::size_t grass_{}, first_{};
     } farGrass;
 
+    // Hides grass that the land hides anyway. The game draws up to 228 plants of
+    // one type and cell at once; such a group is hidden as a whole.
+    class Culling
+    {
+    public:
+        bool on = true;
+        bool nearestFirst = true;
+        std::int64_t budget = 300;  // microseconds a frame
+
+        void Work()
+        {
+            const char* scene = *kSceneGraph;
+            const char* camera = scene ? *reinterpret_cast<char* const*>(scene + kCamera) : nullptr;
+            auto* const tes = static_cast<char*>(*kTes);
+            if (!(on || nearestFirst) || !camera || !tes || *reinterpret_cast<void**>(tes + kInterior)) {
+                return;
+            }
+            eye_ = *reinterpret_cast<const Point*>(camera + kWorldPosition);
+            if (rest_ > 0 && !Moved(sweepFrom_)) {
+                --rest_;
+                return;
+            }
+            rest_ = 0;
+            if (next_ == 0) {
+                sweepFrom_ = eye_;
+            }
+            const int x = CellOf(eye_.x), y = CellOf(eye_.y);
+            const char* here = reinterpret_cast<GridCell>(kGridCell)(tes, x, y);
+            auto* const cache =
+                here ? CacheOf(*reinterpret_cast<const char* const*>(here + kCellWorldspace)) : nullptr;
+            if (!cache) {
+                return;
+            }
+            const auto start = Now();
+            if (cache != cache_ || x != x_ || y != y_) {
+                cache_ = cache;
+                x_ = x;
+                y_ = y;
+                for (int i = 0; i < kSide * kSide; ++i) {
+                    land_[i] = cache->Land(x + i % kSide - kReach, y + i / kSide - kReach);
+                }
+            }
+            const auto* land = land_[kSide * kSide / 2];
+            underground_ = land && eye_.z < float(land[
+                int(eye_.y - float(y * 4096)) / kSquareSize * kSquaresPerSide +
+                int(eye_.x - float(x * 4096)) / kSquareSize] * kHeightStep);
+            // The groups after the last one looked at, then from the first again.
+            unsigned at = 0;
+            const unsigned from = next_;
+            bool done = true;
+            EachGroup([&](Group& group) {
+                if (at++ < from) {
+                    return true;
+                }
+                Look(group);
+                next_ = at;
+                done = Now() - start < budget;
+                return done;
+            });
+            if (done) {
+                next_ = 0;
+                std::swap(hiddenPlants, counting_[0]);
+                std::swap(allPlants, counting_[1]);
+                counting_[0] = counting_[1] = 0;
+                ++sweeps;
+                // Standing still: look again only now and then.
+                rest_ = Moved(sweepFrom_) ? 0 : kRest;
+            }
+            time += Now() - start;
+            ++frames;
+        }
+
+        unsigned hiddenPlants{}, allPlants{}, sweeps{}, frames{};
+        std::int64_t time{};
+
+    private:
+        struct Group
+        {
+            void* shape;
+            char* node;
+            void* data;
+            void* property;
+            std::uint16_t capacity, count;
+            float (*plants)[4];
+            std::uint32_t* chunks;
+        };
+
+        // The game's map from grass to its groups. `use` returns false to stop.
+        template <class Use>
+        static void EachGroup(const Use& use)
+        {
+            struct Item
+            {
+                Item *next, *previous;
+                Group* group;
+            };
+            struct Node
+            {
+                Node* next;
+                std::uint32_t grass;
+                char* groups;
+            };
+            const auto* map = reinterpret_cast<GrassMap>(kGrassMap)();
+            auto* const* buckets = reinterpret_cast<Node* const*>(map[2]);
+            for (std::uint32_t i = 0; map[3] != 0 && i < map[1]; ++i) {
+                for (auto* node = buckets[i]; node; node = node->next) {
+                    auto* item = node->groups ? *reinterpret_cast<Item**>(node->groups + 0x20) : nullptr;
+                    for (; item; item = item->next) {
+                        if (item->group && item->group->node && !use(*item->group)) {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
+        void Look(Group& group)
+        {
+            bool visible = !on || underground_;
+            for (int i = 0; i < group.count && !visible; i += kEvery) {
+                visible = Sees(group.plants[i]);
+            }
+            visible = visible || Sees(group.plants[group.count ? group.count - 1 : 0]);
+            auto& flags = *reinterpret_cast<std::uint32_t*>(group.node + kFlags);
+            flags = visible ? flags & ~kHidden : flags | kHidden;
+            counting_[0] += visible ? 0u : group.count;
+            counting_[1] += group.count;
+            if (nearestFirst && visible && group.count) {
+                Sort(group);
+            }
+        }
+
+        bool Moved(const Point& from) const
+        {
+            return std::abs(eye_.x - from.x) + std::abs(eye_.y - from.y) +
+                std::abs(eye_.z - from.z) > kEyeMargin / 2;
+        }
+
+        bool Sees(const float* plant) const
+        {
+            const float z = eye_.z + kEyeMargin;
+            const float dx = plant[0] - eye_.x, dy = plant[1] - eye_.y;
+            const float dz = plant[2] + kPlantMargin - z;
+            const int steps = int(std::sqrt(dx * dx + dy * dy)) / kSquareSize;
+            const float left = float((x_ - kReach) * 4096), low = float((y_ - kReach) * 4096);
+            for (int i = 1; i < steps; ++i) {
+                const float part = float(i) / float(steps);
+                const int x = int(eye_.x + dx * part - left), y = int(eye_.y + dy * part - low);
+                if (x < 0 || y < 0 || x >= kSide * 4096 || y >= kSide * 4096) {
+                    break;
+                }
+                const auto* land = land_[y / 4096 * kSide + x / 4096];
+                if (land && z + dz * part < float(land[y % 4096 / kSquareSize * kSquaresPerSide +
+                        x % 4096 / kSquareSize] * kHeightStep)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        void Sort(Group& group)
+        {
+            struct Plant4
+            {
+                float distance;
+                std::uint32_t chunk;
+                float at[4];
+            };
+            static std::vector<Plant4> order;
+            order.resize(group.count);
+            for (int i = 0; i < group.count; ++i) {
+                const float dx = group.plants[i][0] - eye_.x, dy = group.plants[i][1] - eye_.y;
+                order[i].distance = dx * dx + dy * dy;
+                order[i].chunk = group.chunks[i];
+                std::memcpy(order[i].at, group.plants[i], 16);
+            }
+            std::sort(order.begin(), order.end(),
+                [](const auto& a, const auto& b) { return a.distance < b.distance; });
+            for (int i = 0; i < group.count; ++i) {
+                group.chunks[i] = order[i].chunk;
+                std::memcpy(group.plants[i], order[i].at, 16);
+            }
+        }
+
+        static constexpr int kReach = 12, kSide = 2 * kReach + 1;  // cells
+        static constexpr int kRest = 30;             // frames
+        static constexpr int kEvery = 4;             // look at every fourth plant
+        static constexpr float kEyeMargin = 64;      // the player climbs and jumps
+        static constexpr float kPlantMargin = 120;   // the plants' height and more
+
+        Point eye_{};
+        Cache* cache_{};
+        int x_{}, y_{};
+        const std::int16_t* land_[kSide * kSide]{};
+        unsigned next_{}, counting_[2]{};
+        Point sweepFrom_{};  // the eye at the start of this sweep
+        int rest_{};         // frames
+        bool underground_{};  // or in a hole of the land: hide nothing
+    } culling;
+
     UpdateGrass gameUpdateGrass[std::size(kUpdateGrassCalls)];
 
     template <std::size_t Call>
@@ -640,6 +869,8 @@ namespace
         farGrass.thin = number("ThinWithDistance", 1, 0, 1) != 0;
         farGrass.startFade = float(number("StartFadePercent", 60, 0, 99)) / 100.0f;
         farGrass.budget = number("MicrosecondsPerFrame", 1000, 100, 20000);
+        culling.on = GetPrivateProfileIntA("Performance", "HideBehindHills", 1, file) != 0;
+        culling.nearestFirst = GetPrivateProfileIntA("Performance", "NearestFirst", 1, file) != 0;
     }
 
     void Install()
@@ -690,11 +921,19 @@ namespace
         if (!caches.empty() && farGrass.cells > kGameRing) {
             farGrass.Work();
         }
+        if (!caches.empty()) {
+            culling.Work();
+        }
         if (frames % 3600 == 0 && !caches.empty()) {
             Log("%llu chunks and %llu plants from the cache, %llu chunks left to the game",
                 totals.chunks, totals.plants, totals.leftToGame);
             Log("distant: %llu cells, %llu plants added in %lld ms, at most %lld us in a frame",
                 totals.farCells, totals.farPlants, totals.farTime / 1000, totals.farLongest);
+            Log("behind hills: %u of %u plants hidden; %lld us a frame, %u frames a sweep",
+                culling.hiddenPlants, culling.allPlants, culling.time / std::max(1u, culling.frames),
+                culling.frames / std::max(1u, culling.sweeps));
+            culling.time = 0;
+            culling.frames = culling.sweeps = 0;
         }
     }
 }

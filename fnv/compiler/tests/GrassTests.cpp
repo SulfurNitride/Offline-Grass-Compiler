@@ -131,6 +131,17 @@ int main()
     Check(std::strcmp(grass.model, "landscape\\grass\\test.nif") == 0, "model as the game writes it");
     Check(cells[0].plantCount == counts.placed && cells[1].plantCount == 0 && cells[1].x == 1 &&
         cells[1].offset == bytes.size(), "cells");
+    LowestLand lowest[2];
+    std::memcpy(lowest, bytes.data() + sizeof header + header.grassCount * sizeof grass + sizeof cells,
+        sizeof lowest);
+    float low = 1e9f;
+    for (int y = 0; y <= 2; ++y) {
+        for (int x = 0; x <= 2; ++x) {
+            low = std::min(low, world.lands.at(cell).heights[std::size_t((2 + y) * 33 + 4 + x)]);
+        }
+    }
+    const float written = float(lowest[0][kSquaresPerSide + 2] * kHeightStep);
+    Check(written <= low && written > low - kHeightStep, "lowest land");
     if (failures == 0) std::puts("ok");
     return failures;
 }

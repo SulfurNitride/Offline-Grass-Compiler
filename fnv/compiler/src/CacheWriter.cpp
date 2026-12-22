@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <limits>
@@ -9,6 +10,27 @@
 
 namespace fnvgrass
 {
+    namespace
+    {
+        void FillLowestLand(LowestLand& lowest, const World& world, const CellCoordinates& cell)
+        {
+            constexpr int side = 33, step = kSquareSize / 128;  // vertices
+            const auto land = world.lands.find(cell);
+            for (int square = 0; square < kSquaresPerSide * kSquaresPerSide; ++square) {
+                float low = std::numeric_limits<float>::max();
+                for (int y = 0; y <= step && land != world.lands.end(); ++y) {
+                    for (int x = 0; x <= step; ++x) {
+                        low = std::min(low, land->second.heights[std::size_t(
+                            (square / kSquaresPerSide * step + y) * side +
+                            square % kSquaresPerSide * step + x)]);
+                    }
+                }
+                lowest[square] = land == world.lands.end() ? std::int16_t(-32768) :
+                    std::int16_t(std::clamp(std::floor(low / kHeightStep), -32768.0f, 32767.0f));
+            }
+        }
+    }
+
     std::size_t WriteCache(const std::filesystem::path& path, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed)
     {
@@ -43,7 +65,7 @@ namespace fnvgrass
             append(entry);
             index.emplace(id, std::uint16_t(index.size()));
         }
-        std::size_t offset = bytes.size() + cells.size() * sizeof(CellEntry);
+        std::size_t offset = bytes.size() + cells.size() * (sizeof(CellEntry) + sizeof(LowestLand));
         for (std::size_t i = 0; i < cells.size(); ++i) {
             std::size_t plants = 0;
             for (const auto& chunk : placed[i].chunks) plants += chunk.plants.size();
@@ -54,6 +76,11 @@ namespace fnvgrass
                 std::uint32_t(offset), std::uint32_t(placed[i].chunks.size()),
                 std::uint32_t(plants), placed[i].baseHeight });
             offset += placed[i].chunks.size() * sizeof(ChunkEntry) + plants * sizeof(Plant);
+        }
+        for (const auto& cell : cells) {
+            LowestLand lowest;
+            FillLowestLand(lowest, world, cell);
+            append(lowest);
         }
         for (const auto& cell : placed) {
             std::uint32_t first = 0;

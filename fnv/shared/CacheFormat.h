@@ -2,6 +2,7 @@
 //
 // One file per worldspace, little-endian:
 //   Header, GrassEntry[grassCount], CellEntry[cellCount] sorted by (y, x),
+//   LowestLand[cellCount] in the same order,
 //   then each cell: ChunkEntry[chunkCount], Plant[] in the same order.
 #pragma once
 
@@ -10,7 +11,7 @@
 namespace fnvgrass
 {
     constexpr std::uint32_t kMagic = 0x47564E46;  // "FNVG"
-    constexpr std::uint32_t kVersion = 2;
+    constexpr std::uint32_t kVersion = 3;
     constexpr int kChunkSize = 512;
     constexpr int kChunksPerSide = 8;  // of a cell
 
@@ -38,6 +39,13 @@ namespace fnvgrass
         std::uint32_t plantCount;
         float baseHeight;
     };
+
+    // The land's lowest height in each 256-unit square, row by row, rounded
+    // down to 8 units: a line of sight below it is blocked for certain.
+    constexpr int kSquareSize = 256;
+    constexpr int kSquaresPerSide = 16;
+    constexpr int kHeightStep = 8;
+    using LowestLand = std::int16_t[kSquaresPerSide * kSquaresPerSide];
 
     struct ChunkEntry
     {

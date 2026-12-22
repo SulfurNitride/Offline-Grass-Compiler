@@ -19,10 +19,12 @@ on a developer's machine; nothing here is packaged for players yet.
 
     fnv/scripts/mo2_inputs.py --instance DIR --profile NAME > inputs.txt
     build/fnv-compiler/fnv_grass_compiler --out Grass \
-        --arguments inputs.txt [--density 6]
+        --arguments inputs.txt [--density 4]
 
     fnv/oracle/scripts/run.py --instance DIR --from PROFILE --out DIR \
         --steps fnv/oracle/steps/far.txt [--cache Grass/WastelandNV.fnvgrass]
+
+Density 4 is the recommended dense setting: at 4K about 1 ms a frame cheaper than 6.
 
 `run.py` works on a copy of the profile and undoes everything afterwards. The
 game needs the 4 GB patch. Steps are one per line: `cmd` (a console command),

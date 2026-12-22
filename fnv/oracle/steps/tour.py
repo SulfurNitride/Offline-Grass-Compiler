@@ -12,7 +12,7 @@ first = True
 for path in sorted(Path(sys.argv[1]).glob("*.fnvgrass")):
     data = path.read_bytes()
     _, version, _, grasses, count = struct.unpack_from("<5I", data)
-    assert version == 2
+    assert version == 3
     best = {}
     for i in range(count):
         x, y, offset, chunks, plants, base = struct.unpack_from("<hhIIIf", data, 20 + 128 * grasses + 20 * i)

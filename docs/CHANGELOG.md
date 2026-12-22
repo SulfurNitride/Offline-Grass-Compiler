@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-21 - New Vegas grass behind hills is not drawn
+
+- The plugin hides grass that the land hides and draws near plants first: 10.7 to
+  9.6 ms at 4K and density 6
+  ([E-fnv-grass-performance](experiments/E-fnv-grass-performance.md)). Both can be
+  turned off in `GrassCacheFNV.ini`.
+- The cache file (version 3) holds the lowest land; build caches again.
+- `run.py --set KEY=VALUE` changes a setting of the plugin for a run.
+
 ## 2026-12-21 - What New Vegas grass costs
 
 - Measured near and distant grass at 4K and how much of it land hides
