@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-21 - What New Vegas grass costs
+
+- Measured near and distant grass at 4K and how much of it land hides
+  ([E-fnv-grass-performance](experiments/E-fnv-grass-performance.md)): the dense
+  near grass costs most, not the distant grass.
+
 ## 2026-12-21 - All maps of New Vegas in one run
 
 - `fnv_grass_compiler` builds every worldspace that has grass into a folder;

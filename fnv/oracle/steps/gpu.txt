@@ -1,0 +1,64 @@
+record 0
+frames 200
+cmd tgm
+cmd cow WastelandNV -18 0
+ms 2500
+cmd tm
+cmd set gamehour to 12
+cmd set timescale to 0
+cmd player.setangle x 0
+cmd player.setangle z 0
+ms 700
+label goodsprings0
+ms 1800
+cmd player.setangle x 0
+cmd player.setangle z 120
+ms 700
+label goodsprings120
+ms 1800
+cmd player.setangle x 0
+cmd player.setangle z 240
+ms 700
+label goodsprings240
+ms 1800
+cmd cow WastelandNV -5 -18
+ms 2500
+cmd player.setpos x -18432
+cmd player.setpos y -71680
+ms 1500
+cmd player.setangle x 0
+cmd player.setangle z 0
+ms 700
+label hill0
+ms 1800
+cmd player.setangle x 0
+cmd player.setangle z 120
+ms 700
+label hill120
+ms 1800
+cmd player.setangle x 0
+cmd player.setangle z 240
+ms 700
+label hill240
+ms 1800
+cmd cow WastelandNV 6 14
+ms 2500
+cmd player.setpos x 26624
+cmd player.setpos y 59392
+ms 1500
+cmd player.setangle x 0
+cmd player.setangle z 0
+ms 700
+label plain0
+ms 1800
+cmd player.setangle x 0
+cmd player.setangle z 120
+ms 700
+label plain120
+ms 1800
+cmd player.setangle x 0
+cmd player.setangle z 240
+ms 700
+label plain240
+ms 1800
+exit
