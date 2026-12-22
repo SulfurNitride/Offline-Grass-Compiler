@@ -8,7 +8,8 @@
   here and in the research log keep the old paths.
 - One Mod Organizer package for each game; both can be unzipped into the same
   folder. The plugin offers the games whose compiler it has.
-- GitHub builds and tests every push, on Linux and on Windows. The tags
+- GitHub builds and tests every push, on Linux and on Windows, where all tests
+  pass. Its compilers make the same New Vegas grass as the local builds. The tags
   `skyrim-vVERSION` and `fnv-vVERSION` make a draft release of that game.
 
 ## 2026-12-21 - New Vegas joins the main branch

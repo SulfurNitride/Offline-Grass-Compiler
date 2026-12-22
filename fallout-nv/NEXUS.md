@@ -46,7 +46,7 @@ To uninstall, remove the mod it made and delete [b]offline_grass_compiler[/b] fr
 More grass costs more FPS, especially at 4K. If it runs slowly, lower the density first, then the distance.
 
 [size=4][b]First release: expect bugs[/b][/size]
-This was tested on [b]Linux[/b] with the [b]Viva New Vegas[/b] modlist. A Windows version is included, but it has not been tested on a real Windows PC yet, so reports are very welcome.
+This was tested on [b]Linux[/b] with the [b]Viva New Vegas[/b] modlist. The Windows version passes its automatic tests on Windows, but nobody has used it in Mod Organizer or in the game there yet, so reports are very welcome.
 
 If something goes wrong, press [b]Copy log[/b] in the tool and post it here with your modlist. For problems in game, please add [b]GrassCacheFNV.log[/b] from NVSE\Plugins in your MO2 Overwrite folder.
 

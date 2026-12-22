@@ -326,20 +326,20 @@ namespace
         const std::array second{ std::byte{ 2u } };
         WriteBytes(collision / "Meshes/A.nif", first);
         WriteBytes(collision / "meshes/a.NIF", second);
-        if (std::filesystem::equivalent(
-                collision / "Meshes/A.nif", collision / "meshes/a.NIF")) {
-            return;  // Windows: names that differ only in case are one file
-        }
+        // Windows: names that differ only in case are one file.
+        const bool oneFile = std::filesystem::equivalent(
+            collision / "Meshes/A.nif", collision / "meshes/a.NIF");
         const std::array collisionInputs{
             std::string("loose=") + collision.string() };
         const auto collisionParsed = Parse(collisionInputs);
         const auto collisionResult = ogc::CreateExplicitAssetSources(
             collisionParsed.specifications);
         Require(
-            collisionResult.status ==
-                    ogc::ExplicitAssetSourceStatus::providerError &&
-                collisionResult.errorInputIndex == 0u &&
-                collisionResult.error.find("collision") != std::string::npos,
+            oneFile ||
+                (collisionResult.status ==
+                        ogc::ExplicitAssetSourceStatus::providerError &&
+                    collisionResult.errorInputIndex == 0u &&
+                    collisionResult.error.find("collision") != std::string::npos),
             "surface existing provider validation without partial result");
 
         auto noncanonical = collisionParsed.specifications;

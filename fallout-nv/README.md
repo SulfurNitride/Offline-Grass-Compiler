@@ -5,7 +5,8 @@ cache for New Vegas (1.4.0.525 with the 4 GB patch and xNVSE), built with a Mod
 Organizer button ([mo2-plugin](../mo2-plugin/README.md#fallout-new-vegas)).
 
 This is a first release, so expect bugs. It was tested on Linux with the Viva
-New Vegas list; the Windows build was only run under Wine. The text of its Nexus
+New Vegas list; the Windows compiler passes its tests on Windows, but the Mod
+Organizer button and the game were not tried there. The text of its Nexus
 page is [NEXUS.md](NEXUS.md).
 
 | Folder | What it is |
