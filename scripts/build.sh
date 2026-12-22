@@ -8,6 +8,8 @@ build_dir="${OGC_BUILD_DIR:-/work/build}"
 dist_dir="${OGC_DIST_DIR:-/work/dist}"
 vcpkg_installed_dir="${OGC_VCPKG_INSTALLED_DIR:-/work/build/vcpkg_installed}"
 project_version="0.3.77"
+# The image pairs clang 18 with an MSVC STL that asks for clang 19.
+export CXXFLAGS="${CXXFLAGS:-} /D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
 
 cmake \
     -S /work \
