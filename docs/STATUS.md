@@ -45,4 +45,5 @@ The evidence is in [FINDINGS](FINDINGS.md).
 ## Next
 
 Fallout: New Vegas is released (1.0.0, [fallout-nv/](../fallout-nv/README.md)).
-What comes after it is in the [roadmap](ROADMAP.md).
+Oblivion has a compiler, [oblivion/](../oblivion/README.md), but nothing loads its
+files in game yet. The rest is in the [roadmap](ROADMAP.md).

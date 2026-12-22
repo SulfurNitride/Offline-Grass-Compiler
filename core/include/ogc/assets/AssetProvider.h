@@ -115,6 +115,11 @@ namespace ogc
         std::string sourceName,
         const std::filesystem::path& archivePath,
         std::size_t maximumAssetBytes = 256u * 1024u * 1024u);
+    // BSA version 103 with zlib: Oblivion.
+    [[nodiscard]] AssetSourceCreateResult CreateOblivionBsaAssetSource(
+        std::string sourceName,
+        const std::filesystem::path& archivePath,
+        std::size_t maximumAssetBytes = 256u * 1024u * 1024u);
     [[nodiscard]] bool IsSseBsaLz4FrameSupported() noexcept;
 
     // Sources are queried in span order; the first found asset wins. A source

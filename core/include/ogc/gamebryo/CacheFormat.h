@@ -1,4 +1,5 @@
-// The grass cache file, shared by the compiler and the game plugin.
+// The grass cache file, shared by the compilers and the game plugins. Each game
+// has its own magic number.
 //
 // One file per worldspace, little-endian:
 //   Header, GrassEntry[grassCount], CellEntry[cellCount] sorted by (y, x),
@@ -8,9 +9,10 @@
 
 #include <cstdint>
 
-namespace fnvgrass
+namespace ogc::gamebryo
 {
-    constexpr std::uint32_t kMagic = 0x47564E46;  // "FNVG"
+    constexpr std::uint32_t kNewVegasMagic = 0x47564E46;  // "FNVG"
+    constexpr std::uint32_t kOblivionMagic = 0x474C424F;  // "OBLG"
     constexpr std::uint32_t kVersion = 3;
     constexpr int kChunkSize = 512;
     constexpr int kChunksPerSide = 8;  // of a cell

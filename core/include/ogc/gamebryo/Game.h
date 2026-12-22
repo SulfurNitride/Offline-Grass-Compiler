@@ -1,0 +1,47 @@
+// What differs between the games that make their grass while playing: Oblivion,
+// Fallout 3 and New Vegas. The compiler is the same for all of them.
+#pragma once
+
+#include "ogc/assets/AssetProvider.h"
+#include "ogc/collision/NgioCollisionWorld.h"
+#include "ogc/nif/NifBlockDirectory.h"
+#include "ogc/records/PluginScanner.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <span>
+#include <string>
+
+namespace ogc::gamebryo
+{
+    // How the engine reads the land and places grass. The defaults are New Vegas'.
+    struct Rules
+    {
+        int textureLayers{ 6 };          // over the base texture
+        bool clampTextureLayers{};       // a higher one counts as the last; else it is left out
+        bool keepDensityWhenCapped{};    // iMinGrassSize lowers the tries, not the plants
+        bool normalOfFixedCorner{};      // of the land square; else of the nearest vertex
+        bool fitToSlope{};               // grass with that flag uses the triangle's own normal
+        bool waterOnlyOverLand{};        // height of the cell or 0, only where land is lower
+        bool landOfParent{};             // a worldspace with a parent has the parent's land
+    };
+
+    struct Game
+    {
+        std::string program;    // "fnv_grass_compiler"
+        std::string extension;  // of a cache file
+        std::uint32_t magic{};  // of a cache file
+        Rules rules;
+        float textureThreshold{};  // the default of fTexturePctThreshold
+        // Collision layers that stop grass, as bits.
+        std::uint64_t collisionLayers{};
+        PluginFormat plugins{ PluginFormat::tes5 };
+        AssetSourceCreateResult (*openArchive)(std::string name,
+            const std::filesystem::path& path, std::size_t maximumAssetBytes){};
+        NgioModelCollision (*collision)(std::span<const std::byte> nif){};
+        NifBlockDirectoryResult (*blocks)(std::span<const std::byte> nif){};
+    };
+
+    // The command line program.
+    int RunCompiler(const Game& game, int argc, char** argv);
+}

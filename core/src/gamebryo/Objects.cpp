@@ -1,4 +1,4 @@
-#include "Objects.h"
+#include "ogc/gamebryo/Objects.h"
 
 #include "ogc/nif/NifBlockDirectory.h"
 
@@ -11,7 +11,7 @@
 #include <set>
 #include <thread>
 
-namespace fnvgrass
+namespace ogc::gamebryo
 {
     void Parallel(std::size_t count, unsigned threads,
         const std::function<void(std::size_t)>& work)
@@ -37,7 +37,7 @@ namespace fnvgrass
         if (error) std::rethrow_exception(error);
     }
 
-    ObjectWorld LoadObjects(const World& world,
+    ObjectWorld LoadObjects(const Game& game, const World& world,
         std::span<const ogc::AssetSourcePtr> assets, unsigned threads)
     {
         std::map<std::string, std::size_t> slots;
@@ -49,17 +49,17 @@ namespace fnvgrass
         }
         std::vector<ogc::NgioModelCollision> models(paths.size());
         Parallel(paths.size(), threads, [&](std::size_t i) {
+            if (paths[i]->ends_with(".spt")) {
+                models[i].error = "SpeedTree model";
+                return;
+            }
             const auto asset = ogc::ResolveGrassModelAsset(*paths[i], assets);
             if (!asset) {
                 models[i].error = asset.status == ogc::AssetReadStatus::notFound ?
                     "file not found" : asset.error;
                 return;
             }
-            if (paths[i]->ends_with(".spt")) {
-                models[i].error = "SpeedTree model";
-                return;
-            }
-            models[i] = ogc::ExtractFalloutModelCollision(asset.bytes);
+            models[i] = game.collision(asset.bytes);
         });
 
         ObjectWorld result;
@@ -143,9 +143,10 @@ namespace fnvgrass
         return std::nullopt;
     }
 
-    std::optional<ogc::GrassObjectBounds> GrassBounds(std::span<const std::byte> nif)
+    std::optional<ogc::GrassObjectBounds> GrassBounds(const Game& game,
+        std::span<const std::byte> nif)
     {
-        const auto directory = ogc::DecodeFalloutNifBlockDirectory(nif);
+        const auto directory = game.blocks(nif);
         if (!directory) return std::nullopt;
         std::array<float, 3> low{ 1e9f, 1e9f, 1e9f }, high{ -1e9f, -1e9f, -1e9f };
         for (std::size_t i = 0; i < directory.directory.Blocks().size(); ++i) {
@@ -153,14 +154,18 @@ namespace fnvgrass
             if (!block || (block->type != "NiTriShapeData" && block->type != "NiTriStripsData")) {
                 continue;
             }
-            // Group id, vertex count, two flags, "has vertices", the vertices.
+            // Group id (from 10.1.0.114), vertex count, two flags (from 10.1.0.0),
+            // "has vertices", the vertices.
+            const auto version = directory.directory.FileVersion();
+            const std::size_t start = version >= 0x0A010072u ? 4 : 0;
+            const std::size_t has = start + (version >= 0x0A010000u ? 4 : 2);
             std::uint16_t count{};
-            if (block->bytes.size() < 9 || block->bytes[8] == std::byte{ 0 }) continue;
-            std::memcpy(&count, block->bytes.data() + 4, 2);
-            if (block->bytes.size() < 9 + std::size_t(count) * 12) return std::nullopt;
+            if (block->bytes.size() < has + 1 || block->bytes[has] == std::byte{ 0 }) continue;
+            std::memcpy(&count, block->bytes.data() + start, 2);
+            if (block->bytes.size() < has + 1 + std::size_t(count) * 12) return std::nullopt;
             for (std::size_t vertex = 0; vertex < count; ++vertex) {
                 float point[3];
-                std::memcpy(point, block->bytes.data() + 9 + vertex * 12, sizeof point);
+                std::memcpy(point, block->bytes.data() + has + 1 + vertex * 12, sizeof point);
                 for (std::size_t axis = 0; axis < 3; ++axis) {
                     if (!std::isfinite(point[axis])) return std::nullopt;
                     low[axis] = std::min(low[axis], point[axis]);

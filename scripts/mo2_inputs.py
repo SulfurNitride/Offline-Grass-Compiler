@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """What the game loads in a Mod Organizer 2 profile, as arguments for the
-New Vegas grass compiler: plugins in load order, then loose folders and BSAs,
+New Vegas and Oblivion grass compilers: plugins in load order, then loose folders and BSAs,
 the winning one first.
 
     mo2_inputs.py --instance DIR --profile NAME [--plugins-only]
@@ -72,9 +72,9 @@ def main():
         archives += [path for key, path in sorted(files.items())
                      if key.endswith(".bsa") and key.startswith(stem)]
     archives += [path for key, path in sorted(files.items())
-                 if key.startswith("fallout - ") or key == "update.bsa"]
+                 if key.startswith(("fallout - ", "oblivion - ")) or key == "update.bsa"]
     for path in dict.fromkeys(archives):
-        if path.name.lower() == "fallout - invalidation.bsa":
+        if path.name.lower().endswith(" - invalidation.bsa"):
             continue  # MO2's stand-in with one nameless file
         print("--bsa\n" + str(path))
 

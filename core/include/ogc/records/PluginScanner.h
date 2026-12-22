@@ -45,8 +45,14 @@ namespace ogc
         }
     };
 
+    enum class PluginFormat : std::uint8_t
+    {
+        tes4,  // Oblivion: record and group headers of 20 bytes
+        tes5,  // Fallout 3, New Vegas and Skyrim: 24 bytes
+    };
+
     [[nodiscard]] PluginScanResult ScanPlugin(
-        std::span<const std::byte> bytes);
+        std::span<const std::byte> bytes, PluginFormat format = PluginFormat::tes5);
 
     // A successful scan/header decode produces the only production object
     // that joins plugin bytes, their decoded index, and their load-order

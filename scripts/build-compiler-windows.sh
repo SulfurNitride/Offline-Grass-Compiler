@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cross-build the Skyrim and New Vegas compilers for Windows x64 in the grass-oracle-builder
+# Cross-build the compilers for Windows x64 in the grass-oracle-builder
 # image (clang-cl, lld-link and the MSVC CRT/SDK headers). zlib and lz4 come
 # from vcpkg and link statically.
 #
@@ -32,7 +32,7 @@ cmake -S /work -B /work/build/windows -G Ninja \
     -DBUILD_TESTING=ON "-DCMAKE_CXX_FLAGS=${flags}" >/dev/null
 cmake --build /work/build/windows \
     --target offline_compile_plan offline_cgid_corpus_compare offline_cgid_inspect \
-        fnv_grass_compiler fnv_grass_tests
+        fnv_grass_compiler fnv_grass_tests oblivion_grass_compiler oblivion_grass_tests
 chown -R "'"$(id -u):$(id -g)"'" /work/build/windows /work/build/vcpkg-offline-win /work/build/vcpkg-cache
 '
 ls -la "${root}/build/windows/"*.exe

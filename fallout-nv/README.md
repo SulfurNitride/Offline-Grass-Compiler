@@ -24,7 +24,7 @@ page is [NEXUS.md](NEXUS.md).
     fallout-nv/scripts/build-plugins.sh        # needs the fnv-display-tweaks-builder image
     scripts/build-compiler-windows.sh   # -> build/windows/
 
-    fallout-nv/scripts/mo2_inputs.py --instance DIR --profile NAME > inputs.txt
+    scripts/mo2_inputs.py --instance DIR --profile NAME > inputs.txt
     build/linux/fnv_grass_compiler --out Grass \
         --arguments inputs.txt [--density 4]
 

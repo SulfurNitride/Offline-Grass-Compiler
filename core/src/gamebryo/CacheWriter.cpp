@@ -1,4 +1,4 @@
-#include "CacheWriter.h"
+#include "ogc/gamebryo/CacheWriter.h"
 
 #include <algorithm>
 #include <cctype>
@@ -8,7 +8,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace fnvgrass
+namespace ogc::gamebryo
 {
     namespace
     {
@@ -31,7 +31,8 @@ namespace fnvgrass
         }
     }
 
-    std::size_t WriteCache(const std::filesystem::path& path, const World& world,
+    std::size_t WriteCache(const std::filesystem::path& path, std::uint32_t magic,
+        const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed)
     {
         // Every grass and every cell built, also those without plants: the
@@ -40,7 +41,7 @@ namespace fnvgrass
         const auto append = [&](const auto& value) {
             bytes.append(reinterpret_cast<const char*>(&value), sizeof value);
         };
-        append(Header{ kMagic, kVersion, world.formId, std::uint32_t(world.grasses.size()),
+        append(Header{ magic, kVersion, world.formId, std::uint32_t(world.grasses.size()),
             std::uint32_t(cells.size()) });
         std::map<std::uint32_t, std::uint16_t> index;
         for (const auto& [id, grass] : world.grasses) {

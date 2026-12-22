@@ -1,5 +1,16 @@
 # Change log
 
+## 2026-12-22 - Oblivion's compiler
+
+- [oblivion/](../oblivion/README.md): `oblivion_grass_compiler` writes
+  `Grass/*.obgrass` for the base game and modded lists. No game plugin loads them
+  yet, and nothing has been seen in game.
+- The New Vegas compiler moved to `core/` (`ogc/gamebryo`), and both games use it.
+  `Game.h` lists the differences. New Vegas and Skyrim output is unchanged.
+- `fallout-nv/scripts/mo2_inputs.py` is now `scripts/mo2_inputs.py`.
+- [oblivion-grass](research/oblivion-grass.md): the engine's rules and the models.
+- Roadmap: corrected what is measured and what is not.
+
 ## 2026-12-22 - Fallout 4's collision format
 
 - [fo4-collision](research/fo4-collision.md): how it is stored, and what is left

@@ -1,5 +1,5 @@
 // GrassCacheFNV: hands Fallout: New Vegas 1.4.0.525 the grass of a cache file
-// (Data/Grass/*.fnvgrass, shared/CacheFormat.h) instead of letting it make its
+// (Data/Grass/*.fnvgrass, core/include/ogc/gamebryo/CacheFormat.h) instead of letting it make its
 // own. The game still decides which chunks to show; it asks for one grass type
 // in one chunk at a time, at the one call replaced here. What the cache does
 // not know is left to the game.
@@ -11,7 +11,7 @@
 // Addresses and argument lists: fnv_decomp 091be58, checked in the running game
 // (docs/experiments/E-fnv-grass-injection.md).
 
-#include "CacheFormat.h"
+#include "ogc/gamebryo/CacheFormat.h"
 #include "Nvse.h"
 
 #include <Windows.h>
@@ -32,7 +32,7 @@
 #include <utility>
 #include <vector>
 
-using namespace fnvgrass;
+using namespace ogc::gamebryo;
 
 namespace
 {
@@ -131,7 +131,7 @@ namespace
                 return nullptr;
             }
             Header header{};
-            if (!cache->Read(&header, 1) || header.magic != kMagic || header.version != kVersion) {
+            if (!cache->Read(&header, 1) || header.magic != kNewVegasMagic || header.version != kVersion) {
                 Log("%s: not a grass cache of this version", path.c_str());
                 return nullptr;
             }

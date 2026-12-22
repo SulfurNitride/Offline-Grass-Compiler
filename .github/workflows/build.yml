@@ -56,7 +56,7 @@ jobs:
       - name: Collect
         run: |
           mkdir out
-          for name in offline_compile_plan offline_cgid_corpus_compare offline_cgid_inspect fnv_grass_compiler; do
+          for name in offline_compile_plan offline_cgid_corpus_compare offline_cgid_inspect fnv_grass_compiler oblivion_grass_compiler; do
             cp "build/ci/${name}"* out/
           done
           ls -l out

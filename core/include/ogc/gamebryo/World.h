@@ -1,6 +1,7 @@
 // What the plugins say about one worldspace: land, grass types and objects.
 #pragma once
 
+#include "ogc/gamebryo/Game.h"
 #include "ogc/records/GrassRecords.h"
 #include "ogc/records/LandscapeRecords.h"
 
@@ -14,12 +15,12 @@
 #include <utility>
 #include <vector>
 
-namespace fnvgrass
+namespace ogc::gamebryo
 {
     using CellCoordinates = std::pair<int, int>;  // y, x: file order
 
     constexpr int kSide = 17;    // vertices along a quadrant
-    constexpr int kLayers = 6;   // texture layers over the base texture
+    constexpr int kLayers = 8;   // the most texture layers over the base texture
 
     struct Land
     {
@@ -52,6 +53,7 @@ namespace fnvgrass
     {
         std::uint32_t formId{};
         std::string name;  // editor id
+        Rules rules;
         std::map<CellCoordinates, Land> lands;
         std::map<std::uint32_t, std::vector<std::uint32_t>> textureGrasses;
         std::map<std::uint32_t, Grass> grasses;
@@ -67,8 +69,8 @@ namespace fnvgrass
     // Hands the worldspace of that name to `use`, or with an empty name every
     // one, by name. A damaged record is skipped; a plugin that cannot be read at
     // all throws std::runtime_error. FormIDs are those of the running game.
-    void LoadWorlds(const std::vector<std::filesystem::path>& plugins,
+    void LoadWorlds(const Game& game, const std::vector<std::filesystem::path>& plugins,
         const std::string& worldspace, const std::function<void(World)>& use, const Skip& skip);
-    World LoadWorld(const std::vector<std::filesystem::path>& plugins,
+    World LoadWorld(const Game& game, const std::vector<std::filesystem::path>& plugins,
         const std::string& worldspace, const Skip& skip = {});
 }

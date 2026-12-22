@@ -1,20 +1,21 @@
-// Where grass grows. The rules are the game's (fnv_decomp 091be58,
-// tesland_od_variant.cpp:4236 and testerrainlodmanager.cpp:720); the random
-// numbers are ours, because the game's differ on every visit.
+// Where grass grows. The rules are the games' (fnv_decomp 091be58,
+// tesland_od_variant.cpp:4236 and testerrainlodmanager.cpp:720; for Oblivion see
+// docs/research/oblivion-grass.md); the random numbers are ours, because the
+// games' differ on every visit.
 #pragma once
 
-#include "World.h"
+#include "ogc/gamebryo/World.h"
 
-#include "CacheFormat.h"
+#include "ogc/gamebryo/CacheFormat.h"
 
 #include <functional>
 #include <optional>
 
-namespace fnvgrass
+namespace ogc::gamebryo
 {
     struct Settings
     {
-        // Fallout.ini, [Grass]
+        // The [Grass] section of the game's ini
         float textureThreshold{ 0 };    // fTexturePctThreshold
         int grassesPerTexture{ 2 };     // iMaxGrassTypesPerTexure (sic)
         int minGrassSize{ 80 };         // iMinGrassSize
@@ -36,10 +37,12 @@ namespace fnvgrass
     struct Surface
     {
         float height{};
-        std::array<float, 3> normal{};  // of the nearest vertex, as the game
+        std::array<float, 3> normal{};  // of the vertex the game takes
         float light{};
     };
-    std::optional<Surface> SurfaceAt(const World& world, float x, float y);
+    // `grassFlags` matter only for games with Rules::fitToSlope.
+    std::optional<Surface> SurfaceAt(const World& world, float x, float y,
+        std::uint8_t grassFlags = 0);
 
     // Whether grass may stand here: grass, position on the ground, normal.
     using Allowed = std::function<bool(std::uint32_t grass,

@@ -70,6 +70,8 @@ namespace ogc
         [[nodiscard]] std::size_t StringCount() const noexcept;
         [[nodiscard]] std::uint32_t MaximumStringLength() const noexcept;
         [[nodiscard]] std::size_t InputSize() const noexcept;
+        // As in the file: 20.0.0.5 is 0x14000005.
+        [[nodiscard]] std::uint32_t FileVersion() const noexcept { return fileVersion_; }
 
     private:
         friend struct NifBlockDirectoryResult;
@@ -84,7 +86,11 @@ namespace ogc
             NifVersionCheck accepted,
             std::uint32_t& streamVersionOut);
 
+        friend NifBlockDirectoryResult DecodeOblivionNifBlockDirectory(
+            std::span<const std::byte> bytes);
+
         std::span<const std::byte> source_;
+        std::uint32_t fileVersion_{ 0x14020007u };
         std::vector<std::string> blockTypes_;
         std::vector<std::string> strings_;
         std::vector<NifBlockExtent> blocks_;
@@ -126,5 +132,9 @@ namespace ogc
 
     // Fallout 3 and New Vegas: user 11, streams up to 34.
     [[nodiscard]] NifBlockDirectoryResult DecodeFalloutNifBlockDirectory(
+        std::span<const std::byte> bytes);
+
+    // Oblivion: 10.0.1.0 to 20.0.0.5. Names are in the blocks: Strings() is empty.
+    [[nodiscard]] NifBlockDirectoryResult DecodeOblivionNifBlockDirectory(
         std::span<const std::byte> bytes);
 }

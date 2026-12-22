@@ -24,6 +24,7 @@ namespace ogc
         constexpr std::size_t kFileRecordSize = 0x10u;
         constexpr std::uint32_t kSseBsaVersion = 105u;
         constexpr std::uint32_t kFalloutBsaVersion = 104u;
+        constexpr std::uint32_t kOblivionBsaVersion = 103u;
         constexpr std::size_t kFalloutFolderRecordSize = 0x10u;
         constexpr std::uint32_t kHasFolderNames = 1u << 0u;
         constexpr std::uint32_t kHasFileNames = 1u << 1u;
@@ -396,8 +397,10 @@ namespace ogc
         std::string sourceName,
         const std::filesystem::path& archivePath,
         std::size_t maximumAssetBytes,
-        bool fallout)
+        std::uint32_t expectedVersion)
     {
+        // The layout and compression of 103 and 104 are the same.
+        const bool fallout = expectedVersion != kSseBsaVersion;
         const std::size_t folderRecordSize =
             fallout ? kFalloutFolderRecordSize : kSseFolderRecordSize;
         if (sourceName.empty()) {
@@ -455,9 +458,11 @@ namespace ogc
             !ReadLittle<std::uint32_t>(*header, 28, fileNameBytes)) {
             return CreateFailure("BSA header is truncated");
         }
-        if (version != (fallout ? kFalloutBsaVersion : kSseBsaVersion)) {
-            return CreateFailure(fallout ? "BSA version is not Fallout's v104" :
-                                           "BSA version is not Skyrim SE v105");
+        if (version != expectedVersion) {
+            return CreateFailure(
+                expectedVersion == kSseBsaVersion ? "BSA version is not Skyrim SE v105" :
+                expectedVersion == kFalloutBsaVersion ? "BSA version is not Fallout's v104" :
+                                                        "BSA version is not Oblivion's v103");
         }
         if ((archiveFlags & (kHasFolderNames | kHasFileNames)) !=
             (kHasFolderNames | kHasFileNames)) {
@@ -665,7 +670,8 @@ namespace ogc
                 archivePath,
                 archiveSize,
                 maximumAssetBytes,
-                (archiveFlags & kEmbeddedNames) != 0,
+                // The flag means something else in version 103.
+                version != kOblivionBsaVersion && (archiveFlags & kEmbeddedNames) != 0,
                 fallout,
                 std::move(indexed)),
             {},
@@ -678,7 +684,7 @@ namespace ogc
         std::size_t maximumAssetBytes)
     {
         return CreateBsaAssetSource(
-            std::move(sourceName), archivePath, maximumAssetBytes, false);
+            std::move(sourceName), archivePath, maximumAssetBytes, kSseBsaVersion);
     }
 
     AssetSourceCreateResult CreateFalloutBsaAssetSource(
@@ -687,6 +693,15 @@ namespace ogc
         std::size_t maximumAssetBytes)
     {
         return CreateBsaAssetSource(
-            std::move(sourceName), archivePath, maximumAssetBytes, true);
+            std::move(sourceName), archivePath, maximumAssetBytes, kFalloutBsaVersion);
+    }
+
+    AssetSourceCreateResult CreateOblivionBsaAssetSource(
+        std::string sourceName,
+        const std::filesystem::path& archivePath,
+        std::size_t maximumAssetBytes)
+    {
+        return CreateBsaAssetSource(
+            std::move(sourceName), archivePath, maximumAssetBytes, kOblivionBsaVersion);
     }
 }

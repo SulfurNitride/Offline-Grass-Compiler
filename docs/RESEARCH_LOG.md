@@ -1,5 +1,17 @@
 # Research log
 
+## 2026-12-22 - Oblivion's grass rules and models
+
+**Confirmed** in the code of `Oblivion.exe` 1.2.0.416: how it places grass, and
+that it differs from New Vegas in eight points. **Refuted:** that grass stands 256
+units off its square, as the decompilation has it. The installed program matches
+the decompilation's address column `PC1.2.1`, not `PC1.2`.
+
+**Confirmed:** our reader reaches the exact end of 9,595 of the 9,612 models in
+the base game's archives (DLC included), which have no block sizes. Collision
+lies within 5% of the visible mesh for 506 of 521 rock models. Details and gaps:
+[oblivion-grass](research/oblivion-grass.md).
+
 ## 2026-12-22 - Fallout 4's collision can be read
 
 **Confirmed:** a trial decoder reads the collision of 96.6% of the base game's

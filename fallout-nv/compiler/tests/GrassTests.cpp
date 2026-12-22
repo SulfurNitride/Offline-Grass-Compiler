@@ -1,6 +1,6 @@
 // Placement rules and the cache file, on a small made-up world.
-#include "CacheWriter.h"
-#include "Objects.h"
+#include "ogc/gamebryo/CacheWriter.h"
+#include "ogc/gamebryo/Objects.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -8,7 +8,7 @@
 #include <fstream>
 #include <iterator>
 
-using namespace fnvgrass;
+using namespace ogc::gamebryo;
 
 namespace
 {
@@ -178,7 +178,7 @@ int main()
     // The file: every cell is listed, also an empty one.
     const auto path = std::filesystem::temp_directory_path() /
         ("fnv-grass-test-" + std::to_string(std::rand()) + ".fnvgrass");
-    const auto size = WriteCache(path, world, { cell, { 0, 1 } }, { placed, {} });
+    const auto size = WriteCache(path, kNewVegasMagic, world, { cell, { 0, 1 } }, { placed, {} });
     std::ifstream file(path, std::ios::binary);
     const std::string bytes{ std::istreambuf_iterator<char>(file), {} };
     file.close();
@@ -189,7 +189,7 @@ int main()
     std::memcpy(&grass, bytes.data() + sizeof header, sizeof grass);
     CellEntry cells[2];
     std::memcpy(cells, bytes.data() + sizeof header + header.grassCount * sizeof grass, sizeof cells);
-    Check(bytes.size() == size && header.magic == kMagic && header.cellCount == 2 &&
+    Check(bytes.size() == size && header.magic == kNewVegasMagic && header.cellCount == 2 &&
         header.grassCount == 5, "header");
     Check(std::strcmp(grass.model, "landscape\\grass\\test.nif") == 0, "model as the game writes it");
     Check(cells[0].plantCount == counts.placed && cells[1].plantCount == 0 && cells[1].x == 1 &&

@@ -92,14 +92,27 @@ namespace ogc
             return result;
         }
 
+        // How the games' files differ.
+        struct Layout
+        {
+            float havokToGame{};
+            // Up to stream 34 a node lists its properties before its collision
+            // object (nif.xml).
+            bool propertyList{};
+            // Oblivion: names are in the block, a node has 16 bits of flags, and
+            // the older forms of the strip shapes.
+            bool oblivion{};
+        };
+
         class Extractor
         {
         public:
             Extractor(
                 const NifBlockDirectory& directory,
                 NgioModelCollision& out,
-                float havokToGame)
-                : directory_(directory), out_(out), havokToGame_(havokToGame)
+                const Layout& layout)
+                : directory_(directory), out_(out), havokToGame_(layout.havokToGame),
+                  oblivion_(layout.oblivion)
             {
             }
 
@@ -379,7 +392,17 @@ namespace ogc
                 }
                 if (type == "bhkPackedNiTriStripsShape") {
                     std::uint32_t data{};
-                    if (!reader.At(8, radius) || !reader.At(52, data)) {
+                    std::size_t offset = 0;
+                    if (oblivion_) {
+                        // The parts are listed here, not with the data.
+                        std::uint16_t parts{};
+                        if (!reader.At(0, parts)) {
+                            return;
+                        }
+                        offset = 2 + 12u * parts;
+                    }
+                    if (!reader.At(offset + 8, radius) || !reader.At(offset + 52, data)) {
+                        ++out_.unsupported["<bad packed strips shape>"];
                         return;
                     }
                     kind_ = 4;
@@ -440,7 +463,11 @@ namespace ogc
                 if (!reader.At(offset, dataFlags) || !reader.At(offset + 6, hasNormals)) {
                     return;
                 }
-                offset += 2 + 4 + 1;  // data flags, material CRC, has normals
+                // Data flags, material CRC (not Oblivion), has normals.
+                if (oblivion_ && !reader.At(offset + 2, hasNormals)) {
+                    return;
+                }
+                offset += oblivion_ ? 3 : 7;
                 if (hasNormals != 0) {
                     offset += 12u * vertexCount;
                     if ((dataFlags & 0xF000u) != 0) {
@@ -453,8 +480,9 @@ namespace ogc
                     return;
                 }
                 offset += 1 + (hasColors != 0 ? 16u * vertexCount : 0u);
-                offset += (dataFlags & 1u) != 0 ? 8u * vertexCount : 0u;
-                offset += 2 + 4 + 2;  // consistency flags, additional data, triangles
+                offset += 8u * vertexCount * (dataFlags & (oblivion_ ? 63u : 1u));
+                // Consistency flags, additional data (20.0.0.4 on), triangles.
+                offset += directory_.FileVersion() >= 0x14000004u ? 8 : 4;
                 std::uint16_t stripCount{};
                 if (!reader.At(offset, stripCount)) {
                     return;
@@ -504,14 +532,17 @@ namespace ogc
                 if (!reader.At(0, triangles) || triangles > 1u << 22u) {
                     return;
                 }
-                std::size_t offset = 4 + 8u * triangles;
+                // Oblivion keeps a normal with each triangle.
+                const std::size_t stride = oblivion_ ? 20 : 8;
+                std::size_t offset = 4 + stride * triangles;
                 std::uint32_t vertices{};
                 std::uint8_t compressed{};
-                if (!reader.At(offset, vertices) || !reader.At(offset + 4, compressed) ||
+                if (!reader.At(offset, vertices) ||
+                    (!oblivion_ && !reader.At(offset + 4, compressed)) ||
                     vertices > 1u << 22u) {
                     return;
                 }
-                offset += 5;
+                offset += oblivion_ ? 4 : 5;
                 std::vector<Vec3> points(vertices);
                 for (std::uint32_t i = 0; i < vertices; ++i) {
                     if (compressed != 0) {
@@ -535,8 +566,8 @@ namespace ogc
                 }
                 for (std::uint32_t t = 0; t < triangles; ++t) {
                     std::uint16_t v[3]{};
-                    if (!reader.At(4 + 8u * t, v[0]) || !reader.At(6 + 8u * t, v[1]) ||
-                        !reader.At(8 + 8u * t, v[2])) {
+                    if (!reader.At(4 + stride * t, v[0]) || !reader.At(6 + stride * t, v[1]) ||
+                        !reader.At(8 + stride * t, v[2])) {
                         return;
                     }
                     if (v[0] >= vertices || v[1] >= vertices || v[2] >= vertices) {
@@ -551,14 +582,13 @@ namespace ogc
             const NifBlockDirectory& directory_;
             NgioModelCollision& out_;
             float havokToGame_{};
+            bool oblivion_{};
             std::uint8_t kind_{};
         };
 
 
-        // `propertyList`: up to stream 34 a node lists its properties before
-        // its collision object (nif.xml).
         NgioModelCollision Extract(const NifBlockDirectoryResult& directory,
-            float havokToGame, bool propertyList)
+            const Layout& layout)
         {
             NgioModelCollision model;
             if (!directory) {
@@ -566,7 +596,7 @@ namespace ogc
                 return model;
             }
             const auto& dir = directory.directory;
-            Extractor extractor(dir, model, havokToGame);
+            Extractor extractor(dir, model, layout);
             // NiNode and its subclasses share the NiObjectNET/NiAVObject/NiNode
             // prefix that carries the transform, collision and children.
             static const std::array<std::string_view, 17> nodeTypes{
@@ -602,11 +632,14 @@ namespace ogc
                 const Reader reader(view->bytes);
                 std::size_t offset = 4;
                 std::uint32_t count{};
+                if (layout.oblivion && reader.At(0, count) && count < reader.Size()) {
+                    offset += count;  // the name itself
+                }
                 if (!reader.At(offset, count) || count > 4096u) {
                     ++model.unsupported["<bad node>"];
                     continue;
                 }
-                offset += 4 + 4u * count + 4 + 4;  // extra data, controller, flags
+                offset += 4 + 4u * count + 4 + (layout.oblivion ? 2 : 4);  // extra data, controller, flags
                 NgioTransform local;
                 float m[9]{};
                 bool ok = reader.Vec(offset, local.translation);
@@ -624,7 +657,7 @@ namespace ogc
                     }
                 }
                 offset += 52;
-                if (propertyList) {
+                if (layout.propertyList) {
                     if (!reader.At(offset, count) || count > 4096u) {
                         ++model.unsupported["<bad node>"];
                         continue;
@@ -643,9 +676,12 @@ namespace ogc
                     const auto object = dir.Block(collision);
                     if (object && (object->type == "bhkCollisionObject" ||
                             object->type == "bhkBlendCollisionObject")) {
-                        const Reader objectReader(object->bytes);
                         std::uint32_t body{};
-                        if (objectReader.At(6, body)) {
+                        if (dir.FileVersion() < 0x0A010000u) {
+                            // Shorter bodies and longer shapes; 8 models have them.
+                            ++model.unsupported["collision of a 10.0.1 NIF"];
+                        } else if (const Reader objectReader(object->bytes);
+                                   objectReader.At(6, body)) {
                             extractor.Body(body, world);
                         }
                     } else if (object) {
@@ -672,13 +708,20 @@ namespace ogc
     {
         std::uint32_t stream{};
         return Extract(DecodeSkyrimNifBlockDirectory(nifBytes, true, stream),
-            kNgioHavokToGame, false);
+            { kNgioHavokToGame, false, false });
     }
 
     NgioModelCollision ExtractFalloutModelCollision(
         std::span<const std::byte> nifBytes)
     {
         return Extract(DecodeFalloutNifBlockDirectory(nifBytes),
-            kFalloutHavokToGame, true);
+            { kFalloutHavokToGame, true, false });
+    }
+
+    NgioModelCollision ExtractOblivionModelCollision(
+        std::span<const std::byte> nifBytes)
+    {
+        return Extract(DecodeOblivionNifBlockDirectory(nifBytes),
+            { kOblivionHavokToGame, true, true });
     }
 }

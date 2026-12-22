@@ -1,6 +1,6 @@
-#include "World.h"
+#include "ogc/gamebryo/World.h"
 
-#include "CacheFormat.h"
+#include "ogc/gamebryo/CacheFormat.h"
 
 #include "ogc/records/LoadOrder.h"
 #include "ogc/records/PlacedReferenceRecords.h"
@@ -17,7 +17,7 @@
 #include <set>
 #include <stdexcept>
 
-namespace fnvgrass
+namespace ogc::gamebryo
 {
     namespace
     {
@@ -95,7 +95,7 @@ namespace fnvgrass
         };
 
         void FillTextures(Land& land, const ogc::LandscapeRecord& record,
-            const auto& resolve, std::map<std::string, std::size_t>& notes)
+            const Rules& rules, const auto& resolve, std::map<std::string, std::size_t>& notes)
         {
             for (const auto& layer : record.layers) {
                 const auto texture = resolve(layer.textureFormId);
@@ -103,27 +103,30 @@ namespace fnvgrass
                     land.base[layer.quadrant] = texture;
                     continue;
                 }
-                if (layer.layerNumber >= kLayers) {
-                    ++notes["texture layer beyond the sixth"];
-                    continue;
+                int number = layer.layerNumber;
+                if (number >= rules.textureLayers) {
+                    ++notes["texture layer over the game's limit"];
+                    if (!rules.clampTextureLayers) continue;
+                    number = rules.textureLayers - 1;
                 }
-                land.layer[layer.quadrant][layer.layerNumber] = texture;
+                const auto index = std::size_t(number);
+                land.layer[layer.quadrant][index] = texture;
                 for (const auto& alpha : layer.alpha) {
-                    land.opacity[layer.quadrant][alpha.position][layer.layerNumber] = alpha.opacity;
+                    land.opacity[layer.quadrant][alpha.position][index] = alpha.opacity;
                 }
             }
         }
     }
 
-    World LoadWorld(const std::vector<std::filesystem::path>& paths, const std::string& worldspace,
-        const Skip& skip)
+    World LoadWorld(const Game& game, const std::vector<std::filesystem::path>& paths,
+        const std::string& worldspace, const Skip& skip)
     {
         World world;
-        LoadWorlds(paths, worldspace, [&](World loaded) { world = std::move(loaded); }, skip);
+        LoadWorlds(game, paths, worldspace, [&](World loaded) { world = std::move(loaded); }, skip);
         return world;
     }
 
-    void LoadWorlds(const std::vector<std::filesystem::path>& paths,
+    void LoadWorlds(const Game& game, const std::vector<std::filesystem::path>& paths,
         const std::string& worldspace, const std::function<void(World)>& use, const Skip& skip)
     {
         std::vector<std::vector<std::byte>> files;
@@ -132,7 +135,7 @@ namespace fnvgrass
         for (const auto& path : paths) {
             files.push_back(ReadFile(path));
             const auto name = path.filename().string();
-            auto scan = ogc::ScanPlugin(files.back());
+            auto scan = ogc::ScanPlugin(files.back(), game.plugins);
             if (!scan) Fail(name + ": " + scan.error);
             auto header = ogc::DecodePluginHeader(files.back(), scan.index, name);
             if (!header) Fail(name + ": " + header.error);
@@ -145,6 +148,7 @@ namespace fnvgrass
         if (!winners) Fail(winners.error);
 
         World common;  // what every worldspace shares
+        common.rules = game.rules;
         const auto runtime = [&](const ogc::FormKey& key) {
             const auto id = resolver.value.EncodeRuntimeFormId(key);
             if (!id) Fail(id.error);
@@ -195,18 +199,31 @@ namespace fnvgrass
         {
             std::uint32_t formId;
             float water;
+            std::uint32_t land;  // the worldspace whose land it has
         };
+        std::unordered_map<std::uint32_t, std::uint32_t> parents;
         std::map<std::string, Space> spaces;
         for (const auto& winner : byType[Tag("WRLD")]) {
             const auto data = fields(winner);
             if (!data) continue;
             const auto name = data->Text(Tag("EDID"));
+            if (game.rules.landOfParent) {
+                parents[winner.id] = resolve(winner.resolved->pluginIndex,
+                    data->Value<std::uint32_t>(Tag("WNAM")).value_or(0));
+            }
             if (worldspace.empty() || Lower(name) == Lower(worldspace)) {
                 spaces.insert_or_assign(name,
-                    Space{ winner.id, data->Value<float>(Tag("DNAM"), 4).value_or(0.0f) });
+                    Space{ winner.id, data->Value<float>(Tag("DNAM"), 4).value_or(0.0f), winner.id });
             }
         }
         if (spaces.empty()) Fail("no worldspace named " + worldspace);
+        for (auto& [name, space] : spaces) {
+            for (int hop = 0; hop < 16; ++hop) {
+                const auto parent = parents.find(space.land);
+                if (parent == parents.end() || parent->second == 0) break;
+                space.land = parent->second;
+            }
+        }
 
         for (const auto& winner : byType[Tag("GRAS")]) {
             const auto data = fields(winner);
@@ -297,8 +314,25 @@ namespace fnvgrass
             World world = common;
             world.formId = space.formId;
             world.name = name;
+            // On the land of a parent: the cells this worldspace has itself, and two
+            // around them, which the game loads with them (uGridsToLoad 5).
+            std::map<CellCoordinates, float> ownWater;
+            std::set<CellCoordinates> near;
+            if (space.land != space.formId) {
+                for (const auto& winner : byType[Tag("CELL")]) {
+                    constexpr std::uint32_t persistent = 0x400;
+                    if ((winner.record->flags & persistent) || worldOf(winner) != space.formId) continue;
+                    const auto data = fields(winner);
+                    if (!data) continue;
+                    const auto x = data->Value<std::int32_t>(Tag("XCLC"));
+                    const auto y = data->Value<std::int32_t>(Tag("XCLC"), 4);
+                    if (!x || !y) continue;
+                    ownWater[{ *y, *x }] = data->Value<float>(Tag("XCLW")).value_or(0.0f);
+                    for (int cell = 0; cell < 25; ++cell) near.insert({ *y + cell / 5 - 2, *x + cell % 5 - 2 });
+                }
+            }
             for (const auto& winner : byType[Tag("LAND")]) {
-                if (worldOf(winner) != space.formId) continue;
+                if (worldOf(winner) != space.land) continue;
                 const auto cell = byId.find(
                     resolve(winner.resolved->pluginIndex, winner.record->cellFormId));
                 if (cell == byId.end() || cell->second.record->type != Tag("CELL")) {
@@ -306,10 +340,12 @@ namespace fnvgrass
                     continue;
                 }
                 const auto cellData = fields(cell->second);
-                const auto landData = fields(winner);
-                if (!cellData || !landData) continue;
+                if (!cellData) continue;
                 const auto x = cellData->Value<std::int32_t>(Tag("XCLC"));
                 const auto y = cellData->Value<std::int32_t>(Tag("XCLC"), 4);
+                if (space.land != space.formId && (!x || !y || !near.contains({ *y, *x }))) continue;
+                const auto landData = fields(winner);
+                if (!landData) continue;
                 const auto record = ogc::DecodeLandscapeRecord(landData->Payload(), *winner.record);
                 if (!record) {
                     left(winner, record.error);
@@ -333,9 +369,22 @@ namespace fnvgrass
                 } else {
                     land.colors.fill(255);
                 }
-                FillTextures(land, record.value, [&](std::uint32_t raw) {
+                FillTextures(land, record.value, game.rules, [&](std::uint32_t raw) {
                     return resolve(winner.resolved->pluginIndex, raw);
                 }, world.notes);
+                if (game.rules.waterOnlyOverLand) {
+                    // Oblivion's TES::LoadGridCell: a cell has water if its lowest
+                    // land is below its water height, which is 0 when not given.
+                    float water = cellData->Value<float>(Tag("XCLW")).value_or(0.0f);
+                    if (space.land != space.formId) {
+                        const auto own = ownWater.find({ *y, *x });
+                        water = own == ownWater.end() ? 0.0f : own->second;
+                    }
+                    const bool wet = *std::min_element(land.heights.begin(), land.heights.end()) < water;
+                    land.water = wet ? water : -std::numeric_limits<float>::max();
+                    world.lands.insert_or_assign({ *y, *x }, std::move(land));
+                    continue;
+                }
                 // TESObjectCELL::GetWaterHeight: no water, the cell's own, the world's.
                 constexpr float none = std::numeric_limits<float>::max();
                 land.water = -none;

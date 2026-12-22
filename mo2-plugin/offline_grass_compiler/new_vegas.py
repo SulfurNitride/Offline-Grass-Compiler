@@ -31,7 +31,7 @@ GRASS_SETTINGS = (
 
 
 def gather_inputs(organizer: mobase.IOrganizer, output_mod: str) -> inputs.CompileInputs:
-    """The same list as fallout-nv/scripts/mo2_inputs.py, but from Mod Organizer's own
+    """The same list as scripts/mo2_inputs.py, but from Mod Organizer's own
     view of the profile: plugins in load order, then loose folders and
     archives, the winning one first."""
     out = inputs.CompileInputs()

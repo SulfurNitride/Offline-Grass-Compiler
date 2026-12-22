@@ -25,6 +25,7 @@ add_library(
     src/nif/NifCompressedMeshData.cpp
     src/nif/NifCompressedMeshGeometry.cpp
     src/nif/NifGeometry.cpp
+    src/nif/OblivionNif.cpp
     src/collision/ImprovedAudit.cpp
     src/collision/NativeRefrRotation.cpp
     src/collision/NgioCollisionRay.cpp
@@ -75,6 +76,23 @@ else()
     # strict arithmetic to inline consumers and prevent a global -ffast-math
     # link flag from injecting startup code that enables FTZ/DAZ.
     target_link_options(offline_grass_core INTERFACE -fno-fast-math)
+endif()
+
+# The compiler of the games that have no grass files of their own: Oblivion,
+# Fallout 3 and New Vegas. A game adds its Game.h description and a main().
+find_package(Threads REQUIRED)
+add_library(
+    offline_grass_gamebryo
+    src/gamebryo/CacheWriter.cpp
+    src/gamebryo/Compiler.cpp
+    src/gamebryo/Objects.cpp
+    src/gamebryo/Placement.cpp
+    src/gamebryo/World.cpp
+)
+add_library(OfflineGrass::Gamebryo ALIAS offline_grass_gamebryo)
+target_link_libraries(offline_grass_gamebryo PUBLIC OfflineGrass::Core Threads::Threads)
+if(NOT MSVC)
+    target_compile_options(offline_grass_gamebryo PRIVATE -Wall -Wextra -Werror)
 endif()
 
 # Development tool: the visual mesh decoder's reading of NIF files, in the same

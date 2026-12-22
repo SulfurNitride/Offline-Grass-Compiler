@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-sys.path[:0] = [str(HERE), str(ROOT / "fallout-nv" / "scripts")]
+sys.path[:0] = [str(HERE), str(ROOT / "scripts")]
 
 import mo2_inputs  # noqa: E402
 import test_plugin as mock  # noqa: E402  (puts the plugin's folder on the path)
@@ -97,10 +97,10 @@ def main(argv):
     check(only == [new_vegas.NewVegasDialog.PLUGIN], "the New Vegas package offers only New Vegas")
 
     gathered = new_vegas.gather_inputs(organizer, "Ain't That a Blade in the Grass")
-    script = subprocess.run([sys.executable, str(ROOT / "fallout-nv/scripts/mo2_inputs.py"), "--instance",
+    script = subprocess.run([sys.executable, str(ROOT / "scripts/mo2_inputs.py"), "--instance",
                              str(instance), "--profile", profile], capture_output=True, text=True, check=True)
     check(not gathered.errors and gathered.arguments == script.stdout.splitlines(),
-          f"same inputs as fallout-nv/scripts/mo2_inputs.py: {gathered.plugins} plugins, "
+          f"same inputs as scripts/mo2_inputs.py: {gathered.plugins} plugins, "
           f"{gathered.asset_sources} asset sources")
 
     window = build()

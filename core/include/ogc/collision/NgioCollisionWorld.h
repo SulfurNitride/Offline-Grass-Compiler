@@ -36,6 +36,9 @@ namespace ogc
     // Fallout 3 and New Vegas store collision ten times larger.
     inline constexpr float kFalloutHavokToGame = 6.999125F;
 
+    // Oblivion: 1 / 0.1428767 (tes4decomp-public 56de3ba, ArrowProjectile.cpp:1108).
+    inline constexpr float kOblivionHavokToGame = 6.9990408F;
+
     // A rigid transform with uniform scale: world = scale * (R * p) + t,
     // with (R * p)_i = sum_j rotation[i][j] * p_j.
     struct NgioTransform
@@ -149,6 +152,8 @@ namespace ogc
     [[nodiscard]] NgioModelCollision ExtractNgioModelCollision(
         std::span<const std::byte> nifBytes);
     [[nodiscard]] NgioModelCollision ExtractFalloutModelCollision(
+        std::span<const std::byte> nifBytes);
+    [[nodiscard]] NgioModelCollision ExtractOblivionModelCollision(
         std::span<const std::byte> nifBytes);
 
     // Reference angles (radians) to the 3D root rotation. Inference:

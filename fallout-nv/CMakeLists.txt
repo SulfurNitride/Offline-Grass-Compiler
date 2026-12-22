@@ -8,7 +8,7 @@ foreach(plugin GrassOracleFNV GrassCacheFNV)
     else()
         add_library(${plugin} SHARED plugin/src/Plugin.cpp)
     endif()
-    target_include_directories(${plugin} PRIVATE shared)
+    target_include_directories(${plugin} PRIVATE shared ../core/include)
     target_compile_options(${plugin} PRIVATE
         -Wno-microsoft-cast /W4 /O2 /Oy- /EHsc /permissive- /std:c++20)
     target_compile_definitions(${plugin} PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)

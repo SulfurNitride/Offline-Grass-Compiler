@@ -8,11 +8,12 @@ it is in the [README](../README.md); what works today is in
 
 | Folder | What it is |
 |---|---|
-| `core/` | What every game shares, C++20: plugins, settings, archives, models, collision. It knows nothing of a game's cache. |
+| `core/` | What every game shares, C++20: plugins, settings, archives, models, collision. `gamebryo/` is the whole compiler for the games without grass files of their own; `Game.h` lists how they differ. |
 | `skyrim/` | Skyrim: `offline_compile_plan` writes `Grass/*.cgid`. In `oracle/`, an SKSE plugin and scripts that record what the real game does; the compiler does not need it. |
 | `mo2-plugin/` | The Mod Organizer 2 windows, one per game, that run a compiler and install the result. Python, PyQt6. |
 | `scripts/` | Builds, packaging, and the output lock. |
 | `fallout-nv/` | Fallout: New Vegas: compiler, game plugin and research plugin. See its [README](../fallout-nv/README.md). |
+| `oblivion/` | Oblivion: the compiler. No game plugin yet. See its [README](../oblivion/README.md). |
 | `docs/` | See the [index](INDEX.md). |
 
 A new game gets its own folder beside `skyrim/`, a line in the top

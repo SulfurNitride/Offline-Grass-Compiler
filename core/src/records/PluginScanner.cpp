@@ -16,7 +16,6 @@ namespace ogc
 {
     namespace
     {
-        constexpr std::size_t kHeaderSize = 24;
         constexpr std::size_t kMaximumGroupDepth = 64;
         constexpr std::uint32_t kGroupType = 0x50555247u;
 
@@ -45,6 +44,7 @@ namespace ogc
             std::span<const std::byte> bytes,
             std::size_t begin,
             std::size_t end,
+            std::size_t headerSize,
             std::size_t depth,
             std::uint32_t worldspaceFormId,
             std::uint32_t cellFormId,
@@ -62,7 +62,7 @@ namespace ogc
             auto cursor = begin;
             while (cursor < end) {
                 std::size_t headerEnd{};
-                if (!AddWithoutOverflow(cursor, kHeaderSize, headerEnd) ||
+                if (!AddWithoutOverflow(cursor, headerSize, headerEnd) ||
                     headerEnd > end) {
                     result.error = "truncated record or group header";
                     result.errorOffset = cursor;
@@ -73,7 +73,7 @@ namespace ogc
                 const auto size = ReadU32(bytes, cursor + 4);
                 std::size_t itemEnd{};
                 if (type == kGroupType) {
-                    if (size < kHeaderSize ||
+                    if (size < headerSize ||
                         !AddWithoutOverflow(cursor, size, itemEnd) ||
                         itemEnd > end) {
                         result.error = "invalid group size";
@@ -103,6 +103,7 @@ namespace ogc
                             bytes,
                             headerEnd,
                             itemEnd,
+                            headerSize,
                             depth + 1,
                             childWorldspace,
                             childCell,
@@ -134,14 +135,15 @@ namespace ogc
         }
     }
 
-    PluginScanResult ScanPlugin(std::span<const std::byte> bytes)
+    PluginScanResult ScanPlugin(std::span<const std::byte> bytes, PluginFormat format)
     {
         PluginScanResult result{};
         if (bytes.empty()) {
             result.error = "plugin is empty";
             return result;
         }
-        ScanRange(bytes, 0, bytes.size(), 0, 0, 0, 0, result);
+        ScanRange(bytes, 0, bytes.size(), format == PluginFormat::tes4 ? 20 : 24,
+            0, 0, 0, 0, result);
         return result;
     }
 

@@ -3,7 +3,9 @@
 // normal and light under every plant.
 //
 //   fnv_capture_check CAPTURE_FOLDER WORLDSPACE PLUGIN...
-#include "Placement.h"
+#include "NewVegas.h"
+
+#include "ogc/gamebryo/Placement.h"
 
 #include <cmath>
 #include <cstdio>
@@ -13,13 +15,13 @@
 #include <set>
 #include <sstream>
 
-using namespace fnvgrass;
+using namespace ogc::gamebryo;
 
 int main(int argc, char** argv)
 try {
     if (argc < 4) return std::puts("usage: fnv_capture_check FOLDER WORLDSPACE PLUGIN..."), 2;
     const std::string folder = argv[1];
-    const auto world = LoadWorld({ argv + 3, argv + argc }, argv[2]);
+    const auto world = LoadWorld(NewVegas(), { argv + 3, argv + argc }, argv[2]);
     for (const auto& [note, count] : world.notes) std::cout << "note: " << count << " " << note << "\n";
     std::cout << world.lands.size() << " cells, " << world.objects.size() << " objects\n";
     std::ifstream table(folder + "/chunks.csv"), file(folder + "/positions.bin", std::ios::binary);
