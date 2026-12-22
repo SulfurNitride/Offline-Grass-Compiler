@@ -54,7 +54,25 @@ The fade settings are changed only during the game's update call.
   Greenhouse and Lucky 38 maps. **Inference:** they lie in cells whose land has no
   heights, which the cache does not list.
 
+- **Confirmed** (captures `dist-*`, 4K, density 6, uncapped, standing still, four
+  views at the tower and the prison, one run each): median frame
+
+  | Cells | Thinned (default) | Not thinned |
+  |---|---|---|
+  | game's own grass | 6.1 to 6.5 ms | |
+  | 6 | 7.8 to 8.5 ms | |
+  | 10 | 8.1 to 8.4 ms | 9.6 to 11.5 ms |
+  | 15 | 8.3 to 8.7 ms | |
+  | 20 | 8.4 to 8.9 ms | 13.6 to 15.2 ms |
+
+  The columns for grass that is not thinned leave out the last view, whose
+  time changed between runs. 20 cells thinned fill the valley beside the town,
+  which is bare at 6; without thinning it looks much the same for nearly twice
+  the frame time. The game had 734 MB committed in the largest case.
+
 ## Open
+
+- Walking with more than 6 cells was not measured.
 
 - Walking through a dense area (captures `dense`, `dense-off`, 720p): the slowest
   frames are the game's own update of the near cells, 7.3 ms at a cell border
@@ -65,5 +83,4 @@ The fade settings are changed only during the game's update call.
   user. Skyrim's distant grass has the same limit.
 - **Unknown:** whether the hand-over is visible while walking. Only pictures
   before and after the walk were looked at.
-- Uncapped frame cost at 4K, in dense areas, and with more than 6 cells;
-  how much of the GPU use is near and how much is distant grass.
+- How much of the GPU use is near and how much is distant grass.

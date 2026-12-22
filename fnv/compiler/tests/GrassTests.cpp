@@ -1,5 +1,6 @@
 // Placement rules and the cache file, on a small made-up world.
 #include "CacheWriter.h"
+#include "Objects.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -49,8 +50,68 @@ namespace
     }
 }
 
+namespace
+{
+    // An empty house around the origin: a roof at 300 and walls 400 from the
+    // middle, as triangles, without a floor. The east wall may miss a door.
+    ogc::NgioModelCollision House(bool walls, bool roof, float door)
+    {
+        ogc::NgioModelCollision model;
+        const auto quad = [&](std::array<float, 3> a, std::array<float, 3> b,
+                              std::array<float, 3> c, std::array<float, 3> d) {
+            for (const auto& points : { std::array{ a, b, c }, std::array{ a, c, d } }) {
+                ogc::NgioConvexPiece piece;
+                piece.firstPoint = std::uint32_t(model.points.size());
+                piece.pointCount = 3;
+                piece.layer = 1;
+                piece.bounds = { points[0], points[0] };
+                for (const auto& point : points) {
+                    model.points.push_back(point);
+                    for (std::size_t axis = 0; axis < 3; ++axis) {
+                        piece.bounds.minimum[axis] = std::min(piece.bounds.minimum[axis], point[axis]);
+                        piece.bounds.maximum[axis] = std::max(piece.bounds.maximum[axis], point[axis]);
+                    }
+                }
+                model.pieces.push_back(piece);
+            }
+        };
+        constexpr float w = 400, low = -100, high = 300;
+        if (roof) quad({ -w, -w, high }, { w, -w, high }, { w, w, high }, { -w, w, high });
+        if (walls) {
+            quad({ -w, -w, low }, { w, -w, low }, { w, -w, high }, { -w, -w, high });
+            quad({ -w, w, low }, { w, w, low }, { w, w, high }, { -w, w, high });
+            quad({ -w, -w, low }, { -w, w, low }, { -w, w, high }, { -w, -w, high });
+            quad({ w, -w, low }, { w, -door, low }, { w, -door, high }, { w, -w, high });
+            quad({ w, door, low }, { w, w, low }, { w, w, high }, { w, door, high });
+        }
+        return model;
+    }
+
+    void TestSealedIn()
+    {
+        const auto sealed = [](std::vector<ogc::NgioModelCollision> models, std::array<float, 3> at) {
+            ogc::NgioCollisionWorld world;
+            for (auto& model : models) {
+                ogc::NgioInstance object;
+                object.model = world.AddModel(std::move(model));
+                world.AddInstance(0, std::move(object));
+            }
+            return SealedIn(world, at, 1ull << 1).has_value();
+        };
+        const std::array<float, 3> middle{ 10, 20, 0 };
+        Check(sealed({ House(true, true, 0) }, middle), "no grass in a closed house");
+        Check(!sealed({ House(true, true, 0) }, { 900, 20, 0 }), "grass beside a closed house");
+        Check(!sealed({ House(true, true, 60) }, middle), "grass in a house with an open door");
+        Check(!sealed({ House(true, false, 0) }, middle), "grass in a yard without a roof");
+        Check(!sealed({ House(false, true, 0) }, middle), "grass under a roof without walls");
+        Check(!sealed({ House(true, false, 0), House(false, true, 0) }, middle),
+            "two objects do not close a place in");
+    }
+}
+
 int main()
 {
+    TestSealedIn();
     auto world = Flat();
     const CellCoordinates cell{ 0, 0 };
     auto& land = world.lands.at(cell);

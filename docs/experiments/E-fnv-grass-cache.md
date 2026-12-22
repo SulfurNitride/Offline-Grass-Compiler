@@ -52,6 +52,17 @@ objects, and shown by the game from a file?
 - Object check: the rules of the Skyrim compiler's Improved mode, with
   collision layers 1, 2, 9, 13 and 17 (static, animated static, trees, terrain,
   ground). Not fences (3) and things that move (4, 10).
+- Closed places (found by the user in the Highway Patrol office,
+  `officebldg04.nif`): a building's collision is a shell without a floor, so
+  grass in its middle touches nothing. The Improved mode's "solid above" rule
+  caught only half of it, as the roof's two triangles are wound differently.
+  `SealedIn` also leaves out a plant when one object is above it and in the way
+  in 64 level and 64 rising directions within 2,048 units. **Confirmed** in game
+  (captures `p-obj-mod`, `dist-6`, view `office`): bare inside, grass outside.
+  Removed at density 6: 10,575 of 6,456,980 plants on the main map, in closed
+  houses, shacks, rocks and cliffs. Counting all objects together instead of
+  one would remove 1,824 of 2,135 plants of Higgs Village, a valley the player
+  walks in. Four plants inside the playable greenhouse go, too.
 - New Vegas grass records have empty bounds, so sizes come from the models.
 - **Inference:** loose files win over archives and later plugins' archives over
   earlier ones.
@@ -61,4 +72,5 @@ objects, and shown by the game from a file?
 - Close-up views at high density at 3840x2160.
 - 18,360 SpeedTree shrubs have no collision read.
 - Other worldspaces, and those that use a parent's land.
-- Windows build of the compiler, and an MO2 button.
+- **Hypothesis:** the Skyrim compiler's Improved mode keeps such hidden grass
+  too; not looked at.

@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-21 - No New Vegas grass inside closed buildings
+
+- Grass in the middle of a closed building touches nothing, so the object check
+  kept it: never seen, but drawn. A plant with a roof above and walls of the same
+  object in 128 directions is now left out: 10,575 of 6.46 million plants on the
+  main map at density 6. Build caches again to get this
+  ([E-fnv-grass-cache](experiments/E-fnv-grass-cache.md)).
+- Distant grass measured up to 20 cells
+  ([E-fnv-distant-grass](experiments/E-fnv-distant-grass.md)).
+
 ## 2026-12-21 - A Mod Organizer button for New Vegas
 
 - The Mod Organizer plugin builds New Vegas grass when it manages New Vegas:

@@ -27,6 +27,13 @@ namespace fnvgrass
     void Parallel(std::size_t count, unsigned threads,
         const std::function<void(std::size_t)>& work);
 
+    // The object that closes this place in: a roof above, and walls in 128
+    // directions. Inside a closed building or rock nobody sees the grass, and
+    // it touches nothing. One object must do it alone: together, the objects
+    // around an open yard can close it in too. Returns the object's index.
+    std::optional<std::uint32_t> SealedIn(const ogc::NgioCollisionWorld& collision,
+        const std::array<float, 3>& position, std::uint64_t layers);
+
     // The size of a grass model: New Vegas' GRAS records have empty bounds.
     std::optional<ogc::GrassObjectBounds> GrassBounds(std::span<const std::byte> nif);
 }

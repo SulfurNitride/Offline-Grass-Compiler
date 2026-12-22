@@ -171,7 +171,8 @@ try {
                 candidate.terrainPosition = position;
                 candidate.terrainNormal = normal;
                 candidate.objectBounds = bounds.at(grass);
-                return query.Evaluate(candidate).status == ogc::GrassSceneQueryStatus::accepted;
+                return query.Evaluate(candidate).status == ogc::GrassSceneQueryStatus::accepted &&
+                    !SealedIn(*objects.collision, position, capsule.layerMask);
             };
         }
 

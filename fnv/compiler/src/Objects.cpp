@@ -103,6 +103,45 @@ namespace fnvgrass
         return result;
     }
 
+    std::optional<std::uint32_t> SealedIn(const ogc::NgioCollisionWorld& collision,
+        const std::array<float, 3>& position, std::uint64_t layers)
+    {
+        constexpr float kReach = 2048.0f;  // a building; not a dome over a map
+        constexpr int kDirections = 64;
+        // Unit circle by repeated turning: sin and cos may differ in the last
+        // bit between platforms. cos and sin of 2 pi / 64.
+        static const auto circle = [] {
+            std::array<std::array<float, 2>, kDirections> points{};
+            double x = 1.0, y = 0.0;
+            for (auto& point : points) {
+                point = { float(x), float(y) };
+                const double next = x * 0.99518472667219693 - y * 0.098017140329560604;
+                y = x * 0.098017140329560604 + y * 0.99518472667219693;
+                x = next;
+            }
+            return points;
+        }();
+        // At the height of the grass, not of the ground, which a threshold hides.
+        const std::array<float, 3> eye{ position[0], position[1], position[2] + 32.0f };
+        const auto roofs = collision.CastRay(0, eye,
+            { eye[0], eye[1], eye[2] + kReach }, layers, [](const auto&) { return true; });
+        for (const auto& roof : roofs) {
+            // Other objects before its walls, such as doors, change nothing.
+            const auto itself = [&](const ogc::NgioInstance& object) {
+                return collision.InstanceIndex(object) == roof.instance;
+            };
+            // Level, for doors, and rising, for windows and holes in walls.
+            const auto closed = [&](float rise) {
+                return std::ranges::all_of(circle, [&](const std::array<float, 2>& way) {
+                    return collision.NearestRay(0, eye, { eye[0] + way[0] * kReach,
+                        eye[1] + way[1] * kReach, eye[2] + rise * kReach }, layers, itself).has_value();
+                });
+            };
+            if (closed(0.0f) && closed(0.35f)) return roof.instance;
+        }
+        return std::nullopt;
+    }
+
     std::optional<ogc::GrassObjectBounds> GrassBounds(std::span<const std::byte> nif)
     {
         const auto directory = ogc::DecodeFalloutNifBlockDirectory(nif);
