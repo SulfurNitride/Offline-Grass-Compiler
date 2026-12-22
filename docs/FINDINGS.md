@@ -5,6 +5,12 @@ File paths in entries before 2026-12-21 are the old ones; the changelog entry
 `core/src/<group>/X.cpp` or `skyrim/src/<group>/X.cpp`). Code named here that no longer exists is at the
 tag `research-archive-2026-12`.
 
+## 2026-12-22 - Fallout 4 can probably load our grass files itself
+
+**Confirmed** from the game's code: the reader is there and switched off by a
+setting; the writer is broken. **Unknown:** the result in game
+([E-fo4-grass-files](experiments/E-fo4-grass-files.md)).
+
 ## 2026-12-21 - New Vegas can show cached grass on cells that are not loaded
 
 **Confirmed** in game: a plugin can add and remove grass by cell beyond the

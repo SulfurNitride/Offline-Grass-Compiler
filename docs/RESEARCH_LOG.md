@@ -1,5 +1,18 @@
 # Research log
 
+## 2026-12-22 - Fallout 4 still has its grass file reader
+
+**Confirmed** by reading the code of `Fallout4.exe` 1.11.240: the game can load a
+grass file per cell, laid out like Skyrim's, and makes grass itself where a file
+is missing. Its own writer leaves out the grass positions, so it cannot make
+usable files. It also reads grass from a CELL field, `XCGD`, that no plugin seen
+so far uses. **Unknown** until tested in game: whether loaded grass is drawn.
+Addresses and the test: [E-fo4-grass-files](experiments/E-fo4-grass-files.md).
+
+Fallout 4's collision blobs are Havok packfiles (file version 11, 8-byte
+pointers, little-endian, 3 sections) with class names, in all 7,953 models
+checked that have one.
+
 ## 2026-12-22 - What Fallout 3, Oblivion and Fallout 4 are made of
 
 **Confirmed** by reading the base masters and their archives (Steam copies;

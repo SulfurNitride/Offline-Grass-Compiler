@@ -4,6 +4,7 @@
 |---|---|
 | [START_HERE](START_HERE.md) | how the code is laid out, building, testing |
 | [STATUS](STATUS.md) | what works, what does not, open questions |
+| [ROADMAP](ROADMAP.md) | the next games and their steps |
 | [CHANGELOG](CHANGELOG.md) | what changed and when |
 | [FINDINGS](FINDINGS.md) | what is known about the game and NGIO, newest first |
 | [RESEARCH_LOG](RESEARCH_LOG.md) | how it was found out |

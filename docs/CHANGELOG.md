@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-22 - Roadmap, and Fallout 4's grass files
+
+- [Roadmap](ROADMAP.md): the next games in order, with the steps of each.
+- [E-fo4-grass-files](experiments/E-fo4-grass-files.md): what the game's code
+  does with grass files, and the test that is still to do.
+
 ## 2026-12-22 - Survey of the next games
 
 - [Research log](RESEARCH_LOG.md): models, collision and precombined objects of

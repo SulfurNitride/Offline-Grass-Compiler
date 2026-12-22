@@ -44,7 +44,5 @@ The evidence is in [FINDINGS](FINDINGS.md).
 
 ## Next
 
-Fallout: New Vegas ([fallout-nv/](../fallout-nv/README.md), working cache, distant grass and Mod Organizer button, not released), Improved mode
-out of beta, seasons support, then other games. The
-code was reorganised for this in 2026-12
-([ADR 0129](decisions/0129-refactor-separate-product-and-research.md)).
+Fallout: New Vegas is released (1.0.0, [fallout-nv/](../fallout-nv/README.md)).
+What comes after it is in the [roadmap](ROADMAP.md).
