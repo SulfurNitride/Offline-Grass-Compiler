@@ -8,6 +8,10 @@ endif()
 # Every program directly in the build folder, with any generator.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}>")
 
+if(WIN32)  # getenv and the like are standard C++
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+endif()
+
 include(CTest)
 include(cmake/ogc.cmake)
 add_subdirectory(core)

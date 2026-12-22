@@ -21,7 +21,7 @@ flags="--target=x86_64-pc-windows-msvc"
 for dir in crt/include sdk/include/ucrt sdk/include/um sdk/include/shared; do
     flags+=" /imsvc/usr/share/msvc/${dir}"
 done
-flags+=" /DWIN32 /D_WINDOWS /EHsc /D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH /D_CRT_SECURE_NO_WARNINGS"
+flags+=" /DWIN32 /D_WINDOWS /EHsc /D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
 cmake -S /work -B /work/build/windows -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
