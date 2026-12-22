@@ -70,4 +70,5 @@ placed 66,996 times.
 
 ## Later
 
-LOD generation, Seasons of Skyrim, cheaper far grass, Improved mode out of beta.
+LOD generation (next: [land for Oblivion](experiments/E-oblivion-land-lod.md), whose
+distant land buries grass), Seasons of Skyrim, cheaper far grass, Improved mode out of beta.

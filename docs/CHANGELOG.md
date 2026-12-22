@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-22 - Oblivion's distant land buries grass
+
+- [E-oblivion-land-lod](experiments/E-oblivion-land-lod.md): what was measured, how
+  the game loads its distant land, and the plan for making our own.
+
 ## 2026-12-22 - The plugins decide all grass where there is a cache
 
 - Oblivion and New Vegas: the game no longer adds or removes grass in a worldspace
