@@ -14,26 +14,25 @@ page is [NEXUS.md](NEXUS.md).
 | `compiler/` | Builds a cache file from the plugins, archives and loose files of a load order. Uses `core/`. |
 | `plugin/` | `GrassCacheFNV.dll`: gives the game the grass of `Data/Grass/*.fnvgrass`, also on cells that are not loaded. Settings: `GrassCacheFNV.ini`. |
 | `oracle/` | `GrassOracleFNV.dll` and a runner: plays steps in the real game unattended and records its grass. Research only. |
-| `shared/` | The cache file format and the xNVSE interface. |
-| `scripts/` | Builds the plugins; lists what an MO2 profile loads. |
+| `shared/` | The xNVSE interface. |
 
 ## Build and run
 
     cmake -S . -B build/linux && cmake --build build/linux
     build/linux/fnv_grass_tests
-    fallout-nv/scripts/build-plugins.sh        # needs the fnv-display-tweaks-builder image
+    scripts/build-game-plugins.sh        # needs the fnv-display-tweaks-builder image
     scripts/build-compiler-windows.sh   # -> build/windows/
 
     scripts/mo2_inputs.py --instance DIR --profile NAME > inputs.txt
     build/linux/fnv_grass_compiler --out Grass \
         --arguments inputs.txt [--density 4]
 
-    fallout-nv/oracle/scripts/run.py --instance DIR --from PROFILE --out DIR \
+    scripts/run-in-game.py --instance DIR --from PROFILE --out DIR \
         --steps fallout-nv/oracle/steps/far.txt [--cache Grass/WastelandNV.fnvgrass]
 
 Density 4 is the recommended dense setting: at 4K about 1 ms a frame cheaper than 6.
 
-`run.py` works on a copy of the profile and undoes everything afterwards. The
+`run-in-game.py` works on a copy of the profile and undoes everything afterwards. The
 game needs the 4 GB patch. Steps are one per line: `cmd` (a console command),
 `frames`, `ms`, `label`, `replace 1`, `far CELLS SPACING`, `dump`, `exit`.
 `dump` writes the game's code: keep it and all captures under

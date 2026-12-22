@@ -1,5 +1,18 @@
 # Change log
 
+## 2026-12-22 - Oblivion's grass in game
+
+- [oblivion/](../oblivion/README.md): `GrassCacheOB.dll`, an xOBSE plugin, shows
+  the compiled grass, also far away.
+  [Tested in the game](experiments/E-oblivion-grass-cache.md).
+- The New Vegas plugins moved to `core/include/ogc/gamebryo` and both games use
+  them; each `Engine.h` holds a game's addresses. The New Vegas plugin builds but
+  was not run in game after the move.
+- `scripts/run-in-game.py` (was `fallout-nv/oracle/scripts/run.py`) runs both games.
+  It now also puts back the game's folder, its documents and the mods' logs, and
+  takes pictures.
+- `scripts/build-game-plugins.sh` (was in `fallout-nv/scripts`) builds all four.
+
 ## 2026-12-22 - Oblivion's compiler
 
 - [oblivion/](../oblivion/README.md): `oblivion_grass_compiler` writes

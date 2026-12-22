@@ -13,7 +13,7 @@ it is in the [README](../README.md); what works today is in
 | `mo2-plugin/` | The Mod Organizer 2 windows, one per game, that run a compiler and install the result. Python, PyQt6. |
 | `scripts/` | Builds, packaging, and the output lock. |
 | `fallout-nv/` | Fallout: New Vegas: compiler, game plugin and research plugin. See its [README](../fallout-nv/README.md). |
-| `oblivion/` | Oblivion: the compiler. No game plugin yet. See its [README](../oblivion/README.md). |
+| `oblivion/` | Oblivion: compiler, game plugin and research plugin. See its [README](../oblivion/README.md). |
 | `docs/` | See the [index](INDEX.md). |
 
 A new game gets its own folder beside `skyrim/`, a line in the top

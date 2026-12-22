@@ -67,18 +67,24 @@ jobs:
           if-no-files-found: error
 
   game-plugin:
-    name: New Vegas game plugin
+    name: Game plugins
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: |
-          cmake -S fallout-nv -B build/fnv -A Win32 -T ClangCL -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
-          cmake --build build/fnv --config Release --target GrassCacheFNV
+          mkdir out
+          foreach ($game in @(@("fallout-nv", "FNV"), @("oblivion", "OB"))) {
+            $name = "GrassCache" + $game[1]
+            cmake -S $game[0] -B build/$name -A Win32 -T ClangCL -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+            cmake --build build/$name --config Release --target $name
+            if ($LASTEXITCODE) { exit 1 }
+            copy build/$name/Release/$name.dll out
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: game-plugin
-          path: build/fnv/Release/GrassCacheFNV.dll
+          path: out/*.dll
           if-no-files-found: error
 
   package:

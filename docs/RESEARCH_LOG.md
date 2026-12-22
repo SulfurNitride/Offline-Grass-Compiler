@@ -1,5 +1,13 @@
 # Research log
 
+## 2026-12-22 - Oblivion takes grass from a plugin
+
+**Confirmed** in the running game: the grass functions are at the addresses of the
+decompilation, a plugin can supply all grass, and grass shows 12 cells away. New
+grass must get its properties before it is drawn, or the game crashes; New Vegas
+does not need that.
+[E-oblivion-grass-cache](experiments/E-oblivion-grass-cache.md).
+
 ## 2026-12-22 - Oblivion's grass rules and models
 
 **Confirmed** in the code of `Oblivion.exe` 1.2.0.416: how it places grass, and
