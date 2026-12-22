@@ -2,7 +2,6 @@
 
 #include "CollisionProbe.h"
 #include "Instrumentation.h"
-#include "LandTextureSelectionProbe.h"
 #include "LandSupplierProbe.h"
 #include "LargeReferenceRuntimeCapture.h"
 #include "RefrTransform.h"
@@ -32,15 +31,6 @@ namespace
             return std::nullopt;
         }
         if (*mode != "collision-loader") {
-            if (*mode == "land-texture-v6") {
-                return grass_oracle::InstallLandTextureSelectionProbeV6();
-            }
-            if (*mode == "land-texture-v7") {
-                return grass_oracle::InstallLandTextureSelectionProbeV7();
-            }
-            if (*mode == "loaded-code-attestation-v8") {
-                return grass_oracle::InstallLoadedCodeAttestationProbe();
-            }
             if (*mode == "land-supplier-v1") {
                 return grass_oracle::InstallLandSupplierProbe();
             }

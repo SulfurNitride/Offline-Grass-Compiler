@@ -1,5 +1,21 @@
 # Change log
 
+## 2026-12-21 - Removed the superseded land-texture probes and F284b
+
+- Removed 111 files: the numbered `LandTextureSelectionProbe` versions with
+  their runners, normalizers, fixtures and tests, and the F-284B/loaded-code
+  attestation harness (`F284bBootstrap`, schema 8 tools, its observer
+  scripts). Their experiment write-ups stay in `docs/experiments/`; the code
+  is at the tag `research-archive-2026-12`. Older documents cite these
+  paths as they were at that tag.
+- Kept: the v3 fixture generator with its two dependencies and parser test,
+  because the product test `CompilePlanPublicationGateIntegration.py` builds
+  its plugins with it.
+- The compiler build no longer needs OpenSSL or hashes research scripts at
+  configure time. **Confirmed:** the Linux `offline_compile_plan` is byte
+  for byte the same binary as before; 60 of 60 tests pass (the
+  host-pinned F-284B test that always failed is gone).
+
 ## 2026-12-21 - Refactor started: stricter output lock
 
 - Work happens on the `refactor` branch from 1.2.2 (`7668cfd`). The tag

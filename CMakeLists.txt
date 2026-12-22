@@ -21,13 +21,7 @@ add_commonlibsse_plugin(
         src/CollisionProbe.cpp
         src/CollisionProbeContract.cpp
         src/Instrumentation.cpp
-        src/LandTextureSelectionProbeV6.cpp
-        src/LandTextureSelectionProbeV7.cpp
-        src/LandTextureSelectionProbeV8.cpp
         src/LandSupplierProbe.cpp
-        src/LoadedCodeAttestationContract.cpp
-        src/NestedLandTextureProvenance.cpp
-        src/NestedLandTextureContentProvenance.cpp
         src/LargeReferenceRuntimeCapture.cpp
         src/Plugin.cpp
         src/RefrTransform.cpp
@@ -172,54 +166,6 @@ if(BUILD_TESTING)
     )
 
     add_test(
-        NAME grass_oracle_land_texture_selection_v2_native_staging_tests
-        COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tests/test_land_texture_selection_v2_native_staging.py
-    )
-
-    add_test(
-        NAME grass_oracle_land_texture_selection_v3_differential_tests
-        COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tests/test_land_texture_selection_v3.py
-    )
-
-    add_test(
-        NAME grass_oracle_land_texture_selection_v3_provenance_tests
-        COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tests/test_land_texture_selection_v3_provenance.py
-    )
-
-    add_test(
-        NAME grass_oracle_land_texture_selection_v5_tests
-        COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tests/test_land_texture_selection_v5.py
-    )
-
-    add_test(
-        NAME grass_oracle_land_texture_selection_v6_tests
-        COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tests/test_land_texture_selection_v6.py
-    )
-
-    add_test(
-        NAME grass_oracle_land_texture_selection_v7_tests
-        COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tests/test_land_texture_selection_v7.py
-    )
-
-    add_test(
-        NAME grass_oracle_loaded_code_attestation_v8_tests
-        COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tests/test_loaded_code_attestation_v8.py
-    )
-
-    add_test(
-        NAME grass_oracle_loaded_code_attestation_runner_tests
-        COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tests/test_loaded_code_attestation_runner.py
-    )
-
-    add_test(
         NAME grass_oracle_land_supplier_v1_tests
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_SOURCE_DIR}/tests/test_land_supplier_v1.py
@@ -229,89 +175,6 @@ if(BUILD_TESTING)
         NAME grass_oracle_land_supplier_loaded_reference_v1_tests
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_SOURCE_DIR}/tests/test_land_supplier_loaded_reference_v1.py
-    )
-
-    add_executable(
-        grass_oracle_loaded_code_attestation_contract_tests
-        src/LoadedCodeAttestationContract.cpp
-        tests/LoadedCodeAttestationContractTests.cpp
-    )
-    target_compile_features(
-        grass_oracle_loaded_code_attestation_contract_tests PRIVATE cxx_std_20
-    )
-    target_include_directories(
-        grass_oracle_loaded_code_attestation_contract_tests PRIVATE src
-    )
-    if(MSVC)
-        target_compile_options(
-            grass_oracle_loaded_code_attestation_contract_tests
-            PRIVATE /W4 /WX /permissive- /EHsc /utf-8
-        )
-    else()
-        target_compile_options(
-            grass_oracle_loaded_code_attestation_contract_tests
-            PRIVATE -Wall -Wextra -Wpedantic -Werror
-        )
-    endif()
-    add_test(
-        NAME grass_oracle_loaded_code_attestation_contract_tests
-        COMMAND grass_oracle_loaded_code_attestation_contract_tests
-    )
-
-    add_executable(
-        grass_oracle_nested_land_texture_provenance_tests
-        src/NestedLandTextureProvenance.cpp
-        tests/NestedLandTextureProvenanceTests.cpp
-    )
-    target_compile_features(
-        grass_oracle_nested_land_texture_provenance_tests
-        PRIVATE cxx_std_20
-    )
-    target_include_directories(
-        grass_oracle_nested_land_texture_provenance_tests
-        PRIVATE src
-    )
-    if(MSVC)
-        target_compile_options(
-            grass_oracle_nested_land_texture_provenance_tests
-            PRIVATE /W4 /WX /permissive- /EHsc /utf-8
-        )
-    else()
-        target_compile_options(
-            grass_oracle_nested_land_texture_provenance_tests
-            PRIVATE -Wall -Wextra -Wpedantic -Werror
-        )
-    endif()
-    add_test(
-        NAME grass_oracle_nested_land_texture_provenance_tests
-        COMMAND grass_oracle_nested_land_texture_provenance_tests
-    )
-
-    add_executable(
-        grass_oracle_nested_land_texture_content_provenance_tests
-        src/NestedLandTextureContentProvenance.cpp
-        tests/NestedLandTextureContentProvenanceTests.cpp
-    )
-    target_compile_features(
-        grass_oracle_nested_land_texture_content_provenance_tests PRIVATE cxx_std_20
-    )
-    target_include_directories(
-        grass_oracle_nested_land_texture_content_provenance_tests PRIVATE src
-    )
-    if(MSVC)
-        target_compile_options(
-            grass_oracle_nested_land_texture_content_provenance_tests
-            PRIVATE /W4 /WX /permissive- /EHsc /utf-8
-        )
-    else()
-        target_compile_options(
-            grass_oracle_nested_land_texture_content_provenance_tests
-            PRIVATE -Wall -Wextra -Wpedantic -Werror
-        )
-    endif()
-    add_test(
-        NAME grass_oracle_nested_land_texture_content_provenance_tests
-        COMMAND grass_oracle_nested_land_texture_content_provenance_tests
     )
 
     add_executable(
