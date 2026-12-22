@@ -4,9 +4,9 @@
 # row still matches.
 #
 # Usage: scripts/hash-lock.sh [--windows] [--update] [--list NAME] [--mode MODE] [--jobs N]
-#   --windows   run build/offline-win/offline_compile_plan.exe under Wine
+#   --windows   run build/windows/offline_compile_plan.exe under Wine
 #               (default: the Linux build, $OGC_LINUX_BIN or
-#               build/offline-sep12/offline_compile_plan)
+#               build/linux/offline_compile_plan)
 #   --update    write the fingerprints measured into hash-lock.tsv instead
 #               of comparing (only when an output change is intended)
 #   --list      only this load order (frostbound, large, vanilla5)
@@ -57,9 +57,9 @@ mkdir -p "${runs}"
 mapfile -t ray < "${ray_args}"
 
 if [ ${windows} = 1 ]; then
-    compiler=(wine "${root}/build/offline-win/offline_compile_plan.exe")
+    compiler=(wine "${root}/build/windows/offline_compile_plan.exe")
 else
-    compiler=("${OGC_LINUX_BIN:-${root}/build/offline-sep12/offline_compile_plan}")
+    compiler=("${OGC_LINUX_BIN:-${root}/build/linux/offline_compile_plan}")
 fi
 
 all_modes=(vanilla-stock vanilla ngio cliffs improved ngio-options improved-options)

@@ -67,9 +67,9 @@ Anything it cannot reproduce is reported, never guessed. Details are in
 
 ## Building
 
-Linux: `cmake -S offline -B build/offline && cmake --build build/offline`
+Linux: `cmake -S compiler -B build/linux && cmake --build build/linux`
 (C++20, zlib, lz4). Windows is cross-built with
-`scripts/build-offline-windows.sh`.
+`scripts/build-compiler-windows.sh`.
 
 ## License
 

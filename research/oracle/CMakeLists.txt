@@ -28,7 +28,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE Zydis::Zydis)
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} PRIVATE bcrypt psapi)
 endif()
-target_include_directories(${PROJECT_NAME} PRIVATE ../../offline/include)
+target_include_directories(${PROJECT_NAME} PRIVATE ../../compiler/include)
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
 target_compile_definitions(
     ${PROJECT_NAME}

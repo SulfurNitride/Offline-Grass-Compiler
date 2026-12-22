@@ -4,8 +4,8 @@
 # Usage: scripts/package-mo2-plugin.sh [LINUX_COMPILER] [WINDOWS_COMPILER]
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-linux="${1:-${root}/build/offline-sep12/offline_compile_plan}"
-windows="${2:-${root}/build/offline-win/offline_compile_plan.exe}"
+linux="${1:-${root}/build/linux/offline_compile_plan}"
+windows="${2:-${root}/build/windows/offline_compile_plan.exe}"
 stage="${root}/dist/mo2-plugin"
 rm -rf "${stage}" && mkdir -p "${stage}/offline_grass_compiler/bin"
 cp "${root}"/mo2-plugin/offline_grass_compiler/*.py "${stage}/offline_grass_compiler/"
