@@ -81,8 +81,13 @@ does not follow yet (`Ray-cast-texture-forms`, `*_NGIO.ini`
 object configs, Super-dense-grass, `Use-grass-cache` off) are listed as
 warnings.
 
-## Test
+## Code and tests
 
+`dialog.py` is the window and installs the result, `runner.py` builds the
+command line and runs the compiler, `log_text.py` words the log, `inputs.py`
+reads the profile and NGIO's settings, and `bsa_pack.py` packs the archive.
+
+`python3 mo2-plugin/tests/test_log_text.py` runs anywhere.
 `tests/test_plugin.py` drives the window against a mock organizer that reads
 a real MO2 instance read-only and creates mods in a scratch folder. Run it
 with MO2's Python, for example with Fluorine:

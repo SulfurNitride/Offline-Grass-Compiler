@@ -2,7 +2,7 @@
 
 ## 2026-10-09 - Query arithmetic is bounded; loaded runtime inputs remain open
 
-The [loaded-LAND query report](research/rea-land-coordinate-query.md) establishes
+The [loaded-LAND query report](../research/rea-land-coordinate-query.md) establishes
 flags-6 truncation, triangle ties and recursive reassignment, with bounded
 instruction emulation under MXCSR `0x1F80`. The earlier general request to
 recover those static rules is answered for this domain.
@@ -2436,7 +2436,7 @@ and ambiguous paths refuse; no API approximation is accepted. The earlier
 wording that named a synthetic PE experiment as the next gate is historical
 and superseded by the completed, separately bounded experiment in
 [ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md) and
-[F-174](FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+[F-174](../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
 That result still authorizes no Skyrim/Fixture A/B, release, ACK, graph read,
 or process-memory access; any integration remains a separately authorized
 Proton-scoped milestone.

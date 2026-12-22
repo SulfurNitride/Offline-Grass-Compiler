@@ -200,7 +200,7 @@ from the immutable scanned input snapshots. The event explicitly records
 `candidate_scope:"current-form-key-winners-only"`,
 `order_semantics:"serialized-input-provenance-only"`, and
 `native_supplier_status:"unresolved"`. See the
-[schema](cli-event-schema.md) and
+[schema](../../research/cli-event-schema.md) and
 [ADR-0116](../decisions/0116-observational-land-supplier-diagnostics.md).
 
 `offline/tests/CompilePlanPublicationGateIntegration.py:177-210,286-401`

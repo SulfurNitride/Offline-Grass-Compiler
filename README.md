@@ -63,13 +63,16 @@ Everything else in the build is unaffected.
 Some NGIO options are not supported yet (`Ray-cast-texture-forms`,
 `*_NGIO.ini` configs, Super-dense-grass); the compiler warns when they are set.
 Anything it cannot reproduce is reported, never guessed. Details are in
-[docs/STATUS.md](docs/STATUS.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
+[docs/STATUS.md](docs/archive/STATUS-2026-10.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
 
 ## Building
 
 Linux: `cmake -S compiler -B build/linux && cmake --build build/linux`
 (C++20, zlib, lz4). Windows is cross-built with
 `scripts/build-compiler-windows.sh`.
+
+To read or change the code, start with
+[docs/START_HERE.md](docs/START_HERE.md).
 
 ## License
 

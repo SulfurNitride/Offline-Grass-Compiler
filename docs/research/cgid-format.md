@@ -237,4 +237,4 @@ generate otherwise identical caches with zero and intended triangle totals,
 load both through the native reader, and compare acceptance, instance-buffer
 construction, visible triangle accounting, and rendered output. The bounded,
 controlled-field protocol and decision rule are specified in
-[CGID triangle-total writer policy](../experiments/cgid-triangle-total-policy.md).
+[CGID triangle-total writer policy](../archive/experiments/cgid-triangle-total-policy.md).

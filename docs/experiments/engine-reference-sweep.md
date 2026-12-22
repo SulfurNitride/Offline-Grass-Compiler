@@ -203,7 +203,7 @@ engine outputs in 555.
 type, usually RockGrass `00048749`, with 5–16 instances. Each one sat in a
 quadrant with an ATXT layer-5 texture (LTEX `00000AE4`): cells (-3,-22) q3,
 (-10,-1) q0, (-25,9) q3 and (26,-23) q3. The native alpha setter `0x2A56C0`
-rejects layer >= 5 ([land-supplier-probe-v1](land-supplier-probe-v1.md)), so
+rejects layer >= 5 ([land-supplier-probe-v1](../archive/experiments/land-supplier-probe-v1.md)), so
 that slot's alpha stays zero and never exceeds the activation threshold of 25.
 `ExpandLandscapeAlphaPlane` now leaves layer-5 alpha at zero. Stable interior
 position divergences fell from 26 to 7.
@@ -236,7 +236,7 @@ own LAND jobs out. The leaf-set differences fall from 535 reference-only and
 **Confirmed (size and instance count; aux differs).** Both native runs wrote a
 1,715-byte, 46-instance document. That equals the project assembly of
 Dawnguard LAND `skyrim.esm:222222`, not the empty Skyrim LAND `0028DF`
-([destination collisions](five-master-land-destination-collisions.md)). The
+([destination collisions](../archive/experiments/five-master-land-destination-collisions.md)). The
 second conflict, at (-43,36), is empty either way, and the engine wrote no leaf.
 
 ### Refined open 1: the x-edge face normal is a load-timing race

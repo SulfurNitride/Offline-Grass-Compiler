@@ -7,7 +7,7 @@ unresolved.
 ## 2026-12-17 native result
 
 **Confirmed (size and instance count):** both stock sweeps in
-[engine-reference-sweep](engine-reference-sweep.md) wrote a 1,715-byte,
+[engine-reference-sweep](../../experiments/engine-reference-sweep.md) wrote a 1,715-byte,
 46-instance `Tamrielx-044y0037.cgid`. That is the assembly of Dawnguard LAND
 `skyrim.esm:222222`, so the engine used the Dawnguard LAND. For (-43,36) both
 candidates are empty and the engine wrote no leaf. Picking the winner

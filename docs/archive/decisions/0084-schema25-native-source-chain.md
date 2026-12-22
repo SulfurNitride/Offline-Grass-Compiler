@@ -48,5 +48,5 @@ cleanup, and retention gates pass.
 ## Pinned implementation
 
 See [SOURCES](../SOURCES.md) for current source/test hashes and line pins,
-[FINDINGS F-254](../FINDINGS.md#f-254---confirmed-schema-25-native-branch-triad-source-chain-offlinestatic),
+[FINDINGS F-254](../../FINDINGS.md#f-254---confirmed-schema-25-native-branch-triad-source-chain-offlinestatic),
 and the [schema-25 experiment](../experiments/schema25-owner-rotation-branch-triad.md).

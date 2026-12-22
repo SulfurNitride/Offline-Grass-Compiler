@@ -30,4 +30,4 @@ enough evidence to calculate it.
 - The NDJSON schema will need compatibility discipline once publicly released.
 
 The currently implemented diagnostic fields are cataloged in the
-[schema 1 reference](../research/cli-event-schema.md).
+[schema 1 reference](../../research/cli-event-schema.md).

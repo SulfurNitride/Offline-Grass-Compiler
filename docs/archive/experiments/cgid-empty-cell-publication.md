@@ -6,7 +6,7 @@ Date: 2026-09-12. Status: designed, not executed on the current host.
 ## 2026-12-17 runtime result
 
 **Confirmed (runtime, stock engine + NGIO-NG 1.6.4):** the five-master
-[engine reference sweep](engine-reference-sweep.md) visited 27,333 cells for
+[engine reference sweep](../../experiments/engine-reference-sweep.md) visited 27,333 cells for
 which the compiler assembles zero types, and wrote no leaf for any of them.
 It wrote no four-byte document anywhere. This matches the static inference
 above. The compiler now omits zero-type leaves by default, with status

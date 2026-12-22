@@ -5,7 +5,7 @@ large-reference records by [ADR-0065](../decisions/0065-selected-proton-mapped-i
 The current contract preserves these path/current-file checks and adds the
 selected-Proton mapped-image capability relation/profile/status. No live run
 was performed at this historical static checkpoint; the later authorized
-Fixture A result is recorded in [F-178](../FINDINGS.md#f-178---confirmed-current-schema-fixture-a-fail-closed-checkpoint).
+Fixture A result is recorded in [F-178](../../FINDINGS.md#f-178---confirmed-current-schema-fixture-a-fail-closed-checkpoint).
 
 ## Scope
 
@@ -50,6 +50,6 @@ behavior have not been observed. The earlier statement that a synthetic PE
 mapped-image/path-replacement experiment was the next decisive gate is
 historical and superseded by the completed, separately authorized diagnostic
 in [ADR-0064](../decisions/0064-selected-proton-mapped-image-identity.md) and
-[F-174](../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+[F-174](../../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
 That result does not authorize a Skyrim/Fixture A run or weaken this refusal
 contract.

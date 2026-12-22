@@ -10,7 +10,7 @@ Do the recovered flags-6 coordinate query's truncation bands, triangle-order
 ties and recursive seam reassignment agree with an independently written
 binary32 arithmetic reference over a bounded domain?
 
-The [REA report](../research/rea-land-coordinate-query.md) pins image identity,
+The [REA report](../../research/rea-land-coordinate-query.md) pins image identity,
 RVA/ABI/layout, constructor-initialized quadrant tables and decisive Evidence
 IDs. It distinguishes integer output indices from misleading float casts in
 the decompiler. The static rules are established independently of this test.

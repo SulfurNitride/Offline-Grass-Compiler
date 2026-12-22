@@ -105,7 +105,7 @@ CELL, a `land-supplier-conflict` event exposes their source records and the
 winning CELL's source. It is available during ordinary planning as well as
 generation. Its source-plugin/record order is provenance only; the native
 supplier remains unresolved and duplicate output still refuses. See the
-[event schema](cli-event-schema.md).
+[event schema](../../research/cli-event-schema.md).
 
 A record that cannot form a cell job is reported as a
 `landscape-failure`. For constructed jobs, the

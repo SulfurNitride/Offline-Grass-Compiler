@@ -62,7 +62,7 @@ base generation and before final instance construction.
 
 The exact pinned-source branches, runtime caveats, scene split, and wrapper
 capture targets are maintained in the focused
-[collision/cliff boundary note](ngio-collision-cliff-boundary.md).
+[collision/cliff boundary note](../archive/research/ngio-collision-cliff-boundary.md).
 
 ### Ordinary candidate rejection
 

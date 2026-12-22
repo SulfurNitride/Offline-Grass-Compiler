@@ -4195,7 +4195,7 @@ truthful evidence.
 The existing live artifact predates this post-run hardening. Its exact mapping
 observations and hashes remain bounded evidence, but no final-run containment
 claim is inferred from the repairs. See [ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md)
-and [F-174](FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+and [F-174](../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
 
 Focused post-repair test results: `python3 -m unittest -v
 tests/test_mapped_image_identity.py` — 20 passed; full discovery — 334 passed,
@@ -4303,7 +4303,7 @@ This paragraph is a historical pre-ADR-0064 checkpoint. Its statement that a
 synthetic PE mapped-image/path-replacement experiment was the smallest next
 gate is superseded by the completed selected-Proton diagnostic recorded in
 [ADR-0064](decisions/0064-selected-proton-mapped-image-identity.md) and
-[F-174](FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+[F-174](../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
 The completed result remains diagnostic-only and does not authorize release,
 ACK, graph/process-memory reads, Skyrim/Fixture A/B, or a schema-2 relation.
 

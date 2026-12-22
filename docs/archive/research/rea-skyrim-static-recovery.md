@@ -16,7 +16,7 @@ terrain compiler: the retained native fixture matches 7,781 packed instances
 apart from the documented writer-residue policy, and the current checkpoint
 describes a reproducible two-master corpus. The remaining major boundaries
 are native publication/CELL-to-LAND policy, generalized texture selection,
-and native collision scene fidelity. See [STATUS](../STATUS.md),
+and native collision scene fidelity. See [STATUS](../STATUS-2026-10.md),
 [offline core](offline-core.md), and
 [publication experiments](../experiments/cgid-empty-cell-publication.md).
 
@@ -147,7 +147,7 @@ visible (E07), but its full arithmetic contract, ties, live cache timing,
 and generalized texture provenance still need the
 [follow-up experiment](../experiments/rea-derived-texture-and-publication.md).
 
-The later [query-arithmetic report](rea-land-coordinate-query.md) resolves
+The later [query-arithmetic report](../../research/rea-land-coordinate-query.md) resolves
 the bounded loaded-data arithmetic and ties, including truncation bands and
 flags-6 recursion. Cache timing and actual loaded texture provenance remain
 runtime questions; the original checkpoint above did not establish them.

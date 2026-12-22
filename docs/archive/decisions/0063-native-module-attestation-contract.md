@@ -56,7 +56,7 @@ inode/file-map provenance, or Windows/Linux PID equivalence. The earlier
 future-gate wording for a synthetic PE experiment is historical and
 superseded by the completed diagnostic in
 [ADR-0064](0064-selected-proton-mapped-image-identity.md) and
-[F-174](../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+[F-174](../../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
 That Proton-scoped evidence supersedes this path-only relation for current
 schema-3 admission records; this former schema-2 contract remains historical
 documentation. It authorizes no Skyrim/Fixture A/B run, release, ACK, graph

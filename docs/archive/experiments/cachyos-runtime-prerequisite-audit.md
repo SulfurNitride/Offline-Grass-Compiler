@@ -326,4 +326,4 @@ real-parent proofs without the private source map, Proton/Wine lifecycle,
 native game compatibility, and loaded-code attestation. The existing F-284C
 staging proof is historical evidence from the former host. See the
 [retained observer experiment](loaded-code-attestation-v8-f284b.md) and
-[current checkpoint](../STATUS.md).
+[current checkpoint](../STATUS-2026-10.md).

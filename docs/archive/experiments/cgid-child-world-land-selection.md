@@ -13,7 +13,7 @@ their own LAND, the native leaf matches the project's Tamriel leaf and not
 the project's SolitudeWorld leaf. The leaf set is exactly the scheduled NGIO
 squares with non-empty parent output. This matches the static prediction
 above. `--ngio-task-grid` implements it
-([ADR-0122](../decisions/0122-ngio-task-grid-publication.md)).
+([ADR-0122](../../decisions/0122-ngio-task-grid-publication.md)).
 
 ## 2026-10-09 static advance
 

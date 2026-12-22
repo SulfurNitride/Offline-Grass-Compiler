@@ -8,10 +8,10 @@ land.
 ## Read first
 
 1. This file.
-2. [`AGENTS.md`](../AGENTS.md): documentation rules (CHANGELOG, RESEARCH_LOG,
+2. [`AGENTS.md`](../../AGENTS.md): documentation rules (CHANGELOG, RESEARCH_LOG,
    FINDINGS, decisions) and evidence labels.
-3. [`README.md`](../README.md): what the product is and its modes.
-4. [ADR 0129](decisions/0129-refactor-separate-product-and-research.md): the
+3. [`README.md`](../../README.md): what the product is and its modes.
+4. [ADR 0129](../decisions/0129-refactor-separate-product-and-research.md): the
    decision this plan carries out.
 
 You do not need the rest of `docs/` to do the refactor. It is research
@@ -420,27 +420,39 @@ Ask before the step that needs the answer:
 
 ## Found during the refactor
 
-Record bugs or oddities here instead of fixing them in a refactor commit.
+Oddities noticed and left alone:
 
-- (none yet)
+- `--help` still calls `--ngio-grass-cliffs` "research; unverified"; it is beta
+  and measured at 95%.
+- `complete.estimated_output_bytes` is called exact but is lower than
+  `published_bytes` when extended grass count is on (332,781,920 against
+  339,607,511 on Frostbound with grass cliffs). **Hypothesis:** it leaves out
+  the cells NGIO generates more than once.
+- `start.scene_query_mode` says `primary-terrain-only` in object-aware runs
+  too.
+- `mo2-compile-args.py` takes whichever case variant of a profile INI it lists
+  first (`skyrim.ini` or `Skyrim.ini`); the MO2 plugin asks MO2.
 
-## Progress
+Found and fixed, in build files only: CMake said nothing when LZ4 was missing,
+and such a build cannot read the game's compressed BSAs. It now warns.
 
-Changed from the plan (user, 2026-12-21): finished research is deleted, not
-moved; the tag `research-archive-2026-12` keeps it. The branch starts from
-1.2.2 (`7668cfd`), and step 3 (flags) runs before step 2 (grouping).
+## Outcome (2026-12-21)
 
-- [x] Step 0: stricter hash lock (21 rows, events, missing rows fail).
-  The coverage map was not made; the include graph and the lock decided
-  what was unused.
-- [ ] Step 1: finished research deleted. Left: move GrassOracle, the capture
-  scripts and the land supplier probe to `research/`.
-- [ ] Step 2: `compiler/` with grouped sources
-- [ ] Step 3: preflight, replay and check-eval options and the old collision
-  pipeline removed. Left: the `OGC_*` switches, and the remaining candidate
-  options (`--ngio-restart-after`, `--ngio-capsule-radius`,
-  `--resume-identical`, `--allow-unverified-*`, and the CLI spellings of what
-  `--mode` sets).
-- [ ] Step 4: big units split
-- [ ] Step 5: plugin tidy-up
-- [ ] Step 6: docs sorted, lighter `AGENTS.md` rules
+All steps are done on the branch `refactor`, from 1.2.2 (`7668cfd`). The text
+above is the plan as written and describes the old layout.
+
+Changed from the plan (user decision): finished research was deleted, not
+moved; the tag `research-archive-2026-12` keeps it. Step 3 ran before step 2.
+
+- Step 0: a stricter lock (21 rows, events too, a missing row fails). The
+  coverage map was not made: the include graph, a linker report of the shipped
+  programs and the lock decided what was unused.
+- Steps 1 and 2: `compiler/` in groups, `research/oracle/`.
+- Step 3: the research options and `OGC_*` switches are gone. `--self-check`
+  and `--ngio-restart-after` stayed, `--resume-identical` went, and the
+  Improved audit became `--improved-audit FILE`.
+- Step 4: `CompilePlan.cpp` is `CompileRun` with a file per stage, and
+  `NgioCollisionWorld.cpp` is six files.
+- Step 5: `dialog.py`, `runner.py`, `log_text.py`. Installing stayed in
+  `dialog.py`, because it reads the window's settings throughout.
+- Step 6: this archive, short entry pages, lighter rules in `AGENTS.md`.

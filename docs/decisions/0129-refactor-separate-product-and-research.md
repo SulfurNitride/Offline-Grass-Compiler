@@ -1,7 +1,8 @@
 # ADR 0129: separate the product from the research, behind an output lock
 
 Date: 2026-12-21. Status: accepted (the user agreed the direction after
-v1.2.0; the open questions are listed in the plan).
+v1.2.0). Amended the same day: finished research is deleted, not moved (user
+decision).
 
 ## Context
 
@@ -18,9 +19,9 @@ change.
 
 ## Decision
 
-- Move research out of the product's folders into `research/`, keeping it
-  buildable, instead of deleting it. Seasons and other games will need the
-  in-game oracle again.
+- Keep only the working in-game capture tools, in `research/oracle/`: seasons
+  and other games will need them again. Delete finished research once its
+  findings are written up; the tag `research-archive-2026-12` keeps the code.
 - Rename `offline/` to `compiler/` and group its sources by job.
 - Remove research-only flags and switches from the shipped compiler, and
   split the oversized units.
@@ -29,14 +30,13 @@ change.
   and on the Windows build under Wine). A refactor step never changes
   output.
 
-The steps, inventory and verification are in
-[the refactor plan](../REFACTOR_PLAN.md).
+The steps, inventory and outcome are in
+[the refactor plan](../archive/REFACTOR_PLAN.md).
 
 ## Consequences
 
-- Research tools and tests build from their own CMake projects that link
-  the compiler's core library. The product's `ctest` contains product
-  tests only.
+- The oracle builds from its own CMake project. The product's `ctest`
+  contains product tests only.
 - Historical docs keep their old file paths, as evidence pinned to those
   paths. The CHANGELOG maps old paths to new ones.
 - Any output change found necessary during the refactor is a separate,

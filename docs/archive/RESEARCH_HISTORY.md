@@ -5,7 +5,7 @@ link paths, as a record of earlier research checkpoints.
 
 
 For the current build instructions, supported compiler behavior, and next work,
-start with the [project checkpoint](STATUS.md). The research entries below
+start with the [project checkpoint](STATUS-2026-10.md). The research entries below
 include historical checkpoints from the previous development machine.
 
 ## F-284C production-shaped sealed staging boundary (2026-09-01)
@@ -1036,8 +1036,8 @@ native cache compatibility or authorize collision-modified publication.
 Only cells with a ready collision-ray result request grass geometry; semantic
 blocked/not-run cells do not turn missing grass assets into assembly failures.
 
-Start with [the documentation index](INDEX.md) and the
-[NGIO call-path audit](research/ngio-call-path.md).
+Start with [the documentation index](INDEX-2026-10.md) and the
+[NGIO call-path audit](../research/ngio-call-path.md).
 
 The core is intentionally being shaped so a later grass-LOD exporter—and,
 farther out, broader offline LOD generation—can reuse the same resolved world

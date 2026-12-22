@@ -1,0 +1,24 @@
+# Documentation
+
+| Read | For |
+|---|---|
+| [START_HERE](START_HERE.md) | how the code is laid out, building, testing |
+| [STATUS](STATUS.md) | what works, what does not, open questions |
+| [CHANGELOG](CHANGELOG.md) | what changed and when |
+| [FINDINGS](FINDINGS.md) | what is known about the game and NGIO, newest first |
+| [RESEARCH_LOG](RESEARCH_LOG.md) | how it was found out |
+| [decisions/](decisions/) | why the product is built this way (ADR 0121 on) |
+| [experiments/](experiments/) | the measurements behind the current modes |
+| [archive/](archive/README.md) | everything from before the first working compiler |
+
+Reference, in [research/](research/):
+
+- [The CGID file format](research/cgid-format.md)
+- [The compiler's event stream](research/cli-event-schema.md)
+- The engine's placement in Skyrim 1.6.1170: [the candidate function](research/grass-function-1.6.1170.md),
+  [the grid](research/grass-grid-layout-1.6.1170.md),
+  [random numbers](research/grass-rng-1.6.1170.md),
+  [land height queries](research/rea-land-coordinate-query.md),
+  [object rotation](research/refr-transform-native.md) and
+  [addresses](research/runtime-1.6.1170-targets.md)
+- [How NGIO calls it](research/ngio-call-path.md)

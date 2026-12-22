@@ -20,7 +20,7 @@ existing-or-created LAND path.
 coordinate/vertex-query semantics, duplicate LAND precedence and NGIO
 per-leaf publication. No production rule changes follow from this experiment.
 
-The later [query report](../research/rea-land-coordinate-query.md) establishes
+The later [query report](../../research/rea-land-coordinate-query.md) establishes
 the bounded loaded-data flags-6 arithmetic, including truncated-integer boundary
 bands, ordered distance ties and recursive quadrant reassignment. Its
 [isolated instruction experiment](land-coordinate-query-emulation.md) tests

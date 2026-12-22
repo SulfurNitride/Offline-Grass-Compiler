@@ -6,7 +6,7 @@
 - NGIO-NG `cae68b63291b221dc79d36dc2751da35735c3ed6`
   [src/Hooks.cpp:340-382](https://github.com/DwemerEngineer/No-Grass-In-Objects-NG/blob/cae68b63291b221dc79d36dc2751da35735c3ed6/src/Hooks.cpp#L340-L382):
   the duplicate-shape patch is gated by `Config::ExtendGrassCount`
-  ([ADR-0121](decisions/0121-stock-engine-type-duplication-default.md)).
+  ([ADR-0121](../decisions/0121-stock-engine-type-duplication-default.md)).
   The repository head reviewed is `d73491475a811bdf500a871c9b7d8d41d5560c37`.
   Commit `e750671` (2026-10-15) replaces engine placement, so later NGIO
   versions cannot serve as an engine oracle.
@@ -20,7 +20,7 @@
 - skyrim_decomp `62ae7fa987befdd18863dc1ec9f9a707c8db49a3` (game 1.7.104):
   confirms the grass constants and the NoGrass gate. Its G06 full-width
   modulo claim conflicts with runtime evidence in
-  [grass-rng-1.6.1170](research/grass-rng-1.6.1170.md).
+  [grass-rng-1.6.1170](../research/grass-rng-1.6.1170.md).
 - lodlite `eaeb72c640a7b73a662972252753c2e35876606f`: LOD tooling. It
   supplies no grass placement evidence.
 
@@ -51,7 +51,7 @@ its exact forced-cleanup smoke identities are in the experiment.
 
 ## 2026-10-09 - LAND query arithmetic and instruction-emulation evidence
 
-The [query report](research/rea-land-coordinate-query.md) binds 14 new REA
+The [query report](../research/rea-land-coordinate-query.md) binds 14 new REA
 observations, a final 110-observation bundle and closed snapshot. CommonLib
 `b93280e832f263dbef44e44cbe2936622a02f91a`, `TESObjectLAND.h:62-103`,
 supplies structural context; the binary establishes previously unnamed

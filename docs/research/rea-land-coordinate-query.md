@@ -2,7 +2,7 @@
 
 Date: 2026-10-09. Scope: helper `0x2A9390` with loaded LAND and flags 6,
 including its recursive flags-4 call. This continues the
-[texture selector investigation](rea-skyrim-static-recovery.md).
+[texture selector investigation](../archive/research/rea-skyrim-static-recovery.md).
 
 ## Identity and scope
 
@@ -136,7 +136,7 @@ vertex-helper outputs. Model/test/input/prediction hashes were frozen before
 per-sample comparison; the experiment records the prior aggregate-feedback
 disclosure and exact comparison coverage.
 
-The [instruction-emulation experiment](../experiments/land-coordinate-query-emulation.md)
+The [instruction-emulation experiment](../archive/experiments/land-coordinate-query-emulation.md)
 separates recovered-instruction execution with synthetic memory from a
 captured game call. Its tool/input hashes, reference comparison and bounded
 results are recorded with the experiment. Raw native evidence remains under

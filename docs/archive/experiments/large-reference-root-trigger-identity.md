@@ -56,4 +56,4 @@ checkpoint does not authorize that run, release, ACK, or Fixture B. The former
 wording naming the synthetic PE experiment as the next decisive gate is
 superseded by the completed, separately bounded result in
 [ADR-0064](../decisions/0064-selected-proton-mapped-image-identity.md) and
-[F-174](../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).
+[F-174](../../FINDINGS.md#f-174---confirmed-selected-proton-mapped-image-identity-diagnostic).

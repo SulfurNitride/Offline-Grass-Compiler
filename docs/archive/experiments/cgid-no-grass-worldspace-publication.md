@@ -7,7 +7,7 @@ unknown; publication gated by default.
 ## 2026-12-17 runtime result
 
 **Confirmed (runtime, stock engine + NGIO-NG 1.6.4):** the
-[engine reference sweep](engine-reference-sweep.md) logged 21 visited tile
+[engine reference sweep](../../experiments/engine-reference-sweep.md) logged 21 visited tile
 centres in WhiterunWorld (WRLD DATA `0x89`) and wrote no leaf. Nor did it write
 one in LabyrinthianWorld03 (`0xC3`), even though the compiler assembles
 nonempty grass for 7 and 1 cells there. The compiler now omits NoGrass-world
