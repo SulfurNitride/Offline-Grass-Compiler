@@ -2,7 +2,7 @@
 
 File paths in entries before 2026-12-21 are the old ones; the changelog entry
 [New layout](CHANGELOG.md) maps them (`offline/src/X.cpp` is now
-`compiler/src/<group>/X.cpp`). Code named here that no longer exists is at the
+`core/src/<group>/X.cpp` or `skyrim/src/<group>/X.cpp`). Code named here that no longer exists is at the
 tag `research-archive-2026-12`.
 
 ## 2026-12-21 - New Vegas can show cached grass on cells that are not loaded

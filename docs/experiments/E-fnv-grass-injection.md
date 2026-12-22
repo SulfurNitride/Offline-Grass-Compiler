@@ -26,7 +26,7 @@ Read for understanding; no code is copied. In `src/`:
 
 ## Test (2026-12-21, Viva New Vegas Extended, 5 grids, xNVSE 6.4.7, Proton)
 
-`fnv/oracle` with `steps/walk.py` and `steps/far.txt`, at Goodsprings. Captures
+`fallout-nv/oracle` with `steps/walk.py` and `steps/far.txt`, at Goodsprings. Captures
 in `captures/private/fnv/` (`walk`, `far`).
 
 ## Results

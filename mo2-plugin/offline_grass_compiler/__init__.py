@@ -6,12 +6,15 @@ the one for the game it manages.
 """
 from __future__ import annotations
 
+import os
+
 import mobase
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QWidget
 
 from .dialog import PLUGIN_NAME, CompilerDialog
-from .new_vegas import NewVegasDialog
+from .new_vegas import PROGRAM, NewVegasDialog
+from .runner import default_compiler_path
 
 
 class OfflineGrassCompilerTool(mobase.IPluginTool):
@@ -78,6 +81,9 @@ class NewVegasGrassTool(OfflineGrassCompilerTool):
         return ("Builds the grass of New Vegas without launching the game: kept out of objects, "
                 "denser, and shown in the distance. Installs it as a mod.")
 
+    def version(self) -> mobase.VersionInfo:
+        return mobase.VersionInfo(1, 0, 0, 0, mobase.ReleaseType.BETA)
+
     def requirements(self):
         return [mobase.PluginRequirementFactory.gameDependency("New Vegas")]
 
@@ -96,4 +102,9 @@ class NewVegasGrassTool(OfflineGrassCompilerTool):
 
 
 def createPlugins() -> list[mobase.IPlugin]:
-    return [OfflineGrassCompilerTool(), NewVegasGrassTool()]
+    """The tools whose compiler is here: each game has its own package, and
+    several can share this folder. All of them if there is no compiler."""
+    tools = {default_compiler_path(): OfflineGrassCompilerTool,
+             default_compiler_path(PROGRAM): NewVegasGrassTool}
+    found = [tool for path, tool in tools.items() if os.path.isfile(path)]
+    return [tool() for tool in found or tools.values()]

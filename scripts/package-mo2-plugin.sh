@@ -1,27 +1,36 @@
 #!/usr/bin/env bash
-# Package the MO2 plugin with the Linux and Windows compilers of both games
-# and the New Vegas game plugin (fnv/scripts/build-plugins.sh):
-#   dist/OfflineGrassCompiler-MO2.zip -> offline_grass_compiler/ (unzip into MO2's plugins/)
-# Usage: scripts/package-mo2-plugin.sh [LINUX_COMPILER] [WINDOWS_COMPILER]
-# The New Vegas compilers are the ones the release build scripts made.
+# Package the MO2 plugin for one game: its compilers for Linux and Windows, and
+# what else only that game needs. Unzip into MO2's plugins/. The packages of
+# two games can be unzipped into the same folder.
+#
+# Usage: scripts/package-mo2-plugin.sh skyrim|fallout-nv [LINUX_FOLDER] [WINDOWS_FOLDER] [GAME_PLUGIN_DLL]
+#   -> dist/OfflineGrassCompiler-Skyrim-VERSION-MO2.zip or -FalloutNV-
+# The folders hold the compilers (default: build/linux-release, build/windows);
+# the DLL is GrassCacheFNV.dll (default: build/fnv/GrassCacheFNV.dll).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-linux="${1:-${root}/build/linux-release/offline_compile_plan}"
-windows="${2:-${root}/build/windows/offline_compile_plan.exe}"
-stage="${root}/dist/mo2-plugin"
+game="${1:-}"
+linux="${2:-${root}/build/linux-release}"
+windows="${3:-${root}/build/windows}"
+dll="${4:-${root}/build/fnv/GrassCacheFNV.dll}"
+case "${game}" in
+    skyrim) label=Skyrim program=offline_compile_plan ;;
+    fallout-nv) label=FalloutNV program=fnv_grass_compiler ;;
+    *) echo "usage: $0 skyrim|fallout-nv [LINUX_FOLDER] [WINDOWS_FOLDER] [GAME_PLUGIN_DLL]" >&2; exit 2 ;;
+esac
+version="$("${root}/scripts/version.sh" "${game}")"
+stage="${root}/dist/${game}"
+out="${root}/dist/OfflineGrassCompiler-${label}-${version}-MO2.zip"
 rm -rf "${stage}" && mkdir -p "${stage}/offline_grass_compiler/bin"
 cp "${root}"/mo2-plugin/offline_grass_compiler/*.py "${stage}/offline_grass_compiler/"
-for compiler in "${linux}" "${windows}" "${root}/build/linux-release/fnv_grass_compiler" \
-        "${root}/build/fnv-windows/fnv_grass_compiler.exe"; do
-    if [[ -f "${compiler}" ]]; then
-        cp "${compiler}" "${stage}/offline_grass_compiler/bin/"
-    else
-        echo "warning: compiler not found, not bundled: ${compiler}" >&2
-    fi
-done
-mkdir "${stage}/offline_grass_compiler/new_vegas_files"
-cp "${root}/build/fnv/GrassCacheFNV.dll" "${root}/fnv/plugin/GrassCacheFNV.ini" \
-    "${stage}/offline_grass_compiler/new_vegas_files/"
+cp "${linux}/${program}" "${windows}/${program}.exe" "${stage}/offline_grass_compiler/bin/"
+if [[ "${game}" == fallout-nv ]]; then
+    mkdir "${stage}/offline_grass_compiler/new_vegas_files"
+    cp "${dll}" "${root}/fallout-nv/plugin/GrassCacheFNV.ini" \
+        "${stage}/offline_grass_compiler/new_vegas_files/"
+fi
+
+if [[ "${game}" == skyrim ]]; then
 # The BSA packer: bsa-ba2-tool (MIT), the command-line builds of its pinned
 # release, checked against these hashes from the release's SHA256SUMS.
 bsa_tag="0.0.4"
@@ -54,11 +63,12 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
 PY
 find "${stage}/offline_grass_compiler/bin" -mindepth 2 -name bsa-ba2-tool -exec mv {} "${stage}/offline_grass_compiler/bin/" \;
 find "${stage}/offline_grass_compiler/bin" -mindepth 1 -type d -exec rm -rf {} +
-chmod +x "${stage}/offline_grass_compiler/bin/"* 2>/dev/null || true
+fi
+chmod +x "${stage}/offline_grass_compiler/bin/"*
 cp "${root}/LICENSE" "${stage}/offline_grass_compiler/"
-rm -f "${root}/dist/OfflineGrassCompiler-MO2.zip"
+rm -f "${out}"
 # zip keeps the Linux compiler's executable bit.
-python3 - "${stage}" "${root}/dist/OfflineGrassCompiler-MO2.zip" <<'PY'
+python3 - "${stage}" "${out}" <<'PY'
 import os, sys, zipfile
 stage, target = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -70,4 +80,4 @@ with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
             with open(path, "rb") as handle:
                 archive.writestr(info, handle.read())
 PY
-ls -la "${root}/dist/OfflineGrassCompiler-MO2.zip"
+ls -la "${out}"

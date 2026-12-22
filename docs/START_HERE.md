@@ -8,18 +8,22 @@ it is in the [README](../README.md); what works today is in
 
 | Folder | What it is |
 |---|---|
-| `compiler/` | The product: `offline_compile_plan`, C++20. Plugins, settings and assets in, `Grass/*.cgid` out. |
-| `mo2-plugin/` | The Mod Organizer 2 window that runs it and installs the result. Python, PyQt6. |
+| `core/` | What every game shares, C++20: plugins, settings, archives, models, collision. It knows nothing of a game's cache. |
+| `skyrim/` | Skyrim: `offline_compile_plan` writes `Grass/*.cgid`. In `oracle/`, an SKSE plugin and scripts that record what the real game does; the compiler does not need it. |
+| `mo2-plugin/` | The Mod Organizer 2 windows, one per game, that run a compiler and install the result. Python, PyQt6. |
 | `scripts/` | Builds, packaging, and the output lock. |
-| `fnv/` | The start of the same for Fallout: New Vegas: compiler, game plugin and research plugin. |
-| `research/oracle/` | An SKSE plugin and scripts that record what the real game does. The compiler does not need it. |
+| `fallout-nv/` | Fallout: New Vegas: compiler, game plugin and research plugin. See its [README](../fallout-nv/README.md). |
 | `docs/` | See the [index](INDEX.md). |
 
-## How a build runs
+A new game gets its own folder beside `skyrim/`, a line in the top
+`CMakeLists.txt`, `scripts/version.sh`, `scripts/package-mo2-plugin.sh` and
+`.github/workflows/build.yml`. Move code into `core/` when a second game needs it.
 
-`compiler/tools/CompilePlan.cpp` parses the options and calls
+## How a Skyrim build runs
+
+`skyrim/tools/CompilePlan.cpp` parses the options and calls
 `CompileRun::Generate()`, then `Summarize()`. `Generate()` in
-[`compiler/src/app/CompileRun.cpp`](../compiler/src/app/CompileRun.cpp) reads
+[`skyrim/src/app/CompileRun.cpp`](../skyrim/src/app/CompileRun.cpp) reads
 as the list of stages; each stage has its own file beside it:
 
 1. **Inputs:** read settings, plugins and archives, and resolve the load order.
@@ -35,17 +39,19 @@ as the list of stages; each stage has its own file beside it:
 
 ## Where to look
 
-Sources are grouped by job, in `compiler/src/<group>`, with the headers in
-`compiler/include/ogc/<group>` and the tests in `compiler/tests/<group>`:
+Sources are grouped by job, in `src/<group>` of `core/` or `skyrim/`, with the
+headers in `include/ogc/<group>` and the tests in `tests/<group>`:
 
 | Group | Job | Start with |
 |---|---|---|
+| **`core/`** | | |
 | `records` | plugins, load order, winning records | `PluginScanner`, `WinningRecordIndex` |
 | `settings` | the game's grass settings | `GrassSettings` |
 | `assets` | loose files and BSAs | `AssetProvider` |
 | `nif` | mesh and collision data from NIFs | `NifGeometry` |
-| `grass` | the engine's placement: anchors, random numbers, slope, water | `GrassPlacement`, `BaseLandCompiler` |
 | `collision` | NGIO's object check, grass cliffs, Improved | `NgioSceneQuery`, `NgioImproved` |
+| **`skyrim/`** | | |
+| `grass` | the engine's placement: anchors, random numbers, slope, water | `GrassPlacement`, `BaseLandCompiler` |
 | `cgid` | the cache file format and writing it | `CgidFile`, `LogicalCgidAssembler` |
 | `app` | options, the stages above, events | `CompileRun` |
 
@@ -64,7 +70,7 @@ decision, `E-…` an experiment. Decisions up to 0120 are in
 ## Build and test
 
 ```sh
-cmake -S compiler -B build/linux && cmake --build build/linux -j
+cmake -S . -B build/linux && cmake --build build/linux -j
 (cd build/linux && ctest -j8)
 python3 mo2-plugin/tests/test_log_text.py
 ```
@@ -100,4 +106,18 @@ makes the zip. A local build is not fit for release.
 - **A mode or a rule for objects:** `collision/`, and a row in
   `scripts/hash-lock.sh`.
 - **New engine behaviour:** measure it in the game first, with
-  `research/oracle/`, and record it as [AGENTS.md](../AGENTS.md) describes.
+  `skyrim/oracle/`, and record it as [AGENTS.md](../AGENTS.md) describes.
+
+## Releases
+
+GitHub builds and tests every push (`.github/workflows/build.yml`), also on real
+Windows. A tag makes a draft release for one game, with only that game's files:
+
+| Tag | Game | Version in |
+|---|---|---|
+| `skyrim-v1.2.3` | Skyrim | `skyrim/CMakeLists.txt` |
+| `fnv-v1.0.0` | New Vegas | `fallout-nv/compiler/CMakeLists.txt` |
+
+The tag must repeat the version there; the Mod Organizer tool shows its own copy,
+in `mo2-plugin/offline_grass_compiler/__init__.py`. Run the output lock first: it
+needs game files, so GitHub cannot. Tags before `skyrim-v` are `v1.2.3` and lower.

@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-sys.path[:0] = [str(HERE), str(ROOT / "fnv" / "scripts")]
+sys.path[:0] = [str(HERE), str(ROOT / "fallout-nv" / "scripts")]
 
 import mo2_inputs  # noqa: E402
 import test_plugin as mock  # noqa: E402  (puts the plugin's folder on the path)
@@ -52,7 +52,7 @@ def main(argv):
     files = scratch / "files"
     files.mkdir()
     (files / "GrassCacheFNV.dll").write_bytes(b"the game plugin")
-    shutil.copy(ROOT / "fnv/plugin/GrassCacheFNV.ini", files)
+    shutil.copy(ROOT / "fallout-nv/plugin/GrassCacheFNV.ini", files)
     new_vegas.GAME_FILES = str(files)
     failures = []
 
@@ -89,11 +89,18 @@ def main(argv):
     tools = offline_grass_compiler.createPlugins()
     check(len({t.name() for t in tools}) == 2, f"two tools: {[t.name() for t in tools]}")
 
+    paths = offline_grass_compiler.default_compiler_path
+    offline_grass_compiler.default_compiler_path = lambda program="skyrim": (
+        compiler if program == new_vegas.PROGRAM else str(scratch / "missing"))
+    only = [t.name() for t in offline_grass_compiler.createPlugins()]
+    offline_grass_compiler.default_compiler_path = paths
+    check(only == [new_vegas.NewVegasDialog.PLUGIN], "the New Vegas package offers only New Vegas")
+
     gathered = new_vegas.gather_inputs(organizer, "Ain't That a Blade in the Grass")
-    script = subprocess.run([sys.executable, str(ROOT / "fnv/scripts/mo2_inputs.py"), "--instance",
+    script = subprocess.run([sys.executable, str(ROOT / "fallout-nv/scripts/mo2_inputs.py"), "--instance",
                              str(instance), "--profile", profile], capture_output=True, text=True, check=True)
     check(not gathered.errors and gathered.arguments == script.stdout.splitlines(),
-          f"same inputs as fnv/scripts/mo2_inputs.py: {gathered.plugins} plugins, "
+          f"same inputs as fallout-nv/scripts/mo2_inputs.py: {gathered.plugins} plugins, "
           f"{gathered.asset_sources} asset sources")
 
     window = build()

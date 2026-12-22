@@ -473,7 +473,7 @@ def main(argv):
 
     # 6. A cell that cannot be built is skipped with a warning that names the
     # plugin; everything else is installed. The worldspace has no water height.
-    fixtures = HERE.parent.parent / "compiler" / "tests"
+    fixtures = HERE.parent.parent / "skyrim" / "tests"
     sys.path[:0] = [str(fixtures), str(fixtures / "fixtures")]
     import CompilePlanPublicationGateIntegration as synthetic
     import generate_land_texture_selection_fixture_v3 as fixture

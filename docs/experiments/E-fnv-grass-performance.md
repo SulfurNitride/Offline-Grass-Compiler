@@ -9,7 +9,7 @@ Would 2D far grass or culling pay, and where does the cost lie?
 
 ## Method (2026-12-21, Viva New Vegas Extended, WastelandNV)
 
-`fnv/oracle/steps/gpu.txt`: 3 places, 3 directions each, standing still,
+`fallout-nv/oracle/steps/gpu.txt`: 3 places, 3 directions each, standing still,
 without a frame limit; one run each. The game's own grass, the cache at density
 6 without distant grass, and with 6 cells of it. Hidden grass was worked out
 offline from the land's heights at 1,500 random places on dense grass, eyes at
@@ -64,7 +64,7 @@ group of up to 228 plants when the land blocks the line to every fourth of them
 
 ## Pauses while walking (2026-12-21)
 
-`fnv/oracle/steps/walk-plains.txt` at 4K, density 6, two runs each (captures
+`fallout-nv/oracle/steps/walk-plains.txt` at 4K, density 6, two runs each (captures
 `s-*`). A jump is a frame over 4 ms longer than the median of the 11 around it.
 
 | | jumps | longest grass update |

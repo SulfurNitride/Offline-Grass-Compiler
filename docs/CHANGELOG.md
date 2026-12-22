@@ -1,5 +1,16 @@
 # Change log
 
+## 2026-12-21 - A folder for each game, and builds on GitHub
+
+- `compiler/` is now `core/` (what games share) and `skyrim/`; `fnv/` is
+  `fallout-nv/`, `research/oracle` is `skyrim/oracle`. The top `CMakeLists.txt`
+  builds and tests everything in one folder. Output is unchanged. Older entries
+  here and in the research log keep the old paths.
+- One Mod Organizer package for each game; both can be unzipped into the same
+  folder. The plugin offers the games whose compiler it has.
+- GitHub builds and tests every push, on Linux and on Windows. The tags
+  `skyrim-vVERSION` and `fnv-vVERSION` make a draft release of that game.
+
 ## 2026-12-21 - New Vegas joins the main branch
 
 - The front page lists both games.
@@ -23,7 +34,7 @@
 
 - *Ain't That a Blade in the Grass - Dense, Distant, and Out of Objects*: also the
   default output mod in Mod Organizer. Files keep their names. A draft of its
-  Nexus page is in [fnv/NEXUS.md](../fnv/NEXUS.md). Its name there has no
+  Nexus page is in [fallout-nv/NEXUS.md](../fallout-nv/NEXUS.md). Its name there has no
   commas, which Nexus does not allow.
 
 ## 2026-12-21 - New Vegas grass reaches 12 cells by default

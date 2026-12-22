@@ -8,7 +8,7 @@ MO2 that load Python plugins (for example Fluorine).
 ## Install
 
 Build the package with `scripts/package-mo2-plugin.sh`, then unzip
-`dist/OfflineGrassCompiler-MO2.zip` into MO2's `plugins` folder, so that
+your game's zip (`OfflineGrassCompiler-Skyrim-…` or `-FalloutNV-…`) into MO2's `plugins` folder, so that
 `plugins/offline_grass_compiler/__init__.py` exists. Restart MO2.
 
 ## Use
@@ -100,7 +100,7 @@ installs it with the game plugin that shows it. The game needs xNVSE and the
 
 Build again after changing mods that touch land, grass or objects. The
 `[Grass]` settings of the profile's `Fallout.ini` are used. Limits:
-[fnv/README.md](../fnv/README.md#not-supported-yet).
+[fallout-nv/README.md](../fallout-nv/README.md#not-supported-yet).
 
 ## Code and tests
 

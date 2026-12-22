@@ -25,7 +25,7 @@ cell right before the update in which the game fills it. Beyond the first ring
 outside the game's square, plants are thinned with the square of the distance.
 The fade settings are changed only during the game's update call.
 
-`fnv/oracle/steps/distant.py`, density 6, 1280x720, 6 cells and none
+`fallout-nv/oracle/steps/distant.py`, density 6, 1280x720, 6 cells and none
 (captures `d6`, `d0`).
 
 ## Results (2026-12-21, Viva New Vegas Extended, WastelandNV)

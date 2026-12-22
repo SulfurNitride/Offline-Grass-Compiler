@@ -6,7 +6,7 @@ launching the game.
 | Game | What it does |
 |---|---|
 | **Skyrim Special Edition** | Writes the grass caches that NGIO makes in game. This page. |
-| **Fallout: New Vegas** *(first release)* | Denser and distant grass, kept out of objects: [fnv](fnv/README.md) |
+| **Fallout: New Vegas** *(first release)* | Denser and distant grass, kept out of objects: [fallout-nv](fallout-nv/README.md) |
 
 ## Skyrim Special Edition
 
@@ -38,7 +38,7 @@ A 190-plugin list builds in about 4 seconds; a 1,135-plugin list in about
 
 ## Usage
 
-**Mod Organizer 2:** unzip `OfflineGrassCompiler-MO2.zip` from the
+**Mod Organizer 2:** unzip `OfflineGrassCompiler-Skyrim-…-MO2.zip` from the
 [releases](https://github.com/SulfurNitride/Offline-Grass-Compiler/releases)
 into MO2's `plugins` folder, then use *Tools > Offline Grass Compiler*. The
 result is installed as a new mod. After the build it can pack the cache
@@ -77,7 +77,7 @@ Anything it cannot reproduce is reported, never guessed. Details are in
 
 ## Building
 
-Linux: `cmake -S compiler -B build/linux && cmake --build build/linux`
+Linux: `cmake -S . -B build/linux && cmake --build build/linux`
 (C++20, zlib, lz4). Windows is cross-built with
 `scripts/build-compiler-windows.sh`.
 

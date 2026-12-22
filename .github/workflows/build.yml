@@ -1,0 +1,136 @@
+# Builds and tests both games on Linux and Windows. A tag skyrim-vVERSION or
+# fnv-vVERSION also makes a draft release with that game's files only.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['skyrim-v*', 'fnv-v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  compilers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-24.04  # its glibc is the oldest the binaries run on
+            triplet: x64-linux
+            options: -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
+          - name: windows
+            os: windows-2022
+            triplet: x64-windows-static
+            options: -A x64 -T ClangCL -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+    name: compilers (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends ninja-build
+      - uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-${{ matrix.triplet }}-${{ hashFiles('vcpkg*.json') }}
+      - name: Build
+        run: |
+          mkdir -p vcpkg-cache
+          export VCPKG_DEFAULT_BINARY_CACHE="$PWD/vcpkg-cache"
+          cmake -S . -B build/ci ${{ matrix.options }} \
+            -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} \
+            -DCMAKE_TOOLCHAIN_FILE="${VCPKG_INSTALLATION_ROOT//\\//}/scripts/buildsystems/vcpkg.cmake"
+          cmake --build build/ci --config Release --parallel
+      - name: Test
+        run: |
+          ctest --test-dir build/ci -C Release --output-on-failure -j4
+          python mo2-plugin/tests/test_log_text.py
+      - name: Collect
+        run: |
+          mkdir out
+          for name in offline_compile_plan offline_cgid_corpus_compare offline_cgid_inspect fnv_grass_compiler; do
+            cp "build/ci/${name}"* out/
+          done
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compilers-${{ matrix.name }}
+          path: out
+          if-no-files-found: error
+
+  game-plugin:
+    name: New Vegas game plugin
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cmake -S fallout-nv -B build/fnv -A Win32 -T ClangCL -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          cmake --build build/fnv --config Release --target GrassCacheFNV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game-plugin
+          path: build/fnv/Release/GrassCacheFNV.dll
+          if-no-files-found: error
+
+  package:
+    needs: [compilers, game-plugin]
+    strategy:
+      matrix:
+        include:
+          - { game: skyrim, tag: skyrim-v }
+          - { game: fallout-nv, tag: fnv-v }
+    name: package (${{ matrix.game }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write  # the draft release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: in
+      - name: Package
+        run: |
+          chmod +x in/compilers-linux/*
+          scripts/package-mo2-plugin.sh ${{ matrix.game }} "$PWD/in/compilers-linux" \
+            "$PWD/in/compilers-windows" "$PWD/in/game-plugin/GrassCacheFNV.dll"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mo2-${{ matrix.game }}
+          path: dist/*.zip
+          if-no-files-found: error
+      - name: Draft release
+        if: startsWith(github.ref, format('refs/tags/{0}', matrix.tag))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(scripts/version.sh ${{ matrix.game }})"
+          if [[ "$TAG" != "${{ matrix.tag }}$version" ]]; then
+            echo "::error::The tag is $TAG but the version in CMakeLists.txt is $version"; exit 1
+          fi
+          case ${{ matrix.game }} in
+            skyrim) name="Skyrim $version"; label=Skyrim
+                    programs="offline_compile_plan offline_cgid_corpus_compare offline_cgid_inspect" ;;
+            fallout-nv) name="Fallout New Vegas $version"; label=FalloutNV
+                    programs="fnv_grass_compiler" ;;
+          esac
+          # The compilers alone, for the command line.
+          tar -czf "dist/OfflineGrassCompiler-$label-$version-linux-x64.tar.gz" \
+            -C "$PWD" LICENSE -C in/compilers-linux $programs
+          mkdir win && cp LICENSE win/
+          for program in $programs; do cp "in/compilers-windows/$program.exe" win/; done
+          (cd win && zip -q "../dist/OfflineGrassCompiler-$label-$version-windows-x64.zip" *)
+          cd dist
+          sha256sum *.zip *.tar.gz > SHA256SUMS.txt
+          gh release create "$TAG" --draft --verify-tag --title "$name" --generate-notes \
+            *.zip *.tar.gz SHA256SUMS.txt
