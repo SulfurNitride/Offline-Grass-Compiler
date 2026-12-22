@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-21 - New Vegas joins the main branch
+
+- The front page lists both games.
+
 ## 2026-12-21 - Shorter New Vegas page
 
 - `fnv/NEXUS.md` is simpler, and says that this is a first release tested on

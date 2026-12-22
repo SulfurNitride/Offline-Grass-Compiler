@@ -1,5 +1,15 @@
 # Offline Grass Compiler
 
+Builds grass for Bethesda games from your load order, in seconds and without
+launching the game.
+
+| Game | What it does |
+|---|---|
+| **Skyrim Special Edition** | Writes the grass caches that NGIO makes in game. This page. |
+| **Fallout: New Vegas** *(first release)* | Denser and distant grass, kept out of objects: [fnv](fnv/README.md) |
+
+## Skyrim Special Edition
+
 Builds Skyrim Special Edition grass caches (`Grass/*.cgid`) for your load order
 in seconds, without launching the game.
 

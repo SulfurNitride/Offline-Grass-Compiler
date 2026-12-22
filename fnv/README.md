@@ -1,11 +1,12 @@
 # Fallout: New Vegas
 
-To be released to players as *Ain't That a Blade in the Grass - Dense, Distant, and Out of Objects*;
-the text of its page is [NEXUS.md](NEXUS.md).
+*Ain't That a Blade in the Grass - Dense, Distant, and Out of Objects*: a grass
+cache for New Vegas (1.4.0.525 with the 4 GB patch and xNVSE), built with a Mod
+Organizer button ([mo2-plugin](../mo2-plugin/README.md#fallout-new-vegas)).
 
-Work in progress: a grass cache for New Vegas (1.4.0.525 with xNVSE). It works
-on a developer's machine and has a Mod Organizer button
-([mo2-plugin](../mo2-plugin/README.md#fallout-new-vegas)); it is not released yet.
+This is a first release, so expect bugs. It was tested on Linux with the Viva
+New Vegas list; the Windows build was only run under Wine. The text of its Nexus
+page is [NEXUS.md](NEXUS.md).
 
 | Folder | What it is |
 |---|---|
