@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-21 - Version 1.2.2
+
+- MO2 plugin: pack the cache into a BSA with an ESL plugin, and enabling
+  of the output mod under Fluorine, as below. Compiler output unchanged.
+
 ## 2026-12-21 - MO2 plugin: pack the cache into a BSA with an ESL plugin
 
 - After a successful build the plugin can pack `Grass/*.cgid` into

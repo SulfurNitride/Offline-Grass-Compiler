@@ -171,8 +171,11 @@ Decide with the user whether to keep `OGC_IMPROVED_AUDIT` as a real
 - `offline/src/NgioCollisionWorld.cpp`: 2,555 lines. It mixes BVH building,
   scene queries, grass cliffs (`CreateGrassCliff`, ~340 lines), Improved
   (`EvaluateImproved`), the audit and 19 environment switches.
-- `mo2-plugin/offline_grass_compiler/dialog.py`: 694 lines, mixing widgets,
-  settings, process handling and log formatting.
+- `mo2-plugin/offline_grass_compiler/dialog.py`: 866 lines in 1.2.2 (694
+  when this plan was written), mixing widgets, settings, process handling,
+  log formatting, installing and enabling the result. `bsa_pack.py` (1.2.2,
+  BSA + ESL packing through the bundled bsa-ba2-tool) is already separate
+  and Qt-free.
 
 ### Things that will bite
 
@@ -225,10 +228,16 @@ The MO2 plugin, after any plugin change:
 FB=~/.local/share/fluorine/bin
 QT_QPA_PLATFORM=offscreen QT_PLUGIN_PATH=$FB/qt6plugins \
 LD_LIBRARY_PATH=$FB/lib:$FB/python/lib PYTHONHOME=$FB/python PYTHONPATH=$FB/plugins/libs \
+OGC_BSA_TOOL=/path/to/bsa-ba2-tool \
 $FB/python/bin/python3.12 mo2-plugin/tests/test_plugin.py \
     ~/.local/share/fluorine/Frostbound Frostbound \
     "$PWD/build/offline-sep12/offline_compile_plan" "$PWD/captures/private/plugin-test"
-# expect "0 failure(s)"; delete captures/private/plugin-test afterwards
+# expect "0 failure(s)"; delete captures/private/plugin-test afterwards.
+# OGC_BSA_TOOL runs the BSA tests (without it they are skipped): use the
+# bsa-ba2-tool that scripts/package-mo2-plugin.sh downloads into
+# dist/mo2-plugin/offline_grass_compiler/bin/. The test's fake MO2 copies
+# Fluorine's delays: a new mod and a new plugin are listed only after a
+# refresh, so the plugin retries enabling them; keep that.
 ```
 
 **The hash lock** (`scripts/hash-lock.sh`, expected values in
@@ -379,7 +388,8 @@ of step 0.
 ### Step 5: MO2 plugin tidy-up
 
 - Split `dialog.py` into the widgets/layout (`dialog.py`), running the
-  compiler and installing the result (`runner.py`), and log text
+  compiler and installing the result (`runner.py`, including
+  `_decide_pack`, `_install`, `_enable_output`), and log text
   (`log_text.py`: `_phase_lines`, `_missing_model_text`, `_write_tip`).
   Add plain unit tests for the log text functions.
 - Keep the settings keys exactly, so users keep their saved settings.

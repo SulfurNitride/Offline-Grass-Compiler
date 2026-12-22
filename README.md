@@ -31,7 +31,10 @@ A 190-plugin list builds in about 4 seconds; a 1,135-plugin list in about
 **Mod Organizer 2:** unzip `OfflineGrassCompiler-MO2.zip` from the
 [releases](https://github.com/SulfurNitride/Offline-Grass-Compiler/releases)
 into MO2's `plugins` folder, then use *Tools > Offline Grass Compiler*. The
-result is installed as a new mod. See [mo2-plugin](mo2-plugin/README.md).
+result is installed as a new mod. After the build it can pack the cache
+into a BSA with an empty ESL plugin (one archive instead of thousands of
+files; light plugins do not count toward the plugin limit). Packed caches
+need NGIO's *Only-load-from-cache* on. See [mo2-plugin](mo2-plugin/README.md).
 
 **Command line:**
 
@@ -70,4 +73,6 @@ Linux: `cmake -S offline -B build/offline && cmake --build build/offline`
 
 ## License
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE). The MO2 plugin bundles
+[bsa-ba2-tool](https://github.com/SulfurNitride/Rust-BSA-BA2-Handler) (MIT)
+for BSA packing.
