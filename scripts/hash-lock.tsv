@@ -1,13 +1,22 @@
-# list	mode	fingerprint	files   (written by scripts/hash-lock.sh --update)
-frostbound	cliffs	96e1d1835e061c81	7371
-frostbound	improved	962c99fbb6aa7b4c	7371
-frostbound	ngio	052b4768e25677c7	7371
-frostbound	vanilla	021ca78e1292a5ac	7371
-large	cliffs	6ef99a987361881f	16066
-large	improved	d0e6daf769701b74	16066
-large	ngio	893feaae30de823e	16066
-large	vanilla	0381131dd52fec06	16066
-vanilla5	cliffs	17f8ea74de988d70	7610
-vanilla5	improved	1726f71ac4517fb7	7610
-vanilla5	ngio	eb1e29c8299e915a	7610
-vanilla5	vanilla	f57ebedb7e8fb780	7610
+# list	mode	files-hash	files	events-hash   (written by scripts/hash-lock.sh --update)
+frostbound	cliffs	96e1d1835e061c81	7371	8a14ecf3e73d5c88
+frostbound	improved	962c99fbb6aa7b4c	7371	0bf732707e4aacce
+frostbound	improved-options	e013bb36032e5bac	7371	832bee6f806464e0
+frostbound	ngio	052b4768e25677c7	7371	dcf9d130c266d030
+frostbound	ngio-options	d045ea366d49926a	7371	76e680ef06214341
+frostbound	vanilla	021ca78e1292a5ac	7371	e7b2ffcd9af6a980
+frostbound	vanilla-stock	021ca78e1292a5ac	7371	2aee2b268120a03b
+large	cliffs	6ef99a987361881f	16066	a0139458cb8f090a
+large	improved	d0e6daf769701b74	16066	5acadea9e0d3097e
+large	improved-options	5b7a28ef4d67266d	16066	3d861e69452ad0e0
+large	ngio	893feaae30de823e	16066	6b5761f1355e206c
+large	ngio-options	86807218fd1f3017	16066	fc16468494d84e99
+large	vanilla	0381131dd52fec06	16066	9fc7b0fc228b7185
+large	vanilla-stock	0381131dd52fec06	16066	afdf5a2991184967
+vanilla5	cliffs	17f8ea74de988d70	7610	8bb0e9896d60f815
+vanilla5	improved	1726f71ac4517fb7	7610	4424c7207429112f
+vanilla5	improved-options	68623c08d3bc3015	7610	43a9759db388c528
+vanilla5	ngio	eb1e29c8299e915a	7610	cd7bf69bf3815be6
+vanilla5	ngio-options	d6ce789329746592	7610	cb66593d158307da
+vanilla5	vanilla	f57ebedb7e8fb780	7610	c97be3b3026a9550
+vanilla5	vanilla-stock	384e5d948b17f016	7610	8000e0fe57baf7ae

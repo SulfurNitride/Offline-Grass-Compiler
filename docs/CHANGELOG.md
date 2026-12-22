@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-21 - Refactor started: stricter output lock
+
+- Work happens on the `refactor` branch from 1.2.2 (`7668cfd`). The tag
+  `research-archive-2026-12` marks the repository before any removal.
+- `scripts/hash-lock.sh` now fails when a load order is missing instead of
+  skipping it, checks three more rows per load order (stock grass-type
+  limits, changed ray-cast and grass settings, changed Improved options),
+  and fingerprints the NDJSON events the MO2 plugin reads. 21 rows; the 12
+  earlier fingerprints are unchanged. Rows run in a small pool (81 s).
+
 ## 2026-12-21 - Version 1.2.2
 
 - MO2 plugin: pack the cache into a BSA with an ESL plugin, and enabling
