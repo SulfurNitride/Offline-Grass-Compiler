@@ -224,10 +224,10 @@ def run_build(app, organizer, *, ngio: bool, extend: bool, disable_others: bool,
     dialog.QMessageBox.warning = staticmethod(lambda *a: messages.append(a[2]))
     started = time.monotonic()
     window.start()
-    if window._process is not None:
+    if window._runner.running:
         # As inside MO2: the event loop runs until the compiler finishes.
         loop = QEventLoop()
-        window._process.finished.connect(lambda *_: QTimer.singleShot(0, loop.quit))
+        window._runner.finished.connect(lambda *_: QTimer.singleShot(0, loop.quit))
         loop.exec()
     window.elapsed = time.monotonic() - started
     # The mod and plugin are enabled once MO2 has listed them.

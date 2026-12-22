@@ -1,5 +1,17 @@
 # Change log
 
+## 2026-12-21 - MO2 plugin split into window, runner and log text
+
+- `dialog.py` (866 lines) is now the window and installing the result (686).
+  `runner.py` holds the compiler's command line and process, and
+  `log_text.py` the wording of the log, without Qt. The window is built by one
+  method per box. Settings keys are unchanged.
+- New tests: `mo2-plugin/tests/test_log_text.py` covers the log's wording and
+  the command line for each mode; it runs without MO2.
+- **Confirmed:** the end-to-end plugin test has 0 failures, and offscreen
+  renderings of the window in each mode, with the ray-cast override off and
+  on, are identical to the previous version's.
+
 ## 2026-12-21 - The compile run is a class with one file per stage
 
 - `compiler/tools/CompilePlan.cpp` was 4,036 lines, most of them one `main`.
