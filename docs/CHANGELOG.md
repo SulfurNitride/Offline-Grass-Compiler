@@ -1,5 +1,18 @@
 # Change log
 
+## 2026-12-21 - Removed the finished top-level research sets
+
+- Removed 168 files (89,879 lines) from `src/`, `tests/`, `tools/` and
+  `scripts/`: the rotation proofs, large-reference and RNAM snapshots, REFR
+  transform, GetLandTexture static analysis, collision capture tools and the
+  process/observer harness. Results stay in `docs/FINDINGS.md` and
+  `docs/experiments/`; the code is at `research-archive-2026-12`.
+- Kept: GrassOracle's grass-loop capture, the engine reference sweep, the
+  cell trace, the executable text dump, and the land supplier probe, whose
+  native capture never completed (**Unknown:** actual LAND suppliers).
+- **Confirmed:** the Linux `offline_compile_plan` is byte for byte the same
+  binary; 54 of 54 tests pass; GrassOracle still builds.
+
 ## 2026-12-21 - Removed the superseded land-texture probes and F284b
 
 - Removed 111 files: the numbered `LandTextureSelectionProbe` versions with

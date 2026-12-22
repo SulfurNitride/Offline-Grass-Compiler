@@ -837,12 +837,6 @@ if(BUILD_TESTING)
         offline_set_rotation_numeric_bridge_probe
         PRIVATE cxx_std_20
     )
-    add_test(
-        NAME offline_set_rotation_numeric_bridge_parity
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_set_rotation_numeric_bridge_parity.py
-            --probe $<TARGET_FILE:offline_set_rotation_numeric_bridge_probe>
-    )
 
     add_executable(
         offline_set_rotation_numeric_bridge_compare_probe
@@ -856,12 +850,6 @@ if(BUILD_TESTING)
         offline_set_rotation_numeric_bridge_compare_probe
         PRIVATE cxx_std_20
     )
-    add_test(
-        NAME offline_set_rotation_numeric_bridge_compare
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_set_rotation_numeric_bridge_compare.py
-            --probe $<TARGET_FILE:offline_set_rotation_numeric_bridge_compare_probe>
-    )
 
     add_executable(
         offline_native_owner_rotation_bridge_probe
@@ -874,17 +862,6 @@ if(BUILD_TESTING)
     target_compile_features(
         offline_native_owner_rotation_bridge_probe
         PRIVATE cxx_std_20
-    )
-    add_test(
-        NAME offline_native_owner_rotation_bridge_parity
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_native_owner_rotation_bridge_parity.py
-            --probe $<TARGET_FILE:offline_native_owner_rotation_bridge_probe>
-    )
-    add_test(
-        NAME offline_controlled_owner_rotation_m00_contract_tests
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_controlled_owner_rotation_m00.py
     )
 endif()
 
@@ -1067,21 +1044,9 @@ if(TARGET Zydis::Zydis)
             NAME offline_land_texture_zydis_tests
             COMMAND offline_land_texture_zydis_tests
         )
-        add_test(
-            NAME offline_land_texture_zydis_python_tests
-            COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_get_land_texture_zydis_ir.py
-        )
     endif()
 endif()
 
 # F-283 is a pure-Python, offline PE correspondence audit.  Keep it outside
 # the optional Zydis target so the correspondence contract remains testable on
 # hosts that do not have the pinned decoder dependency installed.
-if(BUILD_TESTING)
-    add_test(
-        NAME offline_land_texture_pe_correspondence_python_tests
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_get_land_texture_pe_correspondence.py
-    )
-endif()

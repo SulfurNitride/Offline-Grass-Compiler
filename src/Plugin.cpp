@@ -1,10 +1,7 @@
 #include "PCH.h"
 
-#include "CollisionProbe.h"
 #include "Instrumentation.h"
 #include "LandSupplierProbe.h"
-#include "LargeReferenceRuntimeCapture.h"
-#include "RefrTransform.h"
 
 namespace
 {
@@ -30,39 +27,13 @@ namespace
         if (!mode) {
             return std::nullopt;
         }
-        if (*mode != "collision-loader") {
-            if (*mode == "land-supplier-v1") {
-                return grass_oracle::InstallLandSupplierProbe();
-            }
-            if (*mode == "large-ref-merge") {
-                return grass_oracle::InstallLargeReferenceRuntimeCapture();
-            }
-            if (*mode == "refr-transform") {
-                if (!grass_oracle::InstallRefrTransform(
-                        REL::Module::get().base())) {
-                    SKSE::log::critical(
-                        "refr-transform mode rejected its runtime target");
-                    return false;
-                }
-                return true;
-            }
-            SKSE::log::critical(
-                "Unsupported GRASS_ORACLE_MODE '{}'; refusing startup",
-                *mode);
-            return false;
+        if (*mode == "land-supplier-v1") {
+            return grass_oracle::InstallLandSupplierProbe();
         }
-        const auto model = ReadEnvironmentValue("GRASS_ORACLE_COLLISION_MODEL");
-        if (!model || model->empty()) {
-            SKSE::log::critical(
-                "GRASS_ORACLE_COLLISION_MODEL is required for collision-loader mode");
-            return false;
-        }
-        if (!grass_oracle::InstallCollisionProbe(*model)) {
-            SKSE::log::critical(
-                "Collision-loader mode rejected its explicit model input");
-            return false;
-        }
-        return true;
+        SKSE::log::critical(
+            "Unsupported GRASS_ORACLE_MODE '{}'; refusing startup",
+            *mode);
+        return false;
     }
 
     struct CaptureRange
