@@ -5,7 +5,12 @@ The order is by how much each game gains. Evidence is in the
 
 ## 1. Oblivion
 
-No grass files in the engine; collision nearly as in New Vegas.
+No grass files in the engine; collision nearly as in New Vegas. The engine's
+grass code can be read in `surdno/tes4decomp-public` at
+`56de3ba927dd75906d71ccd655642c3d5af9066f`
+(`src/TESShared/TESTerrainLODManager.cpp:623`, `TESWorldSpace.cpp:955`,
+`TESGrass.cpp`), for our game version, 1.2.0.416. It has no licence: read it for
+facts, write our own code, copy nothing.
 
 1. Read its plugins (20-byte record headers), BSA v103 and NIF 10.x and 20.0.0.x.
 2. Compiler for the base game, then for a modded list.
@@ -32,8 +37,7 @@ The engine has a reader for grass files, off by default.
      **Confirmed:** in a 76-plugin load order, 2,266 of 2,375 buildable items
      have collision the trial decoder reads fully, 91 more in part.
    - Grass comes back when the item is moved or scrapped.
-   - Later, optional: read a save and build existing settlements into the cache.
-     **Unknown:** whether the placed items can be read from a `.fos` file.
+   - Save files are not read: decided 2026-12-22.
    - Needs an experiment: how to change the grass of a loaded cell. The mod
      Dynamic Grass 2.1.1 shows it can be done, from the workshop's item placed,
      moved and destroyed events. By its own log text it does not filter grass

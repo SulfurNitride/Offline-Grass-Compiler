@@ -4,6 +4,7 @@
 
 - [fo4-collision](research/fo4-collision.md): how it is stored, and what is left
   to read. The roadmap's Fallout 4 steps follow from it.
+- Roadmap: where Oblivion's grass code can be read; save files are not used.
 - Roadmap: settlement items are prepared by the compiler, so the game only looks
   them up.
 
