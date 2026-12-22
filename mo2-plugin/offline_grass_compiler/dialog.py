@@ -4,25 +4,22 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import stat
 
 import mobase
-from PyQt6.QtCore import QSize, Qt, QTimer
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
-    QFrame, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
-    QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout,
+    QLabel, QLineEdit, QMessageBox, QPushButton, QRadioButton, QSizePolicy, QSpinBox, QVBoxLayout,
+    QWidget,
 )
 
 from . import bsa_pack, inputs, log_text
 from .runner import (
     BuildOptions, CompilerRunner, RunResult, compiler_arguments, default_compiler_path,
 )
+from .window import BuildWindow
 
 PLUGIN_NAME = "Offline Grass Compiler"
-BUILD_FOLDER = ".ogc-build"
-OWNER_KEY = "created_by_offline_grass_compiler"
-INVALID_NAME_CHARACTERS = set('<>:"/\\|?*')
 
 # Share of the progress bar per compiler stage (start, end), in percent.
 STAGES = {
@@ -34,51 +31,16 @@ STAGES = {
 }
 
 
-class _Log(QPlainTextEdit):
-    """Asks for a small height, so the window opens compact; grows when resized."""
+class CompilerDialog(BuildWindow):
+    PLUGIN = PLUGIN_NAME
 
-    def sizeHint(self) -> QSize:
-        return QSize(super().sizeHint().width(), 100)
-
-
-class _Settings(QScrollArea):
-    """The settings: as tall as their content while the screen has room,
-    scrolling on short screens instead of squeezing."""
-
-    def sizeHint(self) -> QSize:
-        content = self.widget().sizeHint()
-        screen = self.screen()
-        room = screen.availableGeometry().height() - 320 if screen else content.height()
-        return QSize(content.width() + self.verticalScrollBar().sizeHint().width(),
-                     max(200, min(content.height(), room)))
-
-
-class CompilerDialog(QDialog):
     def __init__(self, organizer: mobase.IOrganizer, parent: QWidget | None = None):
-        super().__init__(parent)
-        self._organizer = organizer
-        self._runner = CompilerRunner(self)
+        super().__init__(organizer, CompilerRunner, parent)
         self._runner.compiler_event.connect(self._on_event)
-        self._runner.message.connect(self._append)
-        self._runner.finished.connect(self._on_finished)
-        self._build_folder = ""
-        self._mod_created = False
         self._packed: bsa_pack.PackResult | None = None
-        self._enabled_output: set[str] = set()
         self._ngio = inputs.read_ngio_settings(organizer)
 
-        self.setWindowTitle(PLUGIN_NAME)
-        self.setMinimumWidth(620)
-        outer = QVBoxLayout(self)
-        content = QWidget()
-        layout = QVBoxLayout(content)
-        layout.setContentsMargins(0, 0, 0, 0)
-        self._settings = _Settings()
-        self._settings.setWidget(content)
-        self._settings.setWidgetResizable(True)
-        self._settings.setFrameShape(QFrame.Shape.NoFrame)
-        self._settings.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        outer.addWidget(self._settings, 0)
+        layout, outer = self._add_settings_area()
         self._add_mode_box(layout)
         self._add_improved_box(layout)
         self._add_options_box(layout)
@@ -228,47 +190,7 @@ class CompilerDialog(QDialog):
         layout.addWidget(self._advanced)
         layout.addWidget(self._ray_container)
 
-    def _add_progress(self, outer: QVBoxLayout) -> None:
-        self._stage = QLabel("Ready.")
-        self._progress = QProgressBar()
-        self._progress.setRange(0, 100)
-        self._progress.setValue(0)
-        outer.addWidget(self._stage)
-        outer.addWidget(self._progress)
-        self._log = _Log()
-        self._log.setReadOnly(True)
-        self._log.setMaximumBlockCount(2000)
-        self._log.setMinimumHeight(80)
-        outer.addWidget(self._log, 1)
-
-    def _add_buttons(self, outer: QVBoxLayout) -> None:
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
-        self._build = QPushButton("Build")
-        self._build.setDefault(True)
-        self._build.clicked.connect(self.start)
-        self._cancel = QPushButton("Cancel")
-        self._cancel.setEnabled(False)
-        self._cancel.clicked.connect(self.cancel)
-        self._close = QPushButton("Close")
-        self._close.clicked.connect(self.reject)
-        copy_log = QPushButton("Copy log")
-        copy_log.setToolTip("Copy the whole log, to paste into a bug report.")
-        copy_log.clicked.connect(self._copy_log)
-        buttons.insertWidget(0, copy_log)
-        for button in (self._build, self._cancel, self._close):
-            buttons.addWidget(button)
-        outer.addLayout(buttons)
-
     # Settings -----------------------------------------------------------
-    def _setting(self, key: str, default):
-        value = self._organizer.pluginSetting(PLUGIN_NAME, key)
-        return default if value is None or value == "" else value
-
-    def _flag_setting(self, key: str, default: bool) -> bool:
-        value = self._setting(key, default)
-        return value if isinstance(value, bool) else str(value).lower() in ("true", "1", "on")
-
     def _mod_name_setting(self) -> str:
         return str(self._setting("output_mod", "Offline Grass Cache"))
 
@@ -366,19 +288,6 @@ class CompilerDialog(QDialog):
         self._notes.setText("".join(f"<p>⚠ {n}</p>" for n in notes))
         self._notes.setVisible(bool(notes))
 
-    def _browse_compiler(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Locate offline_compile_plan",
-                                              os.path.dirname(self._compiler.text()))
-        if path:
-            self._compiler.setText(path)
-
-    def _append(self, text: str) -> None:
-        self._log.appendPlainText(text)
-
-    def _copy_log(self) -> None:
-        QApplication.clipboard().setText(self._log.toPlainText())
-        self._stage.setText("Log copied.")
-
     def _set_running(self, running: bool) -> None:
         for widget in (self._build, self._close, self._vanilla, self._ngio_mode, self._improved,
                        self._extend, self._cliffs, self._skip_unreadable, self._after_build,
@@ -395,43 +304,11 @@ class CompilerDialog(QDialog):
         self._progress.setValue(int(start + (end - start) * max(0.0, min(1.0, fraction))))
 
     # Build --------------------------------------------------------------
-    def _mod_folder(self, name: str) -> str:
-        return os.path.join(self._organizer.modsPath(), name)
-
-    def _prepare_mod(self, name: str) -> str | None:
-        """Creates the output mod, or checks an existing one is ours."""
-        existing = self._organizer.modList().getMod(name)
-        if existing is not None:
-            if not existing.pluginSetting(PLUGIN_NAME, OWNER_KEY, False):
-                QMessageBox.warning(self, PLUGIN_NAME,
-                                    f"A mod called “{name}” already exists and was not made by "
-                                    "this tool. Choose another output mod name.")
-                return None
-            return existing.absolutePath()
-        mod = self._organizer.createMod(mobase.GuessedString(name))
-        if mod is None:
-            QMessageBox.warning(self, PLUGIN_NAME, f"Could not create the mod “{name}”.")
-            return None
-        mod.setPluginSetting(PLUGIN_NAME, OWNER_KEY, True)
-        self._mod_created = True
-        self._created_mod = mod
-        return mod.absolutePath()
-
     def start(self) -> None:
-        name = self._mod_name.text().strip()
-        if not name or any(c in INVALID_NAME_CHARACTERS for c in name) or name.endswith((" ", ".")):
-            QMessageBox.warning(self, PLUGIN_NAME, "Enter a valid output mod name.")
+        checked = self._checked_name_and_compiler()
+        if checked is None:
             return
-        compiler = self._compiler.text().strip()
-        if not os.path.isfile(compiler):
-            QMessageBox.warning(self, PLUGIN_NAME, f"The compiler was not found:\n{compiler}")
-            return
-        if os.name != "nt" and not os.access(compiler, os.X_OK):
-            try:
-                os.chmod(compiler, os.stat(compiler).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-            except OSError as error:
-                QMessageBox.warning(self, PLUGIN_NAME, f"The compiler is not executable: {error}")
-                return
+        name, compiler = checked
         ray_arguments, ray_errors = inputs.ray_arguments(
             self._ray_values() if self._advanced.isChecked() else self._ngio.ray_values())
         if not self._vanilla.isChecked() and ray_errors:
@@ -442,19 +319,9 @@ class CompilerDialog(QDialog):
             QMessageBox.warning(self, PLUGIN_NAME, "\n".join(gathered.errors))
             return
         self._save_settings()
-        self._mod_created = False
-        folder = self._prepare_mod(name)
-        if folder is None:
+        arguments_file = self._begin_build(name, gathered.arguments)
+        if arguments_file is None:
             return
-        self._target_name = name
-        self._target_folder = folder
-        self._build_folder = os.path.join(folder, BUILD_FOLDER)
-        shutil.rmtree(self._build_folder, ignore_errors=True)
-        os.makedirs(self._build_folder)
-        arguments_file = os.path.join(self._build_folder, "inputs.txt")
-        with open(arguments_file, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("".join(a + "\n" for a in gathered.arguments))
-
         options = self._build_options(ray_arguments)
         self._log.clear()
         self._append(f"{gathered.plugins} plugins, {gathered.asset_sources} asset sources, "
@@ -484,11 +351,6 @@ class CompilerDialog(QDialog):
             footprint_percent=self._footprint.value(),
             trunks=self._trunks.isChecked(),
             visual=self._visual.isChecked())
-
-    def cancel(self) -> None:
-        if self._runner.running:
-            self._append("Cancelling…")
-            self._runner.cancel()
 
     def _on_event(self, event: dict) -> None:
         if event.get("event") == "progress":
@@ -540,23 +402,6 @@ class CompilerDialog(QDialog):
                                 log_text.skipped_cells_warning(result.skipped, built=True))
 
     # Installing the result ----------------------------------------------
-    def _cleanup_failed(self) -> None:
-        if self._build_folder:
-            shutil.rmtree(self._build_folder, ignore_errors=True)
-        if self._mod_created:
-            # MO2 may not have indexed a mod made moments ago, so remove the
-            # one createMod returned, or its folder.
-            mod = self._organizer.modList().getMod(self._target_name) or self._created_mod
-            removed = False
-            try:
-                removed = bool(self._organizer.removeMod(mod))
-            except Exception:
-                removed = False
-            if not removed:
-                shutil.rmtree(self._target_folder, ignore_errors=True)
-                self._organizer.refresh()
-            self._mod_created = False
-
     def _decide_pack(self, files: int) -> bool:
         """Whether to pack the result into a BSA: the setting, or ask."""
         choice = self._after_build.currentData()
@@ -636,59 +481,3 @@ class CompilerDialog(QDialog):
         if self._enable.isChecked():
             self._enable_output(self._target_name,
                                 list(self._packed.plugins) if self._packed else [])
-
-    def _enable_output(self, name: str, plugins: list[str], tries: int = 60) -> None:
-        """Enables the output mod at top priority, then its plugins.
-
-        A mod made by createMod is not in MO2's (and Fluorine's) mod index
-        until a refresh has run, and a new plugin is listed only some time
-        after that; onNextRefresh can fire before either. So this retries
-        every 250 ms, for up to 15 s."""
-        mod_list = self._organizer.modList()
-        mod_ready = mod_list.getMod(name) is not None
-        if mod_ready:
-            if not mod_list.state(name) & mobase.ModState.ACTIVE:
-                mod_list.setActive(name, True)
-            mod_ready = bool(mod_list.state(name) & mobase.ModState.ACTIVE)
-        if mod_ready and name not in self._enabled_output:
-            top = max((mod_list.priority(n) for n in mod_list.allModsByProfilePriority()), default=0)
-            if mod_list.priority(name) < top:
-                mod_list.setPriority(name, top)
-            self._enabled_output.add(name)
-            self._append(f"Enabled “{name}” at top priority.")
-        waiting = []
-        if mod_ready:
-            plugin_list = self._organizer.pluginList()
-            for plugin in plugins:
-                try:
-                    listed = plugin_list.state(plugin) != mobase.PluginState.MISSING
-                except Exception:
-                    listed = False
-                if not listed:
-                    waiting.append(plugin)
-                    continue
-                plugin_list.setState(plugin, mobase.PluginState.ACTIVE)
-                self._append(f"Enabled the plugin “{plugin}”.")
-        if mod_ready and not waiting:
-            return
-        if tries <= 0:
-            if not mod_ready:
-                self._append(f"Could not enable “{name}”: MO2 has not listed it yet. "
-                             "Enable it in the mod list.")
-            left = waiting if mod_ready else plugins
-            if left:
-                self._append("Could not enable " + ", ".join(left) + ": MO2 has not listed it. "
-                             "Tick it in the plugin list to load the archive.")
-            return
-        # Owned by the window, so it stops if the window closes.
-        timer = QTimer(self)
-        timer.setSingleShot(True)
-        timer.timeout.connect(lambda: (timer.deleteLater(),
-                                       self._enable_output(name, waiting if mod_ready else plugins,
-                                                           tries - 1)))
-        timer.start(250)
-
-    def reject(self) -> None:
-        if self._runner.running:
-            return
-        super().reject()

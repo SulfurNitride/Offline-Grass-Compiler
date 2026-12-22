@@ -1,7 +1,8 @@
 """Offline Grass Compiler for Mod Organizer 2.
 
-Tools > Offline Grass Compiler: builds Skyrim SE grass caches for the active
-profile with offline_compile_plan, writes them into a mod and enables it.
+Tools > Offline Grass Compiler: builds the grass caches of the active profile,
+writes them into a mod and enables it. One tool per game; Mod Organizer shows
+the one for the game it manages.
 """
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QWidget
 
 from .dialog import PLUGIN_NAME, CompilerDialog
+from .new_vegas import NewVegasDialog
 
 
 class OfflineGrassCompilerTool(mobase.IPluginTool):
@@ -66,5 +68,32 @@ class OfflineGrassCompilerTool(mobase.IPluginTool):
         CompilerDialog(self._organizer, self._parent).exec()
 
 
-def createPlugin() -> mobase.IPlugin:
-    return OfflineGrassCompilerTool()
+class NewVegasGrassTool(OfflineGrassCompilerTool):
+    """The same tool for Fallout: New Vegas."""
+
+    def name(self) -> str:
+        return NewVegasDialog.PLUGIN
+
+    def description(self) -> str:
+        return ("Builds the grass of New Vegas without launching the game: kept out of objects, "
+                "denser, and shown in the distance. Installs it as a mod.")
+
+    def requirements(self):
+        return [mobase.PluginRequirementFactory.gameDependency("New Vegas")]
+
+    def settings(self) -> list[mobase.PluginSetting]:
+        return [
+            mobase.PluginSetting("density", "Grass density, 1 = as the game", 4),
+            mobase.PluginSetting("check_objects", "Keep grass out of objects", True),
+            mobase.PluginSetting("distant_cells", "Distant grass, in cells (2 or less: off)", 6),
+            mobase.PluginSetting("enable_mod", "Enable the output mod when finished", True),
+            mobase.PluginSetting("output_mod", "Output mod name", "New Vegas Grass Cache"),
+            mobase.PluginSetting("compiler_path", "fnv_grass_compiler path (empty: bundled)", ""),
+        ]
+
+    def display(self) -> None:
+        NewVegasDialog(self._organizer, self._parent).exec()
+
+
+def createPlugins() -> list[mobase.IPlugin]:
+    return [OfflineGrassCompilerTool(), NewVegasGrassTool()]

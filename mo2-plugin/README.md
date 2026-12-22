@@ -1,7 +1,8 @@
 # Offline Grass Compiler for Mod Organizer 2
 
 A Tools-menu plugin that builds Skyrim SE grass caches for the active profile
-and installs them as a mod. It works in MO2 on Windows and in Linux builds of
+and installs them as a mod. When Mod Organizer manages Fallout: New Vegas, the
+tool is the [New Vegas one](#fallout-new-vegas) instead. It works in MO2 on Windows and in Linux builds of
 MO2 that load Python plugins (for example Fluorine).
 
 ## Install
@@ -85,9 +86,26 @@ does not follow yet (`Ray-cast-texture-forms`, `*_NGIO.ini`
 object configs, Super-dense-grass, `Use-grass-cache` off) are listed as
 warnings.
 
+## Fallout: New Vegas
+
+*Tools > Offline Grass Compiler (New Vegas)* (beta) builds every map's grass and
+installs it with the game plugin that shows it. The game needs xNVSE and the
+4 GB patch.
+
+- **Density**: 1x is as much grass as the game has; 4x is recommended.
+- **Distant grass**: how many cells away grass is shown (the game's own reach
+  is 2). It is written to `NVSE/Plugins/GrassCacheFNV.ini` of the output mod;
+  other changes in that file stay.
+- **Keep grass out of objects**: roads, rocks, buildings.
+
+Build again after changing mods that touch land, grass or objects. The
+`[Grass]` settings of the profile's `Fallout.ini` are used. Limits:
+[fnv/README.md](../fnv/README.md#not-supported-yet).
+
 ## Code and tests
 
-`dialog.py` is the window and installs the result, `runner.py` builds the
+`window.py` is what the windows share, `new_vegas.py` the New Vegas window,
+`dialog.py` the Skyrim window; both install the result. `runner.py` builds the
 command line and runs the compiler, `log_text.py` words the log, `inputs.py`
 reads the profile and NGIO's settings, and `bsa_pack.py` packs the archive.
 
@@ -103,3 +121,5 @@ LD_LIBRARY_PATH=$FB/lib:$FB/python/lib PYTHONHOME=$FB/python PYTHONPATH=$FB/plug
 $FB/python/bin/python3.12 mo2-plugin/tests/test_plugin.py \
     INSTANCE PROFILE COMPILER SCRATCH [REFERENCE_VANILLA_GRASS]
 ```
+
+`tests/test_new_vegas.py` does the same for a New Vegas instance.

@@ -19,6 +19,9 @@ endif()
 
 add_executable(fnv_grass_compiler src/Main.cpp)
 target_link_libraries(fnv_grass_compiler PRIVATE fnv_grass)
+if(WIN32)  # paths in any script
+    target_sources(fnv_grass_compiler PRIVATE ../../compiler/tools/utf8.manifest)
+endif()
 
 add_executable(fnv_capture_check tools/CaptureCheck.cpp)
 target_link_libraries(fnv_capture_check PRIVATE fnv_grass)

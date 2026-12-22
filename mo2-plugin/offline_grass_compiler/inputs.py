@@ -87,6 +87,14 @@ def active_mods_highest_first(organizer: mobase.IOrganizer, skip: str = "") -> l
     return result
 
 
+def data_roots(organizer: mobase.IOrganizer, output_mod: str) -> list[str]:
+    """The folders that make up Data, the winning one first."""
+    mod_list = organizer.modList()
+    return ([organizer.overwritePath()] +
+            [mod_list.getMod(n).absolutePath() for n in active_mods_highest_first(organizer, output_mod)] +
+            [organizer.managedGame().dataDirectory().absolutePath()])
+
+
 def gather_inputs(organizer: mobase.IOrganizer, output_mod: str) -> CompileInputs:
     out = CompileInputs()
     # The output mod's own packed cache (an empty plugin and the grass
@@ -111,12 +119,8 @@ def gather_inputs(organizer: mobase.IOrganizer, output_mod: str) -> CompileInput
     if not plugin_paths:
         out.errors.append("No active plugins.")
 
-    mod_list = organizer.modList()
-    roots = [organizer.overwritePath()]
-    roots += [mod_list.getMod(n).absolutePath() for n in active_mods_highest_first(organizer, output_mod)]
-    roots.append(organizer.managedGame().dataDirectory().absolutePath())
     args: list[str] = []
-    for root in roots:
+    for root in data_roots(organizer, output_mod):
         if root and _has_child_dir(root, "meshes"):
             args += ["--asset-source", f"loose={os.path.normpath(root)}"]
 
@@ -156,8 +160,9 @@ def gather_inputs(organizer: mobase.IOrganizer, output_mod: str) -> CompileInput
     return out
 
 
-def grass_cache_owners(organizer: mobase.IOrganizer, skip: str) -> list[str]:
-    """Active mods (and Overwrite) that already supply Grass/*.cgid files, loose
+def grass_cache_owners(organizer: mobase.IOrganizer, skip: str,
+                       extension: str = ".cgid") -> list[str]:
+    """Active mods (and Overwrite) that already supply grass cache files, loose
     or packed by this plugin. Caches packed by other tools are not detected."""
     def has_cgid(root: str) -> bool:
         try:
@@ -167,7 +172,7 @@ def grass_cache_owners(organizer: mobase.IOrganizer, skip: str) -> list[str]:
                 with os.scandir(folder) as files:
                     # Loose caches, or a cache this plugin packed into a BSA
                     # (it leaves a note file in Grass/).
-                    if any(f.name.lower().endswith(".cgid") or
+                    if any(f.name.lower().endswith(extension) or
                            f.name.startswith("Grass cache is in ") for f in files):
                         return True
         except OSError:

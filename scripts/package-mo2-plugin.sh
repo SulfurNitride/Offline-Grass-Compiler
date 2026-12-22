@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
-# Package the MO2 plugin with both compiler builds:
+# Package the MO2 plugin with the Linux and Windows compilers of both games
+# and the New Vegas game plugin (fnv/scripts/build-plugins.sh):
 #   dist/OfflineGrassCompiler-MO2.zip -> offline_grass_compiler/ (unzip into MO2's plugins/)
 # Usage: scripts/package-mo2-plugin.sh [LINUX_COMPILER] [WINDOWS_COMPILER]
+# The New Vegas compilers are the ones the release build scripts made.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-linux="${1:-${root}/build/linux/offline_compile_plan}"
+linux="${1:-${root}/build/linux-release/offline_compile_plan}"
 windows="${2:-${root}/build/windows/offline_compile_plan.exe}"
 stage="${root}/dist/mo2-plugin"
 rm -rf "${stage}" && mkdir -p "${stage}/offline_grass_compiler/bin"
 cp "${root}"/mo2-plugin/offline_grass_compiler/*.py "${stage}/offline_grass_compiler/"
-for compiler in "${linux}" "${windows}"; do
+for compiler in "${linux}" "${windows}" "${root}/build/linux-release/fnv_grass_compiler" \
+        "${root}/build/fnv-windows/fnv_grass_compiler.exe"; do
     if [[ -f "${compiler}" ]]; then
         cp "${compiler}" "${stage}/offline_grass_compiler/bin/"
     else
         echo "warning: compiler not found, not bundled: ${compiler}" >&2
     fi
 done
+mkdir "${stage}/offline_grass_compiler/new_vegas_files"
+cp "${root}/build/fnv/GrassCacheFNV.dll" "${root}/fnv/plugin/GrassCacheFNV.ini" \
+    "${stage}/offline_grass_compiler/new_vegas_files/"
 # The BSA packer: bsa-ba2-tool (MIT), the command-line builds of its pinned
 # release, checked against these hashes from the release's SHA256SUMS.
 bsa_tag="0.0.4"

@@ -1,0 +1,147 @@
+"""End-to-end test of the New Vegas window against a mock organizer, which
+reads a real MO2 instance read-only and creates mods in a scratch folder. Run
+it with MO2's Python, as test_plugin.py (see README.md):
+
+  test_new_vegas.py INSTANCE PROFILE COMPILER SCRATCH
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path[:0] = [str(HERE), str(ROOT / "fnv" / "scripts")]
+
+import mo2_inputs  # noqa: E402
+import test_plugin as mock  # noqa: E402  (puts the plugin's folder on the path)
+from PyQt6.QtCore import QEventLoop, QTimer  # noqa: E402
+from PyQt6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+
+import offline_grass_compiler  # noqa: E402
+from offline_grass_compiler import new_vegas  # noqa: E402
+
+
+class NewVegasOrganizer(mock.FakeOrganizer):
+    def __init__(self, instance: Path, profile: str, scratch_mods: Path):
+        self.instance, self.scratch = instance, scratch_mods
+        folder = instance / "profiles" / profile
+        self._profile = mock.FakeProfile(folder)
+        lines = (folder / "modlist.txt").read_text(encoding="utf-8-sig").splitlines()
+        mods = [mock.FakeMod(l[1:], instance / "mods" / l[1:]) for l in reversed(lines) if l[:1] in "+-"]
+        self._mods = mock.FakeModList([m for m in mods if m._path.is_dir()],
+                                      {l[1:] for l in lines if l.startswith("+")})
+        self.data = mo2_inputs.data_folders(instance, folder)[-1]
+        active = {l.strip().lstrip("*").lower() for l in
+                  (folder / "plugins.txt").read_text(encoding="utf-8-sig").splitlines()}
+        order = [l.strip() for l in (folder / "loadorder.txt").read_text(encoding="utf-8-sig").splitlines()]
+        self._plugins = mock.FakePluginList([n for n in order if n and n[0] != "#" and n.lower() in active])
+        self.settings, self.refreshed, self.next_refresh, self.pending_mods = {}, 0, [], []
+
+
+def main(argv):
+    instance, profile, compiler, scratch = Path(argv[1]), argv[2], argv[3], Path(argv[4])
+    app = QApplication.instance() or QApplication([])
+    shutil.rmtree(scratch, ignore_errors=True)
+    (scratch / "mods").mkdir(parents=True)
+    # The files the package holds beside the code.
+    files = scratch / "files"
+    files.mkdir()
+    (files / "GrassCacheFNV.dll").write_bytes(b"the game plugin")
+    shutil.copy(ROOT / "fnv/plugin/GrassCacheFNV.ini", files)
+    new_vegas.GAME_FILES = str(files)
+    failures = []
+
+    def check(condition, message):
+        print(("ok   " if condition else "FAIL ") + message)
+        if not condition:
+            failures.append(message)
+
+    messages = []
+    QMessageBox.warning = staticmethod(lambda *a: messages.append(a[2]))
+    organizer = NewVegasOrganizer(instance, profile, scratch / "mods")
+    out = scratch / "mods" / "NV Test"
+    ini = out / "NVSE" / "Plugins" / "GrassCacheFNV.ini"
+
+    def build(name="NV Test", program=compiler, **values):
+        messages.clear()
+        window = new_vegas.NewVegasDialog(organizer)
+        for field, value in values.items():
+            widget = getattr(window, "_" + field)
+            (widget.setChecked if isinstance(value, bool) else widget.setValue)(value)
+        window._mod_name.setText(name)
+        window._compiler.setText(program)
+        window.start()
+        if window._runner.running:
+            loop = QEventLoop()
+            window._runner.finished.connect(lambda *_: QTimer.singleShot(0, loop.quit))
+            loop.exec()
+        deadline = time.monotonic() + 1.5  # enabled once MO2 has listed the mod
+        while time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.02)
+        return window
+
+    tools = offline_grass_compiler.createPlugins()
+    check(len({t.name() for t in tools}) == 2, f"two tools: {[t.name() for t in tools]}")
+
+    gathered = new_vegas.gather_inputs(organizer, "NV Test")
+    script = subprocess.run([sys.executable, str(ROOT / "fnv/scripts/mo2_inputs.py"), "--instance",
+                             str(instance), "--profile", profile], capture_output=True, text=True, check=True)
+    check(not gathered.errors and gathered.arguments == script.stdout.splitlines(),
+          f"same inputs as fnv/scripts/mo2_inputs.py: {gathered.plugins} plugins, "
+          f"{gathered.asset_sources} asset sources")
+
+    window = build()
+    print("  ", window._stage.text())
+    check(not messages, f"no error dialogs {messages}")
+    check(window._density.value() == 4 and "--density 4" in window._log.toPlainText(), "density 4 by default")
+    check(not (out / ".ogc-build").exists() and (out / "NVSE/Plugins/GrassCacheFNV.dll").is_file(),
+          "game plugin installed, build folder removed")
+    check("NV Test" in organizer.modList().active and
+          organizer.modList().allModsByProfilePriority()[-1] == "NV Test", "enabled at top priority")
+    direct = scratch / "direct"
+    (scratch / "inputs.txt").write_text(script.stdout)
+    subprocess.run([compiler, "--out", str(direct), "--density", "4", "--arguments",
+                    str(scratch / "inputs.txt")], stdout=subprocess.DEVNULL, check=True)
+    check(len(os.listdir(direct)) > 1 and mock.same_tree(direct, out / "Grass"),
+          f"{len(os.listdir(direct))} caches, equal to a direct compiler run")
+
+    ini.write_text(ini.read_text().replace("StartFadePercent=60", "StartFadePercent=75"))
+    build(density=1, distant=9, objects=False)
+    text = ini.read_text()
+    check(not messages and "StartFadePercent=75" in text and "\nCells=9\n" in text and
+          text.count("Cells=") == 1, "a rebuild keeps the player's ini changes and sets the distance")
+    check(not mock.same_tree(direct, out / "Grass"), "density and object check change the output")
+    again = new_vegas.NewVegasDialog(organizer)
+    check((again._density.value(), again._distant.value(), again._objects.isChecked()) == (1, 9, False),
+          "settings are remembered")
+
+    before = {p.name: p.stat().st_mtime_ns for p in (out / "Grass").iterdir()}
+    build(program="/bin/false")
+    check(messages and before == {p.name: p.stat().st_mtime_ns for p in (out / "Grass").iterdir()} and
+          not (out / ".ogc-build").exists(), "a failed build leaves the old caches")
+    build(name="Broken", program="/bin/false")
+    check(messages and not (scratch / "mods" / "Broken").exists(), "a failed first build leaves no mod")
+
+    foreign = scratch / "mods" / "Someone Else"
+    (foreign / "Grass").mkdir(parents=True)
+    (foreign / "Grass" / "WastelandNV.fnvgrass").write_bytes(b"x")
+    organizer.modList().mods.append(mock.FakeMod("Someone Else", foreign))
+    organizer.modList().active.add("Someone Else")
+    window = build(name="Someone Else")
+    check(messages and "not made by this tool" in messages[0] and
+          (foreign / "Grass/WastelandNV.fnvgrass").read_bytes() == b"x", "refuses a mod it did not create")
+    window._mod_name.setText("NV Test")
+    check("Someone Else" in window._notes.text(), "warns about another mod's caches")
+
+    print(f"\n{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -80,6 +80,9 @@ def main() -> int:
     # Undo everything when stopped, too.
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda *_: sys.exit("stopped"))
+    steps = args.steps.read_text()
+    if not args.play and steps.split()[-1:] != ["exit"]:
+        sys.exit(f"{args.steps} does not end with exit, so the game would stay open")
     if game_processes():
         sys.exit("the game is already running")
     if game_processes("modorganizer"):
@@ -117,7 +120,6 @@ def main() -> int:
             (mod / "Grass").mkdir()
             for path in args.cache:
                 shutil.copy2(path, mod / "Grass")
-        steps = args.steps.read_text()
         (out / "steps.txt").write_text(steps)
         (plugins / "GrassOracleFNV.txt").write_text(
             "out Z:" + str(out).replace("/", "\\") + "\n" + steps)
@@ -138,10 +140,20 @@ def main() -> int:
         start = time.time()
         # The game restarts itself through Steam's DRM, so follow the manager,
         # which ends when the game really has.
+        # Longest quiet time a step may take: its own wait and 20 s for loading.
+        waits = [int(n) / (1000 if kind == "ms" else 30)
+                 for kind, n in re.findall(r"(?m)^(ms|frames) (\d+)", steps)]
+        quiet = 20 + max(waits, default=0)
         while manager.poll() is None and (args.play or time.time() - start < args.minutes * 60):
             time.sleep(0.5)
-        if manager.poll() is None:
-            print("time is up")
+            progress = out / "oracle.log"
+            if not args.play and progress.exists() and time.time() - progress.stat().st_mtime > quiet \
+                    and "\nready" in progress.read_text(errors="replace"):
+                print(f"nothing happened for {quiet:.0f} s: stopped")
+                break
+        else:
+            if manager.poll() is None:
+                print("time is up")
         text = (out / "oracle.log").read_text(errors="replace") if (out / "oracle.log").exists() else ""
         print(f"{time.time() - start:.0f} s, plugin", "finished" if text.rstrip().endswith("done") else "did NOT finish")
         return 0 if text.rstrip().endswith("done") else 1

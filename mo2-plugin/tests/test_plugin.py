@@ -25,7 +25,7 @@ import mobase  # noqa: E402
 from PyQt6.QtCore import QDir, QEventLoop, QTimer  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
-from offline_grass_compiler import dialog, inputs  # noqa: E402
+from offline_grass_compiler import dialog, inputs, window as build_window  # noqa: E402
 
 IMPLICIT = ["Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm", "Dragonborn.esm"]
 
@@ -301,7 +301,7 @@ def main(argv):
                                            compiler=compiler)
     out = scratch / "mods" / "OGC Test Cache"
     check(not messages, f"no error dialogs {messages}")
-    check((out / "Grass").is_dir() and not (out / dialog.BUILD_FOLDER).exists(),
+    check((out / "Grass").is_dir() and not (out / build_window.BUILD_FOLDER).exists(),
           "Grass installed, build folder removed")
     check(progress and progress[-1] == 100 and progress == sorted(progress),
           f"progress rises to 100 ({len(progress)} updates)")

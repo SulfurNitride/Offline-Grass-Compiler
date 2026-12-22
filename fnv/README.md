@@ -1,7 +1,8 @@
 # Fallout: New Vegas
 
 Work in progress: a grass cache for New Vegas (1.4.0.525 with xNVSE). It works
-on a developer's machine; nothing here is packaged for players yet.
+on a developer's machine and has a Mod Organizer button
+([mo2-plugin](../mo2-plugin/README.md#fallout-new-vegas)); it is not released yet.
 
 | Folder | What it is |
 |---|---|
@@ -16,6 +17,7 @@ on a developer's machine; nothing here is packaged for players yet.
     cmake -S fnv/compiler -B build/fnv-compiler && cmake --build build/fnv-compiler
     build/fnv-compiler/fnv_grass_tests
     fnv/scripts/build-plugins.sh        # needs the fnv-display-tweaks-builder image
+    scripts/build-compiler-windows.sh   # -> build/fnv-windows/
 
     fnv/scripts/mo2_inputs.py --instance DIR --profile NAME > inputs.txt
     build/fnv-compiler/fnv_grass_compiler --out Grass \

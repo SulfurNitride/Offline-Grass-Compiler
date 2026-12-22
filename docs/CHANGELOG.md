@@ -1,5 +1,18 @@
 # Change log
 
+## 2026-12-21 - A Mod Organizer button for New Vegas
+
+- The Mod Organizer plugin builds New Vegas grass when it manages New Vegas:
+  density (4 recommended), distant grass and the object check, into a mod with
+  `GrassCacheFNV.dll` and its ini. A rebuild keeps ini changes. What both games'
+  windows need moved to `window.py`; the Skyrim window works as before.
+- `mo2-plugin/tests/test_new_vegas.py` builds a real load order through the window
+  and compares it with a direct compiler run.
+- The release scripts build and package the New Vegas compiler for Linux and
+  Windows. The Windows one, run in Wine, writes the same bytes.
+- `run.py` refuses steps without `exit` and stops a game in which nothing happens:
+  a broken step list left it standing until the time limit.
+
 ## 2026-12-21 - No extra pause at cell borders in New Vegas
 
 - Distant cells that are complete stay when the player reaches them, so the game

@@ -1,8 +1,9 @@
-"""Runs offline_compile_plan and reports its events."""
+"""Runs a game's compiler and reports what it says."""
 from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -11,8 +12,8 @@ from PyQt6.QtCore import QObject, QProcess, pyqtSignal
 from .log_text import skipped_cells
 
 
-def default_compiler_path() -> str:
-    name = "offline_compile_plan.exe" if os.name == "nt" else "offline_compile_plan"
+def default_compiler_path(program: str = "offline_compile_plan") -> str:
+    name = program + ".exe" if os.name == "nt" else program
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin", name)
 
 
@@ -110,22 +111,26 @@ class CompilerRunner(QObject):
         self._buffer += bytes(self._process.readAllStandardOutput())
         *lines, self._buffer = self._buffer.split(b"\n")
         for line in lines:
-            # Cell events are many and the window does not use them.
-            if b'"event":"cell"' in line or not line.strip():
-                continue
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            kind = event.get("event")
-            if kind == "error":
-                self._errors.append(str(event.get("message")))
-            elif kind == "complete":
-                self._complete = event
-            cells, plugin = skipped_cells(event)
-            if cells:
-                self._skipped[plugin] = self._skipped.get(plugin, 0) + cells
-            self.compiler_event.emit(event)
+            if line.strip():
+                self._read_line(line)
+
+    def _read_line(self, line: bytes) -> None:
+        # Cell events are many and the window does not use them.
+        if b'"event":"cell"' in line:
+            return
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return
+        kind = event.get("event")
+        if kind == "error":
+            self._errors.append(str(event.get("message")))
+        elif kind == "complete":
+            self._complete = event
+        cells, plugin = skipped_cells(event)
+        if cells:
+            self._skipped[plugin] = self._skipped.get(plugin, 0) + cells
+        self.compiler_event.emit(event)
 
     def _on_error(self, error) -> None:
         if error == QProcess.ProcessError.FailedToStart:
@@ -144,3 +149,19 @@ class CompilerRunner(QObject):
             ok, self._cancelled, exit_code, self._errors,
             self._complete.get("files_published", 0), time.monotonic() - self._started,
             self._skipped))
+
+
+class NewVegasRunner(CompilerRunner):
+    """fnv_grass_compiler: plain lines, the last one "... N files written"."""
+
+    def _read_errors(self) -> None:
+        # The usage text follows a wrong option; the first line says it all.
+        text = bytes(self._process.readAllStandardError()).decode("utf-8", "replace").strip()
+        if text:
+            self._errors.append(text.splitlines()[0].removeprefix("error: "))
+
+    def _read_line(self, line: bytes) -> None:
+        text = line.decode("utf-8", "replace").rstrip()
+        if match := re.search(r"\] (\d+) files written$", text):
+            self._complete = {"files_failed": 0, "files_published": int(match.group(1))}
+        self.message.emit(text)
