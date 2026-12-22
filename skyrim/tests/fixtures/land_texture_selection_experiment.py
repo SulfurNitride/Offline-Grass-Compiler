@@ -12,10 +12,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import pathlib
 import re
-import stat
 import sys
 from typing import Any
 
@@ -40,7 +38,6 @@ MAX_STRING = 160
 MAX_PROVENANCE_STRING = 512
 LABELS = ("K0", "K1", "K2", None)
 RUN_ID_PATTERN = re.compile(r"run-[0-9]{2}\Z")
-_DESCRIPTOR_PARENT = re.compile(r"^/proc/(?:self|[1-9][0-9]*)/fd/[0-9]+$")
 POSITION_KEYS = ("x", "y", "z")
 
 
@@ -48,76 +45,16 @@ class ContractError(ValueError):
     """The held public experiment contract is not satisfied."""
 
 
-def _read_exact(fd: int, size: int) -> bytes:
-    chunks: list[bytes] = []
-    remaining = size
-    while remaining:
-        chunk = os.read(fd, min(1024 * 1024, remaining))
-        if not chunk:
-            raise ContractError("short-read")
-        chunks.append(chunk)
-        remaining -= len(chunk)
-    if os.read(fd, 1):
-        raise ContractError("file-grew")
-    return b"".join(chunks)
-
-
 def _read_held_file(path: pathlib.Path, maximum: int) -> bytes:
-    """Read one bounded regular file without following its final symlink."""
-
-    parent_fd = fd = -1
+    """Read a file of at most `maximum` bytes."""
     try:
-        descriptor_parent = _DESCRIPTOR_PARENT.fullmatch(str(path.parent))
-        if descriptor_parent:
-            parent = path.parent
-            parent_info = os.stat(parent)
-            parent_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
-        else:
-            parent = path.parent.resolve(strict=True)
-            parent_info = None
-            parent_flags = (os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC |
-                            getattr(os, "O_NOFOLLOW", 0))
-        parent_fd = os.open(parent, parent_flags)
-        parent_info = os.fstat(parent_fd)
-        if (
-            not stat.S_ISDIR(parent_info.st_mode)
-            or parent_info.st_uid != os.getuid()
-            or stat.S_IMODE(parent_info.st_mode) & 0o022
-        ):
-            raise ContractError("file-parent-refused")
-        fd = os.open(
-            path.name,
-            os.O_RDONLY | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0),
-            dir_fd=parent_fd,
-        )
-        before = os.fstat(fd)
-        if (
-            not stat.S_ISREG(before.st_mode)
-            or before.st_uid != os.getuid()
-            or stat.S_IMODE(before.st_mode) & 0o022
-            or not 1 <= before.st_size <= maximum
-        ):
-            raise ContractError("file-identity-refused")
-        payload = _read_exact(fd, before.st_size)
-        after = os.fstat(fd)
-        identity = ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
-        if any(getattr(before, field) != getattr(after, field) for field in identity):
-            raise ContractError("held-file-replaced")
-        entry = os.stat(path.name, dir_fd=parent_fd, follow_symlinks=False)
-        if (
-            stat.S_ISLNK(entry.st_mode)
-            or (entry.st_dev, entry.st_ino, entry.st_size)
-            != (before.st_dev, before.st_ino, before.st_size)
-        ):
-            raise ContractError("file-entry-changed")
-        return payload
+        with open(path, "rb") as handle:
+            payload = handle.read(maximum + 1)
     except OSError as error:
         raise ContractError("file-open-refused") from error
-    finally:
-        if fd >= 0:
-            os.close(fd)
-        if parent_fd >= 0:
-            os.close(parent_fd)
+    if not 1 <= len(payload) <= maximum:
+        raise ContractError("file-identity-refused")
+    return payload
 
 
 def _unique_json(payload: bytes, error_prefix: str) -> dict[str, Any]:

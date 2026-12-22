@@ -12,9 +12,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
-import os
 from pathlib import Path
-import stat
 import struct
 import sys
 from typing import Any
@@ -353,46 +351,10 @@ def build_fixture(spec: dict[str, Any] | None = None) -> FixtureArtifact:
 
 
 def _write_output(path: Path, payload: bytes) -> None:
-    fd = parent_fd = -1
-    created = False
-    complete = False
-    identity: tuple[int, int] | None = None
-    try:
-        if not path.is_absolute() or len(payload) > MAX_ARTIFACT_BYTES:
-            raise ContractError("fixture-output-path-or-size-refused")
-        parent = path.parent.resolve(strict=True)
-        if stat.S_ISLNK(path.parent.lstat().st_mode):
-            raise ContractError("fixture-output-parent-refused")
-        info = parent.stat()
-        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o022:
-            raise ContractError("fixture-output-parent-refused")
-        parent_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0))
-        fd = os.open(path.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=parent_fd)
-        created = True
-        item = os.fstat(fd)
-        identity = (item.st_dev, item.st_ino)
-        view = memoryview(payload)
-        while view:
-            count = os.write(fd, view)
-            if count <= 0:
-                raise ContractError("fixture-output-write-refused")
-            view = view[count:]
-        os.fsync(fd)
-        complete = True
-    except OSError as error:
-        raise ContractError("fixture-output-write-refused") from error
-    finally:
-        if fd >= 0:
-            os.close(fd)
-        if created and not complete and parent_fd >= 0 and identity is not None:
-            try:
-                item = os.stat(path.name, dir_fd=parent_fd, follow_symlinks=False)
-                if stat.S_ISREG(item.st_mode) and (item.st_dev, item.st_ino) == identity:
-                    os.unlink(path.name, dir_fd=parent_fd)
-            except OSError:
-                pass
-        if parent_fd >= 0:
-            os.close(parent_fd)
+    if len(payload) > MAX_ARTIFACT_BYTES:
+        raise ContractError("fixture-output-path-or-size-refused")
+    with open(path, "xb") as handle:  # never over another file
+        handle.write(payload)
 
 
 def main(argv: list[str] | None = None) -> int:
