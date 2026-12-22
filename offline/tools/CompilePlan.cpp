@@ -148,8 +148,7 @@ namespace
         // Times NGIO's PrecacheGrass schedule makes the engine generate this
         // cell; each generation appends one CGID document.
         std::size_t ngioGenerations{ 1 };
-        // The centre of the loaded square during the first generation
-        // (--ngio-task-grid only).
+        // The centre of the loaded square during the first generation.
         std::optional<std::array<std::int32_t, 2>> ngioLoadCenter;
         std::string worldspaceEditorId;
         std::optional<std::uint8_t> rawWorldspaceFlags;
@@ -199,7 +198,6 @@ namespace
         std::vector<PlacementTypeSummary> placementTypeSummaries;
         // Placement computed outside the plan loop (in parallel). Kept for
         // assembly unless the job's placement inputs change afterwards.
-        bool placementDeferred{};
         // Held compactly between the passes (ogc/CompactPlacement.h).
         std::shared_ptr<const ogc::CompactPlacement> placementResult;
         // The assembled file, kept for publication.
@@ -224,7 +222,6 @@ namespace
         std::string publicationStatus{ "not-requested" };
         std::string publicationError;
         std::string publishedPath;
-        bool preflightIdentical{};
     };
 
     struct WorldspaceDefinition
@@ -921,21 +918,8 @@ int main(int argc, char** argv)
         return EXIT_FAILURE;
     }
     const auto& cli = parsedCli.options;
-    const bool compileBaseLand = cli.compileBaseLand;
-    const bool generateGrass = cli.generateGrass;
     const bool replaceExisting = cli.replaceExisting;
-    const bool resumeIdentical = cli.resumeIdentical;
-    const bool allowUnverifiedEmptyCgid = cli.allowUnverifiedEmptyCgid;
-    const bool allowUnverifiedNoGrassWorldspace =
-        cli.allowUnverifiedNoGrassWorldspace;
-    const bool allowUnverifiedMissingLtex =
-        cli.allowUnverifiedMissingLtex;
-    const bool skipDuplicateDestinations =
-        cli.skipDuplicateDestinations;
-    const bool ngioTaskGrid = cli.ngioTaskGrid;
-    const bool ngioAppendRegenerations = cli.ngioAppendRegenerations;
-    const bool duplicateLandLastLoaded = cli.duplicateLandLastLoaded;
-    const std::int32_t ngioGridsToLoad = cli.ngioGridsToLoad;
+    constexpr std::int32_t ngioGridsToLoad = 5;  // the engine's uGridsToLoad
     const std::uint32_t threads = cli.threads;
     const bool selfCheck = cli.selfCheck;
     const auto typeDuplicationPolicy = cli.ngioExtendGrassCount ?
@@ -946,41 +930,37 @@ int main(int argc, char** argv)
     const auto& settingsPaths = cli.settingsPaths;
     const auto& settingsOverrides = cli.settingsOverrides;
     const auto& pluginPaths = cli.pluginPaths;
-    if (generateGrass) {
-        const auto outputError =
-            ogc::ValidateCgidOutputRunPath(outputGrassDirectory);
-        if (!outputError.empty()) {
-            EmitError("output Grass directory: " + outputError);
-            return EXIT_FAILURE;
-        }
+    const auto outputError =
+        ogc::ValidateCgidOutputRunPath(outputGrassDirectory);
+    if (!outputError.empty()) {
+        EmitError("output Grass directory: " + outputError);
+        return EXIT_FAILURE;
     }
     const auto pluginCount = pluginPaths.size();
 
     ogc::ExplicitAssetSourcesResult assetSources;
-    if (generateGrass) {
-        std::vector<std::string_view> sourceViews;
-        sourceViews.reserve(assetSourceTexts.size());
-        for (const auto& source : assetSourceTexts) {
-            sourceViews.push_back(source);
-        }
-        const auto parsedSources =
-            ogc::ParseExplicitAssetSourceSpecs(sourceViews);
-        if (!parsedSources) {
-            EmitError(
-                "asset source " +
-                std::to_string(parsedSources.errorInputIndex.value_or(0u)) +
-                ": " + parsedSources.error);
-            return EXIT_FAILURE;
-        }
-        assetSources = ogc::CreateExplicitAssetSources(
-            parsedSources.specifications);
-        if (!assetSources) {
-            EmitError(
-                "asset source " +
-                std::to_string(assetSources.errorInputIndex.value_or(0u)) +
-                ": " + assetSources.error);
-            return EXIT_FAILURE;
-        }
+    std::vector<std::string_view> sourceViews;
+    sourceViews.reserve(assetSourceTexts.size());
+    for (const auto& source : assetSourceTexts) {
+        sourceViews.push_back(source);
+    }
+    const auto parsedSources =
+        ogc::ParseExplicitAssetSourceSpecs(sourceViews);
+    if (!parsedSources) {
+        EmitError(
+            "asset source " +
+            std::to_string(parsedSources.errorInputIndex.value_or(0u)) +
+            ": " + parsedSources.error);
+        return EXIT_FAILURE;
+    }
+    assetSources = ogc::CreateExplicitAssetSources(
+        parsedSources.specifications);
+    if (!assetSources) {
+        EmitError(
+            "asset source " +
+            std::to_string(assetSources.errorInputIndex.value_or(0u)) +
+            ": " + assetSources.error);
+        return EXIT_FAILURE;
     }
 
     const auto fileSettings =
@@ -1005,10 +985,9 @@ int main(int argc, char** argv)
         EmitError("settings error: " + resolvedSettings.error);
         return EXIT_FAILURE;
     }
-    if (compileBaseLand &&
-        (resolvedSettings.value.minGrassSize.effective < 1 ||
+    if (resolvedSettings.value.minGrassSize.effective < 1 ||
         resolvedSettings.value.minGrassSize.effective > 256 ||
-        resolvedSettings.value.maxGrassTypesPerTexure.effective < 0)) {
+        resolvedSettings.value.maxGrassTypesPerTexure.effective < 0) {
         EmitError(
             "settings error: base-LAND mode requires iMinGrassSize 1..256 "
             "and nonnegative iMaxGrassTypesPerTexure");
@@ -1038,19 +1017,14 @@ int main(int argc, char** argv)
         JsonString(OGC_VERSION) + ",\"plugins_total\":" +
         std::to_string(pluginCount) + ",\"input_bytes_total\":" +
         std::to_string(totalBytes) +
-        ",\"placement_mode\":" +
-        JsonString(generateGrass ? "base-land-cgid" :
-            (compileBaseLand ? "base-land-logical" : "plan-only")) +
+        ",\"placement_mode\":\"base-land-cgid\""
         // Fixed fields of schema 1, from the removed collision preflights.
         ",\"collision_scene_mode\":\"not-requested\""
         ",\"collision_scene_native_complete\":null"
         ",\"scene_query_mode\":\"primary-terrain-only\""
         ",\"collision_ray_placement_enabled\":false"
         ",\"estimated_output_bytes\":null,"
-        "\"estimate_status\":" +
-        JsonString(compileBaseLand ? "waiting-for-logical-placement" :
-                                     "waiting-for-placement-model") +
-        ","
+        "\"estimate_status\":\"waiting-for-logical-placement\","
         "\"grass_anchor_model\":\"captured-inset-1-half-extent-128\","
         "\"max_grass_types_per_texture\":" +
         std::to_string(
@@ -1061,20 +1035,17 @@ int main(int argc, char** argv)
         "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\","
         "\"worldspace_scope\":\"all-winning-primary-land-jobs\","
         "\"ngio_worldspace_filter_status\":\"not-applied\","
-        "\"ngio_direct_task_grid_status\":" +
-            std::string(ngioTaskGrid ? "\"applied\"" : "\"not-applied\""));
-    if (generateGrass) {
-        for (const auto& source : assetSources.specifications) {
-            Emit(
-                "\"event\":\"asset-source\",\"index\":" +
-                std::to_string(source.inputIndex) +
-                ",\"kind\":" + JsonString(
-                    source.kind ==
-                        ogc::ExplicitAssetSourceKind::looseDataDirectory ?
-                        "loose" : "bsa") +
-                ",\"path\":" + JsonString(source.path.string()) +
-                ",\"priority\":\"explicit-highest-to-lowest\"");
-        }
+        "\"ngio_direct_task_grid_status\":\"applied\"");
+    for (const auto& source : assetSources.specifications) {
+        Emit(
+            "\"event\":\"asset-source\",\"index\":" +
+            std::to_string(source.inputIndex) +
+            ",\"kind\":" + JsonString(
+                source.kind ==
+                    ogc::ExplicitAssetSourceKind::looseDataDirectory ?
+                    "loose" : "bsa") +
+            ",\"path\":" + JsonString(source.path.string()) +
+            ",\"priority\":\"explicit-highest-to-lowest\"");
     }
     for (std::size_t index = 0;
          index < fileSettings.value.inputs.size();
@@ -1344,75 +1315,71 @@ int main(int argc, char** argv)
     }
 
     std::vector<ogc::BaseLandGrassDefinition> baseLandGrassDefinitions;
-    if (compileBaseLand) {
-        baseLandGrassDefinitions.reserve(grassDefinitions.size());
-        for (const auto& [key, grass] : grassDefinitions) {
-            const ogc::FormKey formKey{ key.first, key.second };
-            const auto runtimeFormId =
-                resolver.value.EncodeRuntimeFormId(formKey);
-            if (!runtimeFormId) {
-                EmitError(
-                    "failed to encode GRAS runtime FormID for " +
-                    FormKeyText(formKey) + ": " + runtimeFormId.error);
-                return EXIT_FAILURE;
-            }
-            bool modelMissing = false;
-            if (generateGrass) {
-                // Only a model that resolves cleanly to "not found" is
-                // skipped; invalid paths and read errors still fail below.
-                const auto normalized =
-                    ogc::NormalizeGrassModelVirtualPath(grass.model);
-                if (normalized) {
-                    const auto asset = ogc::ResolveGrassModelAsset(
-                        normalized.path,
-                        assetSources.sources);
-                    if (asset.status == ogc::AssetReadStatus::notFound) {
-                        modelMissing = true;
-                        Emit(
-                            "\"event\":\"missing-grass-model\",\"grass\":" +
-                            JsonString(FormKeyText(formKey)) +
-                            ",\"model_path\":" +
-                            JsonString(normalized.path) +
-                            ",\"policy\":\"skip-parameter\""
-                            ",\"evidence\":\"engine-tested\"");
-                    } else if (asset.status == ogc::AssetReadStatus::found &&
-                        cli.skipUnreadableGrassModels) {
-                        // A model the compiler cannot decode is skipped like
-                        // a missing one when asked. That the engine also
-                        // skips a NIF it cannot load is an inference, so the
-                        // event says so.
-                        const auto geometry =
-                            ogc::DecodeSseGrassNifGeometry(asset.bytes);
-                        if (!geometry) {
-                            modelMissing = true;
-                            std::string source = asset.provenance.sourceName;
-                            for (const auto& specification : assetSources.specifications) {
-                                if (specification.sourceName == asset.provenance.sourceName) {
-                                    source = specification.path.string();
-                                }
-                            }
-                            Emit(
-                                "\"event\":\"unreadable-grass-model\",\"grass\":" +
-                                JsonString(FormKeyText(formKey)) +
-                                ",\"model_path\":" +
-                                JsonString(normalized.path) +
-                                ",\"source\":" + JsonString(source) +
-                                ",\"bytes\":" + std::to_string(asset.bytes.size()) +
-                                ",\"error\":" + JsonString(geometry.error) +
-                                ",\"policy\":\"skip-parameter\""
-                                ",\"evidence\":\"inference\"");
+    baseLandGrassDefinitions.reserve(grassDefinitions.size());
+    for (const auto& [key, grass] : grassDefinitions) {
+        const ogc::FormKey formKey{ key.first, key.second };
+        const auto runtimeFormId =
+            resolver.value.EncodeRuntimeFormId(formKey);
+        if (!runtimeFormId) {
+            EmitError(
+                "failed to encode GRAS runtime FormID for " +
+                FormKeyText(formKey) + ": " + runtimeFormId.error);
+            return EXIT_FAILURE;
+        }
+        bool modelMissing = false;
+        // Only a model that resolves cleanly to "not found" is
+        // skipped; invalid paths and read errors still fail below.
+        const auto normalized =
+            ogc::NormalizeGrassModelVirtualPath(grass.model);
+        if (normalized) {
+            const auto asset = ogc::ResolveGrassModelAsset(
+                normalized.path,
+                assetSources.sources);
+            if (asset.status == ogc::AssetReadStatus::notFound) {
+                modelMissing = true;
+                Emit(
+                    "\"event\":\"missing-grass-model\",\"grass\":" +
+                    JsonString(FormKeyText(formKey)) +
+                    ",\"model_path\":" +
+                    JsonString(normalized.path) +
+                    ",\"policy\":\"skip-parameter\""
+                    ",\"evidence\":\"engine-tested\"");
+            } else if (asset.status == ogc::AssetReadStatus::found &&
+                cli.skipUnreadableGrassModels) {
+                // A model the compiler cannot decode is skipped like
+                // a missing one when asked. That the engine also
+                // skips a NIF it cannot load is an inference, so the
+                // event says so.
+                const auto geometry =
+                    ogc::DecodeSseGrassNifGeometry(asset.bytes);
+                if (!geometry) {
+                    modelMissing = true;
+                    std::string source = asset.provenance.sourceName;
+                    for (const auto& specification : assetSources.specifications) {
+                        if (specification.sourceName == asset.provenance.sourceName) {
+                            source = specification.path.string();
                         }
                     }
+                    Emit(
+                        "\"event\":\"unreadable-grass-model\",\"grass\":" +
+                        JsonString(FormKeyText(formKey)) +
+                        ",\"model_path\":" +
+                        JsonString(normalized.path) +
+                        ",\"source\":" + JsonString(source) +
+                        ",\"bytes\":" + std::to_string(asset.bytes.size()) +
+                        ",\"error\":" + JsonString(geometry.error) +
+                        ",\"policy\":\"skip-parameter\""
+                        ",\"evidence\":\"inference\"");
                 }
             }
-            baseLandGrassDefinitions.push_back(
-                ogc::BaseLandGrassDefinition{
-                    formKey,
-                    &grass,
-                    runtimeFormId.value,
-                    modelMissing,
-                });
         }
+        baseLandGrassDefinitions.push_back(
+            ogc::BaseLandGrassDefinition{
+                formKey,
+                &grass,
+                runtimeFormId.value,
+                modelMissing,
+            });
     }
 
     std::vector<Key> worldspaceNodeKeys;
@@ -1582,7 +1549,7 @@ int main(int argc, char** argv)
                 }
                 job.placementTypeSummaries.push_back(std::move(summary));
             }
-            if (generateGrass && !placement) {
+            if (!placement) {
                 job.assemblyStatus = "blocked-placement";
                 job.assemblyError = placement.error;
             }
@@ -1763,7 +1730,6 @@ int main(int argc, char** argv)
     };
     // Placement needs only the job's own inputs,
     // so it runs after the loop, in parallel.
-    const bool deferPlacement = compileBaseLand;
     phases.Mark("plan-cells");
     const auto planningStarted = std::chrono::steady_clock::now();
     double slowestLandSeconds = -1.0;
@@ -2057,19 +2023,6 @@ int main(int argc, char** argv)
                         };
                     }
 
-                    std::optional<ogc::BaseLandCompileResult> placement;
-                    if (compileBaseLand && !deferPlacement) {
-                        placement = ogc::CompileBaseLandCell(
-                            ogc::LandscapeSurfaceCellView{
-                                *cellDefinition->second.record.coordinates,
-                                &landscape.value,
-                            },
-                            effectiveGrassLinks,
-                            baseLandGrassDefinitions,
-                            waterResolution,
-                            compileSettings);
-                    }
-
                     CellJob job{};
                     job.worldspace = *worldspace.value;
                     job.cell = *cell.value;
@@ -2123,27 +2076,18 @@ int main(int argc, char** argv)
                     job.perTextureCappedAnchorLinks =
                         perTextureCappedAnchorLinks;
                     job.totalCappedAnchorLinks = totalCappedAnchorLinks;
-                    job.placementDeferred = deferPlacement;
-                    if (placement && !applyPlacementSummary(job, *placement)) {
-                        EmitError("logical placement payload size overflowed");
-                        return EXIT_FAILURE;
-                    }
                     job.effectiveGrassLinks = std::move(effectiveGrassLinks);
                     jobs.push_back(std::move(job));
                 }
             }
         }
         if ((position + 1) % 4096 == 0 || position + 1 == winners.value.size()) {
-            const auto elapsed = SecondsSince(planningStarted);
             Emit(
                 "\"event\":\"progress\",\"stage\":\"plan\","
                 "\"completed\":" + std::to_string(position + 1) +
                 ",\"total\":" + std::to_string(winners.value.size()) +
                 ",\"cells_discovered\":" + std::to_string(jobs.size()) +
-                ",\"eta_seconds\":" +
-                (compileBaseLand ? std::string("null") :
-                    std::to_string(EstimateRemaining(
-                        elapsed, position + 1, winners.value.size()))));
+                ",\"eta_seconds\":null");
         }
     }
 
@@ -2166,15 +2110,12 @@ int main(int argc, char** argv)
     const auto soulCairnInitializationSnapshot =
         std::move(soulCairnInitializationContexts);
 
-    // NGIO's PrecacheGrass schedule (--ngio-task-grid). Simulated before
+    // NGIO's PrecacheGrass schedule. Simulated before
     // placement: the neighbour LAND rule needs each cell's load centre.
     std::map<Key, std::set<std::array<std::int32_t, 2>>> existingCells;
     std::map<std::tuple<Key, std::int32_t, std::int32_t>, const CellDefinition*>
         childCellAt;
     for (const auto& winner : winners.value) {
-        if (!ngioTaskGrid) {
-            break;
-        }
         const auto& input = inputs[winner.pluginIndex];
         const auto& record =
             input.snapshot.Index().records[winner.recordIndex];
@@ -2231,7 +2172,7 @@ int main(int argc, char** argv)
     const std::set<std::array<std::int32_t, 2>> noCells;
     std::vector<ogc::NgioWorldTaskSchedule> schedules(worldOrder.size());
     std::vector<float> scheduleSeconds(worldOrder.size(), -1.0F);
-    ParallelFor(ngioTaskGrid ? worldOrder.size() : 0u, threads, [&](std::size_t index) {
+    ParallelFor(worldOrder.size(), threads, [&](std::size_t index) {
         const ItemTimer timer{ scheduleSeconds[index] };
         const auto cells = existingCells.find(worldOrder[index]->first);
         schedules[index] = ogc::SimulateNgioWorldTaskSchedule(
@@ -2242,29 +2183,23 @@ int main(int argc, char** argv)
     phases.Items("ngio-schedule", scheduleSeconds, [&](std::size_t index) {
         return worldOrder[index]->second.record.editorId;
     });
-    if (ngioTaskGrid) {
-        std::map<Key, std::size_t> worldIndexOf;
-        for (std::size_t index = 0; index < worldOrder.size(); ++index) {
-            worldIndexOf.emplace(worldOrder[index]->first, index);
+    std::map<Key, std::size_t> worldIndexOf;
+    for (std::size_t index = 0; index < worldOrder.size(); ++index) {
+        worldIndexOf.emplace(worldOrder[index]->first, index);
+    }
+    for (auto& job : jobs) {
+        const auto world = worldIndexOf.find(MakeKey(job.worldspace));
+        if (world == worldIndexOf.end()) {
+            continue;
         }
-        for (auto& job : jobs) {
-            const auto world = worldIndexOf.find(MakeKey(job.worldspace));
-            if (world == worldIndexOf.end()) {
-                continue;
-            }
-            const auto& centers = schedules[world->second].firstLoadCenter;
-            const auto center = centers.find(job.coordinates);
-            if (center != centers.end()) {
-                job.ngioLoadCenter = center->second;
-            }
+        const auto& centers = schedules[world->second].firstLoadCenter;
+        const auto center = centers.find(job.coordinates);
+        if (center != centers.end()) {
+            job.ngioLoadCenter = center->second;
         }
     }
 
     if (cli.objectAware) {
-        if (!ngioTaskGrid) {
-            EmitError("--mode object-aware needs the NGIO task grid");
-            return EXIT_FAILURE;
-        }
         phases.Mark("object-scene-wait");
         objectScene = objectSceneBuild.get();
         phases.Mark("object-settings");
@@ -2397,9 +2332,6 @@ int main(int argc, char** argv)
             ",\"cliff_forms\":" + std::to_string(cliffForms) +
             ",\"cliff_instances\":" + std::to_string(cliffInstanceCount) +
             ",\"warnings\":[" + listWarnings + "]");
-        if (cli.ngioCapsuleRadius) {
-            objectCapsule.radius = *cli.ngioCapsuleRadius;
-        }
         // NGIO's world order: the TESDataHandler WRLD form array (each world
         // where its defining plugin adds it), run from the back.
         for (std::size_t p = 0; p < inputs.size(); ++p) {
@@ -2445,8 +2377,8 @@ int main(int argc, char** argv)
             ",\"instances\":" + std::to_string(counters.instances) +
             ",\"models\":" + std::to_string(counters.models) +
             ",\"pieces\":" + std::to_string(counters.pieces) +
-            ",\"capsule_radius\":" + (cli.ngioCapsuleRadius ?
-                std::to_string(objectCapsule.radius) : std::string("null")) +
+            // Fixed: the radius is derived later (object-capsule-radius).
+            ",\"capsule_radius\":null"
             ",\"unsupported\":{" + unsupported + "}" +
             ",\"visual_models\":" + std::to_string(counters.visualModels) +
             ",\"visual_triangles\":" + std::to_string(counters.visualTriangles) +
@@ -2455,213 +2387,203 @@ int main(int argc, char** argv)
     }
 
 
-    if (deferPlacement) {
-        // The same inputs the plan loop used: the decoded LAND, the planned
-        // Soul Cairn initialization, the effective grass links and the water.
-        std::vector<std::optional<ogc::BaseLandCompileResult>> placements(
-            jobs.size());
-        // Each result is compacted as soon as its cell is placed, so the
-        // full per-batch form of every cell is never held at once.
-        std::vector<std::shared_ptr<const ogc::CompactPlacement>> compactPlacements(
-            jobs.size());
-        std::vector<std::string> placementFailures(jobs.size());
-        const auto deferredLandscape = [&](const auto& job, std::string& error)
-            -> std::optional<ogc::LandscapeRecord> {
-            const auto& input = inputs[job.winningPluginIndex];
-            const auto& record =
-                input.snapshot.Index().records[job.winningRecordIndex];
-            const auto payload =
-                ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
-            if (!payload) {
-                error = input.path.string() + ": " + payload.error;
-                return std::nullopt;
-            }
-            auto landscape = ogc::DecodeLandscapeRecord(payload.bytes, record);
-            if (!landscape) {
-                error = input.path.string() + ": " + landscape.error;
-                return std::nullopt;
-            }
-            if (job.soulCairnInitializationIndex != kNoSoulCairnInitialization &&
-                !ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
-                    landscape.value,
-                    soulCairnInitializationSnapshot[
-                        job.soulCairnInitializationIndex])) {
-                error = "planned Soul Cairn initialization was rejected on replay";
-                return std::nullopt;
-            }
-            if (job.missingHeightLandDefault &&
-                !ogc::ApplyMissingHeightLandInitialization(
-                    landscape.value,
-                    *job.missingHeightLandDefault)) {
-                error = "planned missing-height LAND initialization was rejected on replay";
-                return std::nullopt;
-            }
-            return std::move(landscape.value);
-        };
-        // Object-aware without --ngio-capsule-radius: NGIO keeps its first
-        // check's radius for the process. The first check is the first
-        // candidate of the first cell NGIO generates that has one: worlds in
-        // reverse form-array order (0173e22 src/GidFileCache.cpp:388-409,
-        // 435-440), load centres in schedule order, the centre cell first
-        // (Inference, 3 of 3 launches), then the visit's other new cells
-        // row by row from the bottom left. A cell's first candidate does not
-        // depend on the radius, so the cells are placed until one has one.
-        phases.Mark("ngio-radius");
-        if (objectScene.world && !cli.ngioCapsuleRadius) {
-            std::map<std::tuple<Key, std::int32_t, std::int32_t>, std::size_t> jobAt;
-            for (std::size_t index = 0; index < jobs.size(); ++index) {
-                if (jobs[index].placementDeferred) {
-                    jobAt.emplace(std::make_tuple(MakeKey(jobs[index].worldspace),
-                        jobs[index].coordinates[0], jobs[index].coordinates[1]), index);
-                }
-            }
-            const auto lower = [](std::string text) {
-                for (auto& c : text) {
-                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                }
-                return text;
-            };
-            // NGIO's visits in order; a restart begins a new process after
-            // the named centre (--ngio-restart-after).
-            struct Visit
-            {
-                Key world;
-                std::size_t schedule;
-                std::array<std::int32_t, 2> centre;
-                std::size_t launch;
-            };
-            std::vector<Visit> visits;
-            std::size_t launch = 0;
-            for (const auto& world : objectWorldVisitOrder) {
-                const auto schedule = objectScheduleOf.find(world);
-                if (schedule == objectScheduleOf.end()) {
-                    continue;
-                }
-                const auto definition = worldspaceDefinitions.find(world);
-                const auto editor = definition == worldspaceDefinitions.end() ?
-                    std::string() : lower(definition->second.record.editorId);
-                for (const auto& centre : schedules[schedule->second].centers) {
-                    visits.push_back({ world, schedule->second, centre, launch });
-                    for (const auto& restart : cli.ngioRestartsAfter) {
-                        if (lower(restart.worldspace) == editor &&
-                            restart.x == centre[0] && restart.y == centre[1]) {
-                            ++launch;
-                        }
-                    }
-                }
-            }
-            objectLaunchRadius.assign(launch + 1, objectCapsule.radius);
-            std::vector<std::string> decidedAt(launch + 1);
-            std::vector<bool> derived(launch + 1, false);
-            for (const auto& visit : visits) {
-                objectVisitLaunch.emplace(
-                    std::make_tuple(visit.world, visit.centre[0], visit.centre[1]), visit.launch);
-                objectWorldFirstLaunch.emplace(visit.world, visit.launch);
-                if (derived[visit.launch]) {
-                    continue;
-                }
-                const auto& plan = schedules[visit.schedule];
-                const auto& centre = visit.centre;
-                // A process's first check is in the first cell NGIO loads:
-                // the grid row by row from the bottom left (runs C and C2).
-                std::vector<std::array<std::int32_t, 2>> cells;
-                for (std::int32_t dy = -ngioGridsToLoad / 2; dy <= ngioGridsToLoad / 2; ++dy) {
-                    for (std::int32_t dx = -ngioGridsToLoad / 2; dx <= ngioGridsToLoad / 2; ++dx) {
-                        {
-                            cells.push_back({ centre[0] + dx, centre[1] + dy });
-                        }
-                    }
-                }
-                for (const auto& cell : cells) {
-                    const auto first = plan.firstLoadCenter.find(cell);
-                    if (first == plan.firstLoadCenter.end() || first->second != centre) {
-                        continue;
-                    }
-                    const auto found = jobAt.find(std::make_tuple(visit.world, cell[0], cell[1]));
-                    if (found == jobAt.end()) {
-                        continue;
-                    }
-                    const auto& job = jobs[found->second];
-                    std::string error;
-                    const auto landscape = deferredLandscape(job, error);
-                    if (!landscape) {
-                        continue;
-                    }
-                    std::optional<float> radius;
-                    (void)placeEngineCell(job, *landscape, &radius);
-                    if (radius) {
-                        objectLaunchRadius[visit.launch] = *radius;
-                        derived[visit.launch] = true;
-                        decidedAt[visit.launch] = job.worldspaceEditorId + "(" +
-                            std::to_string(cell[0]) + "," + std::to_string(cell[1]) + ")";
-                        break;
-                    }
-                }
-            }
-            objectChecks = 0;
-            objectRejections = 0;
-            for (std::size_t l = 0; l < objectLaunchRadius.size(); ++l) {
-                Emit("\"event\":\"object-capsule-radius\",\"launch\":" +
-                    std::to_string(l + 1) + ",\"radius\":" +
-                    std::to_string(objectLaunchRadius[l]) + ",\"source\":" +
-                    JsonString(derived[l] ? "first-check" : "default") +
-                    ",\"cell\":" + JsonString(decidedAt[l]));
-            }
-            objectCapsule.radius = objectLaunchRadius.front();
+    // The same inputs the plan loop used: the decoded LAND, the planned
+    // Soul Cairn initialization, the effective grass links and the water.
+    std::vector<std::optional<ogc::BaseLandCompileResult>> placements(
+        jobs.size());
+    // Each result is compacted as soon as its cell is placed, so the
+    // full per-batch form of every cell is never held at once.
+    std::vector<std::shared_ptr<const ogc::CompactPlacement>> compactPlacements(
+        jobs.size());
+    std::vector<std::string> placementFailures(jobs.size());
+    const auto deferredLandscape = [&](const auto& job, std::string& error)
+        -> std::optional<ogc::LandscapeRecord> {
+        const auto& input = inputs[job.winningPluginIndex];
+        const auto& record =
+            input.snapshot.Index().records[job.winningRecordIndex];
+        const auto payload =
+            ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
+        if (!payload) {
+            error = input.path.string() + ": " + payload.error;
+            return std::nullopt;
         }
-        // Each worker writes only its own job; failures are reported in job
-        // order below.
-        std::vector<char> summaryOverflowed(jobs.size());
-        phases.Mark("place-cells");
-        std::vector<float> placeSeconds(jobs.size(), -1.0F);
-        ParallelFor(jobs.size(), threads, [&](std::size_t index) {
-            auto& job = jobs[index];
-            if (!job.placementDeferred) {
-                return;
-            }
-            const ItemTimer timer{ placeSeconds[index] };
-            auto landscape = deferredLandscape(job, placementFailures[index]);
-            if (!landscape) {
-                return;
-            }
-            placements[index] = placeEngineCell(job, *landscape);
-            if (placements[index] && !applyPlacementSummary(job, *placements[index])) {
-                summaryOverflowed[index] = 1;
-            }
-            if (placements[index] && generateGrass && !selfCheck) {
-                auto compact = ogc::CompactPlacementResult(*placements[index]);
-                if (!compact) {
-                    placementFailures[index] = "placement result does not fit the compact form";
-                    placements[index].reset();
-                    return;
-                }
-                compactPlacements[index] =
-                    std::make_shared<const ogc::CompactPlacement>(std::move(*compact));
-                placements[index].reset();
-                placements[index].emplace();  // marks the cell as placed
-            }
-        });
-        phases.Items("place-cells", placeSeconds,
-            [&](std::size_t index) { return CellText(jobs[index]); });
+        auto landscape = ogc::DecodeLandscapeRecord(payload.bytes, record);
+        if (!landscape) {
+            error = input.path.string() + ": " + landscape.error;
+            return std::nullopt;
+        }
+        if (job.soulCairnInitializationIndex != kNoSoulCairnInitialization &&
+            !ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
+                landscape.value,
+                soulCairnInitializationSnapshot[
+                    job.soulCairnInitializationIndex])) {
+            error = "planned Soul Cairn initialization was rejected on replay";
+            return std::nullopt;
+        }
+        if (job.missingHeightLandDefault &&
+            !ogc::ApplyMissingHeightLandInitialization(
+                landscape.value,
+                *job.missingHeightLandDefault)) {
+            error = "planned missing-height LAND initialization was rejected on replay";
+            return std::nullopt;
+        }
+        return std::move(landscape.value);
+    };
+    // Object-aware: NGIO keeps its first
+    // check's radius for the process. The first check is the first
+    // candidate of the first cell NGIO generates that has one: worlds in
+    // reverse form-array order (0173e22 src/GidFileCache.cpp:388-409,
+    // 435-440), load centres in schedule order, the centre cell first
+    // (Inference, 3 of 3 launches), then the visit's other new cells
+    // row by row from the bottom left. A cell's first candidate does not
+    // depend on the radius, so the cells are placed until one has one.
+    phases.Mark("ngio-radius");
+    if (objectScene.world) {
+        std::map<std::tuple<Key, std::int32_t, std::int32_t>, std::size_t> jobAt;
         for (std::size_t index = 0; index < jobs.size(); ++index) {
-            auto& job = jobs[index];
-            if (!job.placementDeferred) {
+            jobAt.emplace(std::make_tuple(MakeKey(jobs[index].worldspace),
+                jobs[index].coordinates[0], jobs[index].coordinates[1]), index);
+        }
+        const auto lower = [](std::string text) {
+            for (auto& c : text) {
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            }
+            return text;
+        };
+        // NGIO's visits in order; a restart begins a new process after
+        // the named centre (--ngio-restart-after).
+        struct Visit
+        {
+            Key world;
+            std::size_t schedule;
+            std::array<std::int32_t, 2> centre;
+            std::size_t launch;
+        };
+        std::vector<Visit> visits;
+        std::size_t launch = 0;
+        for (const auto& world : objectWorldVisitOrder) {
+            const auto schedule = objectScheduleOf.find(world);
+            if (schedule == objectScheduleOf.end()) {
                 continue;
             }
-            if (!placementFailures[index].empty() || !placements[index]) {
-                EmitError(placementFailures[index].empty() ?
-                    "deferred placement did not run" : placementFailures[index]);
-                return EXIT_FAILURE;
+            const auto definition = worldspaceDefinitions.find(world);
+            const auto editor = definition == worldspaceDefinitions.end() ?
+                std::string() : lower(definition->second.record.editorId);
+            for (const auto& centre : schedules[schedule->second].centers) {
+                visits.push_back({ world, schedule->second, centre, launch });
+                for (const auto& restart : cli.ngioRestartsAfter) {
+                    if (lower(restart.worldspace) == editor &&
+                        restart.x == centre[0] && restart.y == centre[1]) {
+                        ++launch;
+                    }
+                }
             }
-            if (summaryOverflowed[index] != 0) {
-                EmitError("logical placement payload size overflowed");
-                return EXIT_FAILURE;
-            }
-            if (generateGrass && !selfCheck) {
-                job.placementResult = std::move(compactPlacements[index]);
-            }
-            placements[index].reset();
         }
+        objectLaunchRadius.assign(launch + 1, objectCapsule.radius);
+        std::vector<std::string> decidedAt(launch + 1);
+        std::vector<bool> derived(launch + 1, false);
+        for (const auto& visit : visits) {
+            objectVisitLaunch.emplace(
+                std::make_tuple(visit.world, visit.centre[0], visit.centre[1]), visit.launch);
+            objectWorldFirstLaunch.emplace(visit.world, visit.launch);
+            if (derived[visit.launch]) {
+                continue;
+            }
+            const auto& plan = schedules[visit.schedule];
+            const auto& centre = visit.centre;
+            // A process's first check is in the first cell NGIO loads:
+            // the grid row by row from the bottom left (runs C and C2).
+            std::vector<std::array<std::int32_t, 2>> cells;
+            for (std::int32_t dy = -ngioGridsToLoad / 2; dy <= ngioGridsToLoad / 2; ++dy) {
+                for (std::int32_t dx = -ngioGridsToLoad / 2; dx <= ngioGridsToLoad / 2; ++dx) {
+                    {
+                        cells.push_back({ centre[0] + dx, centre[1] + dy });
+                    }
+                }
+            }
+            for (const auto& cell : cells) {
+                const auto first = plan.firstLoadCenter.find(cell);
+                if (first == plan.firstLoadCenter.end() || first->second != centre) {
+                    continue;
+                }
+                const auto found = jobAt.find(std::make_tuple(visit.world, cell[0], cell[1]));
+                if (found == jobAt.end()) {
+                    continue;
+                }
+                const auto& job = jobs[found->second];
+                std::string error;
+                const auto landscape = deferredLandscape(job, error);
+                if (!landscape) {
+                    continue;
+                }
+                std::optional<float> radius;
+                (void)placeEngineCell(job, *landscape, &radius);
+                if (radius) {
+                    objectLaunchRadius[visit.launch] = *radius;
+                    derived[visit.launch] = true;
+                    decidedAt[visit.launch] = job.worldspaceEditorId + "(" +
+                        std::to_string(cell[0]) + "," + std::to_string(cell[1]) + ")";
+                    break;
+                }
+            }
+        }
+        objectChecks = 0;
+        objectRejections = 0;
+        for (std::size_t l = 0; l < objectLaunchRadius.size(); ++l) {
+            Emit("\"event\":\"object-capsule-radius\",\"launch\":" +
+                std::to_string(l + 1) + ",\"radius\":" +
+                std::to_string(objectLaunchRadius[l]) + ",\"source\":" +
+                JsonString(derived[l] ? "first-check" : "default") +
+                ",\"cell\":" + JsonString(decidedAt[l]));
+        }
+        objectCapsule.radius = objectLaunchRadius.front();
+    }
+    // Each worker writes only its own job; failures are reported in job
+    // order below.
+    std::vector<char> summaryOverflowed(jobs.size());
+    phases.Mark("place-cells");
+    std::vector<float> placeSeconds(jobs.size(), -1.0F);
+    ParallelFor(jobs.size(), threads, [&](std::size_t index) {
+        auto& job = jobs[index];
+        const ItemTimer timer{ placeSeconds[index] };
+        auto landscape = deferredLandscape(job, placementFailures[index]);
+        if (!landscape) {
+            return;
+        }
+        placements[index] = placeEngineCell(job, *landscape);
+        if (placements[index] && !applyPlacementSummary(job, *placements[index])) {
+            summaryOverflowed[index] = 1;
+        }
+        if (placements[index] && !selfCheck) {
+            auto compact = ogc::CompactPlacementResult(*placements[index]);
+            if (!compact) {
+                placementFailures[index] = "placement result does not fit the compact form";
+                placements[index].reset();
+                return;
+            }
+            compactPlacements[index] =
+                std::make_shared<const ogc::CompactPlacement>(std::move(*compact));
+            placements[index].reset();
+            placements[index].emplace();  // marks the cell as placed
+        }
+    });
+    phases.Items("place-cells", placeSeconds,
+        [&](std::size_t index) { return CellText(jobs[index]); });
+    for (std::size_t index = 0; index < jobs.size(); ++index) {
+        auto& job = jobs[index];
+        if (!placementFailures[index].empty() || !placements[index]) {
+            EmitError(placementFailures[index].empty() ?
+                "deferred placement did not run" : placementFailures[index]);
+            return EXIT_FAILURE;
+        }
+        if (summaryOverflowed[index] != 0) {
+            EmitError("logical placement payload size overflowed");
+            return EXIT_FAILURE;
+        }
+        if (!selfCheck) {
+            job.placementResult = std::move(compactPlacements[index]);
+        }
+        placements[index].reset();
     }
     phases.Mark("ngio-task-grid");
     std::ranges::sort(jobs, [](const CellJob& left, const CellJob& right) {
@@ -2679,1094 +2601,970 @@ int main(int argc, char** argv)
     neighborCache.Reset();
     EmitLandSupplierConflicts(jobs, inputs, cellDefinitions);
 
-    if (ngioTaskGrid) {
-        // Publish exactly the cells NGIO's PrecacheGrass scheduler loads, and
-        // build UseLandData child worlds from their parent's LAND. Both rules
-        // are confirmed by experiments/engine-reference-sweep.md.
-        const auto landOwner = [&](const Key& start) -> std::optional<Key> {
-            auto current = start;
-            for (std::size_t depth = 0;
-                 depth <= worldspaceDefinitions.size();
-                 ++depth) {
-                const auto found = worldspaceDefinitions.find(current);
-                if (found == worldspaceDefinitions.end()) {
-                    return std::nullopt;
-                }
-                const auto& record = found->second.record;
-                if (!record.parent ||
-                    (record.parent->flags &
-                        ogc::kWorldspaceParentUseLandData) == 0) {
-                    return current;
-                }
-                if (!found->second.resolvedParent) {
-                    return std::nullopt;
-                }
-                current = MakeKey(*found->second.resolvedParent);
+    // Publish exactly the cells NGIO's PrecacheGrass scheduler loads, and
+    // build UseLandData child worlds from their parent's LAND. Both rules
+    // are confirmed by experiments/engine-reference-sweep.md.
+    const auto landOwner = [&](const Key& start) -> std::optional<Key> {
+        auto current = start;
+        for (std::size_t depth = 0;
+             depth <= worldspaceDefinitions.size();
+             ++depth) {
+            const auto found = worldspaceDefinitions.find(current);
+            if (found == worldspaceDefinitions.end()) {
+                return std::nullopt;
             }
-            return std::nullopt;
-        };
-
-        std::map<std::tuple<Key, std::int32_t, std::int32_t>, std::size_t>
-            jobByCell;
-        for (std::size_t index = 0; index < jobs.size(); ++index) {
-            jobByCell.emplace(
-                std::make_tuple(
-                    MakeKey(jobs[index].worldspace),
-                    jobs[index].coordinates[0],
-                    jobs[index].coordinates[1]),
-                index);
-        }
-
-
-        std::vector<CellJob> scheduled;
-        scheduled.reserve(jobs.size());
-        for (std::size_t worldIndex = 0; worldIndex < worldOrder.size(); ++worldIndex) {
-            const auto& worldKey = worldOrder[worldIndex]->first;
-            const auto& definition = worldOrder[worldIndex]->second;
-            const auto cells = existingCells.find(worldKey);
-            const auto fixedCenterCell = fixedCenterOf(definition);
-            const auto& schedule = schedules[worldIndex];
-            const auto generationsAt =
-                [&](const std::array<std::int32_t, 2>& cell) -> std::size_t {
-                const auto found = schedule.generations.find(cell);
-                return found == schedule.generations.end() ? 1u : found->second;
-            };
-            const auto loadCenterAt = [&](const std::array<std::int32_t, 2>& cell)
-                -> std::optional<std::array<std::int32_t, 2>> {
-                const auto found = schedule.firstLoadCenter.find(cell);
-                if (found == schedule.firstLoadCenter.end()) {
-                    return std::nullopt;
-                }
-                return found->second;
-            };
-            const auto owner = landOwner(worldKey);
-            std::size_t kept = 0;
-            std::size_t omitted = 0;
-            std::size_t parentLand = 0;
-            std::size_t missingParentLand = 0;
-            if (owner && *owner != worldKey) {
-                for (const auto& cell : schedule.loadedCells) {
-                    const auto source = jobByCell.find(
-                        std::make_tuple(*owner, cell[0], cell[1]));
-                    if (source == jobByCell.end()) {
-                        ++missingParentLand;
-                        continue;
-                    }
-                    auto clone = jobs[source->second];
-                    clone.worldspaceEditorId = definition.record.editorId;
-                    clone.rawWorldspaceFlags = definition.record.flags;
-                    // The child's own CELL supplies the water level when it
-                    // has one.
-                    const auto childCell = childCellAt.find(
-                        std::make_tuple(worldKey, cell[0], cell[1]));
-                    const auto childIndex = worldspaceNodeIndexes.find(worldKey);
-                    if (childCell != childCellAt.end() &&
-                        childIndex != worldspaceNodeIndexes.end()) {
-                        clone.cellFlags = childCell->second->record.flags;
-                        clone.cellWaterLevel = childCell->second->record.waterLevel;
-                        clone.waterResolution = ogc::ResolveExteriorCellWater(
-                            childCell->second->record.flags,
-                            childCell->second->record.waterLevel,
-                            worldspaceWaterNodes,
-                            childIndex->second);
-                        clone.placementResult.reset();
-                    } else if (childIndex != worldspaceNodeIndexes.end()) {
-                        // No child CELL: the engine builds a temporary cell
-                        // that has no XCLW of its own. Its water is the child
-                        // world's default, following UseWaterData, and not
-                        // the parent CELL's level. Confirmed on 17 corpus
-                        // leaves in RiftenWorld, SolitudeWorld,
-                        // WhiterunDragonsreachWorld and WindhelmPitWorldspace.
-                        clone.waterResolution = ogc::ResolveWorldspaceDefaultWater(
-                            worldspaceWaterNodes,
-                            childIndex->second);
-                        clone.placementResult.reset();
-                    }
-                    clone.ngioGenerations = generationsAt(cell);
-                    clone.ngioLoadCenter = loadCenterAt(cell);
-                    scheduled.push_back(std::move(clone));
-                    ++parentLand;
-                }
-                for (const auto& job : jobs) {
-                    omitted += MakeKey(job.worldspace) == worldKey;
-                }
-            } else {
-                for (const auto& job : jobs) {
-                    if (MakeKey(job.worldspace) != worldKey) {
-                        continue;
-                    }
-                    if (schedule.loadedCells.contains(job.coordinates)) {
-                        scheduled.push_back(job);
-                        scheduled.back().ngioGenerations =
-                            generationsAt(job.coordinates);
-                        scheduled.back().ngioLoadCenter =
-                            loadCenterAt(job.coordinates);
-                        ++kept;
-                    } else {
-                        ++omitted;
-                    }
-                }
+            const auto& record = found->second.record;
+            if (!record.parent ||
+                (record.parent->flags &
+                    ogc::kWorldspaceParentUseLandData) == 0) {
+                return current;
             }
-            Emit(
-                "\"event\":\"ngio-task-grid\",\"worldspace\":" +
-                JsonString(FormKeyText(ogc::FormKey{
-                    worldKey.first, worldKey.second })) +
-                ",\"editor_id\":" + JsonString(definition.record.editorId) +
-                ",\"existing_cells\":" +
-                std::to_string(cells == existingCells.end() ?
-                    0u : cells->second.size()) +
-                ",\"centers\":" + std::to_string(schedule.centers.size()) +
-                ",\"center_list\":[" + [&] {
-                    std::string list;
-                    for (const auto& center : schedule.centers) {
-                        if (!list.empty()) {
-                            list += ",";
-                        }
-                        list += "[" + std::to_string(center[0]) + "," +
-                            std::to_string(center[1]) + "]";
-                    }
-                    return list;
-                }() + "]" +
-                ",\"fixed_center_cell\":" + (fixedCenterCell ?
-                    "[" + std::to_string((*fixedCenterCell)[0]) + "," +
-                        std::to_string((*fixedCenterCell)[1]) + "]" :
-                    std::string("null")) +
-                ",\"loaded_cells\":" +
-                std::to_string(schedule.loadedCells.size()) +
-                ",\"land_owner\":" + (owner ? JsonString(FormKeyText(
-                    ogc::FormKey{ owner->first, owner->second })) :
-                    std::string("null")) +
-                ",\"kept_jobs\":" + std::to_string(kept) +
-                ",\"omitted_jobs\":" + std::to_string(omitted) +
-                ",\"parent_land_jobs\":" + std::to_string(parentLand) +
-                ",\"loaded_cells_without_parent_land\":" +
-                std::to_string(missingParentLand));
+            if (!found->second.resolvedParent) {
+                return std::nullopt;
+            }
+            current = MakeKey(*found->second.resolvedParent);
         }
-        jobs = std::move(scheduled);
-        neighborCache.Reset();
+        return std::nullopt;
+    };
+
+    std::map<std::tuple<Key, std::int32_t, std::int32_t>, std::size_t>
+        jobByCell;
+    for (std::size_t index = 0; index < jobs.size(); ++index) {
+        jobByCell.emplace(
+            std::make_tuple(
+                MakeKey(jobs[index].worldspace),
+                jobs[index].coordinates[0],
+                jobs[index].coordinates[1]),
+            index);
     }
 
+
+    std::vector<CellJob> scheduled;
+    scheduled.reserve(jobs.size());
+    for (std::size_t worldIndex = 0; worldIndex < worldOrder.size(); ++worldIndex) {
+        const auto& worldKey = worldOrder[worldIndex]->first;
+        const auto& definition = worldOrder[worldIndex]->second;
+        const auto cells = existingCells.find(worldKey);
+        const auto fixedCenterCell = fixedCenterOf(definition);
+        const auto& schedule = schedules[worldIndex];
+        const auto generationsAt =
+            [&](const std::array<std::int32_t, 2>& cell) -> std::size_t {
+            const auto found = schedule.generations.find(cell);
+            return found == schedule.generations.end() ? 1u : found->second;
+        };
+        const auto loadCenterAt = [&](const std::array<std::int32_t, 2>& cell)
+            -> std::optional<std::array<std::int32_t, 2>> {
+            const auto found = schedule.firstLoadCenter.find(cell);
+            if (found == schedule.firstLoadCenter.end()) {
+                return std::nullopt;
+            }
+            return found->second;
+        };
+        const auto owner = landOwner(worldKey);
+        std::size_t kept = 0;
+        std::size_t omitted = 0;
+        std::size_t parentLand = 0;
+        std::size_t missingParentLand = 0;
+        if (owner && *owner != worldKey) {
+            for (const auto& cell : schedule.loadedCells) {
+                const auto source = jobByCell.find(
+                    std::make_tuple(*owner, cell[0], cell[1]));
+                if (source == jobByCell.end()) {
+                    ++missingParentLand;
+                    continue;
+                }
+                auto clone = jobs[source->second];
+                clone.worldspaceEditorId = definition.record.editorId;
+                clone.rawWorldspaceFlags = definition.record.flags;
+                // The child's own CELL supplies the water level when it
+                // has one.
+                const auto childCell = childCellAt.find(
+                    std::make_tuple(worldKey, cell[0], cell[1]));
+                const auto childIndex = worldspaceNodeIndexes.find(worldKey);
+                if (childCell != childCellAt.end() &&
+                    childIndex != worldspaceNodeIndexes.end()) {
+                    clone.cellFlags = childCell->second->record.flags;
+                    clone.cellWaterLevel = childCell->second->record.waterLevel;
+                    clone.waterResolution = ogc::ResolveExteriorCellWater(
+                        childCell->second->record.flags,
+                        childCell->second->record.waterLevel,
+                        worldspaceWaterNodes,
+                        childIndex->second);
+                    clone.placementResult.reset();
+                } else if (childIndex != worldspaceNodeIndexes.end()) {
+                    // No child CELL: the engine builds a temporary cell
+                    // that has no XCLW of its own. Its water is the child
+                    // world's default, following UseWaterData, and not
+                    // the parent CELL's level. Confirmed on 17 corpus
+                    // leaves in RiftenWorld, SolitudeWorld,
+                    // WhiterunDragonsreachWorld and WindhelmPitWorldspace.
+                    clone.waterResolution = ogc::ResolveWorldspaceDefaultWater(
+                        worldspaceWaterNodes,
+                        childIndex->second);
+                    clone.placementResult.reset();
+                }
+                clone.ngioGenerations = generationsAt(cell);
+                clone.ngioLoadCenter = loadCenterAt(cell);
+                scheduled.push_back(std::move(clone));
+                ++parentLand;
+            }
+            for (const auto& job : jobs) {
+                omitted += MakeKey(job.worldspace) == worldKey;
+            }
+        } else {
+            for (const auto& job : jobs) {
+                if (MakeKey(job.worldspace) != worldKey) {
+                    continue;
+                }
+                if (schedule.loadedCells.contains(job.coordinates)) {
+                    scheduled.push_back(job);
+                    scheduled.back().ngioGenerations =
+                        generationsAt(job.coordinates);
+                    scheduled.back().ngioLoadCenter =
+                        loadCenterAt(job.coordinates);
+                    ++kept;
+                } else {
+                    ++omitted;
+                }
+            }
+        }
+        Emit(
+            "\"event\":\"ngio-task-grid\",\"worldspace\":" +
+            JsonString(FormKeyText(ogc::FormKey{
+                worldKey.first, worldKey.second })) +
+            ",\"editor_id\":" + JsonString(definition.record.editorId) +
+            ",\"existing_cells\":" +
+            std::to_string(cells == existingCells.end() ?
+                0u : cells->second.size()) +
+            ",\"centers\":" + std::to_string(schedule.centers.size()) +
+            ",\"center_list\":[" + [&] {
+                std::string list;
+                for (const auto& center : schedule.centers) {
+                    if (!list.empty()) {
+                        list += ",";
+                    }
+                    list += "[" + std::to_string(center[0]) + "," +
+                        std::to_string(center[1]) + "]";
+                }
+                return list;
+            }() + "]" +
+            ",\"fixed_center_cell\":" + (fixedCenterCell ?
+                "[" + std::to_string((*fixedCenterCell)[0]) + "," +
+                    std::to_string((*fixedCenterCell)[1]) + "]" :
+                std::string("null")) +
+            ",\"loaded_cells\":" +
+            std::to_string(schedule.loadedCells.size()) +
+            ",\"land_owner\":" + (owner ? JsonString(FormKeyText(
+                ogc::FormKey{ owner->first, owner->second })) :
+                std::string("null")) +
+            ",\"kept_jobs\":" + std::to_string(kept) +
+            ",\"omitted_jobs\":" + std::to_string(omitted) +
+            ",\"parent_land_jobs\":" + std::to_string(parentLand) +
+            ",\"loaded_cells_without_parent_land\":" +
+            std::to_string(missingParentLand));
+    }
+    jobs = std::move(scheduled);
+    neighborCache.Reset();
+
     phases.Mark("assemble");
-    std::size_t generationFailedCells = generateGrass ?
-        missingCellCoordinates + missingContextReferences : 0u;
+    std::size_t generationFailedCells = missingCellCoordinates + missingContextReferences;
     std::size_t generationBlockedCells = 0;
     std::uint64_t generationEstimatedBytes = 0;
     bool generationEstimateComplete = generationFailedCells == 0;
-    std::size_t resumePreflightExistingFiles = 0;
-    std::size_t resumePreflightIdenticalFiles = 0;
-    std::size_t resumePreflightMissingFiles = 0;
-    std::uint64_t resumePreflightIdenticalBytes = 0;
-    if (generateGrass) {
-        std::set<Key> requestedKeys;
-        std::vector<ogc::GrassGeometryRequest> requests;
-        for (const auto& job : jobs) {
-            for (const auto& summary : job.placementTypeSummaries) {
-                const auto key = MakeKey(summary.key);
-                if (!requestedKeys.insert(key).second) {
-                    continue;
+    std::set<Key> requestedKeys;
+    std::vector<ogc::GrassGeometryRequest> requests;
+    for (const auto& job : jobs) {
+        for (const auto& summary : job.placementTypeSummaries) {
+            const auto key = MakeKey(summary.key);
+            if (!requestedKeys.insert(key).second) {
+                continue;
+            }
+            const auto grass = grassDefinitions.find(key);
+            if (grass == grassDefinitions.end()) {
+                EmitError(
+                    "encountered GRAS disappeared before geometry resolution");
+                return EXIT_FAILURE;
+            }
+            requests.push_back({ summary.key, grass->second.model });
+        }
+    }
+    const auto catalog = ogc::ResolveGrassGeometryCatalog(
+        requests,
+        assetSources.sources);
+    if (!catalog) {
+        // Name the mod folder or archive that supplied the model.
+        std::string from;
+        if (catalog.provenance) {
+            for (const auto& specification : assetSources.specifications) {
+                if (specification.sourceName == catalog.provenance->sourceName) {
+                    from = "; supplied by " + specification.path.string() +
+                        (catalog.provenance->location.empty() ? std::string() :
+                            " (" + catalog.provenance->location + ")");
                 }
-                const auto grass = grassDefinitions.find(key);
-                if (grass == grassDefinitions.end()) {
-                    EmitError(
-                        "encountered GRAS disappeared before geometry resolution");
-                    return EXIT_FAILURE;
-                }
-                requests.push_back({ summary.key, grass->second.model });
             }
         }
-        const auto catalog = ogc::ResolveGrassGeometryCatalog(
-            requests,
-            assetSources.sources);
-        if (!catalog) {
-            // Name the mod folder or archive that supplied the model.
-            std::string from;
-            if (catalog.provenance) {
-                for (const auto& specification : assetSources.specifications) {
-                    if (specification.sourceName == catalog.provenance->sourceName) {
-                        from = "; supplied by " + specification.path.string() +
-                            (catalog.provenance->location.empty() ? std::string() :
-                                " (" + catalog.provenance->location + ")");
-                    }
-                }
-            }
-            EmitError(
-                "grass geometry " + FormKeyText(catalog.grass) +
-                " at request " + std::to_string(catalog.requestIndex) +
-                ": " + catalog.error + from);
-            return EXIT_FAILURE;
-        }
-        resolvedGeometry.reserve(catalog.entries.size());
-        for (const auto& entry : catalog.entries) {
-            resolvedGeometry.push_back(entry.assembly);
-            const auto sourceKind = entry.provenance.kind ==
-                    ogc::AssetSourceKind::looseFile ?
-                "loose" :
-                (entry.provenance.kind == ogc::AssetSourceKind::bsaArchive ?
-                    "bsa" : "memory");
-            Emit(
-                "\"event\":\"grass-geometry\",\"grass\":" +
-                JsonString(FormKeyText(entry.assembly.grass)) +
-                ",\"model_path\":" +
-                JsonString(entry.normalizedModelPath) +
-                ",\"source_kind\":" + JsonString(sourceKind) +
-                ",\"source_name\":" +
-                JsonString(entry.provenance.sourceName) +
-                ",\"source_location\":" +
-                JsonString(entry.provenance.location) +
-                ",\"asset_bytes\":" +
-                std::to_string(entry.assetBytes) +
-                ",\"asset_sha256\":" +
-                JsonString(entry.assetSha256) +
-                ",\"root_type\":" + JsonString(entry.rootBlockType) +
-                ",\"child_type\":" + JsonString(entry.blockType) +
-                ",\"child_block_index\":" +
-                std::to_string(entry.childBlockIndex) +
-                ",\"triangle_count\":" +
-                std::to_string(entry.assembly.triangleCount) +
-                ",\"vertex_count\":" +
-                std::to_string(entry.assembly.vertexCount));
-        }
+        EmitError(
+            "grass geometry " + FormKeyText(catalog.grass) +
+            " at request " + std::to_string(catalog.requestIndex) +
+            ": " + catalog.error + from);
+        return EXIT_FAILURE;
+    }
+    resolvedGeometry.reserve(catalog.entries.size());
+    for (const auto& entry : catalog.entries) {
+        resolvedGeometry.push_back(entry.assembly);
+        const auto sourceKind = entry.provenance.kind ==
+                ogc::AssetSourceKind::looseFile ?
+            "loose" :
+            (entry.provenance.kind == ogc::AssetSourceKind::bsaArchive ?
+                "bsa" : "memory");
+        Emit(
+            "\"event\":\"grass-geometry\",\"grass\":" +
+            JsonString(FormKeyText(entry.assembly.grass)) +
+            ",\"model_path\":" +
+            JsonString(entry.normalizedModelPath) +
+            ",\"source_kind\":" + JsonString(sourceKind) +
+            ",\"source_name\":" +
+            JsonString(entry.provenance.sourceName) +
+            ",\"source_location\":" +
+            JsonString(entry.provenance.location) +
+            ",\"asset_bytes\":" +
+            std::to_string(entry.assetBytes) +
+            ",\"asset_sha256\":" +
+            JsonString(entry.assetSha256) +
+            ",\"root_type\":" + JsonString(entry.rootBlockType) +
+            ",\"child_type\":" + JsonString(entry.blockType) +
+            ",\"child_block_index\":" +
+            std::to_string(entry.childBlockIndex) +
+            ",\"triangle_count\":" +
+            std::to_string(entry.assembly.triangleCount) +
+            ",\"vertex_count\":" +
+            std::to_string(entry.assembly.vertexCount));
+    }
 
-        const auto assembleJob = [&](const CellJob& job) {
-            if (job.placementResult) {
-                // The plan's placement for exactly these inputs.
+    const auto assembleJob = [&](const CellJob& job) {
+        if (job.placementResult) {
+            // The plan's placement for exactly these inputs.
+            return ogc::AssembleNgioLogicalCgid(
+                ogc::ExpandPlacement(*job.placementResult),
+                resolvedGeometry,
+                job.coordinates,
+                ogc::CgidTriangleTotalPolicy::canonicalZero,
+                typeDuplicationPolicy);
+        }
+        ogc::LogicalCgidAssemblyResult failed;
+        failed.status = ogc::LogicalCgidAssemblyStatus::invalidPlacement;
+        if (job.winningPluginIndex >= inputs.size()) {
+            failed.error = "winning LAND plugin index is invalid";
+            return failed;
+        }
+        const auto& input = inputs[job.winningPluginIndex];
+        if (job.winningRecordIndex >= input.snapshot.Index().records.size()) {
+            failed.error = "winning LAND record index is invalid";
+            return failed;
+        }
+        const auto& record =
+            input.snapshot.Index().records[job.winningRecordIndex];
+        const auto payload = ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
+        if (!payload) {
+            failed.error = payload.error;
+            return failed;
+        }
+        auto landscape = ogc::DecodeLandscapeRecord(
+            payload.bytes, record);
+        if (!landscape) {
+            failed.error = landscape.error;
+            return failed;
+        }
+        if (job.missingHeightLandDefault &&
+            !ogc::ApplyMissingHeightLandInitialization(
+                landscape.value,
+                *job.missingHeightLandDefault)) {
+            failed.error =
+                "planned missing-height LAND initialization was rejected";
+            return failed;
+        }
+        const auto worldspaceDefinition = worldspaceDefinitions.find(
+            MakeKey(job.worldspace));
+        const auto cellDefinition = cellDefinitions.find(
+            MakeKey(job.cell));
+        const bool hasSoulCairnInitialization =
+            job.soulCairnInitializationIndex !=
+            kNoSoulCairnInitialization;
+        if (hasSoulCairnInitialization &&
+            static_cast<std::size_t>(job.soulCairnInitializationIndex) >=
+                soulCairnInitializationSnapshot.size()) {
+            failed.error =
+                "assembly Soul Cairn initialization context index is invalid";
+            return failed;
+        }
+        const bool missingAssemblyContext =
+            worldspaceDefinition == worldspaceDefinitions.end() ||
+            cellDefinition == cellDefinitions.end() ||
+            !cellDefinition->second.record.coordinates;
+        if (missingAssemblyContext) {
+            if (!hasSoulCairnInitialization) {
+                const auto placement = ogc::CompileBaseLandCell(
+                    ogc::LandscapeSurfaceCellView{
+                        job.coordinates,
+                        &landscape.value,
+                    },
+                    job.effectiveGrassLinks,
+                    baseLandGrassDefinitions,
+                    job.waterResolution,
+                    compileSettings);
                 return ogc::AssembleNgioLogicalCgid(
-                    ogc::ExpandPlacement(*job.placementResult),
+                    placement,
                     resolvedGeometry,
                     job.coordinates,
                     ogc::CgidTriangleTotalPolicy::canonicalZero,
                     typeDuplicationPolicy);
             }
-            ogc::LogicalCgidAssemblyResult failed;
-            failed.status = ogc::LogicalCgidAssemblyStatus::invalidPlacement;
-            if (job.winningPluginIndex >= inputs.size()) {
-                failed.error = "winning LAND plugin index is invalid";
-                return failed;
-            }
-            const auto& input = inputs[job.winningPluginIndex];
-            if (job.winningRecordIndex >= input.snapshot.Index().records.size()) {
-                failed.error = "winning LAND record index is invalid";
-                return failed;
-            }
-            const auto& record =
-                input.snapshot.Index().records[job.winningRecordIndex];
-            const auto payload = ogc::ReadRecordPayload(input.snapshot.Bytes(), record);
-            if (!payload) {
-                failed.error = payload.error;
-                return failed;
-            }
-            auto landscape = ogc::DecodeLandscapeRecord(
-                payload.bytes, record);
-            if (!landscape) {
-                failed.error = landscape.error;
-                return failed;
-            }
-            if (job.missingHeightLandDefault &&
-                !ogc::ApplyMissingHeightLandInitialization(
-                    landscape.value,
-                    *job.missingHeightLandDefault)) {
+            if (hasSoulCairnInitialization) {
                 failed.error =
-                    "planned missing-height LAND initialization was rejected";
+                    "assembly snapshot lost Soul Cairn worldspace or cell definition";
                 return failed;
             }
-            const auto worldspaceDefinition = worldspaceDefinitions.find(
-                MakeKey(job.worldspace));
-            const auto cellDefinition = cellDefinitions.find(
-                MakeKey(job.cell));
-            const bool hasSoulCairnInitialization =
-                job.soulCairnInitializationIndex !=
-                kNoSoulCairnInitialization;
-            if (hasSoulCairnInitialization &&
-                static_cast<std::size_t>(job.soulCairnInitializationIndex) >=
-                    soulCairnInitializationSnapshot.size()) {
-                failed.error =
-                    "assembly Soul Cairn initialization context index is invalid";
-                return failed;
-            }
-            const bool missingAssemblyContext =
-                worldspaceDefinition == worldspaceDefinitions.end() ||
-                cellDefinition == cellDefinitions.end() ||
-                !cellDefinition->second.record.coordinates;
-            if (missingAssemblyContext) {
-                if (!hasSoulCairnInitialization) {
-                    const auto placement = ogc::CompileBaseLandCell(
-                        ogc::LandscapeSurfaceCellView{
-                            job.coordinates,
-                            &landscape.value,
-                        },
-                        job.effectiveGrassLinks,
-                        baseLandGrassDefinitions,
-                        job.waterResolution,
-                        compileSettings);
-                    return ogc::AssembleNgioLogicalCgid(
-                        placement,
-                        resolvedGeometry,
-                        job.coordinates,
-                        ogc::CgidTriangleTotalPolicy::canonicalZero,
-                        typeDuplicationPolicy);
-                }
-                if (hasSoulCairnInitialization) {
+        }
+        else {
+            const auto assemblyContext =
+                BuildSoulCairnInitializationContext(
+                job.landscape,
+                landscape.value,
+                job.winningPluginIndex,
+                job.winningRecordIndex,
+                input.snapshot.Header().name,
+                job.worldspace,
+                worldspaceDefinition->second,
+                job.cell,
+                cellDefinition->second,
+                job.coordinates,
+                landscape.value.layers.size());
+            if (!hasSoulCairnInitialization) {
+                if (assemblyContext) {
                     failed.error =
-                        "assembly snapshot lost Soul Cairn worldspace or cell definition";
+                        "assembly found an unplanned Soul Cairn initialization context";
+                    return failed;
+                }
+            } else {
+                const auto& plannedContext =
+                    soulCairnInitializationSnapshot[
+                        job.soulCairnInitializationIndex];
+                if (!assemblyContext || *assemblyContext != plannedContext) {
+                    failed.error =
+                        "assembly Soul Cairn initialization context disagrees with plan snapshot";
+                    return failed;
+                }
+                if (!ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
+                        landscape.value,
+                        plannedContext)) {
+                    failed.error =
+                        "assembly Soul Cairn initialization context was rejected";
                     return failed;
                 }
             }
-            else {
-                const auto assemblyContext =
-                    BuildSoulCairnInitializationContext(
-                    job.landscape,
-                    landscape.value,
-                    job.winningPluginIndex,
-                    job.winningRecordIndex,
-                    input.snapshot.Header().name,
-                    job.worldspace,
-                    worldspaceDefinition->second,
-                    job.cell,
-                    cellDefinition->second,
-                    job.coordinates,
-                    landscape.value.layers.size());
-                if (!hasSoulCairnInitialization) {
-                    if (assemblyContext) {
-                        failed.error =
-                            "assembly found an unplanned Soul Cairn initialization context";
-                        return failed;
-                    }
-                } else {
-                    const auto& plannedContext =
-                        soulCairnInitializationSnapshot[
-                            job.soulCairnInitializationIndex];
-                    if (!assemblyContext || *assemblyContext != plannedContext) {
-                        failed.error =
-                            "assembly Soul Cairn initialization context disagrees with plan snapshot";
-                        return failed;
-                    }
-                    if (!ogc::ApplyConfirmedSoulCairnRuntimeInitialization(
-                            landscape.value,
-                            plannedContext)) {
-                        failed.error =
-                            "assembly Soul Cairn initialization context was rejected";
-                        return failed;
-                    }
-                }
-            }
-            ogc::BaseLandCompileResult placement;
-                placement = placeEngineCell(job, landscape.value);
-            
-            return ogc::AssembleNgioLogicalCgid(
-                placement,
-                resolvedGeometry,
-                job.coordinates,
-                ogc::CgidTriangleTotalPolicy::canonicalZero,
-                typeDuplicationPolicy);
-        };
+        }
+        ogc::BaseLandCompileResult placement;
+            placement = placeEngineCell(job, landscape.value);
+        
+        return ogc::AssembleNgioLogicalCgid(
+            placement,
+            resolvedGeometry,
+            job.coordinates,
+            ogc::CgidTriangleTotalPolicy::canonicalZero,
+            typeDuplicationPolicy);
+    };
 
-        const auto assemblyStarted = std::chrono::steady_clock::now();
-        struct AssemblyOutcome
-        {
-            ogc::LogicalCgidAssemblyResult assembled;
-            bool encodeOk{};
-            std::string encodeError;
-            // The encoded bytes are kept only for collision validation.
-            std::vector<std::byte> encodedBytes;
-            std::string sha256;
-        };
-        const auto assemblyWanted = [&](const CellJob& job) {
-            return job.placementStatus == "ready";
-        };
-        const auto computeAssembly = [&](CellJob& job) {
-            AssemblyOutcome outcome;
-            outcome.assembled = assembleJob(job);
-            job.placementResult.reset();
-            if (outcome.assembled) {
-                auto encoded = ogc::EncodeCgid(outcome.assembled.file);
-                outcome.encodeOk = static_cast<bool>(encoded);
-                if (encoded) {
-                    outcome.sha256 = ogc::ComputeSha256(encoded.value);
-                } else {
-                    outcome.encodeError = encoded.error;
-                }
-            }
-            return outcome;
-        };
-        // Collision assembly rebuilds collision scenes and stays serial.
-        std::vector<std::optional<AssemblyOutcome>> outcomes(jobs.size());
-            std::vector<float> assembleSeconds(jobs.size(), -1.0F);
-            ParallelFor(jobs.size(), threads, [&](std::size_t index) {
-                if (assemblyWanted(jobs[index])) {
-                    const ItemTimer timer{ assembleSeconds[index] };
-                    outcomes[index] = computeAssembly(jobs[index]);
-                }
-            });
-            phases.Items("assemble", assembleSeconds,
-                [&](std::size_t index) { return CellText(jobs[index]); });
-        for (std::size_t index = 0; index < jobs.size(); ++index) {
-            auto& job = jobs[index];
-            if (job.placementStatus != "ready") {
-                continue;
-            }
-            job.assemblyRan = true;
-            if (!outcomes[index]) {
-                outcomes[index] = computeAssembly(job);
-            }
-            auto& outcome = *outcomes[index];
-            const auto& assembled = outcome.assembled;
-            job.assemblyStatus = std::string(
-                LogicalCgidAssemblyStatusText(assembled.status));
-            job.assemblyError = assembled.error;
-            if (assembled) {
-                if (!outcome.encodeOk) {
-                    job.assemblyStatus = "encode-failed";
-                    job.assemblyError = outcome.encodeError;
-                }
-                else {
-                    job.assemblyTypes = assembled.counters.grassTypes;
-                    job.assemblyDuplicateTypes =
-                        assembled.counters.duplicateGrassTypes;
-                    job.assemblySkippedAppendBatches =
-                        assembled.counters.skippedAppendBatches;
-                    job.assemblySkippedAppendInstances =
-                        assembled.counters.skippedAppendInstances;
-                    job.assemblyPatches = assembled.counters.patches;
-                    job.assemblyInstances = assembled.counters.instances;
-                    job.assemblyBytes = assembled.counters.measuredBytes;
-                    job.assemblySha256 = outcome.sha256;
-                        job.publicationStatus = "validated";
-                        if (!selfCheck) {
-                            job.assembledFile =
-                                std::make_shared<const ogc::CgidFile>(
-                                    std::move(outcome.assembled.file));
-                        }
-                    
-                }
-            }
-            job.placementResult.reset();
-            outcomes[index].reset();
-            if ((index + 1u) % 256u == 0 || index + 1u == jobs.size()) {
-                const auto elapsed = SecondsSince(assemblyStarted);
-                Emit(
-                    "\"event\":\"progress\",\"stage\":\"assemble\","
-                    "\"completed\":" + std::to_string(index + 1u) +
-                    ",\"total\":" + std::to_string(jobs.size()) +
-                    ",\"current_worldspace\":" +
-                    JsonString(job.worldspaceEditorId) +
-                    ",\"current_cell\":" +
-                    JsonString(FormKeyText(job.cell)) +
-                    ",\"current_x\":" +
-                    std::to_string(job.coordinates[0]) +
-                    ",\"current_y\":" +
-                    std::to_string(job.coordinates[1]) +
-                    ",\"eta_seconds\":" + std::to_string(
-                        EstimateRemaining(elapsed, index + 1u, jobs.size())));
+    const auto assemblyStarted = std::chrono::steady_clock::now();
+    struct AssemblyOutcome
+    {
+        ogc::LogicalCgidAssemblyResult assembled;
+        bool encodeOk{};
+        std::string encodeError;
+        // The encoded bytes are kept only for collision validation.
+        std::vector<std::byte> encodedBytes;
+        std::string sha256;
+    };
+    const auto assemblyWanted = [&](const CellJob& job) {
+        return job.placementStatus == "ready";
+    };
+    const auto computeAssembly = [&](CellJob& job) {
+        AssemblyOutcome outcome;
+        outcome.assembled = assembleJob(job);
+        job.placementResult.reset();
+        if (outcome.assembled) {
+            auto encoded = ogc::EncodeCgid(outcome.assembled.file);
+            outcome.encodeOk = static_cast<bool>(encoded);
+            if (encoded) {
+                outcome.sha256 = ogc::ComputeSha256(encoded.value);
+            } else {
+                outcome.encodeError = encoded.error;
             }
         }
+        return outcome;
+    };
+    // Collision assembly rebuilds collision scenes and stays serial.
+    std::vector<std::optional<AssemblyOutcome>> outcomes(jobs.size());
+        std::vector<float> assembleSeconds(jobs.size(), -1.0F);
+        ParallelFor(jobs.size(), threads, [&](std::size_t index) {
+            if (assemblyWanted(jobs[index])) {
+                const ItemTimer timer{ assembleSeconds[index] };
+                outcomes[index] = computeAssembly(jobs[index]);
+            }
+        });
+        phases.Items("assemble", assembleSeconds,
+            [&](std::size_t index) { return CellText(jobs[index]); });
+    for (std::size_t index = 0; index < jobs.size(); ++index) {
+        auto& job = jobs[index];
+        if (job.placementStatus != "ready") {
+            continue;
+        }
+        job.assemblyRan = true;
+        if (!outcomes[index]) {
+            outcomes[index] = computeAssembly(job);
+        }
+        auto& outcome = *outcomes[index];
+        const auto& assembled = outcome.assembled;
+        job.assemblyStatus = std::string(
+            LogicalCgidAssemblyStatusText(assembled.status));
+        job.assemblyError = assembled.error;
+        if (assembled) {
+            if (!outcome.encodeOk) {
+                job.assemblyStatus = "encode-failed";
+                job.assemblyError = outcome.encodeError;
+            }
+            else {
+                job.assemblyTypes = assembled.counters.grassTypes;
+                job.assemblyDuplicateTypes =
+                    assembled.counters.duplicateGrassTypes;
+                job.assemblySkippedAppendBatches =
+                    assembled.counters.skippedAppendBatches;
+                job.assemblySkippedAppendInstances =
+                    assembled.counters.skippedAppendInstances;
+                job.assemblyPatches = assembled.counters.patches;
+                job.assemblyInstances = assembled.counters.instances;
+                job.assemblyBytes = assembled.counters.measuredBytes;
+                job.assemblySha256 = outcome.sha256;
+                    job.publicationStatus = "validated";
+                    if (!selfCheck) {
+                        job.assembledFile =
+                            std::make_shared<const ogc::CgidFile>(
+                                std::move(outcome.assembled.file));
+                    }
+                
+            }
+        }
+        job.placementResult.reset();
+        outcomes[index].reset();
+        if ((index + 1u) % 256u == 0 || index + 1u == jobs.size()) {
+            const auto elapsed = SecondsSince(assemblyStarted);
+            Emit(
+                "\"event\":\"progress\",\"stage\":\"assemble\","
+                "\"completed\":" + std::to_string(index + 1u) +
+                ",\"total\":" + std::to_string(jobs.size()) +
+                ",\"current_worldspace\":" +
+                JsonString(job.worldspaceEditorId) +
+                ",\"current_cell\":" +
+                JsonString(FormKeyText(job.cell)) +
+                ",\"current_x\":" +
+                std::to_string(job.coordinates[0]) +
+                ",\"current_y\":" +
+                std::to_string(job.coordinates[1]) +
+                ",\"eta_seconds\":" + std::to_string(
+                    EstimateRemaining(elapsed, index + 1u, jobs.size())));
+        }
+    }
 
     phases.Mark("write");
-    if (generateGrass) {
-        std::map<std::string, std::size_t> destinations;
-        std::vector<std::size_t> skippedDuplicatePriors;
-        std::size_t generationSkippedDuplicateCells = 0;
-        std::size_t generationOmittedEmptyCells = 0;
-        std::size_t generationOmittedNoGrassCells = 0;
-        bool preflightReady = generationFailedCells == 0;
-        std::size_t generationSupersededLandCells = 0;
-        if (duplicateLandLastLoaded) {
-            // Two LAND records under one CELL map to one leaf. At Tamriel
-            // (-44,37) the engine used Dawnguard's LAND 222222 over
-            // Skyrim.esm's 0028DF (experiments/engine-reference-sweep.md), so
-            // the LAND from the latest-loaded plugin is kept. Inference: one
-            // non-empty corpus case supports the rule.
-            std::map<std::string, std::vector<std::size_t>> byLeaf;
-            for (std::size_t jobIndex = 0; jobIndex < jobs.size(); ++jobIndex) {
-                const auto filename = ogc::BuildGrassCacheFilename(
-                    jobs[jobIndex].worldspaceEditorId,
-                    jobs[jobIndex].coordinates[0],
-                    jobs[jobIndex].coordinates[1]);
-                if (filename) {
-                    byLeaf[FoldAsciiCase(filename.filename)].push_back(jobIndex);
-                }
+    std::map<std::string, std::size_t> destinations;
+    std::vector<std::size_t> skippedDuplicatePriors;
+    std::size_t generationSkippedDuplicateCells = 0;
+    std::size_t generationOmittedEmptyCells = 0;
+    std::size_t generationOmittedNoGrassCells = 0;
+    bool preflightReady = generationFailedCells == 0;
+    std::size_t generationSupersededLandCells = 0;
+    // Two LAND records under one CELL map to one leaf. At Tamriel
+    // (-44,37) the engine used Dawnguard's LAND 222222 over
+    // Skyrim.esm's 0028DF (experiments/engine-reference-sweep.md), so
+    // the LAND from the latest-loaded plugin is kept. Inference: one
+    // non-empty corpus case supports the rule.
+    std::map<std::string, std::vector<std::size_t>> byLeaf;
+    for (std::size_t jobIndex = 0; jobIndex < jobs.size(); ++jobIndex) {
+        const auto filename = ogc::BuildGrassCacheFilename(
+            jobs[jobIndex].worldspaceEditorId,
+            jobs[jobIndex].coordinates[0],
+            jobs[jobIndex].coordinates[1]);
+        if (filename) {
+            byLeaf[FoldAsciiCase(filename.filename)].push_back(jobIndex);
+        }
+    }
+    for (const auto& [leaf, indexes] : byLeaf) {
+        if (indexes.size() < 2) {
+            continue;
+        }
+        std::size_t latest = indexes.front();
+        bool tied = false;
+        for (const auto index : indexes) {
+            if (index == latest) {
+                continue;
             }
-            for (const auto& [leaf, indexes] : byLeaf) {
-                if (indexes.size() < 2) {
-                    continue;
-                }
-                std::size_t latest = indexes.front();
-                bool tied = false;
-                for (const auto index : indexes) {
-                    if (index == latest) {
-                        continue;
-                    }
-                    if (jobs[index].winningPluginIndex >
-                        jobs[latest].winningPluginIndex) {
-                        latest = index;
-                        tied = false;
-                    } else if (jobs[index].winningPluginIndex ==
-                        jobs[latest].winningPluginIndex) {
-                        tied = true;
-                    }
-                }
-                if (tied) {
-                    continue;
-                }
-                for (const auto index : indexes) {
-                    if (index == latest) {
-                        continue;
-                    }
-                    jobs[index].publicationStatus =
-                        "omitted-native-superseded-land";
-                    jobs[index].publicationError =
-                        "LAND " + FormKeyText(jobs[latest].landscape) +
-                        " from a later plugin supplies this leaf";
-                    ++generationSupersededLandCells;
-                }
+            if (jobs[index].winningPluginIndex >
+                jobs[latest].winningPluginIndex) {
+                latest = index;
+                tied = false;
+            } else if (jobs[index].winningPluginIndex ==
+                jobs[latest].winningPluginIndex) {
+                tied = true;
             }
         }
-        for (std::size_t jobIndex = 0; jobIndex < jobs.size(); ++jobIndex) {
-            auto& job = jobs[jobIndex];
-            if (job.publicationStatus == "omitted-native-superseded-land") {
+        if (tied) {
+            continue;
+        }
+        for (const auto index : indexes) {
+            if (index == latest) {
                 continue;
             }
-            if (job.placementStatus != "ready" ||
-                job.assemblyStatus != "ready") {
-                job.publicationStatus = "blocked-preflight";
-                job.publicationError = job.assemblyError.empty() ?
-                    job.placementError : job.assemblyError;
-                ++generationFailedCells;
-                generationEstimateComplete = false;
-                preflightReady = false;
-                continue;
+            jobs[index].publicationStatus =
+                "omitted-native-superseded-land";
+            jobs[index].publicationError =
+                "LAND " + FormKeyText(jobs[latest].landscape) +
+                " from a later plugin supplies this leaf";
+            ++generationSupersededLandCells;
+        }
+    }
+    for (std::size_t jobIndex = 0; jobIndex < jobs.size(); ++jobIndex) {
+        auto& job = jobs[jobIndex];
+        if (job.publicationStatus == "omitted-native-superseded-land") {
+            continue;
+        }
+        if (job.placementStatus != "ready" ||
+            job.assemblyStatus != "ready") {
+            job.publicationStatus = "blocked-preflight";
+            job.publicationError = job.assemblyError.empty() ?
+                job.placementError : job.assemblyError;
+            ++generationFailedCells;
+            generationEstimateComplete = false;
+            preflightReady = false;
+            continue;
+        }
+        if (!CheckedAccumulate(
+                generationEstimatedBytes,
+                static_cast<std::uint64_t>(job.assemblyBytes))) {
+            job.publicationStatus = "size-overflow";
+            job.publicationError =
+                "exact generation byte total overflowed";
+            ++generationFailedCells;
+            generationEstimateComplete = false;
+            preflightReady = false;
+            continue;
+        }
+        const auto filename = ogc::BuildGrassCacheFilename(
+            job.worldspaceEditorId,
+            job.coordinates[0],
+            job.coordinates[1]);
+        if (!filename) {
+            job.publicationStatus = "invalid-filename";
+            job.publicationError = filename.error;
+            ++generationFailedCells;
+            generationEstimateComplete = false;
+            preflightReady = false;
+            continue;
+        }
+        const auto [existing, inserted] = destinations.emplace(
+            FoldAsciiCase(filename.filename), jobIndex);
+        if (!inserted) {
+            // Two LANDs from one plugin: publish neither for this leaf
+            // and keep every other destination. The leaf is reported,
+            // never silently resolved.
+            const auto priorIndex = existing->second;
+            job.publicationStatus = "skipped-duplicate-destination";
+            job.publicationError =
+                "LAND " + FormKeyText(job.landscape) + " and LAND " +
+                FormKeyText(jobs[priorIndex].landscape) +
+                " map to one CGID leaf; native winner unverified";
+            skippedDuplicatePriors.push_back(priorIndex);
+            ++generationSkippedDuplicateCells;
+            continue;
+        }
+        if (!job.rawWorldspaceFlags) {
+            job.publicationStatus = "missing-worldspace-data-flags";
+            job.publicationError =
+                "winning WRLD DATA flags are missing; CGID publication policy is unknown";
+            ++generationFailedCells;
+            generationEstimateComplete = false;
+            preflightReady = false;
+            continue;
+        }
+        // The stock engine reference sweep (experiments/
+        // engine-reference-sweep.md) wrote no leaf for 27,333 visited
+        // zero-type cells and none in NoGrass worldspaces. Those
+        // leaves are therefore omitted.
+        const bool omitEmpty =
+            job.assemblyTypes == 0;
+        const bool omitNoGrass =
+            !omitEmpty &&
+            job.assemblyTypes != 0 &&
+            (*job.rawWorldspaceFlags & ogc::kWorldspaceNoGrass) != 0;
+        if (omitEmpty || omitNoGrass) {
+            job.publicationStatus = omitEmpty ?
+                "omitted-native-empty" : "omitted-native-no-grass";
+            job.publicationError.clear();
+            generationEstimatedBytes -= job.assemblyBytes;
+            destinations.erase(FoldAsciiCase(filename.filename));
+            ++(omitEmpty ? generationOmittedEmptyCells :
+                generationOmittedNoGrassCells);
+            continue;
+        }
+    }
+
+    bool outputDirectoryExists = false;
+    if (preflightReady) {
+        std::error_code directoryError;
+        const auto directoryStatus = std::filesystem::symlink_status(
+            outputGrassDirectory, directoryError);
+        if (!directoryError &&
+            std::filesystem::exists(directoryStatus)) {
+            if (std::filesystem::is_symlink(directoryStatus) ||
+                !std::filesystem::is_directory(directoryStatus)) {
+                EmitError(
+                    "output Grass path exists but is not a safe directory");
+                return EXIT_FAILURE;
             }
-            if (!CheckedAccumulate(
-                    generationEstimatedBytes,
-                    static_cast<std::uint64_t>(job.assemblyBytes))) {
-                job.publicationStatus = "size-overflow";
-                job.publicationError =
-                    "exact generation byte total overflowed";
-                ++generationFailedCells;
-                generationEstimateComplete = false;
-                preflightReady = false;
-                continue;
+            outputDirectoryExists = true;
+        }
+        else if (directoryError &&
+            directoryError != std::errc::no_such_file_or_directory) {
+            EmitError(
+                "could not inspect output Grass directory: " +
+                directoryError.message());
+            return EXIT_FAILURE;
+        }
+        std::map<std::string, std::filesystem::path> existingCgidLeaves;
+        if (outputDirectoryExists) {
+            std::error_code iterationError;
+            std::filesystem::directory_iterator iterator(
+                outputGrassDirectory, iterationError);
+            const std::filesystem::directory_iterator end;
+            while (!iterationError && iterator != end) {
+                const auto& entry = *iterator;
+                const auto leaf = entry.path().filename().string();
+                if (FoldAsciiCase(entry.path().extension().string()) ==
+                    ".cgid") {
+                    std::error_code statusError;
+                    const auto status = entry.symlink_status(statusError);
+                    if (statusError ||
+                        !std::filesystem::is_regular_file(status)) {
+                        EmitError(
+                            "output contains an unsafe CGID leaf: " +
+                            entry.path().string());
+                        return EXIT_FAILURE;
+                    }
+                    if (!existingCgidLeaves.emplace(
+                            FoldAsciiCase(leaf), entry.path()).second) {
+                        EmitError(
+                            "output contains duplicate case-folded CGID leaves: " +
+                            entry.path().string());
+                        return EXIT_FAILURE;
+                    }
+                }
+                iterator.increment(iterationError);
             }
+            if (iterationError) {
+                EmitError(
+                    "could not inspect output CGID inventory: " +
+                    iterationError.message());
+                return EXIT_FAILURE;
+            }
+        }
+        for (auto& job : jobs) {
             const auto filename = ogc::BuildGrassCacheFilename(
                 job.worldspaceEditorId,
                 job.coordinates[0],
                 job.coordinates[1]);
-            if (!filename) {
-                job.publicationStatus = "invalid-filename";
-                job.publicationError = filename.error;
+            const auto existing = existingCgidLeaves.find(
+                FoldAsciiCase(filename.filename));
+            if (existing == existingCgidLeaves.end()) {
+                continue;
+            }
+            if (existing->second.filename().string() !=
+                filename.filename) {
+                job.publicationStatus = "destination-case-conflict";
+                job.publicationError =
+                    "existing CGID spelling differs in the Windows namespace";
                 ++generationFailedCells;
                 generationEstimateComplete = false;
                 preflightReady = false;
-                continue;
             }
-            const auto [existing, inserted] = destinations.emplace(
-                FoldAsciiCase(filename.filename), jobIndex);
-            if (!inserted && skipDuplicateDestinations) {
-                // Diagnostic opt-in: publish neither LAND for this leaf and
-                // keep every other destination. The leaf is reported, never
-                // silently resolved.
-                const auto priorIndex = existing->second;
-                job.publicationStatus = "skipped-duplicate-destination";
+            else if (!replaceExisting) {
+                job.publicationStatus = "destination-exists";
                 job.publicationError =
-                    "LAND " + FormKeyText(job.landscape) + " and LAND " +
-                    FormKeyText(jobs[priorIndex].landscape) +
-                    " map to one CGID leaf; native winner unverified";
-                skippedDuplicatePriors.push_back(priorIndex);
-                ++generationSkippedDuplicateCells;
-                continue;
-            }
-            if (!inserted) {
-                const auto& prior = jobs[existing->second];
-                job.publicationStatus = "duplicate-destination";
-                job.publicationError =
-                    "planned LAND records " +
-                    FormKeyText(prior.landscape) + " (supplied by " +
-                    inputs[prior.winningPluginIndex].snapshot.Header().name +
-                    ") and " + FormKeyText(job.landscape) +
-                    " (supplied by " +
-                    inputs[job.winningPluginIndex].snapshot.Header().name +
-                    ")" +
-                    " map to the same CGID leaf name";
+                    "create-new output already contains this CGID";
                 ++generationFailedCells;
                 generationEstimateComplete = false;
                 preflightReady = false;
-                continue;
-            }
-            if (!job.rawWorldspaceFlags) {
-                job.publicationStatus = "missing-worldspace-data-flags";
-                job.publicationError =
-                    "winning WRLD DATA flags are missing; CGID publication policy is unknown";
-                ++generationFailedCells;
-                generationEstimateComplete = false;
-                preflightReady = false;
-                continue;
-            }
-            if (job.unresolvedTextureLayers != 0 &&
-                !allowUnverifiedMissingLtex) {
-                job.publicationStatus = "unverified-missing-ltex-policy";
-                job.publicationError =
-                    "unresolved LAND LTEX links require explicit "
-                    "--allow-unverified-missing-ltex";
-                ++generationFailedCells;
-                generationEstimateComplete = false;
-                preflightReady = false;
-                continue;
-            }
-            // The stock engine reference sweep (experiments/
-            // engine-reference-sweep.md) wrote no leaf for 27,333 visited
-            // zero-type cells and none in NoGrass worldspaces. The defaults
-            // therefore omit those leaves; the opt-ins still force a file.
-            const bool omitEmpty =
-                job.assemblyTypes == 0 && !allowUnverifiedEmptyCgid;
-            const bool omitNoGrass =
-                !omitEmpty &&
-                job.assemblyTypes != 0 &&
-                (*job.rawWorldspaceFlags & ogc::kWorldspaceNoGrass) != 0 &&
-                !allowUnverifiedNoGrassWorldspace;
-            if (omitEmpty || omitNoGrass) {
-                job.publicationStatus = omitEmpty ?
-                    "omitted-native-empty" : "omitted-native-no-grass";
-                job.publicationError.clear();
-                generationEstimatedBytes -= job.assemblyBytes;
-                destinations.erase(FoldAsciiCase(filename.filename));
-                ++(omitEmpty ? generationOmittedEmptyCells :
-                    generationOmittedNoGrassCells);
-                continue;
             }
         }
-
-        bool outputDirectoryExists = false;
-        if (preflightReady) {
-            std::error_code directoryError;
-            const auto directoryStatus = std::filesystem::symlink_status(
-                outputGrassDirectory, directoryError);
-            if (!directoryError &&
-                std::filesystem::exists(directoryStatus)) {
-                if (std::filesystem::is_symlink(directoryStatus) ||
-                    !std::filesystem::is_directory(directoryStatus)) {
-                    EmitError(
-                        "output Grass path exists but is not a safe directory");
-                    return EXIT_FAILURE;
-                }
-                outputDirectoryExists = true;
-            }
-            else if (directoryError &&
-                directoryError != std::errc::no_such_file_or_directory) {
+        for (const auto& [foldedLeaf, path] : existingCgidLeaves) {
+            if (!destinations.contains(foldedLeaf)) {
                 EmitError(
-                    "could not inspect output Grass directory: " +
-                    directoryError.message());
+                    "output contains a stale unplanned CGID: " +
+                    path.string());
                 return EXIT_FAILURE;
             }
-            std::map<std::string, std::filesystem::path> existingCgidLeaves;
-            if (outputDirectoryExists) {
-                std::error_code iterationError;
-                std::filesystem::directory_iterator iterator(
-                    outputGrassDirectory, iterationError);
-                const std::filesystem::directory_iterator end;
-                while (!iterationError && iterator != end) {
-                    const auto& entry = *iterator;
-                    const auto leaf = entry.path().filename().string();
-                    if (FoldAsciiCase(entry.path().extension().string()) ==
-                        ".cgid") {
-                        std::error_code statusError;
-                        const auto status = entry.symlink_status(statusError);
-                        if (statusError ||
-                            !std::filesystem::is_regular_file(status)) {
-                            EmitError(
-                                "output contains an unsafe CGID leaf: " +
-                                entry.path().string());
-                            return EXIT_FAILURE;
-                        }
-                        if (!existingCgidLeaves.emplace(
-                                FoldAsciiCase(leaf), entry.path()).second) {
-                            EmitError(
-                                "output contains duplicate case-folded CGID leaves: " +
-                                entry.path().string());
-                            return EXIT_FAILURE;
-                        }
-                    }
-                    iterator.increment(iterationError);
-                }
-                if (iterationError) {
-                    EmitError(
-                        "could not inspect output CGID inventory: " +
-                        iterationError.message());
-                    return EXIT_FAILURE;
-                }
+        }
+    }
+
+    for (const auto priorIndex : skippedDuplicatePriors) {
+        auto& prior = jobs[priorIndex];
+        if (prior.publicationStatus == "skipped-duplicate-destination") {
+            continue;
+        }
+        const auto filename = ogc::BuildGrassCacheFilename(
+            prior.worldspaceEditorId,
+            prior.coordinates[0],
+            prior.coordinates[1]);
+        if (filename) {
+            destinations.erase(FoldAsciiCase(filename.filename));
+        }
+        prior.publicationStatus = "skipped-duplicate-destination";
+        prior.publicationError =
+            "LAND " + FormKeyText(prior.landscape) +
+            " shares its CGID leaf with another LAND; native winner unverified";
+        ++generationSkippedDuplicateCells;
+    }
+
+    if (!preflightReady) {
+        for (auto& job : jobs) {
+            if (job.publicationStatus == "validated") {
+                job.publicationStatus = "blocked-preflight";
+                job.publicationError =
+                    "another cell or destination failed generation preflight";
+                ++generationBlockedCells;
             }
-            for (auto& job : jobs) {
-                const auto filename = ogc::BuildGrassCacheFilename(
+        }
+    }
+
+    Emit(
+        "\"event\":\"generation-preflight\",\"cells\":" +
+        std::to_string(jobs.size()) +
+        ",\"unique_destinations\":" +
+        std::to_string(destinations.size()) +
+        ",\"skipped_duplicate_destination_cells\":" +
+        std::to_string(generationSkippedDuplicateCells) +
+        ",\"superseded_land_cells\":" +
+        std::to_string(generationSupersededLandCells) +
+        ",\"omitted_empty_cells\":" +
+        std::to_string(generationOmittedEmptyCells) +
+        ",\"omitted_no_grass_cells\":" +
+        std::to_string(generationOmittedNoGrassCells) +
+        ",\"failed_cells\":" +
+        std::to_string(generationFailedCells) +
+        ",\"blocked_cells\":" +
+        std::to_string(generationBlockedCells) +
+        // Fixed fields of schema 1, from the removed --resume-identical.
+        ",\"preflight_identical_files\":0"
+        ",\"preflight_missing_files\":0"
+        ",\"preflight_identical_bytes\":0"
+        ",\"exact_output_bytes\":" +
+        (generationEstimateComplete ?
+            std::to_string(generationEstimatedBytes) : "null") +
+        ",\"empty_cell_policy\":\"omit-leaf-native\""
+        ",\"no_grass_worldspace_policy\":\"omit-leaf-native\""
+        ",\"type_duplication_policy\":" + JsonString(std::string(
+            ogc::CgidTypeDuplicationPolicyText(typeDuplicationPolicy))) +
+        ",\"missing_ltex_policy\":\"allow-unresolved-ltex-explicit-opt-in\""
+        ",\"worldspace_scope\":\"all-winning-primary-land-jobs\","
+        "\"ngio_worldspace_filter_status\":\"not-applied\","
+        "\"ngio_direct_task_grid_status\":\"applied\"");
+
+    if (preflightReady) {
+        auto prepared = ogc::PrepareCgidOutputRun(
+            outputGrassDirectory,
+            replaceExisting ? ogc::CgidWriteMode::replaceExisting :
+                              ogc::CgidWriteMode::createNew);
+        if (!prepared) {
+            EmitError("output Grass directory: " + prepared.error);
+            return EXIT_FAILURE;
+        }
+        outputRun = std::move(prepared.run);
+        Emit(
+            "\"event\":\"output\",\"path\":" +
+            JsonString(outputRun->Directory().string()) +
+            ",\"directory_created\":" +
+            (prepared.directoryCreated ? "true" : "false") +
+            ",\"write_mode\":" + JsonString(
+                replaceExisting ? "replace-existing" : "create-new"));
+        const auto publicationStarted = std::chrono::steady_clock::now();
+        // Assembled files are staged (written to a temporary file and
+        // verified) in parallel, a batch ahead, then published one by one
+        // in job order: a failure stops at the same job as before, and
+        // the batch's other temporary files are removed.
+        const auto stagedDirectly = [&](const CellJob& job) {
+            return job.publicationStatus != "skipped-duplicate-destination" &&
+                !job.publicationStatus.starts_with("omitted-native-") &&
+                job.assembledFile;
+        };
+        std::vector<std::optional<ogc::CgidResult<ogc::StagedCgidFile>>> staged(jobs.size());
+        const std::size_t stageWorkers = threads != 0 ?
+            threads : std::max(1u, std::thread::hardware_concurrency());
+        const std::size_t stageBatch = std::max<std::size_t>(64u, stageWorkers * 8u);
+        std::size_t stagedUpTo = 0;
+        // Per file: writing and checking the temporary file, then
+        // publishing it; for the log only.
+        std::vector<float> stageSeconds(jobs.size(), -1.0F);
+        std::vector<float> commitSeconds(jobs.size(), -1.0F);
+        double stageWall = 0.0;
+        double commitWall = 0.0;
+        for (std::size_t index = 0; index < jobs.size(); ++index) {
+            if (index >= stagedUpTo) {
+                stagedUpTo = std::min(jobs.size(), index + stageBatch);
+                const auto batchStarted = std::chrono::steady_clock::now();
+                ParallelFor(stagedUpTo - index, threads, [&](std::size_t offset) {
+                    const auto& stageJob = jobs[index + offset];
+                    if (stagedDirectly(stageJob)) {
+                        const ItemTimer timer{ stageSeconds[index + offset] };
+                        staged[index + offset] = outputRun->Stage(
+                            stageJob.worldspaceEditorId,
+                            stageJob.coordinates[0],
+                            stageJob.coordinates[1],
+                            *stageJob.assembledFile,
+                            stageJob.ngioGenerations);
+                    }
+                });
+                stageWall += SecondsSince(batchStarted);
+            }
+            auto& job = jobs[index];
+            if (job.publicationStatus == "skipped-duplicate-destination" ||
+                job.publicationStatus.starts_with("omitted-native-")) {
+                continue;
+            }
+            if (job.assembledFile) {
+                // Assembled and encoded once in the assemble stage.
+                const auto commitStarted = std::chrono::steady_clock::now();
+                const auto published = outputRun->Commit(
+                    *staged[index],
                     job.worldspaceEditorId,
                     job.coordinates[0],
                     job.coordinates[1]);
-                const auto existing = existingCgidLeaves.find(
-                    FoldAsciiCase(filename.filename));
-                if (existing == existingCgidLeaves.end()) {
-                    continue;
+                staged[index].reset();
+                commitSeconds[index] = static_cast<float>(SecondsSince(commitStarted));
+                commitWall += commitSeconds[index];
+                if (published) {
+                    job.publicationStatus = "published";
+                    job.publishedPath =
+                        (outputRun->Directory() / published.filename).string();
                 }
-                if (existing->second.filename().string() !=
-                    filename.filename) {
-                    job.publicationStatus = "destination-case-conflict";
+                else {
+                    job.publicationStatus = "write-failed";
+                    job.publicationError = published.error;
+                }
+                job.assembledFile.reset();
+            }
+            else if (const auto assembled = assembleJob(job); !assembled) {
+                job.publicationStatus = "repeat-assembly-failed";
+                job.publicationError = assembled.error;
+            }
+            else {
+                const auto encoded = ogc::EncodeCgid(assembled.file);
+                if (!encoded) {
+                    job.publicationStatus = "repeat-encode-failed";
+                    job.publicationError = encoded.error;
+                }
+                else if (
+                assembled.counters.grassTypes != job.assemblyTypes ||
+                assembled.counters.duplicateGrassTypes !=
+                    job.assemblyDuplicateTypes ||
+                assembled.counters.patches != job.assemblyPatches ||
+                assembled.counters.instances != job.assemblyInstances ||
+                assembled.counters.measuredBytes != job.assemblyBytes ||
+                ogc::ComputeSha256(encoded.value) !=
+                    job.assemblySha256) {
+                    job.publicationStatus = "repeat-mismatch";
                     job.publicationError =
-                        "existing CGID spelling differs in the Windows namespace";
-                    ++generationFailedCells;
-                    generationEstimateComplete = false;
-                    preflightReady = false;
+                        "repeated placement/assembly changed encoded bytes";
                 }
-                else if (resumeIdentical) {
-                    ++resumePreflightExistingFiles;
-                    const auto assembled = assembleJob(job);
-                    if (!assembled) {
-                        job.publicationStatus = "resume-preflight-assembly-failed";
-                        job.publicationError = assembled.error;
-                        ++generationFailedCells;
-                        generationEstimateComplete = false;
-                        preflightReady = false;
-                        continue;
-                    }
-                    const auto encoded = ogc::EncodeCgid(assembled.file);
-                    if (!encoded) {
-                        job.publicationStatus = "resume-preflight-encode-failed";
-                        job.publicationError = encoded.error;
-                        ++generationFailedCells;
-                        generationEstimateComplete = false;
-                        preflightReady = false;
-                        continue;
-                    }
-                    const auto identity = ogc::CompareExistingCgidFile(
-                        existing->second,
-                        encoded.value);
-                    if (!identity) {
-                        job.publicationStatus = identity.status ==
-                                ogc::CgidFileIdentityStatus::mismatch ?
-                            "resume-preflight-mismatch" :
-                            "resume-preflight-read-failed";
-                        job.publicationError = identity.error.empty() ?
-                            "existing CGID is not byte-identical to canonical output" :
-                            identity.error;
-                        ++generationFailedCells;
-                        generationEstimateComplete = false;
-                        preflightReady = false;
-                        continue;
-                    }
-                    job.preflightIdentical = true;
-                    ++resumePreflightIdenticalFiles;
-                    if (!CheckedAccumulate(
-                            resumePreflightIdenticalBytes,
-                            static_cast<std::uint64_t>(encoded.value.size()))) {
-                        job.publicationStatus = "resume-preflight-size-overflow";
-                        job.publicationError =
-                            "resume-identical byte total overflowed";
-                        ++generationFailedCells;
-                        generationEstimateComplete = false;
-                        preflightReady = false;
-                    }
-                }
-                else if (!replaceExisting) {
-                    job.publicationStatus = "destination-exists";
-                    job.publicationError =
-                        "create-new output already contains this CGID";
-                    ++generationFailedCells;
-                    generationEstimateComplete = false;
-                    preflightReady = false;
-                }
-            }
-            for (const auto& [foldedLeaf, path] : existingCgidLeaves) {
-                if (!destinations.contains(foldedLeaf)) {
-                    EmitError(
-                        "output contains a stale unplanned CGID: " +
-                        path.string());
-                    return EXIT_FAILURE;
-                }
-            }
-            if (resumeIdentical &&
-                resumePreflightExistingFiles <= destinations.size()) {
-                resumePreflightMissingFiles = destinations.size() -
-                    resumePreflightExistingFiles;
-            }
-        }
-
-        for (const auto priorIndex : skippedDuplicatePriors) {
-            auto& prior = jobs[priorIndex];
-            if (prior.publicationStatus == "skipped-duplicate-destination") {
-                continue;
-            }
-            const auto filename = ogc::BuildGrassCacheFilename(
-                prior.worldspaceEditorId,
-                prior.coordinates[0],
-                prior.coordinates[1]);
-            if (filename) {
-                destinations.erase(FoldAsciiCase(filename.filename));
-            }
-            prior.publicationStatus = "skipped-duplicate-destination";
-            prior.publicationError =
-                "LAND " + FormKeyText(prior.landscape) +
-                " shares its CGID leaf with another LAND; native winner unverified";
-            ++generationSkippedDuplicateCells;
-        }
-
-        if (!preflightReady) {
-            for (auto& job : jobs) {
-                if (job.publicationStatus == "validated") {
-                    job.publicationStatus = "blocked-preflight";
-                    job.publicationError =
-                        "another cell or destination failed generation preflight";
-                    ++generationBlockedCells;
-                }
-            }
-        }
-
-        Emit(
-            "\"event\":\"generation-preflight\",\"cells\":" +
-            std::to_string(jobs.size()) +
-            ",\"unique_destinations\":" +
-            std::to_string(destinations.size()) +
-            ",\"skipped_duplicate_destination_cells\":" +
-            std::to_string(generationSkippedDuplicateCells) +
-            ",\"superseded_land_cells\":" +
-            std::to_string(generationSupersededLandCells) +
-            ",\"omitted_empty_cells\":" +
-            std::to_string(generationOmittedEmptyCells) +
-            ",\"omitted_no_grass_cells\":" +
-            std::to_string(generationOmittedNoGrassCells) +
-            ",\"failed_cells\":" +
-            std::to_string(generationFailedCells) +
-            ",\"blocked_cells\":" +
-            std::to_string(generationBlockedCells) +
-            ",\"preflight_identical_files\":" +
-            std::to_string(resumePreflightIdenticalFiles) +
-            ",\"preflight_missing_files\":" +
-            std::to_string(resumePreflightMissingFiles) +
-            ",\"preflight_identical_bytes\":" +
-            std::to_string(resumePreflightIdenticalBytes) +
-            ",\"exact_output_bytes\":" +
-            (generationEstimateComplete ?
-                std::to_string(generationEstimatedBytes) : "null") +
-            ",\"empty_cell_policy\":" + JsonString(
-                allowUnverifiedEmptyCgid ?
-                    "write-four-byte-cgid-explicit-opt-in" :
-                    "omit-leaf-native") +
-            ",\"no_grass_worldspace_policy\":" + JsonString(
-                allowUnverifiedNoGrassWorldspace ?
-                    "write-nonempty-cgid-explicit-opt-in" :
-                    "omit-leaf-native") +
-            ",\"type_duplication_policy\":" + JsonString(std::string(
-                ogc::CgidTypeDuplicationPolicyText(typeDuplicationPolicy))) +
-            ",\"missing_ltex_policy\":" + JsonString(
-                allowUnverifiedMissingLtex ?
-                    "allow-unresolved-ltex-explicit-opt-in" :
-                    "reject-unverified-missing-ltex") +
-            ",\"worldspace_scope\":\"all-winning-primary-land-jobs\","
-            "\"ngio_worldspace_filter_status\":\"not-applied\","
-            "\"ngio_direct_task_grid_status\":" +
-            std::string(ngioTaskGrid ? "\"applied\"" : "\"not-applied\""));
-
-        if (preflightReady) {
-            auto prepared = ogc::PrepareCgidOutputRun(
-                outputGrassDirectory,
-                resumeIdentical ? ogc::CgidOutputRunPolicy::resumeIdentical :
-                (replaceExisting ? ogc::CgidOutputRunPolicy::replaceExisting :
-                                   ogc::CgidOutputRunPolicy::createNew));
-            if (!prepared) {
-                EmitError("output Grass directory: " + prepared.error);
-                return EXIT_FAILURE;
-            }
-            outputRun = std::move(prepared.run);
-            Emit(
-                "\"event\":\"output\",\"path\":" +
-                JsonString(outputRun->Directory().string()) +
-                ",\"directory_created\":" +
-                (prepared.directoryCreated ? "true" : "false") +
-                ",\"write_mode\":" + JsonString(
-                    resumeIdentical ? "resume-identical" :
-                    (replaceExisting ? "replace-existing" : "create-new")));
-            const auto publicationStarted = std::chrono::steady_clock::now();
-            // Assembled files are staged (written to a temporary file and
-            // verified) in parallel, a batch ahead, then published one by one
-            // in job order: a failure stops at the same job as before, and
-            // the batch's other temporary files are removed.
-            const auto stagedDirectly = [&](const CellJob& job) {
-                return job.publicationStatus != "skipped-duplicate-destination" &&
-                    !job.publicationStatus.starts_with("omitted-native-") &&
-                    job.assembledFile && !(resumeIdentical && job.preflightIdentical);
-            };
-            std::vector<std::optional<ogc::CgidResult<ogc::StagedCgidFile>>> staged(jobs.size());
-            const std::size_t stageWorkers = threads != 0 ?
-                threads : std::max(1u, std::thread::hardware_concurrency());
-            const std::size_t stageBatch = std::max<std::size_t>(64u, stageWorkers * 8u);
-            std::size_t stagedUpTo = 0;
-            // Per file: writing and checking the temporary file, then
-            // publishing it; for the log only.
-            std::vector<float> stageSeconds(jobs.size(), -1.0F);
-            std::vector<float> commitSeconds(jobs.size(), -1.0F);
-            double stageWall = 0.0;
-            double commitWall = 0.0;
-            for (std::size_t index = 0; index < jobs.size(); ++index) {
-                if (index >= stagedUpTo) {
-                    stagedUpTo = std::min(jobs.size(), index + stageBatch);
-                    const auto batchStarted = std::chrono::steady_clock::now();
-                    ParallelFor(stagedUpTo - index, threads, [&](std::size_t offset) {
-                        const auto& stageJob = jobs[index + offset];
-                        if (stagedDirectly(stageJob)) {
-                            const ItemTimer timer{ stageSeconds[index + offset] };
-                            staged[index + offset] = outputRun->Stage(
-                                stageJob.worldspaceEditorId,
-                                stageJob.coordinates[0],
-                                stageJob.coordinates[1],
-                                *stageJob.assembledFile,
-                                ngioAppendRegenerations ? stageJob.ngioGenerations : 1u);
-                        }
-                    });
-                    stageWall += SecondsSince(batchStarted);
-                }
-                auto& job = jobs[index];
-                if (job.publicationStatus == "skipped-duplicate-destination" ||
-                    job.publicationStatus.starts_with("omitted-native-")) {
-                    continue;
-                }
-                if (job.assembledFile &&
-                    !(resumeIdentical && job.preflightIdentical)) {
-                    // Assembled and encoded once in the assemble stage.
-                    const auto commitStarted = std::chrono::steady_clock::now();
-                    const auto published = outputRun->Commit(
-                        *staged[index],
-                        job.worldspaceEditorId,
-                        job.coordinates[0],
-                        job.coordinates[1]);
-                    staged[index].reset();
-                    commitSeconds[index] = static_cast<float>(SecondsSince(commitStarted));
-                    commitWall += commitSeconds[index];
+                else {
+                    const auto published =
+                        outputRun->Publish(
+                            job.worldspaceEditorId,
+                            job.coordinates[0],
+                            job.coordinates[1],
+                            assembled.file,
+                            job.ngioGenerations);
                     if (published) {
                         job.publicationStatus = "published";
                         job.publishedPath =
-                            (outputRun->Directory() / published.filename).string();
+                            (outputRun->Directory() /
+                                published.filename).string();
                     }
                     else {
                         job.publicationStatus = "write-failed";
                         job.publicationError = published.error;
                     }
-                    job.assembledFile.reset();
-                }
-                else if (const auto assembled = assembleJob(job); !assembled) {
-                    job.publicationStatus = "repeat-assembly-failed";
-                    job.publicationError = assembled.error;
-                }
-                else {
-                    const auto encoded = ogc::EncodeCgid(assembled.file);
-                    if (!encoded) {
-                        job.publicationStatus = "repeat-encode-failed";
-                        job.publicationError = encoded.error;
-                    }
-                    else if (
-                    assembled.counters.grassTypes != job.assemblyTypes ||
-                    assembled.counters.duplicateGrassTypes !=
-                        job.assemblyDuplicateTypes ||
-                    assembled.counters.patches != job.assemblyPatches ||
-                    assembled.counters.instances != job.assemblyInstances ||
-                    assembled.counters.measuredBytes != job.assemblyBytes ||
-                    ogc::ComputeSha256(encoded.value) !=
-                        job.assemblySha256) {
-                        job.publicationStatus = "repeat-mismatch";
-                        job.publicationError =
-                            "repeated placement/assembly changed encoded bytes";
-                    }
-                    else {
-                        const auto published =
-                            resumeIdentical && job.preflightIdentical ?
-                            outputRun->ReuseIdentical(
-                                job.worldspaceEditorId,
-                                job.coordinates[0],
-                                job.coordinates[1],
-                                assembled.file) :
-                            outputRun->Publish(
-                                job.worldspaceEditorId,
-                                job.coordinates[0],
-                                job.coordinates[1],
-                                assembled.file,
-                                ngioAppendRegenerations ?
-                                    job.ngioGenerations : 1u);
-                        if (published) {
-                            job.publicationStatus =
-                                resumeIdentical && job.preflightIdentical ?
-                                "reused-identical" : "published";
-                            job.publishedPath =
-                                (outputRun->Directory() /
-                                    published.filename).string();
-                        }
-                        else {
-                            job.publicationStatus = "write-failed";
-                            job.publicationError = published.error;
-                        }
-                    }
-                }
-                if (job.publicationStatus != "published" &&
-                    job.publicationStatus != "reused-identical") {
-                    ++generationFailedCells;
-                    for (std::size_t remaining = index + 1u;
-                         remaining < jobs.size();
-                         ++remaining) {
-                        jobs[remaining].publicationStatus =
-                            "blocked-after-write-failure";
-                        jobs[remaining].publicationError =
-                            "an earlier publication failed";
-                        ++generationBlockedCells;
-                    }
-                    break;
-                }
-                const auto elapsed = SecondsSince(publicationStarted);
-                const auto currentFilename = ogc::BuildGrassCacheFilename(
-                    job.worldspaceEditorId,
-                    job.coordinates[0],
-                    job.coordinates[1]);
-                Emit(
-                    "\"event\":\"progress\",\"stage\":\"write\","
-                    "\"completed\":" + std::to_string(index + 1u) +
-                    ",\"total\":" + std::to_string(jobs.size()) +
-                    ",\"current_worldspace\":" +
-                    JsonString(job.worldspaceEditorId) +
-                    ",\"current_cell\":" +
-                    JsonString(FormKeyText(job.cell)) +
-                    ",\"current_x\":" +
-                    std::to_string(job.coordinates[0]) +
-                    ",\"current_y\":" +
-                    std::to_string(job.coordinates[1]) +
-                    ",\"current_filename\":" +
-                    JsonString(currentFilename.filename) +
-                    ",\"bytes_written\":" + std::to_string(
-                        outputRun->Progress().bytesPublished) +
-                    ",\"files_attempted\":" + std::to_string(
-                        outputRun->Progress().filesAttempted) +
-                    ",\"files_published\":" + std::to_string(
-                        outputRun->Progress().filesPublished) +
-                    ",\"files_failed\":" + std::to_string(
-                        outputRun->Progress().filesFailed) +
-                    ",\"reused_files\":" + std::to_string(
-                        outputRun->Progress().filesReused) +
-                    ",\"reused_bytes\":" + std::to_string(
-                        outputRun->Progress().bytesReused) +
-                    ",\"files_revalidation_failed\":" + std::to_string(
-                        outputRun->Progress().filesRevalidationFailed) +
-                    ",\"estimated_output_bytes\":" +
-                    std::to_string(generationEstimatedBytes) +
-                    ",\"eta_seconds\":" + std::to_string(
-                        EstimateRemaining(elapsed, index + 1u, jobs.size())));
-            }
-            // Staged files left after a failure, then the staging folder.
-            staged.clear();
-            outputRun->RemoveStaging();
-            std::vector<float> fileSeconds(jobs.size(), -1.0F);
-            for (std::size_t index = 0; index < jobs.size(); ++index) {
-                if (commitSeconds[index] >= 0.0F) {
-                    fileSeconds[index] = std::max(0.0F, stageSeconds[index]) + commitSeconds[index];
                 }
             }
-            phases.Items("write", fileSeconds, [&](std::size_t index) {
-                return ogc::BuildGrassCacheFilename(jobs[index].worldspaceEditorId,
-                    jobs[index].coordinates[0], jobs[index].coordinates[1]).filename;
-            });
-            phases.Part("write", "writing and checking", stageWall);
-            phases.Part("write", "publishing", commitWall);
+            if (job.publicationStatus != "published") {
+                ++generationFailedCells;
+                for (std::size_t remaining = index + 1u;
+                     remaining < jobs.size();
+                     ++remaining) {
+                    jobs[remaining].publicationStatus =
+                        "blocked-after-write-failure";
+                    jobs[remaining].publicationError =
+                        "an earlier publication failed";
+                    ++generationBlockedCells;
+                }
+                break;
+            }
+            const auto elapsed = SecondsSince(publicationStarted);
+            const auto currentFilename = ogc::BuildGrassCacheFilename(
+                job.worldspaceEditorId,
+                job.coordinates[0],
+                job.coordinates[1]);
+            Emit(
+                "\"event\":\"progress\",\"stage\":\"write\","
+                "\"completed\":" + std::to_string(index + 1u) +
+                ",\"total\":" + std::to_string(jobs.size()) +
+                ",\"current_worldspace\":" +
+                JsonString(job.worldspaceEditorId) +
+                ",\"current_cell\":" +
+                JsonString(FormKeyText(job.cell)) +
+                ",\"current_x\":" +
+                std::to_string(job.coordinates[0]) +
+                ",\"current_y\":" +
+                std::to_string(job.coordinates[1]) +
+                ",\"current_filename\":" +
+                JsonString(currentFilename.filename) +
+                ",\"bytes_written\":" + std::to_string(
+                    outputRun->Progress().bytesPublished) +
+                ",\"files_attempted\":" + std::to_string(
+                    outputRun->Progress().filesAttempted) +
+                ",\"files_published\":" + std::to_string(
+                    outputRun->Progress().filesPublished) +
+                ",\"files_failed\":" + std::to_string(
+                    outputRun->Progress().filesFailed) +
+                // Fixed fields of schema 1, from the removed --resume-identical.
+                ",\"reused_files\":0,\"reused_bytes\":0"
+                ",\"files_revalidation_failed\":0"
+                ",\"estimated_output_bytes\":" +
+                std::to_string(generationEstimatedBytes) +
+                ",\"eta_seconds\":" + std::to_string(
+                    EstimateRemaining(elapsed, index + 1u, jobs.size())));
         }
-    }
+        // Staged files left after a failure, then the staging folder.
+        staged.clear();
+        outputRun->RemoveStaging();
+        std::vector<float> fileSeconds(jobs.size(), -1.0F);
+        for (std::size_t index = 0; index < jobs.size(); ++index) {
+            if (commitSeconds[index] >= 0.0F) {
+                fileSeconds[index] = std::max(0.0F, stageSeconds[index]) + commitSeconds[index];
+            }
+        }
+        phases.Items("write", fileSeconds, [&](std::size_t index) {
+            return ogc::BuildGrassCacheFilename(jobs[index].worldspaceEditorId,
+                jobs[index].coordinates[0], jobs[index].coordinates[1]).filename;
+        });
+        phases.Part("write", "writing and checking", stageWall);
+        phases.Part("write", "publishing", commitWall);
     }
 
     phases.Mark("summary");
@@ -3864,7 +3662,7 @@ int main(int argc, char** argv)
             !CheckedAccumulate(
                 placementFailedCells,
                 std::size_t{
-                    compileBaseLand && job.placementStatus != "ready" }) ||
+                    job.placementStatus != "ready" }) ||
             !CheckedAccumulate(
                 placementCandidates, job.placementCandidates) ||
             !CheckedAccumulate(
@@ -4038,12 +3836,6 @@ int main(int argc, char** argv)
             "exact-publication-partial" :
             "exact-preflight-publication-blocked";
     }
-    else if (resumeIdentical && outputRun &&
-             outputRun->Progress().filesReused != 0) {
-        generationEstimateStatus =
-            outputRun->Progress().filesPublished != 0 ?
-            "exact-published-and-resumed" : "exact-resumed";
-    }
     Emit(
         "\"event\":\"water-resolution\",\"resolved_cell\":" +
         std::to_string(waterStatusCounts[static_cast<std::size_t>(
@@ -4215,33 +4007,24 @@ int main(int argc, char** argv)
             outputRun ? outputRun->Progress().filesPublished : 0u) +
         ",\"files_failed\":" + std::to_string(
             outputRun ? outputRun->Progress().filesFailed : 0u) +
-        ",\"files_reused\":" + std::to_string(
-            outputRun ? outputRun->Progress().filesReused : 0u) +
-        ",\"files_revalidation_failed\":" + std::to_string(
-            outputRun ? outputRun->Progress().filesRevalidationFailed : 0u) +
+        // Fixed fields of schema 1, from the removed --resume-identical.
+        ",\"files_reused\":0,\"files_revalidation_failed\":0"
         ",\"published_bytes\":" + std::to_string(
             outputRun ? outputRun->Progress().bytesPublished : 0u) +
-        ",\"reused_bytes\":" + std::to_string(
-            outputRun ? outputRun->Progress().bytesReused : 0u) +
+        ",\"reused_bytes\":0"
         ",\"estimated_output_bytes\":" +
-        (generateGrass && generationEstimateComplete ?
+        (generationEstimateComplete ?
             std::to_string(generationEstimatedBytes) : "null") +
         ",\"estimate_status\":" +
-        JsonString(generateGrass ?
-            generationEstimateStatus :
-            (compileBaseLand ? "waiting-for-mesh-assembly" :
-                               "waiting-for-placement-model")) +
+        JsonString(generationEstimateStatus) +
         ","
         "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\","
         "\"worldspace_scope\":\"all-winning-primary-land-jobs\","
         "\"ngio_worldspace_filter_status\":\"not-applied\","
-        "\"ngio_direct_task_grid_status\":" +
-        std::string(ngioTaskGrid ? "\"applied\"," : "\"not-applied\",") +
+        "\"ngio_direct_task_grid_status\":\"applied\","
         "\"elapsed_seconds\":" + std::to_string(SecondsSince(started)));
-    const int exitCode = (compileBaseLand &&
-        (placementFailedCells != 0 || missingCellCoordinates != 0 ||
-            missingContextReferences != 0)) ||
-        (generateGrass && generationHasFailures) ?
+    const int exitCode = placementFailedCells != 0 || missingCellCoordinates != 0 ||
+        missingContextReferences != 0 || generationHasFailures ?
         EXIT_FAILURE : EXIT_SUCCESS;
     // Every file is published and every event flushed. Skip tearing down the
     // tens of millions of small allocations: the OS reclaims them at once,

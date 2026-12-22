@@ -22,21 +22,17 @@ namespace ogc
             "Options:\n"
             "  -h, --help                         Show this help and exit.\n"
             "      --version                      Show the compiler version and exit.\n"
-            "      --mode engine-matching          Reproduce the stock engine's grass caches as\n"
-            "                                      NGIO's PrecacheGrass sweep writes them: sets\n"
-            "                                      --ngio-task-grid, --ngio-append-regenerations,\n"
-            "                                      --duplicate-land-last-loaded,\n"
-            "                                      --skip-duplicate-destinations and\n"
-            "                                      --allow-unverified-missing-ltex. Needs\n"
-            "                                      --generate-grass.\n"
+            "      --mode engine-matching          Required (or object-aware). Reproduce the\n"
+            "                                      stock engine's grass caches as NGIO's\n"
+            "                                      PrecacheGrass sweep writes them.\n"
             "      --mode object-aware             As engine-matching, plus NGIO's ray-cast check\n"
             "                                      against a collision scene built from the load\n"
-            "                                      order (Match NGIO; research, unpublished).\n"
+            "                                      order (Match NGIO).\n"
             "      --improved                      With --mode object-aware: Improved object\n"
             "                                      avoidance instead of NGIO's check (keeps grass\n"
             "                                      with room under overhangs, removes grass inside\n"
             "                                      solids, sees every object). Not with\n"
-            "                                      --ngio-grass-cliffs (research, unpublished).\n"
+            "                                      --ngio-grass-cliffs.\n"
             "      --improved-footprint F          With --improved: check this share of each\n"
             "                                      grass's width (0 to 1). Default 0.25, a\n"
             "                                      quarter; 0 checks NGIO's radius only.\n"
@@ -51,13 +47,9 @@ namespace ogc
             "      --skip-unreadable-grass-models  Skip a grass model the compiler cannot read, as\n"
             "                                      a missing model is skipped (reported as\n"
             "                                      unreadable-grass-model). Default: stop.\n"
-            "      --ngio-capsule-radius R         Capsule radius for the whole run. Default: the\n"
-            "                                      first check's, which NGIO keeps for a whole\n"
-            "                                      game process (reported as object-capsule-radius).\n"
             "      --ngio-restart-after WORLD:X,Y  NGIO's game restarted after generating the load\n"
             "                                      centre X,Y of WORLD; the next process takes its\n"
             "                                      own first-check radius. Repeatable.\n"
-            "      --compile-base-land             Enable base-LAND placement.\n"
             "      --ngio-ray-height F             NGIO Ray-cast-height (default 150).\n"
             "      --ngio-ray-depth F              NGIO Ray-cast-depth (default 5).\n"
             "      --ngio-ray-width F              NGIO Ray-cast-width; above 0 fixes the capsule\n"
@@ -78,27 +70,10 @@ namespace ogc
             "      --self-check                    Recompute each cell's placement and assembly in\n"
             "                                      every stage and require identical bytes.\n"
             "      --generate-grass OUTPUT_GRASS_DIR\n"
-            "                                      Generate CGID files (implies base-LAND).\n"
-            "      --asset-source SPEC              Explicit loose=DIR or bsa=ARCHIVE source;\n"
+            "                                      Required. Write the CGID files here.\n"
+            "      --asset-source SPEC              Required. loose=DIR or bsa=ARCHIVE source;\n"
             "                                      repeat in highest-to-lowest priority order.\n"
             "      --replace-existing              Permit replacement of exact planned leaves.\n"
-            "      --resume-identical              Reuse only exact existing canonical leaves.\n"
-            "      --allow-unverified-empty-cgid   Write a four-byte leaf for empty cells. The\n"
-            "                                      stock engine writes none (the default).\n"
-            "      --allow-unverified-no-grass-worldspace\n"
-            "                                      Write nonempty leaves in NoGrass worlds. The\n"
-            "                                      stock engine writes none (the default).\n"
-            "      --allow-unverified-missing-ltex  Opt into cells with unresolved LTEX links.\n"
-            "      --skip-duplicate-destinations   Diagnostic: write neither LAND when two map\n"
-            "                                      to one CGID leaf; publish all other cells.\n"
-            "      --ngio-task-grid                Publish only cells NGIO's PrecacheGrass\n"
-            "                                      scheduler loads (uGridsToLoad 5), and build\n"
-            "                                      UseLandData child worlds from parent LAND.\n"
-            "      --duplicate-land-last-loaded    When two LANDs map to one leaf, keep the one\n"
-            "                                      from the latest-loaded plugin (Inference).\n"
-            "      --ngio-append-regenerations     With --ngio-task-grid: write one document per\n"
-            "                                      time the schedule generates a cell, back to\n"
-            "                                      back, as the engine's appending writer does.\n"
             "      --ngio-extend-grass-count       Emulate NGIO Extend-grass-count=true: open a\n"
             "                                      duplicate type at 128 KiB staging. Default is\n"
             "                                      the stock engine (one type per shape).\n"
@@ -109,11 +84,9 @@ namespace ogc
             "                                      (engine key: iMaxGrassTypesPerTexure).\n"
             "      --texture-pct-threshold F       Override fTexturePctThreshold with finite float F.\n"
             "\n"
-            "Options must precede the explicit plugin load order. Execution requires at\n"
-            "least one plugin. Generation requires --generate-grass and at least one\n"
-            "--asset-source. The planner includes all winning primary-LAND jobs; NGIO\n"
-            "pregeneration skip/only worldspace filters and the direct task grid\n"
-            "are not applied.\n"
+            "Options must precede the explicit plugin load order (at least one plugin).\n"
+            "All winning primary-LAND jobs that NGIO's schedule loads are built; NGIO's\n"
+            "skip/only worldspace filters are not applied.\n"
             "Successful help/version output is human-readable control\n"
             "output; schema-1 NDJSON applies to execution and execution-error runs.\n";
 
@@ -175,6 +148,7 @@ namespace ogc
             CompilePlanCliParseResult result;
             result.status = CompilePlanCliStatus::ready;
             auto& options = result.options;
+            bool modeGiven = false;
 
             std::size_t index = 0;
             while (index < arguments.size()) {
@@ -186,11 +160,6 @@ namespace ogc
                 if (option == "--version") {
                     result.status = CompilePlanCliStatus::version;
                     return result;
-                }
-                if (option == "--compile-base-land") {
-                    options.compileBaseLand = true;
-                    ++index;
-                    continue;
                 }
                 if (option == "--ngio-restart-after") {
                     if (IsValueMissing(arguments, index)) {
@@ -219,22 +188,6 @@ namespace ogc
                         return Invalid(index, "option --ngio-restart-after requires WORLD:X,Y");
                     }
                     options.ngioRestartsAfter.push_back(std::move(restart));
-                    index += 2u;
-                    continue;
-                }
-                if (option == "--ngio-capsule-radius") {
-                    float radius{};
-                    if (IsValueMissing(arguments, index)) {
-                        return Invalid(index, "option --ngio-capsule-radius requires a value");
-                    }
-                    const std::string text(arguments[index + 1u]);
-                    char* end{};
-                    radius = std::strtof(text.c_str(), &end);
-                    if (end == text.c_str() || *end != '\0' || !std::isfinite(radius) ||
-                        radius <= 0.0F || radius > 1000.0F) {
-                        return Invalid(index, "option --ngio-capsule-radius requires a positive number");
-                    }
-                    options.ngioCapsuleRadius = radius;
                     index += 2u;
                     continue;
                 }
@@ -330,8 +283,6 @@ namespace ogc
                             index,
                             "option --generate-grass requires a non-empty output directory");
                     }
-                    options.generateGrass = true;
-                    options.compileBaseLand = true;
                     options.outputGrassDirectory = arguments[index + 1u];
                     index += 2u;
                     continue;
@@ -351,26 +302,6 @@ namespace ogc
                     ++index;
                     continue;
                 }
-                if (option == "--resume-identical") {
-                    options.resumeIdentical = true;
-                    ++index;
-                    continue;
-                }
-                if (option == "--allow-unverified-empty-cgid") {
-                    options.allowUnverifiedEmptyCgid = true;
-                    ++index;
-                    continue;
-                }
-                if (option == "--allow-unverified-no-grass-worldspace") {
-                    options.allowUnverifiedNoGrassWorldspace = true;
-                    ++index;
-                    continue;
-                }
-                if (option == "--allow-unverified-missing-ltex") {
-                    options.allowUnverifiedMissingLtex = true;
-                    ++index;
-                    continue;
-                }
                 if (option == "--mode") {
                     if (IsValueMissing(arguments, index)) {
                         return Invalid(index, "option --mode requires a value");
@@ -382,30 +313,8 @@ namespace ogc
                             "unknown --mode value (supported: engine-matching, object-aware)");
                     }
                     options.objectAware = mode == "object-aware";
-                    options.ngioTaskGrid = true;
-                    options.ngioAppendRegenerations = true;
-                    options.duplicateLandLastLoaded = true;
-                    options.skipDuplicateDestinations = true;
-                    // The engine leaves these cells empty (verified on
-                    // Frostbound and vanilla), so the gate only blocked
-                    // the whole run.
-                    options.allowUnverifiedMissingLtex = true;
+                    modeGiven = true;
                     index += 2u;
-                    continue;
-                }
-                if (option == "--duplicate-land-last-loaded") {
-                    options.duplicateLandLastLoaded = true;
-                    ++index;
-                    continue;
-                }
-                if (option == "--ngio-append-regenerations") {
-                    options.ngioAppendRegenerations = true;
-                    ++index;
-                    continue;
-                }
-                if (option == "--ngio-task-grid") {
-                    options.ngioTaskGrid = true;
-                    ++index;
                     continue;
                 }
                 if (option == "--threads") {
@@ -430,11 +339,6 @@ namespace ogc
                 }
                 if (option == "--ngio-extend-grass-count") {
                     options.ngioExtendGrassCount = true;
-                    ++index;
-                    continue;
-                }
-                if (option == "--skip-duplicate-destinations") {
-                    options.skipDuplicateDestinations = true;
                     ++index;
                     continue;
                 }
@@ -530,24 +434,15 @@ namespace ogc
                     arguments.size(),
                     "at least one plugin input is required");
             }
-            if (options.replaceExisting && options.resumeIdentical) {
-                return Invalid(
-                    arguments.size(),
-                    "--resume-identical is mutually exclusive with --replace-existing");
+            if (options.outputGrassDirectory.empty()) {
+                return Invalid(arguments.size(), "--generate-grass is required");
             }
-            if ((options.replaceExisting ||
-                    options.resumeIdentical ||
-                    options.allowUnverifiedEmptyCgid ||
-                    options.allowUnverifiedNoGrassWorldspace ||
-                    options.allowUnverifiedMissingLtex ||
-                    options.skipDuplicateDestinations ||
-                    options.duplicateLandLastLoaded ||
-                    options.ngioExtendGrassCount ||
-                    !options.assetSourceTexts.empty()) &&
-                !options.generateGrass) {
-                return Invalid(
-                    arguments.size(),
-                    "generation policy and asset options require --generate-grass");
+            if (options.assetSourceTexts.empty()) {
+                return Invalid(arguments.size(), "at least one --asset-source is required");
+            }
+            if (!modeGiven) {
+                return Invalid(arguments.size(),
+                    "--mode is required (engine-matching or object-aware)");
             }
             if (!options.objectAware &&
                 (options.ngioRayHeight || options.ngioRayDepth || options.ngioRayWidth ||
@@ -570,18 +465,6 @@ namespace ogc
             if (options.improved && options.ngioGrassCliffs) {
                 return Invalid(arguments.size(),
                     "--improved does not support --ngio-grass-cliffs yet");
-            }
-            if (options.ngioAppendRegenerations &&
-                (!options.ngioTaskGrid || options.resumeIdentical)) {
-                return Invalid(
-                    arguments.size(),
-                    "--ngio-append-regenerations requires --ngio-task-grid and "
-                    "cannot be combined with --resume-identical");
-            }
-            if (options.generateGrass && options.assetSourceTexts.empty()) {
-                return Invalid(
-                    arguments.size(),
-                    "--generate-grass requires at least one --asset-source");
             }
             return result;
         } catch (const std::bad_alloc&) {

@@ -1,5 +1,25 @@
 # Change log
 
+## 2026-12-21 - `--mode` is required; the separate research options are gone
+
+- A build now always takes `--mode`, `--generate-grass` and at least one
+  `--asset-source`. Both modes always do what these options turned on one by
+  one, so the options are removed: `--ngio-task-grid`,
+  `--ngio-append-regenerations`, `--duplicate-land-last-loaded`,
+  `--skip-duplicate-destinations`, `--allow-unverified-missing-ltex`.
+- Also removed: the runs without generation (`--compile-base-land` and
+  planning only), `--allow-unverified-empty-cgid` and
+  `--allow-unverified-no-grass-worldspace` (the engine writes no such files),
+  `--resume-identical` (never worked with `--mode`) and
+  `--ngio-capsule-radius` (the radius is always derived from the first
+  check). `--ngio-restart-after` stays: it reproduces a reference sweep in
+  which the game restarted.
+- The event schema is unchanged; fields only those options filled keep the
+  fixed value they had in both modes.
+- The publication gate test now runs builds as the plugin does, and also
+  covers existing output with and without `--replace-existing`.
+- **Confirmed:** the output lock matches 21 of 21 on Linux and Windows.
+
 ## 2026-12-21 - Removed the `OGC_*` research switches
 
 - The compiler no longer reads research environment variables. The branch each

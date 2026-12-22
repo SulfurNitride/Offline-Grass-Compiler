@@ -12,31 +12,19 @@
 
 namespace ogc
 {
-    enum class CgidOutputRunPolicy : std::uint8_t
-    {
-        createNew,
-        replaceExisting,
-        resumeIdentical,
-    };
-
     struct CgidOutputRunProgress
     {
         std::size_t filesAttempted{};
         std::size_t filesPublished{};
         std::size_t filesFailed{};
-        std::size_t filesReused{};
-        std::size_t filesRevalidationFailed{};
         std::uint64_t bytesPublished{};
-        std::uint64_t bytesReused{};
         bool byteCountSaturated{};
-        bool reuseByteCountSaturated{};
     };
 
     struct CgidOutputPublishResult
     {
         std::string filename;
         std::size_t bytesPublished{};
-        std::size_t bytesReused{};
         CgidOutputRunProgress progress;
         std::string error;
 
@@ -58,7 +46,6 @@ namespace ogc
 
         [[nodiscard]] const std::filesystem::path& Directory() const noexcept;
         [[nodiscard]] CgidWriteMode WriteMode() const noexcept;
-        [[nodiscard]] CgidOutputRunPolicy Policy() const noexcept;
         [[nodiscard]] const CgidOutputRunProgress& Progress() const noexcept;
 
         [[nodiscard]] CgidOutputPublishResult Publish(
@@ -91,27 +78,19 @@ namespace ogc
         // Removes the staging directory and anything left in it.
         void RemoveStaging() noexcept;
 
-        // Revalidates an existing resume candidate against freshly encoded
-        // canonical bytes. This never writes and does not count as an attempt.
-        [[nodiscard]] CgidOutputPublishResult ReuseIdentical(
-            std::string_view worldspaceEditorId,
-            std::int32_t cellX,
-            std::int32_t cellY,
-            const CgidFile& file);
-
     private:
         friend struct CgidOutputRunCreateAccess;
 
         CgidOutputRun(
             std::filesystem::path directory,
-            CgidOutputRunPolicy policy);
+            CgidWriteMode writeMode);
 
         // The staging directory, made on first use; empty when it could not
         // be made (temporary files then go beside their destinations).
         [[nodiscard]] const std::filesystem::path& Staging() const;
 
         std::filesystem::path directory_;
-        CgidOutputRunPolicy policy_{ CgidOutputRunPolicy::createNew };
+        CgidWriteMode writeMode_{ CgidWriteMode::createNew };
         CgidOutputRunProgress progress_;
         mutable std::once_flag stagingOnce_;
         mutable std::filesystem::path staging_;
@@ -135,10 +114,6 @@ namespace ogc
     [[nodiscard]] CgidOutputRunResult PrepareCgidOutputRun(
         const std::filesystem::path& grassDirectory,
         CgidWriteMode writeMode = CgidWriteMode::createNew);
-
-    [[nodiscard]] CgidOutputRunResult PrepareCgidOutputRun(
-        const std::filesystem::path& grassDirectory,
-        CgidOutputRunPolicy policy);
 
     // Read-only early validation for CLI preflight. The final directory may be
     // absent, but its syntax and complete existing parent chain must be safe.

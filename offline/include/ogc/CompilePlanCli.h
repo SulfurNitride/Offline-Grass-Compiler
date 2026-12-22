@@ -23,12 +23,9 @@ namespace ogc
 
     struct CompilePlanCliOptions
     {
-        bool compileBaseLand{};
         // --mode object-aware: engine-matching plus NGIO's capsule check
         // against the Match NGIO collision scene.
         bool objectAware{};
-        // Capsule radius for the whole run; derived when absent.
-        std::optional<float> ngioCapsuleRadius;
         // Load centres after which NGIO's game process restarted (crashed and
         // resumed): each new process derives its own first-check radius.
         struct NgioRestart
@@ -63,18 +60,8 @@ namespace ogc
         // compiler cannot read, like a missing one, instead of stopping.
         bool skipUnreadableGrassModels{};
         std::optional<std::string> ngioGrassCliffForms;
-        bool generateGrass{};
         bool replaceExisting{};
-        bool resumeIdentical{};
-        bool allowUnverifiedEmptyCgid{};
-        bool allowUnverifiedNoGrassWorldspace{};
-        bool allowUnverifiedMissingLtex{};
-        bool skipDuplicateDestinations{};
         bool ngioExtendGrassCount{};
-        bool ngioTaskGrid{};
-        bool ngioAppendRegenerations{};
-        bool duplicateLandLastLoaded{};
-        std::int32_t ngioGridsToLoad{ 5 };
         // Worker threads for per-cell work; 0 means one per hardware thread.
         std::uint32_t threads{};
         // Recompute placement and assembly in every stage and compare, as

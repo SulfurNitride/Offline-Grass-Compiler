@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise generation preflight gates with a project-authored TES4 fixture."""
+"""Which cells a build publishes, omits or refuses, on project-authored plugins."""
 
 from __future__ import annotations
 
@@ -247,11 +247,9 @@ def run_case(
     plugin_bytes: bytes | tuple[tuple[str, bytes], ...],
     options: tuple[str, ...],
     model_nif: bytes | None = None,
-    *,
-    generate_grass: bool = True,
 ) -> tuple[int, list[dict[str, object]], Path]:
     case = root / name
-    case.mkdir()
+    case.mkdir(exist_ok=True)
     plugin_inputs = (
         (("PolicyFixture.esp", plugin_bytes),)
         if isinstance(plugin_bytes, bytes)
@@ -263,17 +261,18 @@ def run_case(
         plugin.write_bytes(data)
         plugins.append(str(plugin))
     assets = case / "assets"
-    assets.mkdir()
+    assets.mkdir(exist_ok=True)
     if model_nif is not None:
         model_path = assets / "meshes" / "grass" / "policy.nif"
-        model_path.parent.mkdir(parents=True)
+        model_path.parent.mkdir(parents=True, exist_ok=True)
         model_path.write_bytes(model_nif)
     grass = case / "Grass"
     command = [
         str(compiler),
-        *(["--generate-grass", str(grass)] if generate_grass else []),
+        "--mode", "engine-matching",
+        "--generate-grass", str(grass),
+        "--asset-source", f"loose={assets}",
         *options,
-        *(["--asset-source", f"loose={assets}"] if generate_grass else []),
         *plugins,
     ]
     result = subprocess.run(command, capture_output=True, text=True, check=False)
@@ -285,6 +284,29 @@ def run_case(
 
 def events(rows: list[dict[str, object]], event: str) -> list[dict[str, object]]:
     return [row for row in rows if row.get("event") == event]
+
+
+def statuses(rows: list[dict[str, object]]) -> Counter:
+    return Counter(row["publication_status"] for row in events(rows, "cell"))
+
+
+def check_preflight(rows: list[dict[str, object]], cells: int, **expected: int) -> None:
+    """Counts not named in `expected` must be zero."""
+    for event in ("start", "generation-preflight", "complete"):
+        require(len(events(rows, event)) == 1, f"one {event} event")
+        row = events(rows, event)[0]
+        require(row["ngio_worldspace_filter_status"] == "not-applied", f"{event}: no filter")
+        require(row["ngio_direct_task_grid_status"] == "applied", f"{event}: NGIO schedule")
+    preflight = events(rows, "generation-preflight")[0]
+    require(preflight["cells"] == cells, "scheduled LAND job count")
+    require(len(events(rows, "cell")) == cells, "cell event count")
+    for field in ("unique_destinations", "failed_cells", "blocked_cells", "omitted_empty_cells",
+                  "omitted_no_grass_cells", "superseded_land_cells"):
+        require(preflight[field] == expected.get(field, 0), f"{field}: {preflight[field]}")
+
+
+def leaves(grass: Path) -> list[Path]:
+    return sorted(grass.iterdir()) if grass.exists() else []
 
 
 def check_land_supplier_conflicts(compiler: Path, root: Path, fixture: object) -> None:
@@ -336,73 +358,39 @@ def check_land_supplier_conflicts(compiler: Path, root: Path, fixture: object) -
         "winning_cell_source": provenance(plugins, 1, 1, b"CELL", 0xA00),
         "candidates": [candidate(plugins, 0, 3, 0xC00), candidate(plugins, 1, 2, 0xB00)],
     }
-    code, rows, grass = run_case(
-        compiler, root, "supplier-conflict-plan", plugins, (), generate_grass=False
-    )
-    require(code == 0, "supplier conflict remains diagnostic during planning")
+    code, rows, grass = run_case(compiler, root, "supplier-conflict", plugins, ())
+    require(code == 0, "a supplier conflict is reported, not refused")
     require(events(rows, "land-supplier-conflict") == [expected], "exact supplier provenance")
-    require(len(events(rows, "cell")) == 2, "both LAND jobs retained")
     require(
         all((row["x"], row["y"]) == (4, 5) for row in events(rows, "cell")),
         "winning CELL coordinates govern both jobs",
     )
-    require(not grass.exists(), "planning creates no Grass directory")
-
-    code, rows, grass = run_case(
-        compiler,
-        root,
-        "supplier-conflict-generation",
-        plugins,
-        (
-            "--allow-unverified-empty-cgid",
-            "--allow-unverified-no-grass-worldspace",
-            "--allow-unverified-missing-ltex",
-        ),
-    )
-    require(code == 1, "duplicate destination still refuses every opt-in")
-    require(events(rows, "land-supplier-conflict") == [expected], "generation reports same conflict")
-    preflights = events(rows, "generation-preflight")
-    require(len(preflights) == 1, "one duplicate-destination preflight")
-    require(preflights[0]["cells"] == 2, "duplicate destination retains two jobs")
-    require(preflights[0]["unique_destinations"] == 1, "one shared destination")
-    require(preflights[0]["failed_cells"] == 1, "one duplicate fails preflight")
-    require(preflights[0]["blocked_cells"] == 1, "remaining job is blocked")
+    check_preflight(rows, 2, superseded_land_cells=1, omitted_empty_cells=1)
+    kept = [row for row in events(rows, "cell")
+            if row["publication_status"] != "omitted-native-superseded-land"]
     require(
-        Counter(row["publication_status"] for row in events(rows, "cell"))
-        == {"duplicate-destination": 1, "blocked-preflight": 1},
-        "supplier diagnostic preserves publication refusal",
+        [row["landscape"] for row in kept] == ["supplierbase.esm:000B00"],
+        "the LAND from the later plugin is kept",
     )
-    complete = events(rows, "complete")
-    require(len(complete) == 1, "generation reaches complete event")
-    for field in ("files_attempted", "files_published", "published_bytes"):
-        require(complete[0][field] == 0, f"duplicate destination has zero {field}")
-    require(not grass.exists(), "duplicate destination creates no Grass directory")
+    require(not leaves(grass), "no leaf for an empty cell")
 
     code, rows, grass = run_case(
-        compiler,
-        root,
-        "supplier-same-form-key-control",
-        land_supplier_plugins(fixture, same_form_key=True),
-        ("--allow-unverified-empty-cgid",),
+        compiler, root, "supplier-same-form-key",
+        land_supplier_plugins(fixture, same_form_key=True), (),
     )
-    require(code == 0, "same-FormKey override publishes one ordinary job")
-    require(not events(rows, "land-supplier-conflict"), "same-FormKey override is not a conflict")
-    check_preflight(rows, failed=0, blocked=0, cells=1)
-    leaves = list(grass.iterdir())
-    require(len(leaves) == 1 and leaves[0].read_bytes() == bytes(4), "one control leaf")
+    require(code == 0, "a same-FormKey override is one ordinary job")
+    require(not events(rows, "land-supplier-conflict"), "and no conflict")
+    check_preflight(rows, 1, omitted_empty_cells=1)
 
     reverse_jobs = land_supplier_plugins(fixture, override_both=True)
-    code, rows, grass = run_case(
-        compiler, root, "supplier-record-order", reverse_jobs, (), generate_grass=False
-    )
+    code, rows, grass = run_case(compiler, root, "supplier-record-order", reverse_jobs, ())
     expected_reverse = {
         **expected,
         "winning_cell_source": provenance(reverse_jobs, 1, 1, b"CELL", 0xA00),
         "candidates": [candidate(reverse_jobs, 1, 2, 0xB00), candidate(reverse_jobs, 1, 3, 0xC00)],
     }
-    require(code == 0, "reversed record order remains diagnostic")
+    require(code == 0, "reversed record order is reported, not refused")
     require(events(rows, "land-supplier-conflict") == [expected_reverse], "record order beats job order")
-    require(not grass.exists(), "record-order planning creates no Grass directory")
 
     ignored_override = bytearray(plugins[1][1])
     for tag, form_id, added_flags in (
@@ -412,56 +400,121 @@ def check_land_supplier_conflicts(compiler: Path, root: Path, fixture: object) -
         start, _ = record_payload_bounds(ignored_override, tag, form_id)
         flags = struct.unpack_from("<I", ignored_override, start - 16)[0]
         struct.pack_into("<I", ignored_override, start - 16, flags | added_flags)
-    ignored_plugins = (plugins[0], (plugins[1][0], bytes(ignored_override)))
+    # The base CELL is flagged persistent (0x400), which NGIO's schedule never
+    # loads; clear the flag so this build shows which CELL and LAND are used.
+    base = bytearray(plugins[0][1])
+    start, _ = record_payload_bounds(base, b"CELL", 0xA00)
+    flags = struct.unpack_from("<I", base, start - 16)[0]
+    struct.pack_into("<I", base, start - 16, flags & ~0x400)
+    ignored_plugins = ((plugins[0][0], bytes(base)), (plugins[1][0], bytes(ignored_override)))
     code, rows, grass = run_case(
-        compiler,
-        root,
-        "supplier-ignored-cell-and-land",
-        ignored_plugins,
-        ("--allow-unverified-empty-cgid",),
+        compiler, root, "supplier-ignored-cell-and-land", ignored_plugins, ()
     )
     require(code == 0, "ignored CELL deletion and ignored-only LAND are not admitted")
     require(not events(rows, "land-supplier-conflict"), "ignored LAND creates no conflict")
-    check_preflight(rows, failed=0, blocked=0, cells=1)
+    check_preflight(rows, 1, omitted_empty_cells=1)
     remaining = events(rows, "cell")[0]
     require(
         remaining["landscape"] == "supplierbase.esm:000C00"
         and (remaining["x"], remaining["y"]) == (0, 5),
         "earlier CELL coordinates and LAND remain effective",
     )
-    leaves = list(grass.iterdir())
-    require(len(leaves) == 1 and leaves[0].read_bytes() == bytes(4), "one ignored control leaf")
 
 
-def check_preflight(
-    rows: list[dict[str, object]],
-    failed: int,
-    blocked: int,
-    cells: int = 13,
-) -> None:
-    preflights = events(rows, "generation-preflight")
-    require(len(preflights) == 1, "one generation preflight")
-    preflight = preflights[0]
-    require(preflight["cells"] == cells, "LAND job count")
-    require(preflight["unique_destinations"] == cells, "unique CGID names")
-    require(preflight["failed_cells"] == failed, "failed-cell count")
-    require(preflight["blocked_cells"] == blocked, "blocked-cell count")
-    require(len(events(rows, "cell")) == cells, "cell event count")
-    require(len(events(rows, "complete")) == 1, "one complete event")
-    require(len(events(rows, "start")) == 1, "one start event")
-    for event in (events(rows, "start")[0], preflight, events(rows, "complete")[0]):
-        require(
-            event["worldspace_scope"] == "all-winning-primary-land-jobs",
-            "all-LAND project scope is explicit",
-        )
-        require(
-            event["ngio_worldspace_filter_status"] == "not-applied",
-            "NGIO worldspace filter is explicitly unapplied",
-        )
-        require(
-            event["ngio_direct_task_grid_status"] == "not-applied",
-            "NGIO direct task grid is explicitly unapplied",
-        )
+def check_omissions(compiler: Path, root: Path, baseline: bytes) -> None:
+    # The stock-engine reference sweep writes no leaf for empty cells.
+    code, rows, grass = run_case(compiler, root, "empty", baseline, ())
+    require(code == 0, "empty cells are omitted")
+    check_preflight(rows, 13, omitted_empty_cells=13)
+    require(statuses(rows) == {"omitted-native-empty": 13}, "each is reported")
+    require(not leaves(grass), "empty cells write no leaf")
+
+    # A LAND naming an LTEX that does not exist: reported, the cell goes on.
+    code, rows, grass = run_case(
+        compiler, root, "missing-ltex", missing_ltex_plugin(baseline), ()
+    )
+    require(code == 0, "a missing LTEX does not stop the build")
+    check_preflight(rows, 13, omitted_empty_cells=13)
+    affected = [row for row in events(rows, "cell") if row["unresolved_texture_layers"]]
+    require(len(affected) == 1, "one affected LAND")
+    require(affected[0]["unresolved_texture_layers"] == 1, "one missing slot")
+    require(
+        affected[0]["unresolved_texture_form_keys"] == ["policyfixture.esp:00FF00"],
+        "missing FormKey is explicit",
+    )
+
+    code, rows, grass = run_case(
+        compiler, root, "missing-worldspace-data", missing_worldspace_data_plugin(baseline), ()
+    )
+    require(code == 1, "missing WRLD DATA refuses")
+    check_preflight(rows, 13, unique_destinations=13, failed_cells=13)
+    require(statuses(rows) == {"missing-worldspace-data-flags": 13}, "for every cell")
+    require(
+        all(row["raw_worldspace_flags"] is None for row in events(rows, "cell")),
+        "missing raw flags remain visible",
+    )
+    require(not grass.exists(), "a refused build leaves the Grass directory absent")
+
+
+def check_published_grass(compiler: Path, root: Path, fixture: object) -> None:
+    model = grass_model_nif()
+    clear_world = nonempty_worldspace_plugin(fixture, 0)
+    code, rows, grass = run_case(compiler, root, "nonempty", clear_world, (), model)
+    require(code == 0, "a cell with grass publishes")
+    check_preflight(rows, 1, unique_destinations=1)
+    control_cell = events(rows, "cell")[0]
+    require(control_cell["raw_worldspace_flags"] == 0, "control flags")
+    require(control_cell["placement_instances"] > 0, "nonempty placement")
+    require(control_cell["publication_status"] == "published", "control status")
+    require(len(leaves(grass)) == 1, "one leaf")
+    control_bytes = leaves(grass)[0].read_bytes()
+    require(len(control_bytes) > 4, "the leaf is nonempty")
+
+    # The same build again: refused, then allowed to replace.
+    leaves(grass)[0].write_bytes(b"old")
+    code, rows, grass = run_case(compiler, root, "nonempty", clear_world, (), model)
+    require(code == 1, "an existing leaf refuses")
+    require(statuses(rows) == {"destination-exists": 1}, "existing leaf status")
+    require(leaves(grass)[0].read_bytes() == b"old", "and is left alone")
+    code, rows, grass = run_case(
+        compiler, root, "nonempty", clear_world, ("--replace-existing",), model
+    )
+    require(code == 0, "--replace-existing publishes")
+    require([leaf.read_bytes() for leaf in leaves(grass)] == [control_bytes], "the same bytes")
+
+    # NGIO-NG cae68b6 Config.h:44 skips this worldspace by default; the
+    # compiler does not apply NGIO's worldspace filters.
+    code, rows, grass = run_case(
+        compiler, root, "ngio-default-skipped-world",
+        nonempty_worldspace_plugin(fixture, 0, b"WindhelmPitWorldspace"), (), model,
+    )
+    require(code == 0, "NGIO's default-skipped name is built")
+    check_preflight(rows, 1, unique_destinations=1)
+    require([leaf.read_bytes() for leaf in leaves(grass)] == [control_bytes], "with equal bytes")
+
+    # NGIO's schedule never loads this cell.
+    code, rows, grass = run_case(
+        compiler, root, "beyond-ngio-grid",
+        nonempty_worldspace_plugin(fixture, 0, coordinates=(65, 0)), (), model,
+    )
+    require(code == 0, "a cell outside NGIO's grid is left out")
+    check_preflight(rows, 0)
+    require(not leaves(grass), "and writes no leaf")
+
+    # The stock-engine reference sweep writes no leaf in NoGrass worlds.
+    code, rows, grass = run_case(
+        compiler, root, "no-grass", nonempty_worldspace_plugin(fixture, 0x80), (), model
+    )
+    require(code == 0, "NoGrass worlds are omitted")
+    check_preflight(rows, 1, omitted_no_grass_cells=1)
+    flagged_cell = events(rows, "cell")[0]
+    require(flagged_cell["raw_worldspace_flags"] == 0x80, "NoGrass raw bit")
+    require(flagged_cell["publication_status"] == "omitted-native-no-grass", "NoGrass status")
+    require(
+        flagged_cell["assembly_sha256"] == control_cell["assembly_sha256"],
+        "NoGrass alone leaves the assembly unchanged",
+    )
+    require(not leaves(grass), "NoGrass writes no leaf")
 
 
 def main() -> None:
@@ -475,195 +528,11 @@ def main() -> None:
     sys.path.insert(0, str(repository / "tools"))
     import generate_land_texture_selection_fixture_v3 as fixture  # noqa: E402
 
-    baseline = fixture.build_fixture().bytes
     with TemporaryDirectory(prefix="ogc-publication-gates-") as temporary:
         root = Path(temporary)
         check_land_supplier_conflicts(compiler, root, fixture)
-        missing_ltex = missing_ltex_plugin(baseline)
-        code, rows, grass = run_case(
-            compiler,
-            root,
-            "missing-ltex-refusal",
-            missing_ltex,
-            ("--allow-unverified-empty-cgid",),
-        )
-        require(code == 1, "missing LTEX refuses generation")
-        check_preflight(rows, failed=1, blocked=12)
-        cells = events(rows, "cell")
-        require(
-            Counter(row["publication_status"] for row in cells)
-            == {"unverified-missing-ltex-policy": 1, "blocked-preflight": 12},
-            "missing LTEX blocks all publication",
-        )
-        affected = [row for row in cells if row["unresolved_texture_layers"]]
-        require(len(affected) == 1, "one affected LAND")
-        require(affected[0]["unresolved_texture_layers"] == 1, "one missing slot")
-        require(
-            affected[0]["unresolved_texture_form_keys"] == ["policyfixture.esp:00FF00"],
-            "missing FormKey is explicit",
-        )
-        require(not grass.exists(), "refusal leaves Grass directory absent")
-
-        code, rows, grass = run_case(
-            compiler,
-            root,
-            "missing-ltex-opt-in",
-            missing_ltex,
-            ("--allow-unverified-empty-cgid", "--allow-unverified-missing-ltex"),
-        )
-        require(code == 0, "missing-LTEX opt-in permits project interpretation")
-        check_preflight(rows, failed=0, blocked=0)
-        require(
-            Counter(row["publication_status"] for row in events(rows, "cell"))
-            == {"published": 13},
-            "all leaves published under explicit policies",
-        )
-        leaves = list(grass.iterdir())
-        require(len(leaves) == 13, "13 leaves in opt-in output")
-        require(all(leaf.read_bytes() == b"\x00" * 4 for leaf in leaves), "empty codec")
-        require(events(rows, "complete")[0]["published_bytes"] == 52, "exact bytes")
-
-        code, rows, grass = run_case(
-            compiler,
-            root,
-            "missing-worldspace-data",
-            missing_worldspace_data_plugin(baseline),
-            (
-                "--allow-unverified-empty-cgid",
-                "--allow-unverified-no-grass-worldspace",
-                "--allow-unverified-missing-ltex",
-            ),
-        )
-        require(code == 1, "missing WRLD DATA refuses even with every opt-in")
-        check_preflight(rows, failed=13, blocked=0)
-        require(
-            Counter(row["publication_status"] for row in events(rows, "cell"))
-            == {"missing-worldspace-data-flags": 13},
-            "missing WRLD DATA is independently enforced",
-        )
-        require(
-            all(row["raw_worldspace_flags"] is None for row in events(rows, "cell")),
-            "missing raw flags remain visible",
-        )
-        require(not grass.exists(), "missing WRLD DATA leaves Grass directory absent")
-
-        code, rows, grass = run_case(
-            compiler, root, "empty-native-omission", baseline, ()
-        )
-        # The stock-engine reference sweep writes no leaf for empty cells.
-        require(code == 0, "empty cells are omitted by default")
-        preflight = events(rows, "generation-preflight")[0]
-        require(preflight["failed_cells"] == 0, "empty omission is not a failure")
-        require(preflight["omitted_empty_cells"] == 13, "13 empty omissions")
-        require(
-            Counter(row["publication_status"] for row in events(rows, "cell"))
-            == {"omitted-native-empty": 13},
-            "every empty cell is reported as omitted",
-        )
-        require(
-            not grass.exists() or not any(grass.iterdir()),
-            "empty omission writes no leaf",
-        )
-
-        model = grass_model_nif()
-        clear_world = nonempty_worldspace_plugin(fixture, 0)
-        flagged_world = nonempty_worldspace_plugin(fixture, 0x80)
-        code, rows, grass = run_case(
-            compiler, root, "nonempty-control", clear_world, (), model
-        )
-        require(code == 0, "unflagged nonempty control publishes")
-        check_preflight(rows, failed=0, blocked=0, cells=1)
-        control_cell = events(rows, "cell")[0]
-        require(control_cell["raw_worldspace_flags"] == 0, "control flags")
-        require(control_cell["placement_instances"] > 0, "nonempty placement")
-        require(control_cell["publication_status"] == "published", "control status")
-        control_leaves = list(grass.iterdir())
-        require(len(control_leaves) == 1, "one nonempty control leaf")
-        control_bytes = control_leaves[0].read_bytes()
-        require(len(control_bytes) > 4, "control leaf is nonempty")
-
-        # NGIO-NG cae68b6 Config.h:44 defaults this worldspace to skipped.
-        # The project intentionally retains its winning LAND job.
-        skipped_name_world = nonempty_worldspace_plugin(
-            fixture, 0, b"WindhelmPitWorldspace"
-        )
-        code, rows, grass = run_case(
-            compiler, root, "ngio-default-skipped-world", skipped_name_world, (), model
-        )
-        require(code == 0, "NGIO default-skipped name remains a project job")
-        check_preflight(rows, failed=0, blocked=0, cells=1)
-        require(
-            events(rows, "worldspace")[0]["editor_id"] == "WindhelmPitWorldspace",
-            "synthetic worldspace exercises NGIO's pinned default skip name",
-        )
-        require(
-            events(rows, "cell")[0]["publication_status"] == "published",
-            "project job is not silently filtered",
-        )
-        skipped_name_leaves = list(grass.iterdir())
-        require(len(skipped_name_leaves) == 1, "one project leaf in skipped-name world")
-        require(
-            skipped_name_leaves[0].read_bytes() == control_bytes,
-            "worldspace name alone does not change the project assembly",
-        )
-
-        beyond_grid_world = nonempty_worldspace_plugin(
-            fixture, 0, coordinates=(65, 0)
-        )
-        code, rows, grass = run_case(
-            compiler, root, "beyond-ngio-direct-grid", beyond_grid_world, (), model
-        )
-        require(code == 0, "out-of-grid LAND remains a project job")
-        check_preflight(rows, failed=0, blocked=0, cells=1)
-        beyond_grid_cell = events(rows, "cell")[0]
-        require(
-            (beyond_grid_cell["x"], beyond_grid_cell["y"]) == (65, 0),
-            "fixture probes just outside the pinned NGIO direct task grid",
-        )
-        require(
-            beyond_grid_cell["publication_status"] == "published",
-            "project job is not silently clipped to NGIO's grid",
-        )
-        require(len(list(grass.iterdir())) == 1, "one out-of-grid project leaf")
-
-        code, rows, grass = run_case(
-            compiler, root, "no-grass-native-omission", flagged_world, (), model
-        )
-        # The stock-engine reference sweep writes no leaf in NoGrass worlds.
-        require(code == 0, "NoGrass flags omit the leaf by default")
-        preflight = events(rows, "generation-preflight")[0]
-        require(preflight["failed_cells"] == 0, "omission is not a failure")
-        require(preflight["omitted_no_grass_cells"] == 1, "one NoGrass omission")
-        require(preflight["unique_destinations"] == 0, "omitted leaf has no destination")
-        flagged_cell = events(rows, "cell")[0]
-        require(flagged_cell["raw_worldspace_flags"] == 0x80, "NoGrass raw bit")
-        require(
-            flagged_cell["publication_status"] == "omitted-native-no-grass",
-            "NoGrass omission status",
-        )
-        require(
-            flagged_cell["assembly_sha256"] == control_cell["assembly_sha256"],
-            "NoGrass alone leaves the project assembly unchanged",
-        )
-        require(
-            not grass.exists() or not any(grass.iterdir()),
-            "NoGrass omission writes no leaf",
-        )
-
-        code, rows, grass = run_case(
-            compiler,
-            root,
-            "no-grass-opt-in",
-            flagged_world,
-            ("--allow-unverified-no-grass-worldspace",),
-            model,
-        )
-        require(code == 0, "NoGrass opt-in permits project bytes")
-        check_preflight(rows, failed=0, blocked=0, cells=1)
-        require(events(rows, "cell")[0]["publication_status"] == "published", "opt-in status")
-        opt_in_leaves = list(grass.iterdir())
-        require(len(opt_in_leaves) == 1, "one NoGrass opt-in leaf")
-        require(opt_in_leaves[0].read_bytes() == control_bytes, "NoGrass opt-in bytes")
+        check_omissions(compiler, root, fixture.build_fixture().bytes)
+        check_published_grass(compiler, root, fixture)
 
 
 if __name__ == "__main__":

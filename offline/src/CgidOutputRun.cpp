@@ -113,45 +113,6 @@ namespace ogc
             progress.bytesPublished += static_cast<std::uint64_t>(bytes);
         }
 
-        void AddReusedBytes(
-            CgidOutputRunProgress& progress,
-            std::size_t bytes) noexcept
-        {
-            constexpr auto maximum =
-                (std::numeric_limits<std::uint64_t>::max)();
-            if (bytes > maximum - progress.bytesReused) {
-                progress.bytesReused = maximum;
-                progress.reuseByteCountSaturated = true;
-                return;
-            }
-            progress.bytesReused += static_cast<std::uint64_t>(bytes);
-        }
-
-        [[nodiscard]] CgidOutputRunPolicy PolicyForWriteMode(
-            CgidWriteMode mode) noexcept
-        {
-            switch (mode) {
-            case CgidWriteMode::createNew:
-                return CgidOutputRunPolicy::createNew;
-            case CgidWriteMode::replaceExisting:
-                return CgidOutputRunPolicy::replaceExisting;
-            }
-            return CgidOutputRunPolicy::createNew;
-        }
-
-        [[nodiscard]] CgidWriteMode WriteModeForPolicy(
-            CgidOutputRunPolicy policy) noexcept
-        {
-            switch (policy) {
-            case CgidOutputRunPolicy::createNew:
-            case CgidOutputRunPolicy::resumeIdentical:
-                return CgidWriteMode::createNew;
-            case CgidOutputRunPolicy::replaceExisting:
-                return CgidWriteMode::replaceExisting;
-            }
-            return CgidWriteMode::createNew;
-        }
-
         [[nodiscard]] bool IsValidWriteMode(CgidWriteMode mode) noexcept
         {
             switch (mode) {
@@ -162,34 +123,24 @@ namespace ogc
             return false;
         }
 
-        [[nodiscard]] bool IsValidPolicy(CgidOutputRunPolicy policy) noexcept
-        {
-            switch (policy) {
-            case CgidOutputRunPolicy::createNew:
-            case CgidOutputRunPolicy::replaceExisting:
-            case CgidOutputRunPolicy::resumeIdentical:
-                return true;
-            }
-            return false;
-        }
     }
 
     struct CgidOutputRunCreateAccess
     {
         [[nodiscard]] static std::unique_ptr<CgidOutputRun> Create(
             std::filesystem::path directory,
-            CgidOutputRunPolicy policy)
+            CgidWriteMode writeMode)
         {
             return std::unique_ptr<CgidOutputRun>(
-                new CgidOutputRun(std::move(directory), policy));
+                new CgidOutputRun(std::move(directory), writeMode));
         }
     };
 
     CgidOutputRun::CgidOutputRun(
         std::filesystem::path directory,
-        CgidOutputRunPolicy policy) :
+        CgidWriteMode writeMode) :
         directory_(std::move(directory)),
-        policy_(policy)
+        writeMode_(writeMode)
     {}
 
     CgidOutputRun::~CgidOutputRun()
@@ -237,12 +188,7 @@ namespace ogc
 
     CgidWriteMode CgidOutputRun::WriteMode() const noexcept
     {
-        return WriteModeForPolicy(policy_);
-    }
-
-    CgidOutputRunPolicy CgidOutputRun::Policy() const noexcept
-    {
-        return policy_;
+        return writeMode_;
     }
 
     const CgidOutputRunProgress& CgidOutputRun::Progress() const noexcept
@@ -282,7 +228,7 @@ namespace ogc
         const auto published = WriteCgidFileAtomically(
             directory_ / filename.filename,
             file,
-            WriteModeForPolicy(policy_),
+            writeMode_,
             documentCount);
         if (!published) {
             return fail(published.error);
@@ -334,7 +280,7 @@ namespace ogc
             directory_ / filename.filename,
             file,
             encoded.value,
-            WriteModeForPolicy(policy_),
+            writeMode_,
             documentCount,
             staging);
     }
@@ -371,7 +317,7 @@ namespace ogc
         // Staged in the staging directory: in create-new mode the no-replace
         // rename is the destination check.
         const auto published = CommitStagedCgidFile(
-            staged.value, WriteModeForPolicy(policy_),
+            staged.value, writeMode_,
             staged.value.Temporary().parent_path() != staging_ || staging_.empty());
         if (!published) {
             return fail(published.error);
@@ -383,97 +329,13 @@ namespace ogc
         return result;
     }
 
-    CgidOutputPublishResult CgidOutputRun::ReuseIdentical(
-        std::string_view worldspaceEditorId,
-        std::int32_t cellX,
-        std::int32_t cellY,
-        const CgidFile& file)
-    {
-        CgidOutputPublishResult result;
-        const auto fail = [&](std::string error) {
-            ++progress_.filesRevalidationFailed;
-            result.progress = progress_;
-            result.error = std::move(error);
-            return result;
-        };
-        try {
-        if (policy_ != CgidOutputRunPolicy::resumeIdentical) {
-            return fail("identical reuse requires resume-identical output policy");
-        }
-        const auto filename = BuildGrassCacheFilename(
-            worldspaceEditorId, cellX, cellY);
-        if (!filename) {
-            return fail("unsafe CGID filename: " + filename.error);
-        }
-        result.filename = filename.filename;
-        if (const auto directoryError =
-                ValidatePreparedDirectory(directory_);
-            !directoryError.empty()) {
-            return fail("output Grass directory is no longer safe: " +
-                directoryError);
-        }
-        const auto encoded = EncodeCgid(file);
-        if (!encoded) {
-            return fail("could not encode CGID for resume comparison: " +
-                encoded.error);
-        }
-        const auto identity = CompareExistingCgidFile(
-            directory_ / filename.filename,
-            encoded.value);
-        if (!identity) {
-            std::string reason = identity.error;
-            if (reason.empty()) {
-                switch (identity.status) {
-                case CgidFileIdentityStatus::missing:
-                    reason = "resume-identical CGID disappeared";
-                    break;
-                case CgidFileIdentityStatus::mismatch:
-                    reason = "resume-identical CGID bytes differ from canonical output";
-                    break;
-                case CgidFileIdentityStatus::unsafe:
-                    reason = "resume-identical CGID is not a regular non-symlink file";
-                    break;
-                case CgidFileIdentityStatus::identical:
-                    reason = "resume-identical comparison failed";
-                    break;
-                case CgidFileIdentityStatus::readError:
-                    reason = "could not compare resume-identical CGID";
-                    break;
-                }
-            }
-            return fail(std::move(reason));
-        }
-        ++progress_.filesReused;
-        AddReusedBytes(progress_, encoded.value.size());
-        result.bytesReused = encoded.value.size();
-        result.progress = progress_;
-        return result;
-        } catch (const std::bad_alloc&) {
-            return fail("allocation failure during resume-identical validation");
-        }
-    }
-
     CgidOutputRunResult PrepareCgidOutputRun(
         const std::filesystem::path& grassDirectory,
         CgidWriteMode writeMode)
     {
-        if (!IsValidWriteMode(writeMode)) {
-            CgidOutputRunResult result;
-            result.error = "unknown CGID output write mode";
-            return result;
-        }
-        return PrepareCgidOutputRun(
-            grassDirectory,
-            PolicyForWriteMode(writeMode));
-    }
-
-    CgidOutputRunResult PrepareCgidOutputRun(
-        const std::filesystem::path& grassDirectory,
-        CgidOutputRunPolicy policy)
-    {
         CgidOutputRunResult result;
-        if (!IsValidPolicy(policy)) {
-            result.error = "unknown CGID output policy";
+        if (!IsValidWriteMode(writeMode)) {
+            result.error = "unknown CGID output write mode";
             return result;
         }
         if (const auto syntax = ValidatePathSyntax(grassDirectory);
@@ -524,7 +386,7 @@ namespace ogc
         }
         try {
             result.run = CgidOutputRunCreateAccess::Create(
-                grassDirectory, policy);
+                grassDirectory, writeMode);
         } catch (const std::bad_alloc&) {
             result.error = "could not allocate output run";
             return result;

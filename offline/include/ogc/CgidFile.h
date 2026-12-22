@@ -10,42 +10,11 @@
 
 namespace ogc
 {
-    enum class CgidFileIdentityStatus : std::uint8_t
-    {
-        missing,
-        identical,
-        mismatch,
-        unsafe,
-        readError,
-    };
-
-    struct CgidFileIdentityResult
-    {
-        CgidFileIdentityStatus status{
-            CgidFileIdentityStatus::readError
-        };
-        std::size_t expectedBytes{};
-        std::size_t observedBytes{};
-        std::string error;
-
-        [[nodiscard]] explicit operator bool() const noexcept
-        {
-            return status == CgidFileIdentityStatus::identical;
-        }
-    };
-
     enum class CgidWriteMode : std::uint8_t
     {
         createNew,
         replaceExisting,
     };
-
-    // Compares an existing final leaf to the supplied canonical bytes without
-    // allocating from its reported size. Symlinks and non-regular files are
-    // unsafe; a missing leaf is distinct from a byte mismatch.
-    [[nodiscard]] CgidFileIdentityResult CompareExistingCgidFile(
-        const std::filesystem::path& path,
-        std::span<const std::byte> expectedBytes);
 
     // A verified temporary CGID (beside its destination or in a staging
     // directory on the same volume), not yet published.

@@ -25,6 +25,19 @@ namespace
         return ogc::ParseCompilePlanCliArguments(values);
     }
 
+    // The options every build needs, before the ones under test.
+    ogc::CompilePlanCliParseResult ParseBuild(
+        std::initializer_list<std::string_view> arguments)
+    {
+        std::vector<std::string_view> values{
+            "--mode", "engine-matching",
+            "--generate-grass", "/absolute/output/Grass",
+            "--asset-source", "loose=/Data",
+        };
+        values.insert(values.end(), arguments);
+        return ogc::ParseCompilePlanCliArguments(values);
+    }
+
     bool Contains(std::string_view value, std::string_view needle)
     {
         return value.find(needle) != std::string_view::npos;
@@ -41,12 +54,12 @@ namespace
             Contains(helpText, "OfflineGrassCore " OGC_VERSION) &&
                 Contains(helpText, "-h, --help") &&
                 Contains(helpText, "--version") &&
-                Contains(helpText, "--resume-identical") &&
+                Contains(helpText, "--mode object-aware") &&
                 Contains(helpText, "--max-grass-types-per-texture") &&
                 Contains(helpText, "--max-grass-types-per-texure") &&
                 Contains(helpText, "iMaxGrassTypesPerTexure") &&
-                Contains(helpText, "all winning primary-LAND jobs") &&
-                Contains(helpText, "worldspace filters and the direct task grid") &&
+                Contains(helpText, "All winning primary-LAND jobs") &&
+                Contains(helpText, "worldspace filters are not applied") &&
                 Contains(helpText, "schema-1 NDJSON"),
             "help text contains stable control essentials");
 
@@ -73,21 +86,19 @@ namespace
                 Contains(noArguments.error, "plugin input"),
             "empty execution input requires a plugin");
 
-        const auto noPlugin = Parse({ "--compile-base-land" });
+        const auto noPlugin = Parse({ "--self-check" });
         Require(
             noPlugin.status == ogc::CompilePlanCliStatus::invalidInput &&
                 Contains(noPlugin.error, "plugin input"),
             "control options without a plugin fail closed");
 
-        const auto boundary = Parse({
-            "--compile-base-land",
+        const auto boundary = ParseBuild({
             "first.esm",
             "--help",
             "--asset-source",
         });
         Require(
             static_cast<bool>(boundary) &&
-                boundary.options.compileBaseLand &&
                 boundary.options.pluginPaths.size() == 3u &&
                 boundary.options.pluginPaths[1] == "--help" &&
                 boundary.options.pluginPaths[2] == "--asset-source",
@@ -97,13 +108,11 @@ namespace
     void TestAllExecutionOptions()
     {
         const auto parsed = Parse({
+            "--mode", "engine-matching",
             "--generate-grass", "/absolute/output/Grass",
             "--asset-source", "loose=/highest/Data",
             "--asset-source", "bsa=/lower/archive.bsa",
             "--replace-existing",
-            "--allow-unverified-empty-cgid",
-            "--allow-unverified-no-grass-worldspace",
-            "--allow-unverified-missing-ltex",
             "--settings-ini", "/explicit/settings.ini",
             "--min-grass-size", "-7",
             "--max-grass-types-per-texture", "11",
@@ -112,12 +121,8 @@ namespace
         });
         Require(static_cast<bool>(parsed), "all execution options parse");
         Require(
-            parsed.options.compileBaseLand && parsed.options.generateGrass &&
-                parsed.options.replaceExisting &&
-                parsed.options.allowUnverifiedEmptyCgid &&
-                parsed.options.allowUnverifiedNoGrassWorldspace &&
-                parsed.options.allowUnverifiedMissingLtex,
-            "generation implies base-LAND and retains policy flags");
+            parsed.options.replaceExisting && !parsed.options.objectAware,
+            "the mode and replacement are retained");
         Require(
             parsed.options.outputGrassDirectory == "/absolute/output/Grass" &&
                 parsed.options.assetSourceTexts.size() == 2u &&
@@ -133,7 +138,7 @@ namespace
 
     void TestAliasProvenance()
     {
-        const auto corrected = Parse({
+        const auto corrected = ParseBuild({
             "--max-grass-types-per-texture", "4", "plugin.esm",
         });
         Require(
@@ -143,7 +148,7 @@ namespace
                     "--max-grass-types-per-texture",
             "corrected max-grass alias retains exact provenance");
 
-        const auto compatibility = Parse({
+        const auto compatibility = ParseBuild({
             "--max-grass-types-per-texure", "5", "plugin.esm",
         });
         Require(
@@ -153,7 +158,7 @@ namespace
                     "--max-grass-types-per-texure",
             "historical max-grass alias retains exact provenance");
 
-        const auto ordered = Parse({
+        const auto ordered = ParseBuild({
             "--max-grass-types-per-texure", "2",
             "--max-grass-types-per-texture", "3", "plugin.esm",
         });
@@ -218,84 +223,30 @@ namespace
 
     void TestGenerationConstraints()
     {
-        const auto sourceWithoutGeneration = Parse({
-            "--asset-source", "loose=/Data", "plugin.esm",
+        const auto noOutput = Parse({
+            "--mode", "engine-matching", "--asset-source", "loose=/Data", "plugin.esm",
         });
-        const auto replaceWithoutGeneration = Parse({
-            "--replace-existing", "plugin.esm",
-        });
-        const auto emptyPolicyWithoutGeneration = Parse({
-            "--allow-unverified-empty-cgid", "plugin.esm",
-        });
-        const auto noGrassPolicyWithoutGeneration = Parse({
-            "--allow-unverified-no-grass-worldspace", "plugin.esm",
-        });
-        const auto missingLtexPolicyWithoutGeneration = Parse({
-            "--allow-unverified-missing-ltex", "plugin.esm",
-        });
-        for (const auto* result : {
-                 &sourceWithoutGeneration,
-                 &replaceWithoutGeneration,
-                 &emptyPolicyWithoutGeneration,
-                 &noGrassPolicyWithoutGeneration,
-                 &missingLtexPolicyWithoutGeneration,
-             }) {
-            Require(
-                result->status == ogc::CompilePlanCliStatus::invalidInput &&
-                    Contains(result->error, "require --generate-grass"),
-                "generation-only policy is rejected without generation");
-        }
-
+        Require(noOutput.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(noOutput.error, "--generate-grass is required"),
+            "the output directory is required");
         const auto noSource = Parse({
+            "--mode", "engine-matching",
             "--generate-grass", "/absolute/output/Grass", "plugin.esm",
         });
-        Require(
-            noSource.status == ogc::CompilePlanCliStatus::invalidInput &&
+        Require(noSource.status == ogc::CompilePlanCliStatus::invalidInput &&
                 Contains(noSource.error, "at least one --asset-source"),
-            "generation requires an explicit asset source");
-
-        const auto noPlugin = Parse({
+            "an asset source is required");
+        const auto noMode = Parse({
             "--generate-grass", "/absolute/output/Grass",
-            "--asset-source", "loose=/Data",
+            "--asset-source", "loose=/Data", "plugin.esm",
         });
-        Require(
-            noPlugin.status == ogc::CompilePlanCliStatus::invalidInput &&
+        Require(noMode.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(noMode.error, "--mode is required"),
+            "the mode is required");
+        const auto noPlugin = ParseBuild({});
+        Require(noPlugin.status == ogc::CompilePlanCliStatus::invalidInput &&
                 Contains(noPlugin.error, "plugin input"),
-            "generation still requires an explicit plugin load order");
-    }
-
-    void TestResumePolicy()
-    {
-        const auto resume = Parse({
-            "--generate-grass", "/absolute/output/Grass",
-            "--asset-source", "loose=/Data",
-            "--resume-identical", "plugin.esm",
-        });
-        Require(
-            static_cast<bool>(resume) && resume.options.generateGrass &&
-                resume.options.resumeIdentical &&
-                !resume.options.replaceExisting,
-            "resume-identical is a generation-only execution policy");
-
-        const auto withoutGeneration = Parse({
-            "--resume-identical", "plugin.esm",
-        });
-        Require(
-            withoutGeneration.status ==
-                    ogc::CompilePlanCliStatus::invalidInput &&
-                Contains(withoutGeneration.error, "require --generate-grass"),
-            "resume-identical is rejected without generation");
-
-        const auto mutuallyExclusive = Parse({
-            "--generate-grass", "/absolute/output/Grass",
-            "--asset-source", "loose=/Data",
-            "--resume-identical", "--replace-existing", "plugin.esm",
-        });
-        Require(
-            mutuallyExclusive.status ==
-                    ogc::CompilePlanCliStatus::invalidInput &&
-                Contains(mutuallyExclusive.error, "mutually exclusive"),
-            "resume-identical and replacement are mutually exclusive");
+            "a plugin load order is required");
     }
 
     void TestObjectAwareOptions()
@@ -309,9 +260,8 @@ namespace
             "plugin.esm",
         });
         Require(static_cast<bool>(parsed) && parsed.options.objectAware &&
-                !parsed.options.ngioCapsuleRadius &&
                 parsed.options.ngioRestartsAfter.size() == 2u,
-            "object-aware takes restart centres and derives the radius");
+            "object-aware takes restart centres");
         const auto& first = parsed.options.ngioRestartsAfter[0];
         const auto& second = parsed.options.ngioRestartsAfter[1];
         Require(first.worldspace == "Tamriel" && first.x == -16 && first.y == -36 &&
@@ -354,7 +304,6 @@ int main()
     TestAliasProvenance();
     TestValidationFailures();
     TestGenerationConstraints();
-    TestResumePolicy();
     TestObjectAwareOptions();
     return EXIT_SUCCESS;
 }
