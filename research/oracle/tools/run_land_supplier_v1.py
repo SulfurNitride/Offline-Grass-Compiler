@@ -24,7 +24,8 @@ import tempfile
 import time
 
 
-PROJECT = Path(__file__).resolve().parents[1]
+ORACLE = Path(__file__).resolve().parents[1]
+PROJECT = ORACLE.parents[1]
 PRIVATE = PROJECT / "captures/private"
 PROTON = Path("/home/luke/.local/share/Steam/compatibilitytools.d/GE-Proton10-34")
 STEAM = Path("/home/luke/.local/share/Steam")
@@ -409,7 +410,7 @@ def source_inputs(args, full_hash=False) -> list[dict]:
     records.append({**pinned(args.dll.absolute(), args.dll_sha256), "destination": "game/Data/SKSE/Plugins/GrassOracle.dll", "kind": "copy"})
     records.append({**pinned(args.address_library.absolute(), ADDRESS_SHA), "destination": "game/Data/SKSE/Plugins/versionlib-1-6-1170-0.bin", "kind": "copy"})
     for name in ("Skyrim.ini", "SkyrimPrefs.ini"):
-        source = PROJECT / "config/test" / name
+        source = ORACLE / "config/test" / name
         record = {**identity(source), "destination": "config/" + name, "kind": "copy"}
         if name == "Skyrim.ini":
             _, derivation = experiment_ini(source.read_bytes(), set(ARCHIVES), (game / "Data/Skyrim - Patch.bsa").exists())

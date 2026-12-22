@@ -136,7 +136,7 @@ if(BUILD_TESTING)
         NAME offline_land_texture_selection_fixture_v3_round_trip
         COMMAND ${CMAKE_COMMAND}
             -DPYTHON=${Python3_EXECUTABLE}
-            -DGENERATOR=${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_land_texture_selection_fixture_v3.py
+            -DGENERATOR=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/generate_land_texture_selection_fixture_v3.py
             -DPARSER=$<TARGET_FILE:offline_land_texture_selection_fixture_v3_parser_tests>
             -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/land_texture_selection_fixture_v3_test
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/LandTextureSelectionFixtureV3Integration.cmake
@@ -412,19 +412,6 @@ if(BUILD_TESTING)
         COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/CompilePlanPublicationGateIntegration.py
             --compiler $<TARGET_FILE:offline_compile_plan>
-            --repository ${CMAKE_CURRENT_SOURCE_DIR}/..
-    )
-
-    add_test(
-        NAME offline_land_supplier_capture_tests
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_land_supplier_v1.py
-    )
-
-    add_test(
-        NAME offline_land_supplier_loaded_reference_tests
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_land_supplier_loaded_reference_v1.py
     )
 
 endif()

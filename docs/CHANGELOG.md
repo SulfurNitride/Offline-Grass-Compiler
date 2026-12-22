@@ -1,5 +1,31 @@
 # Change log
 
+## 2026-12-21 - New layout: `compiler/`, `research/oracle/`
+
+Nothing in the output changes. Older entries and evidence keep the old paths;
+this is the map:
+
+| Before | Now |
+|---|---|
+| `offline/src/X.cpp`, `offline/include/ogc/X.h` | `compiler/src/<group>/X.cpp`, `compiler/include/ogc/<group>/X.h`; groups: `records`, `settings`, `assets`, `nif`, `grass`, `collision`, `cgid`, `app` |
+| `offline/tests/XTests.cpp` | `compiler/tests/<group>/XTests.cpp` |
+| `offline/tools/` | `compiler/tools/` |
+| top-level `CMakeLists.txt`, `src/`, `tests/`, `config/`, `vcpkg*.json` | `research/oracle/` (the GrassOracle SKSE plugin and the land supplier probe) |
+| `scripts/run-engine-*.sh`, `build-mo2-data-overlay.py`, `dump-decrypted-text.py` | `research/oracle/scripts/` |
+| `scripts/build.sh` | `research/oracle/build.sh` |
+| `tools/*land_supplier*`, `addresslib_lookup.py`, `cgid_docs.py` | `research/oracle/tools/` |
+| `tools/*land_texture_selection*` | `compiler/tests/fixtures/` (they generate a test plugin) |
+| `scripts/build-offline-linux.sh`, `build-offline-windows.sh` | `scripts/build-compiler-linux.sh`, `build-compiler-windows.sh` |
+| `build/offline-sep12`, `build/offline-win`, `build/offline-linux-release` | `build/linux`, `build/windows`, `build/linux-release` |
+
+- `scripts/build-offline.sh` is gone: README has the three CMake commands.
+- `scripts/build-container.sh` only makes the builder image;
+  `research/oracle/build.sh` builds GrassOracle in it.
+- The compiler's build file is a quarter of its length. It finds LZ4 without a
+  CMake package, and warns when there is none: such a build refuses the game's
+  own compressed BSAs, which used to show only as an error during a run.
+- The program names (`offline_compile_plan` and the others) are unchanged.
+
 ## 2026-12-21 - Removed NIF and collision code nothing used
 
 - A linker report of the shipped programs showed which files none of them

@@ -14,7 +14,7 @@
 #   OGC_SWEEP_PROTON         Proton directory (default: GE-Proton10-34)
 #   OGC_SWEEP_PLUGINS        space-separated master list (default: five masters)
 #   OGC_SWEEP_MAX_LAUNCHES   restart budget (default 60)
-#   OGC_SWEEP_DATA_VIEW      directory from scripts/build-mo2-data-overlay.py:
+#   OGC_SWEEP_DATA_VIEW      directory from research/oracle/scripts/build-mo2-data-overlay.py:
 #                            its Data replaces the master-only Data, and its
 #                            plugins.txt becomes the game's plugin list
 #   OGC_SWEEP_CCC            Skyrim.ccc to use (default: an empty one)
@@ -32,7 +32,7 @@ set -euo pipefail
 
 die() { echo "engine-reference-sweep: $*" >&2; exit 1; }
 
-project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 source_game="${project_root}/Skyrim Special Edition"
 runtime_root="${project_root}/runtime/private"
 overlay="${runtime_root}/sweep-game"
@@ -186,9 +186,9 @@ fi
 documents="${prefix_root}/pfx/drive_c/users/steamuser/Documents"
 ini_dir="${documents}/My Games/Skyrim Special Edition"
 mkdir -p "${ini_dir}"
-cp -f "${project_root}/config/test/SkyrimPrefs.ini" "${ini_dir}/SkyrimPrefs.ini"
+cp -f "${project_root}/research/oracle/config/test/SkyrimPrefs.ini" "${ini_dir}/SkyrimPrefs.ini"
 {
-    cat "${project_root}/config/test/Skyrim.ini"
+    cat "${project_root}/research/oracle/config/test/Skyrim.ini"
     printf '\n[General]\nsIntroSequence=\n\n[Bethesda.net]\nbEnablePlatform=0\n'
     [[ -z "${extra_ini}" ]] || printf '\n%s\n' "${extra_ini}"
 } > "${ini_dir}/Skyrim.ini"

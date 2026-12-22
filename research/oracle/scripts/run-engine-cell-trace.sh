@@ -16,7 +16,7 @@ set -euo pipefail
 die() { echo "engine-cell-trace: $*" >&2; exit 1; }
 [[ $# == 3 ]] || die "usage: $0 GRASSORACLE_DLL X,Y CAPTURE_NAME"
 oracle_dll="$1"; cell="$2"; name="$3"
-project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 runtime_root="${project_root}/runtime/private"
 overlay="${runtime_root}/sweep-game"
 prefix_root="${runtime_root}/compatdata-sweep"

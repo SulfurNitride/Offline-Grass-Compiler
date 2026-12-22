@@ -28,4 +28,3 @@ ENV CL=""
 ENV LINK=""
 
 WORKDIR /work
-ENTRYPOINT ["/work/scripts/build.sh"]

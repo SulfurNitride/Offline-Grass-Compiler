@@ -1,10 +1,23 @@
 #!/usr/bin/env bash
+# Build the GrassOracle SKSE plugin (Skyrim 1.6.1170) -> dist/GrassOracle-*.zip
+#
+# Usage: research/oracle/build.sh
+# Outside the builder image it starts itself there; run
+# scripts/build-container.sh once first to make the image.
 set -euo pipefail
+
+if [[ ! -d /work/research/oracle ]]; then
+    root="$(cd "$(dirname "$0")/../.." && pwd)"
+    exec docker run --rm -v "${root}:/work:Z" \
+        -v "${root}/.cache/vcpkg:/root/.cache/vcpkg:Z" \
+        -v skyrim-preloader-vcpkg-cache:/vcpkg-cache \
+        --entrypoint /work/research/oracle/build.sh grass-oracle-builder
+fi
 
 export VCPKG_MAX_CONCURRENCY=4
 export CMAKE_BUILD_PARALLEL_LEVEL=4
 
-build_dir="${OGC_BUILD_DIR:-/work/build}"
+build_dir="${OGC_BUILD_DIR:-/work/build/oracle}"
 dist_dir="${OGC_DIST_DIR:-/work/dist}"
 vcpkg_installed_dir="${OGC_VCPKG_INSTALLED_DIR:-/work/build/vcpkg_installed}"
 project_version="0.3.77"
@@ -12,7 +25,7 @@ project_version="0.3.77"
 export CXXFLAGS="${CXXFLAGS:-} /D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
 
 cmake \
-    -S /work \
+    -S /work/research/oracle \
     -B "${build_dir}" \
     -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \

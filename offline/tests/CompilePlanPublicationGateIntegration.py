@@ -520,12 +520,10 @@ def check_published_grass(compiler: Path, root: Path, fixture: object) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--repository", type=Path, required=True)
     arguments = parser.parse_args()
 
-    repository = arguments.repository.resolve(strict=True)
     compiler = arguments.compiler.resolve(strict=True)
-    sys.path.insert(0, str(repository / "tools"))
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures"))
     import generate_land_texture_selection_fixture_v3 as fixture  # noqa: E402
 
     with TemporaryDirectory(prefix="ogc-publication-gates-") as temporary:

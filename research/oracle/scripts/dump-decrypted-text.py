@@ -2,11 +2,11 @@
 # Launch SkyrimSE.exe 1.6.1170 (no SKSE) in the private sweep prefix, read the
 # SteamStub-decrypted .text from process memory, and write a decrypted PE copy
 # for offline disassembly. Output must stay under captures/private/.
-# Usage: scripts/dump-decrypted-text.py captures/private/<run>
+# Usage: research/oracle/scripts/dump-decrypted-text.py captures/private/<run>
 # Needs the overlay from run-engine-reference-sweep.sh. With yama ptrace_scope=1
 # the reader must be the game's ancestor, which is why this script launches it.
 import os,sys,time,subprocess,re,struct,signal
-proj=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+proj=os.path.abspath(os.path.join(os.path.dirname(__file__),"..","..",".."))
 ov=f"{proj}/runtime/private/sweep-game"; pfx=f"{proj}/runtime/private/compatdata-sweep"
 steam=os.path.expanduser("~/.local/share/Steam"); proton=f"{steam}/compatibilitytools.d/GE-Proton10-34"
 out=sys.argv[1]; os.makedirs(out,exist_ok=True)
