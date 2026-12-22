@@ -1,0 +1,28 @@
+frames 200
+cmd cow WastelandNV -18 0
+ms 4000
+cmd tgm
+cmd tcl
+cmd player.setpos z 9800
+cmd player.setangle x 12
+cmd player.setangle z 95
+ms 1500
+label game
+ms 4000
+far 6 128
+ms 1000
+label 1024_per_cell
+ms 4000
+far 6 64
+ms 1000
+label 5120_per_cell
+ms 4000
+far 6 64
+ms 1000
+label 9216_per_cell
+ms 4000
+far 6 32
+ms 1500
+label 25600_per_cell
+ms 4000
+exit

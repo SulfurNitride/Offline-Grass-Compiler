@@ -13,6 +13,7 @@
 #include "Nvse.h"
 
 #include <Windows.h>
+#include <Psapi.h>
 
 #include <algorithm>
 #include <cmath>
@@ -218,8 +219,9 @@ namespace
     }
 
     // Grass on cells that are not loaded: a flat sheet at the player's height, in
-    // every cell from 3 to `cells` cells away, 64 units apart.
-    void PlaceFar(int cells)
+    // every cell from 3 to `cells` cells away, `spacing` (a power of 2) apart.
+    // Calls add up.
+    void PlaceFar(int cells, int spacing)
     {
         const auto* player = reinterpret_cast<const float*>(*kPlayer + 0x30);
         if (!*kGrassNode || lastParameters[1] == 0) {
@@ -241,9 +243,10 @@ namespace
                     const Point corner{ (centerX + x) * 4096.0f + (chunk % 8) * kChunk,
                         (centerY + y) * 4096.0f + (chunk / 8) * kChunk, 0 };
                     std::vector<Point> points;
-                    for (int i = 0; i < 64; ++i) {
-                        points.push_back({ corner.x + (i % 8) * 64 + 32.5f,
-                            corner.y + (i / 8) * 64 + 32.5f, std::floor(player[2]) - 299.03f });
+                    const int side = int(kChunk) / spacing;
+                    for (int i = 0; i < side * side; ++i) {
+                        points.push_back({ corner.x + (i % side) * spacing + 16.5f,
+                            corner.y + (i / side) * spacing + 16.5f, std::floor(player[2]) - 299.03f });
                     }
                     const std::vector<float> colors(points.size(), 0.9f);
                     const auto seed = std::uint32_t(int(corner.x)) << 16 |
@@ -255,7 +258,8 @@ namespace
                 }
             }
         }
-        Log("%llu far: %u plants in %lld us", frame, total, Now() - start);
+        Log("%llu far: %u plants of %s in %lld us", frame, total,
+            reinterpret_cast<const char*>(lastParameters[0]), Now() - start);
     }
 
     // Points every `call target` in the game's code at `hook`.
@@ -299,11 +303,16 @@ namespace
             waitUntilTime = Now() + 1000 * std::atoi(step.text.c_str());
         } else if (step.verb == "label") {
             label = step.text;
-            Log("%llu label %s", frame, label.c_str());
+            PROCESS_MEMORY_COUNTERS memory{};
+            K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof memory);
+            Log("%llu label %s, %u MB committed", frame, label.c_str(),
+                unsigned(memory.PagefileUsage >> 20));
         } else if (step.verb == "replace") {
             replace = step.text == "1";
         } else if (step.verb == "far") {
-            PlaceFar(std::atoi(step.text.c_str()));
+            int cells = 6, spacing = 64;
+            std::sscanf(step.text.c_str(), "%d %d", &cells, &spacing);
+            PlaceFar(cells, spacing);
         } else if (step.verb == "dump") {
             // The game's code as it runs: decrypted, and with the mods' patches.
             FILE* file = std::fopen((outFolder + "\\text.bin").c_str(), "wb");

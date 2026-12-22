@@ -67,7 +67,9 @@ def main() -> int:
     parser.add_argument("--manager", default=os.path.expanduser("~/.local/share/fluorine/bin/fluorine-manager"))
     parser.add_argument("--documents", type=Path, default=Path(os.path.expanduser(
         "~/.local/share/fluorine/Prefix/pfx/drive_c/users/steamuser/Documents/My Games/FalloutNV")))
+    parser.add_argument("--size", default="1280x720")
     args = parser.parse_args()
+    INI["Display"]["iSize W"], INI["Display"]["iSize H"] = args.size.split("x")
     # Undo everything when stopped, too.
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda *_: sys.exit("stopped"))
@@ -110,7 +112,8 @@ def main() -> int:
 
         manager = subprocess.Popen(
             [args.manager, "--instance=" + args.instance.name, "-p", NAME, "run", "-e", args.executable],
-            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+            env=dict(os.environ, DISABLE_MANGOHUD="1", MANGOHUD_CONFIG="read_cfg,fps_limit=0,no_display"))
         start = time.time()
         # The game restarts itself through Steam's DRM, so follow the manager,
         # which ends when the game really has.

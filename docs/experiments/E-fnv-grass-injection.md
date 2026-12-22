@@ -53,17 +53,39 @@ in `captures/private/fnv/` (`walk`, `far`).
   lattice, 333,056 plants in the first update, is on screen as such.
 - **Confirmed:** grass is drawn on cells 3 to 6 away, beyond the loaded 5x5: a
   flat sheet of 589,824 plants was added in 148 ms and is on screen (`shot08`).
-  GPU load went from about 30% to 70-80% at 1280x720 in the overlay's readings;
-  the frame limit hides the cost in frame time.
+- **Confirmed:** at Skyrim's density distant grass is cheap. `steps/load.txt`,
+  one view, no frame limit, a sheet on cells 3 to 6 away (144 cells), median
+  frame time, one run each:
+
+  | plants per far cell | 1280x720 | 3840x2160 |
+  |---:|---:|---:|
+  | none (the game's grass) | 2.6 ms | 6.7 ms |
+  | 1,024 | 2.8 ms | 7.5 ms |
+  | 5,120 | 7.8 ms | 14.6 ms |
+  | 9,216 | 13.1 ms | 21.5 ms |
+  | 25,600 | 39.8 ms | 69.8 ms |
+
+  For comparison, 400 sampled Tamriel cells of Frostbound's own Skyrim cache
+  hold 782 plants at the median, 1,292 on average and 3,275 at the 90th
+  percentile (cells with grass). The first `far` run had 4,096 per cell.
+- **Refuted:** the first reading, "GPU load rises from 30% to 70-80%, so
+  distant grass is expensive". It compared load percentages under a 121 FPS
+  limit, where the GPU lowers its clock, and at too high a density.
+- **Inference:** the cost is mostly in handling many plants, not in drawing
+  pixels: nine times the pixels raise the added cost only 1.4 to 1.7 times (from
+  5,120 a cell up), and power falls while the GPU stays busy.
+  The sheet is seen edge on and partly behind hills, so grass on a slope facing
+  the camera can cost more.
 
 ## Consequences
 
 - A cache can hand its positions to `AddGrass` and needs no loaded land.
-- Distant grass must be thinned or replaced by something cheaper.
+- Distant grass at about 1,000 plants a cell needs no special treatment. Much
+  denser grass must be thinned with distance.
 
 ## What is left
 
 - Heights from LAND records against distant land meshes: does grass float?
 - Memory of a 32-bit game with a wide range.
-- Frame time without a limit, and a list with dense grass.
+- A list with dense grass, and a view full of it.
 - Loading in pieces: one large update takes 133 ms and must be spread out.

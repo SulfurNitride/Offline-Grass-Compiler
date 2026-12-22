@@ -12,6 +12,6 @@ game creates and what that costs, and can put grass of its own in the game.
 
 `run.py` works on a copy of the Mod Organizer profile and undoes everything
 afterwards. The game needs the 4 GB patch. Steps are one per line: `cmd` (a
-console command), `frames`, `ms`, `label`, `replace 1`, `far N`, `dump`, `exit`.
+console command), `frames`, `ms`, `label`, `replace 1`, `far CELLS SPACING`, `dump`, `exit`.
 `dump` writes the game's code: keep it and all captures under
 `captures/private/`.
