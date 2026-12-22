@@ -50,6 +50,7 @@ add_library(
     src/NifCompressedMeshGeometry.cpp
     src/NifSceneGraph.cpp
     src/NgioCollisionSceneQuery.cpp
+    src/ImprovedAudit.cpp
     src/NgioCollisionWorld.cpp
     src/NgioFormList.cpp
     src/NgioCollisionRay.cpp

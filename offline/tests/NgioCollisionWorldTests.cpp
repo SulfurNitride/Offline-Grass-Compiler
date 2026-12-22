@@ -1,3 +1,4 @@
+#include <sstream>
 #include "ogc/NgioCollisionWorld.h"
 
 #include <array>
@@ -368,6 +369,7 @@ namespace
             settings.loadCentre = std::array<std::int32_t, 2>{ 0, 0 };
             const NgioWorldSceneQuery ngio(world, 0u, settings, {});
             settings.improved = true;
+            settings.audit = true;
             const NgioWorldSceneQuery improved(world, 0u, settings, {});
             const auto rejected = [&](const NgioWorldSceneQuery& query) {
                 return query.Evaluate(candidate).status == GrassSceneQueryStatus::rejected;
@@ -375,6 +377,27 @@ namespace
             Require(rejected(ngio) == c.ngioRejects, c.what);
             Require(rejected(improved) == c.improvedRejects, c.what);
         }
+    }
+
+    // --improved-audit: the six decisions above, one cause each, and the file.
+    void ImprovedAuditReport()
+    {
+        const auto audit = ImprovedAuditTotal();
+        for (const char* cause : { "improved/kept-room-under-object",
+                 "improved/removed-by-both/inside-solid", "improved/removed-by-both/own-space",
+                 "improved/kept-by-both", "improved/removed-inside-solid",
+                 "improved/removed-object-outside-ngio-grid" }) {
+            const auto found = audit.counts.find(cause);
+            Require(found != audit.counts.end() && found->second == 1u, cause);
+        }
+        Require(audit.counts.at("improved/checks") == 6u, "every check is counted once");
+        ImprovedAudit small;
+        small.Add("kept");
+        small.AddObject("kept", "a.esm:00000A");
+        std::ostringstream out;
+        WriteImprovedAudit(out, small, { { { "a.esm", 10u }, "rocks\\r.nif" } });
+        Require(out.str() == "{\"counts\":{\"kept\":1},\"objects\":"
+            "{\"kept\":[[1,\"a.esm:00000A\",\"rocks\\\\r.nif\"]]}}\n", "the audit file");
     }
 
     // --improved footprint and trunks: a wall standing beside the grass.
@@ -544,6 +567,7 @@ int main()
         RayPieces();
         RayWorld();
         ImprovedDecision();
+        ImprovedAuditReport();
         ImprovedFootprintAndTrunks();
         ImprovedVisualLayers();
         RayTiesGoToLowestPiece();

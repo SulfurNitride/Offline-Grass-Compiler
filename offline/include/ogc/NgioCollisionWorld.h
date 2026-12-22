@@ -10,6 +10,7 @@
 #include "ogc/AssetProvider.h"
 #include "ogc/CollisionGeometry.h"
 #include "ogc/GrassSceneQuery.h"
+#include "ogc/ImprovedAudit.h"
 #include "ogc/PluginScanner.h"
 
 #include <algorithm>
@@ -540,8 +541,6 @@ namespace ogc
         bool transposeNodeRotation{};
         // Model-decode workers; 0 = one per hardware thread.
         std::size_t threads{ 1 };
-        // Research (OGC_IMPROVED_AUDIT): also build auditBoxes.
-        bool auditBoxes{};
         // --improved: references whose model has no usable collision get
         // its solid visual triangles (ExtractNgioVisualSolids), as instances
         // after every collision instance, so those keep their indices.
@@ -584,21 +583,8 @@ namespace ogc
         // Visual meshes: shapes by verdict ("solid" or why left out), and
         // shapes or roots not read, summed over the models read.
         std::map<std::string, std::size_t> visualShapes;
-        // Research: per base with references, its model and decode state.
-        struct BaseModel
-        {
-            std::string model;
-            std::string state;
-            std::size_t pieces{};
-            std::string unsupported;
-        };
-        std::map<std::pair<std::string, std::uint32_t>, BaseModel> baseModels;
-        // Research (OGC_IMPROVED_AUDIT): one box per enabled reference whose
-        // model gives no usable collision (no collision, undecoded or
-        // missing), from its base's OBND, with the same worldspace ids.
-        // auditBoxKind names each box instance's reason and record type.
-        std::unique_ptr<NgioCollisionWorld> auditBoxes;
-        std::vector<std::string> auditBoxKind;
+        // Each base with references, and its model path (--improved-audit).
+        ImprovedAuditModels baseModels;
         std::string error;
     };
 
@@ -655,8 +641,8 @@ namespace ogc
         // broadphase boxes began overlapping the capsule's), kept per cell.
         enum class CliffOrder : std::uint8_t { lowestInstance, cliffFirst, objectFirst, phantom };
         CliffOrder cliffOrder{ CliffOrder::phantom };
-        // Research (OGC_IMPROVED_AUDIT): classify every check for the
-        // Improved mode's measurement. Never changes the result.
+        // --improved-audit: count why Improved kept or removed each grass.
+        // Never changes the result.
         bool audit{};
         // --improved (ADR 0125): instead of NGIO's z - depth .. z + height
         // capsule, the grass's own space (z - depth .. top of its bounds,
@@ -670,23 +656,7 @@ namespace ogc
         // --improved trunks: tree trunks (layer 9, outside NGIO's default
         // layers) are checked at `radius` in the grass's own space.
         bool improvedTrunks{ true };
-        const NgioCollisionWorld* auditBoxes{};
-        const std::vector<std::string>* auditBoxKind{};
     };
-
-    // Research (OGC_IMPROVED_AUDIT): per-check counts by cause, and per cause
-    // the objects involved. Queries add theirs when they are destroyed.
-    struct NgioImprovedAudit
-    {
-        std::map<std::string, std::uint64_t, std::less<>> counts;
-        std::map<std::string, std::map<std::string, std::uint64_t, std::less<>>, std::less<>> objects;
-
-        void Add(std::string_view cause, std::uint64_t n = 1);
-        void AddObject(std::string_view cause, std::string_view object);
-        void Merge(const NgioImprovedAudit& other);
-    };
-    void NgioImprovedAuditCollect(const NgioImprovedAudit& audit);
-    [[nodiscard]] NgioImprovedAudit NgioImprovedAuditTotal();
 
     // The capsule radius NGIO computes for one grass check.
     [[nodiscard]] float NgioCheckRadius(
@@ -744,16 +714,20 @@ namespace ogc
         void UpdatePhantom(std::vector<std::uint32_t>& list,
             std::optional<CollisionAabb>& previous, const CollisionAabb& box) const;
         mutable std::optional<float> firstRadius_;
-        mutable NgioImprovedAudit audit_;
-        // The first surface straight above p within 4096 units, when it is a
-        // triangle facing up (p is inside a solid, for outward winding).
+        mutable ImprovedAudit audit_;
         [[nodiscard]] GrassSceneQueryResult EvaluateImproved(
             const GrassSceneCandidate& candidate) const;
+        // The first surface straight above p within 4096 units, when it is a
+        // triangle facing up (p is inside a solid, for outward winding).
         [[nodiscard]] std::optional<std::uint32_t> SolidAbove(
             const std::array<float, 3>& p) const;
-        template <typename Present>
-        void Audit(const GrassSceneCandidate& candidate,
-            const std::optional<NgioCapsuleHit>& hit, Present&& present) const;
+        void AuditImproved(const GrassSceneCandidate& candidate,
+            const std::optional<NgioCapsuleHit>& own, const std::optional<NgioCapsuleHit>& foot,
+            const std::optional<NgioCapsuleHit>& trunk, const std::optional<std::uint32_t>& solid) const;
+        // Ray-cast-ignore-forms names this instance's form.
+        [[nodiscard]] bool Ignored(const NgioInstance& instance) const;
+        // NGIO's scene holds this instance at the visit's load centre.
+        [[nodiscard]] bool Loaded(const NgioInstance& instance) const;
 
         // CreateGrassCliff: the new height and normal, if the grass moves.
         // Sets fitsToSlope when NGIO sets GrassParam::fitsToSlope.

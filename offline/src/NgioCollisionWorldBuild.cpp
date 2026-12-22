@@ -169,12 +169,9 @@ namespace ogc
         };
 
         std::map<std::pair<std::string, std::uint32_t>, std::string> modelOf;
-        // Research (auditBoxes): each base's record type and OBND.
-        std::map<std::pair<std::string, std::uint32_t>, const BaseObjectDefinition*> definitionOf;
         for (const auto& entry : bases.value.entries) {
             if (entry.definition && entry.definition->model && !entry.definition->model->empty()) {
                 modelOf[{ Lower(entry.key.plugin), entry.key.localId }] = *entry.definition->model;
-                definitionOf[{ Lower(entry.key.plugin), entry.key.localId }] = &*entry.definition;
             }
         }
         const auto keyOf = [&](WinningRecordId id) -> std::optional<std::pair<std::string, std::uint32_t>> {
@@ -331,98 +328,16 @@ namespace ogc
             }
         }
 
-        std::vector<std::size_t> piecesOf(modelPaths.size());
-        std::vector<std::string> unsupportedOf(modelPaths.size());
-        for (std::size_t i = 0; i < modelPaths.size(); ++i) {
-            if (!worldModel[i]) {
-                unsupportedOf[i] = decoded[i].error;
-            }
-            if (worldModel[i]) {
-                const auto& model = result.world->Model(*worldModel[i]);
-                piecesOf[i] = model.pieces.size();
-                for (const auto& [type, count] : model.unsupported) {
-                    unsupportedOf[i] += type + "x" + std::to_string(count) + " ";
-                }
-            }
-        }
-        if (options.auditBoxes) {
-            result.auditBoxes = std::make_unique<NgioCollisionWorld>();
-        }
-        std::map<std::pair<std::string, std::uint32_t>, std::optional<std::uint32_t>> boxModelOf;
-        // A box from the base's OBND, as one hull piece on layer 1.
-        const auto addAuditBox = [&](const Pending& item, std::string_view reason) {
-            auto [slot, inserted] = boxModelOf.try_emplace(item.base);
-            if (inserted) {
-                const auto found = definitionOf.find(item.base);
-                if (found == definitionOf.end()) return;
-                const auto& bounds = found->second->bounds;
-                NgioModelCollision box;
-                NgioConvexPiece piece;
-                piece.pointCount = 8;
-                piece.layer = 1;
-                for (int corner = 0; corner < 8; ++corner) {
-                    std::array<float, 3> point{};
-                    for (int axis = 0; axis < 3; ++axis) {
-                        point[static_cast<std::size_t>(axis)] = static_cast<float>(
-                            corner & (1 << axis) ? bounds.maximum[static_cast<std::size_t>(axis)] :
-                                bounds.minimum[static_cast<std::size_t>(axis)]);
-                    }
-                    box.points.push_back(point);
-                }
-                for (int axis = 0; axis < 3; ++axis) {
-                    const auto a = static_cast<std::size_t>(axis);
-                    piece.bounds.minimum[a] = static_cast<float>(std::min(bounds.minimum[a], bounds.maximum[a]));
-                    piece.bounds.maximum[a] = static_cast<float>(std::max(bounds.minimum[a], bounds.maximum[a]));
-                }
-                box.pieces.push_back(piece);
-                slot->second = result.auditBoxes->AddModel(std::move(box));
-            }
-            if (!slot->second) return;
-            const auto type = definitionOf.at(item.base)->type;
-            std::string kind(reason);
-            kind += ' ';
-            for (int k = 0; k < 4; ++k) {
-                kind += static_cast<char>((type >> (8 * k)) & 0xFFu);
-            }
-            NgioInstance instance;
-            instance.model = *slot->second;
-            instance.angles = item.row.rotationRadians;
-            instance.toWorld.rotation = NgioReferenceRotation(item.row.rotationRadians, false);
-            instance.toWorld.translation = item.row.position;
-            instance.toWorld.scale = item.row.scale;
-            instance.basePlugin = item.base.first;
-            instance.baseLocalId = item.base.second;
-            instance.cell = item.cell;
-            result.auditBoxes->AddInstance(item.worldspace, std::move(instance));
-            result.auditBoxKind.push_back(std::move(kind));
-        };
         for (const auto& item : pending) {
             const auto slot = modelSlot.at(item.model);
-            if (!result.baseModels.contains(item.base)) {
-                static constexpr const char* names[] = { "ready", "missing", "undecoded", "empty" };
-                result.baseModels[item.base] = {
-                    modelPaths[slot],
-                    names[static_cast<int>(states[slot])],
-                    piecesOf[slot],
-                    unsupportedOf[slot],
-                };
-            }
+            result.baseModels.try_emplace(item.base, modelPaths[slot]);
             if (!worldModel[slot]) {
                 switch (states[slot]) {
                 case ModelState::missing: ++result.counters.referencesMissingAsset; break;
                 case ModelState::undecoded: ++result.counters.referencesUndecodedModel; break;
                 default: ++result.counters.referencesWithoutCollision; break;
                 }
-                if (result.auditBoxes) {
-                    addAuditBox(item, states[slot] == ModelState::missing ? "missing-asset" :
-                        states[slot] == ModelState::undecoded ? "undecoded" : "no-collision");
-                }
                 continue;
-            }
-            // A decoded model may still carry shapes it could not decode
-            // (e.g. bhkSPCollisionObject phantoms): box those references too.
-            if (result.auditBoxes && !result.world->Model(*worldModel[slot]).unsupported.empty()) {
-                addAuditBox(item, "partly-undecoded");
             }
             NgioInstance instance;
             instance.model = *worldModel[slot];

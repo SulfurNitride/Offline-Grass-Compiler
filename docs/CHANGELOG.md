@@ -1,5 +1,18 @@
 # Change log
 
+## 2026-12-21 - Improved audit is now an option: `--improved-audit FILE`
+
+- `--improved-audit FILE` (with `--improved`) replaces `OGC_IMPROVED_AUDIT`:
+  counts of why grass was kept or removed compared with Match NGIO, and the
+  objects that decided it, as JSON. The file is opened before the build
+  starts, so a bad path fails at once.
+- Removed the Match NGIO half of the audit with its extra scene of object
+  boxes, the mesh winding counts and `OGC_IMPROVED_SAMPLES`. Its results are
+  in `docs/experiments/E-improved-mode-audit.md`; the code is at
+  `research-archive-2026-12`.
+- **Confirmed:** counts and objects equal the previous build's on all three
+  load orders (90 million checks), and the output lock matches 21 of 21.
+
 ## 2026-12-21 - Removed the collision preflights and the old collision pipeline
 
 - Removed command-line options: `--collision-scene-preflight`,

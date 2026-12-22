@@ -3,6 +3,11 @@
 Date: 2026-12-20. Status: measured on three load orders; change 1 built
 (`--improved`, below). Output of Match NGIO is unchanged (verified, below).
 
+> 2026-12-21: this experiment is closed. The Match NGIO classification and
+> the object boxes described here were removed (code at the tag
+> `research-archive-2026-12`). The comparison of `--improved` with Match NGIO
+> remains as `--improved-audit FILE`.
+
 ## Question
 
 Where does Match NGIO (`--mode object-aware`) remove grass that has room,

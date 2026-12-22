@@ -1115,6 +1115,16 @@ int main(int argc, char** argv)
         ogc::kTexturePctThresholdSettingKey,
         resolvedSettings.value.texturePctThreshold));
 
+    // Opened before the long work, so a bad path fails at once.
+    std::ofstream improvedAuditFile;
+    if (cli.improvedAudit) {
+        improvedAuditFile.open(*cli.improvedAudit, std::ios::binary | std::ios::trunc);
+        if (!improvedAuditFile) {
+            EmitError("cannot write the --improved-audit file " + cli.improvedAudit->string());
+            return EXIT_FAILURE;
+        }
+    }
+
     phases.Mark("scan");
     std::vector<PluginInput> inputs;
     inputs.reserve(static_cast<std::size_t>(pluginCount));
@@ -1185,7 +1195,6 @@ int main(int argc, char** argv)
         }
         ogc::NgioWorldBuildOptions buildOptions;
         buildOptions.threads = threads;
-        buildOptions.auditBoxes = std::getenv("OGC_IMPROVED_AUDIT") != nullptr;
         buildOptions.visualMeshes = cli.improved && !cli.improvedNoVisual;
         objectSceneBuild = std::async(std::launch::async,
             [snapshots = std::move(snapshots), &assetSources, buildOptions,
@@ -2296,13 +2305,7 @@ int main(int argc, char** argv)
             EmitError("object-aware scene: " + objectScene.error);
             return EXIT_FAILURE;
         }
-        // Research (OGC_IMPROVED_AUDIT=FILE): classify every check for the
-        // Improved mode's measurement; output is unchanged.
-        if (std::getenv("OGC_IMPROVED_AUDIT") != nullptr) {
-            objectCapsule.audit = true;
-            objectCapsule.auditBoxes = objectScene.auditBoxes.get();
-            objectCapsule.auditBoxKind = &objectScene.auditBoxKind;
-        }
+        objectCapsule.audit = cli.improvedAudit.has_value();
         for (const auto* entry : worldOrder) {
             std::string plugin = entry->first.first;
             for (auto& c : plugin) {
@@ -4159,64 +4162,14 @@ int main(int argc, char** argv)
             std::to_string(objectChecks.load()) +
             ",\"rejections\":" + std::to_string(objectRejections.load()) +
             ",\"cliff_relocations\":" + std::to_string(objectCliffRelocations.load()));
-        if (const char* path = std::getenv("OGC_IMPROVED_AUDIT")) {
-            // Research: counts by cause, and per cause every object (base
-            // form, model path) with its count, most first.
-            const auto audit = ogc::NgioImprovedAuditTotal();
-            std::ofstream out(path);
-            out << "{\"counts\":{";
-            bool first = true;
-            for (const auto& [cause, n] : audit.counts) {
-                out << (first ? "" : ",") << JsonString(cause) << ':' << n;
-                first = false;
+        if (cli.improvedAudit) {
+            ogc::WriteImprovedAudit(improvedAuditFile, ogc::ImprovedAuditTotal(),
+                objectScene.baseModels);
+            improvedAuditFile.close();
+            if (!improvedAuditFile) {
+                EmitError("cannot write the --improved-audit file " + cli.improvedAudit->string());
+                return EXIT_FAILURE;
             }
-            // Winding: each triangle mesh's signed volume (model frame).
-            // Positive: triangles wound outward (counter-clockwise seen
-            // from outside), so an upward ray that meets an up-facing
-            // triangle is inside the solid.
-            std::size_t positive = 0, negative = 0, flat = 0;
-            for (std::size_t m = 0; m < objectScene.world->ModelCount(); ++m) {
-                const auto& model = objectScene.world->Model(static_cast<std::uint32_t>(m));
-                double volume = 0.0;
-                std::size_t triangles = 0;
-                for (const auto& piece : model.pieces) {
-                    if (piece.pointCount != 3) continue;
-                    const auto& a = model.points[piece.firstPoint];
-                    const auto& b = model.points[piece.firstPoint + 1];
-                    const auto& c = model.points[piece.firstPoint + 2];
-                    volume += (static_cast<double>(a[0]) * (static_cast<double>(b[1]) * c[2] - static_cast<double>(b[2]) * c[1]) -
-                        static_cast<double>(a[1]) * (static_cast<double>(b[0]) * c[2] - static_cast<double>(b[2]) * c[0]) +
-                        static_cast<double>(a[2]) * (static_cast<double>(b[0]) * c[1] - static_cast<double>(b[1]) * c[0])) / 6.0;
-                    ++triangles;
-                }
-                if (triangles < 4) continue;
-                (volume > 1.0 ? positive : volume < -1.0 ? negative : flat) += 1;
-            }
-            out << "},\"mesh_winding\":{\"positive\":" << positive << ",\"negative\":" << negative
-                << ",\"flat\":" << flat;
-            out << "},\"box_instances\":" << objectScene.auditBoxKind.size() << ",\"objects\":{";
-            first = true;
-            for (const auto& [cause, map] : audit.objects) {
-                std::vector<std::pair<std::uint64_t, std::string>> ranked;
-                for (const auto& [object, n] : map) ranked.push_back({ n, object });
-                std::sort(ranked.rbegin(), ranked.rend());
-                out << (first ? "" : ",") << JsonString(cause) << ":[";
-                first = false;
-                for (std::size_t i = 0; i < ranked.size() && i < 200; ++i) {
-                    const auto& object = ranked[i].second;
-                    std::string model;
-                    const auto colon = object.find(':');
-                    if (colon != std::string::npos) {
-                        const auto found = objectScene.baseModels.find({ object.substr(0, colon),
-                            static_cast<std::uint32_t>(std::strtoul(object.substr(colon + 1, 6).c_str(), nullptr, 16)) });
-                        if (found != objectScene.baseModels.end()) model = found->second.model;
-                    }
-                    out << (i ? "," : "") << "[" << ranked[i].first << ',' << JsonString(object) << ','
-                        << JsonString(model) << ']';
-                }
-                out << "]";
-            }
-            out << "}}\n";
         }
     }
     phases.Mark("end");

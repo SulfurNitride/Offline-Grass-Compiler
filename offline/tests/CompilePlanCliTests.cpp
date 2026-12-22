@@ -317,6 +317,21 @@ namespace
         Require(first.worldspace == "Tamriel" && first.x == -16 && first.y == -36 &&
                 second.worldspace == "Dragon:World" && second.x == 14 && second.y == -36,
             "restart centres keep world, x and y (last colon splits)");
+        const auto audit = Parse({
+            "--mode", "object-aware", "--improved", "--improved-audit", "audit.json",
+            "--generate-grass", "/absolute/output/Grass",
+            "--asset-source", "loose=/Data", "plugin.esm",
+        });
+        Require(static_cast<bool>(audit) && audit.options.improvedAudit == "audit.json",
+            "--improved-audit takes a file");
+        const auto auditWithoutImproved = Parse({
+            "--mode", "object-aware", "--improved-audit", "audit.json",
+            "--generate-grass", "/absolute/output/Grass",
+            "--asset-source", "loose=/Data", "plugin.esm",
+        });
+        Require(auditWithoutImproved.status == ogc::CompilePlanCliStatus::invalidInput &&
+                Contains(auditWithoutImproved.error, "require --improved"),
+            "--improved-audit needs --improved");
         for (const auto bad : { "Tamriel", "Tamriel:1", ":1,2", "Tamriel:a,2", "Tamriel:1,2x" }) {
             const auto rejected = Parse({
                 "--mode", "object-aware",

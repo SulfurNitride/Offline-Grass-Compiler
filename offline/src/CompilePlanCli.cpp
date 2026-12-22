@@ -44,12 +44,17 @@ namespace ogc
             "                                      out of the check.\n"
             "      --improved-no-visual            With --improved: leave out the visual meshes of\n"
             "                                      objects without collision.\n"
+            "      --improved-audit FILE           With --improved: write why grass was kept or\n"
+            "                                      removed compared with Match NGIO, and which\n"
+            "                                      objects decided it (JSON; an existing file is\n"
+            "                                      replaced). The grass is unchanged.\n"
             "      --skip-unreadable-grass-models  Skip a grass model the compiler cannot read, as\n"
             "                                      a missing model is skipped (reported as\n"
             "                                      unreadable-grass-model). Default: stop.\n"
             "      --ngio-capsule-radius R         Capsule radius for the whole run. Default: the\n"
             "                                      first check's, which NGIO keeps for a whole\n"
-            "                                      game process (reported as object-capsule-radius).\n"            "      --ngio-restart-after WORLD:X,Y  NGIO's game restarted after generating the load\n"
+            "                                      game process (reported as object-capsule-radius).\n"
+            "      --ngio-restart-after WORLD:X,Y  NGIO's game restarted after generating the load\n"
             "                                      centre X,Y of WORLD; the next process takes its\n"
             "                                      own first-check radius. Repeatable.\n"
             "      --compile-base-land             Enable base-LAND placement.\n"
@@ -289,6 +294,14 @@ namespace ogc
                 if (option == "--skip-unreadable-grass-models") {
                     options.skipUnreadableGrassModels = true;
                     ++index;
+                    continue;
+                }
+                if (option == "--improved-audit") {
+                    if (IsValueMissing(arguments, index)) {
+                        return Invalid(index, "option --improved-audit requires a value");
+                    }
+                    options.improvedAudit = std::filesystem::path(arguments[index + 1u]);
+                    index += 2u;
                     continue;
                 }
                 if (option == "--improved-footprint") {
@@ -549,9 +562,10 @@ namespace ogc
                 return Invalid(arguments.size(), "--improved requires --mode object-aware");
             }
             if ((options.improvedFootprint || options.improvedNoTrunks ||
-                    options.improvedNoVisual) && !options.improved) {
+                    options.improvedNoVisual || options.improvedAudit) && !options.improved) {
                 return Invalid(arguments.size(),
-                    "--improved-footprint, --improved-no-trunks and --improved-no-visual require --improved");
+                    "--improved-footprint, --improved-no-trunks, --improved-no-visual and "
+                    "--improved-audit require --improved");
             }
             if (options.improved && options.ngioGrassCliffs) {
                 return Invalid(arguments.size(),

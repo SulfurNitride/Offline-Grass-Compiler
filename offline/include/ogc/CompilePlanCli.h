@@ -57,6 +57,8 @@ namespace ogc
         bool improvedNoTrunks{};
         // --improved-no-visual: leave visual meshes out.
         bool improvedNoVisual{};
+        // --improved-audit FILE: write why grass was kept or removed.
+        std::optional<std::filesystem::path> improvedAudit;
         // --skip-unreadable-grass-models: skip a grass model whose NIF the
         // compiler cannot read, like a missing one, instead of stopping.
         bool skipUnreadableGrassModels{};
