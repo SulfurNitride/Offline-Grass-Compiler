@@ -57,9 +57,11 @@ objects, and shown by the game from a file?
   grass in its middle touches nothing. The Improved mode's "solid above" rule
   caught only half of it, as the roof's two triangles are wound differently.
   `SealedIn` also leaves out a plant when one object is above it and in the way
-  in 64 level and 64 rising directions within 2,048 units. **Confirmed** in game
-  (captures `p-obj-mod`, `dist-6`, view `office`): bare inside, grass outside.
-  Removed at density 6: 10,575 of 6,456,980 plants on the main map, in closed
+  in 56 of 64 level and 56 of 64 rising directions within 2,048 units. Asking for
+  all 64 left a dozen plants that see out through the doorway: the door is an
+  object of its own. **Confirmed** in game (capture `office-in`, four directions,
+  and by the user): bare inside, grass outside.
+  Removed at density 6: 15,779 of 6,456,980 plants on the main map, in closed
   houses, shacks, rocks and cliffs. Counting all objects together instead of
   one would remove 1,824 of 2,135 plants of Higgs Village, a valley the player
   walks in. Four plants inside the playable greenhouse go, too.

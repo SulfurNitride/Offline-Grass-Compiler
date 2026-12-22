@@ -101,7 +101,9 @@ namespace
         const std::array<float, 3> middle{ 10, 20, 0 };
         Check(sealed({ House(true, true, 0) }, middle), "no grass in a closed house");
         Check(!sealed({ House(true, true, 0) }, { 900, 20, 0 }), "grass beside a closed house");
-        Check(!sealed({ House(true, true, 60) }, middle), "grass in a house with an open door");
+        Check(sealed({ House(true, true, 60) }, middle), "no grass in a house with a doorway");
+        Check(!sealed({ House(true, true, 60) }, { 380, 0, 0 }), "grass in the doorway");
+        Check(!sealed({ House(true, true, 400) }, middle), "grass in a shed with an open front");
         Check(!sealed({ House(true, false, 0) }, middle), "grass in a yard without a roof");
         Check(!sealed({ House(false, true, 0) }, middle), "grass under a roof without walls");
         Check(!sealed({ House(true, false, 0), House(false, true, 0) }, middle),

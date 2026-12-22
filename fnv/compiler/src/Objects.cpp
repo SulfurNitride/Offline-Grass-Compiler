@@ -108,6 +108,7 @@ namespace fnvgrass
     {
         constexpr float kReach = 2048.0f;  // a building; not a dome over a map
         constexpr int kDirections = 64;
+        constexpr int kWalls = kDirections * 7 / 8;
         // Unit circle by repeated turning: sin and cos may differ in the last
         // bit between platforms. cos and sin of 2 pi / 64.
         static const auto circle = [] {
@@ -130,12 +131,12 @@ namespace fnvgrass
             const auto itself = [&](const ogc::NgioInstance& object) {
                 return collision.InstanceIndex(object) == roof.instance;
             };
-            // Level, for doors, and rising, for windows and holes in walls.
+            // Level, and rising, for low walls and holes in walls.
             const auto closed = [&](float rise) {
-                return std::ranges::all_of(circle, [&](const std::array<float, 2>& way) {
+                return std::ranges::count_if(circle, [&](const std::array<float, 2>& way) {
                     return collision.NearestRay(0, eye, { eye[0] + way[0] * kReach,
                         eye[1] + way[1] * kReach, eye[2] + rise * kReach }, layers, itself).has_value();
-                });
+                }) >= kWalls;
             };
             if (closed(0.0f) && closed(0.35f)) return roof.instance;
         }
