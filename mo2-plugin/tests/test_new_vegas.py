@@ -64,10 +64,10 @@ def main(argv):
     messages = []
     QMessageBox.warning = staticmethod(lambda *a: messages.append(a[2]))
     organizer = NewVegasOrganizer(instance, profile, scratch / "mods")
-    out = scratch / "mods" / "NV Test"
+    out = scratch / "mods" / "Ain't That a Blade in the Grass"
     ini = out / "NVSE" / "Plugins" / "GrassCacheFNV.ini"
 
-    def build(name="NV Test", program=compiler, **values):
+    def build(name="Ain't That a Blade in the Grass", program=compiler, **values):
         messages.clear()
         window = new_vegas.NewVegasDialog(organizer)
         for field, value in values.items():
@@ -89,7 +89,7 @@ def main(argv):
     tools = offline_grass_compiler.createPlugins()
     check(len({t.name() for t in tools}) == 2, f"two tools: {[t.name() for t in tools]}")
 
-    gathered = new_vegas.gather_inputs(organizer, "NV Test")
+    gathered = new_vegas.gather_inputs(organizer, "Ain't That a Blade in the Grass")
     script = subprocess.run([sys.executable, str(ROOT / "fnv/scripts/mo2_inputs.py"), "--instance",
                              str(instance), "--profile", profile], capture_output=True, text=True, check=True)
     check(not gathered.errors and gathered.arguments == script.stdout.splitlines(),
@@ -102,8 +102,8 @@ def main(argv):
     check(window._density.value() == 4 and "--density 4" in window._log.toPlainText(), "density 4 by default")
     check(not (out / ".ogc-build").exists() and (out / "NVSE/Plugins/GrassCacheFNV.dll").is_file(),
           "game plugin installed, build folder removed")
-    check("NV Test" in organizer.modList().active and
-          organizer.modList().allModsByProfilePriority()[-1] == "NV Test", "enabled at top priority")
+    check("Ain't That a Blade in the Grass" in organizer.modList().active and
+          organizer.modList().allModsByProfilePriority()[-1] == "Ain't That a Blade in the Grass", "enabled at top priority")
     direct = scratch / "direct"
     (scratch / "inputs.txt").write_text(script.stdout)
     subprocess.run([compiler, "--out", str(direct), "--density", "4", "--arguments",
@@ -136,7 +136,7 @@ def main(argv):
     window = build(name="Someone Else")
     check(messages and "not made by this tool" in messages[0] and
           (foreign / "Grass/WastelandNV.fnvgrass").read_bytes() == b"x", "refuses a mod it did not create")
-    window._mod_name.setText("NV Test")
+    window._mod_name.setText("Ain't That a Blade in the Grass")
     check("Someone Else" in window._notes.text(), "warns about another mod's caches")
 
     print(f"\n{len(failures)} failure(s)")

@@ -145,7 +145,7 @@ class NewVegasDialog(BuildWindow):
         self._distant.setValue(self._number_setting("distant_cells", 12))
         self._objects.setChecked(self._flag_setting("check_objects", True))
         self._enable.setChecked(self._flag_setting("enable_mod", True))
-        self._mod_name.setText(str(self._setting("output_mod", "New Vegas Grass Cache")))
+        self._mod_name.setText(str(self._setting("output_mod", "Ain't That a Blade in the Grass")))
         self._compiler.setText(str(self._setting("compiler_path", "")) or
                                default_compiler_path(PROGRAM))
         self._refresh_notes()

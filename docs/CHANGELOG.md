@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-21 - The New Vegas mod has a name
+
+- *Ain't That a Blade in the Grass - Dense, Distant, and Out of Objects*: also the
+  default output mod in Mod Organizer. Files keep their names. A draft of its
+  Nexus page is in [fnv/NEXUS.md](../fnv/NEXUS.md).
+
 ## 2026-12-21 - New Vegas grass reaches 12 cells by default
 
 - `Cells` is 12 instead of 6, in the game plugin's ini and in Mod Organizer: about
