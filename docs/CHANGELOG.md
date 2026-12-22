@@ -4,7 +4,8 @@
 
 - *Ain't That a Blade in the Grass - Dense, Distant, and Out of Objects*: also the
   default output mod in Mod Organizer. Files keep their names. A draft of its
-  Nexus page is in [fnv/NEXUS.md](../fnv/NEXUS.md).
+  Nexus page is in [fnv/NEXUS.md](../fnv/NEXUS.md). Its name there has no
+  commas, which Nexus does not allow.
 
 ## 2026-12-21 - New Vegas grass reaches 12 cells by default
 

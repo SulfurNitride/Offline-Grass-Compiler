@@ -1,6 +1,7 @@
 # Nexus page draft
 
-**Name:** Ain't That a Blade in the Grass - Dense, Distant, and Out of Objects
+**Name:** Ain't That a Blade in the Grass - Dense Distant and Out of Objects
+(Nexus allows no commas in a name.)
 
 **Summary:** Denser grass that you can see much farther away, and that no longer
 grows through roads, rocks and buildings. Works with your grass mods: it uses
