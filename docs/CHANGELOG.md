@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-21 - Shorter New Vegas page
+
+- `fnv/NEXUS.md` is simpler, and says that this is a first release tested on
+  Linux with the Viva New Vegas list.
+
 ## 2026-12-21 - Damaged data no longer stops a New Vegas build
 
 - A record or archive that cannot be read is left out, named in the log with its
