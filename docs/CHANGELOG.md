@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-21 - Version 1.2.3
+
+- One bad cell no longer stops a build, and the reorganised code: the entries
+  below, down to 1.2.2.
+
 ## 2026-12-21 - One bad cell no longer stops a build
 
 - A user's build of a 959-plugin list ended with only "exit code 1": one cell
