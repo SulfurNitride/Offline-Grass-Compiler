@@ -4,6 +4,8 @@
 
 - [fo4-collision](research/fo4-collision.md): how it is stored, and what is left
   to read. The roadmap's Fallout 4 steps follow from it.
+- Roadmap: settlement items are prepared by the compiler, so the game only looks
+  them up.
 
 ## 2026-12-22 - Roadmap, and Fallout 4's grass files
 

@@ -25,13 +25,19 @@ The engine has a reader for grass files, off by default.
    and five rare shapes.
 4. Object check. Use the placed references; precombined meshes are not needed.
 5. BA2 archives, Mod Organizer button, release.
-6. **Settlements:** in the same F4SE plugin, so users install one mod. It hides cached grass under what the player
-   builds and brings it back when it is scrapped. Only what changed is checked,
-   so the rest of the world costs nothing. Needs its own experiment: how to
-   change the grass of a loaded cell. The mod Dynamic Grass 2.1.1 shows it can be
-   done: it listens to the workshop's item placed, moved and destroyed events and
-   rebuilds the cell's grass. By its own log text it does not filter grass loaded
-   from files, so the two would not work together.
+6. **Settlements:** in the same F4SE plugin, so users install one mod.
+   - The compiler cannot know where a player will build. It can prepare every
+     buildable item's shape, mods included, so that placing one is a lookup: no
+     collision check in game, and no work until the player changes something.
+     **Confirmed:** in a 76-plugin load order, 2,266 of 2,375 buildable items
+     have collision the trial decoder reads fully, 91 more in part.
+   - Grass comes back when the item is moved or scrapped.
+   - Later, optional: read a save and build existing settlements into the cache.
+     **Unknown:** whether the placed items can be read from a `.fos` file.
+   - Needs an experiment: how to change the grass of a loaded cell. The mod
+     Dynamic Grass 2.1.1 shows it can be done, from the workshop's item placed,
+     moved and destroyed events. By its own log text it does not filter grass
+     loaded from files, so the two would not work together.
 7. Grass beyond the loaded cells, as for New Vegas. The game's own fade stops at
    `uGridsToLoad` cells.
 
