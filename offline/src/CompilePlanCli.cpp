@@ -16,7 +16,6 @@ namespace ogc
 {
     namespace
     {
-        constexpr float kMaximumCollisionRaySetting = 1000000.0F;
         constexpr std::string_view kUsage =
             "Usage: offline_compile_plan [OPTIONS] PLUGIN...\n"
             "\n"
@@ -54,17 +53,6 @@ namespace ogc
             "                                      centre X,Y of WORLD; the next process takes its\n"
             "                                      own first-check radius. Repeatable.\n"
             "      --compile-base-land             Enable base-LAND placement.\n"
-            "      --collision-scene-preflight    Assemble bounded normalized direct-CELL\n"
-            "                                      scenes for the compile jobs (no cache or CGIDs).\n"
-            "      --collision-ray-placement-preflight\n"
-            "                                      Query ready normalized scenes during base-LAND\n"
-            "                                      placement (requires all three ray settings below).\n"
-            "      --collision-cgid-assembly-preflight\n"
-            "                                      Assemble/validate collision-aware CGID bytes in memory\n"
-            "                                      (requires ray placement; never writes output).\n"
-            "      --grass-control-ini FILE        Read one explicit canonical GrassControl/NGIO\n"
-            "                                      collision settings file (mutually exclusive with\n"
-            "                                      manual collision ray settings).\n"
             "      --ngio-ray-height F             NGIO Ray-cast-height (default 150).\n"
             "      --ngio-ray-depth F              NGIO Ray-cast-depth (default 5).\n"
             "      --ngio-ray-width F              NGIO Ray-cast-width; above 0 fixes the capsule\n"
@@ -79,13 +67,6 @@ namespace ogc
             "      --ngio-grass-cliffs             NGIO Grass-cliffs-enabled: grass under a cliff\n"
             "                                      form moves up onto it (research; unverified).\n"
             "      --ngio-grass-cliff-forms LIST   NGIO Grass-cliffs-forms (default: NGIO's list).\n"
-            "      --ngio-check-eval FILE          Research: predict labelled NGIO checks with the\n"
-            "                                      Match NGIO collision scene and exit.\n"
-            "      --replay-ngio-rejections FILE   Research: reject exactly the points an engine run's\n"
-            "                                      NGIO ray cast rejected (CELL_HEX, x, y, z per line).\n"
-            "      --collision-ray-depth F          Explicit finite normalized ray depth (0..1000000).\n"
-            "      --collision-ray-height F         Explicit finite normalized ray height (0..1000000].\n"
-            "      --collision-layer-mask N        Explicit nonzero normalized collision-layer mask.\n"
             "  @FILE                              Read more arguments from FILE, one per line.\n"
             "      --threads N                     Worker threads for per-cell work (default:\n"
             "                                      one per hardware thread; 1 runs serially).\n"
@@ -204,48 +185,6 @@ namespace ogc
                 if (option == "--compile-base-land") {
                     options.compileBaseLand = true;
                     ++index;
-                    continue;
-                }
-                if (option == "--collision-scene-preflight") {
-                    options.collisionScenePreflight = true;
-                    options.compileBaseLand = true;
-                    ++index;
-                    continue;
-                }
-                if (option == "--collision-ray-placement-preflight") {
-                    if (options.collisionRayPlacementPreflight) {
-                        return Invalid(
-                            index,
-                            "option --collision-ray-placement-preflight must not be repeated");
-                    }
-                    options.collisionRayPlacementPreflight = true;
-                    ++index;
-                    continue;
-                }
-                if (option == "--collision-cgid-assembly-preflight") {
-                    if (options.collisionCgidAssemblyPreflight) {
-                        return Invalid(
-                            index,
-                            "option --collision-cgid-assembly-preflight must not be repeated");
-                    }
-                    options.collisionCgidAssemblyPreflight = true;
-                    ++index;
-                    continue;
-                }
-                if (option == "--replay-ngio-rejections") {
-                    if (IsValueMissing(arguments, index)) {
-                        return Invalid(
-                            index,
-                            "option --replay-ngio-rejections requires a non-empty file path");
-                    }
-                    if (options.replayNgioRejectionsPath) {
-                        return Invalid(
-                            index,
-                            "option --replay-ngio-rejections must not be repeated");
-                    }
-                    options.replayNgioRejectionsPath = std::filesystem::path(
-                        std::string(arguments[index + 1u]));
-                    index += 2u;
                     continue;
                 }
                 if (option == "--ngio-restart-after") {
@@ -370,84 +309,6 @@ namespace ogc
                 if (option == "--ngio-grass-cliffs") {
                     options.ngioGrassCliffs = true;
                     ++index;
-                    continue;
-                }
-                if (option == "--ngio-check-eval") {
-                    if (IsValueMissing(arguments, index)) {
-                        return Invalid(
-                            index,
-                            "option --ngio-check-eval requires a non-empty file path");
-                    }
-                    options.ngioCheckEvalPath = std::filesystem::path(
-                        std::string(arguments[index + 1u]));
-                    index += 2u;
-                    continue;
-                }
-                if (option == "--grass-control-ini") {
-                    if (IsValueMissing(arguments, index)) {
-                        return Invalid(
-                            index,
-                            "option --grass-control-ini requires a non-empty file path");
-                    }
-                    if (options.grassControlIniPath) {
-                        return Invalid(
-                            index,
-                            "option --grass-control-ini must not be repeated");
-                    }
-                    options.grassControlIniPath = std::filesystem::path(
-                        std::string(arguments[index + 1u]));
-                    index += 2u;
-                    continue;
-                }
-                if (option == "--collision-ray-depth" ||
-                    option == "--collision-ray-height") {
-                    if (index + 1u >= arguments.size()) {
-                        return Invalid(
-                            index,
-                            "option " + std::string(option) +
-                                " requires a finite float value");
-                    }
-                    float value{};
-                    if (!ParseStrictNumber(arguments[index + 1u], value) ||
-                        !std::isfinite(value) || value < 0.0F ||
-                        value > kMaximumCollisionRaySetting ||
-                        (option == "--collision-ray-height" && value <= 0.0F)) {
-                        return Invalid(
-                            index,
-                            "invalid " + std::string(option) + " value");
-                    }
-                    auto& destination = option == "--collision-ray-depth" ?
-                        options.collisionRayDepth : options.collisionRayHeight;
-                    if (destination) {
-                        return Invalid(
-                            index,
-                            "option " + std::string(option) +
-                                " must not be repeated");
-                    }
-                    destination = value;
-                    index += 2u;
-                    continue;
-                }
-                if (option == "--collision-layer-mask") {
-                    if (index + 1u >= arguments.size()) {
-                        return Invalid(
-                            index,
-                            "option --collision-layer-mask requires a nonzero uint64 value");
-                    }
-                    std::uint64_t value{};
-                    if (!ParseStrictNumber(arguments[index + 1u], value) ||
-                        value == 0u) {
-                        return Invalid(
-                            index,
-                            "invalid --collision-layer-mask value");
-                    }
-                    if (options.collisionLayerMask) {
-                        return Invalid(
-                            index,
-                            "option --collision-layer-mask must not be repeated");
-                    }
-                    options.collisionLayerMask = value;
-                    index += 2u;
                     continue;
                 }
                 if (option == "--generate-grass") {
@@ -661,69 +522,6 @@ namespace ogc
                     arguments.size(),
                     "--resume-identical is mutually exclusive with --replace-existing");
             }
-            if (options.collisionScenePreflight && options.generateGrass) {
-                return Invalid(
-                    arguments.size(),
-                    "--collision-scene-preflight cannot be combined with --generate-grass");
-            }
-            const bool hasCollisionRaySetting =
-                options.collisionRayDepth.has_value() ||
-                options.collisionRayHeight.has_value() ||
-                options.collisionLayerMask.has_value();
-            const bool hasGrassControlConfig =
-                options.grassControlIniPath.has_value();
-            if (options.collisionRayPlacementPreflight &&
-                !options.collisionScenePreflight) {
-                return Invalid(
-                    arguments.size(),
-                    "--collision-ray-placement-preflight requires --collision-scene-preflight");
-            }
-            if (options.collisionCgidAssemblyPreflight &&
-                !options.collisionRayPlacementPreflight) {
-                return Invalid(
-                    arguments.size(),
-                    "--collision-cgid-assembly-preflight requires --collision-ray-placement-preflight");
-            }
-            if (hasGrassControlConfig &&
-                !options.collisionRayPlacementPreflight) {
-                return Invalid(
-                    arguments.size(),
-                    "--grass-control-ini requires --collision-ray-placement-preflight");
-            }
-            if (hasGrassControlConfig && hasCollisionRaySetting) {
-                return Invalid(
-                    arguments.size(),
-                    "--grass-control-ini is mutually exclusive with manual collision ray settings");
-            }
-            if (hasCollisionRaySetting &&
-                !options.collisionRayPlacementPreflight) {
-                return Invalid(
-                    arguments.size(),
-                    "collision ray settings require --collision-ray-placement-preflight");
-            }
-            if (options.collisionRayPlacementPreflight &&
-                !hasGrassControlConfig &&
-                (!options.collisionRayDepth || !options.collisionRayHeight ||
-                 !options.collisionLayerMask)) {
-                return Invalid(
-                    arguments.size(),
-                    "collision ray placement requires explicit depth, height, and layer mask settings");
-            }
-            if (options.collisionScenePreflight &&
-                (options.replaceExisting || options.resumeIdentical ||
-                 options.allowUnverifiedEmptyCgid ||
-                 options.allowUnverifiedNoGrassWorldspace ||
-                 options.allowUnverifiedMissingLtex)) {
-                return Invalid(
-                    arguments.size(),
-                    "collision-scene preflight cannot be combined with publication policy flags");
-            }
-            if (options.collisionScenePreflight &&
-                options.assetSourceTexts.empty()) {
-                return Invalid(
-                    arguments.size(),
-                    "--collision-scene-preflight requires at least one --asset-source");
-            }
             if ((options.replaceExisting ||
                     options.resumeIdentical ||
                     options.allowUnverifiedEmptyCgid ||
@@ -732,8 +530,7 @@ namespace ogc
                     options.skipDuplicateDestinations ||
                     options.duplicateLandLastLoaded ||
                     options.ngioExtendGrassCount ||
-                    (!options.assetSourceTexts.empty() &&
-                        !options.collisionScenePreflight)) &&
+                    !options.assetSourceTexts.empty()) &&
                 !options.generateGrass) {
                 return Invalid(
                     arguments.size(),

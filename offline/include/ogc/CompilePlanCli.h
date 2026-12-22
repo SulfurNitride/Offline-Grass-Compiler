@@ -24,12 +24,6 @@ namespace ogc
     struct CompilePlanCliOptions
     {
         bool compileBaseLand{};
-        bool collisionScenePreflight{};
-        bool collisionRayPlacementPreflight{};
-        bool collisionCgidAssemblyPreflight{};
-        std::optional<std::filesystem::path> grassControlIniPath;
-        // Research oracle: engine ray-cast rejections to replay.
-        std::optional<std::filesystem::path> replayNgioRejectionsPath;
         // --mode object-aware: engine-matching plus NGIO's capsule check
         // against the Match NGIO collision scene.
         bool objectAware{};
@@ -67,11 +61,6 @@ namespace ogc
         // compiler cannot read, like a missing one, instead of stopping.
         bool skipUnreadableGrassModels{};
         std::optional<std::string> ngioGrassCliffForms;
-        // Research: predict labelled NGIO checks with the Match NGIO scene.
-        std::optional<std::filesystem::path> ngioCheckEvalPath;
-        std::optional<float> collisionRayDepth;
-        std::optional<float> collisionRayHeight;
-        std::optional<std::uint64_t> collisionLayerMask;
         bool generateGrass{};
         bool replaceExisting{};
         bool resumeIdentical{};

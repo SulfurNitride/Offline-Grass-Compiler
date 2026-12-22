@@ -1,7 +1,6 @@
 #include "ogc/BaseLandCompiler.h"
 #include "ogc/CompactPlacement.h"
 #include "ogc/AssetSourceConfig.h"
-#include "ogc/CollisionScenePreflight.h"
 #include "ogc/CgidOutputRun.h"
 #include "ogc/CompilePlanCli.h"
 #include "ogc/LandscapeRecords.h"
@@ -19,7 +18,6 @@
 #include "ogc/PluginScanner.h"
 #include "ogc/PackedInstance.h"
 #include "ogc/RecordReader.h"
-#include "ogc/SceneRejectionReplay.h"
 #include "ogc/NgioCollisionWorld.h"
 #include "ogc/NgioFormList.h"
 #include "ogc/WorldspaceRecords.h"
@@ -206,20 +204,6 @@ namespace
         std::shared_ptr<const ogc::CompactPlacement> placementResult;
         // The assembled file, kept for publication.
         std::shared_ptr<const ogc::CgidFile> assembledFile;
-        std::string collisionRayPlacementStatus{ "not-requested" };
-        std::string collisionRayPlacementError;
-        bool collisionRayPlacementRan{};
-        std::uint64_t collisionRayPlacementCandidates{};
-        std::uint64_t collisionRayPlacementSceneQueries{};
-        std::uint64_t collisionRayPlacementAcceptedUnchanged{};
-        std::uint64_t collisionRayPlacementAcceptedInstances{};
-        std::uint64_t collisionRayPlacementRejected{};
-        std::uint64_t collisionRayPlacementRelocated{};
-        std::uint64_t collisionRayPlacementUnsupported{};
-        std::uint64_t collisionRayPlacementErrors{};
-        std::optional<std::uint64_t>
-            collisionRayPlacementBaselineAcceptedInstances;
-        std::optional<std::int64_t> collisionRayPlacementInstanceDelta;
         ogc::EffectiveLandscapeGrassLinks effectiveGrassLinks;
         std::string assemblyStatus{ "not-requested" };
         std::string assemblyError;
@@ -241,21 +225,6 @@ namespace
         std::string publicationError;
         std::string publishedPath;
         bool preflightIdentical{};
-        std::string collisionSceneStatus{ "not-requested" };
-        std::string collisionSceneReferenceStatus{ "not-attempted" };
-        std::string collisionSceneError;
-        std::size_t collisionSceneReferences{};
-        std::size_t collisionSceneExcludedNonDirectReferences{};
-        std::size_t collisionSceneDirectCandidates{};
-        std::size_t collisionSceneNormalizedReferences{};
-        std::size_t collisionSceneTriangles{};
-        std::size_t collisionSceneBodies{};
-        std::size_t collisionSceneRetainedBytes{};
-        std::uint32_t collisionSceneUnresolvedBlockers{};
-        bool collisionSceneNativeComplete{};
-        bool collisionSceneProviderReady{};
-        std::size_t collisionSceneProviderSceneCount{};
-        std::size_t collisionSceneProviderQueryWorkspace{};
     };
 
     struct WorldspaceDefinition
@@ -534,91 +503,6 @@ namespace
         return "unknown";
     }
 
-    std::string_view CollisionScenePreflightStatusText(
-        ogc::CollisionScenePreflightCellStatus status)
-    {
-        using Status = ogc::CollisionScenePreflightCellStatus;
-        switch (status) {
-        case Status::ready: return "ready";
-        case Status::missingPhysicalCell: return "missing-physical-cell";
-        case Status::invalidInput: return "invalid-input";
-        case Status::unsupportedCellIdentity: return "unsupported-cell-identity";
-        case Status::incompleteDirectReferences:
-            return "incomplete-direct-references";
-        case Status::unsupportedCollisionLayer:
-            return "unsupported-collision-layer";
-        case Status::resourceLimit: return "resource-limit";
-        case Status::allocationFailure: return "allocation-failure";
-        }
-        return "unknown";
-    }
-
-    std::string_view CollisionSceneReferenceStatusText(
-        ogc::NifCollisionReferencePlacementStatus status)
-    {
-        using Status = ogc::NifCollisionReferencePlacementStatus;
-        switch (status) {
-        case Status::normalizedReferenceSpaceReady: return "ready";
-        case Status::notAttempted: return "not-attempted";
-        case Status::unsupportedMembership: return "unsupported-membership";
-        case Status::physicalBlocked: return "physical-blocked";
-        case Status::assetUnavailable: return "asset-unavailable";
-        case Status::ownerUnavailable: return "owner-unavailable";
-        case Status::invalidInput: return "invalid-input";
-        case Status::nonFiniteInput: return "non-finite-input";
-        case Status::unsupportedRotationDomain:
-            return "unsupported-rotation-domain";
-        case Status::zeroScale: return "zero-scale";
-        case Status::arithmeticOverflow: return "arithmetic-overflow";
-        case Status::nonFiniteOutput: return "non-finite-output";
-        case Status::floatRangeOverflow: return "float-range-overflow";
-        case Status::degenerateAfterFloatConversion:
-            return "degenerate-after-float-conversion";
-        case Status::resourceLimit: return "resource-limit";
-        case Status::allocationFailure: return "allocation-failure";
-        }
-        return "unknown";
-    }
-
-    // The collision scene and reference statuses are already normalized from
-    // their typed result enums above. Keep the ray-placement gate explicit:
-    // operational statuses win over reference non-readiness, so a failed
-    // scene cannot be downgraded to a semantic "blocked" result merely
-    // because no reference placement was attempted.
-    std::string_view CollisionRayPlacementUnavailableStatus(
-        std::string_view sceneStatus,
-        std::string_view referenceStatus) noexcept
-    {
-        const auto operational = [](std::string_view status) noexcept {
-            return status == "invalid-input" ||
-                status == "resource-limit" ||
-                status == "allocation-failure" ||
-                status == "unknown";
-        };
-        if (operational(sceneStatus) || operational(referenceStatus)) {
-            return "failed";
-        }
-
-        const auto semantic = [](std::string_view status) noexcept {
-            return status == "missing-physical-cell" ||
-                status == "unsupported-cell-identity" ||
-                status == "incomplete-direct-references" ||
-                status == "unsupported-collision-layer" ||
-                status == "not-attempted" ||
-                status == "unsupported-membership" ||
-                status == "physical-blocked" ||
-                status == "asset-unavailable" ||
-                status == "owner-unavailable";
-        };
-        if (semantic(sceneStatus) || semantic(referenceStatus)) {
-            return "blocked";
-        }
-
-        // A provider that is absent for any unrecognized status is an
-        // operational contract failure, not an empty/semantic scene.
-        return "failed";
-    }
-
     std::string_view GrassLinkSelectionStatusText(const CellJob& job)
     {
         if (job.perTextureCappedAnchorLinks != 0 ||
@@ -675,28 +559,6 @@ namespace
         Emit("\"event\":\"error\",\"message\":" + JsonString(message));
     }
 
-    void EmitCollisionScenePreflightFailure(std::string_view message)
-    {
-        EmitError(message);
-        Emit(
-            "\"event\":\"collision-scene-preflight-summary\","
-            "\"result\":\"not-established\","
-            "\"outcome\":\"failed\","
-            "\"operational_failure\":true,"
-            "\"failure_reason\":" + JsonString(message) +
-            ",\"native_scene_complete\":false,"
-            "\"cells_total\":0,\"ready_cells\":0,"
-            "\"provider_ready_cells\":0,\"provider_scenes\":0,"
-            "\"provider_query_workspace\":0,"
-            "\"unresolved_blocker_mask\":0");
-        Emit(
-            "\"event\":\"collision-scene-preflight-outcome\","
-            "\"outcome\":\"failed\","
-            "\"status\":\"operational-failure\","
-            "\"native_scene_complete\":false,"
-            "\"error\":" + JsonString(message));
-    }
-
     std::string JsonStringArray(const std::vector<std::string>& values)
     {
         std::string output = "[";
@@ -708,144 +570,6 @@ namespace
         }
         output += ']';
         return output;
-    }
-
-    // Collision diagnostics must describe the settings that actually reached
-    // the provider.  In particular, a future admitted file configuration has
-    // no CLI manual optionals to dereference here.  Keep the unresolved mask
-    // explicit instead of manufacturing a value for it.
-    std::string CollisionRaySettingsJson(
-        const ogc::NgioCollisionSettings& settings)
-    {
-        const auto values =
-            ogc::NgioCollisionRayDiagnosticValuesFromSettings(settings);
-        return ",\"collision_ray_depth\":" +
-            JsonNumber(values.rayDepth) +
-            ",\"collision_ray_height\":" +
-            JsonNumber(values.rayHeight) +
-            ",\"collision_layer_mask\":" +
-            (values.collisionLayerMask ?
-                std::to_string(*values.collisionLayerMask) : "null");
-    }
-
-    std::string CollisionPlacementPolicy(
-        const ogc::NgioCollisionSettings& settings)
-    {
-        switch (settings.rayCastMode) {
-        case ogc::NgioRayCastMode::legacyRay:
-            return "project-normalized-legacy-ray-placement";
-        case ogc::NgioRayCastMode::capsule:
-            return "project-normalized-capsule-phantom-placement";
-        case ogc::NgioRayCastMode::box:
-            return "project-normalized-box-phantom-placement";
-        case ogc::NgioRayCastMode::unknown:
-            return "project-normalized-unknown-placement";
-        }
-        return "project-normalized-unknown-placement";
-    }
-
-    std::string CollisionQueryPolicy(
-        const ogc::NgioCollisionSettings& settings)
-    {
-        switch (settings.rayCastMode) {
-        case ogc::NgioRayCastMode::legacyRay:
-            return "project-normalized-legacy-ray";
-        case ogc::NgioRayCastMode::capsule:
-            return "project-normalized-capsule-phantom";
-        case ogc::NgioRayCastMode::box:
-            return "project-normalized-box-phantom";
-        case ogc::NgioRayCastMode::unknown:
-            return "project-normalized-unknown";
-        }
-        return "project-normalized-unknown";
-    }
-
-    void EmitNgioCollisionConfigEvent(
-        const ogc::NgioCollisionConfigResolution& resolution,
-        std::string_view status,
-        const std::vector<std::string>& blockers,
-        std::string_view conversionError = {})
-    {
-        Emit(
-            "\"event\":\"collision-settings\",\"status\":" +
-            JsonString(status) +
-            ",\"path\":" + JsonString(resolution.metadata.path) +
-            ",\"bytes\":" + std::to_string(resolution.metadata.bytes) +
-            ",\"sha256\":" + JsonString(resolution.metadata.sha256) +
-            ",\"parser_contract\":" +
-                JsonString(resolution.metadata.parserContract) +
-            ",\"parser_version\":" +
-                JsonString(resolution.metadata.parserVersion) +
-            ",\"source_commit\":" +
-                JsonString(resolution.metadata.sourceCommit) +
-            ",\"declared_mode\":" +
-                std::to_string(resolution.value.rayCastMode.declared) +
-            ",\"effective_mode\":" +
-                std::to_string(resolution.value.rayCastMode.effective) +
-            ",\"declared_mode_source\":" +
-                JsonString(resolution.value.rayCastMode.declaredProvenance.source) +
-            ",\"effective_mode_source\":" +
-                JsonString(resolution.value.rayCastMode.effectiveProvenance.source) +
-            ",\"collision_layer_mask\":" +
-                std::to_string(resolution.value.collisionLayerMask.effective) +
-            ",\"pinned_mode_assignment_defect\":" +
-                (resolution.value.pinnedRayCastModeAssignmentDefect ?
-                    "true" : "false") +
-            ",\"blockers\":" + JsonStringArray(blockers) +
-            ",\"error\":" +
-                (conversionError.empty() ?
-                    (resolution.error.empty() ? "null" :
-                        JsonString(resolution.error)) :
-                    JsonString(conversionError)));
-    }
-
-    std::string NgioCollisionFormListKindText(
-        ogc::NgioCollisionFormListKind kind)
-    {
-        switch (kind) {
-        case ogc::NgioCollisionFormListKind::ignoredBases:
-            return "ignored-bases";
-        case ogc::NgioCollisionFormListKind::ignoredGrass:
-            return "ignored-grass";
-        case ogc::NgioCollisionFormListKind::ignoredTextures:
-            return "ignored-textures";
-        case ogc::NgioCollisionFormListKind::cliffBases:
-            return "cliff-bases";
-        }
-        return "unknown";
-    }
-
-    void EmitNgioCollisionConfigBindingEvent(
-        const ogc::NgioCollisionConfigResolution& resolution,
-        const ogc::NgioCollisionConfigBindingResult& binding)
-    {
-        std::string lists = "[";
-        for (std::size_t index = 0u; index < binding.lists.size(); ++index) {
-            if (index != 0u) {
-                lists += ',';
-            }
-            const auto& list = binding.lists[index];
-            lists += "{\"kind\":" +
-                JsonString(NgioCollisionFormListKindText(list.kind)) +
-                ",\"setting\":" + JsonString(list.setting) +
-                ",\"input_entries\":" +
-                std::to_string(list.inputEntries) +
-                ",\"bound_entries\":" +
-                std::to_string(list.boundEntries) +
-                ",\"provenance\":" + JsonString(list.provenance) +
-                ",\"line\":" +
-                (list.line ? std::to_string(*list.line) : "null") + "}";
-        }
-        lists += ']';
-        Emit(
-            "\"event\":\"collision-settings-binding\",\"status\":" +
-            JsonString(ogc::NgioCollisionConfigStatusText(binding.status)) +
-            ",\"path\":" + JsonString(resolution.metadata.path) +
-            ",\"binding_policy\":\"project-normalized-load-order-formkey-v1\","
-            "\"lists\":" + lists +
-            ",\"blockers\":" + JsonStringArray(binding.blockers) +
-            ",\"error\":" +
-            (binding.error.empty() ? "null" : JsonString(binding.error)));
     }
 
     bool ReadFile(const std::filesystem::path& path, std::vector<std::byte>& bytes)
@@ -1198,11 +922,6 @@ int main(int argc, char** argv)
     }
     const auto& cli = parsedCli.options;
     const bool compileBaseLand = cli.compileBaseLand;
-    const bool collisionScenePreflight = cli.collisionScenePreflight;
-    const bool collisionRayPlacementPreflight =
-        cli.collisionRayPlacementPreflight;
-    const bool collisionCgidAssemblyPreflight =
-        cli.collisionCgidAssemblyPreflight;
     const bool generateGrass = cli.generateGrass;
     const bool replaceExisting = cli.replaceExisting;
     const bool resumeIdentical = cli.resumeIdentical;
@@ -1227,74 +946,6 @@ int main(int argc, char** argv)
     const auto& settingsPaths = cli.settingsPaths;
     const auto& settingsOverrides = cli.settingsOverrides;
     const auto& pluginPaths = cli.pluginPaths;
-    auto collisionRaySettings =
-        ogc::NgioCollisionSettings::WithNormalizedProviderPolicies();
-    std::optional<ogc::NgioCollisionConfigResolution>
-        grassControlConfigResolution;
-    std::optional<ogc::NgioBoundCollisionSettings>
-        grassControlBoundSettings;
-    if (collisionRayPlacementPreflight) {
-        if (cli.grassControlIniPath) {
-            grassControlConfigResolution =
-                ogc::LoadExplicitNgioCollisionConfig(
-                    *cli.grassControlIniPath);
-            const auto& resolution = *grassControlConfigResolution;
-            if (!resolution) {
-                EmitNgioCollisionConfigEvent(
-                    resolution,
-                    ogc::NgioCollisionConfigStatusText(resolution.status),
-                    resolution.blockers,
-                    resolution.error);
-                EmitError(
-                    "grass-control-ini " + resolution.metadata.path + ": " +
-                    (resolution.error.empty() ?
-                        "configuration could not be resolved" :
-                        resolution.error));
-                return EXIT_FAILURE;
-            }
-            // File parsing and scalar validation happen before the load order
-            // exists. Form-list binding is intentionally deferred until the
-            // explicit plugin snapshots and winning index are available.
-            auto fileOnlyConfig = resolution.value;
-            fileOnlyConfig.ignoredForms.effective.clear();
-            fileOnlyConfig.textureForms.effective.clear();
-            fileOnlyConfig.ignoredGrassForms.effective.clear();
-            fileOnlyConfig.cliffForms.effective.clear();
-            fileOnlyConfig.cliffsEnabled.effective = false;
-            const auto converted = ogc::ConvertNgioCollisionConfig(
-                fileOnlyConfig);
-            if (!converted) {
-                EmitNgioCollisionConfigEvent(
-                    resolution,
-                    ogc::NgioCollisionConfigStatusText(converted.status),
-                    converted.blockers,
-                    converted.error);
-                EmitError(
-                    "grass-control-ini " + resolution.metadata.path +
-                    " is unsupported for normalized collision preflight: " +
-                    converted.error);
-                return EXIT_FAILURE;
-            }
-            EmitNgioCollisionConfigEvent(
-                resolution,
-                ogc::NgioCollisionConfigStatusText(converted.status),
-                converted.blockers);
-            // Scalars are already validated and can safely describe the
-            // pre-load-order start event.  Typed FormKey spans are not
-            // installed until the binder below owns their storage.
-            collisionRaySettings = converted.settings;
-        }
-        else {
-            collisionRaySettings.rayCastEnabled = true;
-            collisionRaySettings.cliffsEnabled = false;
-            collisionRaySettings.rayCastMode = ogc::NgioRayCastMode::legacyRay;
-            collisionRaySettings.rayDepth = *cli.collisionRayDepth;
-            collisionRaySettings.rayHeight = *cli.collisionRayHeight;
-            collisionRaySettings.textureWidth = 0.0F;
-            collisionRaySettings.widthMultiplier = 1.0F;
-            collisionRaySettings.collisionLayerMask = *cli.collisionLayerMask;
-        }
-    }
     if (generateGrass) {
         const auto outputError =
             ogc::ValidateCgidOutputRunPath(outputGrassDirectory);
@@ -1306,8 +957,7 @@ int main(int argc, char** argv)
     const auto pluginCount = pluginPaths.size();
 
     ogc::ExplicitAssetSourcesResult assetSources;
-    if (generateGrass || collisionScenePreflight ||
-        collisionCgidAssemblyPreflight) {
+    if (generateGrass) {
         std::vector<std::string_view> sourceViews;
         sourceViews.reserve(assetSourceTexts.size());
         for (const auto& source : assetSourceTexts) {
@@ -1391,28 +1041,11 @@ int main(int argc, char** argv)
         ",\"placement_mode\":" +
         JsonString(generateGrass ? "base-land-cgid" :
             (compileBaseLand ? "base-land-logical" : "plan-only")) +
-        ",\"collision_scene_mode\":" +
-        JsonString(collisionRayPlacementPreflight ?
-            CollisionPlacementPolicy(collisionRaySettings) :
-            (collisionScenePreflight ?
-                "project-normalized-direct-slice-preflight" : "not-requested")) +
-        ",\"collision_scene_native_complete\":" +
-        (collisionScenePreflight ? "false" : "null") +
-        ",\"scene_query_mode\":" + JsonString(
-            collisionRayPlacementPreflight ?
-                CollisionQueryPolicy(collisionRaySettings) :
-                "primary-terrain-only") +
-        ",\"collision_ray_placement_enabled\":" +
-        (collisionRayPlacementPreflight ? "true" : "false") +
-        (collisionCgidAssemblyPreflight ?
-            ",\"collision_cgid_assembly_enabled\":true,"
-            "\"collision_cgid_assembly_policy\":\"project-normalized-collision-logical-cgid\","
-            "\"collision_cgid_publication_authorized\":false,"
-            "\"collision_cgid_output_written\":false,"
-            "\"collision_cgid_native_empty_policy_established\":false" :
-            std::string{}) +
-        (collisionRayPlacementPreflight ?
-            CollisionRaySettingsJson(collisionRaySettings) : std::string{}) +
+        // Fixed fields of schema 1, from the removed collision preflights.
+        ",\"collision_scene_mode\":\"not-requested\""
+        ",\"collision_scene_native_complete\":null"
+        ",\"scene_query_mode\":\"primary-terrain-only\""
+        ",\"collision_ray_placement_enabled\":false"
         ",\"estimated_output_bytes\":null,"
         "\"estimate_status\":" +
         JsonString(compileBaseLand ? "waiting-for-logical-placement" :
@@ -1430,8 +1063,7 @@ int main(int argc, char** argv)
         "\"ngio_worldspace_filter_status\":\"not-applied\","
         "\"ngio_direct_task_grid_status\":" +
             std::string(ngioTaskGrid ? "\"applied\"" : "\"not-applied\""));
-    if (generateGrass || collisionScenePreflight ||
-        collisionCgidAssemblyPreflight) {
+    if (generateGrass) {
         for (const auto& source : assetSources.specifications) {
             Emit(
                 "\"event\":\"asset-source\",\"index\":" +
@@ -1588,102 +1220,6 @@ int main(int argc, char** argv)
     Emit(
         "\"event\":\"resolution\",\"winning_records\":" +
         std::to_string(winners.value.size()));
-
-    // Research oracle: replay an engine run's ray-cast rejections.
-    std::unique_ptr<ogc::SceneRejectionReplay> rejectionReplay;
-    if (cli.replayNgioRejectionsPath) {
-        std::string replayError;
-        rejectionReplay = ogc::SceneRejectionReplay::Load(
-            *cli.replayNgioRejectionsPath, replayError);
-        if (!rejectionReplay) {
-            EmitError(replayError);
-            return EXIT_FAILURE;
-        }
-        Emit(
-            "\"event\":\"rejection-replay-input\",\"cells\":" +
-            std::to_string(rejectionReplay->Summarize().cells) +
-            ",\"rejections\":" +
-            std::to_string(rejectionReplay->Summarize().rejections));
-    }
-
-    if (grassControlConfigResolution &&
-        grassControlConfigResolution->status ==
-            ogc::NgioCollisionConfigStatus::ready) {
-        const auto winningIndexResult = ogc::WinningRecordIndex::Create(
-            winners.value,
-            indexes,
-            resolver.value);
-        if (!winningIndexResult) {
-            EmitError("load-order winning-record index failed: " +
-                winningIndexResult.error);
-            return EXIT_FAILURE;
-        }
-        const auto& config = grassControlConfigResolution->value;
-        const bool hasBoundText =
-            !config.ignoredForms.effective.empty() ||
-            !config.ignoredGrassForms.effective.empty() ||
-            !config.textureForms.effective.empty() ||
-            !config.cliffForms.effective.empty() ||
-            config.cliffsEnabled.effective;
-        auto binding = ogc::BindNgioCollisionConfig(
-            config,
-            headers,
-            resolver.value,
-            winningIndexResult.value);
-        if (hasBoundText || !binding) {
-            EmitNgioCollisionConfigBindingEvent(
-                *grassControlConfigResolution,
-                binding);
-        }
-        if (!binding) {
-            EmitError(
-                "grass-control-ini " +
-                grassControlConfigResolution->metadata.path +
-                " FormID binding is unsupported: " + binding.error);
-            return EXIT_FAILURE;
-        }
-        grassControlBoundSettings.emplace(std::move(*binding.value));
-        collisionRaySettings = grassControlBoundSettings->View();
-    }
-
-    std::optional<ogc::CollisionScenePreflightContext>
-        collisionScenePreflightContext;
-    if (collisionScenePreflight) {
-        std::vector<const ogc::ScannedPluginSnapshot*> snapshots;
-        snapshots.reserve(inputs.size());
-        for (const auto& input : inputs) {
-            snapshots.push_back(&input.snapshot);
-        }
-        const auto preflight = ogc::BuildCollisionScenePreflight(
-            snapshots,
-            assetSources.sources);
-        if (!preflight) {
-            EmitCollisionScenePreflightFailure(
-                "collision scene preflight prerequisites failed: " +
-                preflight.error);
-            return EXIT_FAILURE;
-        }
-        collisionScenePreflightContext.emplace(std::move(preflight.context));
-        const auto& physicalCounters =
-            collisionScenePreflightContext->physicalReferences.Counters();
-        const auto& authoringCounters =
-            collisionScenePreflightContext->authoring.Counters();
-        Emit(
-            "\"event\":\"collision-scene-preflight-prerequisites\","
-            "\"result\":\"ready\","
-            "\"scene_result\":\"project-normalized-direct-slice-preflight\","
-            "\"native_scene_complete\":false,"
-            "\"cells\":" +
-            std::to_string(collisionScenePreflightContext->authoring.Cells().size()) +
-            ",\"references\":" +
-            std::to_string(authoringCounters.references) +
-            ",\"direct_candidates\":" +
-            std::to_string(authoringCounters.directCellCandidates) +
-            ",\"physical_cell_buckets\":" +
-            std::to_string(physicalCounters.cellBuckets) +
-            ",\"assets\":" +
-            std::to_string(authoringCounters.assets));
-    }
 
     phases.Mark("index-records");
     std::map<Key, CellDefinition> cellDefinitions;
@@ -2043,7 +1579,6 @@ int main(int argc, char** argv)
             }
             return true;
         };
-    // Places one engine-matching cell, with the replayed rejections if any.
     // Neighbour LANDs for candidates that NGIO's reject bug moves into
     // another cell. OGC_NEIGHBOR_SURFACE=0 disables it (research).
     // Indexes positions in `jobs`; Reset() whenever `jobs` is reordered
@@ -2153,14 +1688,6 @@ int main(int argc, char** argv)
     std::atomic<std::uint64_t> objectChecks{ 0 };
     std::atomic<std::uint64_t> objectRejections{ 0 };
     std::atomic<std::uint64_t> objectCliffRelocations{ 0 };
-    if (cli.objectAware && rejectionReplay) {
-        EmitError("--mode object-aware and --replay-ngio-rejections are exclusive");
-        return EXIT_FAILURE;
-    }
-    // Per replayed cell: worldspace, x, y, consumed, expected. Written to
-    // OGC_REPLAY_STATUS_FILE when set (research only).
-    std::mutex replayStatusMutex;
-    std::vector<std::string> replayStatus;
     const auto placeEngineCell = [&](
                                      const auto& job,
                                      const auto& landscapeRecord,
@@ -2248,35 +1775,7 @@ int main(int argc, char** argv)
             }
             return placed;
         }
-        if (!rejectionReplay) {
-            return ogc::CompileBaseLandCell(
-                ogc::LandscapeSurfaceCellView{
-                    job.coordinates,
-                    &landscapeRecord,
-                },
-                job.effectiveGrassLinks,
-                baseLandGrassDefinitions,
-                job.waterResolution,
-                compileSettings);
-        }
-        const ogc::GrassSceneCellIdentity identity{
-            job.worldspace,
-            job.cell,
-            job.coordinates,
-        };
-        const auto runtimeCell = resolver.value.EncodeRuntimeFormId(job.cell);
-        const ogc::SceneRejectionReplayQuery query(
-            *rejectionReplay,
-            identity,
-            job.worldspaceEditorId,
-            runtimeCell ? runtimeCell.value : 0u);
-        auto settings = compileSettings;
-        settings.sceneQueryPolicy = ogc::GrassSceneQueryPolicy::requireQuery;
-        const ogc::NeighborLandscapeProvider neighbors =
-            [&](const std::array<std::int32_t, 2>& cell) {
-                return neighborLandscape(job, cell);
-            };
-        auto placed = ogc::CompileBaseLandCell(
+        return ogc::CompileBaseLandCell(
             ogc::LandscapeSurfaceCellView{
                 job.coordinates,
                 &landscapeRecord,
@@ -2284,32 +1783,11 @@ int main(int argc, char** argv)
             job.effectiveGrassLinks,
             baseLandGrassDefinitions,
             job.waterResolution,
-            settings,
-            &query,
-            &identity,
-            neighborSurfaces ? &neighbors : nullptr);
-        if (query.Expected() != 0) {
-            const std::scoped_lock lock(replayStatusMutex);
-            replayStatus.push_back(
-                job.worldspaceEditorId + '\t' +
-                std::to_string(job.coordinates[0]) + '\t' +
-                std::to_string(job.coordinates[1]) + '\t' +
-                std::to_string(query.Consumed()) + '\t' +
-                std::to_string(query.Expected()) + '\t' +
-                std::to_string(placed.counters.ngioCorruptedNearCandidates) +
-                '\t' +
-                std::to_string(placed.counters.ngioCorruptedDiscarded) +
-                '\t' + RuntimeCellHex(runtimeCell ? runtimeCell.value : 0u) +
-                '\t' +
-                std::to_string(placed.counters.ngioCorruptedNeighborSurfaces) +
-                '\t' +
-                std::to_string(placed.counters.ngioCorruptedNeighborPlaced));
-        }
-        return placed;
+            compileSettings);
     };
-    // Without collision preflight, placement needs only the job's own inputs,
+    // Placement needs only the job's own inputs,
     // so it runs after the loop, in parallel.
-    const bool deferPlacement = compileBaseLand && !collisionScenePreflight;
+    const bool deferPlacement = compileBaseLand;
     phases.Mark("plan-cells");
     const auto planningStarted = std::chrono::steady_clock::now();
     double slowestLandSeconds = -1.0;
@@ -2675,139 +2153,6 @@ int main(int argc, char** argv)
                         return EXIT_FAILURE;
                     }
                     job.effectiveGrassLinks = std::move(effectiveGrassLinks);
-                    if (collisionScenePreflight) {
-                        const ogc::GrassSceneCellIdentity identity{
-                            job.worldspace,
-                            job.cell,
-                            job.coordinates,
-                        };
-                        const auto collision =
-                            ogc::BuildCollisionScenePreflightCellSnapshot(
-                                *collisionScenePreflightContext,
-                                identity);
-                        const auto& collisionSummary = collision.summary;
-                        job.collisionSceneStatus = std::string(
-                            CollisionScenePreflightStatusText(
-                                collisionSummary.status));
-                        job.collisionSceneReferenceStatus = std::string(
-                            CollisionSceneReferenceStatusText(
-                                collisionSummary.referenceStatus));
-                        job.collisionSceneError = collisionSummary.error;
-                        job.collisionSceneReferences =
-                            collisionSummary.counters.references;
-                        job.collisionSceneExcludedNonDirectReferences =
-                            collisionSummary.counters.excludedNonDirectReferences;
-                        job.collisionSceneDirectCandidates =
-                            collisionSummary.counters.directCandidates;
-                        job.collisionSceneNormalizedReferences =
-                            collisionSummary.counters.normalizedReferences;
-                        job.collisionSceneTriangles =
-                            collisionSummary.counters.triangles;
-                        job.collisionSceneBodies = collisionSummary.bodies;
-                        job.collisionSceneRetainedBytes =
-                            collisionSummary.retainedBytes;
-                        job.collisionSceneUnresolvedBlockers =
-                            static_cast<std::uint32_t>(
-                                collisionSummary.unresolvedPhysicalBlockers);
-                        job.collisionSceneNativeComplete =
-                            collisionSummary.nativeSceneComplete;
-                        job.collisionSceneProviderReady =
-                            collisionSummary.providerReady &&
-                            collision.snapshot.has_value();
-                        job.collisionSceneProviderSceneCount =
-                            job.collisionSceneProviderReady ?
-                            collisionSummary.providerSceneCount : 0u;
-                        job.collisionSceneProviderQueryWorkspace =
-                            job.collisionSceneProviderReady ?
-                            collisionSummary.providerQueryHitWorkspace : 0u;
-                        if (collisionRayPlacementPreflight) {
-                            const auto projectPlacement =
-                                [&](const ogc::BaseLandCompileResult& value) {
-                                    job.collisionRayPlacementCandidates =
-                                        value.counters.candidatesTested;
-                                    job.collisionRayPlacementSceneQueries =
-                                        value.counters.sceneQueries;
-                                    job.collisionRayPlacementAcceptedUnchanged =
-                                        value.counters.sceneAcceptedUnchanged;
-                                    job.collisionRayPlacementAcceptedInstances =
-                                        value.counters.acceptedInstances;
-                                    job.collisionRayPlacementRejected =
-                                        value.counters.sceneRejected;
-                                    job.collisionRayPlacementRelocated =
-                                        value.counters.sceneRelocated;
-                                    job.collisionRayPlacementUnsupported =
-                                        value.counters.sceneUnsupported;
-                                    job.collisionRayPlacementErrors =
-                                        value.counters.sceneErrors;
-                                    job.collisionRayPlacementStatus =
-                                        std::string(BaseLandCompileStatusText(
-                                            value.status));
-                                    job.collisionRayPlacementError = value.error;
-                            };
-                            if (!job.collisionSceneProviderReady) {
-                                job.collisionRayPlacementStatus =
-                                    std::string(
-                                        CollisionRayPlacementUnavailableStatus(
-                                            job.collisionSceneStatus,
-                                            job.collisionSceneReferenceStatus));
-                                job.collisionRayPlacementError =
-                                    job.collisionSceneError.empty() ?
-                                    "collision provider is not ready" :
-                                    job.collisionSceneError;
-                            } else if (!placement || !*placement) {
-                                job.collisionRayPlacementStatus = "blocked";
-                                job.collisionRayPlacementError =
-                                    placement ? placement->error :
-                                    "terrain-only baseline placement is unavailable";
-                            } else {
-                                const ogc::GrassSceneCellIdentity queryIdentity{
-                                    job.worldspace,
-                                    job.cell,
-                                    job.coordinates,
-                                };
-                                ogc::NgioCollisionSceneQuery query(
-                                    queryIdentity,
-                                    queryIdentity,
-                                    collision.snapshot->Provider(),
-                                    collisionRaySettings);
-                                const auto collisionPlacement =
-                                    ogc::CompileBaseLandCell(
-                                        ogc::LandscapeSurfaceCellView{
-                                            job.coordinates,
-                                            &landscape.value,
-                                        },
-                                        job.effectiveGrassLinks,
-                                        baseLandGrassDefinitions,
-                                        job.waterResolution,
-                                        [&]() {
-                                            auto settings = compileSettings;
-                                            settings.sceneQueryPolicy =
-                                                ogc::GrassSceneQueryPolicy::requireQuery;
-                                            return settings;
-                                        }(),
-                                        &query,
-                                        &queryIdentity);
-                                job.collisionRayPlacementRan = true;
-                                projectPlacement(collisionPlacement);
-                                if (collisionPlacement && *placement) {
-                                    const auto baseline =
-                                        placement->counters.acceptedInstances;
-                                    const auto queried =
-                                        collisionPlacement.counters.acceptedInstances;
-                                    if (baseline <= static_cast<std::uint64_t>(
-                                            (std::numeric_limits<std::int64_t>::max)()) &&
-                                        queried <= static_cast<std::uint64_t>(
-                                            (std::numeric_limits<std::int64_t>::max)())) {
-                                        job.collisionRayPlacementInstanceDelta =
-                                            static_cast<std::int64_t>(queried) -
-                                            static_cast<std::int64_t>(baseline);
-                                        job.collisionRayPlacementBaselineAcceptedInstances =
-                                            baseline;
-                                    }
-                                }
-                            }
-                        }
-                    }
                     jobs.push_back(std::move(job));
                 }
             }
@@ -3166,363 +2511,6 @@ int main(int argc, char** argv)
             ",\"visual_shapes\":{" + visualShapes + "}");
     }
 
-    if (cli.ngioCheckEvalPath) {
-        // Research: predict each labelled NGIO check with the Match NGIO
-        // scene. Labels: WORLD CELL CX CY X Y Z GRASS BMIN0 BMAX0 BMIN1 BMAX1
-        // A|R|U (captures/private/stage2/label-checks.py).
-        std::vector<const ogc::ScannedPluginSnapshot*> snapshots;
-        for (const auto& input : inputs) {
-            snapshots.push_back(&input.snapshot);
-        }
-        ogc::NgioWorldBuildOptions buildOptions;
-        buildOptions.threads = threads;
-        buildOptions.transposeReferenceRotation =
-            std::getenv("OGC_NGIO_REF_TRANSPOSE") != nullptr;
-        buildOptions.transposeNodeRotation =
-            std::getenv("OGC_NGIO_NODE_TRANSPOSE") != nullptr;
-        const auto buildStart = std::chrono::steady_clock::now();
-        auto built = ogc::BuildNgioCollisionWorld(
-            snapshots, assetSources.sources, buildOptions);
-        if (!built.world) {
-            EmitError("ngio collision world: " + built.error);
-            return EXIT_FAILURE;
-        }
-        const auto& counters = built.counters;
-        std::fprintf(stderr,
-            "world: cells %zu refs %zu disabled %zu no-model %zu missing-asset %zu "
-            "undecoded %zu no-collision %zu instances %zu | models %zu missing %zu "
-            "undecoded %zu empty %zu pieces %zu large-refs %zu | %.1fs\n",
-            counters.cells, counters.references, counters.disabledReferences,
-            counters.referencesWithoutModel, counters.referencesMissingAsset,
-            counters.referencesUndecodedModel, counters.referencesWithoutCollision,
-            counters.instances, counters.models, counters.modelsMissing,
-            counters.modelsUndecoded, counters.modelsWithoutCollision, counters.pieces,
-            counters.largeReferences,
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - buildStart).count());
-        for (const auto& [type, count] : built.unsupported) {
-            std::fprintf(stderr, "unsupported %8zu %s\n", count, type.c_str());
-        }
-        for (const auto& [error, count] : built.modelErrors) {
-            std::fprintf(stderr, "model-error %6zu %s\n", count, error.c_str());
-        }
-
-        if (const char* path = std::getenv("OGC_NGIO_BASE_MODELS_OUT")) {
-            std::ofstream out(path);
-            for (const auto& [base, info] : built.baseModels) {
-                char id[16];
-                std::snprintf(id, sizeof(id), "%06X", base.second);
-                out << base.first << ':' << id << '\t' << info.model << '\t'
-                    << info.state << '\t' << info.pieces << '\t' << info.unsupported << '\n';
-            }
-        }
-        // Worldspace editor id -> query id and schedule.
-        std::map<std::string, std::uint32_t> worldIdByEditor;
-        std::map<std::string, std::size_t> scheduleByEditor;
-        // UseLandData children: does the child world have its own CELL?
-        std::map<std::string, Key> parentLandWorld;
-        // NoGrass worlds publish no leaves (engine-reference-sweep), so their
-        // checks never reach output and are not scored.
-        std::set<std::string> noGrassWorld;
-        for (std::size_t index = 0; index < worldOrder.size(); ++index) {
-            const auto& key = worldOrder[index]->first;
-            const auto& editor = worldOrder[index]->second.record.editorId;
-            std::string plugin = key.first;
-            for (auto& c : plugin) {
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            }
-            const auto found = built.worldspaces.find({ plugin, key.second });
-            if (found != built.worldspaces.end()) {
-                worldIdByEditor[editor] = found->second;
-            }
-            scheduleByEditor[editor] = index;
-            const auto& record = worldOrder[index]->second.record;
-            if (record.flags && (*record.flags & ogc::kWorldspaceNoGrass) != 0) {
-                noGrassWorld.insert(editor);
-            }
-            if (std::getenv("OGC_NGIO_DUMP_WORLDS")) {
-                std::fprintf(stderr, "wrld %-28s %s:%06X flags %d parent %s use %d\n",
-                    editor.c_str(), key.first.c_str(), key.second,
-                    record.flags ? static_cast<int>(*record.flags) : -1,
-                    record.parent ? "yes" : "no",
-                    record.parent ? static_cast<int>(record.parent->flags) : -1);
-            }
-            if (record.parent &&
-                (record.parent->flags & ogc::kWorldspaceParentUseLandData) != 0) {
-                parentLandWorld[editor] = key;
-            }
-        }
-        const auto cellKind = [&](const std::string& world,
-                                  std::int32_t x,
-                                  std::int32_t y) -> char {
-            const auto found = parentLandWorld.find(world);
-            if (found == parentLandWorld.end()) {
-                return '-';
-            }
-            return childCellAt.contains(std::make_tuple(found->second, x, y)) ? 'C' : 'T';
-        };
-
-        struct Check
-        {
-            std::string world;
-            std::int32_t cx{};
-            std::int32_t cy{};
-            float x{}, y{}, z{};
-            float radius{};
-            char label{};
-            std::string line;
-        };
-        std::vector<Check> checks;
-        {
-            std::ifstream in(*cli.ngioCheckEvalPath);
-            std::string line;
-            float oldRadius = 0.0F;
-            float current = 0.0F;
-            const float multiplier = 0.3F;
-            while (std::getline(in, line)) {
-                std::vector<std::string> f;
-                std::size_t start = 0;
-                while (true) {
-                    const auto tab = line.find('\t', start);
-                    f.push_back(line.substr(start, tab - start));
-                    if (tab == std::string::npos) break;
-                    start = tab + 1;
-                }
-                if (f.size() < 13) continue;
-                Check check;
-                check.world = f[0];
-                check.cx = std::stoi(f[2]);
-                check.cy = std::stoi(f[3]);
-                check.x = std::stof(f[4]);
-                check.y = std::stof(f[5]);
-                check.z = std::stof(f[6]);
-                const int b0 = std::stoi(f[8]);
-                const int b1 = std::stoi(f[9]);
-                const int b2 = std::stoi(f[10]);
-                const int b3 = std::stoi(f[11]);
-                // RaycastHelper.cpp hkpPhantomCast at 0173e22.
-                float radius = 20.0F;
-                if (b1 != 0 && b0 != 0) {
-                    const float wx = std::abs(static_cast<float>(b1 - b0) * 0.5F);
-                    const float wy = std::abs(static_cast<float>(b3 - b2) * 0.5F);
-                    radius = std::max(wx, wy) * 0.5F;
-                }
-                radius *= multiplier;
-                if (std::abs(oldRadius - radius) > 1.0F) {
-                    current = radius;
-                    oldRadius = radius;
-                }
-                check.radius = current;
-                if (const char* fixed = std::getenv("OGC_NGIO_FIXED_RADIUS")) {
-                    check.radius = std::strtof(fixed, nullptr);
-                } else if (std::getenv("OGC_NGIO_NO_HYSTERESIS")) {
-                    check.radius = radius;
-                }
-                check.label = f[12].empty() ? '?' : f[12][0];
-                check.line = std::move(line);
-                checks.push_back(std::move(check));
-            }
-        }
-        const float depth = std::getenv("OGC_NGIO_DEPTH") ?
-            std::strtof(std::getenv("OGC_NGIO_DEPTH"), nullptr) : 5.0F;
-        const float height = std::getenv("OGC_NGIO_HEIGHT") ?
-            std::strtof(std::getenv("OGC_NGIO_HEIGHT"), nullptr) : 150.0F;
-        const float inflate = std::getenv("OGC_NGIO_INFLATE") ?
-            std::strtof(std::getenv("OGC_NGIO_INFLATE"), nullptr) : 0.0F;
-        std::uint64_t layerMask = (1ull << 1) | (1ull << 2) | (1ull << 13) |
-            (1ull << 20) | (1ull << 31);
-        if (const char* text = std::getenv("OGC_NGIO_LAYERS")) {
-            layerMask = std::strtoull(text, nullptr, 0);
-        }
-        // Measured: limiting bodies to the visit's uGridsToLoad square loses
-        // hits (objects one ring further out are in the Havok world), so no
-        // filter unless OGC_NGIO_WINDOW_HALF asks for one.
-        const bool windowFilter = std::getenv("OGC_NGIO_WINDOW_HALF") != nullptr;
-        // Research: OGC_NGIO_PRESENCE=large keeps objects outside the visit's
-        // square only when persistent or a large reference within
-        // OGC_NGIO_LARGE_HALF (default 5, uLargeRefLODGridSize 11) cells.
-        const bool presenceLarge = std::getenv("OGC_NGIO_PRESENCE") != nullptr &&
-            std::string_view(std::getenv("OGC_NGIO_PRESENCE")) == "large";
-        const int largeHalf = std::getenv("OGC_NGIO_LARGE_HALF") ?
-            std::atoi(std::getenv("OGC_NGIO_LARGE_HALF")) : 5;
-        // NGIO 0173e22 resizes its capsule by writing hkpCapsuleShape+0x28,
-        // but m_radius is at +0x20 (constructor 0x140B1EED0), so a process
-        // keeps its first check's radius. Research: per-launch radii, with
-        // each cell's launch taken from its first load centre.
-        std::map<std::tuple<std::string, std::int32_t, std::int32_t>, int> launchOfCentre;
-        std::map<std::string, int> launchOfWorld;  // 0 when split over launches
-        std::vector<float> launchRadii;
-        if (const char* path = std::getenv("OGC_NGIO_LAUNCH_CENTRES")) {
-            std::ifstream in(path);
-            std::string world;
-            std::int32_t x{}, y{};
-            int launch{};
-            while (in >> std::ws && std::getline(in, world, '\t') && in >> x >> y >> launch) {
-                launchOfCentre.emplace(std::make_tuple(world, x, y), launch);
-                const auto [slot, inserted] = launchOfWorld.emplace(world, launch);
-                if (!inserted && slot->second != launch) {
-                    slot->second = 0;
-                }
-            }
-        }
-        if (const char* text = std::getenv("OGC_NGIO_LAUNCH_RADII")) {
-            std::stringstream stream(text);
-            std::string item;
-            while (std::getline(stream, item, ',')) {
-                launchRadii.push_back(std::strtof(item.c_str(), nullptr));
-            }
-        }
-        std::vector<int> launchOf(checks.size(), 0);
-        std::vector<std::optional<std::array<std::int32_t, 2>>> centreOf(checks.size());
-        const auto half = std::getenv("OGC_NGIO_WINDOW_HALF") ?
-            std::atoi(std::getenv("OGC_NGIO_WINDOW_HALF")) : ngioGridsToLoad / 2;
-        std::vector<std::int32_t> hitInstance(checks.size(), -1);
-        std::vector<std::uint8_t> evaluated(checks.size());
-        const bool clearanceWanted = std::getenv("OGC_NGIO_CLEARANCE") != nullptr;
-        std::vector<float> clearance(checks.size(), 64.0F);
-        std::vector<std::string> nearest(checks.size(), "-");
-        const auto queryStart = std::chrono::steady_clock::now();
-        ParallelFor(checks.size(), threads, [&](std::size_t i) {
-            const auto& check = checks[i];
-            const auto world = worldIdByEditor.find(check.world);
-            if (world == worldIdByEditor.end() || noGrassWorld.contains(check.world)) {
-                return;
-            }
-            std::optional<std::array<std::int32_t, 2>> centre;
-            const auto schedule = scheduleByEditor.find(check.world);
-            if (schedule != scheduleByEditor.end() && !schedules.empty()) {
-                const auto& first = schedules[schedule->second].firstLoadCenter;
-                const auto found = first.find({ check.cx, check.cy });
-                if (found != first.end()) {
-                    centre = found->second;
-                }
-            }
-            float radius = check.radius;
-            centreOf[i] = centre;
-            if (centre) {
-                const auto launch = launchOfCentre.find(
-                    std::make_tuple(check.world, (*centre)[0], (*centre)[1]));
-                if (launch != launchOfCentre.end()) {
-                    launchOf[i] = launch->second;
-                }
-            }
-            if (launchOf[i] == 0) {
-                const auto launch = launchOfWorld.find(check.world);
-                if (launch != launchOfWorld.end()) {
-                    launchOf[i] = launch->second;
-                }
-            }
-            if (!launchRadii.empty()) {
-                if (launchOf[i] < 1 ||
-                    static_cast<std::size_t>(launchOf[i]) > launchRadii.size()) {
-                    return;
-                }
-                radius = launchRadii[static_cast<std::size_t>(launchOf[i] - 1)];
-            }
-            evaluated[i] = 1;
-            const auto hit = built.world->QueryCapsule(
-                world->second,
-                { check.x, check.y, check.z - depth },
-                { check.x, check.y, check.z + height },
-                radius + inflate,
-                layerMask,
-                [&](const std::array<std::int32_t, 2>& cell) {
-                    return !windowFilter || !centre ||
-                        (std::abs(cell[0] - (*centre)[0]) <= half &&
-                         std::abs(cell[1] - (*centre)[1]) <= half);
-                },
-                [&](const ogc::NgioInstance& instance) {
-                    if (!presenceLarge || !centre || instance.persistent) return true;
-                    const auto ring = std::max(std::abs(instance.cell[0] - (*centre)[0]),
-                        std::abs(instance.cell[1] - (*centre)[1]));
-                    return ring <= half || (instance.large && ring <= largeHalf);
-                });
-            if (hit) {
-                hitInstance[i] = static_cast<std::int32_t>(hit->instance);
-            }
-            if (clearanceWanted) {
-                std::uint32_t nearInstance = 0;
-                std::uint32_t nearPiece = 0;
-                clearance[i] = built.world->MinimumClearance(
-                    world->second,
-                    { check.x, check.y, check.z - depth },
-                    { check.x, check.y, check.z + height },
-                    radius, layerMask, 64.0F, &nearInstance, &nearPiece);
-                if (clearance[i] < 64.0F) {
-                    const auto& instance = built.world->Instance(nearInstance);
-                    const auto& piece = built.world->Model(instance.model).pieces[nearPiece];
-                    const auto& r = instance.toWorld.rotation;
-                    const bool upright = std::abs(r[2][2]) > 0.9999F;
-                    const bool identity = upright && std::abs(r[0][0] - 1.0F) < 1e-6F;
-                    char text[160];
-                    std::snprintf(text, sizeof(text), "%s:%06X/%u/%u/%.4f/%.4f/%c",
-                        instance.basePlugin.c_str(), instance.baseLocalId,
-                        piece.pointCount, piece.layer, piece.radius,
-                        instance.toWorld.scale,
-                        identity ? 'I' : upright ? 'Z' : 'X');
-                    nearest[i] = text;
-                }
-            }
-        });
-        std::map<std::string, std::size_t> confusion;
-        std::map<std::string, std::size_t> falseHitsByBase;
-        for (std::size_t i = 0; i < checks.size(); ++i) {
-            if (!evaluated[i]) {
-                ++confusion["unevaluated"];
-                continue;
-            }
-            const bool predicted = hitInstance[i] >= 0;
-            const char label = checks[i].label;
-            ++confusion[std::string(1, label) + (predicted ? "/hit" : "/clear")];
-            if (predicted && label == 'A') {
-                const auto& instance = built.world->Instance(
-                    static_cast<std::uint32_t>(hitInstance[i]));
-                char buffer[96];
-                std::snprintf(buffer, sizeof(buffer), "%s:%06X",
-                    instance.basePlugin.c_str(), instance.baseLocalId);
-                ++falseHitsByBase[buffer];
-            }
-        }
-        std::fprintf(stderr, "queries %.1fs\n",
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - queryStart).count());
-        for (const auto& [key, count] : confusion) {
-            std::fprintf(stderr, "confusion %-12s %zu\n", key.c_str(), count);
-        }
-        std::vector<std::pair<std::size_t, std::string>> ranked;
-        for (const auto& [base, count] : falseHitsByBase) {
-            ranked.push_back({ count, base });
-        }
-        std::sort(ranked.rbegin(), ranked.rend());
-        for (std::size_t i = 0; i < ranked.size() && i < 25; ++i) {
-            std::fprintf(stderr, "false-hit %8zu %s\n", ranked[i].first, ranked[i].second.c_str());
-        }
-        if (const char* path = std::getenv("OGC_NGIO_EVAL_OUT")) {
-            std::ofstream out(path);
-            for (std::size_t i = 0; i < checks.size(); ++i) {
-                out << checks[i].line << '\t' << checks[i].radius << '\t'
-                    << clearance[i] << '\t'
-                    << cellKind(checks[i].world, checks[i].cx, checks[i].cy) << '\t'
-                    << nearest[i] << '\t' << launchOf[i] << '\t'
-                    << (centreOf[i] ? std::to_string((*centreOf[i])[0]) + "," +
-                            std::to_string((*centreOf[i])[1]) : std::string("-")) << '\t';
-                if (hitInstance[i] >= 0) {
-                    const auto& instance = built.world->Instance(
-                        static_cast<std::uint32_t>(hitInstance[i]));
-                    char buffer[192];
-                    std::snprintf(buffer, sizeof(buffer), "%s:%06X@%s:%06X%s%s#%d,%d",
-                        instance.basePlugin.c_str(), instance.baseLocalId,
-                        instance.referencePlugin.c_str(), instance.referenceLocalId,
-                        instance.hasEnableParent ? "+xesp" : "",
-                        instance.persistent ? "+persistent" : instance.large ? "+large" : "",
-                        instance.cell[0], instance.cell[1]);
-                    out << buffer;
-                } else {
-                    out << (evaluated[i] ? "-" : "?");
-                }
-                out << '\n';
-            }
-        }
-        return EXIT_SUCCESS;
-    }
 
     if (deferPlacement) {
         // The same inputs the plan loop used: the decoded LAND, the planned
@@ -3925,29 +2913,10 @@ int main(int argc, char** argv)
     std::size_t resumePreflightIdenticalFiles = 0;
     std::size_t resumePreflightMissingFiles = 0;
     std::uint64_t resumePreflightIdenticalBytes = 0;
-    std::size_t collisionCgidAssemblyReadyCells = 0;
-    std::size_t collisionCgidAssemblyBlockedCells = 0;
-    std::size_t collisionCgidAssemblyFailedCells = 0;
-    std::uint64_t collisionCgidAssemblyTypes = 0;
-    std::uint64_t collisionCgidAssemblyDuplicateTypes = 0;
-    std::uint64_t collisionCgidAssemblyPatches = 0;
-    std::uint64_t collisionCgidAssemblyInstances = 0;
-    std::uint64_t collisionCgidAssemblyBytes = 0;
-    std::size_t collisionCgidAssemblyCellsWithEmptyOutput = 0;
-    bool collisionCgidAssemblyOperationalFailure = false;
-    std::string collisionCgidAssemblyOperationalError;
-    if (generateGrass || collisionCgidAssemblyPreflight) {
+    if (generateGrass) {
         std::set<Key> requestedKeys;
         std::vector<ogc::GrassGeometryRequest> requests;
         for (const auto& job : jobs) {
-            // Collision assembly is only attempted for a ready ray result.
-            // Do not resolve terrain geometry for semantic blocked/not-run
-            // cells: their missing grass assets must not become an unrelated
-            // operational failure before the blocked diagnostic is emitted.
-            if (collisionCgidAssemblyPreflight &&
-                job.collisionRayPlacementStatus != "ready") {
-                continue;
-            }
             for (const auto& summary : job.placementTypeSummaries) {
                 const auto key = MakeKey(summary.key);
                 if (!requestedKeys.insert(key).second) {
@@ -4015,10 +2984,8 @@ int main(int argc, char** argv)
                 std::to_string(entry.assembly.vertexCount));
         }
 
-        const auto assembleJob = [&](
-                                      const CellJob& job,
-                                      bool collisionAware) {
-            if (!collisionAware && job.placementResult) {
+        const auto assembleJob = [&](const CellJob& job) {
+            if (job.placementResult) {
                 // The plan's placement for exactly these inputs.
                 return ogc::AssembleNgioLogicalCgid(
                     ogc::ExpandPlacement(*job.placementResult),
@@ -4078,7 +3045,7 @@ int main(int argc, char** argv)
                 cellDefinition == cellDefinitions.end() ||
                 !cellDefinition->second.record.coordinates;
             if (missingAssemblyContext) {
-                if (!collisionAware && !hasSoulCairnInitialization) {
+                if (!hasSoulCairnInitialization) {
                     const auto placement = ogc::CompileBaseLandCell(
                         ogc::LandscapeSurfaceCellView{
                             job.coordinates,
@@ -4140,97 +3107,8 @@ int main(int argc, char** argv)
                 }
             }
             ogc::BaseLandCompileResult placement;
-            if (collisionAware) {
-                if (!collisionScenePreflightContext ||
-                    job.collisionRayPlacementStatus != "ready") {
-                    failed.error =
-                        "collision CGID assembly requires a ready planned ray placement";
-                    return failed;
-                }
-                const ogc::GrassSceneCellIdentity identity{
-                    job.worldspace,
-                    job.cell,
-                    job.coordinates,
-                };
-                const auto collision =
-                    ogc::BuildCollisionScenePreflightCellSnapshot(
-                        *collisionScenePreflightContext,
-                        identity);
-                if (!collision || !collision.snapshot ||
-                    !collision.summary.providerReady ||
-                    collision.summary.status !=
-                        ogc::CollisionScenePreflightCellStatus::ready) {
-                    failed.error = collision.summary.error.empty() ?
-                        "collision CGID assembly could not rebuild the ready provider" :
-                        collision.summary.error;
-                    return failed;
-                }
-                ogc::NgioCollisionSceneQuery query(
-                    identity,
-                    identity,
-                    collision.snapshot->Provider(),
-                    collisionRaySettings);
-                auto querySettings = compileSettings;
-                querySettings.sceneQueryPolicy =
-                    ogc::GrassSceneQueryPolicy::requireQuery;
-                placement = ogc::CompileBaseLandCell(
-                    ogc::LandscapeSurfaceCellView{
-                        job.coordinates,
-                        &landscape.value,
-                    },
-                    job.effectiveGrassLinks,
-                    baseLandGrassDefinitions,
-                    job.waterResolution,
-                    querySettings,
-                    &query,
-                    &identity);
-                const auto& counters = placement.counters;
-                const auto actualStatus = BaseLandCompileStatusText(
-                    placement.status);
-                const bool baselineBound =
-                    job.collisionRayPlacementBaselineAcceptedInstances &&
-                    job.collisionRayPlacementInstanceDelta &&
-                    job.placementStatus == "ready";
-                std::optional<std::int64_t> actualDelta;
-                if (baselineBound &&
-                    counters.acceptedInstances <= static_cast<std::uint64_t>(
-                        (std::numeric_limits<std::int64_t>::max)())) {
-                    actualDelta = static_cast<std::int64_t>(
-                            counters.acceptedInstances) -
-                        static_cast<std::int64_t>(
-                            *job.collisionRayPlacementBaselineAcceptedInstances);
-                }
-                const bool countersMatch =
-                    actualStatus == job.collisionRayPlacementStatus &&
-                    counters.candidatesTested ==
-                        job.collisionRayPlacementCandidates &&
-                    counters.sceneQueries ==
-                        job.collisionRayPlacementSceneQueries &&
-                    counters.sceneAcceptedUnchanged ==
-                        job.collisionRayPlacementAcceptedUnchanged &&
-                    counters.acceptedInstances ==
-                        job.collisionRayPlacementAcceptedInstances &&
-                    counters.sceneRejected ==
-                        job.collisionRayPlacementRejected &&
-                    counters.sceneRelocated ==
-                        job.collisionRayPlacementRelocated &&
-                    counters.sceneUnsupported ==
-                        job.collisionRayPlacementUnsupported &&
-                    counters.sceneErrors ==
-                        job.collisionRayPlacementErrors &&
-                    baselineBound &&
-                    *job.collisionRayPlacementBaselineAcceptedInstances ==
-                        job.placementInstances &&
-                    actualDelta == job.collisionRayPlacementInstanceDelta;
-                if (!countersMatch) {
-                    failed.error =
-                        "recomputed collision placement differs from the planned counters";
-                    return failed;
-                }
-            }
-            else {
                 placement = placeEngineCell(job, landscape.value);
-            }
+            
             return ogc::AssembleNgioLogicalCgid(
                 placement,
                 resolvedGeometry,
@@ -4250,22 +3128,17 @@ int main(int argc, char** argv)
             std::string sha256;
         };
         const auto assemblyWanted = [&](const CellJob& job) {
-            return !(collisionCgidAssemblyPreflight &&
-                       job.collisionRayPlacementStatus != "ready") &&
-                job.placementStatus == "ready";
+            return job.placementStatus == "ready";
         };
         const auto computeAssembly = [&](CellJob& job) {
             AssemblyOutcome outcome;
-            outcome.assembled = assembleJob(job, collisionCgidAssemblyPreflight);
+            outcome.assembled = assembleJob(job);
             job.placementResult.reset();
             if (outcome.assembled) {
                 auto encoded = ogc::EncodeCgid(outcome.assembled.file);
                 outcome.encodeOk = static_cast<bool>(encoded);
                 if (encoded) {
                     outcome.sha256 = ogc::ComputeSha256(encoded.value);
-                    if (collisionCgidAssemblyPreflight) {
-                        outcome.encodedBytes = std::move(encoded.value);
-                    }
                 } else {
                     outcome.encodeError = encoded.error;
                 }
@@ -4274,7 +3147,6 @@ int main(int argc, char** argv)
         };
         // Collision assembly rebuilds collision scenes and stays serial.
         std::vector<std::optional<AssemblyOutcome>> outcomes(jobs.size());
-        if (!collisionCgidAssemblyPreflight) {
             std::vector<float> assembleSeconds(jobs.size(), -1.0F);
             ParallelFor(jobs.size(), threads, [&](std::size_t index) {
                 if (assemblyWanted(jobs[index])) {
@@ -4284,19 +3156,8 @@ int main(int argc, char** argv)
             });
             phases.Items("assemble", assembleSeconds,
                 [&](std::size_t index) { return CellText(jobs[index]); });
-        }
         for (std::size_t index = 0; index < jobs.size(); ++index) {
             auto& job = jobs[index];
-            if (collisionCgidAssemblyPreflight &&
-                job.collisionRayPlacementStatus != "ready") {
-                job.assemblyStatus =
-                    job.collisionRayPlacementStatus == "blocked" ?
-                    "blocked" : "failed";
-                job.assemblyError = job.collisionRayPlacementError.empty() ?
-                    "collision ray placement was not ready for assembly" :
-                    job.collisionRayPlacementError;
-                continue;
-            }
             if (job.placementStatus != "ready") {
                 continue;
             }
@@ -4326,36 +3187,13 @@ int main(int argc, char** argv)
                     job.assemblyInstances = assembled.counters.instances;
                     job.assemblyBytes = assembled.counters.measuredBytes;
                     job.assemblySha256 = outcome.sha256;
-                    if (collisionCgidAssemblyPreflight) {
-                        const auto validation = ValidateInMemoryCgid(
-                            assembled.file,
-                            outcome.encodedBytes);
-                        job.assemblyMeasuredBytes =
-                            validation.measuredBytes;
-                        job.assemblyEncodedBytes =
-                            validation.encodedBytes;
-                        job.assemblyValidationStatus = validation ?
-                            "passed" : "failed";
-                        job.assemblyRoundTripStatus = validation.roundTrip ?
-                            "passed" : "failed";
-                        job.assemblyNativeEmptyPolicyEstablished = false;
-                        if (!validation) {
-                            job.assemblyStatus = "validation-failed";
-                            job.assemblyError = validation.error;
-                            job.assemblySha256.clear();
-                        }
-                        else {
-                            job.assemblySha256 = validation.sha256;
-                        }
-                    }
-                    else {
                         job.publicationStatus = "validated";
                         if (!selfCheck) {
                             job.assembledFile =
                                 std::make_shared<const ogc::CgidFile>(
                                     std::move(outcome.assembled.file));
                         }
-                    }
+                    
                 }
             }
             job.placementResult.reset();
@@ -4379,47 +3217,6 @@ int main(int argc, char** argv)
             }
         }
 
-        if (collisionCgidAssemblyPreflight) {
-            for (auto& job : jobs) {
-                if (job.assemblyStatus == "ready") {
-                    ++collisionCgidAssemblyReadyCells;
-                    if (!CheckedAccumulate(
-                            collisionCgidAssemblyTypes,
-                            static_cast<std::uint64_t>(job.assemblyTypes)) ||
-                        !CheckedAccumulate(
-                            collisionCgidAssemblyDuplicateTypes,
-                            static_cast<std::uint64_t>(
-                                job.assemblyDuplicateTypes)) ||
-                        !CheckedAccumulate(
-                            collisionCgidAssemblyPatches,
-                            static_cast<std::uint64_t>(job.assemblyPatches)) ||
-                        !CheckedAccumulate(
-                            collisionCgidAssemblyInstances,
-                            job.assemblyInstances) ||
-                        !CheckedAccumulate(
-                            collisionCgidAssemblyBytes,
-                            static_cast<std::uint64_t>(
-                                job.assemblyEncodedBytes))) {
-                        EmitError("collision CGID assembly counter overflowed");
-                        return EXIT_FAILURE;
-                    }
-                    if (job.assemblyTypes == 0) {
-                        ++collisionCgidAssemblyCellsWithEmptyOutput;
-                    }
-                } else if (job.assemblyStatus == "blocked") {
-                    ++collisionCgidAssemblyBlockedCells;
-                } else if (job.assemblyStatus != "not-requested") {
-                    ++collisionCgidAssemblyFailedCells;
-                    collisionCgidAssemblyOperationalFailure = true;
-                    if (collisionCgidAssemblyOperationalError.empty()) {
-                        collisionCgidAssemblyOperationalError =
-                            "cell " + FormKeyText(job.cell) + ": " +
-                            (job.assemblyError.empty() ?
-                                job.assemblyStatus : job.assemblyError);
-                    }
-                }
-            }
-        }
     phases.Mark("write");
     if (generateGrass) {
         std::map<std::string, std::size_t> destinations;
@@ -4674,7 +3471,7 @@ int main(int argc, char** argv)
                 }
                 else if (resumeIdentical) {
                     ++resumePreflightExistingFiles;
-                    const auto assembled = assembleJob(job, false);
+                    const auto assembled = assembleJob(job);
                     if (!assembled) {
                         job.publicationStatus = "resume-preflight-assembly-failed";
                         job.publicationError = assembled.error;
@@ -4906,7 +3703,7 @@ int main(int argc, char** argv)
                     }
                     job.assembledFile.reset();
                 }
-                else if (const auto assembled = assembleJob(job, false); !assembled) {
+                else if (const auto assembled = assembleJob(job); !assembled) {
                     job.publicationStatus = "repeat-assembly-failed";
                     job.publicationError = assembled.error;
                 }
@@ -5088,43 +3885,6 @@ int main(int argc, char** argv)
     std::uint64_t placementSceneRelocated = 0;
     std::uint64_t placementSceneUnsupported = 0;
     std::uint64_t placementSceneErrors = 0;
-    std::size_t collisionSceneReadyCells = 0;
-    std::size_t collisionSceneMissingPhysicalCells = 0;
-    std::size_t collisionSceneUnsupportedIdentityCells = 0;
-    std::size_t collisionSceneIncompleteCells = 0;
-    std::size_t collisionSceneUnsupportedLayerCells = 0;
-    std::size_t collisionSceneResourceLimitCells = 0;
-    std::size_t collisionSceneAllocationFailureCells = 0;
-    std::size_t collisionSceneInvalidCells = 0;
-    std::size_t collisionScenePhysicalBlockedCells = 0;
-    std::size_t collisionSceneAssetUnavailableCells = 0;
-    std::size_t collisionSceneOwnerUnavailableCells = 0;
-    std::uint64_t collisionSceneReferences = 0;
-    std::uint64_t collisionSceneDirectCandidates = 0;
-    std::uint64_t collisionSceneNormalizedReferences = 0;
-    std::uint64_t collisionSceneTriangles = 0;
-    std::uint64_t collisionSceneBodies = 0;
-    std::uint64_t collisionSceneRetainedBytes = 0;
-    std::uint32_t collisionSceneBlockerMask = 0;
-    std::uint64_t collisionSceneProviderReadyCells = 0;
-    std::uint64_t collisionSceneProviderScenes = 0;
-    std::uint64_t collisionSceneProviderQueryWorkspace = 0;
-    std::size_t collisionRayPlacementReadyCells = 0;
-    std::size_t collisionRayPlacementBlockedCells = 0;
-    std::size_t collisionRayPlacementFailedCells = 0;
-    std::uint64_t collisionRayPlacementCandidates = 0;
-    std::uint64_t collisionRayPlacementSceneQueries = 0;
-    std::uint64_t collisionRayPlacementAcceptedUnchanged = 0;
-    std::uint64_t collisionRayPlacementAcceptedInstances = 0;
-    std::uint64_t collisionRayPlacementRejected = 0;
-    std::uint64_t collisionRayPlacementRelocated = 0;
-    std::uint64_t collisionRayPlacementUnsupported = 0;
-    std::uint64_t collisionRayPlacementErrors = 0;
-    std::uint64_t collisionRayPlacementBaselineAcceptedInstances = 0;
-    std::optional<std::int64_t> collisionRayPlacementInstanceDelta;
-    bool collisionRayPlacementDeltaComplete = true;
-    bool collisionSceneOperationalFailure = false;
-    std::string collisionSceneOperationalError;
     for (const auto& job : jobs) {
         const auto waterStatusIndex =
             static_cast<std::size_t>(job.waterResolution.status);
@@ -5184,156 +3944,6 @@ int main(int argc, char** argv)
                 placementPayloadBytes, job.placementPayloadBytes)) {
             EmitError("compile-plan aggregate counter overflowed");
             return EXIT_FAILURE;
-        }
-        if (collisionScenePreflight) {
-            if (!CheckedAccumulate(
-                    collisionSceneReferences,
-                    static_cast<std::uint64_t>(job.collisionSceneReferences)) ||
-                !CheckedAccumulate(
-                    collisionSceneDirectCandidates,
-                    static_cast<std::uint64_t>(
-                        job.collisionSceneDirectCandidates)) ||
-                !CheckedAccumulate(
-                    collisionSceneNormalizedReferences,
-                    static_cast<std::uint64_t>(
-                        job.collisionSceneNormalizedReferences)) ||
-                !CheckedAccumulate(
-                    collisionSceneTriangles,
-                    static_cast<std::uint64_t>(job.collisionSceneTriangles)) ||
-                !CheckedAccumulate(
-                    collisionSceneBodies,
-                    static_cast<std::uint64_t>(job.collisionSceneBodies)) ||
-                !CheckedAccumulate(
-                    collisionSceneRetainedBytes,
-                    static_cast<std::uint64_t>(
-                        job.collisionSceneRetainedBytes))) {
-                EmitError("collision scene preflight counter overflowed");
-                return EXIT_FAILURE;
-            }
-            if (job.collisionSceneProviderReady &&
-                (!CheckedAccumulate(
-                    collisionSceneProviderReadyCells, std::uint64_t{ 1u }) ||
-                 !CheckedAccumulate(
-                    collisionSceneProviderScenes,
-                    static_cast<std::uint64_t>(
-                        job.collisionSceneProviderSceneCount)) ||
-                 !CheckedAccumulate(
-                    collisionSceneProviderQueryWorkspace,
-                    static_cast<std::uint64_t>(
-                        job.collisionSceneProviderQueryWorkspace)))) {
-                EmitError("collision provider summary counter overflowed");
-                return EXIT_FAILURE;
-            }
-            if (job.collisionSceneStatus == "ready") {
-                ++collisionSceneReadyCells;
-            } else if (job.collisionSceneStatus == "missing-physical-cell") {
-                ++collisionSceneMissingPhysicalCells;
-            } else if (job.collisionSceneStatus == "unsupported-cell-identity") {
-                ++collisionSceneUnsupportedIdentityCells;
-            } else if (job.collisionSceneStatus ==
-                       "incomplete-direct-references") {
-                ++collisionSceneIncompleteCells;
-            } else if (job.collisionSceneStatus ==
-                       "unsupported-collision-layer") {
-                ++collisionSceneUnsupportedLayerCells;
-            } else if (job.collisionSceneStatus == "resource-limit") {
-                ++collisionSceneResourceLimitCells;
-            } else if (job.collisionSceneStatus == "allocation-failure") {
-                ++collisionSceneAllocationFailureCells;
-            } else if (job.collisionSceneStatus == "invalid-input") {
-                ++collisionSceneInvalidCells;
-            }
-            if (job.collisionSceneStatus == "invalid-input" ||
-                job.collisionSceneStatus == "resource-limit" ||
-                job.collisionSceneStatus == "allocation-failure") {
-                collisionSceneOperationalFailure = true;
-                if (collisionSceneOperationalError.empty()) {
-                    collisionSceneOperationalError =
-                        "cell " + FormKeyText(job.cell) + ": " +
-                        (job.collisionSceneError.empty() ?
-                            job.collisionSceneStatus : job.collisionSceneError);
-                }
-            }
-            if (job.collisionSceneReferenceStatus == "physical-blocked") {
-                ++collisionScenePhysicalBlockedCells;
-            } else if (job.collisionSceneReferenceStatus ==
-                       "asset-unavailable") {
-                ++collisionSceneAssetUnavailableCells;
-            } else if (job.collisionSceneReferenceStatus ==
-                       "owner-unavailable") {
-                ++collisionSceneOwnerUnavailableCells;
-            }
-            collisionSceneBlockerMask |= job.collisionSceneUnresolvedBlockers;
-            if (collisionRayPlacementPreflight) {
-                if (job.collisionRayPlacementStatus == "ready") {
-                    ++collisionRayPlacementReadyCells;
-                } else if (job.collisionRayPlacementStatus == "blocked") {
-                    ++collisionRayPlacementBlockedCells;
-                } else if (job.collisionRayPlacementStatus != "not-requested") {
-                    ++collisionRayPlacementFailedCells;
-                    collisionSceneOperationalFailure = true;
-                    if (collisionSceneOperationalError.empty()) {
-                        collisionSceneOperationalError =
-                            "cell " + FormKeyText(job.cell) + ": " +
-                            (job.collisionRayPlacementError.empty() ?
-                                job.collisionRayPlacementStatus :
-                                job.collisionRayPlacementError);
-                    }
-                }
-                if (!CheckedAccumulate(
-                        collisionRayPlacementCandidates,
-                        job.collisionRayPlacementCandidates) ||
-                    !CheckedAccumulate(
-                        collisionRayPlacementSceneQueries,
-                        job.collisionRayPlacementSceneQueries) ||
-                    !CheckedAccumulate(
-                        collisionRayPlacementAcceptedUnchanged,
-                        job.collisionRayPlacementAcceptedUnchanged) ||
-                    !CheckedAccumulate(
-                        collisionRayPlacementAcceptedInstances,
-                        job.collisionRayPlacementAcceptedInstances) ||
-                    !CheckedAccumulate(
-                        collisionRayPlacementRejected,
-                        job.collisionRayPlacementRejected) ||
-                    !CheckedAccumulate(
-                        collisionRayPlacementRelocated,
-                        job.collisionRayPlacementRelocated) ||
-                    !CheckedAccumulate(
-                        collisionRayPlacementUnsupported,
-                        job.collisionRayPlacementUnsupported) ||
-                    !CheckedAccumulate(
-                        collisionRayPlacementErrors,
-                        job.collisionRayPlacementErrors)) {
-                    EmitError("collision ray placement counter overflowed");
-                    return EXIT_FAILURE;
-                }
-                if (job.collisionRayPlacementStatus == "ready") {
-                    if (!job.collisionRayPlacementBaselineAcceptedInstances ||
-                        !job.collisionRayPlacementInstanceDelta) {
-                        collisionRayPlacementDeltaComplete = false;
-                        ++collisionRayPlacementFailedCells;
-                        collisionSceneOperationalFailure = true;
-                        if (collisionSceneOperationalError.empty()) {
-                            collisionSceneOperationalError =
-                                "ready collision ray placement lacks a bounded baseline delta";
-                        }
-                    } else if (
-                        !CheckedAccumulate(
-                            collisionRayPlacementBaselineAcceptedInstances,
-                            *job.collisionRayPlacementBaselineAcceptedInstances)) {
-                        EmitError("collision ray placement delta overflowed");
-                        return EXIT_FAILURE;
-                    } else if (!collisionRayPlacementInstanceDelta) {
-                        collisionRayPlacementInstanceDelta =
-                            *job.collisionRayPlacementInstanceDelta;
-                    } else if (!CheckedSignedAccumulate(
-                                   *collisionRayPlacementInstanceDelta,
-                                   *job.collisionRayPlacementInstanceDelta)) {
-                        EmitError("collision ray placement delta overflowed");
-                        return EXIT_FAILURE;
-                    }
-                }
-            }
         }
         const auto cacheFilename = ogc::BuildGrassCacheFilename(
             job.worldspaceEditorId,
@@ -5464,23 +4074,6 @@ int main(int argc, char** argv)
             ",\"assembly_sha256\":" +
             (job.assemblySha256.empty() ? "null" :
                 JsonString(job.assemblySha256)) +
-            (collisionCgidAssemblyPreflight ?
-                std::string(",\"collision_cgid_assembly_requested\":true") +
-                ",\"collision_cgid_assembly_ran\":" +
-                (job.assemblyRan ? "true" : "false") +
-                ",\"collision_cgid_assembly_policy\":\"project-normalized-collision-logical-cgid\""
-                ",\"collision_cgid_assembly_measured_bytes\":" +
-                std::to_string(job.assemblyMeasuredBytes) +
-                ",\"collision_cgid_assembly_encoded_bytes\":" +
-                std::to_string(job.assemblyEncodedBytes) +
-                ",\"collision_cgid_assembly_validation_status\":" +
-                JsonString(job.assemblyValidationStatus) +
-                ",\"collision_cgid_assembly_round_trip_status\":" +
-                JsonString(job.assemblyRoundTripStatus) +
-                ",\"collision_cgid_assembly_native_empty_policy_established\":false"
-                ",\"collision_cgid_assembly_publication_authorized\":false"
-                ",\"collision_cgid_assembly_output_written\":false" :
-                std::string{}) +
             ",\"publication_status\":" +
             JsonString(job.publicationStatus) +
             ",\"publication_error\":" +
@@ -5488,83 +4081,7 @@ int main(int argc, char** argv)
                 JsonString(job.publicationError)) +
             ",\"published_path\":" +
             (job.publishedPath.empty() ? "null" :
-                JsonString(job.publishedPath)) +
-            (collisionScenePreflight ?
-                ",\"collision_scene_result\":" +
-                JsonString(job.collisionSceneProviderReady ?
-                    "project-normalized-direct-slice-provider" : "not-ready") +
-                ",\"collision_scene_provider_result\":" +
-                JsonString(job.collisionSceneProviderReady ?
-                    "project-normalized-direct-slice-provider" : "not-ready") +
-                ",\"collision_scene_status\":" +
-                JsonString(job.collisionSceneStatus) +
-                ",\"collision_scene_reference_status\":" +
-                JsonString(job.collisionSceneReferenceStatus) +
-                ",\"collision_scene_error\":" +
-                (job.collisionSceneError.empty() ? "null" :
-                    JsonString(job.collisionSceneError)) +
-                ",\"collision_scene_native_complete\":" +
-                (job.collisionSceneNativeComplete ? "true" : "false") +
-                ",\"collision_scene_unresolved_blockers\":" +
-                std::to_string(job.collisionSceneUnresolvedBlockers) +
-                ",\"collision_scene_references\":" +
-                std::to_string(job.collisionSceneReferences) +
-                ",\"collision_scene_excluded_non_direct_references\":" +
-                std::to_string(job.collisionSceneExcludedNonDirectReferences) +
-                ",\"collision_scene_direct_candidates\":" +
-                std::to_string(job.collisionSceneDirectCandidates) +
-                ",\"collision_scene_normalized_references\":" +
-                std::to_string(job.collisionSceneNormalizedReferences) +
-                ",\"collision_scene_triangles\":" +
-                std::to_string(job.collisionSceneTriangles) +
-                ",\"collision_scene_bodies\":" +
-                std::to_string(job.collisionSceneBodies) +
-                ",\"collision_scene_retained_bytes\":" +
-                std::to_string(job.collisionSceneRetainedBytes) +
-                ",\"collision_scene_provider_ready\":" +
-                (job.collisionSceneProviderReady ? "true" : "false") +
-                ",\"collision_scene_provider_scene_count\":" +
-                std::to_string(job.collisionSceneProviderSceneCount) +
-                ",\"collision_scene_provider_query_workspace\":" +
-                std::to_string(job.collisionSceneProviderQueryWorkspace) +
-                (collisionRayPlacementPreflight ?
-                    ",\"collision_ray_placement_policy\":" +
-                    JsonString(CollisionPlacementPolicy(collisionRaySettings)) + ","
-                    "\"collision_ray_placement_native_complete\":false,"
-                    "\"collision_ray_placement_equivalence_established\":false,"
-                    "\"collision_ray_placement_status\":" +
-                    JsonString(job.collisionRayPlacementStatus) +
-                    ",\"collision_ray_placement_error\":" +
-                    (job.collisionRayPlacementError.empty() ? "null" :
-                        JsonString(job.collisionRayPlacementError)) +
-                    ",\"collision_ray_placement_ran\":" +
-                    (job.collisionRayPlacementRan ? "true" : "false") +
-                    CollisionRaySettingsJson(collisionRaySettings) +
-                    ",\"collision_ray_candidates\":" +
-                    std::to_string(job.collisionRayPlacementCandidates) +
-                    ",\"collision_ray_scene_queries\":" +
-                    std::to_string(job.collisionRayPlacementSceneQueries) +
-                    ",\"collision_ray_accepted_unchanged\":" +
-                    std::to_string(job.collisionRayPlacementAcceptedUnchanged) +
-                    ",\"collision_ray_accepted_instances\":" +
-                    std::to_string(job.collisionRayPlacementAcceptedInstances) +
-                    ",\"collision_ray_baseline_accepted_instances\":" +
-                    (job.collisionRayPlacementBaselineAcceptedInstances ?
-                        std::to_string(
-                            *job.collisionRayPlacementBaselineAcceptedInstances) :
-                        "null") +
-                    ",\"collision_ray_rejected\":" +
-                    std::to_string(job.collisionRayPlacementRejected) +
-                    ",\"collision_ray_relocated\":" +
-                    std::to_string(job.collisionRayPlacementRelocated) +
-                    ",\"collision_ray_unsupported\":" +
-                    std::to_string(job.collisionRayPlacementUnsupported) +
-                    ",\"collision_ray_errors\":" +
-                    std::to_string(job.collisionRayPlacementErrors) +
-                    ",\"collision_ray_accepted_instance_delta\":" +
-                    JsonSigned(job.collisionRayPlacementInstanceDelta) :
-                    std::string{}) :
-                std::string{}));
+                JsonString(job.publishedPath)));
     }
     const auto generationHasFailures =
         generationFailedCells != 0 || generationBlockedCells != 0;
@@ -5612,165 +4129,6 @@ int main(int argc, char** argv)
         ",\"parent_cycle\":" +
         std::to_string(waterStatusCounts[static_cast<std::size_t>(
             ogc::WaterResolutionStatus::parentCycle)]));
-    if (collisionScenePreflight) {
-        Emit(
-            "\"event\":\"collision-scene-preflight-summary\","
-            "\"result\":" + JsonString(
-                collisionRayPlacementPreflight ?
-                    CollisionPlacementPolicy(collisionRaySettings) + "-preflight" :
-                    "project-normalized-direct-slice-provider-preflight") +
-            ","
-            "\"outcome\":" + JsonString(
-                collisionSceneOperationalFailure ? "failed" : "completed") +
-            ",\"operational_failure\":" +
-            (collisionSceneOperationalFailure ? "true" : "false") +
-            ",\"failure_reason\":" +
-            (collisionSceneOperationalError.empty() ? "null" :
-                JsonString(collisionSceneOperationalError)) + ","
-            "\"native_scene_complete\":false,"
-            "\"cells_total\":" + std::to_string(jobs.size()) +
-            ",\"ready_cells\":" +
-            std::to_string(collisionSceneReadyCells) +
-            ",\"missing_physical_cells\":" +
-            std::to_string(collisionSceneMissingPhysicalCells) +
-            ",\"unsupported_identity_cells\":" +
-            std::to_string(collisionSceneUnsupportedIdentityCells) +
-            ",\"incomplete_cells\":" +
-            std::to_string(collisionSceneIncompleteCells) +
-            ",\"unsupported_collision_layer_cells\":" +
-            std::to_string(collisionSceneUnsupportedLayerCells) +
-            ",\"resource_limit_cells\":" +
-            std::to_string(collisionSceneResourceLimitCells) +
-            ",\"allocation_failure_cells\":" +
-            std::to_string(collisionSceneAllocationFailureCells) +
-            ",\"invalid_cells\":" +
-            std::to_string(collisionSceneInvalidCells) +
-            ",\"physical_blocked_cells\":" +
-            std::to_string(collisionScenePhysicalBlockedCells) +
-            ",\"asset_unavailable_cells\":" +
-            std::to_string(collisionSceneAssetUnavailableCells) +
-            ",\"owner_unavailable_cells\":" +
-            std::to_string(collisionSceneOwnerUnavailableCells) +
-            ",\"references\":" +
-            std::to_string(collisionSceneReferences) +
-            ",\"direct_candidates\":" +
-            std::to_string(collisionSceneDirectCandidates) +
-            ",\"normalized_references\":" +
-            std::to_string(collisionSceneNormalizedReferences) +
-            ",\"triangles\":" +
-            std::to_string(collisionSceneTriangles) +
-            ",\"bodies\":" +
-            std::to_string(collisionSceneBodies) +
-            ",\"retained_bytes\":" +
-            std::to_string(collisionSceneRetainedBytes) +
-            ",\"provider_ready_cells\":" +
-            std::to_string(collisionSceneProviderReadyCells) +
-            ",\"provider_scenes\":" +
-            std::to_string(collisionSceneProviderScenes) +
-            ",\"provider_query_workspace\":" +
-            std::to_string(collisionSceneProviderQueryWorkspace) +
-            ",\"unresolved_blocker_mask\":" +
-            std::to_string(collisionSceneBlockerMask) +
-            (collisionRayPlacementPreflight ?
-                ",\"collision_ray_placement_policy\":" +
-                JsonString(CollisionPlacementPolicy(collisionRaySettings)) + ","
-                "\"collision_ray_placement_native_complete\":false,"
-                "\"collision_ray_placement_equivalence_established\":false" +
-                CollisionRaySettingsJson(collisionRaySettings) +
-                ",\"ray_ready_cells\":" +
-                std::to_string(collisionRayPlacementReadyCells) +
-                ",\"ray_blocked_cells\":" +
-                std::to_string(collisionRayPlacementBlockedCells) +
-                ",\"ray_failed_cells\":" +
-                std::to_string(collisionRayPlacementFailedCells) +
-                ",\"ray_candidates\":" +
-                std::to_string(collisionRayPlacementCandidates) +
-                ",\"ray_scene_queries\":" +
-                std::to_string(collisionRayPlacementSceneQueries) +
-                ",\"ray_accepted_unchanged\":" +
-                std::to_string(collisionRayPlacementAcceptedUnchanged) +
-                ",\"ray_accepted_instances\":" +
-                std::to_string(collisionRayPlacementAcceptedInstances) +
-                ",\"ray_baseline_accepted_instances\":" +
-                std::to_string(collisionRayPlacementBaselineAcceptedInstances) +
-                ",\"ray_accepted_instance_delta\":" +
-                (collisionRayPlacementDeltaComplete &&
-                        collisionRayPlacementReadyCells != 0 &&
-                        collisionRayPlacementInstanceDelta ?
-                    std::to_string(*collisionRayPlacementInstanceDelta) :
-                    "null") +
-                ",\"ray_rejected\":" +
-                std::to_string(collisionRayPlacementRejected) +
-                ",\"ray_relocated\":" +
-                std::to_string(collisionRayPlacementRelocated) +
-                ",\"ray_unsupported\":" +
-                std::to_string(collisionRayPlacementUnsupported) +
-                ",\"ray_errors\":" +
-                std::to_string(collisionRayPlacementErrors) :
-                std::string{}));
-        Emit(
-            "\"event\":\"collision-scene-preflight-outcome\","
-            "\"outcome\":" + JsonString(
-                collisionSceneOperationalFailure ? "failed" : "completed") +
-            ",\"status\":" + JsonString(
-                collisionSceneOperationalFailure ? "operational-failure" :
-                    "diagnostic-complete") +
-            ",\"native_scene_complete\":false,\"error\":" +
-            (collisionSceneOperationalError.empty() ? "null" :
-                JsonString(collisionSceneOperationalError)));
-        if (collisionSceneOperationalFailure &&
-            !collisionCgidAssemblyPreflight) {
-            return EXIT_FAILURE;
-        }
-    }
-    if (collisionCgidAssemblyPreflight) {
-        if (collisionSceneOperationalFailure &&
-            !collisionCgidAssemblyOperationalFailure) {
-            collisionCgidAssemblyOperationalFailure = true;
-            collisionCgidAssemblyOperationalError =
-                collisionSceneOperationalError.empty() ?
-                "collision scene preflight was operationally failed" :
-                collisionSceneOperationalError;
-        }
-        Emit(
-            "\"event\":\"collision-cgid-assembly-summary\","
-            "\"policy\":\"project-normalized-collision-logical-cgid\","
-            "\"outcome\":" + JsonString(
-                collisionCgidAssemblyOperationalFailure ? "failed" :
-                    "completed") +
-            ",\"status\":" + JsonString(
-                collisionCgidAssemblyOperationalFailure ?
-                    "operational-failure" : "diagnostic-complete") +
-            ",\"publication_authorized\":false,"
-            "\"output_written\":false,"
-            "\"native_scene_complete\":false,"
-            "\"equivalence_established\":false,"
-            "\"native_empty_policy_established\":false,"
-            "\"ready_cells\":" +
-            std::to_string(collisionCgidAssemblyReadyCells) +
-            ",\"blocked_cells\":" +
-            std::to_string(collisionCgidAssemblyBlockedCells) +
-            ",\"failed_cells\":" +
-            std::to_string(collisionCgidAssemblyFailedCells) +
-            ",\"grass_types\":" +
-            std::to_string(collisionCgidAssemblyTypes) +
-            ",\"duplicate_types\":" +
-            std::to_string(collisionCgidAssemblyDuplicateTypes) +
-            ",\"patches\":" +
-            std::to_string(collisionCgidAssemblyPatches) +
-            ",\"instances\":" +
-            std::to_string(collisionCgidAssemblyInstances) +
-            ",\"encoded_bytes\":" +
-            std::to_string(collisionCgidAssemblyBytes) +
-            ",\"empty_output_cells\":" +
-            std::to_string(collisionCgidAssemblyCellsWithEmptyOutput) +
-            ",\"error\":" +
-            (collisionCgidAssemblyOperationalError.empty() ? "null" :
-                JsonString(collisionCgidAssemblyOperationalError)));
-        if (collisionCgidAssemblyOperationalFailure) {
-            return EXIT_FAILURE;
-        }
-    }
     for (const auto& [world, entry] : missingHeightLandByWorld) {
         Emit(
             "\"event\":\"missing-height-land-worldspace\",\"worldspace\":" +
@@ -5860,36 +4218,6 @@ int main(int argc, char** argv)
             }
             out << "}}\n";
         }
-    }
-    if (rejectionReplay) {
-        std::string samples;
-        for (const auto& cell : rejectionReplay->IncompleteCells(40)) {
-            if (!samples.empty()) {
-                samples += ',';
-            }
-            char text[48];
-            std::snprintf(
-                text, sizeof(text), "[\"%08X\",%u,%u]",
-                cell[0], cell[1], cell[2]);
-            samples += text;
-        }
-        if (const char* statusPath = std::getenv("OGC_REPLAY_STATUS_FILE")) {
-            std::ranges::sort(replayStatus);
-            std::ofstream status(statusPath);
-            for (const auto& line : replayStatus) {
-                status << line << '\n';
-            }
-        }
-        const auto summary = rejectionReplay->Summarize();
-        Emit(
-            "\"event\":\"rejection-replay-summary\",\"cells\":" +
-            std::to_string(summary.cells) +
-            ",\"rejections\":" + std::to_string(summary.rejections) +
-            ",\"placed_cells\":" + std::to_string(summary.placedCells) +
-            ",\"complete_cells\":" + std::to_string(summary.completeCells) +
-            ",\"consumed_rejections\":" +
-            std::to_string(summary.consumedRejections) +
-            ",\"incomplete_samples\":[" + samples + "]");
     }
     phases.Mark("end");
     {
@@ -6008,12 +4336,8 @@ int main(int argc, char** argv)
         ",\"estimate_status\":" +
         JsonString(generateGrass ?
             generationEstimateStatus :
-            (collisionCgidAssemblyPreflight ?
-                "collision-cgid-assembly-preflight-complete" :
-                (collisionScenePreflight ?
-                    "collision-scene-preflight-complete" :
-                (compileBaseLand ? "waiting-for-mesh-assembly" :
-                                   "waiting-for-placement-model")))) +
+            (compileBaseLand ? "waiting-for-mesh-assembly" :
+                               "waiting-for-placement-model")) +
         ","
         "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\","
         "\"worldspace_scope\":\"all-winning-primary-land-jobs\","
@@ -6024,8 +4348,7 @@ int main(int argc, char** argv)
     const int exitCode = (compileBaseLand &&
         (placementFailedCells != 0 || missingCellCoordinates != 0 ||
             missingContextReferences != 0)) ||
-        (generateGrass && generationHasFailures) ||
-        collisionCgidAssemblyOperationalFailure ?
+        (generateGrass && generationHasFailures) ?
         EXIT_FAILURE : EXIT_SUCCESS;
     // Every file is published and every event flushed. Skip tearing down the
     // tens of millions of small allocations: the OS reclaims them at once,

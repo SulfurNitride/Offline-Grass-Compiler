@@ -1,5 +1,21 @@
 # Change log
 
+## 2026-12-21 - Removed the collision preflights and the old collision pipeline
+
+- Removed command-line options: `--collision-scene-preflight`,
+  `--collision-ray-placement-preflight`, `--collision-cgid-assembly-preflight`,
+  `--collision-ray-depth`, `--collision-ray-height`, `--collision-layer-mask`,
+  `--grass-control-ini` (it only worked with the ray preflight; the MO2 plugin
+  passes `--ngio-*` values), `--replay-ngio-rejections` and
+  `--ngio-check-eval`.
+- Removed the code only they and the research tools reached: the normalized
+  collision scene pipeline, the native capsule and rotation candidates, the
+  large-reference audit, their benchmarks, probes, tools and tests, and
+  `scripts/ngio-raycast-log-to-replay.py`. The code is at
+  `research-archive-2026-12`.
+- `CompilePlan.cpp` went from 6,037 to about 4,360 lines. The event schema is
+  unchanged: the four fields the preflights filled keep their fixed values.
+
 ## 2026-12-21 - Removed the finished top-level research sets
 
 - Removed 168 files (89,879 lines) from `src/`, `tests/`, `tools/` and

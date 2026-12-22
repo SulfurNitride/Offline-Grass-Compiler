@@ -426,10 +426,21 @@ Record bugs or oddities here instead of fixing them in a refactor commit.
 
 ## Progress
 
-- [ ] Step 0: baseline and coverage map
-- [ ] Step 1: research moved to `research/`
+Changed from the plan (user, 2026-12-21): finished research is deleted, not
+moved; the tag `research-archive-2026-12` keeps it. The branch starts from
+1.2.2 (`7668cfd`), and step 3 (flags) runs before step 2 (grouping).
+
+- [x] Step 0: stricter hash lock (21 rows, events, missing rows fail).
+  The coverage map was not made; the include graph and the lock decided
+  what was unused.
+- [ ] Step 1: finished research deleted. Left: move GrassOracle, the capture
+  scripts and the land supplier probe to `research/`.
 - [ ] Step 2: `compiler/` with grouped sources
-- [ ] Step 3: research flags and switches removed
+- [ ] Step 3: preflight, replay and check-eval options and the old collision
+  pipeline removed. Left: the `OGC_*` switches, and the remaining candidate
+  options (`--ngio-restart-after`, `--ngio-capsule-radius`,
+  `--resume-identical`, `--allow-unverified-*`, and the CLI spellings of what
+  `--mode` sets).
 - [ ] Step 4: big units split
 - [ ] Step 5: plugin tidy-up
-- [ ] Step 6: docs sorted
+- [ ] Step 6: docs sorted, lighter `AGENTS.md` rules
