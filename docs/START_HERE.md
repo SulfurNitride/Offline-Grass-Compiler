@@ -11,7 +11,7 @@ it is in the [README](../README.md); what works today is in
 | `compiler/` | The product: `offline_compile_plan`, C++20. Plugins, settings and assets in, `Grass/*.cgid` out. |
 | `mo2-plugin/` | The Mod Organizer 2 window that runs it and installs the result. Python, PyQt6. |
 | `scripts/` | Builds, packaging, and the output lock. |
-| `fnv/` | The start of the same for Fallout: New Vegas. Research only so far. |
+| `fnv/` | The start of the same for Fallout: New Vegas: compiler, game plugin and research plugin. |
 | `research/oracle/` | An SKSE plugin and scripts that record what the real game does. The compiler does not need it. |
 | `docs/` | See the [index](INDEX.md). |
 

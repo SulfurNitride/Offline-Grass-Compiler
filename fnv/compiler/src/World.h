@@ -1,0 +1,62 @@
+// What the plugins say about one worldspace: land, grass types and objects.
+#pragma once
+
+#include "ogc/records/GrassRecords.h"
+#include "ogc/records/LandscapeRecords.h"
+
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace fnvgrass
+{
+    using CellCoordinates = std::pair<int, int>;  // y, x: file order
+
+    constexpr int kSide = 17;    // vertices along a quadrant
+    constexpr int kLayers = 6;   // texture layers over the base texture
+
+    struct Land
+    {
+        std::array<float, ogc::kLandscapeVertexCount> heights{};
+        std::array<std::uint8_t, ogc::kLandscapeVertexCount * 3> normals{};
+        std::array<std::uint8_t, ogc::kLandscapeVertexCount * 3> colors{};
+        std::array<std::uint32_t, 4> base{};                         // LTEX per quadrant
+        std::array<std::array<std::uint32_t, kLayers>, 4> layer{};   // LTEX per layer
+        std::array<std::array<std::array<float, kLayers>, kSide * kSide>, 4> opacity{};
+        float water{};
+    };
+
+    struct Grass
+    {
+        ogc::GrassRecord record;
+        std::uint64_t key{};  // from plugin name and local id: not the load order
+    };
+
+    struct Object
+    {
+        std::uint32_t formId{};
+        std::uint32_t baseType{};
+        std::string model;
+        std::array<float, 3> position{}, angles{};
+        float scale{ 1 };
+    };
+
+    struct World
+    {
+        std::uint32_t formId{};
+        std::map<CellCoordinates, Land> lands;
+        std::map<std::uint32_t, std::vector<std::uint32_t>> textureGrasses;
+        std::map<std::uint32_t, Grass> grasses;
+        std::vector<Object> objects;  // enabled at the start of a game
+        std::map<std::string, std::size_t> notes;  // what was skipped, and why
+    };
+
+    // Throws std::runtime_error. FormIDs are those of the running game.
+    World LoadWorld(const std::vector<std::filesystem::path>& plugins,
+        const std::string& worldspace);
+}

@@ -1,17 +1,44 @@
 # Fallout: New Vegas
 
-Work in progress: a grass cache for New Vegas. Nothing here is for players yet.
-What is known so far: [E-fnv-grass-injection](../docs/experiments/E-fnv-grass-injection.md).
+Work in progress: a grass cache for New Vegas (1.4.0.525 with xNVSE). It works
+on a developer's machine; nothing here is packaged for players yet.
 
-`oracle/` is a research plugin (xNVSE, game version 1.4.0.525). It plays a list
-of steps in the real game with nobody at the keyboard, records all grass the
-game creates and what that costs, and can put grass of its own in the game.
+| Folder | What it is |
+|---|---|
+| `compiler/` | Builds a cache file from the plugins, archives and loose files of a load order. Uses the shared parts of the Skyrim compiler. |
+| `plugin/` | `GrassCacheFNV.dll`: gives the game the grass of `Data/Grass/*.fnvgrass`. |
+| `oracle/` | `GrassOracleFNV.dll` and a runner: plays steps in the real game unattended and records its grass. Research only. |
+| `shared/` | The cache file format and the xNVSE interface. |
+| `scripts/` | Builds the plugins; lists what an MO2 profile loads. |
 
-    oracle/scripts/build.sh        # needs the fnv-display-tweaks-builder image
-    oracle/scripts/run.py --instance DIR --from PROFILE --steps oracle/steps/far.txt --out DIR
+## Build and run
 
-`run.py` works on a copy of the Mod Organizer profile and undoes everything
-afterwards. The game needs the 4 GB patch. Steps are one per line: `cmd` (a
-console command), `frames`, `ms`, `label`, `replace 1`, `far CELLS SPACING`, `dump`, `exit`.
+    cmake -S fnv/compiler -B build/fnv-compiler && cmake --build build/fnv-compiler
+    build/fnv-compiler/fnv_grass_tests
+    fnv/scripts/build-plugins.sh        # needs the fnv-display-tweaks-builder image
+
+    fnv/scripts/mo2_inputs.py --instance DIR --profile NAME > inputs.txt
+    build/fnv-compiler/fnv_grass_compiler --worldspace WastelandNV \
+        --out WastelandNV.fnvgrass --arguments inputs.txt [--density 6]
+
+    fnv/oracle/scripts/run.py --instance DIR --from PROFILE --out DIR \
+        --steps fnv/oracle/steps/far.txt [--cache WastelandNV.fnvgrass]
+
+`run.py` works on a copy of the profile and undoes everything afterwards. The
+game needs the 4 GB patch. Steps are one per line: `cmd` (a console command),
+`frames`, `ms`, `label`, `replace 1`, `far CELLS SPACING`, `dump`, `exit`.
 `dump` writes the game's code: keep it and all captures under
 `captures/private/`.
+
+`fnv_capture_check` compares the compiler's reading of the land with a capture.
+
+## Not supported yet
+
+- One worldspace per run, and only worldspaces with land of their own.
+- SpeedTree shrubs (`.spt`) and models without collision do not stop grass.
+- Distant grass.
+- A stale cache is noticed only when a grass type changed, not moved land or
+  objects.
+
+Evidence: [grass injection](../docs/experiments/E-fnv-grass-injection.md),
+[cache](../docs/experiments/E-fnv-grass-cache.md).

@@ -97,8 +97,9 @@ namespace ogc
         public:
             Extractor(
                 const NifBlockDirectory& directory,
-                NgioModelCollision& out)
-                : directory_(directory), out_(out)
+                NgioModelCollision& out,
+                float havokToGame)
+                : directory_(directory), out_(out), havokToGame_(havokToGame)
             {
             }
 
@@ -131,7 +132,7 @@ namespace ogc
                         return;
                     }
                     transform = node.Compose(FromQuaternion(
-                        Mul(translation, kNgioHavokToGame), q[0], q[1], q[2], q[3]));
+                        Mul(translation, havokToGame_), q[0], q[1], q[2], q[3]));
                 }
                 ++out_.bodies;
                 Shape(shape, transform, layer, 0);
@@ -143,7 +144,7 @@ namespace ogc
                 std::span<const Vec3> havokLocal = {})
             {
                 for (std::size_t i = 0; i < local.size(); ++i) {
-                    out_.localPoints.push_back(i < havokLocal.size() ? havokLocal[i] : Mul(local[i], 1.0F / kNgioHavokToGame));
+                    out_.localPoints.push_back(i < havokLocal.size() ? havokLocal[i] : Mul(local[i], 1.0F / havokToGame_));
                 }
                 if (out_.nodeRotations.empty() || out_.nodeRotations.back() != transform.rotation) {
                     out_.nodeRotations.push_back(transform.rotation);
@@ -178,7 +179,7 @@ namespace ogc
                 }
                 const Reader reader(view->bytes);
                 const std::string_view type = view->type;
-                constexpr float k = kNgioHavokToGame;
+                const float k = havokToGame_;
                 if (type == "bhkMoppBvTreeShape") {
                     std::uint32_t child{};
                     if (reader.At(0, child)) {
@@ -530,7 +531,7 @@ namespace ogc
                 }
                 const std::vector<Vec3> raw = points;
                 for (auto& point : points) {
-                    point = Mul(point, kNgioHavokToGame);
+                    point = Mul(point, havokToGame_);
                 }
                 for (std::uint32_t t = 0; t < triangles; ++t) {
                     std::uint16_t v[3]{};
@@ -543,120 +544,141 @@ namespace ogc
                     }
                     const std::array<Vec3, 3> corners{ points[v[0]], points[v[1]], points[v[2]] };
                     const std::array<Vec3, 3> rawCorners{ raw[v[0]], raw[v[1]], raw[v[2]] };
-                    Piece(corners, radius * kNgioHavokToGame, transform, layer, rawCorners);
+                    Piece(corners, radius * havokToGame_, transform, layer, rawCorners);
                 }
             }
 
             const NifBlockDirectory& directory_;
             NgioModelCollision& out_;
+            float havokToGame_{};
             std::uint8_t kind_{};
         };
+
+
+        // `propertyList`: up to stream 34 a node lists its properties before
+        // its collision object (nif.xml).
+        NgioModelCollision Extract(const NifBlockDirectoryResult& directory,
+            float havokToGame, bool propertyList)
+        {
+            NgioModelCollision model;
+            if (!directory) {
+                model.error = "block directory: " + directory.error;
+                return model;
+            }
+            const auto& dir = directory.directory;
+            Extractor extractor(dir, model, havokToGame);
+            // NiNode and its subclasses share the NiObjectNET/NiAVObject/NiNode
+            // prefix that carries the transform, collision and children.
+            static const std::array<std::string_view, 17> nodeTypes{
+                "NiNode", "BSFadeNode", "BSLeafAnimNode", "BSTreeNode",
+                "BSMultiBoundNode", "BSOrderedNode", "BSValueNode", "BSBlastNode",
+                "BSDamageStage", "BSDebrisNode", "NiBillboardNode", "NiSwitchNode",
+                "NiLODNode", "BSRangeNode", "NiBone", "NiSortAdjustNode",
+                "BSMasterParticleSystem",
+            };
+            struct Visit
+            {
+                std::uint32_t block;
+                NgioTransform world;
+                int depth;
+            };
+            std::vector<Visit> stack;
+            for (const auto root : dir.RootIndices()) {
+                stack.push_back({ root, NgioTransform{}, 0 });
+            }
+            std::vector<std::uint8_t> seen(dir.Blocks().size());
+            while (!stack.empty()) {
+                const auto visit = stack.back();
+                stack.pop_back();
+                if (visit.block >= seen.size() || seen[visit.block] || visit.depth > 64) {
+                    continue;
+                }
+                seen[visit.block] = 1;
+                const auto view = dir.Block(visit.block);
+                if (!view || std::find(nodeTypes.begin(), nodeTypes.end(), view->type) ==
+                        nodeTypes.end()) {
+                    continue;
+                }
+                const Reader reader(view->bytes);
+                std::size_t offset = 4;
+                std::uint32_t count{};
+                if (!reader.At(offset, count) || count > 4096u) {
+                    ++model.unsupported["<bad node>"];
+                    continue;
+                }
+                offset += 4 + 4u * count + 4 + 4;  // extra data, controller, flags
+                NgioTransform local;
+                float m[9]{};
+                bool ok = reader.Vec(offset, local.translation);
+                for (int i = 0; i < 9 && ok; ++i) {
+                    ok = reader.At(offset + 12 + 4 * i, m[i]);
+                }
+                ok = ok && reader.At(offset + 48, local.scale);
+                if (!ok) {
+                    ++model.unsupported["<bad node>"];
+                    continue;
+                }
+                for (int row = 0; row < 3; ++row) {
+                    for (int column = 0; column < 3; ++column) {
+                        local.rotation[row][column] = m[row * 3 + column];
+                    }
+                }
+                offset += 52;
+                if (propertyList) {
+                    if (!reader.At(offset, count) || count > 4096u) {
+                        ++model.unsupported["<bad node>"];
+                        continue;
+                    }
+                    offset += 4 + 4u * count;
+                }
+                std::uint32_t collision{};
+                if (!reader.At(offset, collision)) {
+                    ++model.unsupported["<bad node>"];
+                    continue;
+                }
+                offset += 4;
+                // The root's own transform is replaced by the reference's.
+                const auto world = visit.depth == 0 ? NgioTransform{} : visit.world.Compose(local);
+                if (collision != kNifNoReference) {
+                    const auto object = dir.Block(collision);
+                    if (object && (object->type == "bhkCollisionObject" ||
+                            object->type == "bhkBlendCollisionObject")) {
+                        const Reader objectReader(object->bytes);
+                        std::uint32_t body{};
+                        if (objectReader.At(6, body)) {
+                            extractor.Body(body, world);
+                        }
+                    } else if (object) {
+                        ++model.unsupported[std::string(object->type)];
+                    }
+                }
+                if (!reader.At(offset, count) || count > 65536u) {
+                    continue;
+                }
+                for (std::uint32_t i = 0; i < count; ++i) {
+                    std::uint32_t child{};
+                    if (reader.At(offset + 4 + 4u * i, child) && child != kNifNoReference) {
+                        stack.push_back({ child, world, visit.depth + 1 });
+                    }
+                }
+            }
+            BuildBvh(model);
+            return model;
+        }
     }
 
     NgioModelCollision ExtractNgioModelCollision(
         std::span<const std::byte> nifBytes)
     {
-        NgioModelCollision model;
         std::uint32_t stream{};
-        const auto directory = DecodeSkyrimNifBlockDirectory(nifBytes, true, stream);
-        (void)stream;
-        if (!directory) {
-            model.error = "block directory: " + directory.error;
-            return model;
-        }
-        const auto& dir = directory.directory;
-        Extractor extractor(dir, model);
-        // NiNode and its subclasses share the NiObjectNET/NiAVObject/NiNode
-        // prefix that carries the transform, collision and children.
-        static const std::array<std::string_view, 17> nodeTypes{
-            "NiNode", "BSFadeNode", "BSLeafAnimNode", "BSTreeNode",
-            "BSMultiBoundNode", "BSOrderedNode", "BSValueNode", "BSBlastNode",
-            "BSDamageStage", "BSDebrisNode", "NiBillboardNode", "NiSwitchNode",
-            "NiLODNode", "BSRangeNode", "NiBone", "NiSortAdjustNode",
-            "BSMasterParticleSystem",
-        };
-        struct Visit
-        {
-            std::uint32_t block;
-            NgioTransform world;
-            int depth;
-        };
-        std::vector<Visit> stack;
-        for (const auto root : dir.RootIndices()) {
-            stack.push_back({ root, NgioTransform{}, 0 });
-        }
-        std::vector<std::uint8_t> seen(dir.Blocks().size());
-        while (!stack.empty()) {
-            const auto visit = stack.back();
-            stack.pop_back();
-            if (visit.block >= seen.size() || seen[visit.block] || visit.depth > 64) {
-                continue;
-            }
-            seen[visit.block] = 1;
-            const auto view = dir.Block(visit.block);
-            if (!view || std::find(nodeTypes.begin(), nodeTypes.end(), view->type) ==
-                    nodeTypes.end()) {
-                continue;
-            }
-            const Reader reader(view->bytes);
-            std::size_t offset = 4;
-            std::uint32_t count{};
-            if (!reader.At(offset, count) || count > 4096u) {
-                ++model.unsupported["<bad node>"];
-                continue;
-            }
-            offset += 4 + 4u * count + 4 + 4;  // extra data, controller, flags
-            NgioTransform local;
-            float m[9]{};
-            bool ok = reader.Vec(offset, local.translation);
-            for (int i = 0; i < 9 && ok; ++i) {
-                ok = reader.At(offset + 12 + 4 * i, m[i]);
-            }
-            ok = ok && reader.At(offset + 48, local.scale);
-            if (!ok) {
-                ++model.unsupported["<bad node>"];
-                continue;
-            }
-            for (int row = 0; row < 3; ++row) {
-                for (int column = 0; column < 3; ++column) {
-                    local.rotation[row][column] = m[row * 3 + column];
-                }
-            }
-            // No property list: nif.xml has it only up to BS version 34, so
-            // Skyrim LE (stream 83) and SE share this layout.
-            offset += 52;
-            std::uint32_t collision{};
-            if (!reader.At(offset, collision)) {
-                ++model.unsupported["<bad node>"];
-                continue;
-            }
-            offset += 4;
-            // The root's own transform is replaced by the reference's.
-            const auto world = visit.depth == 0 ? NgioTransform{} : visit.world.Compose(local);
-            if (collision != kNifNoReference) {
-                const auto object = dir.Block(collision);
-                if (object && (object->type == "bhkCollisionObject" ||
-                        object->type == "bhkBlendCollisionObject")) {
-                    const Reader objectReader(object->bytes);
-                    std::uint32_t body{};
-                    if (objectReader.At(6, body)) {
-                        extractor.Body(body, world);
-                    }
-                } else if (object) {
-                    ++model.unsupported[std::string(object->type)];
-                }
-            }
-            if (!reader.At(offset, count) || count > 65536u) {
-                continue;
-            }
-            for (std::uint32_t i = 0; i < count; ++i) {
-                std::uint32_t child{};
-                if (reader.At(offset + 4 + 4u * i, child) && child != kNifNoReference) {
-                    stack.push_back({ child, world, visit.depth + 1 });
-                }
-            }
-        }
-        BuildBvh(model);
-        return model;
+        return Extract(DecodeSkyrimNifBlockDirectory(nifBytes, true, stream),
+            kNgioHavokToGame, false);
+    }
+
+    NgioModelCollision ExtractFalloutModelCollision(
+        std::span<const std::byte> nifBytes)
+    {
+        return Extract(DecodeFalloutNifBlockDirectory(nifBytes),
+            kFalloutHavokToGame, true);
     }
 }

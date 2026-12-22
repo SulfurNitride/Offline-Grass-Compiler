@@ -1,0 +1,32 @@
+// The objects grass must keep out of.
+#pragma once
+
+#include "World.h"
+
+#include "ogc/assets/AssetProvider.h"
+#include "ogc/collision/NgioCollisionWorld.h"
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <span>
+
+namespace fnvgrass
+{
+    struct ObjectWorld
+    {
+        std::unique_ptr<ogc::NgioCollisionWorld> collision;
+        std::map<std::string, std::size_t> notes;  // models and shapes not used, and why
+        std::map<std::string, std::size_t> missing;  // model -> references, when unread
+    };
+
+    ObjectWorld LoadObjects(const World& world,
+        std::span<const ogc::AssetSourcePtr> assets, unsigned threads);
+
+    // Runs work(i) for i below `count` on `threads` threads; rethrows an error.
+    void Parallel(std::size_t count, unsigned threads,
+        const std::function<void(std::size_t)>& work);
+
+    // The size of a grass model: New Vegas' GRAS records have empty bounds.
+    std::optional<ogc::GrassObjectBounds> GrassBounds(std::span<const std::byte> nif);
+}

@@ -67,6 +67,8 @@ def main() -> int:
     parser.add_argument("--manager", default=os.path.expanduser("~/.local/share/fluorine/bin/fluorine-manager"))
     parser.add_argument("--documents", type=Path, default=Path(os.path.expanduser(
         "~/.local/share/fluorine/Prefix/pfx/drive_c/users/steamuser/Documents/My Games/FalloutNV")))
+    parser.add_argument("--cache", type=Path, action="append", default=[],
+                        help="a .fnvgrass file; also adds GrassCacheFNV.dll")
     parser.add_argument("--size", default="1280x720")
     args = parser.parse_args()
     INI["Display"]["iSize W"], INI["Display"]["iSize H"] = args.size.split("x")
@@ -96,7 +98,12 @@ def main() -> int:
                 edit_ini(name)
         plugins = mod / "NVSE" / "Plugins"
         plugins.mkdir(parents=True)
-        shutil.copy2(ROOT / "build/fnv-oracle/GrassOracleFNV.dll", plugins)
+        shutil.copy2(ROOT / "build/fnv/GrassOracleFNV.dll", plugins)
+        if args.cache:
+            shutil.copy2(ROOT / "build/fnv/GrassCacheFNV.dll", plugins)
+            (mod / "Grass").mkdir()
+            for path in args.cache:
+                shutil.copy2(path, mod / "Grass")
         steps = args.steps.read_text()
         (out / "steps.txt").write_text(steps)
         (plugins / "GrassOracleFNV.txt").write_text(

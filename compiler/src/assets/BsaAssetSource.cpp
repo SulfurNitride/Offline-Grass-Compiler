@@ -13,6 +13,8 @@
 #include <lz4frame.h>
 #endif
 
+#include <zlib.h>
+
 namespace ogc
 {
     namespace
@@ -21,6 +23,8 @@ namespace ogc
         constexpr std::size_t kSseFolderRecordSize = 0x18u;
         constexpr std::size_t kFileRecordSize = 0x10u;
         constexpr std::uint32_t kSseBsaVersion = 105u;
+        constexpr std::uint32_t kFalloutBsaVersion = 104u;
+        constexpr std::size_t kFalloutFolderRecordSize = 0x10u;
         constexpr std::uint32_t kHasFolderNames = 1u << 0u;
         constexpr std::uint32_t kHasFileNames = 1u << 1u;
         constexpr std::uint32_t kDefaultCompressed = 1u << 2u;
@@ -195,12 +199,14 @@ namespace ogc
                 std::uint64_t archiveSize,
                 std::size_t maximumAssetBytes,
                 bool embeddedNames,
+                bool fallout,
                 std::map<std::string, BsaEntry> entries) :
                 sourceName_(std::move(sourceName)),
                 archivePath_(std::move(archivePath)),
                 archiveSize_(archiveSize),
                 maximumAssetBytes_(maximumAssetBytes),
                 embeddedNames_(embeddedNames),
+                fallout_(fallout),
                 entries_(std::move(entries))
             {}
 
@@ -260,7 +266,7 @@ namespace ogc
                             virtualPath,
                             "BSA embedded name exceeds stored entry size");
                     }
-                    if (nameSize == 0 || (*stored)[cursor - 1u] != std::byte{ 0 }) {
+                    if (!fallout_ && (nameSize == 0 || (*stored)[cursor - 1u] != std::byte{ 0 })) {
                         return ReadError(
                             virtualPath,
                             "BSA embedded name is empty or not NUL terminated");
@@ -296,6 +302,17 @@ namespace ogc
                             virtualPath,
                             "BSA compressed entry exceeds decoded-size limit");
                     }
+                    if (fallout_) {
+                        bytes.resize(decodedSize);
+                        auto actual = static_cast<uLongf>(decodedSize);
+                        if (uncompress(reinterpret_cast<Bytef*>(bytes.data()), &actual,
+                                reinterpret_cast<const Bytef*>(stored->data() + cursor),
+                                static_cast<uLong>(stored->size() - cursor)) != Z_OK ||
+                            actual != decodedSize) {
+                            return ReadError(virtualPath,
+                                "BSA zlib stream is malformed or has the wrong size");
+                        }
+                    } else {
 #if defined(OGC_HAVE_LZ4_FRAME)
                     const auto decoded = DecompressLz4Frame(
                         std::span(*stored).subspan(cursor),
@@ -312,6 +329,7 @@ namespace ogc
                         "BSA entry is compressed but reproducible liblz4 "
                         "support was not enabled");
 #endif
+                    }
                 }
 
                 return {
@@ -334,6 +352,7 @@ namespace ogc
             std::uint64_t archiveSize_{};
             std::size_t maximumAssetBytes_{};
             bool embeddedNames_{};
+            bool fallout_{};
             std::map<std::string, BsaEntry> entries_;
         };
 
@@ -373,11 +392,14 @@ namespace ogc
 #endif
     }
 
-    AssetSourceCreateResult CreateSseBsaAssetSource(
+    static AssetSourceCreateResult CreateBsaAssetSource(
         std::string sourceName,
         const std::filesystem::path& archivePath,
-        std::size_t maximumAssetBytes)
+        std::size_t maximumAssetBytes,
+        bool fallout)
     {
+        const std::size_t folderRecordSize =
+            fallout ? kFalloutFolderRecordSize : kSseFolderRecordSize;
         if (sourceName.empty()) {
             return CreateFailure("asset source name is empty");
         }
@@ -433,8 +455,9 @@ namespace ogc
             !ReadLittle<std::uint32_t>(*header, 28, fileNameBytes)) {
             return CreateFailure("BSA header is truncated");
         }
-        if (version != kSseBsaVersion) {
-            return CreateFailure("BSA version is not Skyrim SE v105");
+        if (version != (fallout ? kFalloutBsaVersion : kSseBsaVersion)) {
+            return CreateFailure(fallout ? "BSA version is not Fallout's v104" :
+                                           "BSA version is not Skyrim SE v105");
         }
         if ((archiveFlags & (kHasFolderNames | kHasFileNames)) !=
             (kHasFolderNames | kHasFileNames)) {
@@ -448,7 +471,7 @@ namespace ogc
         std::uint64_t fileRecordBytes = 0;
         if (!MultiplyChecked(
                 folderCount,
-                kSseFolderRecordSize,
+                folderRecordSize,
                 folderRecordBytes) ||
             !MultiplyChecked(fileCount, kFileRecordSize, fileRecordBytes)) {
             return CreateFailure("BSA metadata count multiplication overflowed");
@@ -485,12 +508,18 @@ namespace ogc
             folderRecordOffset) + folderRecordBytes;
         for (std::uint32_t index = 0; index < folderCount; ++index) {
             FolderRecord folder;
+            std::uint32_t shortOffset = 0;
             if (!ReadLittle<std::uint32_t>(*metadata, cursor + 8u, folder.fileCount) ||
-                !ReadLittle<std::uint64_t>(
-                    *metadata,
-                    cursor + 16u,
-                    folder.declaredOffset)) {
+                !(fallout ?
+                    ReadLittle<std::uint32_t>(*metadata, cursor + 12u, shortOffset) :
+                    ReadLittle<std::uint64_t>(
+                        *metadata,
+                        cursor + 16u,
+                        folder.declaredOffset))) {
                 return CreateFailure("BSA folder record is truncated");
+            }
+            if (fallout) {
+                folder.declaredOffset = shortOffset;
             }
             if (folder.declaredOffset < folderRecordsEnd ||
                 folder.declaredOffset >= archiveSize) {
@@ -500,7 +529,7 @@ namespace ogc
                 return CreateFailure("BSA folder file counts overflowed");
             }
             folders.push_back(folder);
-            cursor += kSseFolderRecordSize;
+            cursor += folderRecordSize;
         }
         if (summedFiles != fileCount) {
             return CreateFailure("BSA folder file counts disagree with header");
@@ -637,8 +666,27 @@ namespace ogc
                 archiveSize,
                 maximumAssetBytes,
                 (archiveFlags & kEmbeddedNames) != 0,
+                fallout,
                 std::move(indexed)),
             {},
         };
+    }
+
+    AssetSourceCreateResult CreateSseBsaAssetSource(
+        std::string sourceName,
+        const std::filesystem::path& archivePath,
+        std::size_t maximumAssetBytes)
+    {
+        return CreateBsaAssetSource(
+            std::move(sourceName), archivePath, maximumAssetBytes, false);
+    }
+
+    AssetSourceCreateResult CreateFalloutBsaAssetSource(
+        std::string sourceName,
+        const std::filesystem::path& archivePath,
+        std::size_t maximumAssetBytes)
+    {
+        return CreateBsaAssetSource(
+            std::move(sourceName), archivePath, maximumAssetBytes, true);
     }
 }

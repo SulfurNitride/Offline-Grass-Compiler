@@ -1,0 +1,315 @@
+#include "World.h"
+
+#include "ogc/records/LoadOrder.h"
+#include "ogc/records/PlacedReferenceRecords.h"
+#include "ogc/records/PluginScanner.h"
+#include "ogc/records/RecordReader.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <fstream>
+#include <limits>
+#include <optional>
+#include <stdexcept>
+
+namespace fnvgrass
+{
+    namespace
+    {
+        constexpr std::uint32_t Tag(const char (&t)[5])
+        {
+            return std::uint32_t(std::uint8_t(t[0])) | std::uint32_t(std::uint8_t(t[1])) << 8 |
+                std::uint32_t(std::uint8_t(t[2])) << 16 | std::uint32_t(std::uint8_t(t[3])) << 24;
+        }
+
+        [[noreturn]] void Fail(const std::string& text) { throw std::runtime_error(text); }
+
+        std::vector<std::byte> ReadFile(const std::filesystem::path& path)
+        {
+            std::ifstream file(path, std::ios::binary | std::ios::ate);
+            if (!file) Fail("cannot open " + path.string());
+            std::vector<std::byte> bytes(std::size_t(file.tellg()));
+            file.seekg(0);
+            file.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size()));
+            if (!file) Fail("cannot read " + path.string());
+            return bytes;
+        }
+
+        std::string Lower(std::string text)
+        {
+            for (auto& c : text) c = char(std::tolower(static_cast<unsigned char>(c)));
+            return text;
+        }
+
+        // The subrecords of one record. The first of each type counts.
+        class Fields
+        {
+        public:
+            Fields(std::span<const std::byte> plugin, const ogc::PluginRecord& record)
+                : payload_(ogc::ReadRecordPayload(plugin, record))
+            {
+                if (!payload_) Fail("record payload: " + payload_.error);
+                auto scan = ogc::ScanSubrecords(payload_.bytes);
+                if (!scan) Fail("subrecords: " + scan.error);
+                fields_ = std::move(scan.subrecords);
+            }
+
+            std::span<const std::byte> Payload() const { return payload_.bytes; }
+
+            std::optional<std::span<const std::byte>> Find(std::uint32_t type) const
+            {
+                for (const auto& field : fields_) {
+                    if (field.type == type) {
+                        return Payload().subspan(field.dataOffset, field.dataSize);
+                    }
+                }
+                return std::nullopt;
+            }
+
+            template <class T>
+            std::optional<T> Value(std::uint32_t type, std::size_t offset = 0) const
+            {
+                const auto data = Find(type);
+                if (!data || data->size() < offset + sizeof(T)) return std::nullopt;
+                T value;
+                std::memcpy(&value, data->data() + offset, sizeof value);
+                return value;
+            }
+
+            std::string Text(std::uint32_t type) const
+            {
+                const auto data = Find(type);
+                if (!data) return {};
+                std::string text(reinterpret_cast<const char*>(data->data()), data->size());
+                return text.substr(0, text.find('\0'));
+            }
+
+        private:
+            ogc::RecordPayloadResult payload_;
+            std::vector<ogc::Subrecord> fields_;
+        };
+
+        void FillTextures(Land& land, const ogc::LandscapeRecord& record,
+            const auto& resolve, std::map<std::string, std::size_t>& notes)
+        {
+            for (const auto& layer : record.layers) {
+                const auto texture = resolve(layer.textureFormId);
+                if (!layer.alphaLayer) {
+                    land.base[layer.quadrant] = texture;
+                    continue;
+                }
+                if (layer.layerNumber >= kLayers) {
+                    ++notes["texture layer beyond the sixth"];
+                    continue;
+                }
+                land.layer[layer.quadrant][layer.layerNumber] = texture;
+                for (const auto& alpha : layer.alpha) {
+                    land.opacity[layer.quadrant][alpha.position][layer.layerNumber] = alpha.opacity;
+                }
+            }
+        }
+    }
+
+    World LoadWorld(const std::vector<std::filesystem::path>& paths, const std::string& worldspace)
+    {
+        std::vector<std::vector<std::byte>> files;
+        std::vector<ogc::PluginIndex> indexes;
+        std::vector<ogc::PluginHeader> headers;
+        for (const auto& path : paths) {
+            files.push_back(ReadFile(path));
+            const auto name = path.filename().string();
+            auto scan = ogc::ScanPlugin(files.back());
+            if (!scan) Fail(name + ": " + scan.error);
+            auto header = ogc::DecodePluginHeader(files.back(), scan.index, name);
+            if (!header) Fail(name + ": " + header.error);
+            indexes.push_back(std::move(scan.index));
+            headers.push_back(std::move(header.value));
+        }
+        const auto resolver = ogc::FormIdResolver::Create(headers);
+        if (!resolver) Fail(resolver.error);
+        const auto winners = ogc::ResolveWinningRecords(headers, indexes);
+        if (!winners) Fail(winners.error);
+
+        World world;
+        const auto runtime = [&](const ogc::FormKey& key) {
+            const auto id = resolver.value.EncodeRuntimeFormId(key);
+            if (!id) Fail(id.error);
+            return id.value;
+        };
+        // A FormID as written in a plugin; 0 if it is null or resolves to nothing.
+        const auto resolve = [&](std::size_t plugin, std::uint32_t raw) -> std::uint32_t {
+            const auto key = resolver.value.ResolveReference(plugin, raw,
+                ogc::OutOfRangeMasterPolicy::resolveToSource);
+            return key && key.value ? runtime(*key.value) : 0;
+        };
+        struct Winner
+        {
+            std::uint32_t id;
+            const ogc::ResolvedRecord* resolved;
+            const ogc::PluginRecord* record;
+        };
+        std::unordered_map<std::uint32_t, std::vector<Winner>> byType;
+        std::unordered_map<std::uint32_t, Winner> byId;
+        for (const auto& winner : winners.value) {
+            const auto& record = indexes[winner.pluginIndex].records[winner.recordIndex];
+            if (winner.deleted) continue;
+            const Winner entry{ runtime(winner.key), &winner, &record };
+            byType[record.type].push_back(entry);
+            byId.emplace(entry.id, entry);
+        }
+        const auto fields = [&](const Winner& winner) {
+            return Fields(files[winner.resolved->pluginIndex], *winner.record);
+        };
+
+        float defaultWater = 0;
+        for (const auto& winner : byType[Tag("WRLD")]) {
+            const auto data = fields(winner);
+            if (Lower(data.Text(Tag("EDID"))) == Lower(worldspace)) {
+                world.formId = winner.id;
+                defaultWater = data.Value<float>(Tag("DNAM"), 4).value_or(0.0f);
+            }
+        }
+        if (world.formId == 0) Fail("no worldspace named " + worldspace);
+
+        for (const auto& winner : byType[Tag("GRAS")]) {
+            const auto data = fields(winner);
+            auto grass = ogc::DecodeGrassRecord(data.Payload(), *winner.record);
+            if (!grass) {
+                ++world.notes["unreadable GRAS: " + grass.error];
+                continue;
+            }
+            std::uint64_t key = 0xCBF29CE484222325u;
+            for (const char c : Lower(winner.resolved->key.plugin)) {
+                key = (key ^ std::uint8_t(c)) * 0x100000001B3u;
+            }
+            key = (key ^ winner.resolved->key.localId) * 0x100000001B3u;
+            world.grasses.emplace(winner.id, Grass{ std::move(grass.value), key });
+        }
+        for (const auto& winner : byType[Tag("LTEX")]) {
+            const auto data = fields(winner);
+            const auto texture = ogc::DecodeLandscapeTextureRecord(data.Payload(), *winner.record);
+            if (!texture) {
+                ++world.notes["unreadable LTEX: " + texture.error];
+                continue;
+            }
+            auto& list = world.textureGrasses[winner.id];
+            for (const auto raw : texture.value.grasses) {
+                list.push_back(resolve(winner.resolved->pluginIndex, raw));
+            }
+        }
+
+        const auto inWorld = [&](const Winner& winner) {
+            return resolve(winner.resolved->pluginIndex, winner.record->worldspaceFormId) ==
+                world.formId;
+        };
+        for (const auto& winner : byType[Tag("LAND")]) {
+            if (!inWorld(winner)) continue;
+            const auto cell = byId.find(
+                resolve(winner.resolved->pluginIndex, winner.record->cellFormId));
+            if (cell == byId.end() || cell->second.record->type != Tag("CELL")) {
+                ++world.notes["LAND without a CELL"];
+                continue;
+            }
+            const auto cellData = fields(cell->second);
+            const auto x = cellData.Value<std::int32_t>(Tag("XCLC"));
+            const auto y = cellData.Value<std::int32_t>(Tag("XCLC"), 4);
+            const auto landData = fields(winner);
+            const auto record = ogc::DecodeLandscapeRecord(landData.Payload(), *winner.record);
+            if (!x || !y || !record) {
+                ++world.notes[record ? "CELL without coordinates" : "unreadable LAND: " + record.error];
+                continue;
+            }
+            const auto heights = ogc::ReconstructLandscapeHeights(record.value);
+            if (!heights || !record.value.normals) {
+                ++world.notes["LAND without heights or normals"];
+                continue;
+            }
+            Land land;
+            land.heights = heights.value;
+            land.normals = *record.value.normals;
+            if (record.value.colors) {
+                land.colors = *record.value.colors;
+            } else {
+                land.colors.fill(255);
+            }
+            FillTextures(land, record.value, [&](std::uint32_t raw) {
+                return resolve(winner.resolved->pluginIndex, raw);
+            }, world.notes);
+            // TESObjectCELL::GetWaterHeight: no water, the cell's own, the world's.
+            constexpr float none = std::numeric_limits<float>::max();
+            land.water = -none;
+            if (cellData.Value<std::uint8_t>(Tag("DATA")).value_or(0) & 2) {
+                const auto own = cellData.Value<float>(Tag("XCLW")).value_or(none);
+                land.water = own != none ? own : defaultWater;
+            }
+            world.lands.insert_or_assign({ *y, *x }, std::move(land));
+        }
+
+        // References. One with an enable parent starts as its parent does.
+        struct Reference
+        {
+            ogc::PlacedReferenceRecord record;
+            std::uint32_t base, parent;
+            bool opposite, visible;
+        };
+        std::map<std::uint32_t, Reference> references;
+        for (const auto type : { Tag("REFR"), Tag("ACHR"), Tag("ACRE") }) {
+            for (const auto& winner : byType[type]) {
+                const auto data = fields(winner);
+                const auto plugin = winner.resolved->pluginIndex;
+                Reference reference{ {}, 0, resolve(plugin, data.Value<std::uint32_t>(Tag("XESP")).value_or(0)),
+                    (data.Value<std::uint8_t>(Tag("XESP"), 4).value_or(0) & 1) != 0, false };
+                reference.record.initiallyDisabled = (winner.record->flags & 0x800u) != 0;
+                if (type == Tag("REFR") && inWorld(winner)) {
+                    auto record = ogc::DecodePlacedReferenceRecord(data.Payload(), *winner.record);
+                    if (!record) {
+                        ++world.notes["unreadable REFR: " + record.error];
+                    } else {
+                        reference.record = std::move(record.value);
+                        reference.base = resolve(plugin, reference.record.baseFormId.value_or(0));
+                        reference.visible = true;
+                    }
+                }
+                references.emplace(winner.id, std::move(reference));
+            }
+        }
+        const auto enabled = [&](std::uint32_t id) {
+            bool invert = false;
+            for (int hop = 0; hop < 64; ++hop) {
+                const auto found = references.find(id);
+                if (found == references.end()) return !invert;  // the player, or missing
+                const auto& reference = found->second;
+                if (reference.parent == 0) {
+                    return reference.record.initiallyDisabled == invert;
+                }
+                invert ^= reference.opposite;
+                id = reference.parent;
+            }
+            return !invert;
+        };
+        std::unordered_map<std::uint32_t, std::string> models;
+        for (const auto& [id, reference] : references) {
+            if (!reference.visible) continue;
+            const auto base = byId.find(reference.base);
+            if (base == byId.end()) {
+                ++world.notes["reference without a base object"];
+                continue;
+            }
+            if (!enabled(id)) {
+                ++world.notes["reference disabled at the start"];
+                continue;
+            }
+            auto model = models.find(reference.base);
+            if (model == models.end()) {
+                model = models.emplace(reference.base,
+                    Lower(fields(base->second).Text(Tag("MODL")))).first;
+            }
+            if (model->second.empty()) continue;  // sounds, markers, texture sets
+            const auto& place = *reference.record.transform;
+            world.objects.push_back({ id, base->second.record->type, model->second,
+                place.position, place.rotationRadians, reference.record.declaredScale });
+        }
+        return world;
+    }
+}

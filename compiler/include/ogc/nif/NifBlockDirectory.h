@@ -15,6 +15,10 @@ namespace ogc
 
     struct NifBlockDirectoryResult;
 
+    // Whether a file's user and stream version are the caller's game's.
+    using NifVersionCheck = bool (*)(
+        std::uint32_t userVersion, std::uint32_t streamVersion);
+
     enum class NifBlockDirectoryStatus : std::uint8_t
     {
         ready,
@@ -75,6 +79,10 @@ namespace ogc
             std::span<const std::byte> bytes,
             bool allowLegacyStream83,
             std::uint32_t& streamVersionOut);
+        friend NifBlockDirectoryResult DecodeNifBlockDirectory(
+            std::span<const std::byte> bytes,
+            NifVersionCheck accepted,
+            std::uint32_t& streamVersionOut);
 
         std::span<const std::byte> source_;
         std::vector<std::string> blockTypes_;
@@ -109,4 +117,14 @@ namespace ogc
         std::span<const std::byte> bytes,
         bool allowLegacyStream83,
         std::uint32_t& streamVersionOut);
+
+    // Any NIF 20.2.0.7 whose versions `accepted` takes.
+    [[nodiscard]] NifBlockDirectoryResult DecodeNifBlockDirectory(
+        std::span<const std::byte> bytes,
+        NifVersionCheck accepted,
+        std::uint32_t& streamVersionOut);
+
+    // Fallout 3 and New Vegas: user 11, streams up to 34.
+    [[nodiscard]] NifBlockDirectoryResult DecodeFalloutNifBlockDirectory(
+        std::span<const std::byte> bytes);
 }

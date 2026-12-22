@@ -33,6 +33,8 @@ namespace ogc
 {
     // 1 / 0.0142875, the scale NGIO uses between game and Havok units.
     inline constexpr float kNgioHavokToGame = 69.99125F;
+    // Fallout 3 and New Vegas store collision ten times larger.
+    inline constexpr float kFalloutHavokToGame = 6.999125F;
 
     // A rigid transform with uniform scale: world = scale * (R * p) + t,
     // with (R * p)_i = sum_j rotation[i][j] * p_j.
@@ -145,6 +147,8 @@ namespace ogc
         std::span<const std::byte> nifBytes);
 
     [[nodiscard]] NgioModelCollision ExtractNgioModelCollision(
+        std::span<const std::byte> nifBytes);
+    [[nodiscard]] NgioModelCollision ExtractFalloutModelCollision(
         std::span<const std::byte> nifBytes);
 
     // Reference angles (radians) to the 3D root rotation. Inference:

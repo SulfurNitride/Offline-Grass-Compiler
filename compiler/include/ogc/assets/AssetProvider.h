@@ -110,6 +110,11 @@ namespace ogc
         const std::filesystem::path& archivePath,
         std::size_t maximumAssetBytes = 256u * 1024u * 1024u);
 
+    // BSA version 104 with zlib: Fallout 3, New Vegas.
+    [[nodiscard]] AssetSourceCreateResult CreateFalloutBsaAssetSource(
+        std::string sourceName,
+        const std::filesystem::path& archivePath,
+        std::size_t maximumAssetBytes = 256u * 1024u * 1024u);
     [[nodiscard]] bool IsSseBsaLz4FrameSupported() noexcept;
 
     // Sources are queried in span order; the first found asset wins. A source

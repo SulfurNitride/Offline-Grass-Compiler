@@ -5,6 +5,13 @@ File paths in entries before 2026-12-21 are the old ones; the changelog entry
 `compiler/src/<group>/X.cpp`). Code named here that no longer exists is at the
 tag `research-archive-2026-12`.
 
+## 2026-12-21 - New Vegas grass can be built offline and loaded from a file
+
+**Confirmed** in game on one load order: the compiler finds the same grass types
+and densities as the game in all 4,954 recorded cases, and the game shows our
+cache with grass kept out of objects.
+[E-fnv-grass-cache](experiments/E-fnv-grass-cache.md).
+
 ## 2026-12-21 - New Vegas can draw grass from a plugin, also far away
 
 **Confirmed** in game: Fallout: New Vegas has no grass cache, makes different

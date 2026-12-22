@@ -221,6 +221,38 @@ namespace ogc
         bool allowLegacyStream83,
         std::uint32_t& streamVersionOut)
     {
+        return DecodeNifBlockDirectory(bytes,
+            allowLegacyStream83 ?
+                [](std::uint32_t user, std::uint32_t stream) {
+                    return user == kSseUserVersion &&
+                        (stream == kSseStreamVersion || stream == 83u);
+                } :
+                [](std::uint32_t user, std::uint32_t stream) {
+                    return user == kSseUserVersion && stream == kSseStreamVersion;
+                },
+            streamVersionOut);
+    }
+
+    NifBlockDirectoryResult DecodeFalloutNifBlockDirectory(
+        std::span<const std::byte> bytes)
+    {
+        std::uint32_t stream{};
+        auto result = DecodeNifBlockDirectory(bytes,
+            [](std::uint32_t user, std::uint32_t version) {
+                return user == 11u && version > 26u && version <= 34u;
+            },
+            stream);
+        if (result.status == NifBlockDirectoryStatus::unsupportedVersion) {
+            result.error = "not a Fallout 3 or New Vegas NIF (user 11, stream 27 to 34)";
+        }
+        return result;
+    }
+
+    NifBlockDirectoryResult DecodeNifBlockDirectory(
+        std::span<const std::byte> bytes,
+        NifVersionCheck accepted,
+        std::uint32_t& streamVersionOut)
+    {
         if (bytes.size() < kSseHeader.size()) {
             return Failure(
                 NifBlockDirectoryStatus::truncated,
@@ -249,10 +281,7 @@ namespace ogc
                 "NIF version tuple is truncated");
         }
         streamVersionOut = streamVersion;
-        if (fileVersion != kSseFileVersion ||
-            userVersion != kSseUserVersion ||
-            (streamVersion != kSseStreamVersion &&
-             !(allowLegacyStream83 && streamVersion == 83u))) {
+        if (fileVersion != kSseFileVersion || !accepted(userVersion, streamVersion)) {
             return Failure(
                 NifBlockDirectoryStatus::unsupportedVersion,
                 "only SSE NIF 20.2.0.7 user 12 stream 100 is supported");

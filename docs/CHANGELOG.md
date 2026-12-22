@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-21 - A grass cache for New Vegas
+
+- `fnv/compiler` builds a New Vegas worldspace's grass offline by the game's
+  rules, without grass in objects and with a density setting; `fnv/plugin`
+  shows it in the game ([E-fnv-grass-cache](experiments/E-fnv-grass-cache.md)).
+- The shared core also reads Fallout's models (NIF user 11) and archives (BSA
+  104). Skyrim output is unchanged: hash lock 21 of 21.
+- `fnv/oracle/scripts/build.sh` is now `fnv/scripts/build-plugins.sh` and builds
+  both plugins into `build/fnv`.
+
 ## 2026-12-21 - A first look at Fallout: New Vegas
 
 - `fnv/oracle` (branch `fnv`): an xNVSE research plugin and a runner that play
