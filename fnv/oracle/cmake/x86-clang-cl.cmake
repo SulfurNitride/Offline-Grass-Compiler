@@ -1,0 +1,13 @@
+# clang-cl for 32-bit Windows, with the MSVC CRT and SDK at /opt/msvc.
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR x86)
+set(CMAKE_CXX_COMPILER clang-cl)
+set(CMAKE_LINKER lld-link)
+set(CMAKE_AR llvm-lib)
+set(CMAKE_MT llvm-mt)
+set(CMAKE_RC_COMPILER llvm-rc)
+set(CMAKE_CXX_FLAGS_INIT "--target=i686-pc-windows-msvc /imsvc/opt/msvc/crt/include /imsvc/opt/msvc/sdk/include/ucrt /imsvc/opt/msvc/sdk/include/um /imsvc/opt/msvc/sdk/include/shared")
+foreach(kind EXE SHARED MODULE)
+    set(CMAKE_${kind}_LINKER_FLAGS_INIT "/lldignoreenv /machine:x86 /libpath:/opt/msvc/sdk/lib/um/x86 /libpath:/opt/msvc/sdk/lib/ucrt/x86 /libpath:/opt/msvc/crt/lib/x86")
+endforeach()
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)

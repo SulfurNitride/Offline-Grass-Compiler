@@ -5,6 +5,13 @@ File paths in entries before 2026-12-21 are the old ones; the changelog entry
 `compiler/src/<group>/X.cpp`). Code named here that no longer exists is at the
 tag `research-archive-2026-12`.
 
+## 2026-12-21 - New Vegas can draw grass from a plugin, also far away
+
+**Confirmed** in game: Fallout: New Vegas has no grass cache, makes different
+grass each time and does not check objects, but it accepts a plain list of
+positions from a plugin, also for cells that are not loaded.
+[E-fnv-grass-injection](experiments/E-fnv-grass-injection.md).
+
 ## 2026-12-21 - Grass caches work from a BSA
 
 **Confirmed** in game with NGIO 2.3.1 and `Only-load-from-cache = true`:

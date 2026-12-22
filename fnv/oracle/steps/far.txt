@@ -1,0 +1,17 @@
+frames 200
+cmd cow WastelandNV -18 0
+ms 5000
+cmd tgm
+cmd tcl
+cmd player.setpos z 9800
+cmd player.setangle x 12
+ms 1500
+label before
+ms 13000
+far 6
+label far
+cmd player.setangle z 5
+ms 7000
+cmd player.setangle z 95
+ms 7000
+exit

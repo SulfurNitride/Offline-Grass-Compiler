@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-21 - A first look at Fallout: New Vegas
+
+- `fnv/oracle` (branch `fnv`): an xNVSE research plugin and a runner that play
+  the game unattended, record its grass and can supply grass of their own.
+- The game draws our grass, also beyond the loaded cells
+  ([E-fnv-grass-injection](experiments/E-fnv-grass-injection.md)).
+- User decision: all games stay in this repository. When the work settles, each
+  gets its own folder (Skyrim SE, Oblivion, FNV, FO3, FO4).
+
 ## 2026-12-21 - Version 1.2.3
 
 - One bad cell no longer stops a build, and the reorganised code: the entries

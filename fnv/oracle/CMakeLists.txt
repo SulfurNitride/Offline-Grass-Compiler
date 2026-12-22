@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+project(GrassOracleFNV VERSION 0.1.0 LANGUAGES CXX)
+add_library(GrassOracleFNV SHARED src/Plugin.cpp)
+target_compile_options(GrassOracleFNV PRIVATE -Wno-microsoft-cast /W4 /O2 /Oy- /EHsc /permissive- /std:c++20)
+target_compile_definitions(GrassOracleFNV PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)

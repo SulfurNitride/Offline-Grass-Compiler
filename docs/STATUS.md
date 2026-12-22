@@ -26,6 +26,8 @@ with NGIO's `Only-load-from-cache` on.
   loads is built.
 - Improved together with grass cliffs.
 - Seasons of Skyrim. NGIO has one cache file per cell and none per season.
+  Grass Cache Helper NG 1.0.3 has names for season files (`.WIN.cgid`, …) in
+  its DLL. **Unknown:** whether it works together with NGIO.
 
 ## Open questions
 
@@ -42,6 +44,7 @@ The evidence is in [FINDINGS](FINDINGS.md).
 
 ## Next
 
-Improved mode out of beta, seasons support, then perhaps other games. The
+Fallout: New Vegas ([fnv/](../fnv/README.md), research so far), Improved mode
+out of beta, seasons support, then other games. The
 code was reorganised for this in 2026-12
 ([ADR 0129](decisions/0129-refactor-separate-product-and-research.md)).
