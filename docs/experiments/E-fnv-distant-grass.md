@@ -38,12 +38,19 @@ The fade settings are changed only during the game's update call.
   finished.
 - **Confirmed:** median frame 2.71 to 2.97 ms east, 2.75 to 2.96 ms north, 2.30
   to 2.47 ms south (one run each).
+- **Confirmed** (user, in game at 3840x2160, around Goodsprings, density 6 and
+  6 cells): placement looks good, nothing floating or out of place. The game
+  held its limit of about 120 FPS for most of the session (median 8.3 ms).
+- User's reading of a GPU monitor: about 20% lower use with the mod off. Not
+  measured by us; it covers the dense near grass and the distant grass together.
 
 ## Open
 
 - **Unknown:** how far distant land lies from the real land, and so whether
-  grass floats or sinks there. Nothing stood out in the pictures.
+  grass floats or sinks there. Nothing stood out in the pictures or to the
+  user. Skyrim's distant grass has the same limit.
 - **Unknown:** whether the hand-over is visible while walking. Only pictures
   before and after the walk were looked at.
-- Frame cost at 4K, in dense areas, and with more than 6 cells.
+- Uncapped frame cost at 4K, in dense areas, and with more than 6 cells;
+  how much of the GPU use is near and how much is distant grass.
 - Other worldspaces.

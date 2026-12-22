@@ -71,6 +71,8 @@ def main() -> int:
                         help="a .fnvgrass file; also adds GrassCacheFNV.dll")
     parser.add_argument("--distant", type=int, default=6, help="Cells in GrassCacheFNV.ini")
     parser.add_argument("--size", default="1280x720")
+    parser.add_argument("--play", action="store_true",
+                        help="for a person: the profile's own display settings; ends with the game")
     args = parser.parse_args()
     INI["Display"]["iSize W"], INI["Display"]["iSize H"] = args.size.split("x")
     # Undo everything when stopped, too.
@@ -97,7 +99,7 @@ def main() -> int:
                         ignore=shutil.ignore_patterns("saves", "Saves", "*backups*", "*.2026_*"))
         (profile / "saves").mkdir()
         for name in profile.iterdir():
-            if name.name.lower() in ("fallout.ini", "falloutprefs.ini", "falloutcustom.ini") and not name.is_symlink():
+            if name.name.lower() in ("fallout.ini", "falloutprefs.ini", "falloutcustom.ini") and not name.is_symlink() and not args.play:
                 edit_ini(name)
         plugins = mod / "NVSE" / "Plugins"
         plugins.mkdir(parents=True)
@@ -115,22 +117,23 @@ def main() -> int:
         (plugins / "GrassOracleFNV.txt").write_text(
             "out Z:" + str(out).replace("/", "\\") + "\n" + steps)
         modlist = profile / "modlist.txt"
-        lines = [re.sub(rf"^\+({'|'.join(OFF)})$", r"-\1", line) for line in modlist.read_text().splitlines()]
+        off = OFF[1:] if args.play else OFF
+        lines = [re.sub(rf"^\+({'|'.join(off)})$", r"-\1", line) for line in modlist.read_text().splitlines()]
         for name in ("plugins.txt", "loadorder.txt"):
             path = profile / name
             path.write_text("\n".join(line for line in path.read_text().splitlines()
-                                      if line.rsplit(".", 1)[0] not in OFF) + "\n")
+                                      if line.rsplit(".", 1)[0] not in off) + "\n")
         lines.insert(1, "+" + NAME)
         modlist.write_text("\n".join(lines) + "\n")
 
         manager = subprocess.Popen(
             [args.manager, "--instance=" + args.instance.name, "-p", NAME, "run", "-e", args.executable],
             stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
-            env=dict(os.environ, DISABLE_MANGOHUD="1", MANGOHUD_CONFIG="read_cfg,fps_limit=0,no_display"))
+            env=None if args.play else dict(os.environ, DISABLE_MANGOHUD="1", MANGOHUD_CONFIG="read_cfg,fps_limit=0,no_display"))
         start = time.time()
         # The game restarts itself through Steam's DRM, so follow the manager,
         # which ends when the game really has.
-        while manager.poll() is None and time.time() - start < args.minutes * 60:
+        while manager.poll() is None and (args.play or time.time() - start < args.minutes * 60):
             time.sleep(0.5)
         if manager.poll() is None:
             print("time is up")

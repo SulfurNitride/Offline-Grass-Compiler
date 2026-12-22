@@ -6,6 +6,8 @@
   distance; settings are in `GrassCacheFNV.ini`
   ([E-fnv-distant-grass](experiments/E-fnv-distant-grass.md)).
 - The cache file (version 2) holds the grass parameters; build caches again.
+- `run.py --play` starts the game for a person, with the profile's own display
+  settings.
 - `run.py` stops when Mod Organizer is open: it would take the launch command
   and show an error.
 
