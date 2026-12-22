@@ -428,6 +428,7 @@ def check_omissions(compiler: Path, root: Path, baseline: bytes) -> None:
     check_preflight(rows, 13, omitted_empty_cells=13)
     require(statuses(rows) == {"omitted-native-empty": 13}, "each is reported")
     require(not leaves(grass), "empty cells write no leaf")
+    require(not events(rows, "failed-cells"), "and are not failures")
 
     # A LAND naming an LTEX that does not exist: reported, the cell goes on.
     code, rows, grass = run_case(
@@ -453,6 +454,13 @@ def check_omissions(compiler: Path, root: Path, baseline: bytes) -> None:
         all(row["raw_worldspace_flags"] is None for row in events(rows, "cell")),
         "missing raw flags remain visible",
     )
+    failed = events(rows, "failed-cells")
+    require(
+        len(failed) == 1 and failed[0]["status"] == "missing-worldspace-data-flags"
+        and failed[0]["cells"] == 13 and len(failed[0]["examples"]) == 5
+        and failed[0]["land_plugin"] == "PolicyFixture.esp" and failed[0]["error"],
+        f"one event says why: {failed}",
+    )
     require(not grass.exists(), "a refused build leaves the Grass directory absent")
 
 
@@ -469,6 +477,24 @@ def check_published_grass(compiler: Path, root: Path, fixture: object) -> None:
     require(len(leaves(grass)) == 1, "one leaf")
     control_bytes = leaves(grass)[0].read_bytes()
     require(len(control_bytes) > 4, "the leaf is nonempty")
+
+    # A cell that needs its worldspace's default water height, which is missing.
+    # The other cells of the build wait for it and are not reported.
+    dry = bytearray(clear_world)
+    world = record_payload_bounds(dry, b"WRLD", 0x800)
+    dnam = subrecord_offset(dry, world, b"DNAM")
+    dry[dnam : dnam + 4] = b"XNAM"
+    cell = record_payload_bounds(dry, b"CELL", 0xA00)
+    cell_flags = subrecord_offset(dry, cell, b"DATA")
+    dry[cell_flags + 6] |= 0x02
+    code, rows, dry_grass = run_case(compiler, root, "no-default-water", bytes(dry), (), model)
+    failed = events(rows, "failed-cells")
+    require(code == 1 and not leaves(dry_grass), "missing default water refuses")
+    require(
+        len(failed) == 1 and failed[0]["cells"] == 1 and failed[0]["examples"] == [[0, 0]]
+        and failed[0]["water_status"].startswith("missing"),
+        f"and says so: {failed}",
+    )
 
     # The same build again: refused, then allowed to replace.
     leaves(grass)[0].write_bytes(b"old")

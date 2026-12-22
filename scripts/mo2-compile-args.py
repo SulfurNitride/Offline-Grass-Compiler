@@ -7,7 +7,7 @@ The default output is one argument per line, ready for
 Reads only the top level of each source folder, so it is fast on large
 modlists and writes nothing. Sources resolve as MO2's VFS does: overwrite,
 then the enabled mods in modlist.txt (the first line is the highest
-priority), then the instance's stock game Data. Names compare
+priority), then the Data folder of the instance's game. Names compare
 case-insensitively.
 
 Output arguments:
@@ -46,6 +46,25 @@ def child(folder, name):
     return None
 
 
+def game_folder(instance):
+    """The instance's own copy of the game: "Stock Game", or the folder that
+    gamePath in ModOrganizer.ini names (its last part, when it is inside the
+    instance; the rest may be a Windows path), or gamePath itself."""
+    stock = child(instance, "stock game")
+    ini = instance / "ModOrganizer.ini"
+    if stock or not ini.is_file():
+        return stock
+    for line in read_lines(ini):
+        if line.lower().startswith("gamepath="):
+            value = line.split("=", 1)[1].strip()
+            if value.startswith("@ByteArray(") and value.endswith(")"):
+                value = value[len("@ByteArray("):-1]
+            value = value.replace("\\\\", "/").replace("\\", "/").rstrip("/")
+            inside = child(instance, value.rsplit("/", 1)[-1])
+            return inside or (Path(value) if Path(value).is_dir() else None)
+    return None
+
+
 def archive_lists(ini_paths):
     lists = []
     for path in ini_paths:
@@ -76,10 +95,10 @@ def main(argv):
         return 2
     instance, profile_name = Path(argv[1]), argv[2]
     profile = instance / "profiles" / profile_name
-    stock = child(instance, "stock game")
+    stock = game_folder(instance)
     stock_data = child(stock, "data") if stock else None
     if stock_data is None:
-        print("no stock game Data folder", file=sys.stderr)
+        print("no game Data folder (looked for Stock Game and gamePath in ModOrganizer.ini)", file=sys.stderr)
         return 1
 
     enabled = [line[1:] for line in read_lines(profile / "modlist.txt") if line.startswith("+")]

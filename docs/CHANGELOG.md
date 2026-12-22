@@ -1,5 +1,20 @@
 # Change log
 
+## 2026-12-21 - A failed build says which cells failed and why
+
+- A user's build of a 959-plugin list ended with only "exit code 1". One cell
+  that cannot be built stops the whole build before anything is written, and
+  the reason was only in the per-cell events, which the MO2 plugin skips.
+- New event `failed-cells`: the reason, worldspace, plugin and example
+  coordinates. The plugin's log shows it as "Not built: ...", and the error
+  window says how many cells and where to look. `landscape-failure` events are
+  shown too.
+- **Unknown:** the cause on that list. **Confirmed (test):** a worldspace
+  without flags or without a default water height gives the same symptom, also
+  when its cells have no grass.
+- `scripts/mo2-compile-args.py` finds the game folder from `ModOrganizer.ini`
+  when it is not called `Stock Game`.
+
 ## 2026-12-21 - Short entry docs, and an archive for the rest
 
 - New: `docs/START_HERE.md` (layout, stages, tests). `docs/STATUS.md` and

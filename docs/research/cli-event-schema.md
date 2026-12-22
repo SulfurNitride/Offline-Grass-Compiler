@@ -43,6 +43,7 @@ Rules:
 | `water-resolution` | how many cells got their water height which way | one count per status |
 | `missing-height-land-worldspace`, `missing-height-land` | cells without height data, set to the worldspace's default | `cells`, `default_land_height`, `unresolved_default_cells` |
 | `out-of-range-master-references` | FormIDs that point past the plugin's master list | `plugin`, `references` |
+| `failed-cells` | why cells could not be built, per reason, worldspace and plugin; cells that only wait for others are not listed | `status`, `error`, `water_status`, `worldspace_editor_id`, `land_plugin`, `cells`, `examples` |
 | `object-aware-summary` | the object checks made | `checks`, `rejections`, `cliff_relocations` |
 | `phase-times` | time per step, with the slowest item | `phases`, `object_scene_build_seconds`, `total_seconds` |
 | `complete` | the final totals | `files_published`, `files_failed`, `published_bytes`, `elapsed_seconds` |

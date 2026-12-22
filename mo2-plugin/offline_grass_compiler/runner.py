@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 
 from PyQt6.QtCore import QObject, QProcess, pyqtSignal
 
+from .log_text import ISSUES_URL
+
 
 def default_compiler_path() -> str:
     name = "offline_compile_plan.exe" if os.name == "nt" else "offline_compile_plan"
@@ -81,6 +83,7 @@ class CompilerRunner(QObject):
         self._buffer = b""
         self._errors: list[str] = []
         self._complete: dict = {}
+        self._not_built = 0
         self._cancelled = False
         self._started = time.monotonic()
         self._process = QProcess(self)
@@ -116,6 +119,10 @@ class CompilerRunner(QObject):
             kind = event.get("event")
             if kind == "error":
                 self._errors.append(str(event.get("message")))
+            elif kind == "failed-cells":
+                self._not_built += int(event.get("cells") or 0)
+            elif kind == "landscape-failure":
+                self._not_built += 1
             elif kind == "complete":
                 self._complete = event
             self.compiler_event.emit(event)
@@ -133,6 +140,11 @@ class CompilerRunner(QObject):
         ok = (not self._cancelled and exit_status == QProcess.ExitStatus.NormalExit
               and exit_code == 0 and not self._errors
               and self._complete.get("files_failed", 1) == 0)
+        if not ok and not self._errors and self._not_built:
+            self._errors.append(
+                f"{self._not_built:,} cell(s) could not be built. The log says which and why "
+                "(lines starting with \u201cNot built\u201d). Please report it with the log "
+                "(Copy log): " + ISSUES_URL)
         self.finished.emit(RunResult(
             ok, self._cancelled, exit_code, self._errors,
             self._complete.get("files_published", 0), time.monotonic() - self._started))

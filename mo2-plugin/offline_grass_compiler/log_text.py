@@ -109,6 +109,36 @@ def write_tip(event, windows: bool) -> str | None:
             "settings > Exclusions) can make it much faster.")
 
 
+_FAILURES = {
+    "unsupported-water": "the water height is unknown",
+    "missing-worldspace-data-flags": "the worldspace record has no flags (DATA)",
+    "destination-exists": "the output folder already has the file",
+}
+
+
+def failed_cells_lines(event) -> list[str]:
+    status = str(event.get("status"))
+    reason = _FAILURES.get(status, status)
+    detail = str(event.get("error") or "")
+    if status == "unsupported-water":
+        detail = str(event.get("water_status") or detail)
+    where = ", ".join(f"({x},{y})" for x, y in event.get("examples") or [])
+    cells = event.get("cells", 0)
+    return [
+        f"Not built: {cells:,} cell{'' if cells == 1 else 's'} in "
+        f"{event.get('worldspace_editor_id')}, for example {where}: {reason}"
+        + (f" ({detail})" if detail and detail != reason else "") + ".",
+        f"  The worldspace is {event.get('worldspace')}; the land comes from "
+        f"{event.get('land_plugin')}.",
+    ]
+
+
+def landscape_failure_text(event) -> str:
+    return (f"Not built: the land record {event.get('landscape')}"
+            + (f" of cell {event['cell']}" if event.get("cell") else "")
+            + f": {event.get('error')}.")
+
+
 def event_lines(event: dict, *, skip_unreadable: bool, windows: bool) -> list[str]:
     """The log lines for one event; none for events the log does not show."""
     kind = event.get("event")
@@ -140,6 +170,10 @@ def event_lines(event: dict, *, skip_unreadable: bool, windows: bool) -> list[st
         lines.append(f"Moved {event['cliff_relocations']:,} grass placements onto cliffs.")
     elif kind == "missing-grass-model":
         lines.append(missing_model_text(event))
+    elif kind == "failed-cells":
+        lines += failed_cells_lines(event)
+    elif kind == "landscape-failure":
+        lines.append(landscape_failure_text(event))
     elif kind == "phase-times":
         lines += phase_lines(event)
         tip = write_tip(event, windows)

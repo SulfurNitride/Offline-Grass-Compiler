@@ -214,6 +214,7 @@ namespace ogc
         // Summary
         [[nodiscard]] std::size_t ReportWorldspaces() const;
         void ReportNotes() const;
+        void ReportFailedCells() const;
         [[nodiscard]] bool ReportObjectChecks();
         void ReportPhaseTimes();
 

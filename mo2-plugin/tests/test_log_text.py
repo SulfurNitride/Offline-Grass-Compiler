@@ -8,21 +8,25 @@ The command-line tests are skipped where PyQt6 is missing.
 """
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import sys
+import types
 import unittest
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent / "offline_grass_compiler"
 
 
+# The package's __init__ needs MO2's mobase module, so its modules are loaded
+# into a stand-in package.
+PACKAGE = "ogc_plugin"
+package = types.ModuleType(PACKAGE)
+package.__path__ = [str(PLUGIN)]
+sys.modules[PACKAGE] = package
+
+
 def load(name: str):
-    # By path: the package's __init__ needs MO2's mobase module.
-    spec = importlib.util.spec_from_file_location("ogc_" + name, PLUGIN / (name + ".py"))
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    return importlib.import_module(f"{PACKAGE}.{name}")
 
 
 log_text = load("log_text")
@@ -70,6 +74,16 @@ class LogText(unittest.TestCase):
         self.assertEqual(text, ["NGIO setting skipped, as NGIO skips it: w",
                                 "Grass cliffs: 1,234 cliff objects.",
                                 "Ignoring 5 objects (Ray-cast-ignore-forms)."])
+
+    def test_failed_cells(self):
+        event = {"event": "failed-cells", "status": "unsupported-water", "error": "x",
+                 "worldspace": "a.esp:000800", "worldspace_editor_id": "Realm",
+                 "land_plugin": "A.esp", "water_status": "missing-parent", "cells": 1200,
+                 "examples": [[3, -2], [4, -2]]}
+        self.assertEqual(lines(event), [
+            "Not built: 1,200 cells in Realm, for example (3,-2), (4,-2): "
+            "the water height is unknown (missing-parent).",
+            "  The worldspace is a.esp:000800; the land comes from A.esp."])
 
     def test_phase_times(self):
         event = {"event": "phase-times", "total_seconds": 12.0, "object_scene_build_seconds": 3.0,

@@ -9,6 +9,7 @@
 #include <array>
 #include <map>
 #include <string_view>
+#include <vector>
 
 namespace ogc
 {
@@ -403,6 +404,76 @@ namespace ogc
         return worldspaces.size();
     }
 
+    // Why cells could not be built: one event per reason and worldspace, the
+    // most cells first. Cells that only wait for another one are left out.
+    void CompileRun::ReportFailedCells() const
+    {
+        struct Group
+        {
+            std::size_t cells{};
+            std::vector<const CellJob*> examples;
+        };
+        constexpr std::size_t kExamples = 5;
+        std::map<std::array<std::string, 4>, Group> groups;
+        for (const auto& job : jobs) {
+            const auto& publication = job.publicationStatus;
+            std::string status;
+            std::string error;
+            if (publication.starts_with("omitted-native-") ||
+                publication == "skipped-duplicate-destination") {
+                continue;
+            }
+            if (job.placementStatus != "ready") {
+                status = job.placementStatus;
+                error = job.placementError;
+            } else if (job.assemblyStatus != "ready") {
+                status = job.assemblyStatus;
+                error = job.assemblyError;
+            } else if (publication != "published" && publication != "validated" &&
+                !publication.starts_with("blocked-")) {
+                status = publication;
+                error = job.publicationError;
+            } else {
+                continue;
+            }
+            auto& group = groups[{ status, error, job.worldspaceEditorId,
+                inputs[job.winningPluginIndex].snapshot.Header().name }];
+            ++group.cells;
+            if (group.examples.size() < kExamples) {
+                group.examples.push_back(&job);
+            }
+        }
+        std::vector<const decltype(groups)::value_type*> order;
+        for (const auto& entry : groups) {
+            order.push_back(&entry);
+        }
+        std::ranges::stable_sort(order, [](const auto* left, const auto* right) {
+            return left->second.cells > right->second.cells;
+        });
+        for (const auto* entry : order) {
+            const auto& [status, error, worldspace, plugin] = entry->first;
+            const auto& first = *entry->second.examples.front();
+            std::string examples;
+            for (const auto* job : entry->second.examples) {
+                if (!examples.empty()) {
+                    examples += ',';
+                }
+                examples += '[' + std::to_string(job->coordinates[0]) + ',' +
+                    std::to_string(job->coordinates[1]) + ']';
+            }
+            Emit(
+                "\"event\":\"failed-cells\",\"status\":" + JsonString(status) +
+                ",\"error\":" + JsonString(error) +
+                ",\"worldspace\":" + JsonString(FormKeyText(first.worldspace)) +
+                ",\"worldspace_editor_id\":" + JsonString(worldspace) +
+                ",\"land_plugin\":" + JsonString(plugin) +
+                ",\"water_status\":" + JsonString(
+                    WaterResolutionStatusText(first.waterResolution.status)) +
+                ",\"cells\":" + std::to_string(entry->second.cells) +
+                ",\"examples\":[" + examples + "]");
+        }
+    }
+
     // What the inputs left open, and how it was settled.
     void CompileRun::ReportNotes() const
     {
@@ -500,6 +571,7 @@ namespace ogc
         }
         ReportWater(totals);
         ReportNotes();
+        ReportFailedCells();
         if (objectScene.world && !ReportObjectChecks()) {
             return false;
         }
