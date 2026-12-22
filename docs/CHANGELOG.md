@@ -1,5 +1,17 @@
 # Change log
 
+## 2026-12-22 - The plugins decide all grass where there is a cache
+
+- Oblivion and New Vegas: the game no longer adds or removes grass in a worldspace
+  that has a cache. It removed what was behind the camera at every turn, which a free
+  camera shows. The plugin now keeps whole cells, near and far.
+- Grass or cells the cache lacks are no longer made by the game there. The log names
+  grass that is missing from the cache; build the cache again after adding grass mods.
+- `Cells` can no longer go below the game's own reach.
+- Seen in Oblivion: grass behind the camera stays. New Vegas is built, **not yet run**.
+- Oblivion: density 2 is the recommended setting.
+- `run-in-game.py --play` also starts in the first `cow`'s cell.
+
 ## 2026-12-22 - Oblivion's grass in game
 
 - [oblivion/](../oblivion/README.md): `GrassCacheOB.dll`, an xOBSE plugin, shows

@@ -26,6 +26,7 @@ namespace
     constexpr std::uintptr_t kStartFade = 0x011CA450 + 4;  // fGrassStartFadeDistance
     constexpr std::uintptr_t kSecondFade = 0x011CA498 + 4;  // fGrassFadeRange
     constexpr bool kSecondFadeIsEnd = false;
+    constexpr std::uintptr_t kSkipCells = 0x011CA534;  // not 0: UpdateGrass skips the cells
     // The scene graph, its camera, and a scene object's place in the world.
     char** const kSceneGraph = reinterpret_cast<char**>(0x011DEB7C);
     constexpr std::size_t kCamera = 0xAC, kWorldPosition = 0x8C, kFlags = 0x30;

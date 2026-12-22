@@ -47,7 +47,7 @@ everything else is built. A plugin that cannot be read at all ends the build.
 
 ## Not supported yet
 
-- Cells whose land has no heights are left to the game.
+- Cells whose land has no heights get no grass where there is a cache.
 - SpeedTree shrubs (`.spt`) and models without collision do not stop grass.
 - Distant grass uses the height of the real land, not of the distant land.
 - A stale cache is noticed only when a grass type changed, not moved land or

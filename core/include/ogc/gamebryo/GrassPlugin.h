@@ -1,11 +1,15 @@
 // Hands the game the grass of a cache file (CacheFormat.h) instead of letting it
-// make its own. The game still decides which chunks to show; it asks for one
-// grass type in one chunk at a time, at the one call replaced here. What the cache
-// does not know is left to the game.
+// make its own.
 //
-// Around the cells the game covers, it also shows grass on cells that are not
-// loaded, thinner with distance. A cell that is complete when the player gets
-// there stays; any other is taken away right before the game fills it.
+// In a worldspace that has a cache, the plugin alone decides what grass there is:
+// whole cells around the camera, thinner with distance, also where no cell is
+// loaded. The game's own work on its cells is switched off, because it removes what
+// is behind the camera and makes it again at every turn. The game still draws, and
+// a worldspace without a cache keeps its grass.
+//
+// Should the game's update not be as expected, the game decides which chunks to
+// show, and asks for one grass type in one chunk at a time, at the one call replaced
+// here. What the cache does not know is then left to the game.
 //
 // Oblivion and New Vegas do this with the same functions at other addresses. Each
 // plugin has them in its Engine.h, which comes before this header.
@@ -26,6 +30,7 @@
 #include <list>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -292,7 +297,7 @@ namespace
         return int(position) / 4096 - (position < 0 ? 1 : 0);  // as the game
     }
 
-    // Grass on the cells around the game's square.
+    // Grass that stays whole: the cells the game covers and those around them.
     class FarGrass
     {
     public:
@@ -301,40 +306,53 @@ namespace
         float startFade = 0.6f;      // of the whole distance
         std::int64_t budget = 1000;  // microseconds a frame
 
-        // Before the game updates its grass: give it the cells it covers, but
-        // for those that have all their plants already. Making these again would
-        // cost a visible pause at each cell border.
-        void BeforeUpdate(const Point& camera)
+        // At a grass update of the game: whether the plugin does it instead.
+        bool TakesOver(const Point& camera)
         {
             centerX_ = CellOf(camera.x);
             centerY_ = CellOf(camera.y);
             known_ = true;
-            Forget();
-            for (auto it = shown_.begin(); it != shown_.end();) {
-                it = Loaded(it->first) && it->second != kAll ? Remove(it) : std::next(it);
+            return Follow() != nullptr;
+        }
+
+        // Whether the camera is in another cell than at the last call.
+        bool Entered()
+        {
+            const Key key{ centerY_, centerX_ };
+            const bool entered = !entered_ || last_ != key;
+            entered_ = true;
+            last_ = key;
+            return entered;
+        }
+
+        // The cache of the worldspace the camera is in; none in a building. In
+        // another worldspace, the grass of the last one goes before any is added.
+        Cache* Follow()
+        {
+            auto* const tes = static_cast<char*>(*kTes);
+            if (!known_ || !tes || *reinterpret_cast<void**>(tes + kInterior)) {
+                return nullptr;
             }
+            const char* here = reinterpret_cast<GridCell>(kGridCell)(tes, centerX_, centerY_);
+            if (!here) {
+                return cache_;  // a free camera beyond the loaded cells
+            }
+            auto* const cache = CacheOf(*reinterpret_cast<const char* const*>(here + kCellWorldspace));
+            if (cache != cache_) {
+                Clear();
+                cache_ = cache;
+                entered_ = false;
+                missing_.assign(cache ? cache->Grasses().size() : 0, false);
+            }
+            return cache;
         }
 
         // Once a frame.
         void Work()
         {
             Forget();
-            auto* const tes = static_cast<char*>(*kTes);
-            if (!known_ || !tes || *reinterpret_cast<void**>(tes + kInterior) || !*kGrassNode) {
+            if (!Follow() || !*kGrassNode) {
                 return;
-            }
-            const char* here = reinterpret_cast<GridCell>(kGridCell)(tes, centerX_, centerY_);
-            auto* const cache =
-                here ? CacheOf(*reinterpret_cast<const char* const*>(here + kCellWorldspace)) : nullptr;
-            if (!cache) {
-                if (here) {
-                    Clear();
-                }
-                return;
-            }
-            if (cache != cache_) {
-                Clear();
-                cache_ = cache;
             }
             const auto start = Now();
             std::int64_t spent = 0;
@@ -354,29 +372,43 @@ namespace
             }
             if (adding_ && spent < budget) {
                 worked = true;
-                while (AddSlice() && more()) {}
+                const bool whole = Loaded(cell_);
+                while (AddSlice() && (more() || whole)) {}
                 if (adding_ && waited_ != 0) {
                     Settle();
                     return;  // for a model; the cells after this one would need it too
                 }
             }
             // Nearest first.
-            for (int ring = 1; ring <= cells && spent < budget; ++ring) {
+            for (int ring = 0; ring <= cells && spent < budget; ++ring) {
                 for (int y = -ring; y <= ring && spent < budget; ++y) {
                     for (int x = -ring; x <= ring && spent < budget;
                          x += y == -ring || y == ring ? 1 : 2 * ring) {
                         const Key key{ centerY_ + y, centerX_ + x };
                         const int share = Share(ring);
                         const auto old = shown_.find(key);
-                        if ((old != shown_.end() && old->second == share) || Loaded(key)) {
+                        const int had = old == shown_.end() ? 0 : old->second;
+                        if (old != shown_.end() && had == share) {
                             continue;
                         }
-                        // Also what the game left on a cell it no longer covers.
-                        reinterpret_cast<RemoveFromCell>(kRemoveFromCell)(key.second, key.first);
+                        // More plants join those that are there; fewer start again.
+                        const bool joins = had != 0 && had < share;
+                        const bool whole = Loaded(key);
+                        Prepare(key, joins ? had : 0, share);
+                        if (whole && !HasModels()) {
+                            adding_ = false;
+                            Settle();
+                            return;
+                        }
+                        // Also what the game made there.
+                        if (!joins) {
+                            reinterpret_cast<RemoveFromCell>(kRemoveFromCell)(key.second, key.first);
+                        }
                         shown_[key] = share;
+                        ++totals.farCells;
                         worked = true;
-                        Prepare(key, share);
-                        while (more() && AddSlice()) {}
+                        // In one go where the player is, so that no frame lacks a part.
+                        while ((more() || whole) && AddSlice()) {}
                         if (adding_) {
                             spent = budget;
                         }
@@ -389,13 +421,6 @@ namespace
                 totals.farTime += spent;
                 totals.farLongest = std::max(totals.farLongest, spent);
             }
-        }
-
-        // Whether the plants of a cell the game covers are ours.
-        bool Has(int cellX, int cellY) const
-        {
-            const auto cell = shown_.find({ cellY, cellX });
-            return cell != shown_.end() && cell->second == kAll;
         }
 
         float Distance() const { return (float(cells) + 0.5f) * 4096; }
@@ -419,7 +444,7 @@ namespace
             return std::max(std::abs(key.second - centerX_), std::abs(key.first - centerY_));
         }
 
-        // The game fills this cell itself.
+        // Where the player is: such a cell appears in one go.
         bool Loaded(const Key& key) const
         {
             return Ring(key) <= kGameRing && *kTes &&
@@ -459,8 +484,49 @@ namespace
             node_ = *kGrassNode;
         }
 
-        // Reads a cell; AddSlice then gives it to the game.
-        void Prepare(const Key& key, int share)
+        GrassParameters ParametersOf(std::size_t grass) const
+        {
+            const auto& entry = cache_->Grasses()[grass];
+            return { entry.model, entry.formId, entry.positionRange, entry.heightRange,
+                entry.colorRange, waveOffset_, entry.wavePeriod,
+                { entry.flags[0], entry.flags[1], entry.flags[2], 0 } };
+        }
+
+        // Gives up on a model that does not load.
+        void Miss(std::size_t grass)
+        {
+            Log("%s does not load: not shown", cache_->Grasses()[grass].model);
+            missing_[grass] = true;
+            points_[grass].clear();
+        }
+
+        // Whether the prepared cell can be added in one go. Asks for all the models
+        // it lacks.
+        bool HasModels()
+        {
+            bool all = true;
+            for (std::size_t grass = 0; adding_ && grass < points_.size(); ++grass) {
+                const auto parameters = ParametersOf(grass);
+                all = (points_[grass].empty() ||
+                          reinterpret_cast<CachedGeometry>(kCachedGeometry)(&parameters)) && all;
+            }
+            if (all || ++wholeWaited_ > kLongestWait) {
+                for (std::size_t grass = 0; !all && grass < points_.size(); ++grass) {
+                    const auto parameters = ParametersOf(grass);
+                    if (!points_[grass].empty() &&
+                        !reinterpret_cast<CachedGeometry>(kCachedGeometry)(&parameters)) {
+                        Miss(grass);
+                    }
+                }
+                wholeWaited_ = 0;
+                return true;
+            }
+            return false;
+        }
+
+        // Reads the plants of a cell from one share to another; AddSlice then gives
+        // them to the game.
+        void Prepare(const Key& key, int from, int share)
         {
             adding_ = false;
             const Cell* cell = cache_->Find(key.second, key.first);
@@ -476,12 +542,15 @@ namespace
             }
             const float x = float(key.second * 4096), y = float(key.first * 4096);
             for (const auto& chunk : cell->chunks) {
+                if (missing_[chunk.grass]) {
+                    continue;
+                }
                 const float cornerX = x + float(chunk.chunk % kChunksPerSide * kChunkSize);
                 const float cornerY = y + float(chunk.chunk / kChunksPerSide * kChunkSize);
                 for (std::uint32_t i = 0; i < chunk.plantCount; ++i) {
                     // A fixed order of the plants, so that fewer is a part of more.
                     const auto rank = (chunk.firstPlant + i) * 2654435761u >> 24;
-                    if (int(rank) >= share) {
+                    if (int(rank) < from || int(rank) >= share) {
                         continue;
                     }
                     const auto& plant = cell->plants[chunk.firstPlant + i];
@@ -493,7 +562,6 @@ namespace
             grass_ = first_ = 0;
             waited_ = 0;
             adding_ = true;
-            ++totals.farCells;
         }
 
         // Adds some plants of the prepared cell. False when it is complete, or has
@@ -513,18 +581,14 @@ namespace
             const auto seed = std::uint32_t(cell_.second * 4096 + 1) << 16 |
                 (std::uint32_t(cell_.first * 4096 + 1) & 0xFFFF);
             const auto count = std::min(points_[grass_].size() - first_, kSlice);
-            const auto& entry = grasses[grass_];
-            const GrassParameters parameters{ entry.model, entry.formId, entry.positionRange,
-                entry.heightRange, entry.colorRange, waveOffset_, entry.wavePeriod,
-                { entry.flags[0], entry.flags[1], entry.flags[2], 0 } };
+            const auto parameters = ParametersOf(grass_);
             // The game drops plants whose model is still loading.
             if (!reinterpret_cast<CachedGeometry>(kCachedGeometry)(&parameters)) {
                 if (++waited_ <= kLongestWait) {
                     return false;
                 }
-                Log("%s does not load: not shown far away", entry.model);
+                Miss(grass_);
                 waited_ = 0;
-                first_ = points_[grass_].size();
                 return true;
             }
             waited_ = 0;
@@ -552,8 +616,12 @@ namespace
         bool adding_{};
         Key cell_{};
         std::size_t grass_{}, first_{};
-        int waited_{};  // frames, for the model of grass_
+        int waited_{};       // frames, for the model of grass_
+        int wholeWaited_{};  // frames, for the models of a cell where the player is
         bool unsettled_{};
+        std::vector<bool> missing_;  // by grass: its model does not load
+        bool entered_{};
+        Key last_{};
     } farGrass;
 
     // Hides grass that the land hides anyway. The game draws up to 228 plants of
@@ -745,12 +813,21 @@ namespace
         bool underground_{};  // or in a hole of the land: hide nothing
     } culling;
 
+    bool takenOver;  // the current worldspace, by the plugin
     UpdateGrass gameUpdateGrass[std::size(kUpdateGrassCalls)];
 
     template <std::size_t Call>
     void __cdecl OnUpdateGrass(Point camera, Point direction, float angle)
     {
-        farGrass.BeforeUpdate(camera);
+        // The game's update still makes the scene node and sets the fading. Where the
+        // plugin has taken over, it skips the cells. It looks at them once in each
+        // cell entered, for grass that the cache does not know; see OnCreateGrass.
+        takenOver = farGrass.TakesOver(camera);
+        auto& skip = *reinterpret_cast<std::uint8_t*>(kSkipCells);
+        const auto skipBefore = skip;
+        if (takenOver && !farGrass.Entered()) {
+            skip = 1;
+        }
         // The game saves these two settings, so they change only for this call.
         auto& start = *reinterpret_cast<float*>(kStartFade);
         auto& second = *reinterpret_cast<float*>(kSecondFade);
@@ -762,6 +839,17 @@ namespace
         gameUpdateGrass[Call](camera, direction, angle);
         start = startBefore;
         second = secondBefore;
+        skip = skipBefore;
+    }
+
+    // Says once for each grass that the game has and the cache does not.
+    void CheckGrass(Cache* cache, const GrassParameters& parameters)
+    {
+        static std::set<std::uint32_t> told;
+        if (cache && cache->Grass(parameters) < 0 && told.insert(parameters.formId).second) {
+            Log("grass %08X (%s) is not in the cache and not shown: build the cache again",
+                unsigned(parameters.formId), parameters.model);
+        }
     }
 
     bool AddFromCache(int cellX, int cellY, void* land, std::uint32_t seed, const Point& corner,
@@ -776,9 +864,6 @@ namespace
         const Cell* cell = grass < 0 ? nullptr : cache->Find(cellX, cellY);
         if (!cell) {
             return false;
-        }
-        if (farGrass.Has(cellX, cellY)) {
-            return true;
         }
         const int chunkX = (int(corner.x) - cellX * 4096) / kChunkSize;
         const int chunkY = (int(corner.y) - cellY * 4096) / kChunkSize;
@@ -813,6 +898,11 @@ namespace
         const float* densities, float fade, float range, std::uint32_t waterDistance,
         int waterState, float waterHeight, std::uint32_t minSlope, std::uint32_t maxSlope)
     {
+        if (takenOver) {
+            farGrass.SeeWaveOffset(parameters->waveOffset);
+            CheckGrass(CacheOf(WorldspaceOf(cellX, cellY, land)), *parameters);
+            return;
+        }
         if (!AddFromCache(cellX, cellY, land, seed, *corner, node, parameters)) {
             ++totals.leftToGame;
             gameCreateGrass(cellX, cellY, quad, land, seed, corner, node, camera, parameters,
@@ -841,14 +931,14 @@ namespace
         bool expected = ((Target(kUpdateGrassCalls[Call]) != 0) && ...);
         expected = expected && CoverEveryCell();
         if (!expected) {
-            Log("the game's grass update is not as expected: no distant grass");
+            Log("the game's grass update is not as expected: the game keeps control, no distant grass");
             farGrass.cells = 0;
             return;
         }
         ((gameUpdateGrass[Call] = reinterpret_cast<UpdateGrass>(Target(kUpdateGrassCalls[Call])),
              Redirect(kUpdateGrassCalls[Call],
                  reinterpret_cast<std::uintptr_t>(&OnUpdateGrass<Call>))), ...);
-        Log("distant grass up to %d cells away", farGrass.cells);
+        Log("the plugin does all grass, up to %d cells away", farGrass.cells);
     }
 
     void ReadSettings()
@@ -857,7 +947,7 @@ namespace
         const auto number = [&](const char* name, int normal, int low, int high) {
             return std::clamp(int(GetPrivateProfileIntA("DistantGrass", name, normal, file)), low, high);
         };
-        farGrass.cells = number("Cells", farGrass.cells, 0, 20);
+        farGrass.cells = number("Cells", farGrass.cells, kGameRing, 20);
         farGrass.thin = number("ThinWithDistance", 1, 0, 1) != 0;
         farGrass.startFade = float(number("StartFadePercent", 60, 0, 99)) / 100.0f;
         farGrass.budget = number("MicrosecondsPerFrame", 1000, 100, 20000);
@@ -889,14 +979,12 @@ namespace
             return;
         }
         if (create != kCreateGrass) {
-            Log("another plugin hooks grass creation (%08X); it gets what the cache lacks",
+            Log("another plugin hooks grass creation (%08X); it is used only where there is no cache",
                 unsigned(create));
         }
         gameCreateGrass = reinterpret_cast<CreateGrass>(create);
         Redirect(kCreateGrassCall, reinterpret_cast<std::uintptr_t>(&OnCreateGrass));
-        if (farGrass.cells > kGameRing) {
-            InstallFar(std::make_index_sequence<std::size(kUpdateGrassCalls)>{});
-        }
+        InstallFar(std::make_index_sequence<std::size(kUpdateGrassCalls)>{});
         Log("grass comes from the cache");
     }
 
@@ -908,16 +996,16 @@ namespace
             Install();
             return;
         }
-        if (!caches.empty() && farGrass.cells > kGameRing) {
+        if (!caches.empty() && farGrass.cells != 0) {
             farGrass.Work();
         }
         if (!caches.empty()) {
             culling.Work();
         }
         if (frames % 3600 == 0 && !caches.empty()) {
-            Log("%llu chunks and %llu plants from the cache, %llu chunks left to the game",
+            Log("asked by the game: %llu chunks and %llu plants from the cache, %llu chunks left to it",
                 totals.chunks, totals.plants, totals.leftToGame);
-            Log("distant: %llu cells, %llu plants added in %lld ms, at most %lld us in a frame",
+            Log("whole cells: %llu, with %llu plants, added in %lld ms, at most %lld us in a frame",
                 totals.farCells, totals.farPlants, totals.farTime / 1000, totals.farLongest);
             Log("behind hills: %u of %u plants hidden; %lld us a frame, %u frames a sweep",
                 culling.hiddenPlants, culling.allPlants, culling.time / std::max(1u, culling.frames),

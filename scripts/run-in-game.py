@@ -188,6 +188,9 @@ def main() -> int:
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda *_: sys.exit("stopped"))
     steps = args.steps.read_text()
+    if args.play:  # the person's own settings, but for where the game starts
+        INI["General"] = {}
+        del INI["Display"]
     # Oblivion draws nothing until its main menu closes, and `cow` does not close it.
     start = re.search(r"(?m)^cmd cow (\S+) (\S+) (\S+)", steps)
     if suffix == "OB" and start:
@@ -221,7 +224,7 @@ def main() -> int:
                         ignore=shutil.ignore_patterns("saves", "Saves", "*backups*", "*.2026_*"))
         (profile / "saves").mkdir()
         for name in profile.iterdir():
-            if name.name.lower() in game["inis"] and not name.is_symlink() and not args.play:
+            if name.name.lower() in game["inis"] and not name.is_symlink():
                 edit_ini(name)
         # Mods the list writes its files to: here everything goes to overwrite.
         own = profile / "settings.ini"

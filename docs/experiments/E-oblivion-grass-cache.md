@@ -1,6 +1,6 @@
 # Experiment: Oblivion's grass from a cache
 
-- Status: Answered; follow-ups below
+- Status: Answered
 - Priority: P1
 
 ## Question
@@ -52,6 +52,30 @@ density 1 (the game's) and 4, 12 cells. Captures in `captures/private/oblivion/`
   runner starts in the first `cow`'s cell with `sStartingWorld` and
   `sStartingCellX/Y`.
 
+## The game's own grass update
+
+Seen by a player: turning a free camera removes the grass behind it.
+
+- **Confirmed** (code): `UpdateGrassForCell` (0x004EB3F0; New Vegas 0x0057D4F0)
+  removes chunks more than 512 units away that are outside twice the update angle,
+  and asks for them again later. This applied to every near cell that the plugin did
+  not hold whole.
+- **Confirmed** (code): it returns at once when a byte is not 0: 0x00B360A4, New
+  Vegas 0x011CA534. Nothing else in either game's code refers to that byte.
+  `UpdateGrass` still makes the scene node and sets the fading.
+- The plugin sets the byte during `UpdateGrass` where there is a cache, but for one
+  pass in each cell entered, which only looks for grass the cache lacks.
+- **Confirmed** (OME, density 4, 12 cells, a player's session of 92 s): the grass
+  behind the camera stays when turning. The game made and asked for none; the plugin
+  filled 930 cells, at most 5.5 ms in a frame.
+- **Unknown:** New Vegas with this change; in Oblivion, going in and out of a building
+  and changing worldspace. To close: do these in game.
+
+## Default density
+
+Density 2 with 12 cells is the recommended setting: the player found 4 very dense
+beside New Vegas at 4. Density 2 has not been run in game yet.
+
 ## Open
 
 - **Unknown:** the game hangs after a teleport to Tamriel -9 -13, also without the
@@ -61,4 +85,3 @@ density 1 (the game's) and 4, 12 cells. Captures in `captures/private/oblivion/`
   plugins that change grass, such as Oblivion Reloaded.
 - **Unknown:** whether the simplified distant land hides some of the grass: some far
   slopes stay bare, which can also be land without grass.
-- **Unknown:** the best default density. 4 with 12 cells ran well here.

@@ -23,6 +23,7 @@ namespace
     constexpr std::uintptr_t kStartFade = 0x00B09B10;   // fGrassStartFadeDistance
     constexpr std::uintptr_t kSecondFade = 0x00B09B18;  // fGrassEndDistance
     constexpr bool kSecondFadeIsEnd = true;
+    constexpr std::uintptr_t kSkipCells = 0x00B360A4;  // not 0: UpdateGrass skips the cells
     // The one call of the game's work for a frame.
     constexpr std::uintptr_t kFrameCall = 0x0040F270;
     constexpr std::uintptr_t kFrame = 0x0040D800;

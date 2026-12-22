@@ -14,8 +14,8 @@ layout to match, because its random numbers start from the clock.
 2. **Done:** the [compiler](../oblivion/README.md), for the base game and a
    modded list.
 3. **Done:** the OBSE plugin, with distant grass, seen in game
-   ([test](experiments/E-oblivion-grass-cache.md)). To do: a default density, and a
-   test in a heavily modded list.
+   ([test](experiments/E-oblivion-grass-cache.md)). Density 2 is the
+   recommended setting. To do: a test in a heavily modded list.
 4. SpeedTree trunks: 20% of outdoor objects are `.spt`, which we cannot read, so
    grass grows through trees.
 5. Mod Organizer window, release.

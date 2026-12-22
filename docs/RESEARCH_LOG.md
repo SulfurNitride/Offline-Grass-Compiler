@@ -1,5 +1,13 @@
 # Research log
 
+## 2026-12-22 - Both games can skip their own grass cells
+
+**Confirmed** (code of both executables; decompilations `tes4decomp-public` 56de3ba,
+`TESTerrainLODManager.cpp:626`, and `fnv_decomp` 091be58, `testerrainlodmanager.cpp:505`):
+`UpdateGrassForCell` returns at once when a byte is not 0, at 0x00B360A4 in Oblivion
+and 0x011CA534 in New Vegas. Otherwise it removes near grass outside the camera's view.
+With the byte set, Oblivion's grass stays; New Vegas is untested: [experiment](experiments/E-oblivion-grass-cache.md).
+
 ## 2026-12-22 - Oblivion takes grass from a plugin
 
 **Confirmed** in the running game: the grass functions are at the addresses of the

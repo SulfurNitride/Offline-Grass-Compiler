@@ -18,7 +18,7 @@ It works as the [New Vegas](../fallout-nv/README.md) compiler does, with the sam
 options. How the game differs: [oblivion-grass](../docs/research/oblivion-grass.md).
 
     scripts/mo2_inputs.py --instance DIR --profile NAME > inputs.txt
-    build/linux/oblivion_grass_compiler --out Grass --arguments inputs.txt
+    build/linux/oblivion_grass_compiler --out Grass --arguments inputs.txt --density 2
     scripts/build-game-plugins.sh
     fallout-nv/oracle/steps/distant.py Tamriel -8 5 3900 WeyeTheWawnetInn > steps.txt
     scripts/run-in-game.py --instance DIR --from PROFILE --steps steps.txt --out DIR \
@@ -28,5 +28,7 @@ options. How the game differs: [oblivion-grass](../docs/research/oblivion-grass.
 |---|---|---|
 | density 1, as the game | 14 million | 157 MB |
 | density 4 | 56 million | 581 MB |
+
+Density 2 is the recommended setting; 4 is very dense in this game.
 
 Not read: SpeedTree trees, so grass grows through trunks.
