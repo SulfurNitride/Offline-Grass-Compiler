@@ -81,18 +81,36 @@ class Kept:
                 os.utime(path, ns=(before[2], before[2]))
 
 
-class Logs:
-    """The log files inside the instance's mods, which plugins write in place."""
+class InPlace:
+    """Files of the instance that the manager and the game write where they are:
+    plugins get new dates, and mods rewrite their settings and logs."""
 
-    def __init__(self, mods: Path):
-        self.files = {path: (path.read_bytes(), path.stat().st_mtime_ns)
-                      for path in mods.glob("**/*.[lL][oO][gG]") if path.is_file()}
+    TEXT = (".ini", ".log", ".txt", ".json", ".xml", ".toml", ".cfg")
 
-    def restore(self) -> None:
-        for path, (data, when) in self.files.items():
-            if path.stat().st_mtime_ns != when:
+    def __init__(self, *folders: Path):
+        self.files = {}
+        for folder in folders:
+            for path in folder.rglob("*"):
+                if path.is_file() and not path.is_symlink():
+                    info = path.stat()
+                    small = path.suffix.lower() in self.TEXT and info.st_size < 4 << 20
+                    self.files[path] = (path.read_bytes() if small else None, info.st_size, info.st_mtime_ns)
+
+    def restore(self, moved: Path, root: Path) -> None:
+        for path, (data, size, when) in self.files.items():
+            info = path.stat() if path.exists() else None
+            if info and info.st_mtime_ns == when and info.st_size == size:
+                continue
+            if data is None and (not info or info.st_size != size):
+                print(f"changed, and not kept: {path}")
+                continue
+            if data is not None:
+                if info:
+                    target = moved / path.relative_to(root)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(path, target)
                 path.write_bytes(data)
-                os.utime(path, ns=(when, when))
+            os.utime(path, ns=(when, when))
 
 
 def screenshot(names: tuple[str, ...], path: Path) -> None:
@@ -191,7 +209,7 @@ def main() -> int:
     documents = Kept(args.documents / game["documents"])
     source = Kept(args.instance / "profiles" / args.source)
     root = Kept(game_folder)
-    logs = Logs(args.instance / "mods")
+    in_place = InPlace(args.instance / "mods", args.instance / "overwrite")
     # The manager may leave links to the real profile here: nothing may write through them.
     for path, content in documents.files.items():
         if isinstance(content, str):
@@ -295,7 +313,7 @@ def main() -> int:
                 shutil.move(path, target)
         documents.restore(out / "documents")
         root.restore(out / "game")
-        logs.restore()
+        in_place.restore(out / "rewritten", args.instance)
         source.restore(out / "profile")
         shutil.rmtree(profile, ignore_errors=True)
         shutil.rmtree(mod, ignore_errors=True)

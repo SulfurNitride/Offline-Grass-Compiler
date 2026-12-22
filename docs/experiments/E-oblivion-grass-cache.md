@@ -31,6 +31,17 @@ density 1 (the game's) and 4, 12 cells. Captures in `captures/private/oblivion/`
   | walking | 3.2 | 8.5 | 5.9 | 12.0 |
 
   Up to 229,000 plants were in the scene at density 1, 914,000 at density 4.
+- Open country (Gold Coast, cell -46 1), 2560x1440, density 4, standing still,
+  one run each, median frame in ms:
+
+  | Cells | low view, east | high view, east | high view, south |
+  |---|---:|---:|---:|
+  | 1 (no distant grass) | 1.7 | 1.5 | 1.5 |
+  | 12 | 4.2 | 3.2 | 3.2 |
+  | 20 | 4.3 | 3.2 | 3.2 |
+
+  From 12 to 20 cells only 54,000 plants are added, thinned as they are, and little
+  is seen of them. No floating grass was seen in these pictures.
 - **Confirmed:** drawing a grass group before it has properties crashes at
   0x007E6186. `UpdateGrass` ends by updating the grass node (0x00707370) and its
   properties (0x00707610); the plugin now does so after adding distant grass.
@@ -48,4 +59,6 @@ density 1 (the game's) and 4, 12 cells. Captures in `captures/private/oblivion/`
   each time.
 - **Unknown:** how it runs with heavily modded lists, on Windows, and beside other
   plugins that change grass, such as Oblivion Reloaded.
-- **Unknown:** the best default density.
+- **Unknown:** whether the simplified distant land hides some of the grass: some far
+  slopes stay bare, which can also be land without grass.
+- **Unknown:** the best default density. 4 with 12 cells ran well here.
