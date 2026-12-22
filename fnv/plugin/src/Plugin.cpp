@@ -334,11 +334,26 @@ namespace
                 cache_ = cache;
             }
             const auto start = Now();
-            for (auto it = shown_.begin(); it != shown_.end();) {
-                it = Ring(it->first) > cells + 1 ? Remove(it) : std::next(it);
+            std::int64_t spent = 0;
+            const auto more = [&] {
+                spent = Now() - start;
+                return spent < budget;
+            };
+            bool worked = false;
+            for (auto it = shown_.begin(); it != shown_.end() && spent < budget;) {
+                if (Ring(it->first) <= cells + 1) {
+                    ++it;
+                    continue;
+                }
+                it = Remove(it);
+                worked = true;
+                more();
+            }
+            if (adding_ && spent < budget) {
+                worked = true;
+                while (AddSlice() && more()) {}
             }
             // Nearest first.
-            std::int64_t spent = 0;
             for (int ring = 1; ring <= cells && spent < budget; ++ring) {
                 for (int y = -ring; y <= ring && spent < budget; ++y) {
                     for (int x = -ring; x <= ring && spent < budget;
@@ -351,13 +366,15 @@ namespace
                         }
                         // Also what the game left on a cell it no longer covers.
                         reinterpret_cast<RemoveFromCell>(kRemoveFromCell)(key.second, key.first);
-                        Add(key, share);
                         shown_[key] = share;
-                        spent = Now() - start;
+                        worked = true;
+                        Prepare(key, share);
+                        while (more() && AddSlice()) {}
                     }
                 }
             }
-            if (spent != 0) {
+            if (worked) {
+                spent = Now() - start;
                 totals.farTime += spent;
                 totals.farLongest = std::max(totals.farLongest, spent);
             }
@@ -393,6 +410,7 @@ namespace
         Shown::iterator Remove(Shown::iterator it)
         {
             reinterpret_cast<RemoveFromCell>(kRemoveFromCell)(it->first.second, it->first.first);
+            adding_ = adding_ && it->first != cell_;
             return shown_.erase(it);
         }
 
@@ -409,12 +427,15 @@ namespace
             const bool empty = reinterpret_cast<GrassMap>(kGrassMap)()[3] == 0;
             if (empty || node_ != *kGrassNode) {
                 shown_.clear();
+                adding_ = false;
             }
             node_ = *kGrassNode;
         }
 
-        void Add(const Key& key, int share)
+        // Reads a cell; AddSlice then gives it to the game.
+        void Prepare(const Key& key, int share)
         {
+            adding_ = false;
             const Cell* cell = cache_->Find(key.second, key.first);
             if (!cell) {
                 return;
@@ -441,25 +462,41 @@ namespace
                     lights_[chunk.grass].push_back(float(plant.light) / 255.0f);
                 }
             }
-            // The game names grass by chunk corners; one unit off is never one.
-            const auto seed = std::uint32_t(key.second * 4096 + 1) << 16 |
-                (std::uint32_t(key.first * 4096 + 1) & 0xFFFF);
-            for (std::size_t grass = 0; grass < grasses.size(); ++grass) {
-                const auto count = std::min<std::size_t>(points_[grass].size(), 0xFFFF);
-                if (count == 0) {
-                    continue;
-                }
-                const auto& entry = grasses[grass];
-                const GrassParameters parameters{ entry.model, entry.formId, entry.positionRange,
-                    entry.heightRange, entry.colorRange, waveOffset_, entry.wavePeriod,
-                    { entry.flags[0], entry.flags[1], entry.flags[2], 0 } };
-                reinterpret_cast<AddGrass>(kAddGrass)(seed, key.second, key.first, *kGrassNode,
-                    &parameters, points_[grass].data(), lights_[grass].data(), std::uint32_t(count));
-                totals.farPlants += count;
-            }
+            cell_ = key;
+            grass_ = first_ = 0;
+            adding_ = true;
             ++totals.farCells;
         }
 
+        // Adds some plants of the prepared cell. False when it is complete.
+        bool AddSlice()
+        {
+            const auto& grasses = cache_->Grasses();
+            while (grass_ < grasses.size() && first_ >= points_[grass_].size()) {
+                ++grass_;
+                first_ = 0;
+            }
+            if (grass_ >= grasses.size()) {
+                adding_ = false;
+                return false;
+            }
+            // The game names grass by chunk corners; one unit off is never one.
+            const auto seed = std::uint32_t(cell_.second * 4096 + 1) << 16 |
+                (std::uint32_t(cell_.first * 4096 + 1) & 0xFFFF);
+            const auto count = std::min(points_[grass_].size() - first_, kSlice);
+            const auto& entry = grasses[grass_];
+            const GrassParameters parameters{ entry.model, entry.formId, entry.positionRange,
+                entry.heightRange, entry.colorRange, waveOffset_, entry.wavePeriod,
+                { entry.flags[0], entry.flags[1], entry.flags[2], 0 } };
+            reinterpret_cast<AddGrass>(kAddGrass)(seed, cell_.second, cell_.first, *kGrassNode,
+                &parameters, points_[grass_].data() + first_, lights_[grass_].data() + first_,
+                std::uint32_t(count));
+            first_ += count;
+            totals.farPlants += count;
+            return true;
+        }
+
+        static constexpr std::size_t kSlice = 1024;  // plants
         Shown shown_;  // cell -> share
         Cache* cache_{};
         void* node_{};
@@ -468,6 +505,10 @@ namespace
         float waveOffset_{ 1.75f };
         std::vector<std::vector<Point>> points_;
         std::vector<std::vector<float>> lights_;
+        // The cell being added, and where in points_ to go on.
+        bool adding_{};
+        Key cell_{};
+        std::size_t grass_{}, first_{};
     } farGrass;
 
     UpdateGrass gameUpdateGrass[std::size(kUpdateGrassCalls)];

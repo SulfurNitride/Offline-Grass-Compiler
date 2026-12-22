@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -49,6 +50,7 @@ namespace fnvgrass
     struct World
     {
         std::uint32_t formId{};
+        std::string name;  // editor id
         std::map<CellCoordinates, Land> lands;
         std::map<std::uint32_t, std::vector<std::uint32_t>> textureGrasses;
         std::map<std::uint32_t, Grass> grasses;
@@ -56,7 +58,11 @@ namespace fnvgrass
         std::map<std::string, std::size_t> notes;  // what was skipped, and why
     };
 
-    // Throws std::runtime_error. FormIDs are those of the running game.
+    // Hands the worldspace of that name to `use`, or with an empty name every
+    // one, by name. Throws std::runtime_error. FormIDs are those of the running
+    // game.
+    void LoadWorlds(const std::vector<std::filesystem::path>& plugins,
+        const std::string& worldspace, const std::function<void(World)>& use);
     World LoadWorld(const std::vector<std::filesystem::path>& plugins,
         const std::string& worldspace);
 }

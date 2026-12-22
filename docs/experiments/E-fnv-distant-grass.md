@@ -43,9 +43,23 @@ The fade settings are changed only during the game's update call.
   held its limit of about 120 FPS for most of the session (median 8.3 ms).
 - User's reading of a GPU monitor: about 20% lower use with the mod off. Not
   measured by us; it covers the dense near grass and the distant grass together.
+- **Confirmed** (tour of all 15 maps with grass, 23 stops, captures `tour`,
+  `tour2`, `tour3`): grass shows in every map visited. Adding whole cells took up
+  to 18.8 ms in a frame in dense places; in slices of 1,024 plants at most 1.5 ms
+  for the same 1,104,522 plants.
+- **Confirmed:** jumping from Caesar's camp to the Strip in this list crashes in
+  an actor's package (`VMS18ChaunceyPatrol`), at the same address with and without
+  the plugin. Not ours; the tour goes on in a second run.
+- **Confirmed:** 3 chunks were left to the game, after the stops in the
+  Greenhouse and Lucky 38 maps. **Inference:** they lie in cells whose land has no
+  heights, which the cache does not list.
 
 ## Open
 
+- Walking through a dense area (captures `dense`, `dense-off`, 720p): the slowest
+  frames are the game's own update of the near cells, 7.3 ms at a cell border
+  against 3.1 without distant grass, and single frames of 20 against 10 ms outside
+  grass updates. Not explained yet; for the performance work.
 - **Unknown:** how far distant land lies from the real land, and so whether
   grass floats or sinks there. Nothing stood out in the pictures or to the
   user. Skyrim's distant grass has the same limit.
@@ -53,4 +67,3 @@ The fade settings are changed only during the game's update call.
   before and after the walk were looked at.
 - Uncapped frame cost at 4K, in dense areas, and with more than 6 cells;
   how much of the GPU use is near and how much is distant grass.
-- Other worldspaces.

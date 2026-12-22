@@ -16,9 +16,10 @@ using namespace fnvgrass;
 namespace
 {
     constexpr const char* kUsage =
-        "usage: fnv_grass_compiler --worldspace NAME --out FILE [options] PLUGIN...\n"
+        "usage: fnv_grass_compiler --out FOLDER [options] PLUGIN...\n"
         "                          [--loose DATA_FOLDER | --bsa FILE]...\n"
         "  Plugins in load order; asset sources with the winning one first.\n"
+        "  --worldspace NAME       only this one, and --out names a file\n"
         "  --arguments FILE        more arguments, one per line\n"
         "  --density N             plants per area, 1 = as the game (default 1)\n"
         "  --texture-threshold N   fTexturePctThreshold (0)\n"
@@ -109,8 +110,8 @@ try {
             plugins.emplace_back(name);
         }
     }
-    if (worldspace.empty() || out.empty() || plugins.empty()) {
-        throw Usage("--worldspace, --out and plugins are required");
+    if (out.empty() || plugins.empty()) {
+        throw Usage("--out and plugins are required");
     }
 
     const auto start = std::chrono::steady_clock::now();
@@ -122,75 +123,88 @@ try {
     const auto notes = [](const std::map<std::string, std::size_t>& list) {
         for (const auto& [note, count] : list) std::printf("    %zu %s\n", count, note.c_str());
     };
-    const auto world = LoadWorld(plugins, worldspace);
-    report(std::to_string(world.lands.size()) + " cells with land, " +
-        std::to_string(world.objects.size()) + " objects");
-    notes(world.notes);
+    if (worldspace.empty()) std::filesystem::create_directories(out);
+    std::size_t files = 0;
+    LoadWorlds(plugins, worldspace, [&](const World& world) {
+        if (world.lands.empty()) return;
+        report(world.name + ": " + std::to_string(world.lands.size()) + " cells with land, " +
+            std::to_string(world.objects.size()) + " objects");
+        notes(world.notes);
 
-    std::vector<CellCoordinates> cells;
-    for (const auto& [cell, land] : world.lands) {
-        if (radius < 0 || std::max(std::abs(cell.second - centerX),
-                std::abs(cell.first - centerY)) <= radius) {
-            cells.push_back(cell);
-        }
-    }
-
-    ObjectWorld objects;
-    std::map<std::uint32_t, std::optional<ogc::GrassObjectBounds>> bounds;
-    Allowed allowed;
-    if (checkObjects) {
-        objects = LoadObjects(world, assets, threads);
-        report("objects loaded");
-        notes(objects.notes);
-        if (!missing.empty()) {
-            std::ofstream list(missing);
-            for (const auto& [model, count] : objects.missing) list << count << "\t" << model << "\n";
-        }
-        for (const auto& [id, grass] : world.grasses) {
-            const auto asset = ogc::ResolveGrassModelAsset(grass.record.model, assets);
-            bounds[id] = asset ? GrassBounds(asset.bytes) : std::nullopt;
-            if (!bounds[id]) {
-                std::printf("    no size for grass %s; checked as a point\n",
-                    grass.record.model.c_str());
+        std::vector<CellCoordinates> cells;
+        for (const auto& [cell, land] : world.lands) {
+            if (radius < 0 || std::max(std::abs(cell.second - centerX),
+                    std::abs(cell.first - centerY)) <= radius) {
+                cells.push_back(cell);
             }
         }
-        // Static, animated static, trees, terrain, ground. Not: clutter and
-        // props that move, wire fences (3, transparent), triggers, water.
-        ogc::NgioCapsuleSettings capsule;
-        capsule.improved = true;
-        capsule.layerMask = 1ull << 1 | 1ull << 2 | 1ull << 9 | 1ull << 13 | 1ull << 17;
-        allowed = [&, capsule](std::uint32_t grass, const std::array<float, 3>& position,
-                      const std::array<float, 3>& normal) {
-            const ogc::NgioWorldSceneQuery query(*objects.collision, 0u, capsule, {});
-            ogc::GrassSceneCandidate candidate;
-            candidate.runtimeGrassFormId = grass;
-            candidate.terrainPosition = position;
-            candidate.terrainNormal = normal;
-            candidate.objectBounds = bounds.at(grass);
-            return query.Evaluate(candidate).status == ogc::GrassSceneQueryStatus::accepted;
-        };
-    }
 
-    std::vector<PlacedCell> placed(cells.size());
-    std::vector<Counts> counts(cells.size());
-    Parallel(cells.size(), threads, [&](std::size_t i) {
-        placed[i] = PlaceCell(world, cells[i], settings, allowed, counts[i]);
+        ObjectWorld objects;
+        std::map<std::uint32_t, std::optional<ogc::GrassObjectBounds>> bounds;
+        Allowed allowed;
+        if (checkObjects) {
+            objects = LoadObjects(world, assets, threads);
+            report("objects loaded");
+            notes(objects.notes);
+            if (!missing.empty()) {
+                std::ofstream list(missing);
+                for (const auto& [model, count] : objects.missing) list << count << "\t" << model << "\n";
+            }
+            for (const auto& [id, grass] : world.grasses) {
+                const auto asset = ogc::ResolveGrassModelAsset(grass.record.model, assets);
+                bounds[id] = asset ? GrassBounds(asset.bytes) : std::nullopt;
+                if (!bounds[id]) {
+                    std::printf("    no size for grass %s; checked as a point\n",
+                        grass.record.model.c_str());
+                }
+            }
+            // Static, animated static, trees, terrain, ground. Not: clutter and
+            // props that move, wire fences (3, transparent), triggers, water.
+            ogc::NgioCapsuleSettings capsule;
+            capsule.improved = true;
+            capsule.layerMask = 1ull << 1 | 1ull << 2 | 1ull << 9 | 1ull << 13 | 1ull << 17;
+            allowed = [&, capsule](std::uint32_t grass, const std::array<float, 3>& position,
+                          const std::array<float, 3>& normal) {
+                const ogc::NgioWorldSceneQuery query(*objects.collision, 0u, capsule, {});
+                ogc::GrassSceneCandidate candidate;
+                candidate.runtimeGrassFormId = grass;
+                candidate.terrainPosition = position;
+                candidate.terrainNormal = normal;
+                candidate.objectBounds = bounds.at(grass);
+                return query.Evaluate(candidate).status == ogc::GrassSceneQueryStatus::accepted;
+            };
+        }
+
+        std::vector<PlacedCell> placed(cells.size());
+        std::vector<Counts> counts(cells.size());
+        Parallel(cells.size(), threads, [&](std::size_t i) {
+            placed[i] = PlaceCell(world, cells[i], settings, allowed, counts[i]);
+        });
+        Counts total;
+        for (const auto& count : counts) {
+            total.tried += count.tried;
+            total.water += count.water;
+            total.slope += count.slope;
+            total.noLand += count.noLand;
+            total.blocked += count.blocked;
+            total.placed += count.placed;
+        }
+        report(std::to_string(total.placed) + " plants in " + std::to_string(cells.size()) +
+            " cells; not placed: " + std::to_string(total.blocked) + " in objects, " +
+            std::to_string(total.slope) + " slope, " + std::to_string(total.water) + " water, " +
+            std::to_string(total.noLand) + " no land");
+        const auto file = worldspace.empty() ?
+            std::filesystem::path(out) / (world.name + ".fnvgrass") : std::filesystem::path(out);
+        if (total.tried == 0) {
+            std::filesystem::remove(file);  // of an earlier build
+            report("no grass there: no file");
+            return;
+        }
+        const auto bytes = WriteCache(file, world, cells, placed);
+        ++files;
+        report("wrote " + file.string() + ", " + std::to_string(bytes) + " bytes");
     });
-    Counts total;
-    for (const auto& count : counts) {
-        total.tried += count.tried;
-        total.water += count.water;
-        total.slope += count.slope;
-        total.noLand += count.noLand;
-        total.blocked += count.blocked;
-        total.placed += count.placed;
-    }
-    report(std::to_string(total.placed) + " plants in " + std::to_string(cells.size()) +
-        " cells; not placed: " + std::to_string(total.blocked) + " in objects, " +
-        std::to_string(total.slope) + " slope, " + std::to_string(total.water) + " water, " +
-        std::to_string(total.noLand) + " no land");
-    const auto bytes = WriteCache(out, world, cells, placed);
-    report("wrote " + out + ", " + std::to_string(bytes) + " bytes");
+    report(std::to_string(files) + " files written");
 } catch (const Usage& error) {
     std::cerr << "error: " << error.what() << "\n" << kUsage;
     return 2;

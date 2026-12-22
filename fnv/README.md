@@ -18,11 +18,11 @@ on a developer's machine; nothing here is packaged for players yet.
     fnv/scripts/build-plugins.sh        # needs the fnv-display-tweaks-builder image
 
     fnv/scripts/mo2_inputs.py --instance DIR --profile NAME > inputs.txt
-    build/fnv-compiler/fnv_grass_compiler --worldspace WastelandNV \
-        --out WastelandNV.fnvgrass --arguments inputs.txt [--density 6]
+    build/fnv-compiler/fnv_grass_compiler --out Grass \
+        --arguments inputs.txt [--density 6]
 
     fnv/oracle/scripts/run.py --instance DIR --from PROFILE --out DIR \
-        --steps fnv/oracle/steps/far.txt [--cache WastelandNV.fnvgrass]
+        --steps fnv/oracle/steps/far.txt [--cache Grass/WastelandNV.fnvgrass]
 
 `run.py` works on a copy of the profile and undoes everything afterwards. The
 game needs the 4 GB patch. Steps are one per line: `cmd` (a console command),
@@ -34,7 +34,7 @@ game needs the 4 GB patch. Steps are one per line: `cmd` (a console command),
 
 ## Not supported yet
 
-- One worldspace per run, and only worldspaces with land of their own.
+- Cells whose land has no heights are left to the game.
 - SpeedTree shrubs (`.spt`) and models without collision do not stop grass.
 - Distant grass uses the height of the real land, not of the distant land.
 - A stale cache is noticed only when a grass type changed, not moved land or

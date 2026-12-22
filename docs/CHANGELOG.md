@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-21 - All maps of New Vegas in one run
+
+- `fnv_grass_compiler` builds every worldspace that has grass into a folder;
+  `--worldspace` still builds one.
+- The plugin adds and removes distant grass in slices: dense cells took up to
+  18.8 ms in one frame, now 1.5 ms.
+- `fnv/oracle/steps/tour.py`: a tour of the grassiest cells of every map.
+
 ## 2026-12-21 - Distant grass for New Vegas
 
 - The New Vegas plugin shows cached grass up to 6 cells away, thinner with
