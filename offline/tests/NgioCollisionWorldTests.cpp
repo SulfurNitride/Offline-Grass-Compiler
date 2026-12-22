@@ -97,7 +97,7 @@ namespace
     {
         // Measured on the Frostbound checks: M * p, not its transpose, so a
         // positive Z angle turns north (+Y) to east (+X).
-        const auto rotation = NgioReferenceRotation({ 0.0F, 0.0F, std::numbers::pi_v<float> / 2.0F }, false);
+        const auto rotation = NgioReferenceRotation({ 0.0F, 0.0F, std::numbers::pi_v<float> / 2.0F });
         NgioTransform transform;
         transform.rotation = rotation;
         transform.translation = { 100.0F, 200.0F, 300.0F };

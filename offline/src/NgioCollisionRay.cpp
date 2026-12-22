@@ -4,7 +4,6 @@
 #include "ogc/NgioCollisionWorld.h"
 
 #include <cmath>
-#include <cstdlib>
 #include <limits>
 
 namespace ogc
@@ -228,13 +227,12 @@ namespace ogc
         const std::array<float, 3>& from,
         const std::array<float, 3>& to,
         std::span<const std::array<float, 3>> points,
-        float radius,
-        bool triangleRadius) noexcept
+        float radius) noexcept
     {
         if (points.empty()) return std::nullopt;
         const V f = D(from);
         const V dir = Sub(D(to), f);
-        if (points.size() == 3 && !(triangleRadius && radius > 0.0F)) {
+        if (points.size() == 3) {
             return Triangle(f, dir, D(points[0]), D(points[1]), D(points[2]));
         }
         return Convex(f, dir, points, radius);
@@ -249,8 +247,6 @@ namespace ogc
     {
         const auto& model = models_[instance.model];
         if (model.nodes.empty()) return std::nullopt;
-        static const bool triangleRadius = std::getenv("OGC_NGIO_RAY_TRIANGLE_RADIUS") != nullptr;
-        static const bool noRadius = std::getenv("OGC_NGIO_RAY_NO_RADIUS") != nullptr;
         const auto from = instance.toModel.Apply(worldFrom);
         const auto to = instance.toModel.Apply(worldTo);
         // The searched part of the ray: from..from + maxFraction (to - from).
@@ -296,7 +292,7 @@ namespace ogc
                 }
                 const std::span<const std::array<float, 3>> points(
                     model.points.data() + piece.firstPoint, piece.pointCount);
-                auto hit = NgioRayPiece(from, to, points, noRadius ? 0.0F : piece.radius, triangleRadius);
+                auto hit = NgioRayPiece(from, to, points, piece.radius);
                 // Equal fractions (a ray through a shared edge) go to the
                 // lower piece: the visit order comes from std::nth_element,
                 // which orders equal keys differently in libstdc++ and the

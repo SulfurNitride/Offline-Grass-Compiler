@@ -1,7 +1,5 @@
 #include "ogc/BaseLandCompiler.h"
 
-#include <cstdio>
-#include <cstdlib>
 
 #include "ogc/GrassPlacement.h"
 
@@ -414,9 +412,6 @@ namespace ogc
                          row < loop.columnRows;
                          ++row) {
                         ++result.counters.candidatesTested;
-                        const float traceXmm7 = loop.xmm7;
-                        const float traceXmm8 = loop.xmm8;
-                        const float traceXmm11 = loop.xmm11;
                         auto candidate = EvaluateGrassEngineCandidate(
                             loop,
                             *density,
@@ -429,36 +424,6 @@ namespace ogc
                         candidate->column = column;
                         const bool corrupted =
                             loop.stale || loop.columnCorrupted;
-                        static const auto traceCell = []() -> std::optional<std::array<std::int32_t, 2>> {
-                            const char* text = std::getenv("OGC_TRACE_CELL");
-                            if (!text) {
-                                return std::nullopt;
-                            }
-                            std::array<std::int32_t, 2> value{};
-                            if (std::sscanf(text, "%d,%d", &value[0], &value[1]) != 2) {
-                                return std::nullopt;
-                            }
-                            return value;
-                        }();
-                        if (traceCell && *traceCell == owningCell.coordinates) {
-                            std::fprintf(
-                                stderr,
-                                "trace a=%zu g=%s:%06X c=%u r=%u stale=%d colbad=%d x=%.9g y=%.9g dx=%u dy=%u x7=%.9g x8=%.9g x11=%.9g\n",
-                                anchorIndex,
-                                parameter.grass.plugin.c_str(),
-                                parameter.grass.localId,
-                                column,
-                                row,
-                                loop.stale ? 1 : 0,
-                                loop.columnCorrupted ? 1 : 0,
-                                static_cast<double>(candidate->worldPosition[0]),
-                                static_cast<double>(candidate->worldPosition[1]),
-                                candidate->positionDraws[0],
-                                candidate->positionDraws[1],
-                                static_cast<double>(traceXmm7),
-                                static_cast<double>(traceXmm8),
-                                static_cast<double>(traceXmm11));
-                        }
                         ++result.counters.candidatesPassingDensity;
 
                         if (!reconstructedHeights) {

@@ -180,12 +180,6 @@ namespace ogc
             return std::pair<std::string, std::uint32_t>{ Lower(view->plugin), view->localId };
         };
 
-        // Research switches, read once.
-        const char* const dumpReference = std::getenv("OGC_NGIO_DUMP_REF");
-        const char* const dumpModel = std::getenv("OGC_NGIO_DUMP_MODEL");
-        const char* const convention = std::getenv("OGC_NGIO_ROT");
-        const char* const dumpVisual = std::getenv("OGC_VISUAL_DUMP");
-
         // Pass 1: the models in use.
         struct Pending
         {
@@ -222,18 +216,6 @@ namespace ogc
                     continue;
                 }
                 const auto base = keyOf(row.base);
-                if (dumpReference) {
-                    const auto reference = keyOf(row.reference);
-                    if (reference && reference->second == std::strtoul(dumpReference, nullptr, 16)) {
-                        std::fprintf(stderr,
-                            "ref %s:%06X flags %08X pos %.2f %.2f %.2f rot %.4f %.4f %.4f scale %.3f xesp %d kind %d group %u\n",
-                            reference->first.c_str(), reference->second, row.recordFlags,
-                            row.position[0], row.position[1], row.position[2],
-                            row.rotationRadians[0], row.rotationRadians[1], row.rotationRadians[2],
-                            row.scale, row.hasEnableParent, static_cast<int>(row.kind),
-                            row.childGroupType);
-                    }
-                }
                 const auto model = base ? modelOf.find(*base) : modelOf.end();
                 if (model == modelOf.end()) {
                     ++result.counters.referencesWithoutModel;
@@ -258,42 +240,19 @@ namespace ogc
         std::vector<NgioModelCollision> decoded(modelPaths.size());
         std::vector<NgioVisualExtract> visual(options.visualMeshes ? modelPaths.size() : 0u);
         std::vector<ModelState> states(modelPaths.size(), ModelState::missing);
-        NgioModelExtractOptions extract;
-        extract.transposeNodeRotation = options.transposeNodeRotation;
         ParallelFor(modelPaths.size(), options.threads, [&](std::size_t i) {
             const auto asset = ResolveGrassModelAsset(modelPaths[i], orderedSources);
             if (!asset) {
                 states[i] = ModelState::missing;
                 return;
             }
-            decoded[i] = ExtractNgioModelCollision(asset.bytes, extract);
+            decoded[i] = ExtractNgioModelCollision(asset.bytes);
             states[i] = !decoded[i].error.empty() ? ModelState::undecoded :
                 decoded[i].Empty() ? ModelState::empty : ModelState::ready;
             if (options.visualMeshes && states[i] != ModelState::ready) {
                 visual[i] = ExtractNgioVisualSolids(asset.bytes);
             }
-            // Research: OGC_VISUAL_DUMP=DIR writes each model without usable
-            // collision as DIR/<slot>.nif (paths in DIR/models.tsv).
-            if (dumpVisual && states[i] != ModelState::ready) {
-                const auto path = std::string(dumpVisual) + "/" + std::to_string(i) + ".nif";
-                if (FILE* out = std::fopen(path.c_str(), "wb")) {
-                    std::fwrite(asset.bytes.data(), 1, asset.bytes.size(), out);
-                    std::fclose(out);
-                }
-            }
         });
-        if (dumpVisual) {
-            if (FILE* out = std::fopen((std::string(dumpVisual) + "/models.tsv").c_str(), "w")) {
-                for (std::size_t i = 0; i < modelPaths.size(); ++i) {
-                    if (states[i] == ModelState::empty || states[i] == ModelState::undecoded) {
-                        std::fprintf(out, "%zu\t%s\t%s\n", i,
-                            states[i] == ModelState::empty ? "no-collision" : "undecoded",
-                            modelPaths[i].c_str());
-                    }
-                }
-                std::fclose(out);
-            }
-        }
         result.world = std::make_unique<NgioCollisionWorld>();
         std::vector<std::optional<std::uint32_t>> worldModel(modelPaths.size());
         for (std::size_t i = 0; i < modelPaths.size(); ++i) {
@@ -310,17 +269,6 @@ namespace ogc
             }
             for (const auto& [type, count] : decoded[i].unsupported) {
                 result.unsupported[type] += count;
-            }
-            if (dumpModel && Lower(modelPaths[i]).find(Lower(dumpModel)) != std::string::npos) {
-                for (std::size_t p = 0; p < decoded[i].pieces.size(); ++p) {
-                    const auto& piece = decoded[i].pieces[p];
-                    std::fprintf(stderr, "piece %s #%zu layer %u radius %.4f points %u\n",
-                        modelPaths[i].c_str(), p, piece.layer, piece.radius, piece.pointCount);
-                    for (std::uint32_t k = 0; k < piece.pointCount; ++k) {
-                        const auto& point = decoded[i].points[piece.firstPoint + k];
-                        std::fprintf(stderr, "  %.3f %.3f %.3f\n", point[0], point[1], point[2]);
-                    }
-                }
             }
             if (states[i] == ModelState::ready) {
                 result.counters.pieces += decoded[i].pieces.size();
@@ -342,30 +290,7 @@ namespace ogc
             NgioInstance instance;
             instance.model = *worldModel[slot];
             instance.angles = item.row.rotationRadians;
-            instance.toWorld.rotation = NgioReferenceRotation(
-                item.row.rotationRadians, options.transposeReferenceRotation);
-            // Research: OGC_NGIO_ROT="xyz+++" builds R_x(+x) R_y(+y) R_z(+z),
-            // product in the given axis order, with a sign per axis (x, y, z).
-            if (convention && std::strlen(convention) == 6) {
-                std::array<std::array<float, 3>, 3> m{ { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } };
-                for (int k = 0; k < 3; ++k) {
-                    const int axis = convention[k] - 'x';
-                    const float sign = convention[3 + axis] == '-' ? -1.0F : 1.0F;
-                    const float a = sign * item.row.rotationRadians[static_cast<std::size_t>(axis)];
-                    const float c = std::cos(a);
-                    const float sn = std::sin(a);
-                    std::array<std::array<float, 3>, 3> r{};
-                    if (axis == 0) r = { { { 1, 0, 0 }, { 0, c, -sn }, { 0, sn, c } } };
-                    if (axis == 1) r = { { { c, 0, sn }, { 0, 1, 0 }, { -sn, 0, c } } };
-                    if (axis == 2) r = { { { c, -sn, 0 }, { sn, c, 0 }, { 0, 0, 1 } } };
-                    std::array<std::array<float, 3>, 3> product{};
-                    for (int i = 0; i < 3; ++i)
-                        for (int j = 0; j < 3; ++j)
-                            for (int t = 0; t < 3; ++t) product[i][j] += m[i][t] * r[t][j];
-                    m = product;
-                }
-                instance.toWorld.rotation = m;
-            }
+            instance.toWorld.rotation = NgioReferenceRotation(item.row.rotationRadians);
             instance.toWorld.translation = item.row.position;
             instance.toWorld.scale = item.row.scale;
             instance.basePlugin = item.base.first;
@@ -408,8 +333,7 @@ namespace ogc
             NgioInstance instance;
             instance.model = *visualModel[slot];
             instance.angles = item.row.rotationRadians;
-            instance.toWorld.rotation = NgioReferenceRotation(
-                item.row.rotationRadians, options.transposeReferenceRotation);
+            instance.toWorld.rotation = NgioReferenceRotation(item.row.rotationRadians);
             instance.toWorld.translation = item.row.position;
             instance.toWorld.scale = item.row.scale;
             instance.basePlugin = item.base.first;

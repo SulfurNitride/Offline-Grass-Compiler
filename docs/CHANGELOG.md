@@ -1,5 +1,17 @@
 # Change log
 
+## 2026-12-21 - Removed the `OGC_*` research switches
+
+- The compiler no longer reads research environment variables. The branch each
+  one took by default is now the only one: NGIO's phantom order for capsule
+  and ray hits, Havok's float decoding of compressed mesh chunks, and Havok's
+  triangle normal for grass on cliffs (now `HavokTriangleNormal`). The dumps,
+  traces, normal oracle and per-launch radius tables are gone with
+  `MinimumClearance` and the transposed rotation options. The code is at
+  `research-archive-2026-12`.
+- Kept: `OGC_SHA256_PORTABLE`, which selects the portable SHA-256.
+- **Confirmed:** the output lock matches 21 of 21 on Linux and Windows.
+
 ## 2026-12-21 - Improved audit is now an option: `--improved-audit FILE`
 
 - `--improved-audit FILE` (with `--improved`) replaces `OGC_IMPROVED_AUDIT`:

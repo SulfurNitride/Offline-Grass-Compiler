@@ -1609,10 +1609,6 @@ int main(int argc, char** argv)
         }
     };
     NeighborCache neighborCache;
-    const bool neighborSurfaces = [] {
-        const char* text = std::getenv("OGC_NEIGHBOR_SURFACE");
-        return text == nullptr || std::string_view(text) != "0";
-    }();
     const auto neighborLandscape = [&](const CellJob& owner,
                                        const std::array<std::int32_t, 2>& cell)
         -> const ogc::LandscapeRecord* {
@@ -1682,11 +1678,6 @@ int main(int argc, char** argv)
     ogc::NgioFormList objectIgnoredGrass;
     std::vector<std::uint8_t> objectIgnoredInstances;
     std::vector<std::uint8_t> objectCliffInstances;
-    // Research: one radius per engine launch (OGC_NGIO_LAUNCH_CENTRES,
-    // OGC_NGIO_LAUNCH_RADII), keyed by each job's NGIO load centre.
-    std::map<std::tuple<std::string, std::int32_t, std::int32_t>, int> objectLaunchOfCentre;
-    std::map<std::string, int> objectLaunchOfWorld;
-    std::vector<float> objectLaunchRadii;
     std::vector<Key> objectWorldVisitOrder;
     // Per NGIO process (split by --ngio-restart-after): the derived radius,
     // and each visit's process.
@@ -1731,31 +1722,7 @@ int main(int argc, char** argv)
                     capsule.radius = objectLaunchRadius[*launch];
                 }
             }
-            if (!objectLaunchRadii.empty()) {
-                int launch = 0;
-                if (job.ngioLoadCenter) {
-                    const auto found = objectLaunchOfCentre.find(std::make_tuple(
-                        job.worldspaceEditorId,
-                        (*job.ngioLoadCenter)[0],
-                        (*job.ngioLoadCenter)[1]));
-                    if (found != objectLaunchOfCentre.end()) {
-                        launch = found->second;
-                    }
-                }
-                if (launch == 0) {
-                    const auto found = objectLaunchOfWorld.find(job.worldspaceEditorId);
-                    if (found != objectLaunchOfWorld.end()) {
-                        launch = found->second;
-                    }
-                }
-                if (launch >= 1 && static_cast<std::size_t>(launch) <= objectLaunchRadii.size()) {
-                    capsule.radius = objectLaunchRadii[static_cast<std::size_t>(launch - 1)];
-                }
-            }
-            if (std::getenv("OGC_NGIO_PRESENCE") == nullptr ||
-                std::string_view(std::getenv("OGC_NGIO_PRESENCE")) != "all") {
-                capsule.loadCentre = job.ngioLoadCenter;
-            }
+            capsule.loadCentre = job.ngioLoadCenter;
             const ogc::NgioWorldSceneQuery query(
                 *objectScene.world, sceneWorld, capsule, identity);
             auto settings = compileSettings;
@@ -1775,7 +1742,7 @@ int main(int argc, char** argv)
                 settings,
                 &query,
                 &identity,
-                neighborSurfaces ? &neighbors : nullptr);
+                &neighbors);
             objectChecks += query.Checks();
             objectRejections += query.Rejections();
             objectCliffRelocations += query.CliffRelocations();
@@ -2316,26 +2283,6 @@ int main(int argc, char** argv)
                 objectWorldOf[entry->second.record.editorId] = found->second;
             }
         }
-        if (const char* path = std::getenv("OGC_NGIO_LAUNCH_CENTRES")) {
-            std::ifstream in(path);
-            std::string world;
-            std::int32_t x{}, y{};
-            int launch{};
-            while (in >> std::ws && std::getline(in, world, '\t') && in >> x >> y >> launch) {
-                objectLaunchOfCentre.emplace(std::make_tuple(world, x, y), launch);
-                const auto [slot, inserted] = objectLaunchOfWorld.emplace(world, launch);
-                if (!inserted && slot->second != launch) {
-                    slot->second = 0;
-                }
-            }
-        }
-        if (const char* text = std::getenv("OGC_NGIO_LAUNCH_RADII")) {
-            std::stringstream stream(text);
-            std::string item;
-            while (std::getline(stream, item, ',')) {
-                objectLaunchRadii.push_back(std::strtof(item.c_str(), nullptr));
-            }
-        }
         // NGIO's [RayCastConfig] values (RaycastHelper.cpp at 0173e22).
         objectCapsule.improved = cli.improved;
         if (cli.improvedFootprint) {
@@ -2429,13 +2376,6 @@ int main(int argc, char** argv)
             }
             objectCapsule.cliffs = true;
             objectCapsule.cliffInstances = &objectCliffInstances;
-            if (const char* order = std::getenv("OGC_NGIO_CLIFF_ORDER")) {
-                using Order = ogc::NgioCapsuleSettings::CliffOrder;
-                const std::string_view text(order);
-                objectCapsule.cliffOrder = text == "cliff" ? Order::cliffFirst :
-                    text == "object" ? Order::objectFirst :
-                    text == "lowest" ? Order::lowestInstance : Order::phantom;
-            }
         }
         if (objectCapsule.fixedWidth > 0.0) {
             objectCapsule.radius = ogc::NgioCheckRadius(objectCapsule, std::nullopt);

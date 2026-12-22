@@ -76,7 +76,7 @@ namespace ogc
     struct NgioModelCollision
     {
         std::vector<std::array<float, 3>> points;
-        // Research: each point in its shape's own frame, in Havok units, and
+        // Each point in its shape's own frame, in Havok units, and
         // each piece's shape-to-model rotation (an index into nodeRotations).
         std::vector<std::array<float, 3>> localPoints;
         std::vector<std::uint32_t> pieceNode;
@@ -144,22 +144,13 @@ namespace ogc
     [[nodiscard]] NgioVisualExtract ExtractNgioVisualSolids(
         std::span<const std::byte> nifBytes);
 
-    struct NgioModelExtractOptions
-    {
-        // Research switches for conventions that are not yet confirmed.
-        bool transposeNodeRotation{};
-    };
-
     [[nodiscard]] NgioModelCollision ExtractNgioModelCollision(
-        std::span<const std::byte> nifBytes,
-        const NgioModelExtractOptions& options = {});
+        std::span<const std::byte> nifBytes);
 
     // Reference angles (radians) to the 3D root rotation. Inference:
-    // CommonLib NiMatrix3::SetEulerAnglesXYZ. `transpose` is a research
-    // switch.
+    // CommonLib NiMatrix3::SetEulerAnglesXYZ.
     [[nodiscard]] std::array<std::array<float, 3>, 3> NgioReferenceRotation(
-        const std::array<float, 3>& radians,
-        bool transpose) noexcept;
+        const std::array<float, 3>& radians) noexcept;
 
     // Distance tests, exposed for unit tests.
     [[nodiscard]] float NgioSegmentTriangleDistanceSquared(
@@ -214,14 +205,13 @@ namespace ogc
     };
 
     // Ray against one piece (model frame). Triangles are two-sided and take
-    // no radius unless triangleRadius is set; other pieces are the hull of
+    // no radius; other pieces are the hull of
     // their points grown by radius. A ray starting inside reports nothing.
     [[nodiscard]] std::optional<NgioRayHit> NgioRayPiece(
         const std::array<float, 3>& from,
         const std::array<float, 3>& to,
         std::span<const std::array<float, 3>> points,
-        float radius,
-        bool triangleRadius = false) noexcept;
+        float radius) noexcept;
 
     class NgioCollisionWorld
     {
@@ -265,16 +255,6 @@ namespace ogc
             const std::array<float, 3>& to,
             std::uint64_t layerMask,
             BaseFilter&& baseAllowed) const;
-
-        [[nodiscard]] float MinimumClearance(
-            std::uint32_t worldspace,
-            const std::array<float, 3>& p0,
-            const std::array<float, 3>& p1,
-            float radius,
-            std::uint64_t layerMask,
-            float pad,
-            std::uint32_t* instanceOut = nullptr,
-            std::uint32_t* pieceOut = nullptr) const;
 
         [[nodiscard]] const NgioModelCollision& Model(std::uint32_t index) const
         {
@@ -537,8 +517,6 @@ namespace ogc
 
     struct NgioWorldBuildOptions
     {
-        bool transposeReferenceRotation{};
-        bool transposeNodeRotation{};
         // Model-decode workers; 0 = one per hardware thread.
         std::size_t threads{ 1 };
         // --improved: references whose model has no usable collision get
@@ -635,12 +613,6 @@ namespace ogc
         // (RaycastHelper.cpp:679-826, Hooks.cpp:215-330).
         bool cliffs{};
         const std::vector<std::uint8_t>* cliffInstances{};
-        // Which body a capsule touching both a cliff and another object
-        // reports first. Havok's order is Unknown; research switch.
-        // phantom: Havok's phantom overlap list (bodies in the order their
-        // broadphase boxes began overlapping the capsule's), kept per cell.
-        enum class CliffOrder : std::uint8_t { lowestInstance, cliffFirst, objectFirst, phantom };
-        CliffOrder cliffOrder{ CliffOrder::phantom };
         // --improved-audit: count why Improved kept or removed each grass.
         // Never changes the result.
         bool audit{};
@@ -731,9 +703,8 @@ namespace ogc
 
         // CreateGrassCliff: the new height and normal, if the grass moves.
         // Sets fitsToSlope when NGIO sets GrassParam::fitsToSlope.
-        template <typename Present>
         [[nodiscard]] std::optional<std::pair<float, std::array<float, 3>>> CreateGrassCliff(
-            const GrassSceneCandidate& candidate, Present&& present, bool& fitsToSlope) const;
+            const GrassSceneCandidate& candidate, bool& fitsToSlope) const;
     };
 }
 
