@@ -15,6 +15,7 @@
 Reference, in [research/](research/):
 
 - [The CGID file format](research/cgid-format.md)
+- [Fallout 4 collision](research/fo4-collision.md)
 - [The compiler's event stream](research/cli-event-schema.md)
 - The engine's placement in Skyrim 1.6.1170: [the candidate function](research/grass-function-1.6.1170.md),
   [the grid](research/grass-grid-layout-1.6.1170.md),

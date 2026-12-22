@@ -20,15 +20,18 @@ The engine has a reader for grass files, off by default.
 1. **Does it load them?** [E-fo4-grass-files](experiments/E-fo4-grass-files.md).
    Decides how much game plugin is needed, so it comes first.
 2. Match the game's own placement, checked against recordings from the game.
-3. Collision reader for `bhkPhysicsSystem` (Havok `hk_2014.1.0-r1`):
-   `hknpCompressedMeshShape`, then `hknpConvexPolytopeShape` and
-   `hknpDynamicCompoundShape`, then the rarer shapes.
+3. Collision reader. The [format](research/fo4-collision.md) is known for 96.6%
+   of the objects; left are the NIF node positions, one variant in merged objects,
+   and five rare shapes.
 4. Object check. Use the placed references; precombined meshes are not needed.
 5. BA2 archives, Mod Organizer button, release.
-6. **Settlements:** an F4SE plugin that hides cached grass under what the player
+6. **Settlements:** in the same F4SE plugin, so users install one mod. It hides cached grass under what the player
    builds and brings it back when it is scrapped. Only what changed is checked,
    so the rest of the world costs nothing. Needs its own experiment: how to
-   change the grass of a loaded cell, and which events report building.
+   change the grass of a loaded cell. The mod Dynamic Grass 2.1.1 shows it can be
+   done: it listens to the workshop's item placed, moved and destroyed events and
+   rebuilds the cell's grass. By its own log text it does not filter grass loaded
+   from files, so the two would not work together.
 7. Grass beyond the loaded cells, as for New Vegas. The game's own fade stops at
    `uGridsToLoad` cells.
 

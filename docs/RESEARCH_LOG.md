@@ -1,5 +1,11 @@
 # Research log
 
+## 2026-12-22 - Fallout 4's collision can be read
+
+**Confirmed:** a trial decoder reads the collision of 96.6% of the base game's
+outdoor objects that have any, checked against the objects' bounds. Format, check
+and gaps: [fo4-collision](research/fo4-collision.md).
+
 ## 2026-12-22 - Fallout 4 still has its grass file reader
 
 **Confirmed** by reading the code of `Fallout4.exe` 1.11.240: the game can load a
