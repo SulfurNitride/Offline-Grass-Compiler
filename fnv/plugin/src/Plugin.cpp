@@ -327,7 +327,7 @@ namespace
     class FarGrass
     {
     public:
-        int cells = 6;               // how far, in cells
+        int cells = 12;              // how far, in cells
         bool thin = true;
         float startFade = 0.6f;      // of the whole distance
         std::int64_t budget = 1000;  // microseconds a frame

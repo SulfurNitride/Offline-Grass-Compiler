@@ -142,7 +142,7 @@ class NewVegasDialog(BuildWindow):
         self._grass_box = box
 
         self._density.setValue(self._number_setting("density", 4))
-        self._distant.setValue(self._number_setting("distant_cells", 6))
+        self._distant.setValue(self._number_setting("distant_cells", 12))
         self._objects.setChecked(self._flag_setting("check_objects", True))
         self._enable.setChecked(self._flag_setting("enable_mod", True))
         self._mod_name.setText(str(self._setting("output_mod", "New Vegas Grass Cache")))

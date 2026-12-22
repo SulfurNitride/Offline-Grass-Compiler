@@ -70,9 +70,16 @@ The fade settings are changed only during the game's update call.
   which is bare at 6; without thinning it looks much the same for nearly twice
   the frame time. The game had 734 MB committed in the largest case.
 
+- **Confirmed** (captures `w6-*`, `w12-*`: one walk across eight cells at 4K and
+  density 6, two runs each): median frame 7.6 ms with 6 cells and 7.7 with 12,
+  slowest 1% 11.4 and 11.5. Frames more than 4 ms above their neighbours: 1 and 1
+  against 2 and 3; the extra ones are grass updates at cell borders, 6 to 8 ms
+  against 4. The slowest frame, 16 to 17 ms, comes with both and is not a grass
+  update. 12 is the default.
+
 ## Open
 
-- Walking with more than 6 cells was not measured.
+- Walking with more than 12 cells was not measured.
 
 - Walking through a dense area (captures `dense`, `dense-off`, 720p): the slowest
   frames are the game's own update of the near cells, 7.3 ms at a cell border

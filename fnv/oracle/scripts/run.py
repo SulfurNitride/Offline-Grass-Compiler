@@ -69,7 +69,7 @@ def main() -> int:
         "~/.local/share/fluorine/Prefix/pfx/drive_c/users/steamuser/Documents/My Games/FalloutNV")))
     parser.add_argument("--cache", type=Path, action="append", default=[],
                         help="a .fnvgrass file; also adds GrassCacheFNV.dll")
-    parser.add_argument("--distant", type=int, default=6, help="Cells in GrassCacheFNV.ini")
+    parser.add_argument("--distant", type=int, default=12, help="Cells in GrassCacheFNV.ini")
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                         help="another setting in GrassCacheFNV.ini")
     parser.add_argument("--size", default="1280x720")

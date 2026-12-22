@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-21 - New Vegas grass reaches 12 cells by default
+
+- `Cells` is 12 instead of 6, in the game plugin's ini and in Mod Organizer: about
+  0.1 ms a frame more on a 4K walk
+  ([E-fnv-distant-grass](experiments/E-fnv-distant-grass.md)). It is also as far
+  as the plugin looks for hills that hide grass.
+- The New Vegas button was pressed in a real Mod Organizer (Fluorine), not only
+  in the test's stand-in: it built, installed and enabled the mod.
+
 ## 2026-12-21 - No New Vegas grass inside closed buildings
 
 - Grass in the middle of a closed building touches nothing, so the object check

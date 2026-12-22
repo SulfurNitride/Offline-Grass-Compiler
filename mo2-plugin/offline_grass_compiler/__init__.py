@@ -85,7 +85,7 @@ class NewVegasGrassTool(OfflineGrassCompilerTool):
         return [
             mobase.PluginSetting("density", "Grass density, 1 = as the game", 4),
             mobase.PluginSetting("check_objects", "Keep grass out of objects", True),
-            mobase.PluginSetting("distant_cells", "Distant grass, in cells (2 or less: off)", 6),
+            mobase.PluginSetting("distant_cells", "Distant grass, in cells (2 or less: off)", 12),
             mobase.PluginSetting("enable_mod", "Enable the output mod when finished", True),
             mobase.PluginSetting("output_mod", "Output mod name", "New Vegas Grass Cache"),
             mobase.PluginSetting("compiler_path", "fnv_grass_compiler path (empty: bundled)", ""),
