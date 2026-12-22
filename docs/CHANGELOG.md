@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-22 - Survey of the next games
+
+- [Research log](RESEARCH_LOG.md): models, collision and precombined objects of
+  Fallout 3, Oblivion and Fallout 4.
+
 ## 2026-12-21 - A folder for each game, and builds on GitHub
 
 - `compiler/` is now `core/` (what games share) and `skyrim/`; `fnv/` is

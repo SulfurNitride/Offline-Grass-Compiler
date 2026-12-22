@@ -1,5 +1,37 @@
 # Research log
 
+## 2026-12-22 - What Fallout 3, Oblivion and Fallout 4 are made of
+
+**Confirmed** by reading the base masters and their archives (Steam copies;
+`Fallout3.esm`, `Oblivion.esm`, `Fallout4.esm` without DLC or mods). Placed
+objects are the REFR records in worldspaces.
+
+| | Fallout 3 | Oblivion | Fallout 4 |
+|---|---|---|---|
+| Placed objects | 341,008 | 706,146 | 717,138 |
+| their model has collision | 65% | 77% | 75% |
+| SpeedTree (`.spt`) | 12% | 20% | none |
+| no collision | 22% | 3% | 23% |
+| Archives | BSA v104 | BSA v103 | BA2 v1 and v8 |
+| Model versions | 20.2.0.7 | 20.0.0.4 and .5, 10.2.0.0, 19 older | 20.2.0.7 |
+| Collision | Havok blocks in the NIF | the same blocks | one `bhkPhysicsSystem` blob, Havok `hk_2014.1.0-r1` |
+
+GRAS DATA is 32 bytes and LAND has the same VNML, VHGT, VCLR, BTXT, ATXT and
+VTXT fields in all three.
+
+- Fallout 3: the New Vegas compiler builds it as it is. 66,996 of the 73,750
+  objects without collision are two rocks, `rockcanyon12` and `rockcanyon19`.
+- Oblivion: every shape type is one `NgioModelExtract` knows, except
+  `bhkConvexSweepShape` (2 objects). **Unknown:** whether the blocks are laid
+  out alike in the older NIF versions. Record headers are 20 bytes, not 24.
+- Fallout 4: the blobs hold `hknpCompressedMeshShape` (375,597 objects),
+  `hknpConvexPolytopeShape` (129,964), `hknpDynamicCompoundShape` (22,583) and
+  four rarer shapes, in the 6,000 most placed models.
+- Fallout 4 precombined: 4,287 cells list 599,618 of the placed objects (84%) in
+  XCRI. Those references are still in the plugin with their own model and place,
+  so a compiler can use them and need not read the precombined meshes.
+  **Unknown:** mods that change precombined meshes without the references.
+
 ## 2026-12-21 - NGIO 2.3 reads archived caches only in cache-only mode
 
 **Confirmed** (user, in game): with the plugin's packed output and only a
