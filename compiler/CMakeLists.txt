@@ -48,6 +48,11 @@ add_library(
     src/collision/NgioCollisionWorld.cpp
     src/collision/NgioCollisionWorldBuild.cpp
     src/collision/NgioFormList.cpp
+    src/collision/NgioGeometry.cpp
+    src/collision/NgioGrassCliff.cpp
+    src/collision/NgioImproved.cpp
+    src/collision/NgioModelExtract.cpp
+    src/collision/NgioSceneQuery.cpp
     src/collision/NgioTaskSchedule.cpp
     src/collision/NgioVisualMesh.cpp
     src/cgid/Cgid.cpp
