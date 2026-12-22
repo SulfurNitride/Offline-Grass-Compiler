@@ -3,9 +3,9 @@
 **Name:** Ain't That a Blade in the Grass - Dense Distant and Out of Objects
 (Nexus allows no commas in a name.)
 
-**Summary:** Denser grass that you can see much farther away, and that no longer
-grows through roads, rocks and buildings. Works with your grass mods: it uses
-the grass you already have, built for your load order in seconds.
+**Summary:** Denser grass you can see much farther away, and no more grass
+growing through roads, rocks and buildings. Works with the grass mods you
+already have.
 
 **Description (BBCode):**
 

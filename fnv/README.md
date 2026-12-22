@@ -39,6 +39,11 @@ game needs the 4 GB patch. Steps are one per line: `cmd` (a console command),
 
 `fnv_capture_check` compares the compiler's reading of the land with a capture.
 
+## Damaged data
+
+A damaged record or archive is skipped and named (`skipped [FILE] WHAT: WHY`);
+everything else is built. A plugin that cannot be read at all ends the build.
+
 ## Not supported yet
 
 - Cells whose land has no heights are left to the game.

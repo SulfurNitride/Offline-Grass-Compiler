@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (
     QSpinBox, QWidget,
 )
 
-from . import inputs
+from . import inputs, log_text
 from .runner import NewVegasRunner, RunResult, default_compiler_path
 from .window import BuildWindow
 
@@ -233,11 +233,19 @@ class NewVegasDialog(BuildWindow):
             if not result.cancelled:
                 reason = "\n".join(result.errors) or f"exit code {result.exit_code}"
                 self._append("Error: " + reason)
-                QMessageBox.warning(self, self.PLUGIN, "The build failed:\n" + reason)
+                QMessageBox.warning(self, self.PLUGIN, log_text.skipped_records_warning(
+                    result.skipped, built=False) if result.skipped and result.exit_code == 0
+                    and result.files == 0 else "The build failed:\n" + reason +
+                    "\n\nThe grass of an earlier build was not changed.")
             return
         self._progress.setValue(100)
-        self._stage.setText(f"Done: grass for {result.files} maps in {result.seconds:.1f} s.")
+        left_out = "; some data was skipped, see the log" if result.skipped else ""
+        self._stage.setText(
+            f"Done: grass for {result.files} maps in {result.seconds:.1f} s{left_out}.")
         self._append(self._stage.text())
+        if result.skipped:
+            QMessageBox.warning(self, self.PLUGIN,
+                                log_text.skipped_records_warning(result.skipped, built=True))
 
     def _install(self) -> None:
         """Swaps the new Grass folder in and puts the game plugin beside it."""

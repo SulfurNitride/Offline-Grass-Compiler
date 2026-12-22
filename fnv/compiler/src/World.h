@@ -30,6 +30,7 @@ namespace fnvgrass
         std::array<std::array<std::uint32_t, kLayers>, 4> layer{};   // LTEX per layer
         std::array<std::array<std::array<float, kLayers>, kSide * kSide>, 4> opacity{};
         float water{};
+        std::string plugin;  // that last changed the land
     };
 
     struct Grass
@@ -58,11 +59,16 @@ namespace fnvgrass
         std::map<std::string, std::size_t> notes;  // what was skipped, and why
     };
 
+    // Told about everything left out because its data is damaged: the plugin it
+    // is from, what it is, and what is wrong.
+    using Skip = std::function<void(const std::string& plugin, const std::string& what,
+        const std::string& why)>;
+
     // Hands the worldspace of that name to `use`, or with an empty name every
-    // one, by name. Throws std::runtime_error. FormIDs are those of the running
-    // game.
+    // one, by name. A damaged record is skipped; a plugin that cannot be read at
+    // all throws std::runtime_error. FormIDs are those of the running game.
     void LoadWorlds(const std::vector<std::filesystem::path>& plugins,
-        const std::string& worldspace, const std::function<void(World)>& use);
+        const std::string& worldspace, const std::function<void(World)>& use, const Skip& skip);
     World LoadWorld(const std::vector<std::filesystem::path>& plugins,
-        const std::string& worldspace);
+        const std::string& worldspace, const Skip& skip = {});
 }

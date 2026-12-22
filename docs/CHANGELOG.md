@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-21 - Damaged data no longer stops a New Vegas build
+
+- A record or archive that cannot be read is left out, named in the log with its
+  plugin (`skipped [FILE] WHAT: WHY`), and the rest is built, as for Skyrim. The
+  Mod Organizer window then names the files and asks for the log. Before, one
+  damaged land, grass or texture record ended the build. The game makes the
+  grass of a cell that was left out.
+- A plugin that cannot be read at all still ends the build, with its name.
+- Output for undamaged load orders is unchanged.
+
 ## 2026-12-21 - The New Vegas mod has a name
 
 - *Ain't That a Blade in the Grass - Dense, Distant, and Out of Objects*: also the

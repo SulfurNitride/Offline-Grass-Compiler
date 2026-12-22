@@ -164,19 +164,34 @@ def skipped_cells(event) -> tuple[int, str]:
     return 0, ""
 
 
+def _ranked(skipped: dict[str, int]) -> str:
+    ranked = sorted(skipped.items(), key=lambda item: -item[1])
+    names = "\n".join(f"\u2022 {name}: {count:,}" for name, count in ranked[:8])
+    if len(ranked) > 8:
+        names += f"\n\u2022 and {len(ranked) - 8} more, in the log"
+    return names
+
+
+def skipped_records_warning(skipped: dict[str, int], built: bool) -> str:
+    """The same for New Vegas; `skipped` is the number of damaged things in
+    each plugin or archive."""
+    outcome = ("Everything else was built." if built else
+               "No grass was left to build, so nothing was changed in the output mod.")
+    return ("Some data in these files is damaged or could not be read, and was skipped. "
+            f"{outcome}\n\n{_ranked(skipped)}\n\n"
+            "Please report this so it can be fixed: press Copy log and paste it on the "
+            f"mod's Nexus page or on GitHub:\n{ISSUES_URL}")
+
+
 def skipped_cells_warning(skipped: dict[str, int], built: bool) -> str:
     """The message after a build that left cells out; `skipped` is the number
     of cells for each likely plugin."""
     total = sum(skipped.values())
-    ranked = sorted(skipped.items(), key=lambda item: -item[1])
-    names = "\n".join(f"\u2022 {plugin}: {cells:,}" for plugin, cells in ranked[:8])
-    if len(ranked) > 8:
-        names += f"\n\u2022 and {len(ranked) - 8} more, in the log"
     outcome = ("Every other cell was built." if built else
                "No other cell had grass to build, so nothing was changed in the output mod.")
     return (f"{total:,} cell{'' if total == 1 else 's'} could not be built and "
             f"{'was' if total == 1 else 'were'} skipped. {outcome}\n\n"
-            f"Plugins that last changed the skipped cells:\n{names}\n\n"
+            f"Plugins that last changed the skipped cells:\n{_ranked(skipped)}\n\n"
             "Please report this so it can be fixed: press Copy log and paste it on the "
             f"mod's Nexus page or on GitHub:\n{ISSUES_URL}")
 

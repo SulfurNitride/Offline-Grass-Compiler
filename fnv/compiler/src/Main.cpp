@@ -43,6 +43,11 @@ try {
     std::string worldspace, out, missing;
     std::vector<std::filesystem::path> plugins;
     std::vector<ogc::AssetSourcePtr> assets;
+    // "skipped [FILE] WHAT: WHY": the Mod Organizer window reads these lines.
+    const auto skip = [](const std::string& file, const std::string& what, const std::string& why) {
+        std::printf("skipped [%s] %s: %s\n", file.c_str(), what.c_str(), why.c_str());
+        std::fflush(stdout);
+    };
     int centerX = 0, centerY = 0, radius = -1;
     bool checkObjects = true;
     unsigned threads = std::max(1u, std::thread::hardware_concurrency());
@@ -62,8 +67,11 @@ try {
             return result;
         };
         const auto source = [&](ogc::AssetSourceCreateResult created, const std::string& path) {
-            if (!created) throw std::runtime_error(path + ": " + created.error);
-            assets.push_back(created.source);
+            if (created) {
+                assets.push_back(created.source);
+            } else {
+                skip(std::filesystem::path(path).filename().string(), "meshes", created.error);
+            }
         };
         if (name == "--arguments") {
             const auto path = text();
@@ -178,9 +186,32 @@ try {
 
         std::vector<PlacedCell> placed(cells.size());
         std::vector<Counts> counts(cells.size());
+        std::vector<std::string> errors(cells.size());
         Parallel(cells.size(), threads, [&](std::size_t i) {
-            placed[i] = PlaceCell(world, cells[i], settings, allowed, counts[i]);
+            try {
+                placed[i] = PlaceCell(world, cells[i], settings, allowed, counts[i]);
+            } catch (const std::exception& error) {
+                errors[i] = std::string("not placed: ") + error.what();
+            }
         });
+        // The game makes the grass of a cell that is not in the cache.
+        std::size_t kept = 0;
+        for (std::size_t i = 0; i < cells.size(); ++i) {
+            if (!errors[i].empty()) {
+                skip(world.lands.at(cells[i]).plugin, world.name + " cell " +
+                    std::to_string(cells[i].second) + " " + std::to_string(cells[i].first), errors[i]);
+                continue;
+            }
+            if (kept != i) {
+                cells[kept] = cells[i];
+                placed[kept] = std::move(placed[i]);
+                counts[kept] = counts[i];
+            }
+            ++kept;
+        }
+        cells.resize(kept);
+        placed.resize(kept);
+        counts.resize(kept);
         Counts total;
         for (const auto& count : counts) {
             total.tried += count.tried;
@@ -204,7 +235,7 @@ try {
         const auto bytes = WriteCache(file, world, cells, placed);
         ++files;
         report("wrote " + file.string() + ", " + std::to_string(bytes) + " bytes");
-    });
+    }, skip);
     report(std::to_string(files) + " files written");
 } catch (const Usage& error) {
     std::cerr << "error: " << error.what() << "\n" << kUsage;

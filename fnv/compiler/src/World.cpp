@@ -1,5 +1,7 @@
 #include "World.h"
 
+#include "CacheFormat.h"
+
 #include "ogc/records/LoadOrder.h"
 #include "ogc/records/PlacedReferenceRecords.h"
 #include "ogc/records/PluginScanner.h"
@@ -7,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <limits>
@@ -112,15 +115,16 @@ namespace fnvgrass
         }
     }
 
-    World LoadWorld(const std::vector<std::filesystem::path>& paths, const std::string& worldspace)
+    World LoadWorld(const std::vector<std::filesystem::path>& paths, const std::string& worldspace,
+        const Skip& skip)
     {
         World world;
-        LoadWorlds(paths, worldspace, [&](World loaded) { world = std::move(loaded); });
+        LoadWorlds(paths, worldspace, [&](World loaded) { world = std::move(loaded); }, skip);
         return world;
     }
 
     void LoadWorlds(const std::vector<std::filesystem::path>& paths,
-        const std::string& worldspace, const std::function<void(World)>& use)
+        const std::string& worldspace, const std::function<void(World)>& use, const Skip& skip)
     {
         std::vector<std::vector<std::byte>> files;
         std::vector<ogc::PluginIndex> indexes;
@@ -167,8 +171,24 @@ namespace fnvgrass
             byType[record.type].push_back(entry);
             byId.emplace(entry.id, entry);
         }
-        const auto fields = [&](const Winner& winner) {
-            return Fields(files[winner.resolved->pluginIndex], *winner.record);
+        const auto pluginOf = [&](const Winner& winner) {
+            return paths[winner.resolved->pluginIndex].filename().string();
+        };
+        const auto left = [&](const Winner& winner, const std::string& why) {
+            if (!skip) return;
+            char what[16];
+            const auto type = winner.record->type;
+            std::snprintf(what, sizeof what, "%c%c%c%c %08X", char(type), char(type >> 8),
+                char(type >> 16), char(type >> 24), unsigned(winner.id));
+            skip(pluginOf(winner), what, why);
+        };
+        const auto fields = [&](const Winner& winner) -> std::optional<Fields> {
+            try {
+                return Fields(files[winner.resolved->pluginIndex], *winner.record);
+            } catch (const std::runtime_error& error) {
+                left(winner, error.what());
+                return std::nullopt;
+            }
         };
 
         struct Space
@@ -179,19 +199,25 @@ namespace fnvgrass
         std::map<std::string, Space> spaces;
         for (const auto& winner : byType[Tag("WRLD")]) {
             const auto data = fields(winner);
-            const auto name = data.Text(Tag("EDID"));
+            if (!data) continue;
+            const auto name = data->Text(Tag("EDID"));
             if (worldspace.empty() || Lower(name) == Lower(worldspace)) {
                 spaces.insert_or_assign(name,
-                    Space{ winner.id, data.Value<float>(Tag("DNAM"), 4).value_or(0.0f) });
+                    Space{ winner.id, data->Value<float>(Tag("DNAM"), 4).value_or(0.0f) });
             }
         }
         if (spaces.empty()) Fail("no worldspace named " + worldspace);
 
         for (const auto& winner : byType[Tag("GRAS")]) {
             const auto data = fields(winner);
-            auto grass = ogc::DecodeGrassRecord(data.Payload(), *winner.record);
+            if (!data) continue;
+            auto grass = ogc::DecodeGrassRecord(data->Payload(), *winner.record);
             if (!grass) {
-                ++common.notes["unreadable GRAS: " + grass.error];
+                left(winner, grass.error);
+                continue;
+            }
+            if (grass.value.model.size() >= sizeof GrassEntry::model) {
+                left(winner, "model path too long: " + grass.value.model);
                 continue;
             }
             std::uint64_t key = 0xCBF29CE484222325u;
@@ -203,9 +229,10 @@ namespace fnvgrass
         }
         for (const auto& winner : byType[Tag("LTEX")]) {
             const auto data = fields(winner);
-            const auto texture = ogc::DecodeLandscapeTextureRecord(data.Payload(), *winner.record);
+            if (!data) continue;
+            const auto texture = ogc::DecodeLandscapeTextureRecord(data->Payload(), *winner.record);
             if (!texture) {
-                ++common.notes["unreadable LTEX: " + texture.error];
+                left(winner, texture.error);
                 continue;
             }
             auto& list = common.textureGrasses[winner.id];
@@ -227,22 +254,22 @@ namespace fnvgrass
             std::uint32_t base, parent;
             bool opposite;
             std::uint32_t world;  // 0: not an object in a worldspace
-            std::string error;
         };
         std::map<std::uint32_t, Reference> references;
         for (const auto type : { Tag("REFR"), Tag("ACHR"), Tag("ACRE") }) {
             for (const auto& winner : byType[type]) {
                 const auto data = fields(winner);
+                if (!data) continue;
                 const auto plugin = winner.resolved->pluginIndex;
-                Reference reference{ {}, 0, resolve(plugin, data.Value<std::uint32_t>(Tag("XESP")).value_or(0)),
-                    (data.Value<std::uint8_t>(Tag("XESP"), 4).value_or(0) & 1) != 0, 0, {} };
+                Reference reference{ {}, 0, resolve(plugin, data->Value<std::uint32_t>(Tag("XESP")).value_or(0)),
+                    (data->Value<std::uint8_t>(Tag("XESP"), 4).value_or(0) & 1) != 0, 0 };
                 reference.record.initiallyDisabled = (winner.record->flags & 0x800u) != 0;
                 if (type == Tag("REFR") && wanted.contains(worldOf(winner))) {
-                    reference.world = worldOf(winner);
-                    auto record = ogc::DecodePlacedReferenceRecord(data.Payload(), *winner.record);
+                    auto record = ogc::DecodePlacedReferenceRecord(data->Payload(), *winner.record);
                     if (!record) {
-                        reference.error = record.error;
+                        left(winner, record.error);
                     } else {
+                        reference.world = worldOf(winner);
                         reference.record = std::move(record.value);
                         reference.base = resolve(plugin, reference.record.baseFormId.value_or(0));
                     }
@@ -279,12 +306,17 @@ namespace fnvgrass
                     continue;
                 }
                 const auto cellData = fields(cell->second);
-                const auto x = cellData.Value<std::int32_t>(Tag("XCLC"));
-                const auto y = cellData.Value<std::int32_t>(Tag("XCLC"), 4);
                 const auto landData = fields(winner);
-                const auto record = ogc::DecodeLandscapeRecord(landData.Payload(), *winner.record);
-                if (!x || !y || !record) {
-                    ++world.notes[record ? "CELL without coordinates" : "unreadable LAND: " + record.error];
+                if (!cellData || !landData) continue;
+                const auto x = cellData->Value<std::int32_t>(Tag("XCLC"));
+                const auto y = cellData->Value<std::int32_t>(Tag("XCLC"), 4);
+                const auto record = ogc::DecodeLandscapeRecord(landData->Payload(), *winner.record);
+                if (!record) {
+                    left(winner, record.error);
+                    continue;
+                }
+                if (!x || !y) {
+                    ++world.notes["CELL without coordinates"];
                     continue;
                 }
                 const auto heights = ogc::ReconstructLandscapeHeights(record.value);
@@ -293,6 +325,7 @@ namespace fnvgrass
                     continue;
                 }
                 Land land;
+                land.plugin = pluginOf(winner);
                 land.heights = heights.value;
                 land.normals = *record.value.normals;
                 if (record.value.colors) {
@@ -306,8 +339,8 @@ namespace fnvgrass
                 // TESObjectCELL::GetWaterHeight: no water, the cell's own, the world's.
                 constexpr float none = std::numeric_limits<float>::max();
                 land.water = -none;
-                if (cellData.Value<std::uint8_t>(Tag("DATA")).value_or(0) & 2) {
-                    const auto own = cellData.Value<float>(Tag("XCLW")).value_or(none);
+                if (cellData->Value<std::uint8_t>(Tag("DATA")).value_or(0) & 2) {
+                    const auto own = cellData->Value<float>(Tag("XCLW")).value_or(none);
                     land.water = own != none ? own : space.water;
                 }
                 world.lands.insert_or_assign({ *y, *x }, std::move(land));
@@ -315,10 +348,6 @@ namespace fnvgrass
 
             for (const auto& [id, reference] : references) {
                 if (reference.world != space.formId) continue;
-                if (!reference.error.empty()) {
-                    ++world.notes["unreadable REFR: " + reference.error];
-                    continue;
-                }
                 const auto base = byId.find(reference.base);
                 if (base == byId.end()) {
                     ++world.notes["reference without a base object"];
@@ -330,8 +359,9 @@ namespace fnvgrass
                 }
                 auto model = models.find(reference.base);
                 if (model == models.end()) {
+                    const auto data = fields(base->second);
                     model = models.emplace(reference.base,
-                        Lower(fields(base->second).Text(Tag("MODL")))).first;
+                        data ? Lower(data->Text(Tag("MODL"))) : std::string{}).first;
                 }
                 if (model->second.empty()) continue;  // sounds, markers, texture sets
                 const auto& place = *reference.record.transform;

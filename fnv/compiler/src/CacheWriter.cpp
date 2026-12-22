@@ -58,10 +58,8 @@ namespace fnvgrass
             for (auto& c : model) {
                 c = c == '/' ? '\\' : char(std::tolower(static_cast<unsigned char>(c)));
             }
-            if (model.size() >= sizeof entry.model) {
-                throw std::runtime_error("grass model path too long: " + model);
-            }
-            std::memcpy(entry.model, model.data(), model.size());
+            // LoadWorlds leaves out longer ones.
+            std::memcpy(entry.model, model.data(), std::min(model.size(), sizeof entry.model - 1));
             append(entry);
             index.emplace(id, std::uint16_t(index.size()));
         }

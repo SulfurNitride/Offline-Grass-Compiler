@@ -121,6 +121,26 @@ def main(argv):
     check((again._density.value(), again._distant.value(), again._objects.isChecked()) == (1, 9, False),
           "settings are remembered")
 
+    # A damaged plugin record or archive is left out and named; the rest is built.
+    fake = scratch / "skips.sh"
+    fake.write_text(f"""#!/bin/sh
+"{compiler}" "$@"
+code=$?
+echo 'skipped [Bad [1] Land.esp] LAND 0A000001: damaged'
+echo 'skipped [Bad [1] Land.esp] LAND 0A000002: damaged'
+echo 'skipped [Bad.bsa] meshes: damaged'
+exit $code
+""")
+    fake.chmod(0o755)
+    window = build(program=str(fake))
+    check(len(messages) == 1 and "Bad [1] Land.esp: 2" in messages[0] and "Bad.bsa: 1" in messages[0]
+          and "Everything else was built" in messages[0] and "Done" in window._stage.text(),
+          "skipped data gives a warning that names the files, and the rest is installed")
+    fake.write_text("#!/bin/sh\necho 'skipped [Bad.esp] LAND 01: damaged'\necho '[ 0.1 s] 0 files written'\n")
+    build(program=str(fake))
+    check(len(messages) == 1 and "Bad.esp: 1" in messages[0] and "nothing was changed" in messages[0]
+          and len(os.listdir(out / "Grass")) > 1, "nothing left to build: says so, keeps the old caches")
+
     before = {p.name: p.stat().st_mtime_ns for p in (out / "Grass").iterdir()}
     build(program="/bin/false")
     check(messages and before == {p.name: p.stat().st_mtime_ns for p in (out / "Grass").iterdir()} and

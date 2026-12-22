@@ -62,7 +62,7 @@ class RunResult:
     errors: list[str]
     files: int
     seconds: float
-    skipped: dict[str, int]  # cells left out, by the likely plugin
+    skipped: dict[str, int]  # cells (New Vegas: records) left out, by the likely plugin
 
 
 class CompilerRunner(QObject):
@@ -164,4 +164,6 @@ class NewVegasRunner(CompilerRunner):
         text = line.decode("utf-8", "replace").rstrip()
         if match := re.search(r"\] (\d+) files written$", text):
             self._complete = {"files_failed": 0, "files_published": int(match.group(1))}
+        elif match := re.match(r"skipped \[(.+?\.(?:es[mp]|bsa)|.+?)\] ", text, re.IGNORECASE):
+            self._skipped[match.group(1)] = self._skipped.get(match.group(1), 0) + 1
         self.message.emit(text)
