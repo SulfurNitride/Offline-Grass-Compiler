@@ -1,5 +1,16 @@
 # Change log
 
+## 2026-12-21 - The compile run is a class with one file per stage
+
+- `compiler/tools/CompilePlan.cpp` was 4,036 lines, most of them one `main`.
+  It is now a 40-line `main`; the work is `CompileRun` in
+  `compiler/src/app/`, with one file per stage: inputs, records, plan,
+  schedule, objects, place, assemble, write, summary. The statements moved
+  unchanged and the members keep their old names.
+- **Confirmed:** the output lock matches 21 of 21 on Linux and Windows. A
+  `--improved --self-check --improved-audit` run, which the lock does not
+  cover, gives the same files, events and audit as before the split.
+
 ## 2026-12-21 - New layout: `compiler/`, `research/oracle/`
 
 Nothing in the output changes. Older entries and evidence keep the old paths;

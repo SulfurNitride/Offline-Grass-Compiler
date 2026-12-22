@@ -57,6 +57,17 @@ add_library(
     src/cgid/GrassGeometryCatalog.cpp
     src/cgid/LogicalCgidAssembler.cpp
     src/app/CompilePlanCli.cpp
+    src/app/CompileRun.cpp
+    src/app/CompileRunAssemble.cpp
+    src/app/CompileRunInputs.cpp
+    src/app/CompileRunObjects.cpp
+    src/app/CompileRunPlace.cpp
+    src/app/CompileRunPlan.cpp
+    src/app/CompileRunRecords.cpp
+    src/app/CompileRunSchedule.cpp
+    src/app/CompileRunSummary.cpp
+    src/app/CompileRunWrite.cpp
+    src/app/Events.cpp
 )
 add_library(OfflineGrass::Core ALIAS offline_grass_core)
 
