@@ -44,11 +44,11 @@ def edit_ini(path: Path) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", errors="surrogateescape")
 
 
-def game_processes() -> list[int]:
+def game_processes(name: str = "falloutnv") -> list[int]:
     found = []
     for entry in glob.glob("/proc/[0-9]*/comm"):
         try:
-            if Path(entry).read_text().strip().lower().startswith("falloutnv"):
+            if Path(entry).read_text().strip().lower().startswith(name):
                 found.append(int(entry.split("/")[2]))
         except OSError:
             pass
@@ -69,6 +69,7 @@ def main() -> int:
         "~/.local/share/fluorine/Prefix/pfx/drive_c/users/steamuser/Documents/My Games/FalloutNV")))
     parser.add_argument("--cache", type=Path, action="append", default=[],
                         help="a .fnvgrass file; also adds GrassCacheFNV.dll")
+    parser.add_argument("--distant", type=int, default=6, help="Cells in GrassCacheFNV.ini")
     parser.add_argument("--size", default="1280x720")
     args = parser.parse_args()
     INI["Display"]["iSize W"], INI["Display"]["iSize H"] = args.size.split("x")
@@ -77,6 +78,8 @@ def main() -> int:
         signal.signal(number, lambda *_: sys.exit("stopped"))
     if game_processes():
         sys.exit("the game is already running")
+    if game_processes("modorganizer"):
+        sys.exit("Mod Organizer is open; close it first")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     profile = args.instance / "profiles" / NAME
@@ -101,6 +104,9 @@ def main() -> int:
         shutil.copy2(ROOT / "build/fnv/GrassOracleFNV.dll", plugins)
         if args.cache:
             shutil.copy2(ROOT / "build/fnv/GrassCacheFNV.dll", plugins)
+            ini = (ROOT / "fnv/plugin/GrassCacheFNV.ini").read_text()
+            (plugins / "GrassCacheFNV.ini").write_text(
+                re.sub(r"(?m)^Cells=.*", f"Cells={args.distant}", ini))
             (mod / "Grass").mkdir()
             for path in args.cache:
                 shutil.copy2(path, mod / "Grass")

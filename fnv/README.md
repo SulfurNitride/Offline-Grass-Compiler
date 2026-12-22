@@ -6,7 +6,7 @@ on a developer's machine; nothing here is packaged for players yet.
 | Folder | What it is |
 |---|---|
 | `compiler/` | Builds a cache file from the plugins, archives and loose files of a load order. Uses the shared parts of the Skyrim compiler. |
-| `plugin/` | `GrassCacheFNV.dll`: gives the game the grass of `Data/Grass/*.fnvgrass`. |
+| `plugin/` | `GrassCacheFNV.dll`: gives the game the grass of `Data/Grass/*.fnvgrass`, also on cells that are not loaded. Settings: `GrassCacheFNV.ini`. |
 | `oracle/` | `GrassOracleFNV.dll` and a runner: plays steps in the real game unattended and records its grass. Research only. |
 | `shared/` | The cache file format and the xNVSE interface. |
 | `scripts/` | Builds the plugins; lists what an MO2 profile loads. |
@@ -36,9 +36,10 @@ game needs the 4 GB patch. Steps are one per line: `cmd` (a console command),
 
 - One worldspace per run, and only worldspaces with land of their own.
 - SpeedTree shrubs (`.spt`) and models without collision do not stop grass.
-- Distant grass.
+- Distant grass uses the height of the real land, not of the distant land.
 - A stale cache is noticed only when a grass type changed, not moved land or
   objects.
 
 Evidence: [grass injection](../docs/experiments/E-fnv-grass-injection.md),
-[cache](../docs/experiments/E-fnv-grass-cache.md).
+[cache](../docs/experiments/E-fnv-grass-cache.md),
+[distant grass](../docs/experiments/E-fnv-distant-grass.md).

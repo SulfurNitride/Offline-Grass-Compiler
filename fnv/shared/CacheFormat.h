@@ -10,7 +10,7 @@
 namespace fnvgrass
 {
     constexpr std::uint32_t kMagic = 0x47564E46;  // "FNVG"
-    constexpr std::uint32_t kVersion = 1;
+    constexpr std::uint32_t kVersion = 2;
     constexpr int kChunkSize = 512;
     constexpr int kChunksPerSide = 8;  // of a cell
 
@@ -25,7 +25,9 @@ namespace fnvgrass
     struct GrassEntry
     {
         std::uint32_t formId;
-        char model[124];  // lower case, backslashes, NUL-terminated
+        float positionRange, heightRange, colorRange, wavePeriod;
+        std::uint8_t flags[4];  // vertex lighting, uniform scale, fit to slope, 0
+        char model[104];        // lower case, backslashes, NUL-terminated
     };
 
     struct CellEntry

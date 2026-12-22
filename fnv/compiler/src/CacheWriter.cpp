@@ -24,6 +24,14 @@ namespace fnvgrass
         for (const auto& [id, grass] : world.grasses) {
             GrassEntry entry{};
             entry.formId = id;
+            const auto& data = grass.record.data;
+            entry.positionRange = data.positionRange;
+            entry.heightRange = data.heightRange;
+            entry.colorRange = data.colorRange;
+            entry.wavePeriod = data.wavePeriod;
+            entry.flags[0] = (data.flags & ogc::kGrassVertexLighting) != 0;
+            entry.flags[1] = (data.flags & ogc::kGrassUniformScale) != 0;
+            entry.flags[2] = (data.flags & ogc::kGrassFitToSlope) != 0;
             auto model = grass.record.model;
             for (auto& c : model) {
                 c = c == '/' ? '\\' : char(std::tolower(static_cast<unsigned char>(c)));

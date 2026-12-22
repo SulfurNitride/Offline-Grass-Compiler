@@ -4,6 +4,10 @@
 // in one chunk at a time, at the one call replaced here. What the cache does
 // not know is left to the game.
 //
+// Around the 5 x 5 cells the game covers, it also shows grass on cells that are
+// not loaded, thinner with distance. The game stores grass by cell, so a cell is
+// taken away here right before the update in which the game fills it.
+//
 // Addresses and argument lists: fnv_decomp 091be58, checked in the running game
 // (docs/experiments/E-fnv-grass-injection.md).
 
@@ -16,10 +20,14 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
+#include <iterator>
 #include <list>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 using namespace fnvgrass;
@@ -31,12 +39,17 @@ namespace
         float x, y, z;
     };
 
-    // The words of the game's grass parameters used here.
+    // The game's grass parameters; it copies them.
     struct GrassParameters
     {
         const char* model;
         std::uint32_t formId;
+        float positionRange, heightRange, colorRange;
+        float waveOffset;  // fWaveOffsetRange
+        float wavePeriod;
+        std::uint8_t flags[4];
     };
+    static_assert(sizeof(GrassParameters) == 32);
 
     using CreateGrass = void(__cdecl*)(int cellX, int cellY, int quad, void* land,
         std::uint32_t seed, const Point* corner, void* node, Point camera,
@@ -47,13 +60,31 @@ namespace
         const GrassParameters* parameters, const Point* positions, const float* lights,
         std::uint32_t count);
     using LandWorldspace = const char*(__thiscall*)(void* land);
+    using UpdateGrass = void(__cdecl*)(Point camera, Point direction, float angle);
+    using RemoveFromCell = void(__cdecl*)(int cellX, int cellY);
+    using GrassMap = const std::uint32_t*(__cdecl*)();
+    using GridCell = const char*(__thiscall*)(void* tes, int cellX, int cellY);
 
     constexpr std::uintptr_t kCreateGrassCall = 0x0057DC1D;  // in UpdateGrassForCell
     constexpr std::uintptr_t kCreateGrass = 0x0057DE00;
     constexpr std::uintptr_t kAddGrass = 0x00B62DE0;
     constexpr std::uintptr_t kLandWorldspace = 0x005340B0;
+    constexpr std::uintptr_t kUpdateGrassCalls[] = { 0x00451436, 0x00454822, 0x005B7170,
+        0x00858F18, 0x0094C130 };
+    // In UpdateGrass: the test that skips the outer ring of its 5 x 5 cells.
+    constexpr std::uintptr_t kRingTest = 0x0057D3B9;
+    constexpr std::uintptr_t kRemoveFromCell = 0x00B61570;
+    constexpr std::uintptr_t kGrassMap = 0x00B61170;
+    constexpr std::uintptr_t kGridCell = 0x00451900;
+    constexpr std::uintptr_t kStartFade = 0x011CA450 + 4;  // fGrassStartFadeDistance
+    constexpr std::uintptr_t kFadeRange = 0x011CA498 + 4;  // fGrassFadeRange
+    void** const kTes = reinterpret_cast<void**>(0x011DEA10);
+    void** const kGrassNode = reinterpret_cast<void**>(0x011CA438);
+    constexpr std::size_t kInterior = 0x34;       // in TES: the interior cell, or null
+    constexpr std::size_t kCellWorldspace = 0xC0;
+    constexpr int kGameRing = 2;                  // the game's square is 5 x 5
     constexpr std::size_t kFormId = 0x0C;  // in every form
-    constexpr std::size_t kCellsKept = 64;
+    constexpr std::size_t kCellsKept = 64;  // read from the file and kept
 
     FILE* logFile;
     CreateGrass gameCreateGrass;
@@ -164,6 +195,8 @@ namespace
             return recent_.front().second.get();
         }
 
+        const std::vector<GrassEntry>& Grasses() const { return grasses_; }
+
         std::uint32_t worldspace{};
 
     private:
@@ -217,24 +250,254 @@ namespace
 
     struct
     {
-        std::uint64_t chunks, plants, leftToGame;
+        std::uint64_t chunks, plants, leftToGame, farCells, farPlants;
+        std::int64_t farTime, farLongest;  // microseconds
     } totals;
+
+    std::int64_t Now()
+    {
+        // Integers: Direct3D 9 sets the x87 unit to single precision.
+        LARGE_INTEGER frequency, now;
+        QueryPerformanceFrequency(&frequency);
+        QueryPerformanceCounter(&now);
+        return now.QuadPart / frequency.QuadPart * 1000000 +
+            now.QuadPart % frequency.QuadPart * 1000000 / frequency.QuadPart;
+    }
+
+    Cache* CacheOf(const char* worldspace)
+    {
+        if (!worldspace) {
+            return nullptr;
+        }
+        const auto id = *reinterpret_cast<const std::uint32_t*>(worldspace + kFormId);
+        for (const auto& cache : caches) {
+            if (cache->worldspace == id) {
+                return cache.get();
+            }
+        }
+        return nullptr;
+    }
+
+    // The fractions of a position hold the ground normal.
+    Point PointOf(const Plant& plant, const Cell& cell, float cornerX, float cornerY)
+    {
+        return { cornerX + float(plant.x) + float(plant.normal[0]) / 255.0f,
+            cornerY + float(plant.y) + float(plant.normal[1]) / 255.0f,
+            cell.baseHeight + float(plant.z) + float(plant.normal[2]) / 255.0f };
+    }
+
+    int CellOf(float position)
+    {
+        return int(position) / 4096 - (position < 0 ? 1 : 0);  // as the game
+    }
+
+    // Grass on the cells around the game's square.
+    class FarGrass
+    {
+    public:
+        int cells = 6;               // how far, in cells
+        bool thin = true;
+        float startFade = 0.6f;      // of the whole distance
+        std::int64_t budget = 1000;  // microseconds a frame
+
+        // Before the game updates its grass: give it the cells it covers.
+        void BeforeUpdate(const Point& camera)
+        {
+            centerX_ = CellOf(camera.x);
+            centerY_ = CellOf(camera.y);
+            known_ = true;
+            Forget();
+            for (auto it = shown_.begin(); it != shown_.end();) {
+                it = Loaded(it->first) ? Remove(it) : std::next(it);
+            }
+        }
+
+        // Once a frame.
+        void Work()
+        {
+            Forget();
+            auto* const tes = static_cast<char*>(*kTes);
+            if (!known_ || !tes || *reinterpret_cast<void**>(tes + kInterior) || !*kGrassNode) {
+                return;
+            }
+            const char* here = reinterpret_cast<GridCell>(kGridCell)(tes, centerX_, centerY_);
+            auto* const cache =
+                here ? CacheOf(*reinterpret_cast<const char* const*>(here + kCellWorldspace)) : nullptr;
+            if (!cache) {
+                if (here) {
+                    Clear();
+                }
+                return;
+            }
+            if (cache != cache_) {
+                Clear();
+                cache_ = cache;
+            }
+            const auto start = Now();
+            for (auto it = shown_.begin(); it != shown_.end();) {
+                it = Ring(it->first) > cells + 1 ? Remove(it) : std::next(it);
+            }
+            // Nearest first.
+            std::int64_t spent = 0;
+            for (int ring = 1; ring <= cells && spent < budget; ++ring) {
+                for (int y = -ring; y <= ring && spent < budget; ++y) {
+                    for (int x = -ring; x <= ring && spent < budget;
+                         x += y == -ring || y == ring ? 1 : 2 * ring) {
+                        const Key key{ centerY_ + y, centerX_ + x };
+                        const int share = Share(ring);
+                        const auto old = shown_.find(key);
+                        if ((old != shown_.end() && old->second == share) || Loaded(key)) {
+                            continue;
+                        }
+                        // Also what the game left on a cell it no longer covers.
+                        reinterpret_cast<RemoveFromCell>(kRemoveFromCell)(key.second, key.first);
+                        Add(key, share);
+                        shown_[key] = share;
+                        spent = Now() - start;
+                    }
+                }
+            }
+            if (spent != 0) {
+                totals.farTime += spent;
+                totals.farLongest = std::max(totals.farLongest, spent);
+            }
+        }
+
+        float Distance() const { return (float(cells) + 0.5f) * 4096; }
+        void SeeWaveOffset(float value) { waveOffset_ = value; }
+
+    private:
+        using Key = std::pair<int, int>;  // y, x
+        using Shown = std::map<Key, int>;
+
+        int Ring(const Key& key) const
+        {
+            return std::max(std::abs(key.second - centerX_), std::abs(key.first - centerY_));
+        }
+
+        // The game fills this cell itself.
+        bool Loaded(const Key& key) const
+        {
+            return Ring(key) <= kGameRing && *kTes &&
+                reinterpret_cast<GridCell>(kGridCell)(*kTes, key.second, key.first);
+        }
+
+        // How many of 256 plants to show: the same number for the same area on
+        // screen from the first ring outside the game's square on.
+        int Share(int ring) const
+        {
+            const int full = kGameRing + 1;
+            return !thin || ring <= full ? 256 : 256 * full * full / (ring * ring);
+        }
+
+        Shown::iterator Remove(Shown::iterator it)
+        {
+            reinterpret_cast<RemoveFromCell>(kRemoveFromCell)(it->first.second, it->first.first);
+            return shown_.erase(it);
+        }
+
+        void Clear()
+        {
+            for (auto it = shown_.begin(); it != shown_.end();) {
+                it = Remove(it);
+            }
+        }
+
+        // The game drops all grass at once, as when entering a building.
+        void Forget()
+        {
+            const bool empty = reinterpret_cast<GrassMap>(kGrassMap)()[3] == 0;
+            if (empty || node_ != *kGrassNode) {
+                shown_.clear();
+            }
+            node_ = *kGrassNode;
+        }
+
+        void Add(const Key& key, int share)
+        {
+            const Cell* cell = cache_->Find(key.second, key.first);
+            if (!cell) {
+                return;
+            }
+            const auto& grasses = cache_->Grasses();
+            points_.resize(grasses.size());
+            lights_.resize(grasses.size());
+            for (std::size_t grass = 0; grass < grasses.size(); ++grass) {
+                points_[grass].clear();
+                lights_[grass].clear();
+            }
+            const float x = float(key.second * 4096), y = float(key.first * 4096);
+            for (const auto& chunk : cell->chunks) {
+                const float cornerX = x + float(chunk.chunk % kChunksPerSide * kChunkSize);
+                const float cornerY = y + float(chunk.chunk / kChunksPerSide * kChunkSize);
+                for (std::uint32_t i = 0; i < chunk.plantCount; ++i) {
+                    // A fixed order of the plants, so that fewer is a part of more.
+                    const auto rank = (chunk.firstPlant + i) * 2654435761u >> 24;
+                    if (int(rank) >= share) {
+                        continue;
+                    }
+                    const auto& plant = cell->plants[chunk.firstPlant + i];
+                    points_[chunk.grass].push_back(PointOf(plant, *cell, cornerX, cornerY));
+                    lights_[chunk.grass].push_back(float(plant.light) / 255.0f);
+                }
+            }
+            // The game names grass by chunk corners; one unit off is never one.
+            const auto seed = std::uint32_t(key.second * 4096 + 1) << 16 |
+                (std::uint32_t(key.first * 4096 + 1) & 0xFFFF);
+            for (std::size_t grass = 0; grass < grasses.size(); ++grass) {
+                const auto count = std::min<std::size_t>(points_[grass].size(), 0xFFFF);
+                if (count == 0) {
+                    continue;
+                }
+                const auto& entry = grasses[grass];
+                const GrassParameters parameters{ entry.model, entry.formId, entry.positionRange,
+                    entry.heightRange, entry.colorRange, waveOffset_, entry.wavePeriod,
+                    { entry.flags[0], entry.flags[1], entry.flags[2], 0 } };
+                reinterpret_cast<AddGrass>(kAddGrass)(seed, key.second, key.first, *kGrassNode,
+                    &parameters, points_[grass].data(), lights_[grass].data(), std::uint32_t(count));
+                totals.farPlants += count;
+            }
+            ++totals.farCells;
+        }
+
+        Shown shown_;  // cell -> share
+        Cache* cache_{};
+        void* node_{};
+        int centerX_{}, centerY_{};
+        bool known_{};
+        float waveOffset_{ 1.75f };
+        std::vector<std::vector<Point>> points_;
+        std::vector<std::vector<float>> lights_;
+    } farGrass;
+
+    UpdateGrass gameUpdateGrass[std::size(kUpdateGrassCalls)];
+
+    template <std::size_t Call>
+    void __cdecl OnUpdateGrass(Point camera, Point direction, float angle)
+    {
+        farGrass.BeforeUpdate(camera);
+        // The game saves these two settings, so they change only for this call.
+        auto& start = *reinterpret_cast<float*>(kStartFade);
+        auto& range = *reinterpret_cast<float*>(kFadeRange);
+        const float startBefore = start, rangeBefore = range;
+        const float end = std::max(farGrass.Distance(), start + range);
+        start = std::max(start, farGrass.Distance() * farGrass.startFade);
+        range = std::max(end - start, 1.0f);
+        gameUpdateGrass[Call](camera, direction, angle);
+        start = startBefore;
+        range = rangeBefore;
+    }
 
     bool AddFromCache(int cellX, int cellY, void* land, std::uint32_t seed, const Point& corner,
         void* node, const GrassParameters* parameters)
     {
-        const char* worldspace = reinterpret_cast<LandWorldspace>(kLandWorldspace)(land);
-        if (!worldspace) {
+        auto* const cache = CacheOf(reinterpret_cast<LandWorldspace>(kLandWorldspace)(land));
+        if (!cache) {
             return false;
         }
-        const auto id = *reinterpret_cast<const std::uint32_t*>(worldspace + kFormId);
-        const auto cache = std::find_if(caches.begin(), caches.end(),
-            [&](const auto& entry) { return entry->worldspace == id; });
-        if (cache == caches.end()) {
-            return false;
-        }
-        const int grass = (*cache)->Grass(*parameters);
-        const Cell* cell = grass < 0 ? nullptr : (*cache)->Find(cellX, cellY);
+        farGrass.SeeWaveOffset(parameters->waveOffset);
+        const int grass = cache->Grass(*parameters);
+        const Cell* cell = grass < 0 ? nullptr : cache->Find(cellX, cellY);
         if (!cell) {
             return false;
         }
@@ -252,10 +515,7 @@ namespace
             lights.resize(count);
             for (std::uint32_t i = 0; i < count; ++i) {
                 const auto& plant = cell->plants[chunk.firstPlant + i];
-                // The fractions of a position hold the ground normal.
-                points[i] = { corner.x + float(plant.x) + float(plant.normal[0]) / 255.0f,
-                    corner.y + float(plant.y) + float(plant.normal[1]) / 255.0f,
-                    cell->baseHeight + float(plant.z) + float(plant.normal[2]) / 255.0f };
+                points[i] = PointOf(plant, *cell, corner.x, corner.y);
                 lights[i] = float(plant.light) / 255.0f;
             }
             if (count != 0) {
@@ -281,8 +541,69 @@ namespace
         }
     }
 
+    void Write(std::uintptr_t at, const void* bytes, std::size_t size)
+    {
+        DWORD old;
+        auto* const to = reinterpret_cast<void*>(at);
+        VirtualProtect(to, size, PAGE_EXECUTE_READWRITE, &old);
+        std::memcpy(to, bytes, size);
+        VirtualProtect(to, size, old, &old);
+    }
+
+    // What a `call` goes to; 0 if there is none at `at`.
+    std::uintptr_t Target(std::uintptr_t at)
+    {
+        const auto* code = reinterpret_cast<const std::uint8_t*>(at);
+        std::int32_t offset;
+        std::memcpy(&offset, code + 1, 4);
+        return code[0] == 0xE8 ? at + 5 + std::uintptr_t(offset) : 0;
+    }
+
+    void Redirect(std::uintptr_t at, std::uintptr_t to)
+    {
+        const auto offset = std::int32_t(to - at - 5);
+        Write(at + 1, &offset, 4);
+    }
+
+    template <std::size_t... Call>
+    void InstallFar(std::index_sequence<Call...>)
+    {
+        bool expected = ((Target(kUpdateGrassCalls[Call]) != 0) && ...);
+        // cmp [row], 0 as shipped; a jump over the tests when a mod widened it.
+        constexpr std::uint8_t shipped[] = { 0x83, 0x7D, 0xC8, 0x00 };
+        constexpr std::uint8_t widened[] = { 0xEB, 0x1A };
+        const auto* ring = reinterpret_cast<const void*>(kRingTest);
+        const bool narrow = std::memcmp(ring, shipped, sizeof shipped) == 0;
+        expected = expected && (narrow || std::memcmp(ring, widened, sizeof widened) == 0);
+        if (!expected) {
+            Log("the game's grass update is not as expected: no distant grass");
+            farGrass.cells = 0;
+            return;
+        }
+        if (narrow) {
+            Write(kRingTest, widened, sizeof widened);
+        }
+        ((gameUpdateGrass[Call] = reinterpret_cast<UpdateGrass>(Target(kUpdateGrassCalls[Call])),
+             Redirect(kUpdateGrassCalls[Call],
+                 reinterpret_cast<std::uintptr_t>(&OnUpdateGrass<Call>))), ...);
+        Log("distant grass up to %d cells away", farGrass.cells);
+    }
+
+    void ReadSettings()
+    {
+        const char* file = ".\\Data\\NVSE\\Plugins\\GrassCacheFNV.ini";
+        const auto number = [&](const char* name, int normal, int low, int high) {
+            return std::clamp(int(GetPrivateProfileIntA("DistantGrass", name, normal, file)), low, high);
+        };
+        farGrass.cells = number("Cells", farGrass.cells, 0, 20);
+        farGrass.thin = number("ThinWithDistance", 1, 0, 1) != 0;
+        farGrass.startFade = float(number("StartFadePercent", 60, 0, 99)) / 100.0f;
+        farGrass.budget = number("MicrosecondsPerFrame", 1000, 100, 20000);
+    }
+
     void Install()
     {
+        ReadSettings();
         WIN32_FIND_DATAA found;
         const HANDLE search = FindFirstFileA("Data\\Grass\\*.fnvgrass", &found);
         if (search != INVALID_HANDLE_VALUE) {
@@ -297,27 +618,21 @@ namespace
             Log("no grass caches in Data\\Grass: nothing changed");
             return;
         }
-        const auto* code = reinterpret_cast<const std::uint8_t*>(kCreateGrassCall);
-        std::int32_t offset;
-        std::memcpy(&offset, code + 1, 4);
-        const auto target = kCreateGrassCall + 5 + std::uintptr_t(offset);
-        if (code[0] != 0xE8) {
-            Log("the game's code is not as expected at %08X: nothing changed",
-                unsigned(kCreateGrassCall));
+        const auto create = Target(kCreateGrassCall);
+        if (create == 0) {
+            Log("the game's code is not as expected: nothing changed");
             caches.clear();
             return;
         }
-        if (target != kCreateGrass) {
+        if (create != kCreateGrass) {
             Log("another plugin hooks grass creation (%08X); it gets what the cache lacks",
-                unsigned(target));
+                unsigned(create));
         }
-        gameCreateGrass = reinterpret_cast<CreateGrass>(target);
-        offset = std::int32_t(reinterpret_cast<std::uintptr_t>(&OnCreateGrass) - kCreateGrassCall - 5);
-        DWORD old;
-        auto* patch = reinterpret_cast<void*>(kCreateGrassCall + 1);
-        VirtualProtect(patch, 4, PAGE_EXECUTE_READWRITE, &old);
-        std::memcpy(patch, &offset, 4);
-        VirtualProtect(patch, 4, old, &old);
+        gameCreateGrass = reinterpret_cast<CreateGrass>(create);
+        Redirect(kCreateGrassCall, reinterpret_cast<std::uintptr_t>(&OnCreateGrass));
+        if (farGrass.cells > kGameRing) {
+            InstallFar(std::make_index_sequence<std::size(kUpdateGrassCalls)>{});
+        }
         Log("grass comes from the cache");
     }
 
@@ -329,9 +644,16 @@ namespace
         }
         if (frames++ == 0) {
             Install();
-        } else if (frames % 3600 == 0 && !caches.empty()) {
+            return;
+        }
+        if (!caches.empty() && farGrass.cells > kGameRing) {
+            farGrass.Work();
+        }
+        if (frames % 3600 == 0 && !caches.empty()) {
             Log("%llu chunks and %llu plants from the cache, %llu chunks left to the game",
                 totals.chunks, totals.plants, totals.leftToGame);
+            Log("distant: %llu cells, %llu plants added in %lld ms, at most %lld us in a frame",
+                totals.farCells, totals.farPlants, totals.farTime / 1000, totals.farLongest);
         }
     }
 }

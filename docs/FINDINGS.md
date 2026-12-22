@@ -5,6 +5,13 @@ File paths in entries before 2026-12-21 are the old ones; the changelog entry
 `compiler/src/<group>/X.cpp`). Code named here that no longer exists is at the
 tag `research-archive-2026-12`.
 
+## 2026-12-21 - New Vegas can show cached grass on cells that are not loaded
+
+**Confirmed** in game: a plugin can add and remove grass by cell beyond the
+loaded land, for about 0.2 ms a frame with 6 cells at 720p. Its height against
+distant land is not measured
+([E-fnv-distant-grass](experiments/E-fnv-distant-grass.md)).
+
 ## 2026-12-21 - New Vegas grass can be built offline and loaded from a file
 
 **Confirmed** in game on one load order: the compiler finds the same grass types

@@ -44,7 +44,7 @@ The evidence is in [FINDINGS](FINDINGS.md).
 
 ## Next
 
-Fallout: New Vegas ([fnv/](../fnv/README.md), first working cache, not packaged), Improved mode
+Fallout: New Vegas ([fnv/](../fnv/README.md), working cache and distant grass, not packaged), Improved mode
 out of beta, seasons support, then other games. The
 code was reorganised for this in 2026-12
 ([ADR 0129](decisions/0129-refactor-separate-product-and-research.md)).

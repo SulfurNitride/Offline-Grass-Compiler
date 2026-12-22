@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-21 - Distant grass for New Vegas
+
+- The New Vegas plugin shows cached grass up to 6 cells away, thinner with
+  distance; settings are in `GrassCacheFNV.ini`
+  ([E-fnv-distant-grass](experiments/E-fnv-distant-grass.md)).
+- The cache file (version 2) holds the grass parameters; build caches again.
+- `run.py` stops when Mod Organizer is open: it would take the launch command
+  and show an error.
+
 ## 2026-12-21 - A grass cache for New Vegas
 
 - `fnv/compiler` builds a New Vegas worldspace's grass offline by the game's
