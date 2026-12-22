@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-21 - No extra pause at cell borders in New Vegas
+
+- Distant cells that are complete stay when the player reaches them, so the game
+  does not make them again: 10 to 11 ms for a grass update became 4 ms.
+- The plugin waits for a grass model that is still loading; its plants were lost
+  before ([E-fnv-grass-performance](experiments/E-fnv-grass-performance.md)).
+
 ## 2026-12-21 - New Vegas grass behind hills is not drawn
 
 - The plugin hides grass that the land hides and draws near plants first: 10.7 to

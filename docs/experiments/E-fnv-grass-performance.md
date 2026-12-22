@@ -62,6 +62,27 @@ group of up to 228 plants when the land blocks the line to every fourth of them
 - **Confirmed:** pictures of both walks and of the views show the same grass.
 - A view from below the land hides nothing, so that holes in it are safe.
 
+## Pauses while walking (2026-12-21)
+
+`fnv/oracle/steps/walk-plains.txt` at 4K, density 6, two runs each (captures
+`s-*`). A jump is a frame over 4 ms longer than the median of the 11 around it.
+
+| | jumps | longest grass update |
+|---|---|---|
+| Game's own grass | 2, 4 | 5.2, 5.1 ms |
+| Cache, no distant grass | 3, 3 | 5.2, 5.3 ms |
+| With distant grass, before | 7, 6 | 11.1, 10.3 ms |
+| With distant grass, now | 3, 3 | 4.1, 4.1 ms |
+
+- **Confirmed:** the plugin gave a distant cell back at the border and the game
+  made the same plants again at once. A cell that is complete now stays.
+- **Confirmed:** the jumps that remain lie outside the grass updates and near the
+  same places as without the plugin.
+- **Confirmed:** a grass was missing after that change until the plugin waited for
+  its model: `GetOrCreateGrassGroup` returns nothing while the model loads, and
+  the plants are lost. The game asks again; the plugin had not. The 4K costs above
+  were measured again afterwards and stand (9.7 ms, density 4: 8.7 ms).
+
 ## Open
 
 - 2D far grass can save at most the 0.7 ms of distant grass at 6 cells. It
@@ -70,4 +91,3 @@ group of up to 228 plants when the land blocks the line to every fourth of them
   only still pictures were compared.
 - **Unknown:** distant land is simplified, so grass right behind a ridge might be
   hidden where the simplified land is lower.
-- Slow single frames (16 to 19 ms) while walking, with and without the remedies.

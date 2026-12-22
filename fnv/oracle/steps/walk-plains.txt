@@ -1,0 +1,1124 @@
+record 0
+frames 200
+cmd tgm
+cmd cow WastelandNV 6 14
+ms 2000
+cmd tcl
+cmd tm
+cmd set gamehour to 12
+cmd set timescale to 0
+cmd player.setangle x 5
+cmd player.setangle z 270
+cmd player.setpos y 59392
+cmd player.setpos x 26624
+cmd player.setpos z 3836
+frames 4
+ms 3500
+label walk
+cmd player.setpos x 26524
+cmd player.setpos z 3852
+frames 4
+cmd player.setpos x 26424
+cmd player.setpos z 3852
+frames 4
+cmd player.setpos x 26324
+cmd player.setpos z 3876
+frames 4
+cmd player.setpos x 26224
+cmd player.setpos z 3876
+frames 4
+cmd player.setpos x 26124
+cmd player.setpos z 3876
+frames 4
+cmd player.setpos x 26024
+cmd player.setpos z 3900
+frames 4
+cmd player.setpos x 25924
+cmd player.setpos z 3900
+frames 4
+cmd player.setpos x 25824
+cmd player.setpos z 3932
+frames 4
+cmd player.setpos x 25724
+cmd player.setpos z 3932
+frames 4
+cmd player.setpos x 25624
+cmd player.setpos z 3932
+frames 4
+cmd player.setpos x 25524
+cmd player.setpos z 3972
+frames 4
+cmd player.setpos x 25424
+cmd player.setpos z 3972
+frames 4
+cmd player.setpos x 25324
+cmd player.setpos z 4028
+frames 4
+cmd player.setpos x 25224
+cmd player.setpos z 4028
+frames 4
+cmd player.setpos x 25124
+cmd player.setpos z 4028
+frames 4
+cmd player.setpos x 25024
+cmd player.setpos z 4076
+frames 4
+cmd player.setpos x 24924
+cmd player.setpos z 4076
+frames 4
+cmd player.setpos x 24824
+cmd player.setpos z 4100
+frames 4
+cmd player.setpos x 24724
+cmd player.setpos z 4100
+frames 4
+cmd player.setpos x 24624
+cmd player.setpos z 4100
+frames 4
+cmd player.setpos x 24524
+cmd player.setpos z 4108
+frames 4
+cmd player.setpos x 24424
+cmd player.setpos z 4108
+frames 4
+cmd player.setpos x 24324
+cmd player.setpos z 4108
+frames 4
+cmd player.setpos x 24224
+cmd player.setpos z 4124
+frames 4
+cmd player.setpos x 24124
+cmd player.setpos z 4124
+frames 4
+cmd player.setpos x 24024
+cmd player.setpos z 4180
+frames 4
+cmd player.setpos x 23924
+cmd player.setpos z 4180
+frames 4
+cmd player.setpos x 23824
+cmd player.setpos z 4180
+frames 4
+cmd player.setpos x 23724
+cmd player.setpos z 4228
+frames 4
+cmd player.setpos x 23624
+cmd player.setpos z 4228
+frames 4
+cmd player.setpos x 23524
+cmd player.setpos z 4252
+frames 4
+cmd player.setpos x 23424
+cmd player.setpos z 4252
+frames 4
+cmd player.setpos x 23324
+cmd player.setpos z 4252
+frames 4
+cmd player.setpos x 23224
+cmd player.setpos z 4268
+frames 4
+cmd player.setpos x 23124
+cmd player.setpos z 4268
+frames 4
+cmd player.setpos x 23024
+cmd player.setpos z 4284
+frames 4
+cmd player.setpos x 22924
+cmd player.setpos z 4284
+frames 4
+cmd player.setpos x 22824
+cmd player.setpos z 4284
+frames 4
+cmd player.setpos x 22724
+cmd player.setpos z 4324
+frames 4
+cmd player.setpos x 22624
+cmd player.setpos z 4324
+frames 4
+cmd player.setpos x 22524
+cmd player.setpos z 4380
+frames 4
+cmd player.setpos x 22424
+cmd player.setpos z 4380
+frames 4
+cmd player.setpos x 22324
+cmd player.setpos z 4380
+frames 4
+cmd player.setpos x 22224
+cmd player.setpos z 4420
+frames 4
+cmd player.setpos x 22124
+cmd player.setpos z 4420
+frames 4
+cmd player.setpos x 22024
+cmd player.setpos z 4420
+frames 4
+cmd player.setpos x 21924
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 21824
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 21724
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 21624
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 21524
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 21424
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 21324
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 21224
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 21124
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 21024
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 20924
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 20824
+cmd player.setpos z 4428
+frames 4
+cmd player.setpos x 20724
+cmd player.setpos z 4403
+frames 4
+cmd player.setpos x 20624
+cmd player.setpos z 4388
+frames 4
+cmd player.setpos x 20524
+cmd player.setpos z 4388
+frames 4
+cmd player.setpos x 20424
+cmd player.setpos z 4363
+frames 4
+cmd player.setpos x 20324
+cmd player.setpos z 4338
+frames 4
+cmd player.setpos x 20224
+cmd player.setpos z 4324
+frames 4
+cmd player.setpos x 20124
+cmd player.setpos z 4299
+frames 4
+cmd player.setpos x 20024
+cmd player.setpos z 4292
+frames 4
+cmd player.setpos x 19924
+cmd player.setpos z 4292
+frames 4
+cmd player.setpos x 19824
+cmd player.setpos z 4292
+frames 4
+cmd player.setpos x 19724
+cmd player.setpos z 4292
+frames 4
+cmd player.setpos x 19624
+cmd player.setpos z 4300
+frames 4
+cmd player.setpos x 19524
+cmd player.setpos z 4300
+frames 4
+cmd player.setpos x 19424
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 19324
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 19224
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 19124
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 19024
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 18924
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 18824
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 18724
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 18624
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 18524
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 18424
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 18324
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 18224
+cmd player.setpos z 4356
+frames 4
+cmd player.setpos x 18124
+cmd player.setpos z 4396
+frames 4
+cmd player.setpos x 18024
+cmd player.setpos z 4396
+frames 4
+cmd player.setpos x 17924
+cmd player.setpos z 4396
+frames 4
+cmd player.setpos x 17824
+cmd player.setpos z 4456
+frames 4
+cmd player.setpos x 17724
+cmd player.setpos z 4460
+frames 4
+cmd player.setpos x 17624
+cmd player.setpos z 4520
+frames 4
+cmd player.setpos x 17524
+cmd player.setpos z 4580
+frames 4
+cmd player.setpos x 17424
+cmd player.setpos z 4580
+frames 4
+cmd player.setpos x 17324
+cmd player.setpos z 4604
+frames 4
+cmd player.setpos x 17224
+cmd player.setpos z 4604
+frames 4
+cmd player.setpos x 17124
+cmd player.setpos z 4628
+frames 4
+cmd player.setpos x 17024
+cmd player.setpos z 4628
+frames 4
+cmd player.setpos x 16924
+cmd player.setpos z 4628
+frames 4
+cmd player.setpos x 16824
+cmd player.setpos z 4684
+frames 4
+cmd player.setpos x 16724
+cmd player.setpos z 4684
+frames 4
+cmd player.setpos x 16624
+cmd player.setpos z 4692
+frames 4
+cmd player.setpos x 16524
+cmd player.setpos z 4692
+frames 4
+cmd player.setpos x 16424
+cmd player.setpos z 4692
+frames 4
+cmd player.setpos x 16324
+cmd player.setpos z 4716
+frames 4
+cmd player.setpos x 16224
+cmd player.setpos z 4716
+frames 4
+cmd player.setpos x 16124
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 16024
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 15924
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 15824
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 15724
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 15624
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 15524
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 15424
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 15324
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 15224
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 15124
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 15024
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 14924
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 14824
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 14724
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x 14624
+cmd player.setpos z 4732
+frames 4
+label at14624
+ms 1200
+label walk
+cmd player.setpos x 14524
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 14424
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 14324
+cmd player.setpos z 4764
+frames 4
+cmd player.setpos x 14224
+cmd player.setpos z 4764
+frames 4
+cmd player.setpos x 14124
+cmd player.setpos z 4764
+frames 4
+cmd player.setpos x 14024
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x 13924
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x 13824
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x 13724
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 13624
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 13524
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 13424
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 13324
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 13224
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 13124
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 13024
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 12924
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 12824
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 12724
+cmd player.setpos z 4804
+frames 4
+cmd player.setpos x 12624
+cmd player.setpos z 4804
+frames 4
+cmd player.setpos x 12524
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 12424
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 12324
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 12224
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 12124
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 12024
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 11924
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 11824
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 11724
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 11624
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 11524
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 11424
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 11324
+cmd player.setpos z 4844
+frames 4
+cmd player.setpos x 11224
+cmd player.setpos z 4819
+frames 4
+cmd player.setpos x 11124
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 11024
+cmd player.setpos z 4796
+frames 4
+cmd player.setpos x 10924
+cmd player.setpos z 4780
+frames 4
+cmd player.setpos x 10824
+cmd player.setpos z 4780
+frames 4
+cmd player.setpos x 10724
+cmd player.setpos z 4755
+frames 4
+cmd player.setpos x 10624
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x 10524
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x 10424
+cmd player.setpos z 4723
+frames 4
+cmd player.setpos x 10324
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 10224
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 10124
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 10024
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 9924
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 9824
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 9724
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 9624
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 9524
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 9424
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 9324
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 9224
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 9124
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 9024
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 8924
+cmd player.setpos z 4692
+frames 4
+cmd player.setpos x 8824
+cmd player.setpos z 4692
+frames 4
+cmd player.setpos x 8724
+cmd player.setpos z 4692
+frames 4
+cmd player.setpos x 8624
+cmd player.setpos z 4668
+frames 4
+cmd player.setpos x 8524
+cmd player.setpos z 4668
+frames 4
+cmd player.setpos x 8424
+cmd player.setpos z 4652
+frames 4
+cmd player.setpos x 8324
+cmd player.setpos z 4652
+frames 4
+cmd player.setpos x 8224
+cmd player.setpos z 4652
+frames 4
+cmd player.setpos x 8124
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 8024
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 7924
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 7824
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 7724
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 7624
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 7524
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 7424
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 7324
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 7224
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 7124
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 7024
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 6924
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 6824
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 6724
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 6624
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 6524
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 6424
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 6324
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 6224
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 6124
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 6024
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 5924
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 5824
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 5724
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 5624
+cmd player.setpos z 4628
+frames 4
+cmd player.setpos x 5524
+cmd player.setpos z 4628
+frames 4
+cmd player.setpos x 5424
+cmd player.setpos z 4628
+frames 4
+cmd player.setpos x 5324
+cmd player.setpos z 4612
+frames 4
+cmd player.setpos x 5224
+cmd player.setpos z 4612
+frames 4
+cmd player.setpos x 5124
+cmd player.setpos z 4612
+frames 4
+cmd player.setpos x 5024
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 4924
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 4824
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 4724
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 4624
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 4524
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 4424
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 4324
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 4224
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 4124
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 4024
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 3924
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 3824
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 3724
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 3624
+cmd player.setpos z 4596
+frames 4
+cmd player.setpos x 3524
+cmd player.setpos z 4612
+frames 4
+cmd player.setpos x 3424
+cmd player.setpos z 4612
+frames 4
+cmd player.setpos x 3324
+cmd player.setpos z 4620
+frames 4
+cmd player.setpos x 3224
+cmd player.setpos z 4620
+frames 4
+cmd player.setpos x 3124
+cmd player.setpos z 4620
+frames 4
+cmd player.setpos x 3024
+cmd player.setpos z 4628
+frames 4
+cmd player.setpos x 2924
+cmd player.setpos z 4628
+frames 4
+cmd player.setpos x 2824
+cmd player.setpos z 4628
+frames 4
+cmd player.setpos x 2724
+cmd player.setpos z 4636
+frames 4
+cmd player.setpos x 2624
+cmd player.setpos z 4636
+frames 4
+label at2624
+ms 1200
+label walk
+cmd player.setpos x 2524
+cmd player.setpos z 4652
+frames 4
+cmd player.setpos x 2424
+cmd player.setpos z 4652
+frames 4
+cmd player.setpos x 2324
+cmd player.setpos z 4652
+frames 4
+cmd player.setpos x 2224
+cmd player.setpos z 4676
+frames 4
+cmd player.setpos x 2124
+cmd player.setpos z 4676
+frames 4
+cmd player.setpos x 2024
+cmd player.setpos z 4692
+frames 4
+cmd player.setpos x 1924
+cmd player.setpos z 4692
+frames 4
+cmd player.setpos x 1824
+cmd player.setpos z 4692
+frames 4
+cmd player.setpos x 1724
+cmd player.setpos z 4700
+frames 4
+cmd player.setpos x 1624
+cmd player.setpos z 4700
+frames 4
+cmd player.setpos x 1524
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 1424
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 1324
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 1224
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 1124
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 1024
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 924
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 824
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 724
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 624
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 524
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 424
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 324
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x 224
+cmd player.setpos z 4700
+frames 4
+cmd player.setpos x 124
+cmd player.setpos z 4700
+frames 4
+cmd player.setpos x 24
+cmd player.setpos z 4700
+frames 4
+cmd player.setpos x -76
+cmd player.setpos z 4692
+frames 4
+cmd player.setpos x -176
+cmd player.setpos z 4692
+frames 4
+cmd player.setpos x -276
+cmd player.setpos z 4676
+frames 4
+cmd player.setpos x -376
+cmd player.setpos z 4676
+frames 4
+cmd player.setpos x -476
+cmd player.setpos z 4676
+frames 4
+cmd player.setpos x -576
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x -676
+cmd player.setpos z 4708
+frames 4
+cmd player.setpos x -776
+cmd player.setpos z 4724
+frames 4
+cmd player.setpos x -876
+cmd player.setpos z 4724
+frames 4
+cmd player.setpos x -976
+cmd player.setpos z 4724
+frames 4
+cmd player.setpos x -1076
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -1176
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -1276
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -1376
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -1476
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -1576
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -1676
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -1776
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -1876
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -1976
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -2076
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -2176
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -2276
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -2376
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -2476
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -2576
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -2676
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -2776
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -2876
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -2976
+cmd player.setpos z 4732
+frames 4
+cmd player.setpos x -3076
+cmd player.setpos z 4764
+frames 4
+cmd player.setpos x -3176
+cmd player.setpos z 4764
+frames 4
+cmd player.setpos x -3276
+cmd player.setpos z 4764
+frames 4
+cmd player.setpos x -3376
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -3476
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -3576
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -3676
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -3776
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -3876
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -3976
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -4076
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -4176
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -4276
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -4376
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -4476
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -4576
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -4676
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -4776
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -4876
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -4976
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -5076
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -5176
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -5276
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -5376
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -5476
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -5576
+cmd player.setpos z 4772
+frames 4
+cmd player.setpos x -5676
+cmd player.setpos z 4764
+frames 4
+cmd player.setpos x -5776
+cmd player.setpos z 4764
+frames 4
+cmd player.setpos x -5876
+cmd player.setpos z 4764
+frames 4
+cmd player.setpos x -5976
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -6076
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -6176
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -6276
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -6376
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -6476
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -6576
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -6676
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -6776
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -6876
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -6976
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -7076
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -7176
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -7276
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -7376
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -7476
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -7576
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -7676
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -7776
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -7876
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -7976
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -8076
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -8176
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -8276
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -8376
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -8476
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -8576
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -8676
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -8776
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -8876
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -8976
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -9076
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -9176
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -9276
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -9376
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -9476
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -9576
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -9676
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -9776
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -9876
+cmd player.setpos z 4748
+frames 4
+cmd player.setpos x -9976
+cmd player.setpos z 4748
+frames 4
+label stand
+ms 1500
+exit

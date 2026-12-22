@@ -5,8 +5,8 @@
 // not know is left to the game.
 //
 // Around the 5 x 5 cells the game covers, it also shows grass on cells that are
-// not loaded, thinner with distance. The game stores grass by cell, so a cell is
-// taken away here right before the update in which the game fills it.
+// not loaded, thinner with distance. A cell that is complete when the player
+// gets there stays; any other is taken away right before the game fills it.
 //
 // Addresses and argument lists: fnv_decomp 091be58, checked in the running game
 // (docs/experiments/E-fnv-grass-injection.md).
@@ -65,6 +65,8 @@ namespace
     using UpdateGrass = void(__cdecl*)(Point camera, Point direction, float angle);
     using RemoveFromCell = void(__cdecl*)(int cellX, int cellY);
     using GrassMap = const std::uint32_t*(__cdecl*)();
+    // The model of a grass; starts loading it and returns null until it is there.
+    using CachedGeometry = void*(__cdecl*)(const GrassParameters* parameters);
     using GridCell = const char*(__thiscall*)(void* tes, int cellX, int cellY);
 
     constexpr std::uintptr_t kCreateGrassCall = 0x0057DC1D;  // in UpdateGrassForCell
@@ -78,6 +80,7 @@ namespace
     constexpr std::uintptr_t kRemoveFromCell = 0x00B61570;
     constexpr std::uintptr_t kGrassMap = 0x00B61170;
     constexpr std::uintptr_t kGridCell = 0x00451900;
+    constexpr std::uintptr_t kCachedGeometry = 0x00B61980;
     constexpr std::uintptr_t kStartFade = 0x011CA450 + 4;  // fGrassStartFadeDistance
     constexpr std::uintptr_t kFadeRange = 0x011CA498 + 4;  // fGrassFadeRange
     // The scene graph, its camera, and a scene object's place in the world.
@@ -329,7 +332,9 @@ namespace
         float startFade = 0.6f;      // of the whole distance
         std::int64_t budget = 1000;  // microseconds a frame
 
-        // Before the game updates its grass: give it the cells it covers.
+        // Before the game updates its grass: give it the cells it covers, but
+        // for those that have all their plants already. Making these again would
+        // cost a visible pause at each cell border.
         void BeforeUpdate(const Point& camera)
         {
             centerX_ = CellOf(camera.x);
@@ -337,7 +342,7 @@ namespace
             known_ = true;
             Forget();
             for (auto it = shown_.begin(); it != shown_.end();) {
-                it = Loaded(it->first) ? Remove(it) : std::next(it);
+                it = Loaded(it->first) && it->second != kAll ? Remove(it) : std::next(it);
             }
         }
 
@@ -381,6 +386,9 @@ namespace
             if (adding_ && spent < budget) {
                 worked = true;
                 while (AddSlice() && more()) {}
+                if (adding_ && waited_ != 0) {
+                    return;  // for a model; the cells after this one would need it too
+                }
             }
             // Nearest first.
             for (int ring = 1; ring <= cells && spent < budget; ++ring) {
@@ -399,6 +407,9 @@ namespace
                         worked = true;
                         Prepare(key, share);
                         while (more() && AddSlice()) {}
+                        if (adding_) {
+                            spent = budget;
+                        }
                     }
                 }
             }
@@ -407,6 +418,13 @@ namespace
                 totals.farTime += spent;
                 totals.farLongest = std::max(totals.farLongest, spent);
             }
+        }
+
+        // Whether the plants of a cell the game covers are ours.
+        bool Has(int cellX, int cellY) const
+        {
+            const auto cell = shown_.find({ cellY, cellX });
+            return cell != shown_.end() && cell->second == kAll;
         }
 
         float Distance() const { return (float(cells) + 0.5f) * 4096; }
@@ -433,7 +451,7 @@ namespace
         int Share(int ring) const
         {
             const int full = kGameRing + 1;
-            return !thin || ring <= full ? 256 : 256 * full * full / (ring * ring);
+            return !thin || ring <= full ? kAll : kAll * full * full / (ring * ring);
         }
 
         Shown::iterator Remove(Shown::iterator it)
@@ -493,11 +511,13 @@ namespace
             }
             cell_ = key;
             grass_ = first_ = 0;
+            waited_ = 0;
             adding_ = true;
             ++totals.farCells;
         }
 
-        // Adds some plants of the prepared cell. False when it is complete.
+        // Adds some plants of the prepared cell. False when it is complete, or has
+        // to wait for a model.
         bool AddSlice()
         {
             const auto& grasses = cache_->Grasses();
@@ -517,6 +537,17 @@ namespace
             const GrassParameters parameters{ entry.model, entry.formId, entry.positionRange,
                 entry.heightRange, entry.colorRange, waveOffset_, entry.wavePeriod,
                 { entry.flags[0], entry.flags[1], entry.flags[2], 0 } };
+            // The game drops plants whose model is still loading.
+            if (!reinterpret_cast<CachedGeometry>(kCachedGeometry)(&parameters)) {
+                if (++waited_ <= kLongestWait) {
+                    return false;
+                }
+                Log("%s does not load: not shown far away", entry.model);
+                waited_ = 0;
+                first_ = points_[grass_].size();
+                return true;
+            }
+            waited_ = 0;
             reinterpret_cast<AddGrass>(kAddGrass)(seed, cell_.second, cell_.first, *kGrassNode,
                 &parameters, points_[grass_].data() + first_, lights_[grass_].data() + first_,
                 std::uint32_t(count));
@@ -525,6 +556,8 @@ namespace
             return true;
         }
 
+        static constexpr int kLongestWait = 600;     // frames
+        static constexpr int kAll = 256;             // a share
         static constexpr std::size_t kSlice = 1024;  // plants
         Shown shown_;  // cell -> share
         Cache* cache_{};
@@ -538,6 +571,7 @@ namespace
         bool adding_{};
         Key cell_{};
         std::size_t grass_{}, first_{};
+        int waited_{};  // frames, for the model of grass_
     } farGrass;
 
     // Hides grass that the land hides anyway. The game draws up to 228 plants of
@@ -770,6 +804,9 @@ namespace
         const Cell* cell = grass < 0 ? nullptr : cache->Find(cellX, cellY);
         if (!cell) {
             return false;
+        }
+        if (farGrass.Has(cellX, cellY)) {
+            return true;
         }
         const int chunkX = (int(corner.x) - cellX * 4096) / kChunkSize;
         const int chunkY = (int(corner.y) - cellY * 4096) / kChunkSize;
