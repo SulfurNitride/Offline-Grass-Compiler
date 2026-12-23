@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-23 - Fallout 4: distant grass
+
+- `GrassCacheFO4.dll`, an F4SE plugin: turns on the game's reader of grass files and shows them up to
+  12 cells away (setting `Cells`). [How](research/fo4-distant-grass.md). Tested with 1.11.240 only.
+- The recorder has the steps `count` and `speed`, for milliseconds a frame.
+
 ## 2026-12-23 - Fallout 4: a compiler, and no grass in objects
 
 - `fo4_grass_compiler` writes the game's own grass files for all worldspaces, and leaves out what

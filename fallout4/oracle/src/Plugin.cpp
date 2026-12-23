@@ -256,6 +256,9 @@ namespace
     Present present;
     std::mutex pictureGuard;
     std::string picture;
+    std::atomic<unsigned> frames;
+    unsigned framesBefore;
+    std::uint64_t framesSince;
 
     void SavePicture(IDXGISwapChain* chain, const std::string& path)
     {
@@ -309,6 +312,7 @@ namespace
 
     HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* chain, UINT interval, UINT flags)
     {
+        ++frames;
         std::string wanted;
         {
             const std::lock_guard lock(pictureGuard);
@@ -384,6 +388,12 @@ namespace
         } else if (step.verb == "shot") {
             const std::lock_guard lock(pictureGuard);
             picture = outFolder + "\\" + step.text + ".bmp";
+        } else if (step.verb == "count") {
+            framesBefore = frames;
+            framesSince = GetTickCount64();
+        } else if (step.verb == "speed") {
+            const auto shown = frames - framesBefore;
+            Log("speed %s: %.2f ms a frame", step.text.c_str(), double(GetTickCount64() - framesSince) / (shown ? shown : 1));
         } else if (step.verb == "groups") {
             // The patches of the last type that came from a file.
             const auto* list = Pointer(fileShape, 0x170);

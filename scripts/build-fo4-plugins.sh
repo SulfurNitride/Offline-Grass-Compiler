@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds GrassOracleFO4.dll into build/fo4, in the image of the Skyrim recorder
+# Builds GrassCacheFO4.dll and GrassOracleFO4.dll into build/fo4, in the image of the Skyrim recorder
 # (scripts/build-container.sh makes it).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
