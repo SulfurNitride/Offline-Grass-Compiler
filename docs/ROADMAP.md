@@ -39,6 +39,9 @@ The engine has a reader for grass files, off by default.
 6. **Done:** no grass in [what players build](research/fo4-settlements.md), in the same plugin.
    To do: a try with the workshop itself, and the objects the game put in settlements.
 
+7. **Distant land and objects:** a [first look](research/fo4-lod.md) says many big objects have no
+   distant model. Next: time xLODGen and compare pictures.
+
 An unfinished decompilation, <https://f4decomp.com>, targets 1.10.163. No
 published source was found on 2026-12-22. It would help with steps 1, 2 and 6;
 nothing waits for it. The Address Library covers 1.10.130 to 1.11.240.

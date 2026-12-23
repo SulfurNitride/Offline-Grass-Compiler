@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-23 - Fallout 4: a first look at LOD
+
+- [Which big objects have no distant model](research/fo4-lod.md).
+
 ## 2026-12-23 - Fallout 4: no grass in settlements
 
 - The compiler writes the shapes of all items players can build, and the plugin hides the grass in
