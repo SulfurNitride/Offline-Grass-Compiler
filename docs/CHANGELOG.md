@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-22 - Oblivion's forests go on into the distance
+
+- `GrassCacheOB.dll` shows distant trees as far as distant rocks and buildings, 25 cells and
+  not 15; the hills behind were bare. Setting: `AsFarAsObjects`. No new build is needed
+  ([measured](experiments/E-oblivion-object-lod.md#trees)).
+- `run-in-game.py --ini SECTION:KEY=VALUE` changes a setting of the game for one test.
+
 ## 2026-12-22 - Cities in Oblivion's distance
 
 - The distant cities have their real houses, pavements, statues and trees; the Imperial

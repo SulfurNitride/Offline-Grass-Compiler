@@ -8,7 +8,7 @@ yet, and it was tried in one list on Linux only
 | Folder | What it is |
 |---|---|
 | `compiler/` | `oblivion_grass_compiler` builds a cache file from a load order. |
-| `plugin/` | `GrassCacheOB.dll`: gives the game the grass of `Data/Grass/*.obgrass`. Settings: `GrassCacheOB.ini`. Both go in `Data/OBSE/Plugins`. |
+| `plugin/` | `GrassCacheOB.dll`: gives the game the grass of `Data/Grass/*.obgrass`, and shows distant trees as far as other distant objects. Settings: `GrassCacheOB.ini`. Both go in `Data/OBSE/Plugins`. |
 | `oracle/` | `GrassOracleOB.dll`: plays steps in the real game. Research only. |
 
 The two plugins are `core/include/ogc/gamebryo/GrassPlugin.h` and

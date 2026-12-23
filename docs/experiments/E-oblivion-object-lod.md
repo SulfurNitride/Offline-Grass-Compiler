@@ -2,7 +2,7 @@
 
 - Status: Answered for objects; built and seen in game
 - Priority: P1
-- Next: trees (see "Not done")
+- Trees: done (see "Trees")
 
 ## Question
 
@@ -113,13 +113,38 @@ take the place of the real ones when you come near the walls.
 - **Confirmed**, the same with the game's own files: from above a city's walls there is no sea, and
   the land breaks off where the loaded cells end. Only the city's own cells have land and water.
 
+## Trees
+
+Compared at 10 30 in Tamriel, the same trees as distant ones (`uGridsToLoad` 5) and as real ones (11):
+
+- **Confirmed:** the pictures need no work. Trees that change from distant to real there look the
+  same; dark leaves differ by 1 to 3 levels of 255 in areas that hold the same trees.
+  **Inference:** the game draws its real trees from the same pictures at that distance.
+- **Confirmed:** no tree is missing from the lists. All 103,159 trees of `Oblivion.esm` with a
+  picture of 400 or more are marked "visible when distant".
+- **Confirmed**, the weak spot: trees end `uGridDistantTreeRange` = 15 cells beyond the loaded ones,
+  other objects `uGridDistantCount` = 25 (`GridDistant.cpp:25-29, 302`). The hills between are bare.
+
+The plugin makes the game read the second setting for both (0x00483DA9). It does not change the
+setting, which the game might save. From 10 30 at 24,000, looking south and south-west, 1920x1080:
+
+| Trees up to | South | South-west | Memory |
+|---|---:|---:|---:|
+| 15 cells | 2.94 ms | 2.83 ms | 434 MB |
+| 25 cells | 2.89 ms | 2.95 ms | 434 MB |
+
+One run each. Worst frame at two cell borders: 27 and 387 ms with 15 cells, 16 and 401 ms with 25. More
+borders were not measured: the game stopped drawing after the second jump, with both.
+
+A distant tree is one flat upright picture. From high above it looks narrow and seems to lean; from the
+ground it does not. That is the game's own drawing, and stays.
+
 ## Not done
 
 - **Unknown:** lists with many mods. If base objects run out, the cells left without their
   distant objects are reported.
 - **Unknown:** the course of a game: we assume distant objects do not follow what quests enable or disable.
 - Worldspaces built one at a time into one folder share base objects: build all at once.
-- The pictures of trees are the game's own.
 - Mod Organizer's window has no switch for `--land-lod` yet.
 
 ## Other tools

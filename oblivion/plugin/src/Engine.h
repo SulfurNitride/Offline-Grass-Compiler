@@ -27,6 +27,11 @@ namespace
     // The one call of the game's work for a frame.
     constexpr std::uintptr_t kFrameCall = 0x0040F270;
     constexpr std::uintptr_t kFrame = 0x0040D800;
+    // Where the game reads uGridDistantTreeRange (15) for a worldspace, just before it
+    // reads uGridDistantCount (25), the reach of the other distant objects.
+    constexpr std::uintptr_t kReadTreeRange = 0x00483DA9;
+    constexpr std::uint8_t kReadsTreeRange[] = { 0x8B, 0x15, 0x98, 0x6A, 0xB0, 0x00 };
+    constexpr std::uint8_t kReadsObjectRange[] = { 0x8B, 0x15, 0x90, 0x6A, 0xB0, 0x00 };
     // The scene graph, its camera, and a scene object's place in the world.
     char** const kSceneGraph = reinterpret_cast<char**>(0x00B333CC);
     constexpr std::size_t kCamera = 0xDC, kWorldPosition = 0x88, kFlags = 0x18;

@@ -1,5 +1,12 @@
 # Research log
 
+## 2026-12-22 - Oblivion's distant trees end before its distant objects
+
+**Confirmed** in `tes4decomp-public` 56de3ba (`GridDistant.cpp:25-29, 302, 380-395`), in the code of
+`Oblivion.exe` (0x00483DA9) and in game: trees reach 15 cells, other objects 25, and the game reads
+both settings again for each worldspace.
+[E-oblivion-object-lod](experiments/E-oblivion-object-lod.md#trees).
+
 ## 2026-12-22 - Oblivion's lists of distant objects
 
 **Confirmed** in `tes4decomp-public` 56de3ba (`TESObjectCELL.cpp:6390`, `TESModel.cpp:437`,

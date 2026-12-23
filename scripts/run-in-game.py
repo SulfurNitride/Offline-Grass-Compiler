@@ -172,6 +172,8 @@ def main() -> int:
     parser.add_argument("--distant", type=int, default=12, help="Cells in the plugin's ini")
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                         help="another setting in the plugin's ini")
+    parser.add_argument("--ini", action="append", default=[], metavar="SECTION:KEY=VALUE",
+                        help="a setting of the game itself, for this run only")
     parser.add_argument("--data", type=Path, action="append", default=[],
                         help="a folder with files for the game's Data folder")
     parser.add_argument("--size", default="1280x720")
@@ -201,6 +203,12 @@ def main() -> int:
         INI["General"].update(zip(("sStartingWorld", "sStartingCellX", "sStartingCellY"), start.groups()))
     if not args.play and steps.split()[-1:] != ["exit"]:
         sys.exit(f"{args.steps} does not end with exit, so the game would stay open")
+    for setting in args.ini:
+        section, _, rest = setting.partition(":")
+        key, equals, value = rest.partition("=")
+        if not equals:
+            sys.exit(f"not SECTION:KEY=VALUE: {setting}")
+        INI.setdefault(section, {})[key] = value
     if processes(*game["process"]):
         sys.exit("the game is already running")
     if processes("modorganizer", "fluorine-manager"):
