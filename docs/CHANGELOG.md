@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-23 - Oblivion 1.0.1
+
+- Releases the entry below for Oblivion. New Vegas has it on `main` only.
+
 ## 2026-12-23 - Less grass through the edges of objects (Oblivion, New Vegas)
 
 - A plant is checked at the largest size the game can give it, and with half its width, not a
