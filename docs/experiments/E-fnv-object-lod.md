@@ -150,6 +150,19 @@ path finding of an NPC; none of our code in the trace). Six fast flights over th
 **Also tried:** moving the distant blocks 2% and 5% back for that time (enlarged around the camera, so that they look the same). The real
 objects then cover them, but the game draws them too dark while they fade in, and they still jump at the end. Not kept.
 
+## A better way to simplify
+
+**Confirmed** by measuring, not built yet: meshoptimizer (`67a14bf`, MIT, `meshopt_simplify` with pruning) against our `SimplifyModel`, on the 352
+models we make for the Mojave, each with no more triangles than ours. 400 points on each surface, distance to the other one, as a part of the size:
+
+| | real surface to ours, median | our surface to the real one, median |
+|---|---:|---:|
+| 30 rocks: ours / meshoptimizer | 1.00% / 0.55% | 0.86% / 0.47% |
+| 322 others: ours / meshoptimizer | 0.71% / 0.30% | 0.35% / 0.13% |
+
+It is closer for 288 of the 352. In the worst tenth of the others it loses a little more (10.1% against 8.7%): thin parts go. **Unknown:** whether it gives the same bytes
+on Windows and Linux.
+
 ## Limits
 
 - Pieces that see-through textures make up by more than half are left out of our models: mesh fences, wires.
