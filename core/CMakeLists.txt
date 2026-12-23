@@ -90,6 +90,7 @@ add_library(
     src/gamebryo/LandLod.cpp
     src/gamebryo/NestedLandLod.cpp
     src/gamebryo/NestedObjectLod.cpp
+    src/gamebryo/NestedTreeLod.cpp
     src/gamebryo/LandTexture.cpp
     src/gamebryo/ObjectLod.cpp
     src/gamebryo/Objects.cpp

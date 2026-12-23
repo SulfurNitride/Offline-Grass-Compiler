@@ -30,23 +30,6 @@ namespace ogc::gamebryo
         constexpr std::size_t kMost = 65535;      // points, and triangles, of one shape
         constexpr char kWhite[] = "?white";       // of models with coloured vertices
 
-        struct Settings
-        {
-            int x{}, y{};  // the south-west cell
-        };
-
-        std::optional<Settings> ReadSettings(const World& world, const std::vector<ogc::AssetSourcePtr>& assets)
-        {
-            const auto file = ogc::ResolveDataAsset("LODSettings\\" + world.name + ".dlodsettings", assets);
-            if (!file || file.bytes.size() < 24) return std::nullopt;
-            std::int16_t corner[2];
-            std::int32_t level;
-            std::memcpy(corner, file.bytes.data() + 12, sizeof corner);
-            std::memcpy(&level, file.bytes.data() + 20, sizeof level);
-            if (level != kTile) return std::nullopt;
-            return Settings{ corner[0], corner[1] };
-        }
-
         // A texture as a shape uses it. Whether one can see through it is up to the shape:
         // solid ones may keep something else in their alpha, but LOD Fixes tests it for all.
         // See HasHoles for the exception.
@@ -71,34 +54,6 @@ namespace ogc::gamebryo
             int power = 4;
             while (power * 2 <= side) power *= 2;
             return power;
-        }
-
-        Picture Resized(const Picture& from, int width, int height)
-        {
-            if (from.width == width && from.height == height) return from;
-            Picture out{ width, height, std::vector<std::uint8_t>(std::size_t(width) * std::size_t(height) * 4) };
-            for (int y = 0; y < height; ++y) {
-                const int top = int(std::int64_t(y) * from.height / height);
-                const int bottom = std::max(top + 1, int(std::int64_t(y + 1) * from.height / height));
-                for (int x = 0; x < width; ++x) {
-                    const int left = int(std::int64_t(x) * from.width / width);
-                    const int right = std::max(left + 1, int(std::int64_t(x + 1) * from.width / width));
-                    std::array<std::uint64_t, 4> sum{};
-                    for (int j = top; j < bottom; ++j) {
-                        for (int i = left; i < right; ++i) {
-                            for (std::size_t c = 0; c < 4; ++c) {
-                                sum[c] += from.pixels[(std::size_t(j) * std::size_t(from.width) + std::size_t(i)) * 4 + c];
-                            }
-                        }
-                    }
-                    const auto count = std::uint64_t(bottom - top) * std::uint64_t(right - left);
-                    for (std::size_t c = 0; c < 4; ++c) {
-                        out.pixels[(std::size_t(y) * std::size_t(width) + std::size_t(x)) * 4 + c] =
-                            std::uint8_t((sum[c] + count / 2) / count);
-                    }
-                }
-            }
-            return out;
         }
 
         // Fills one atlas as far as they fit and returns the rest. Sides are powers of two
@@ -492,15 +447,28 @@ namespace ogc::gamebryo
         }
     }
 
+    std::optional<std::array<int, 2>> NestedLodCorner(const World& world, const std::vector<ogc::AssetSourcePtr>& assets)
+    {
+        const auto file = ogc::ResolveDataAsset("LODSettings\\" + world.name + ".dlodsettings", assets);
+        if (!file || file.bytes.size() < 24) return std::nullopt;
+        std::int16_t corner[2];
+        std::int32_t level;
+        std::memcpy(corner, file.bytes.data() + 12, sizeof corner);
+        std::memcpy(&level, file.bytes.data() + 20, sizeof level);
+        if (level != kTile) return std::nullopt;
+        return std::array<int, 2>{ corner[0], corner[1] };
+    }
+
     ObjectLodCount WriteNestedObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads, std::map<std::string, std::size_t>& notes)
     {
         ObjectLodCount total;
-        const auto settings = ReadSettings(world, assets);
-        if (!settings) {
+        const auto southWest = NestedLodCorner(world, assets);
+        if (!southWest) {
             ++notes["no distant objects: no LODSettings with objects in tiles of 4 cells"];
             return total;
         }
+        const auto [west, south] = *southWest;
 
         // Which objects: as xLODGen, those that are always there.
         std::vector<const Object*> objects;
@@ -633,8 +601,8 @@ namespace ogc::gamebryo
         for (const auto* object : objects) {
             const auto& model = models.at(object->model);
             if (model.shapes.empty() || (model.made && sizes.at(object->model) * object->scale < kSmallest)) continue;
-            const int x = int(std::floor(object->position[0] / kCell)) - settings->x;
-            const int y = int(std::floor(object->position[1] / kCell)) - settings->y;
+            const int x = int(std::floor(object->position[0] / kCell)) - west;
+            const int y = int(std::floor(object->position[1] / kCell)) - south;
             if (x < 0 || y < 0) continue;
             const auto cell = std::size_t(y % kTile + x % kTile * kTile);
             for (const bool high : { false, true }) {
@@ -655,15 +623,15 @@ namespace ogc::gamebryo
             if (!out.flush()) throw std::runtime_error("cannot write " + path.string());
         };
         const auto nameOf = [&](int x, int y, bool high) {
-            return world.name + ".Level4." + (high ? "High." : "") + "X" + std::to_string(settings->x + x * kTile) + ".Y" +
-                std::to_string(settings->y + y * kTile) + ".nif";
+            return world.name + ".Level4." + (high ? "High." : "") + "X" + std::to_string(west + x * kTile) + ".Y" +
+                std::to_string(south + y * kTile) + ".nif";
         };
         // The game's own files would show our atlas: each gets one of ours, if need be an empty one.
         if (!world.lands.empty()) {
             int right = world.lands.begin()->first.second, top = world.lands.rbegin()->first.first;
             for (const auto& [cell, land] : world.lands) right = std::max(right, cell.second);
-            for (int y = 0; settings->y + y * kTile <= top; ++y) {
-                for (int x = 0; settings->x + x * kTile <= right; ++x) {
+            for (int y = 0; south + y * kTile <= top; ++y) {
+                for (int x = 0; west + x * kTile <= right; ++x) {
                     for (const bool high : { false, true }) {
                         const auto path = "Landscape\\LOD\\" + world.name + "\\Blocks\\" + nameOf(x, y, high);
                         if (ogc::ResolveGrassModelAsset(path, assets)) tiles[{ y, x, high }];
@@ -678,7 +646,7 @@ namespace ogc::gamebryo
         std::vector<std::size_t> pieces(jobs.size());
         Parallel(jobs.size(), threads, [&](std::size_t i) {
             const auto [ty, tx, high] = jobs[i]->first;
-            const std::array<float, 3> corner{ float(settings->x + tx * kTile) * kCell, float(settings->y + ty * kTile) * kCell, 0 };
+            const std::array<float, 3> corner{ float(west + tx * kTile) * kCell, float(south + ty * kTile) * kCell, 0 };
             std::vector<Shape> shapes(atlases.size());
             std::vector<std::size_t> open(atlases.size());  // the shape each atlas is filling
             for (std::size_t a = 0; a < atlases.size(); ++a) shapes[a].atlas = open[a] = a;

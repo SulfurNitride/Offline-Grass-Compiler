@@ -30,9 +30,9 @@ page is [NEXUS.md](NEXUS.md).
     scripts/run-in-game.py --instance DIR --from PROFILE --out DIR \
         --steps fallout-nv/oracle/steps/far.txt [--cache Grass/WastelandNV.fnvgrass]
 
-`--lod FOLDER` also makes the distant land and objects, below `FOLDER`: a mod to load after other
-distant land and objects. Large object files need the plugin [LOD Fixes](https://github.com/WallSoGB/Fallout-LOD-Fixes)
-([objects](../docs/experiments/E-fnv-object-lod.md)); `--lod-parts land` leaves objects out. `--lod-textures 512` makes it a third of the size. Seen in game, not yet with distant grass ([measured](../docs/experiments/E-fnv-land-lod.md)).
+`--lod FOLDER` also makes the distant land, objects and trees, below `FOLDER`: a mod to load after other
+distant land, objects and trees. Large object files need the plugin [LOD Fixes](https://github.com/WallSoGB/Fallout-LOD-Fixes)
+([objects](../docs/experiments/E-fnv-object-lod.md)); `--lod-parts land,objects,trees` chooses. Trees need a plugin that marks them and two settings ([trees](../docs/experiments/E-fnv-tree-lod.md)). `--lod-textures 512` makes it a third of the size. Seen in game, not yet with distant grass ([measured](../docs/experiments/E-fnv-land-lod.md)).
 
 Density 4 is the recommended dense setting: at 4K about 1 ms a frame cheaper than 6.
 

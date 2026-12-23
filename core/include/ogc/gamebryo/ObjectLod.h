@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <condition_variable>
+#include <optional>
 #include <map>
 #include <mutex>
 #include <set>
@@ -122,4 +123,14 @@ namespace ogc::gamebryo
     // LOD Fixes. In `merged` are the objects, in `listed` those without a model for afar.
     ObjectLodCount WriteNestedObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads, std::map<std::string, std::size_t>& notes);
+
+    // Fallout's distant trees: pictures that turn to the viewer. All worldspaces share one
+    // atlas, so all write the same; `once` lets only the first do it.
+    std::size_t WriteNestedTreeLod(const std::filesystem::path& data, const World& world,
+        const std::vector<ogc::AssetSourcePtr>& assets, std::once_flag& once, unsigned threads,
+        std::map<std::string, std::size_t>& notes);
+
+    // The south-west cell of a worldspace's distant land, from its LODSettings. Nothing if it
+    // is not Fallout's kind with objects in tiles of 4 cells.
+    std::optional<std::array<int, 2>> NestedLodCorner(const World& world, const std::vector<ogc::AssetSourcePtr>& assets);
 }

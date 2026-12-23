@@ -336,7 +336,7 @@ namespace ogc::gamebryo
             std::uint32_t base, parent;
             bool opposite;
             std::uint32_t world;  // 0: not an object in a worldspace
-            bool distant, important;
+            bool distant, important, mastered;
         };
         constexpr std::uint32_t visibleWhenDistant = 0x8000, highPriority = 0x10000;
         std::map<std::uint32_t, Reference> references;
@@ -348,7 +348,8 @@ namespace ogc::gamebryo
                 const auto plugin = winner.resolved->pluginIndex;
                 Reference reference{ {}, 0, resolve(plugin, data->Value<std::uint32_t>(Tag("XESP")).value_or(0)),
                     (data->Value<std::uint8_t>(Tag("XESP"), 4).value_or(0) & 1) != 0, 0,
-                    (winner.record->flags & visibleWhenDistant) != 0, (winner.record->flags & highPriority) != 0 };
+                    (winner.record->flags & visibleWhenDistant) != 0, (winner.record->flags & highPriority) != 0,
+                    !headers[plugin].masters.empty() };
                 if (reference.distant) distantBases.insert(resolve(plugin, data->Value<std::uint32_t>(Tag("NAME")).value_or(0)));
                 reference.record.initiallyDisabled = (winner.record->flags & 0x800u) != 0;
                 if (type == Tag("REFR") && wanted.contains(worldOf(winner))) {
@@ -379,6 +380,20 @@ namespace ogc::gamebryo
             return !invert;
         };
         std::unordered_map<std::uint32_t, std::string> models;
+        if (game.landLod == LandLod::nested) {
+            for (const auto type : { Tag("TREE"), Tag("STAT"), Tag("ACTI") }) {
+                for (const auto& winner : byType[type]) {
+                    const bool marked = (winner.record->flags & 0x40u) != 0;
+                    const auto data = marked ? fields(winner) : std::nullopt;
+                    if (!data) continue;
+                    auto& tree = common.distantTrees[winner.id];
+                    tree = { Lower(data->Text(Tag("MODL"))), Lower(winner.resolved->key.plugin), winner.resolved->key.localId, 0, 0 };
+                    if (type != Tag("TREE")) continue;
+                    tree.width = data->Value<float>(Tag("BNAM")).value_or(0.0f);
+                    tree.height = data->Value<float>(Tag("BNAM"), 4).value_or(0.0f);
+                }
+            }
+        }
         if (game.landLod == LandLod::one) {
             for (const auto& winner : byType[Tag("TREE")]) {
                 const auto data = fields(winner);
@@ -549,7 +564,7 @@ namespace ogc::gamebryo
                 const auto& place = *reference.record.transform;
                 (inCity ? world.cities[reference.world] : world.objects).push_back({ id, base->second.record->type, model->second,
                     place.position, place.rotationRadians, reference.record.declaredScale, reference.base,
-                    reference.distant, reference.important, reference.parent != 0 });
+                    reference.distant, reference.important, reference.parent != 0, reference.mastered });
             }
             use(std::move(world));
         }

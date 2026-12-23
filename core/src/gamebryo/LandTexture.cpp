@@ -334,6 +334,34 @@ namespace ogc::gamebryo
         }
     }
 
+    Picture Resized(const Picture& from, int width, int height)
+    {
+        if (from.width == width && from.height == height) return from;
+        Picture out{ width, height, std::vector<std::uint8_t>(std::size_t(width) * std::size_t(height) * 4) };
+        for (int y = 0; y < height; ++y) {
+            const int top = int(std::int64_t(y) * from.height / height);
+            const int bottom = std::max(top + 1, int(std::int64_t(y + 1) * from.height / height));
+            for (int x = 0; x < width; ++x) {
+                const int left = int(std::int64_t(x) * from.width / width);
+                const int right = std::max(left + 1, int(std::int64_t(x + 1) * from.width / width));
+                std::array<std::uint64_t, 4> sum{};
+                for (int j = top; j < bottom; ++j) {
+                    for (int i = left; i < right; ++i) {
+                        for (std::size_t c = 0; c < 4; ++c) {
+                            sum[c] += from.pixels[(std::size_t(j) * std::size_t(from.width) + std::size_t(i)) * 4 + c];
+                        }
+                    }
+                }
+                const auto count = std::uint64_t(bottom - top) * std::uint64_t(right - left);
+                for (std::size_t c = 0; c < 4; ++c) {
+                    out.pixels[(std::size_t(y) * std::size_t(width) + std::size_t(x)) * 4 + c] =
+                        std::uint8_t((sum[c] + count / 2) / count);
+                }
+            }
+        }
+        return out;
+    }
+
     std::string EncodeDds(Picture picture, bool transparent, unsigned threads)
     {
         const auto power = [](int side) { return side >= 4 && (side & (side - 1)) == 0; };

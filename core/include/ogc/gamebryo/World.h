@@ -54,6 +54,14 @@ namespace ogc::gamebryo
         bool distant{};  // "visible when distant"
         bool important{};  // Fallout: "high priority LOD"
         bool parented{};   // has an enable parent: it can come and go
+        bool mastered{};   // the plugin that last changed it has masters
+    };
+
+    struct DistantTree
+    {
+        std::string model, plugin;  // plugin: which first has it
+        std::uint32_t localId{};    // its FormID there
+        float width{}, height{};    // of its picture; 0 unless it is a TREE
     };
 
     struct World
@@ -69,6 +77,9 @@ namespace ogc::gamebryo
         std::map<std::uint32_t, std::string> texturePaths;  // below Textures
         std::map<std::uint32_t, Grass> grasses;
         std::map<std::uint32_t, float> treeSizes;  // of the picture of a distant TREE
+        // Fallout: base objects marked "Has Tree LOD", by FormID. Only of these does the
+        // game hide the distant picture when it loads the real tree.
+        std::map<std::uint32_t, DistantTree> distantTrees;
         // Base objects of the game itself that are never seen from afar, by FormID,
         // and their models: one each. Distant meshes can use them.
         std::vector<std::pair<std::uint32_t, std::string>> standIns;

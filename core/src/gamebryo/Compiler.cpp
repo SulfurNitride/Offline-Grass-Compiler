@@ -31,7 +31,7 @@ namespace
         "  --min-grass-size N      iMinGrassSize (80)\n"
         "  --center X Y --radius N only cells this near\n"
         "  --lod DATA_FOLDER       also make what is seen in the distance (not Fallout 4)\n"
-        "  --lod-parts LIST        of it: land,objects,trees (default: all; Fallout has no trees)\n"
+        "  --lod-parts LIST        of it: land,objects,trees (default: all)\n"
         "  --lod-textures SIZE     colours of distant land: 512, 1024 or 2048 pixels (default 1024; Fallout)\n"
         "  --keep-in-objects       do not check objects\n"
         "  --list-missing FILE     objects without collision, by model\n"
@@ -52,8 +52,7 @@ try {
     bool lodLand = true;
     ObjectLodParts lodParts;
     int lodTextures = 1024;
-    if (game.landLod == LandLod::nested) lodParts = { true, false };
-    std::vector<std::filesystem::path> plugins;
+        std::vector<std::filesystem::path> plugins;
     std::vector<ogc::AssetSourcePtr> assets;
     // "skipped [FILE] WHAT: WHY": the Mod Organizer window reads these lines.
     const auto skipped = [](const std::string& file, const std::string& what, const std::string& why) {
@@ -135,7 +134,7 @@ try {
                     lodLand = true;
                 } else if (part == "objects") {
                     lodParts.objects = true;
-                } else if (part == "trees" && game.landLod != LandLod::nested) {
+                } else if (part == "trees") {
                     lodParts.trees = true;
                 } else {
                     throw Usage("--lod-parts: bad value " + list);
@@ -178,6 +177,7 @@ try {
     bool anyLand = false, anyObjects = false;
     std::map<std::string, std::size_t> allMissing;
     StandIns standIns;
+    std::once_flag treeAtlas;
     // `live`: print at once, and not all lines together when it is done.
     const auto build = [&](const World& world, std::size_t turn, unsigned threads, bool live) {
         std::string text;
@@ -294,9 +294,13 @@ try {
                 }
                 report("distant land: " + std::to_string(count) + " meshes and their textures");
             }
-            if (game.landLod == LandLod::nested && lodParts.objects) {
-                const auto far = WriteNestedObjectLod(lod, game, world, assets, threads, unread);
-                report("distant objects: " + std::to_string(far.merged) + " in " + std::to_string(far.meshes) +
+            if (game.landLod == LandLod::nested && lodParts.trees) {
+                const auto trees = WriteNestedTreeLod(lod, world, assets, treeAtlas, threads, unread);
+                report("distant trees: " + std::to_string(trees));
+            }
+            if (game.landLod == LandLod::nested) {
+                const auto far = lodParts.objects ? WriteNestedObjectLod(lod, game, world, assets, threads, unread) : ObjectLodCount{};
+                if (lodParts.objects) report("distant objects: " + std::to_string(far.merged) + " in " + std::to_string(far.meshes) +
                     " files, " + std::to_string(far.listed) + " of them with a model we made");
             } else if (lodParts.objects || lodParts.trees) {
                 const auto far = WriteObjectLod(lod, game, world, assets, lodParts, standIns, turn, threads, unread);

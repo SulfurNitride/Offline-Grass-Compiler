@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-23 - New Vegas: distant trees
+
+- `--lod` also makes New Vegas' distant trees and their atlas; `--lod-parts trees` only them. From the same mods
+  all 19,028 trees are xLODGen's: same place, size and FormID. Trees without a pack's picture get the game's own.
+- They need a plugin that marks trees "Has Tree LOD", and `bUseDistantTrees=1` with a `fTreeLoadDistance`; the
+  compiler says when no plugin marks them. [Format, rules and limits](experiments/E-fnv-tree-lod.md).
+
 ## 2026-12-23 - New Vegas: distant objects as far as xLODGen's
 
 - Objects from 1,000 units are also shown in the far range. Before, only the few that a plugin marks were: the city

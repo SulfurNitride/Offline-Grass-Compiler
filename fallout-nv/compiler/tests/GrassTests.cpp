@@ -5,6 +5,8 @@
 #include "ogc/gamebryo/ObjectLod.h"
 #include "ogc/gamebryo/Objects.h"
 
+#include <mutex>
+#include <bit>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -307,6 +309,79 @@ namespace
         Check(segment[0] == 0 && segment[1] == 19, "the triangles belong to the segment of their cell");
     }
 
+    void TestTreeLod()
+    {
+        const auto bytes = [](const std::string& text) {
+            const auto view = std::as_bytes(std::span(text));
+            return std::vector<std::byte>(view.begin(), view.end());
+        };
+        std::string settings;
+        const auto add = [&](auto value) { settings.append(reinterpret_cast<const char*>(&value), sizeof value); };
+        for (const int value : { 4, 4, 16 }) add(value);
+        for (const int value : { -4, -4, 11, 11 }) add(std::int16_t(value));
+        add(4);
+        const auto dds = EncodeDds(Picture{ 64, 32, std::vector<std::uint8_t>(64 * 32 * 4, 255) }, true, 1);
+        const auto source = ogc::CreateInMemoryAssetSource("test", {
+            { "lodsettings/test.dlodsettings", bytes(settings) },
+            { "meshes/yucca_lod.nif", bytes("a model for afar") },
+            { "textures/trees/billboards/shrub.dds", bytes(dds) },
+            { "textures/terrain/lodgen/pack.esm/elm_00000012.dds", bytes(dds) },
+            { "textures/terrain/lodgen/pack.esm/elm_00000012.txt", bytes("[LOD]\r\nWidth=140.5\r\nHeight=0\r\nShiftZ=-3\r\n") } });
+        Check(bool(source), "test files");
+        if (!source) return;
+
+        World world;
+        world.name = "Test";
+        world.distantTrees[0x10] = { "landscape\\shrub.spt", "game.esm", 0x10, 175, 170 };
+        world.distantTrees[0x01000012] = { "elm.spt", "pack.esm", 0x12, 300, 200 };
+        world.distantTrees[0x13] = { "yucca.nif", "game.esm", 0x13, 0, 0 };
+        world.distantTrees[0x14] = { "bare.spt", "game.esm", 0x14, 10, 10 };
+        const auto place = [&](std::uint32_t id, std::uint32_t base, float x, float y) -> Object& {
+            Object object;
+            object.formId = id;
+            object.base = base;
+            object.baseType = 0x45455254;  // TREE
+            object.position = { x, y, 7 };
+            world.objects.push_back(object);
+            return world.objects.back();
+        };
+        place(0x100, 0x10, 100, 100);                 // the block at -4, -4: up to cell 3
+        place(0x101, 0x10, 200, 100).mastered = true;  // changed by a later plugin
+        place(0x05000102, 0x01000012, 4096 * 4, 100).mastered = true;  // the block at 4, -4
+        place(0x103, 0x13, 100, 100);
+        place(0x104, 0x10, 100, 100).angles[0] = 1;
+        place(0x105, 0x10, 100, 100).parented = true;
+        place(0x106, 0x14, 100, 100);
+        place(0x107, 0x15, 100, 100);
+
+        const auto folder = std::filesystem::temp_directory_path() / ("fnv-tree-test-" + std::to_string(std::rand()));
+        std::map<std::string, std::size_t> notes;
+        std::once_flag once;
+        const auto count = WriteNestedTreeLod(folder, world, { source.source }, once, 1, notes);
+        const auto read = [&](const std::string& name) {
+            std::ifstream in(folder / name, std::ios::binary);
+            return std::string{ std::istreambuf_iterator<char>(in), {} };
+        };
+        const std::string trees = "Meshes/landscape/LOD/Test/Trees/";
+        const auto types = read(trees + "TreeTypes.lst");
+        const auto west = read(trees + "Test.Level8.X-4.Y-4.dtl"), east = read(trees + "Test.Level8.X4.Y-4.dtl");
+        const auto atlas = read("Textures/Landscape/Trees/TreeDeadLod.dds");
+        std::filesystem::remove_all(folder);
+        const auto number = [](const std::string& data, std::size_t at) {
+            std::uint32_t value = 0;
+            if (at + 4 <= data.size()) std::memcpy(&value, data.data() + at, 4);
+            return value;
+        };
+        const auto real = [&](const std::string& data, std::size_t at) { return std::bit_cast<float>(number(data, at)); };
+        Check(count == 3 && notes.size() == 2, "which trees are seen from afar");
+        Check(!atlas.empty() && types.size() == 4 + 2 * 32 && number(types, 0) == 2, "two kinds of trees and their atlas");
+        Check(real(types, 8) == 175 && real(types, 12) == 170, "the game's own picture has the size of its tree");
+        Check(real(types, 40) == 140.5f && real(types, 44) == 200, "a pack's picture has its own size where it gives one");
+        Check(west.size() == 12 + 2 * 32 && number(west, 8) == 2, "trees by block of 8 cells");
+        Check(number(west, 12 + 20) == 0x100 && number(west, 44 + 20) == 0x01000101, "the FormID by which the game hides a picture");
+        Check(east.size() == 12 + 32 && number(east, 12 + 20) == 0x01000102 && real(east, 12 + 8) == 4, "a pack's shift");
+    }
+
     void TestLandLod()
     {
         World world;
@@ -420,6 +495,7 @@ int main()
 {
     TestLandLod();
     TestObjectLod();
+    TestTreeLod();
     TestSealedIn();
     auto world = Flat();
     const CellCoordinates cell{ 0, 0 };

@@ -1,5 +1,15 @@
 # Research log
 
+## 2026-12-23 - New Vegas' distant trees
+
+xLODGen's files, xEdit `53bfa88`, the game's code, and an atlas painted magenta in game:
+[E-fnv-tree-lod](experiments/E-fnv-tree-lod.md).
+
+- **Confirmed:** the format of `TreeTypes.lst` and `.dtl`.
+- **Confirmed** in game: a distant picture is hidden under the real tree only if the base object has flag 0x40.
+- **Confirmed** in game: the first byte of a tree's FormID is 1 when the plugin that last changed the reference has
+  masters. **Refuted:** that the plugin which has it first decides.
+
 ## 2026-12-23 - New Vegas' distant objects
 
 The game's and xLODGen's block files, xEdit `53bfa88`, LOD Fixes `ac3c3b6` and 1,296 `_lod.nif` models:
