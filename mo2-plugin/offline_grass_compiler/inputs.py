@@ -160,6 +160,25 @@ def gather_inputs(organizer: mobase.IOrganizer, output_mod: str) -> CompileInput
     return out
 
 
+def file_owners(organizer: mobase.IOrganizer, skip: str, folder: str, extension: str) -> list[str]:
+    """Active mods (and Overwrite) with such files in this folder of theirs."""
+    def has_one(root: str) -> bool:
+        try:
+            with os.scandir(root) as entries:
+                found = [e.path for e in entries if e.is_dir() and e.name.lower() == folder]
+            for path in found:
+                with os.scandir(path) as files:
+                    if any(f.name.lower().endswith(extension) for f in files):
+                        return True
+        except OSError:
+            pass
+        return False
+
+    owners = [n for n in active_mods_highest_first(organizer, skip)
+              if has_one(organizer.modList().getMod(n).absolutePath())]
+    return owners + (["Overwrite"] if has_one(organizer.overwritePath()) else [])
+
+
 def grass_cache_owners(organizer: mobase.IOrganizer, skip: str,
                        extension: str = ".cgid") -> list[str]:
     """Active mods (and Overwrite) that already supply grass cache files, loose

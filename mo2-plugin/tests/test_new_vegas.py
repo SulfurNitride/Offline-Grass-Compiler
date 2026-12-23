@@ -6,6 +6,7 @@ it with MO2's Python, as test_plugin.py (see README.md):
 """
 from __future__ import annotations
 
+import dataclasses
 import os
 import shutil
 import subprocess
@@ -23,10 +24,10 @@ from PyQt6.QtCore import QEventLoop, QTimer  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 import offline_grass_compiler  # noqa: E402
-from offline_grass_compiler import new_vegas  # noqa: E402
+from offline_grass_compiler import cache_window, new_vegas  # noqa: E402
 
 
-class NewVegasOrganizer(mock.FakeOrganizer):
+class CacheOrganizer(mock.FakeOrganizer):
     def __init__(self, instance: Path, profile: str, scratch_mods: Path):
         self.instance, self.scratch = instance, scratch_mods
         folder = instance / "profiles" / profile
@@ -53,7 +54,8 @@ def main(argv):
     files.mkdir()
     (files / "GrassCacheFNV.dll").write_bytes(b"the game plugin")
     shutil.copy(ROOT / "fallout-nv/plugin/GrassCacheFNV.ini", files)
-    new_vegas.GAME_FILES = str(files)
+    game = dataclasses.replace(new_vegas.NEW_VEGAS, files=str(files))
+    new_vegas.NewVegasDialog.GAME = game
     failures = []
 
     def check(condition, message):
@@ -63,7 +65,7 @@ def main(argv):
 
     messages = []
     QMessageBox.warning = staticmethod(lambda *a: messages.append(a[2]))
-    organizer = NewVegasOrganizer(instance, profile, scratch / "mods")
+    organizer = CacheOrganizer(instance, profile, scratch / "mods")
     out = scratch / "mods" / "Ain't That a Blade in the Grass"
     ini = out / "NVSE" / "Plugins" / "GrassCacheFNV.ini"
 
@@ -87,16 +89,16 @@ def main(argv):
         return window
 
     tools = offline_grass_compiler.createPlugins()
-    check(len({t.name() for t in tools}) == 2, f"two tools: {[t.name() for t in tools]}")
+    check(len({t.name() for t in tools}) == 3, f"three tools: {[t.name() for t in tools]}")
 
     paths = offline_grass_compiler.default_compiler_path
     offline_grass_compiler.default_compiler_path = lambda program="skyrim": (
-        compiler if program == new_vegas.PROGRAM else str(scratch / "missing"))
+        compiler if program == game.program else str(scratch / "missing"))
     only = [t.name() for t in offline_grass_compiler.createPlugins()]
     offline_grass_compiler.default_compiler_path = paths
     check(only == [new_vegas.NewVegasDialog.PLUGIN], "the New Vegas package offers only New Vegas")
 
-    gathered = new_vegas.gather_inputs(organizer, "Ain't That a Blade in the Grass")
+    gathered = cache_window.gather_inputs(game, organizer, "Ain't That a Blade in the Grass")
     script = subprocess.run([sys.executable, str(ROOT / "scripts/mo2_inputs.py"), "--instance",
                              str(instance), "--profile", profile], capture_output=True, text=True, check=True)
     check(not gathered.errors and gathered.arguments == script.stdout.splitlines(),

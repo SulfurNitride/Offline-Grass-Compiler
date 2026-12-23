@@ -262,7 +262,7 @@ namespace
         std::map<std::string, std::size_t> notes;
         for (const char* name : { "One", "Two" }) {
             world.name = name;
-            const auto count = WriteObjectLod(folder, Oblivion(), world, { assets.source }, used, 2, notes);
+            const auto count = WriteObjectLod(folder, Oblivion(), world, { assets.source }, {}, used, 2, notes);
             Check(count.meshes == 2 && count.merged == 1 && count.listed == 2, "merges the rock, keeps the hall");
         }
         Check(notes.empty() && used == 5, "a base object for every mesh, but not one with a distant mesh");
@@ -280,6 +280,51 @@ namespace
             !std::filesystem::exists(folder / "Meshes" / "spoon_far.nif") &&
             std::filesystem::file_size(folder / "DistantLOD" / "One.cmp") == 12, "and are where the game looks");
 
+        // Only trees, or only the rest: what is left out is the game's own.
+        {
+            const auto treeWorld = [&] {
+                auto copy = world;
+                copy.name = "Old";
+                copy.treeSizes[20] = 900;
+                copy.objects.push_back({ 5, 0x45455254, "oak.spt", { 200, 200, 0 }, {}, 1, 20, true });
+                return copy;
+            }();
+            const auto words = [&](const std::string& list) {
+                std::ifstream in(folder / "DistantLOD" / list, std::ios::binary);
+                std::vector<std::uint32_t> all;
+                for (std::uint32_t word; in.read(reinterpret_cast<char*>(&word), 4);) all.push_back(word);
+                return all;
+            };
+            // One rock (7) and one tree (20) of the game's own, at 1 and 2.
+            std::string old;
+            const auto add = [&](std::uint32_t value) { old.append(reinterpret_cast<const char*>(&value), 4); };
+            add(2);
+            for (const std::uint32_t base : { 7u, 20u }) {
+                add(base);
+                add(1);
+                for (int i = 0; i < 7; ++i) add(base == 7 ? 1 : 2);
+            }
+            const auto has = [&](std::string list) {
+                return ogc::CreateInMemoryAssetSource("old", { { "meshes/rock.nif", memory(foreign) },
+                    { "distantlod/old_0_0.lod", memory(list) },
+                    { "textures/landscapelod/objects.dds", memory(EncodeDds(std::vector<Color>(16, { 90, 90, 90 }), 4)) } }).source;
+            };
+            used = 0;
+            auto count = WriteObjectLod(folder, Oblivion(), treeWorld, { has(old) }, { false, true }, used, 2, notes);
+            auto list = words("Old_0_0.lod");
+            Check(count.trees == 1 && count.meshes == 0 && used == 0 && list.size() == 19 && list[0] == 2 && list[1] == 7 &&
+                list[3] == 1 && list[10] == 20 && list[12] != 2, "new trees, the game's own rocks");
+            count = WriteObjectLod(folder, Oblivion(), treeWorld, { has(old) }, { true, false }, used, 2, notes);
+            list = words("Old_0_0.lod");
+            Check(count.trees == 0 && count.merged == 1 && list.size() == 19 && list[1] != 7 && list[10] == 20 && list[12] == 2,
+                "new rocks, the game's own trees");
+            Check(notes.empty(), "both lists are read");
+            old.pop_back();
+            WriteObjectLod(folder, Oblivion(), treeWorld, { has(old) }, { true, false }, used, 2, notes);
+            Check(notes.size() == 1, "a damaged list is reported");
+            notes.clear();
+        }
+
         // A city on the same land.
         const auto house = memory(foreign);
         const auto town = ogc::CreateInMemoryAssetSource("town", { { "meshes/plain.nif", house }, { "meshes/house.nif", house },
@@ -289,7 +334,7 @@ namespace
             world.objects = std::move(objects);
             world.cities = std::move(cities);
             used = 0;
-            return WriteObjectLod(folder, Oblivion(), world, { town.source }, used, 2, notes).merged;
+            return WriteObjectLod(folder, Oblivion(), world, { town.source }, {}, used, 2, notes).merged;
         };
         const Object plain{ 1, stat, "plain.nif", { 100, 100, 0 }, {}, 1, 50, true };
         const Object wall{ 2, stat, "a\\wall.nif", { 20000, 100, 0 }, {}, 1, 51, true };

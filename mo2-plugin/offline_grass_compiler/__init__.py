@@ -13,7 +13,8 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QWidget
 
 from .dialog import PLUGIN_NAME, CompilerDialog
-from .new_vegas import PROGRAM, NewVegasDialog
+from .new_vegas import NewVegasDialog
+from .oblivion import OblivionDialog
 from .runner import default_compiler_path
 
 
@@ -101,10 +102,46 @@ class NewVegasGrassTool(OfflineGrassCompilerTool):
         NewVegasDialog(self._organizer, self._parent).exec()
 
 
+class OblivionGrassTool(OfflineGrassCompilerTool):
+    """The same tool for Oblivion."""
+
+    def name(self) -> str:
+        return OblivionDialog.PLUGIN
+
+    def description(self) -> str:
+        return ("Builds the grass of Oblivion without launching the game: kept out of objects, "
+                "denser, and shown in the distance; optionally distant land, objects and trees. "
+                "Installs it as a mod.")
+
+    def version(self) -> mobase.VersionInfo:
+        return mobase.VersionInfo(0, 1, 0, 0, mobase.ReleaseType.BETA)
+
+    def requirements(self):
+        return [mobase.PluginRequirementFactory.gameDependency("Oblivion")]
+
+    def settings(self) -> list[mobase.PluginSetting]:
+        game = OblivionDialog.GAME
+        return [
+            mobase.PluginSetting("density", "Grass density, 1 = as the game", game.density),
+            mobase.PluginSetting("check_objects", "Keep grass out of objects", True),
+            mobase.PluginSetting("distant_cells", "Distant grass, in cells (1: off)", 12),
+            mobase.PluginSetting("distant_land", "Make the distant land (work in progress)", False),
+            mobase.PluginSetting("distant_objects", "Make distant rocks and buildings (work in progress)", False),
+            mobase.PluginSetting("distant_trees", "Make distant trees (work in progress)", False),
+            mobase.PluginSetting("enable_mod", "Enable the output mod when finished", True),
+            mobase.PluginSetting("output_mod", "Output mod name", game.mod_name),
+            mobase.PluginSetting("compiler_path", "oblivion_grass_compiler path (empty: bundled)", ""),
+        ]
+
+    def display(self) -> None:
+        OblivionDialog(self._organizer, self._parent).exec()
+
+
 def createPlugins() -> list[mobase.IPlugin]:
     """The tools whose compiler is here: each game has its own package, and
     several can share this folder. All of them if there is no compiler."""
     tools = {default_compiler_path(): OfflineGrassCompilerTool,
-             default_compiler_path(PROGRAM): NewVegasGrassTool}
+             default_compiler_path(NewVegasDialog.GAME.program): NewVegasGrassTool,
+             default_compiler_path(OblivionDialog.GAME.program): OblivionGrassTool}
     found = [tool for path, tool in tools.items() if os.path.isfile(path)]
     return [tool() for tool in found or tools.values()]

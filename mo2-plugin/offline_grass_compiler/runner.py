@@ -62,7 +62,7 @@ class RunResult:
     errors: list[str]
     files: int
     seconds: float
-    skipped: dict[str, int]  # cells (New Vegas: records) left out, by the likely plugin
+    skipped: dict[str, int]  # cells (caches: records) left out, by the likely plugin
 
 
 class CompilerRunner(QObject):
@@ -151,8 +151,8 @@ class CompilerRunner(QObject):
             self._skipped))
 
 
-class NewVegasRunner(CompilerRunner):
-    """fnv_grass_compiler: plain lines, the last one "... N files written"."""
+class CacheRunner(CompilerRunner):
+    """fnv_grass_compiler and oblivion_grass_compiler: plain lines, the last one "... N files written"."""
 
     def _read_errors(self) -> None:
         # The usage text follows a wrong option; the first line says it all.

@@ -11,7 +11,7 @@ the real land heights bring back the distant grass it hides?
 
 ## Answer
 
-Yes. `oblivion_grass_compiler --land-lod FOLDER` makes the meshes
+Yes. `oblivion_grass_compiler --lod FOLDER` makes the meshes
 (`core/src/gamebryo/LandLod.cpp`).
 
 **Confirmed** (computed, OME list, density 2): plants under the distant land in all of
@@ -122,7 +122,6 @@ game takes too and which has no empty ones; tes4ll's best setting also writes th
 - **Unknown:** the view from the ground: the one place tried was inside a tree.
 - **Unknown:** lists with mods that change land.
 - **Unknown:** quads the game has no mesh for: we make none.
-- Mod Organizer's window has no switch for `--land-lod` yet.
 - Cities. AnvilWorld is a worldspace of its own; in Tamriel stand simpler houses in its
   place. **Corrected:** the chapel stands there too, but had no distant mesh. **Confirmed** in game: seen from above, inside AnvilWorld the
   sea outside the harbour is missing, with the game's own files too.

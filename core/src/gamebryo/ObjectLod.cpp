@@ -580,6 +580,32 @@ namespace ogc::gamebryo
             return shown;
         }
 
+        // A list the game has already; nothing when it is damaged.
+        std::optional<CellList> ReadList(std::span<const std::byte> bytes)
+        {
+            std::size_t at = 0;
+            const auto read = [&](auto& value) {
+                if (bytes.size() - at < sizeof value) return false;
+                std::memcpy(&value, bytes.data() + at, sizeof value);
+                at += sizeof value;
+                return true;
+            };
+            std::uint32_t bases = 0;
+            if (!read(bases)) return std::nullopt;
+            CellList list;
+            for (std::uint32_t i = 0; i < bases; ++i) {
+                std::uint32_t base = 0, count = 0;
+                if (!read(base) || !read(count) || count > (bytes.size() - at) / 28) return std::nullopt;
+                std::vector<Entry> entries(count);
+                for (auto& entry : entries) read(entry.position);
+                for (auto& entry : entries) read(entry.angles);
+                for (auto& entry : entries) read(entry.scale);
+                auto& all = list[base];
+                all.insert(all.end(), entries.begin(), entries.end());
+            }
+            return list;
+        }
+
         float ScaleOf(float scale) { return std::floor(scale * 100 + 0.5f) + 0.97f; }
     }
 
@@ -858,8 +884,8 @@ namespace ogc::gamebryo
     }
 
     ObjectLodCount WriteObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
-        const std::vector<ogc::AssetSourcePtr>& assets, std::size_t& usedStandIns, unsigned threads,
-        std::map<std::string, std::size_t>& notes)
+        const std::vector<ogc::AssetSourcePtr>& assets, ObjectLodParts parts, std::size_t& usedStandIns,
+        unsigned threads, std::map<std::string, std::size_t>& notes)
     {
         ObjectLodCount total;
         if (std::none_of(world.objects.begin(), world.objects.end(), [](const Object& o) { return o.distant; })) return total;
@@ -977,7 +1003,24 @@ namespace ogc::gamebryo
             while (usedStandIns < world.standIns.size() && hasFar(world.standIns[usedStandIns].second)) ++usedStandIns;
             return usedStandIns < world.standIns.size() ? &world.standIns[usedStandIns++] : nullptr;
         };
-        for (const auto& [cell, land] : world.lands) cells[cell];
+        const auto listName = [&](const CellCoordinates& cell) {
+            return world.name + "_" + std::to_string(cell.second) + "_" + std::to_string(cell.first) + ".lod";
+        };
+        for (const auto& [cell, land] : world.lands) {
+            auto& list = cells[cell];
+            if (parts.objects && parts.trees) continue;
+            const auto asset = ogc::ResolveDataAsset("DistantLOD\\" + listName(cell), assets);
+            if (!asset) continue;  // nothing is seen of this cell
+            const auto old = ReadList(asset.bytes);
+            if (!old) {
+                ++notes["the game's own list of a cell is damaged"];
+                continue;
+            }
+            for (const auto& [base, entries] : *old) {
+                const bool tree = world.treeSizes.contains(base);
+                if (!entries.empty() && !(tree ? parts.trees : parts.objects)) list[base] = entries;
+            }
+        }
         for (const auto& [pointer, inCity] : shown) {
             const auto& object = *pointer;
             const CellCoordinates cell{ int(std::floor(object.position[1] / kCell)), int(std::floor(object.position[0] / kCell)) };
@@ -987,12 +1030,14 @@ namespace ogc::gamebryo
             constexpr std::array<float, 3> part{ 0.5f, 0.5f, 0.97f };
             for (std::size_t i = 0; i < 3; ++i) entry.position[i] = std::floor(object.position[i]) + part[i];
             if (object.baseType == Tag("TREE")) {
+                if (!parts.trees) continue;
                 const auto size = world.treeSizes.find(object.base);
                 if ((!object.distant && !inCity) || size == world.treeSizes.end() || size->second < kTreeSize) continue;
                 cells[cell][object.base].push_back(entry);
                 ++total.trees;
                 continue;
             }
+            if (!parts.objects) continue;
             const auto found = models.find(object.model);
             if (found == models.end()) continue;
             const auto& model = found->second;
@@ -1106,13 +1151,15 @@ namespace ogc::gamebryo
             total.merged += job.objects->size();
         }
 
-        std::filesystem::create_directories(data / "Textures" / "LandscapeLOD");
-        const auto texture = [&](const char* name, std::vector<Color> pixels, int side) {
-            const auto dds = EncodeDds(std::move(pixels), side);
-            Write(data / "Textures" / "LandscapeLOD" / name, dds.data(), dds.size());
-        };
-        texture("Objects.dds", grain, kGrainSide);
-        texture("Objects_n.dds", std::vector<Color>(16, { 128, 128, 255 }), 4);
+        if (parts.objects) {
+            std::filesystem::create_directories(data / "Textures" / "LandscapeLOD");
+            const auto texture = [&](const char* name, std::vector<Color> pixels, int side) {
+                const auto dds = EncodeDds(std::move(pixels), side);
+                Write(data / "Textures" / "LandscapeLOD" / name, dds.data(), dds.size());
+            };
+            texture("Objects.dds", grain, kGrainSide);
+            texture("Objects_n.dds", std::vector<Color>(16, { 128, 128, 255 }), 4);
+        }
         std::filesystem::create_directories(data / "DistantLOD");
         Bytes known;
         for (const auto& [cell, objects] : cells) {
@@ -1132,8 +1179,7 @@ namespace ogc::gamebryo
                 for (const auto& entry : entries) file.Add(entry.scale);
             }
             if (solid) known.Add(std::uint32_t(cell.second) << 16 | (std::uint32_t(cell.first) & 0xFFFFu));
-            Write(data / "DistantLOD" / (world.name + "_" + std::to_string(cell.second) + "_" +
-                std::to_string(cell.first) + ".lod"), file.data.data(), file.data.size());
+            Write(data / "DistantLOD" / listName(cell), file.data.data(), file.data.size());
         }
         known.Add(std::uint32_t(7));  // it has trees and objects
         Write(data / "DistantLOD" / (world.name + ".cmp"), known.data.data(), known.data.size());

@@ -1,18 +1,20 @@
 # Oblivion
 
 A grass cache for Oblivion (2006, version 1.2.0.416 with xOBSE): grass kept out
-of objects, and grass far away. Not released: there is no Mod Organizer button
-yet, and it was tried in one list on Linux only
+of objects, and grass far away. Not released: it was tried in one list on Linux only
 ([test](../docs/experiments/E-oblivion-grass-cache.md)).
 
 | Folder | What it is |
 |---|---|
 | `compiler/` | `oblivion_grass_compiler` builds a cache file from a load order. |
-| `plugin/` | `GrassCacheOB.dll`: gives the game the grass of `Data/Grass/*.obgrass`, and shows distant trees as far as other distant objects. Settings: `GrassCacheOB.ini`. Both go in `Data/OBSE/Plugins`. |
+| `plugin/` | `GrassCacheOB.dll`: gives the game the grass of `Data/Grass/*.obgrass`, and can show distant trees as far as other distant objects. Settings: `GrassCacheOB.ini`. Both go in `Data/OBSE/Plugins`. |
 | `oracle/` | `GrassOracleOB.dll`: plays steps in the real game. Research only. |
 
 The two plugins are `core/include/ogc/gamebryo/GrassPlugin.h` and
 `OraclePlugin.h`, shared with New Vegas; `Engine.h` has this game's addresses.
+
+*Tools > Offline Grass Compiler (Oblivion)* in Mod Organizer builds and installs it
+([window](../mo2-plugin/README.md#oblivion)).
 
 It works as the [New Vegas](../fallout-nv/README.md) compiler does, with the same
 options. How the game differs: [oblivion-grass](../docs/research/oblivion-grass.md).
@@ -29,11 +31,12 @@ options. How the game differs: [oblivion-grass](../docs/research/oblivion-grass.
 | density 1, as the game | 14 million | 157 MB |
 | density 4 | 56 million | 581 MB |
 
-`--land-lod FOLDER` also makes the distant land, meshes and textures, below `FOLDER`:
+`--lod FOLDER` also makes what is seen in the distance, below `FOLDER`; `--lod-parts
+land,objects,trees` chooses from it. This is work in progress. The land, meshes and textures:
 the game's own are above much of the ground and hide distant grass
-([measured](../docs/experiments/E-oblivion-land-lod.md)). It adds the big rocks and
-buildings the game leaves out ([how](../docs/experiments/E-oblivion-object-lod.md)); for these, build all
-worldspaces at once. Install the folder as a mod
+([measured](../docs/experiments/E-oblivion-land-lod.md)). The objects: the big rocks and
+buildings the game leaves out, and trees where they grow ([how](../docs/experiments/E-oblivion-object-lod.md)); for these, build all
+worldspaces at once. What is not chosen stays the game's own. Install the folder as a mod
 that wins over the Unofficial Oblivion Patch, which is required. Build again when the
 load order changes: a mod's worldspace has its position in the load order in the file name.
 

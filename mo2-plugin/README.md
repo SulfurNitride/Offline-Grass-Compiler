@@ -2,13 +2,13 @@
 
 A Tools-menu plugin that builds Skyrim SE grass caches for the active profile
 and installs them as a mod. When Mod Organizer manages Fallout: New Vegas, the
-tool is the [New Vegas one](#fallout-new-vegas) instead. It works in MO2 on Windows and in Linux builds of
+tool is the [New Vegas one](#fallout-new-vegas) instead, and for Oblivion [its own](#oblivion). It works in MO2 on Windows and in Linux builds of
 MO2 that load Python plugins (for example Fluorine).
 
 ## Install
 
 Build the package with `scripts/package-mo2-plugin.sh`, then unzip
-your game's zip (`OfflineGrassCompiler-Skyrim-…` or `-FalloutNV-…`) into MO2's `plugins` folder, so that
+your game's zip (`OfflineGrassCompiler-Skyrim-…`, `-FalloutNV-…` or `-Oblivion-…`) into MO2's `plugins` folder, so that
 `plugins/offline_grass_compiler/__init__.py` exists. Restart MO2.
 
 ## Use
@@ -102,10 +102,26 @@ Build again after changing mods that touch land, grass or objects. The
 `[Grass]` settings of the profile's `Fallout.ini` are used. Limits:
 [fallout-nv/README.md](../fallout-nv/README.md#not-supported-yet).
 
+## Oblivion
+
+*Tools > Offline Grass Compiler (Oblivion)* (beta, not released) is the same window. The game
+needs xOBSE. Density 2x is recommended; the game's own reach is 1 cell.
+
+**Distant view** is optional, off by default and work in progress. It needs the Unofficial Oblivion
+Patch, and about 800 MB for all of it:
+
+- **Land**: the real shape and colours. Without it the game's rough land hides some distant grass.
+- **Objects**: rocks, buildings and cities the game leaves out.
+- **Trees**: where they really stand, as far as rocks and buildings.
+
+Without Land, some objects and trees float or sink. What is not chosen stays the game's own. Every
+build replaces the `Grass`, `DistantLOD`, `Meshes` and `Textures` folders of the output mod: keep
+nothing else in them.
+
 ## Code and tests
 
-`window.py` is what the windows share, `new_vegas.py` the New Vegas window,
-`dialog.py` the Skyrim window; both install the result. `runner.py` builds the
+`window.py` is what the windows share, `dialog.py` the Skyrim window, `cache_window.py` the one
+for New Vegas and Oblivion, whose differences are in `new_vegas.py` and `oblivion.py`. `runner.py` builds the
 command line and runs the compiler, `log_text.py` words the log, `inputs.py`
 reads the profile and NGIO's settings, and `bsa_pack.py` packs the archive.
 
@@ -122,4 +138,5 @@ $FB/python/bin/python3.12 mo2-plugin/tests/test_plugin.py \
     INSTANCE PROFILE COMPILER SCRATCH [REFERENCE_VANILLA_GRASS]
 ```
 
-`tests/test_new_vegas.py` does the same for a New Vegas instance.
+`tests/test_new_vegas.py` does the same for a New Vegas instance, `tests/test_oblivion.py`
+for an Oblivion one.

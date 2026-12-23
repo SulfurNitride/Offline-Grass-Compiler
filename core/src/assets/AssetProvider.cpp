@@ -320,7 +320,7 @@ namespace ogc
     {
         std::string first(path.substr(0, path.find_first_of("/\\")));
         std::ranges::transform(first, first.begin(), FoldAscii);
-        return NormalizeBelow(first == "textures" ? "textures" : "meshes", path);
+        return NormalizeBelow(first == "textures" || first == "distantlod" ? first : "meshes", path);
     }
 
     AssetSourceCreateResult CreateInMemoryAssetSource(
@@ -396,7 +396,8 @@ namespace ogc
                 error.clear();
             } else if (std::filesystem::is_regular_file(status) &&
                        (IsBelow(relativePath, "meshes") ||
-                        (textures && IsBelow(relativePath, "textures")))) {
+                        (textures && (IsBelow(relativePath, "textures") ||
+                            IsBelow(relativePath, "distantlod"))))) {
                 const auto location = relativePath.generic_string();
                 const auto normalized = NormalizeDataVirtualPath(location);
                 if (!normalized) {
@@ -409,8 +410,8 @@ namespace ogc
                 const auto [existing, inserted] = indexed.emplace(
                     normalized.path,
                     IndexedAsset{ entryPath, location });
-                if (!inserted && existing->first.starts_with("textures/")) {
-                    // Only colours are read from them: no reason to refuse a mod.
+                if (!inserted && !existing->first.starts_with("meshes/")) {
+                    // Only the look of the distance: no reason to refuse a mod.
                     if (location < existing->second.location) {
                         existing->second = IndexedAsset{ entryPath, location };
                     }
@@ -497,5 +498,12 @@ namespace ogc
         std::span<const AssetSourcePtr> orderedSources)
     {
         return Resolve(NormalizeTextureVirtualPath(texturePath), orderedSources);
+    }
+
+    AssetReadResult ResolveDataAsset(
+        std::string_view path,
+        std::span<const AssetSourcePtr> orderedSources)
+    {
+        return Resolve(NormalizeDataVirtualPath(path), orderedSources);
     }
 }

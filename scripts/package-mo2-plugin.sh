@@ -3,20 +3,20 @@
 # what else only that game needs. Unzip into MO2's plugins/. The packages of
 # two games can be unzipped into the same folder.
 #
-# Usage: scripts/package-mo2-plugin.sh skyrim|fallout-nv [LINUX_FOLDER] [WINDOWS_FOLDER] [GAME_PLUGIN_DLL]
-#   -> dist/OfflineGrassCompiler-Skyrim-VERSION-MO2.zip or -FalloutNV-
+# Usage: scripts/package-mo2-plugin.sh skyrim|fallout-nv|oblivion [LINUX_FOLDER] [WINDOWS_FOLDER] [GAME_PLUGIN_DLL]
+#   -> dist/OfflineGrassCompiler-Skyrim-VERSION-MO2.zip -FalloutNV- or -Oblivion-
 # The folders hold the compilers (default: build/linux-release, build/windows);
-# the DLL is GrassCacheFNV.dll (default: build/fnv/GrassCacheFNV.dll).
+# the DLL is the game's (default: build/fnv/GrassCacheFNV.dll, build/ob/GrassCacheOB.dll).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 game="${1:-}"
 linux="${2:-${root}/build/linux-release}"
 windows="${3:-${root}/build/windows}"
-dll="${4:-${root}/build/fnv/GrassCacheFNV.dll}"
 case "${game}" in
     skyrim) label=Skyrim program=offline_compile_plan ;;
-    fallout-nv) label=FalloutNV program=fnv_grass_compiler ;;
-    *) echo "usage: $0 skyrim|fallout-nv [LINUX_FOLDER] [WINDOWS_FOLDER] [GAME_PLUGIN_DLL]" >&2; exit 2 ;;
+    fallout-nv) label=FalloutNV program=fnv_grass_compiler files=new_vegas_files plugin=fnv/GrassCacheFNV ;;
+    oblivion) label=Oblivion program=oblivion_grass_compiler files=oblivion_files plugin=ob/GrassCacheOB ;;
+    *) echo "usage: $0 skyrim|fallout-nv|oblivion [LINUX_FOLDER] [WINDOWS_FOLDER] [GAME_PLUGIN_DLL]" >&2; exit 2 ;;
 esac
 version="$("${root}/scripts/version.sh" "${game}")"
 stage="${root}/dist/${game}"
@@ -24,10 +24,10 @@ out="${root}/dist/OfflineGrassCompiler-${label}-${version}-MO2.zip"
 rm -rf "${stage}" && mkdir -p "${stage}/offline_grass_compiler/bin"
 cp "${root}"/mo2-plugin/offline_grass_compiler/*.py "${stage}/offline_grass_compiler/"
 cp "${linux}/${program}" "${windows}/${program}.exe" "${stage}/offline_grass_compiler/bin/"
-if [[ "${game}" == fallout-nv ]]; then
-    mkdir "${stage}/offline_grass_compiler/new_vegas_files"
-    cp "${dll}" "${root}/fallout-nv/plugin/GrassCacheFNV.ini" \
-        "${stage}/offline_grass_compiler/new_vegas_files/"
+if [[ "${game}" != skyrim ]]; then
+    mkdir "${stage}/offline_grass_compiler/${files}"
+    cp "${4:-${root}/build/${plugin}.dll}" "${root}/${game}/plugin/${plugin#*/}.ini" \
+        "${stage}/offline_grass_compiler/${files}/"
 fi
 
 if [[ "${game}" == skyrim ]]; then

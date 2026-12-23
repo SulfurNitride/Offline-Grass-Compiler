@@ -11,7 +11,7 @@ is listed are trees. Can every big rock and building be there without a slow gam
 
 ## Answer
 
-Yes. `oblivion_grass_compiler --land-lod FOLDER` also makes them
+Yes. `oblivion_grass_compiler --lod FOLDER` also makes them
 (`core/src/gamebryo/ObjectLod.cpp`): in Tamriel 17,447 more objects, in 4,364 meshes.
 All 61 worldspaces with grass, land and objects take 30 s here.
 
@@ -125,7 +125,7 @@ Compared at 10 30 in Tamriel, the same trees as distant ones (`uGridsToLoad` 5) 
 - **Confirmed**, the weak spot: trees end `uGridDistantTreeRange` = 15 cells beyond the loaded ones,
   other objects `uGridDistantCount` = 25 (`GridDistant.cpp:25-29, 302`). The hills between are bare.
 
-The plugin makes the game read the second setting for both (0x00483DA9). It does not change the
+With `AsFarAsObjects=1` the plugin makes the game read the second setting for both (0x00483DA9). It does not change the
 setting, which the game might save. From 10 30 at 24,000, looking south and south-west, 1920x1080:
 
 | Trees up to | South | South-west | Memory |
@@ -139,13 +139,15 @@ borders were not measured: the game stopped drawing after the second jump, with 
 A distant tree is one flat upright picture. From high above it looks narrow and seems to lean; from the
 ground it does not. That is the game's own drawing, and stays.
 
+Only objects or only trees can be made (`--lod-parts`). **Confirmed:** the other half then equals the
+game's own list, in all 14,686 cells of Tamriel; both kinds were seen in game.
+
 ## Not done
 
 - **Unknown:** lists with many mods. If base objects run out, the cells left without their
   distant objects are reported.
 - **Unknown:** the course of a game: we assume distant objects do not follow what quests enable or disable.
 - Worldspaces built one at a time into one folder share base objects: build all at once.
-- Mod Organizer's window has no switch for `--land-lod` yet.
 
 ## Other tools
 

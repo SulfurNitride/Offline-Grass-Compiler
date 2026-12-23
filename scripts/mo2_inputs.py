@@ -61,8 +61,11 @@ def main():
     if args.plugins_only:
         return
 
+    # Oblivion's distance is made from textures and the game's own lists, too.
+    oblivion = any(name.lower() == "oblivion.esm" for name in plugins)
+    wanted = {"meshes", "textures", "distantlod"} if oblivion else {"meshes"}
     for folder in folders:
-        if any(child.name.lower() == "meshes" for child in folder.iterdir()):
+        if any(child.name.lower() in wanted for child in folder.iterdir()):
             print("--loose\n" + str(folder))
     # A plugin's archives are named after it; a later plugin wins. The game's
     # own (SArchiveList) come last.

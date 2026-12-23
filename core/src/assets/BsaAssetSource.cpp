@@ -623,7 +623,7 @@ namespace ogc
                 sourcePath.push_back('/');
             }
             sourcePath += filename;
-            const bool texture = IsBelow(sourcePath, "textures");
+            const bool texture = IsBelow(sourcePath, "textures") || IsBelow(sourcePath, "distantlod");
             if (!(texture && textures) && !IsBelow(sourcePath, "meshes")) {
                 continue;
             }

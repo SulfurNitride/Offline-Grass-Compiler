@@ -1,6 +1,6 @@
 // GrassCacheOB: grass for Oblivion 1.2.0.416 from Data/Grass/*.obgrass.
-// What it does is in core/include/ogc/gamebryo/GrassPlugin.h. It also shows distant
-// trees as far as the other distant objects.
+// What it does is in core/include/ogc/gamebryo/GrassPlugin.h. It can also show
+// distant trees as far as the other distant objects.
 #include "Engine.h"
 #include "Obse.h"
 
@@ -21,7 +21,7 @@ namespace
     // code is changed, not the setting: the game may save its settings.
     void ExtendTrees()
     {
-        if (GetPrivateProfileIntA("DistantTrees", "AsFarAsObjects", 1, kSettingsFile) == 0) {
+        if (GetPrivateProfileIntA("DistantTrees", "AsFarAsObjects", 0, kSettingsFile) == 0) {
             return;
         }
         if (std::memcmp(reinterpret_cast<const void*>(kReadTreeRange), kReadsTreeRange, sizeof kReadsTreeRange) != 0) {

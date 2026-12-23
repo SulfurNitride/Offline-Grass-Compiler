@@ -67,11 +67,18 @@ namespace ogc::gamebryo
         std::size_t meshes{}, merged{}, listed{}, trees{};
     };
 
+    // What is made anew. The game has trees and other objects in the same lists: what is
+    // not made anew is copied from its own.
+    struct ObjectLodParts
+    {
+        bool objects{ true }, trees{ true };
+    };
+
     // Writes the lists of distant objects of a worldspace, and one mesh for each
     // cell with big objects the game has no distant mesh for. Every mesh is that of a
     // base object which is never seen from afar, and of one only. `usedStandIns` goes
     // from one worldspace to the next.
     ObjectLodCount WriteObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
-        const std::vector<ogc::AssetSourcePtr>& assets, std::size_t& usedStandIns, unsigned threads,
-        std::map<std::string, std::size_t>& notes);
+        const std::vector<ogc::AssetSourcePtr>& assets, ObjectLodParts parts, std::size_t& usedStandIns,
+        unsigned threads, std::map<std::string, std::size_t>& notes);
 }

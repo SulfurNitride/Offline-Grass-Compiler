@@ -472,27 +472,43 @@ namespace ogc::gamebryo
     // Pixels along a quad: 64 units each, and 128, as far apart as land points.
     constexpr int kColorSide = 2048, kNormalSide = 1024, kNoiseSide = 1024;
 
+    namespace
+    {
+        struct LodFile
+        {
+            int x, y;
+            std::string name;
+        };
+
+        // The quads with land for which the game has a mesh.
+        std::vector<LodFile> LodFiles(const World& world, const std::vector<ogc::AssetSourcePtr>& assets)
+        {
+            std::set<CellCoordinates> quads;
+            const auto corner = [](int cell) { return (cell >= 0 ? cell : cell - kLodCells + 1) / kLodCells * kLodCells; };
+            for (const auto& [cell, land] : world.lands) quads.insert({ corner(cell.first), corner(cell.second) });
+            std::vector<LodFile> files;
+            for (const auto& [y, x] : quads) {
+                char name[64];
+                std::snprintf(name, sizeof name, "%u.%02d.%02d.%d", unsigned(world.formId), x, y, kLodCells);
+                if (ogc::ResolveGrassModelAsset("Landscape\\LOD\\" + std::string(name) + ".nif", assets)) {
+                    files.push_back({ x, y, name });
+                }
+            }
+            return files;
+        }
+    }
+
+    bool HasLandLod(const World& world, const std::vector<ogc::AssetSourcePtr>& assets)
+    {
+        return !LodFiles(world, assets).empty();
+    }
+
     std::size_t WriteLandLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed,
         const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads,
         std::map<std::string, std::size_t>& notes)
     {
-        std::set<CellCoordinates> quads;
-        const auto corner = [](int cell) { return (cell >= 0 ? cell : cell - kLodCells + 1) / kLodCells * kLodCells; };
-        for (const auto& [cell, land] : world.lands) quads.insert({ corner(cell.first), corner(cell.second) });
-        struct File
-        {
-            int x, y;
-            std::string name;
-        };
-        std::vector<File> files;
-        for (const auto& [y, x] : quads) {
-            char name[64];
-            std::snprintf(name, sizeof name, "%u.%02d.%02d.%d", unsigned(world.formId), x, y, kLodCells);
-            if (ogc::ResolveGrassModelAsset("Landscape\\LOD\\" + std::string(name) + ".nif", assets)) {
-                files.push_back({ x, y, name });
-            }
-        }
+        const auto files = LodFiles(world, assets);
         if (files.empty()) return 0;
         const auto folder = data / "Meshes" / "Landscape" / "LOD";
         const auto pictures = data / "Textures" / "LandscapeLOD" / "Generated";

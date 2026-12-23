@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-23 - A Mod Organizer window for Oblivion
+
+- *Tools > Offline Grass Compiler (Oblivion)* builds the grass and installs it as a mod. Distant
+  land, objects and trees are optional, off by default and marked work in progress.
+  `package-mo2-plugin.sh oblivion` makes the package; not released yet.
+- `--lod FOLDER` and `--lod-parts land,objects,trees` replace `--land-lod`. The game keeps trees and
+  other objects in the same lists: what is not chosen is copied from its own.
+- `AsFarAsObjects` is off until distant trees are chosen in the window.
+- `mo2_inputs.py`: for Oblivion, mods with only textures or distant lists are read as well.
+
 ## 2026-12-22 - Oblivion's forests go on into the distance
 
 - `GrassCacheOB.dll` shows distant trees as far as distant rocks and buildings, 25 cells and
