@@ -75,9 +75,13 @@ namespace ogc::fallout4
         const std::map<std::uint32_t, GrassObjectBounds>& grasses, const std::vector<ItemShape>& items)
     {
         std::vector<std::byte> bytes;
+        const auto append = [&](const void* data, std::size_t size) {
+            const auto at = bytes.size();
+            bytes.resize(at + size);
+            std::memcpy(bytes.data() + at, data, size);
+        };
         const auto put = [&](const auto& value) {
-            const auto* data = reinterpret_cast<const std::byte*>(&value);
-            bytes.insert(bytes.end(), data, data + sizeof value);
+            append(&value, sizeof value);
         };
         put(std::array<char, 4>{ 'O', 'G', 'C', 'S' });
         put(std::uint32_t(1));
@@ -92,8 +96,7 @@ namespace ogc::fallout4
             put(item.formId);
             put(item.first);
             put(item.size);
-            const auto* data = reinterpret_cast<const std::byte*>(item.blocks.data());
-            bytes.insert(bytes.end(), data, data + item.blocks.size());
+            append(item.blocks.data(), item.blocks.size());
         }
         return bytes;
     }
