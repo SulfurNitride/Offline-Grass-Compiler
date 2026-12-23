@@ -34,7 +34,7 @@ timers around the game's functions (removed again). The frame at each border:
 |---|---:|---:|
 | none of ours | 10 to 21 ms, once 51 | 10 to 19 ms |
 | grass | 13 to 30 ms | - |
-| grass, land, objects, trees (1.0.1) | 133 to 161 ms | 131 to 160 ms |
+| grass, land, objects, trees (as released) | 133 to 161 ms | 131 to 160 ms |
 | the same, plugin with the fix | - | 12 to 25 ms, two runs |
 
 1080 units/s is a runner with Speed and Athletics at 255; 385 is one with 50.

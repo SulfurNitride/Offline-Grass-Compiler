@@ -6,9 +6,9 @@
   reads the list of distant files once at the start: 12 to 25 ms, close to a game without our files.
   [The experiment](experiments/E-oblivion-cell-border.md). Not released yet.
 
-## 2026-12-23 - Oblivion 1.0.1
+## 2026-12-23 - Oblivion 1.0.0, replaced
 
-- Releases the entry below for Oblivion. New Vegas has it on `main` only.
+- Releases the entry below for Oblivion, still as 1.0.0. It was up as 1.0.1 for a while. New Vegas has it on `main` only.
 
 ## 2026-12-23 - Less grass through the edges of objects (Oblivion, New Vegas)
 
