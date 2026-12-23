@@ -46,6 +46,7 @@ namespace ogc::gamebryo
         Rules rules;
         LandLod landLod{};
         std::string defaultLandTexture{ "landscape\\default.dds" };  // of land without one
+        float landTextureRepeat{};  // units; 0: distant land has only their mean colours
         float textureThreshold{};  // the default of fTexturePctThreshold
         // Collision layers that stop grass, as bits.
         std::uint64_t collisionLayers{};

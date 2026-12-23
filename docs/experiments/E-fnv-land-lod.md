@@ -86,6 +86,10 @@ Primm, Novac and Helios to New Vegas. Two runs of each set:
   world's axes.
 - Level 4 has 129 x 129 land points: all of them would fit in one mesh, with 32,768 triangles.
 
+**Confirmed** from the code of the running game: a ground texture repeats every 256 units, two land points, from
+the corner of the cell. The coordinates are the point's number divided by 4 / `fLandTextureTilingMult` (0x533A14 to 0x533CC9; 4.0
+at 0x101DB80, default 2.0 at 0x10162C0).
+
 ## How ours is made
 
 - As Oblivion's: each cell triangulated for itself, points added where the mesh is worst, land over grass counts more.
@@ -95,6 +99,10 @@ Primm, Novac and Helios to New Vegas. Two runs of each set:
   textures stay. So a mod that changes water needs its own distant water, as before.
 - Cells without land have the map's default height (WRLD, first value of DNAM), as in the game's files:
   **confirmed** for four maps, 99% of the points and more. An early build had -2048, a pit around Freeside.
+- Colours: the ground's textures as the cell mixes them, with their pattern (since 2026-12-23), and the grass
+  that stands there. 1024 pixels a tile by default: 16 for each repeat at level 4. `--lod-textures` takes 512 or 2048 too.
+  Means stay within 1 of the game's on the five tiles. **Unknown:** in game, and what it costs there.
+- Normals are the land's own: 256 pixels at level 4 are two for each land point, so more would add nothing.
 - Land under the water of its cell is 128 units deeper, against flicker.
 
 ## xEdit and xLODGen
@@ -122,5 +130,5 @@ Read on 2026-12-23:
 
 - **Unknown:** how the change of level looks in motion (only still pictures were compared), distant grass on it, and how it is on a slow graphics card.
 - **Unknown:** Fallout 3 and Tale of Two Wastelands.
-- Textures of Mojave roads and rocks have no pattern of their own from afar, only mean colours.
+- **Unknown:** how much the noise the game lays over distant land darkens it. We do not correct for it.
 - Objects and trees.

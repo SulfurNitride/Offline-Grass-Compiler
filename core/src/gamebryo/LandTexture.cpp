@@ -166,6 +166,44 @@ namespace ogc::gamebryo
             return { color, float(double(weight) / (255.0 * double(picture.pixels.size() / 4))) };
         }
 
+        // The picture without its mean, as squares of 64 pixels, 32, and so on to 2.
+        std::vector<std::vector<Color>> Pattern(const Picture& picture, const Color& mean)
+        {
+            constexpr int side = 64;
+            if (picture.width < side || picture.height < side || picture.width % side != 0 || picture.height % side != 0) return {};
+            const int stepX = picture.width / side, stepY = picture.height / side;
+            std::vector<std::vector<Color>> levels(1, std::vector<Color>(side * side));
+            for (int y = 0; y < side; ++y) {
+                for (int x = 0; x < side; ++x) {
+                    std::array<std::uint32_t, 3> sum{};
+                    for (int j = y * stepY; j < (y + 1) * stepY; ++j) {
+                        for (int i = x * stepX; i < (x + 1) * stepX; ++i) {
+                            const auto at = (std::size_t(j) * std::size_t(picture.width) + std::size_t(i)) * 4;
+                            for (std::size_t c = 0; c < 3; ++c) sum[c] += picture.pixels[at + c];
+                        }
+                    }
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        levels[0][std::size_t(y * side + x)][c] = float(sum[c]) / float(stepX * stepY) - mean[c];
+                    }
+                }
+            }
+            for (int size = side / 2; size >= 2; size /= 2) {
+                const auto& fine = levels.back();
+                std::vector<Color> half(std::size_t(size * size));
+                for (int y = 0; y < size; ++y) {
+                    for (int x = 0; x < size; ++x) {
+                        const auto at = std::size_t(y * 2 * size * 2 + x * 2);
+                        const auto up = at + std::size_t(size * 2);
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            half[std::size_t(y * size + x)][c] = (fine[at][c] + fine[at + 1][c] + fine[up][c] + fine[up + 1][c]) / 4;
+                        }
+                    }
+                }
+                levels.push_back(std::move(half));
+            }
+            return levels;
+        }
+
         // The first texture a model names that is not a normal or glow map.
         std::string TextureOfModel(std::span<const std::byte> nif)
         {
@@ -332,6 +370,10 @@ namespace ogc::gamebryo
     LandLook LoadLandLook(const Game& game, const World& world, const std::vector<ogc::AssetSourcePtr>& assets)
     {
         LandLook look;
+        look.repeat = game.landTextureRepeat;
+        const auto pattern = [&](std::uint32_t id, const Picture& picture) {
+            if (look.repeat > 0) look.patterns[id] = Pattern(picture, look.textures.at(id));
+        };
         const auto read = [&](const std::string& path) -> std::optional<Picture> {
             if (path.empty()) return std::nullopt;
             const auto asset = ogc::ResolveTextureAsset(path, assets);
@@ -347,8 +389,10 @@ namespace ogc::gamebryo
             return Average(picture).first;
         };
         Color plain{ 96, 88, 66 };
-        if (const auto picture = read(game.defaultLandTexture)) plain = opaque(*picture);
+        const auto common = read(game.defaultLandTexture);
+        if (common) plain = opaque(*common);
         look.textures[0] = plain;
+        if (common) pattern(0, *common);
 
         std::set<std::uint32_t> used, grown;
         for (const auto& [cell, land] : world.lands) {
@@ -362,6 +406,7 @@ namespace ogc::gamebryo
             if (id == 0 || path == world.texturePaths.end()) continue;
             const auto picture = read(path->second);
             look.textures[id] = picture ? opaque(*picture) : plain;
+            if (picture) pattern(id, *picture);
             if (const auto list = world.textureGrasses.find(id); list != world.textureGrasses.end()) {
                 grown.insert(list->second.begin(), list->second.end());
             }
@@ -394,6 +439,14 @@ namespace ogc::gamebryo
         std::vector<Color> colors(std::size_t(side) * std::size_t(side), textureColor(0));
         const int perCell = side / size;
         const float step = kCellSize / float(perCell);
+        // The pixels of one repeat, and which squares of the patterns have that many.
+        const int repeat = int(look.repeat / step);
+        std::size_t fineness = 0;
+        for (int pixels = 64; pixels > repeat; pixels /= 2) ++fineness;
+        const auto patternOf = [&](std::uint32_t id) -> const std::vector<Color>* {
+            const auto found = look.patterns.find(look.textures.contains(id) ? id : 0);
+            return repeat < 2 || found == look.patterns.end() || fineness >= found->second.size() ? nullptr : &found->second[fineness];
+        };
         for (int cy = 0; cy < size; ++cy) {
             for (int cx = 0; cx < size; ++cx) {
                 const auto* land = LandAt(world, x + cx, y + cy);
@@ -436,6 +489,30 @@ namespace ogc::gamebryo
                             pixel[c] = (square[point][c] * (1 - fx) + square[point + 1][c] * fx) * (1 - fy) +
                                 (square[point + kSide][c] * (1 - fx) + square[point + kSide + 1][c] * fx) * fy;
                         }
+                        if (repeat < 2) continue;
+                        // The pattern of every texture there, as strong as the texture is.
+                        const auto spot = std::size_t(py % repeat * repeat + px % repeat);
+                        for (std::size_t layer = 0; layer <= land->layer[quadrant].size(); ++layer) {
+                            const auto* pattern = patternOf(layer == 0 ? land->base[quadrant] : land->layer[quadrant][layer - 1]);
+                            if (!pattern) continue;
+                            Color strength{};
+                            for (int corner = 0; corner < 4; ++corner) {
+                                const int column = left % 16 + (corner & 1), row = low % 16 + (corner >> 1);
+                                const auto& opacity = land->opacity[quadrant][std::size_t(row * kSide + column)];
+                                float base = 1, total = 0;
+                                for (const float value : opacity) {
+                                    base -= value;
+                                    total += std::max(value, 0.0f);
+                                }
+                                base = std::max(base, 0.0f);
+                                const float part = (layer == 0 ? base : std::max(opacity[layer - 1], 0.0f)) / (base + total) *
+                                    (corner & 1 ? fx : 1 - fx) * (corner >> 1 ? fy : 1 - fy);
+                                const auto vertex = std::size_t(((low / 16) * 16 + row) * (2 * kSide - 1) + (left / 16) * 16 + column) * 3;
+                                for (std::size_t c = 0; c < 3; ++c) strength[c] += part * float(land->colors[vertex + c]) / 255.0f;
+                            }
+                            for (std::size_t c = 0; c < 3; ++c) pixel[c] += (*pattern)[spot][c] * strength[c];
+                        }
+                        for (auto& c : pixel) c = std::max(c, 0.0f);
                     }
                 }
             }

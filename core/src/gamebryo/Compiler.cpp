@@ -32,6 +32,7 @@ namespace
         "  --center X Y --radius N only cells this near\n"
         "  --lod DATA_FOLDER       also make what is seen in the distance (not Fallout 4)\n"
         "  --lod-parts LIST        of it: land,objects,trees (default: all; Fallout: land)\n"
+        "  --lod-textures SIZE     colours of distant land: 512, 1024 or 2048 pixels (default 1024; Fallout)\n"
         "  --keep-in-objects       do not check objects\n"
         "  --list-missing FILE     objects without collision, by model\n"
         "  --threads N\n";
@@ -50,6 +51,7 @@ try {
     std::string worldspace, out, missing, lod;
     bool lodLand = true;
     ObjectLodParts lodParts;
+    int lodTextures = 1024;
     if (game.landLod == LandLod::nested) lodParts = { false, false };
     std::vector<std::filesystem::path> plugins;
     std::vector<ogc::AssetSourcePtr> assets;
@@ -141,6 +143,11 @@ try {
                     throw Usage("--lod-parts: bad value " + list);
                 }
                 at = end + 1;
+            }
+        } else if (name == "--lod-textures") {
+            lodTextures = int(number(512, 2048));
+            if (game.landLod != LandLod::nested || (lodTextures & (lodTextures - 1)) != 0) {
+                throw Usage("--lod-textures: 512, 1024 or 2048, for Fallout only");
             }
         } else if (name == "--loose") {
             const auto path = text();
@@ -282,7 +289,7 @@ try {
         if (!lod.empty() && world.ownLand && HasLandLod(game, world, assets)) {
             std::map<std::string, std::size_t> unread;
             if (lodLand) {
-                const auto count = WriteLandLod(lod, game, world, cells, placed, assets, threads, unread);
+                const auto count = WriteLandLod(lod, game, world, cells, placed, assets, threads, unread, lodTextures);
                 {
                     const std::scoped_lock hold(lock);
                     anyLand = true;

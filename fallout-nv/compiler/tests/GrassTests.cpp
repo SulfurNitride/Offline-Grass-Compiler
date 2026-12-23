@@ -225,6 +225,20 @@ namespace
         }
         Check(refused, "a damaged file is refused");
 
+        // The pattern of a texture repeats every 256 units and keeps the mean colour.
+        World plain;
+        plain.lands[{ 0, 0 }].colors.fill(255);
+        LandLook look;
+        look.textures[0] = { 100, 100, 100 };
+        const auto even = LandColors(plain, look, {}, 0, 0, 1024, 4);
+        look.repeat = 256;
+        look.patterns[0] = { std::vector<Color>(64 * 64), std::vector<Color>(32 * 32), std::vector<Color>(16 * 16) };
+        look.patterns[0][2][3] = { 32, 0, 0 };
+        look.patterns[0][2][4] = { -32, 0, 0 };
+        const auto grained = LandColors(plain, look, {}, 0, 0, 1024, 4);
+        Check(even[3][0] == 100 && grained[3][0] == 132 && grained[16 + 3][0] == 132 && grained[16 * 1024 + 4][0] == 68 &&
+            grained[5][0] == 100 && grained[1024 + 3][0] == 100, "the pattern of the ground, 16 pixels for a repeat");
+
         // Only tiles the game has. Their pictures are mirrored.
         const auto assets = ogc::CreateInMemoryAssetSource("test", { { "meshes\\landscape\\lod\\test\\test.level4.x0.y0.nif",
             { std::as_bytes(std::span(old)).begin(), std::as_bytes(std::span(old)).end() } } });
@@ -243,7 +257,7 @@ namespace
         const std::string dds{ std::istreambuf_iterator<char>(file), {} };
         file.close();
         const auto picture = DecodeDds(std::as_bytes(std::span(dds)));
-        Check(picture && picture->width == 512 && picture->pixels[0] > 50 && picture->pixels[511 * 4] == 0,
+        Check(picture && picture->width == 1024 && picture->pixels[0] > 50 && picture->pixels[1023 * 4] == 0,
             "the first column is the east");
         Check(std::filesystem::exists(folder / "Meshes/landscape/LOD/Test/Test.Level4.X0.Y0.nif") &&
             std::filesystem::exists(folder / "Textures/landscape/LOD/Test/Normals/Test.n.Level4.X0.Y0.dds"), "its files");

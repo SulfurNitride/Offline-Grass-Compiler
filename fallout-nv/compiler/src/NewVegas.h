@@ -14,6 +14,7 @@ inline ogc::gamebryo::Game NewVegas()
     // that move, wire fences (3, transparent), triggers, water.
     game.collisionLayers = 1ull << 1 | 1ull << 2 | 1ull << 9 | 1ull << 13 | 1ull << 17;
     game.landLod = ogc::gamebryo::LandLod::nested;
+    game.landTextureRepeat = 256;  // two land points: 4 / fLandTextureTilingMult
     game.defaultLandTexture = "landscape\\dirtwasteland01.dds";
     game.openArchive = ogc::CreateFalloutBsaAssetSource;
     game.collision = ogc::ExtractFalloutModelCollision;

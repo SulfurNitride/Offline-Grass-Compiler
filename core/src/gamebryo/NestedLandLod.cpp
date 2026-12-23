@@ -21,15 +21,15 @@ namespace ogc::gamebryo
             int cells;
             std::size_t triangles;       // at most
             double flatEnough;           // units
-            int colorSide, normalSide;   // pixels
+            int normalSide;              // pixels
         };
         // The farther away, the rougher. The points on the edges do not depend on the
         // level: tiles of different levels meet without a crack.
         constexpr Level kLevels[] = {
-            { 4, 16384, 8, 512, 256 },
-            { 8, 24576, 16, 512, 256 },
-            { 16, 32768, 32, 512, 512 },
-            { 32, 49152, 64, 512, 512 },
+            { 4, 16384, 8, 256 },
+            { 8, 24576, 16, 256 },
+            { 16, 32768, 32, 512 },
+            { 32, 49152, 64, 512 },
         };
 
         struct Tile
@@ -213,7 +213,7 @@ namespace ogc::gamebryo
     std::size_t WriteNestedLandLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed,
         const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads,
-        std::map<std::string, std::size_t>& notes)
+        std::map<std::string, std::size_t>& notes, int colorSide)
     {
         std::vector<Tile> tiles;
         ForTiles(world, assets, [&](const Tile& tile) {
@@ -256,8 +256,9 @@ namespace ogc::gamebryo
             try {
                 write(meshes / (tile.name + ".nif"), nif);
                 const auto texture = TileName(world, level, tile.x, tile.y, "n.") + ".dds";
+                const int side = level.cells < 16 ? colorSide : std::min(colorSide, 1024);
                 write(textures / "Diffuse" / texture, EncodeDds(Mirrored(LandColors(world, look, plants,
-                    tile.x, tile.y, level.colorSide, level.cells), level.colorSide), level.colorSide));
+                    tile.x, tile.y, side, level.cells), side), side));
                 write(textures / "Normals" / texture, EncodeDds(Mirrored(LandNormals(world,
                     tile.x, tile.y, level.normalSide, level.cells), level.normalSide), level.normalSide));
             } catch (const std::exception& error) {

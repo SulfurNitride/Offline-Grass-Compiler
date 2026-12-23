@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-23 - New Vegas: distant ground with its real pattern
+
+- The colours of distant land show the pattern of the ground's textures, not only their mean colour, at 1024 pixels
+  a tile (was 512). `--lod-textures 512|1024|2048`. The Mojave's textures take 977 MB (was 297), its build 54 s (was 13).
+- The [roadmap](ROADMAP.md#new-vegas-lod) lists what is left to match xLODGen and to do better. Not seen in game yet.
+
 ## 2026-12-23 - New Vegas: distant land
 
 - `fnv_grass_compiler --lod FOLDER` makes the distant land: meshes, colours and normals.

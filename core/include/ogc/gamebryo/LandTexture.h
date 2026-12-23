@@ -39,6 +39,10 @@ namespace ogc::gamebryo
     struct LandLook
     {
         std::map<std::uint32_t, Color> textures;  // by LTEX; 0: land without one
+        // What the pattern of a texture adds to its colour: squares of 64, 32, ... 2 pixels
+        // for one repeat, from the south-west. Only where the game says how often it repeats.
+        std::map<std::uint32_t, std::vector<std::vector<Color>>> patterns;
+        float repeat{};  // units
         std::map<std::uint32_t, GrassLook> grasses;
         float noise{ 1 };  // how much the noise darkens distant land on average
         std::map<std::string, std::size_t> notes;  // what could not be read
