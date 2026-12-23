@@ -44,9 +44,12 @@ The engine has a reader for grass files, off by default.
 7. **Distant land and objects:** a [first look](research/fo4-lod.md) says many big objects have no
    distant model. Next: time xLODGen and compare pictures.
 
-An unfinished decompilation, <https://f4decomp.com>, targets 1.10.163. No
-published source was found on 2026-12-22. It would help with steps 1, 2 and 6;
-nothing waits for it. The Address Library covers 1.10.130 to 1.11.240.
+A [decompilation of 1.10.163](https://github.com/momusdigital/f4_decomp/tree/ac7151ed0bb37ac342190af869627c2e9fe00e5a)
+is out since 2026-12-23; its authors say nearly all functions match. Its grass code has names: `BGSGrassManager`
+(`AddCellGrass`, `RemoveCellGrass`, `Clear`, `UpdateGrassRadius`, `ProcessAttachQueue`), in `src/f4staging/f4blk_14018*`
+and `f4blk_14019*`. Use it to check the plugin's structure offsets for 1.10.163 and what we read out of 1.11.240.
+**Hypothesis:** the plugin's byte patterns do not fit that version, which was built with Visual C++ 2012; it
+then changes nothing. Read it for facts and copy no code: its CC0 covers only what its contributors wrote.
 
 ## 3. Tale of Two Wastelands
 

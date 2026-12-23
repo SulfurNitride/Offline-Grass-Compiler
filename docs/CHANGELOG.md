@@ -3,6 +3,7 @@
 ## 2026-12-23 - Fallout 4 is paused
 
 - The [roadmap](ROADMAP.md) lists what is left.
+- It also names the finished decompilation of 1.10.163, and what it is good for here.
 
 ## 2026-12-23 - Fallout 4: no grass under raised floors
 
