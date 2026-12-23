@@ -81,9 +81,12 @@ namespace ogc::gamebryo
                 for (auto& item : list) item = Read<std::uint32_t>();
                 return list;
             }
+            // Since 20.1 names are in the header, and Fallout's flags have 32 bits.
+            bool Fallout() const { return version_ >= 0x14010003u; }
             void Named()
             {
-                Text();
+                if (Fallout()) Skip(4);
+                else Text();
                 References();
                 Skip(4);
             }
@@ -141,10 +144,12 @@ namespace ogc::gamebryo
                 const auto block = directory_.Block(index);
                 if (!block || depth > 32) return;
                 const bool node = block->type.ends_with("Node");
-                if (!node && block->type != "NiTriShape" && block->type != "NiTriStrips") return;
+                if (!node && block->type != "NiTriShape" && block->type != "NiTriStrips" &&
+                    block->type != "BSSegmentedTriShape") return;
                 Reader in(*block, directory_.FileVersion());
                 in.Named();
                 if (in.Read<std::uint16_t>() & 1) return;  // hidden
+                if (in.Fallout()) in.Skip(2);
                 Transform own;
                 for (auto& value : own.translation) value = in.Read<float>();
                 for (auto& row : own.rotation) {
@@ -167,7 +172,15 @@ namespace ogc::gamebryo
                 if (!data) return;
                 ModelShape shape;
                 Geometry(*data, shape);
-                for (auto& vertex : shape.vertices) vertex.position = place(vertex.position);
+                auto turn = place;
+                turn.translation = {};
+                turn.scale = 1;
+                for (auto& vertex : shape.vertices) {
+                    vertex.position = place(vertex.position);
+                    vertex.normal = turn(vertex.normal);
+                    vertex.tangent = turn(vertex.tangent);
+                    vertex.bitangent = turn(vertex.bitangent);
+                }
                 for (const auto property : properties) Property(property, shape);
                 if (!shape.triangles.empty()) shapes_.push_back(std::move(shape));
             }
@@ -179,7 +192,32 @@ namespace ogc::gamebryo
                 Reader in(*block, directory_.FileVersion());
                 if (block->type == "NiAlphaProperty") {
                     in.Named();
-                    shape.blended = (in.Read<std::uint16_t>() & 1) != 0;
+                    const auto flags = in.Read<std::uint16_t>();
+                    shape.blended = (flags & 1) != 0;
+                    shape.tested = (flags & 0x200) != 0;
+                } else if (block->type == "NiStencilProperty" && in.Fallout()) {
+                    in.Named();
+                    const auto draw = in.Read<std::uint16_t>() >> 10 & 3;
+                    shape.bothSides = draw == 0 || draw == 3;
+                } else if (block->type == "BSShaderPPLightingProperty") {
+                    in.Named();
+                    in.Skip(2 + 4);
+                    shape.decal = (in.Read<std::uint32_t>() & 0x0C000000u) != 0;
+                    in.Skip(4 + 4 + 4);
+                    const auto set = directory_.Block(in.Read<std::uint32_t>());
+                    if (!set || set->type != "BSShaderTextureSet") return;
+                    Reader textures(*set, directory_.FileVersion());
+                    const auto count = textures.Read<std::uint32_t>();
+                    // Some begin with Data, which is not part of the path.
+                    const auto path = [&] {
+                        auto text = textures.Text();
+                        constexpr std::string_view data = "data\\";
+                        const bool there = text.size() > data.size() && std::equal(data.begin(), data.end(), text.begin(),
+                            [](char want, char c) { return want == (c == '/' ? '\\' : c >= 'A' && c <= 'Z' ? char(c + 32) : c); });
+                        return there ? text.substr(data.size()) : text;
+                    };
+                    if (count > 0) shape.texture = path();
+                    if (count > 1) shape.normals = path();
                 } else if (block->type == "NiTexturingProperty") {
                     in.Named();
                     in.Skip(in.Old() ? 6 : 4);
@@ -207,7 +245,18 @@ namespace ogc::gamebryo
                     for (auto& value : vertex.position) value = in.Read<float>();
                 }
                 const auto flags = in.Read<std::uint16_t>();
-                if (in.Read<std::uint8_t>()) in.Skip((!in.Old() && (flags & 0x1000u) ? 36 : 12) * count);
+                if (in.Read<std::uint8_t>()) {
+                    const auto read = [&](auto field) {
+                        for (auto& vertex : shape.vertices) {
+                            for (auto& value : vertex.*field) value = in.Read<float>();
+                        }
+                    };
+                    read(&ShapeVertex::normal);
+                    if (!in.Old() && (flags & 0x1000u)) {
+                        read(&ShapeVertex::tangent);
+                        read(&ShapeVertex::bitangent);
+                    }
+                }
                 in.Skip(16);
                 if (in.Read<std::uint8_t>()) {
                     for (auto& vertex : shape.vertices) {
@@ -215,7 +264,7 @@ namespace ogc::gamebryo
                         in.Skip(4);
                     }
                 }
-                for (unsigned set = 0; set < (flags & 63u); ++set) {
+                for (unsigned set = 0; set < (flags & (in.Fallout() ? 1u : 63u)); ++set) {
                     for (auto& vertex : shape.vertices) {
                         const std::array<float, 2> uv{ in.Read<float>(), in.Read<float>() };
                         if (set == 0) vertex.uv = uv;
@@ -302,25 +351,6 @@ namespace ogc::gamebryo
             }
         }
 
-        float SizeOf(const std::vector<ModelShape>& shapes)
-        {
-            std::array<float, 3> low{ 1e9f, 1e9f, 1e9f }, high{ -1e9f, -1e9f, -1e9f };
-            for (const auto& shape : shapes) {
-                for (const auto& triangle : shape.triangles) {
-                    for (const auto index : triangle) {
-                        for (std::size_t i = 0; i < 3; ++i) {
-                            low[i] = std::min(low[i], shape.vertices[index].position[i]);
-                            high[i] = std::max(high[i], shape.vertices[index].position[i]);
-                        }
-                    }
-                }
-            }
-            if (low[0] > high[0]) return 0;
-            float sum = 0;
-            for (std::size_t i = 0; i < 3; ++i) sum += (high[i] - low[i]) * (high[i] - low[i]);
-            return std::sqrt(sum);
-        }
-
         std::array<float, 3> Cross(const std::array<float, 3>& a, const std::array<float, 3>& b, const std::array<float, 3>& c)
         {
             const std::array<float, 3> u{ b[0] - a[0], b[1] - a[1], b[2] - a[2] }, v{ c[0] - a[0], c[1] - a[1], c[2] - a[2] };
@@ -371,31 +401,6 @@ namespace ogc::gamebryo
             float scale{};
         };
         using CellList = std::map<std::uint32_t, std::vector<Entry>>;
-
-        // Leaves out what is under the land, which is half of most rocks.
-        void DropBuried(ModelShape& shape, const World& world, const std::array<float, 3>& origin)
-        {
-            std::vector<char> buried(shape.vertices.size());
-            for (std::size_t i = 0; i < buried.size(); ++i) {
-                const auto& p = shape.vertices[i].position;
-                const float x = (p[0] + origin[0]) / 128, y = (p[1] + origin[1]) / 128;
-                const int px = int(std::floor(x)), py = int(std::floor(y));
-                const auto cell = [](int point) { return (point >= 0 ? point : point - 31) / 32; };
-                const auto land = world.lands.find({ cell(py), cell(px) });
-                if (land == world.lands.end()) continue;
-                const auto at = std::size_t((py - cell(py) * 32) * 33 + px - cell(px) * 32);
-                const auto& heights = land->second.heights;
-                const float low = std::min({ heights[at], heights[at + 1], heights[at + 33], heights[at + 34] });
-                buried[i] = p[2] + origin[2] < low - kBuried;
-                // Nothing under water: it is not seen, but the water reflects it.
-                const float water = std::min(land->second.water, 0.0f);
-                if (p[2] + origin[2] < water) {
-                    buried[i] = true;
-                    shape.vertices[i].position[2] = water - origin[2];
-                }
-            }
-            std::erase_if(shape.triangles, [&](const auto& t) { return buried[t[0]] && buried[t[1]] && buried[t[2]]; });
-        }
 
         // A pavement or a street: only its top is seen.
         bool IsFlat(const std::vector<ModelShape>& shapes)
@@ -607,6 +612,66 @@ namespace ogc::gamebryo
         }
 
         float ScaleOf(float scale) { return std::floor(scale * 100 + 0.5f) + 0.97f; }
+    }
+
+    float SizeOf(const std::vector<ModelShape>& shapes)
+    {
+        std::array<float, 3> low{ 1e9f, 1e9f, 1e9f }, high{ -1e9f, -1e9f, -1e9f };
+        for (const auto& shape : shapes) {
+            for (const auto& triangle : shape.triangles) {
+                for (const auto index : triangle) {
+                    for (std::size_t i = 0; i < 3; ++i) {
+                        low[i] = std::min(low[i], shape.vertices[index].position[i]);
+                        high[i] = std::max(high[i], shape.vertices[index].position[i]);
+                    }
+                }
+            }
+        }
+        if (low[0] > high[0]) return 0;
+        float sum = 0;
+        for (std::size_t i = 0; i < 3; ++i) sum += (high[i] - low[i]) * (high[i] - low[i]);
+        return std::sqrt(sum);
+    }
+
+    void DropBuried(ModelShape& shape, const World& world, const std::array<float, 3>& origin, bool anyWater)
+    {
+        std::vector<char> buried(shape.vertices.size());
+        for (std::size_t i = 0; i < buried.size(); ++i) {
+            const auto& p = shape.vertices[i].position;
+            const float x = (p[0] + origin[0]) / 128, y = (p[1] + origin[1]) / 128;
+            const int px = int(std::floor(x)), py = int(std::floor(y));
+            const auto cell = [](int point) { return (point >= 0 ? point : point - 31) / 32; };
+            const auto land = world.lands.find({ cell(py), cell(px) });
+            if (land == world.lands.end()) continue;
+            const auto at = std::size_t((py - cell(py) * 32) * 33 + px - cell(px) * 32);
+            const auto& heights = land->second.heights;
+            const float low = std::min({ heights[at], heights[at + 1], heights[at + 33], heights[at + 34] });
+            buried[i] = p[2] + origin[2] < low - kBuried;
+            // Nothing under water: it is not seen, but the water reflects it.
+            const float water = anyWater ? land->second.water : std::min(land->second.water, 0.0f);
+            if (p[2] + origin[2] < water) {
+                buried[i] = true;
+                shape.vertices[i].position[2] = water - origin[2];
+            }
+        }
+        std::erase_if(shape.triangles, [&](const auto& t) { return buried[t[0]] && buried[t[1]] && buried[t[2]]; });
+    }
+
+    void PaintModel(std::vector<ModelShape>& shapes, const std::vector<ogc::AssetSourcePtr>& assets,
+        std::map<std::string, std::size_t>& notes)
+    {
+        std::map<std::string, std::optional<SmallPicture>> pictures;
+        std::erase_if(shapes, [&](ModelShape& shape) {
+            const auto [found, added] = pictures.try_emplace(shape.texture);
+            if (added && !shape.texture.empty()) {
+                const auto asset = ogc::ResolveTextureAsset(shape.texture, assets);
+                if (const auto picture = asset ? DecodeDds(asset.bytes) : std::nullopt) found->second = Shrink(*picture);
+                else ++notes["texture not read: " + shape.texture];
+            }
+            if (!found->second || ((shape.blended || shape.tested) && found->second->solid < 0.5f)) return true;
+            Paint(shape, *found->second);
+            return false;
+        });
     }
 
     std::vector<ModelShape> ReadModelShapes(const Game& game, std::span<const std::byte> nif)

@@ -62,7 +62,7 @@ def main():
         return
 
     # Distant land is made from textures, too, and Oblivion's objects from its own lists.
-    wanted = {"meshes", "textures", "distantlod"}
+    wanted = {"meshes", "textures", "distantlod", "lodsettings"}
     for folder in folders:
         if any(child.name.lower() in wanted for child in folder.iterdir()):
             print("--loose\n" + str(folder))

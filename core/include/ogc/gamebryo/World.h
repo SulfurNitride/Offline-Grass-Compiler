@@ -52,6 +52,8 @@ namespace ogc::gamebryo
         float scale{ 1 };
         std::uint32_t base{};
         bool distant{};  // "visible when distant"
+        bool important{};  // Fallout: "high priority LOD"
+        bool parented{};   // has an enable parent: it can come and go
     };
 
     struct World

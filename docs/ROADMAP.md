@@ -69,19 +69,19 @@ The goal: everything xLODGen does for New Vegas, and better. Objects may need th
 [LOD Fixes](https://github.com/WallSoGB/Fallout-LOD-Fixes); the land works without it. In the Mojave of `FalloutNV.esm`,
 3,911 of 13,741 objects over 1,000 units have no `_lod.nif`, so xLODGen leaves them out.
 
-1. Ground textures. **Done:** sharper, with the pattern of the ground's own textures. Left: as bright as the near ground, a look in game
+1. Ground textures. **Done:** sharper, with the pattern of the ground's own textures. Seen in game. Left: as bright as the near ground
 2. Ground mesh: a lighter setting, and a comparison with xLODGen at the same size
-3. Objects that have a `_lod.nif`: chosen by the same rules, merged by tile, a segment for each cell
-4. Their textures in one atlas, from the load order
-5. Landmarks further away (high priority references), also by how visible they are
-6. No faces below land or water
-7. Objects without a `_lod.nif`: we make the model
+3. Objects that have a `_lod.nif`: chosen by the same rules, merged by tile, a segment for each cell. **Done**
+4. Their textures in one atlas, from the load order. **Done**
+5. Landmarks further away (high priority references: **done**), also by how visible they are
+6. No faces below land or water. **Done**
+7. Objects without a `_lod.nif`: we make the model. **Done**, with plain colours instead of textures
 8. Trees and their atlas
 9. Settings, the Mod Organizer window, a warning without LOD Fixes
 
-Each is compared with xLODGen in game. [Land so far](experiments/E-fnv-land-lod.md).
+Each is compared with xLODGen in game. [Land](experiments/E-fnv-land-lod.md) and [objects](experiments/E-fnv-object-lod.md) so far.
 
 ## Later
 
 LOD generation (Oblivion's [land](experiments/E-oblivion-land-lod.md) and [objects](experiments/E-oblivion-object-lod.md) are
-done, trees too; New Vegas' [land](experiments/E-fnv-land-lod.md) is built and seen in game, its objects are next), Seasons of Skyrim, cheaper far grass, Improved mode out of beta.
+done, trees too; New Vegas' [land](experiments/E-fnv-land-lod.md) and [objects](experiments/E-fnv-object-lod.md) are built and seen in game), Seasons of Skyrim, cheaper far grass, Improved mode out of beta.

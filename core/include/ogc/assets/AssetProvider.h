@@ -95,7 +95,7 @@ namespace ogc
         std::string_view texturePath);
 
     // Of a file named from the Data folder: a texture, a list of distant objects
-    // (`distantlod`), or else a model.
+    // (`distantlod`, `lodsettings`), or else a model.
     [[nodiscard]] VirtualAssetPathResult NormalizeDataVirtualPath(
         std::string_view path);
 
@@ -104,7 +104,7 @@ namespace ogc
         std::vector<MemoryAssetEntry> entries);
 
     // The loose root is a Data-style directory. Only files below its direct
-    // `meshes` child, and with `textures` that child and `distantlod` too, are indexed. Directory symlinks and file symlinks are not
+    // `meshes` child, and with `textures` that child, `distantlod` and `lodsettings` too, are indexed. Directory symlinks and file symlinks are not
     // followed. Callers should keep the selected root stable while it is used.
     [[nodiscard]] AssetSourceCreateResult CreateLooseDirectoryAssetSource(
         std::string sourceName,

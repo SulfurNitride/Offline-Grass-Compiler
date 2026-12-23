@@ -336,9 +336,9 @@ namespace ogc::gamebryo
             std::uint32_t base, parent;
             bool opposite;
             std::uint32_t world;  // 0: not an object in a worldspace
-            bool distant;
+            bool distant, important;
         };
-        constexpr std::uint32_t visibleWhenDistant = 0x8000;
+        constexpr std::uint32_t visibleWhenDistant = 0x8000, highPriority = 0x10000;
         std::map<std::uint32_t, Reference> references;
         std::set<std::uint32_t> distantBases;
         for (const auto type : { Tag("REFR"), Tag("ACHR"), Tag("ACRE") }) {
@@ -348,7 +348,7 @@ namespace ogc::gamebryo
                 const auto plugin = winner.resolved->pluginIndex;
                 Reference reference{ {}, 0, resolve(plugin, data->Value<std::uint32_t>(Tag("XESP")).value_or(0)),
                     (data->Value<std::uint8_t>(Tag("XESP"), 4).value_or(0) & 1) != 0, 0,
-                    (winner.record->flags & visibleWhenDistant) != 0 };
+                    (winner.record->flags & visibleWhenDistant) != 0, (winner.record->flags & highPriority) != 0 };
                 if (reference.distant) distantBases.insert(resolve(plugin, data->Value<std::uint32_t>(Tag("NAME")).value_or(0)));
                 reference.record.initiallyDisabled = (winner.record->flags & 0x800u) != 0;
                 if (type == Tag("REFR") && wanted.contains(worldOf(winner))) {
@@ -549,7 +549,7 @@ namespace ogc::gamebryo
                 const auto& place = *reference.record.transform;
                 (inCity ? world.cities[reference.world] : world.objects).push_back({ id, base->second.record->type, model->second,
                     place.position, place.rotationRadians, reference.record.declaredScale, reference.base,
-                    reference.distant });
+                    reference.distant, reference.important, reference.parent != 0 });
             }
             use(std::move(world));
         }

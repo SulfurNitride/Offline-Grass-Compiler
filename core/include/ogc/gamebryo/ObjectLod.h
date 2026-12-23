@@ -23,6 +23,7 @@ namespace ogc::gamebryo
         std::array<float, 3> position{};
         std::array<float, 2> uv{};
         Color color{ 255, 255, 255 };
+        std::array<float, 3> normal{}, tangent{}, bitangent{};  // zero: the model has none
     };
 
     // What is seen of a model, in its own space.
@@ -30,12 +31,23 @@ namespace ogc::gamebryo
     {
         std::vector<ShapeVertex> vertices;
         std::vector<std::array<std::uint32_t, 3>> triangles;
-        std::string texture;  // as the model names it
+        std::string texture, normals;  // as the model names them; normals only in Fallout
         bool blended{};       // may be see-through
+        bool tested{};        // has holes
+        bool bothSides{}, decal{};  // Fallout only
     };
 
     // Throws std::runtime_error when the model cannot be read.
     std::vector<ModelShape> ReadModelShapes(const Game& game, std::span<const std::byte> nif);
+
+    float SizeOf(const std::vector<ModelShape>& shapes);
+
+    // Leaves out what is under the land, which is half of most rocks, and under water.
+    void DropBuried(ModelShape& shape, const World& world, const std::array<float, 3>& origin, bool anyWater = false);
+
+    // Gives the vertices the colours of their textures. Shapes one can see through go.
+    void PaintModel(std::vector<ModelShape>& shapes, const std::vector<ogc::AssetSourcePtr>& assets,
+        std::map<std::string, std::size_t>& notes);
 
     struct FarVertex
     {
@@ -103,4 +115,10 @@ namespace ogc::gamebryo
     ObjectLodCount WriteObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<ogc::AssetSourcePtr>& assets, ObjectLodParts parts, StandIns& standIns, std::size_t turn,
         unsigned threads, std::map<std::string, std::size_t>& notes);
+
+    // The same for Fallout 3 and New Vegas: one file for each four by four cells, and
+    // one atlas for the worldspace. More than 65,535 points in a file need the plugin
+    // LOD Fixes. In `merged` are the objects, in `listed` those without a model for afar.
+    ObjectLodCount WriteNestedObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
+        const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads, std::map<std::string, std::size_t>& notes);
 }

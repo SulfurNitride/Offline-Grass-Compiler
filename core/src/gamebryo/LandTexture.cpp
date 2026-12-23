@@ -334,6 +334,90 @@ namespace ogc::gamebryo
         }
     }
 
+    std::string EncodeDds5(Picture picture, unsigned threads)
+    {
+        const auto power = [](int side) { return side >= 4 && (side & (side - 1)) == 0; };
+        if (!power(picture.width) || !power(picture.height)) throw std::runtime_error("bad size of a texture");
+        std::uint32_t levels = 1;
+        for (int size = std::max(picture.width, picture.height); size > 1; size /= 2) ++levels;
+        std::array<std::uint32_t, 32> header{};
+        header[0] = 0x20534444;
+        header[1] = 124;
+        header[2] = 0x000A1007;
+        header[3] = std::uint32_t(picture.height);
+        header[4] = std::uint32_t(picture.width);
+        header[5] = header[3] * header[4];
+        header[7] = levels;
+        header[19] = 32;
+        header[20] = 4;
+        header[21] = 0x35545844;  // DXT5
+        header[27] = 0x00401008;
+        std::string file(reinterpret_cast<const char*>(header.data()), sizeof header);
+        for (std::uint32_t level = 0; level < levels; ++level) {
+            const int width = picture.width, height = picture.height;
+            const auto at = [&](int x, int y) {
+                return &picture.pixels[(std::size_t(std::min(y, height - 1)) * std::size_t(width) + std::size_t(std::min(x, width - 1))) * 4];
+            };
+            const int across = (width + 3) / 4, down = (height + 3) / 4;
+            const auto start = file.size();
+            file.resize(start + std::size_t(across) * std::size_t(down) * 16);
+            Parallel(std::size_t(down), threads, [&](std::size_t row) {
+                for (int column = 0; column < across; ++column) {
+                    std::array<Color, 16> colors;
+                    std::array<int, 16> alpha;
+                    for (int i = 0; i < 16; ++i) {
+                        const auto* pixel = at(column * 4 + i % 4, int(row) * 4 + i / 4);
+                        colors[std::size_t(i)] = { float(pixel[0]), float(pixel[1]), float(pixel[2]) };
+                        alpha[std::size_t(i)] = pixel[3];
+                    }
+                    std::array<std::uint8_t, 16> block{};
+                    const int high = *std::max_element(alpha.begin(), alpha.end()), low = *std::min_element(alpha.begin(), alpha.end());
+                    block[0] = std::uint8_t(high);
+                    block[1] = std::uint8_t(low);
+                    std::uint64_t indices = 0;
+                    if (high > low) {
+                        for (std::size_t i = 0; i < 16; ++i) {
+                            // Steps from the low end; the codes are 1, 7, 6 ... 2, 0.
+                            const int step = ((alpha[i] - low) * 14 + (high - low)) / (2 * (high - low));
+                            const std::uint64_t code = step == 7 ? 0 : step == 0 ? 1 : std::uint64_t(8 - step);
+                            indices |= code << (3 * i);
+                        }
+                    }
+                    for (std::size_t i = 0; i < 6; ++i) block[2 + i] = std::uint8_t(indices >> (8 * i));
+                    const auto bytes = EncodeBlock(colors);
+                    std::copy(bytes.begin(), bytes.end(), block.begin() + 8);
+                    std::memcpy(file.data() + start + (row * std::size_t(across) + std::size_t(column)) * 16, block.data(), 16);
+                }
+            });
+            if (level + 1 == levels) break;
+            Picture half{ std::max(width / 2, 1), std::max(height / 2, 1), {} };
+            half.pixels.resize(std::size_t(half.width) * std::size_t(half.height) * 4);
+            Parallel(std::size_t(half.height), threads, [&](std::size_t row) {
+                const int y = int(row);
+                for (int x = 0; x < half.width; ++x) {
+                    const std::uint8_t* four[4] = { at(2 * x, 2 * y), at(2 * x + 1, 2 * y), at(2 * x, 2 * y + 1), at(2 * x + 1, 2 * y + 1) };
+                    // What is seen through has no colour of its own.
+                    std::array<unsigned, 3> sum{}, plain{};
+                    unsigned weight = 0;
+                    for (const auto* pixel : four) {
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            sum[c] += unsigned(pixel[c]) * pixel[3];
+                            plain[c] += pixel[c];
+                        }
+                        weight += pixel[3];
+                    }
+                    auto* pixel = &half.pixels[(row * std::size_t(half.width) + std::size_t(x)) * 4];
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        pixel[c] = std::uint8_t(weight > 0 ? (sum[c] + weight / 2) / weight : (plain[c] + 2) / 4);
+                    }
+                    pixel[3] = std::uint8_t((weight + 2) / 4);
+                }
+            });
+            picture = std::move(half);
+        }
+        return file;
+    }
+
     std::vector<Color> LandNoise(int side)
     {
         const auto random = [](std::uint32_t x, std::uint32_t y, std::uint32_t octave) {

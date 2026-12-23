@@ -1,5 +1,17 @@
 # Research log
 
+## 2026-12-23 - New Vegas' distant objects
+
+The game's and xLODGen's block files, xEdit `53bfa88`, LOD Fixes `ac3c3b6` and 1,296 `_lod.nif` models:
+[E-fnv-object-lod](experiments/E-fnv-object-lod.md).
+
+- **Confirmed:** the format of the files, and that segment = y + 4x of the cell in its tile.
+- **Confirmed** in game: ours load and stand where the game's do.
+- **Confirmed:** `architecture\strip\imposter` holds stand-ins that lie over the real walls and bridges. They must
+  not get a distant model.
+- **Confirmed:** the flag for vertex colours (0x20 of the second shader flags) is off in all 2,586 shapes looked at,
+  also in the 1,803 that have colours: it does not say whether to use them.
+
 ## 2026-12-23 - New Vegas' distant land
 
 xEdit, LODGen, `fnv_decomp` 3cbfabe, the game's files and Viva New Vegas' ready-made xLODGen terrain, read and measured:

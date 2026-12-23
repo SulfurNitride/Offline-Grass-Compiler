@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-23 - New Vegas: distant objects
+
+- `--lod` also makes New Vegas' distant objects and one atlas of their textures from the load order; `--lod-parts land,objects`
+  chooses. Objects are chosen by xLODGen's rules; those from 1,000 units that have no `_lod.nif` get a model of ours.
+- Faces under the land or the water are left out. The Mojave: 22,302 objects, 4,704 with a model of ours, in 1.5 s.
+- Some files hold more points than the game reads, and need the plugin LOD Fixes: 6 of 295 in the Mojave.
+  The compiler says how many. [Format, rules and limits](experiments/E-fnv-object-lod.md).
+- Oblivion's output is unchanged (Shivering Isles, land and objects).
+- The new ground textures are seen in game: nothing wrong, 2 to 5 MB more memory.
+
 ## 2026-12-23 - New Vegas: distant ground with its real pattern
 
 - The colours of distant land show the pattern of the ground's textures, not only their mean colour, at 1024 pixels

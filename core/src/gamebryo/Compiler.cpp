@@ -31,7 +31,7 @@ namespace
         "  --min-grass-size N      iMinGrassSize (80)\n"
         "  --center X Y --radius N only cells this near\n"
         "  --lod DATA_FOLDER       also make what is seen in the distance (not Fallout 4)\n"
-        "  --lod-parts LIST        of it: land,objects,trees (default: all; Fallout: land)\n"
+        "  --lod-parts LIST        of it: land,objects,trees (default: all; Fallout has no trees)\n"
         "  --lod-textures SIZE     colours of distant land: 512, 1024 or 2048 pixels (default 1024; Fallout)\n"
         "  --keep-in-objects       do not check objects\n"
         "  --list-missing FILE     objects without collision, by model\n"
@@ -52,7 +52,7 @@ try {
     bool lodLand = true;
     ObjectLodParts lodParts;
     int lodTextures = 1024;
-    if (game.landLod == LandLod::nested) lodParts = { false, false };
+    if (game.landLod == LandLod::nested) lodParts = { true, false };
     std::vector<std::filesystem::path> plugins;
     std::vector<ogc::AssetSourcePtr> assets;
     // "skipped [FILE] WHAT: WHY": the Mod Organizer window reads these lines.
@@ -133,11 +133,9 @@ try {
                 const auto part = list.substr(at, end - at);
                 if (part == "land") {
                     lodLand = true;
-                } else if (game.landLod == LandLod::nested) {
-                    throw Usage("--lod-parts: only land for this game");
                 } else if (part == "objects") {
                     lodParts.objects = true;
-                } else if (part == "trees") {
+                } else if (part == "trees" && game.landLod != LandLod::nested) {
                     lodParts.trees = true;
                 } else {
                     throw Usage("--lod-parts: bad value " + list);
@@ -296,7 +294,11 @@ try {
                 }
                 report("distant land: " + std::to_string(count) + " meshes and their textures");
             }
-            if (lodParts.objects || lodParts.trees) {
+            if (game.landLod == LandLod::nested && lodParts.objects) {
+                const auto far = WriteNestedObjectLod(lod, game, world, assets, threads, unread);
+                report("distant objects: " + std::to_string(far.merged) + " in " + std::to_string(far.meshes) +
+                    " files, " + std::to_string(far.listed) + " of them with a model we made");
+            } else if (lodParts.objects || lodParts.trees) {
                 const auto far = WriteObjectLod(lod, game, world, assets, lodParts, standIns, turn, threads, unread);
                 {
                     const std::scoped_lock hold(lock);

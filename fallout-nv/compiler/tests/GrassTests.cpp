@@ -2,6 +2,7 @@
 #include "ogc/gamebryo/CacheWriter.h"
 #include "ogc/gamebryo/LandLod.h"
 #include "ogc/gamebryo/LandTexture.h"
+#include "ogc/gamebryo/ObjectLod.h"
 #include "ogc/gamebryo/Objects.h"
 
 #include <algorithm>
@@ -156,6 +157,155 @@ namespace
         return nif;
     }
 
+    // A NIF of one upright square, 512 wide and from 512 below its origin to 512
+    // above; its texture repeats `repeat` times across.
+    std::string Square(float repeat, const std::string& texture)
+    {
+        std::string file = "Gamebryo File Format, Version 20.2.0.7\n";
+        const auto add = [](std::string& to, auto value) { to.append(reinterpret_cast<const char*>(&value), sizeof value); };
+        std::string shape, shader, textures, data;
+        for (const int value : { -1, 0, -1, 14 }) add(shape, value);
+        for (const float value : { 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1 }) add(shape, value);
+        for (const int value : { 1, 1, -1, 3, -1, 0, 0 }) add(shape, value);
+        add(shape, std::uint8_t(0));
+        for (const int value : { -1, 0, -1 }) add(shader, value);
+        add(shader, std::uint16_t(1));
+        for (const int value : { 1, 0, 0 }) add(shader, value);
+        add(shader, 1.0f);
+        for (const int value : { 3, 2, 0, 0, 0, 0 }) add(shader, value);
+        add(textures, 1);
+        add(textures, std::uint32_t(texture.size()));
+        textures += texture;
+        add(data, 0);
+        add(data, std::uint16_t(4));
+        add(data, std::uint16_t(0));
+        add(data, std::uint8_t(1));
+        for (const float value : { 0, 0, -512, 512, 0, -512, 512, 0, 512, 0, 0, 512 }) add(data, value);
+        add(data, std::uint16_t(1));
+        add(data, std::uint8_t(0));
+        for (int i = 0; i < 4; ++i) add(data, 0.0f);
+        add(data, std::uint8_t(0));
+        for (const float value : { 0.0f, 1.0f, repeat, 1.0f, repeat, 0.0f, 0.0f, 0.0f }) add(data, value);
+        add(data, std::uint16_t(0));
+        add(data, -1);
+        add(data, std::uint16_t(2));
+        add(data, 6);
+        add(data, std::uint8_t(1));
+        for (const std::uint16_t value : { 0, 1, 2, 0, 2, 3, 0 }) add(data, value);
+        const std::vector<std::pair<std::string, std::string>> blocks{ { "NiTriShape", shape },
+            { "BSShaderPPLightingProperty", shader }, { "BSShaderTextureSet", textures }, { "NiTriShapeData", data } };
+        add(file, std::uint32_t(0x14020007));
+        add(file, std::uint8_t(1));
+        for (const int value : { 11, 4, 34 }) add(file, value);
+        for (int i = 0; i < 3; ++i) file += std::string("\1\0", 2);
+        add(file, std::uint16_t(4));
+        for (const auto& [type, block] : blocks) {
+            add(file, std::uint32_t(type.size()));
+            file += type;
+        }
+        for (std::uint16_t i = 0; i < 4; ++i) add(file, i);
+        for (const auto& [type, block] : blocks) add(file, std::uint32_t(block.size()));
+        for (int i = 0; i < 3; ++i) add(file, 0);
+        for (const auto& [type, block] : blocks) file += block;
+        add(file, 1);
+        add(file, 0);
+        return file;
+    }
+
+    void TestObjectLod()
+    {
+        const auto bytes = [](const std::string& text) {
+            const auto view = std::as_bytes(std::span(text));
+            return std::vector<std::byte>(view.begin(), view.end());
+        };
+        std::string settings;
+        const auto add = [&](auto value) { settings.append(reinterpret_cast<const char*>(&value), sizeof value); };
+        for (const int value : { 4, 4, 16 }) add(value);
+        for (const int value : { -4, -4, 3, 3 }) add(std::int16_t(value));
+        add(4);
+        Picture red{ 64, 64, std::vector<std::uint8_t>(64 * 64 * 4, 255) };
+        for (std::size_t i = 0; i < red.pixels.size(); i += 4) red.pixels[i + 1] = red.pixels[i + 2] = 0;
+        const auto dds = EncodeDds5(red, 1);
+        const auto source = ogc::CreateInMemoryAssetSource("test", {
+            { "lodsettings/test.dlodsettings", bytes(settings) },
+            { "meshes/house_lod.nif", bytes(Square(3, "Data\\textures\\red.dds")) },
+            { "meshes/big.nif", bytes(Square(1, "textures\\red.dds")) },
+            { "meshes/big_imposter.nif", bytes(Square(1, "textures\\red.dds")) },
+            { "textures/red.dds", bytes(dds) } });
+        Check(bool(source), "test files");
+        if (!source) return;
+
+        World world;
+        world.name = "Test";
+        for (int y = -4; y < 4; ++y) {
+            for (int x = -4; x < 4; ++x) {
+                auto& land = world.lands[{ y, x }];
+                land.water = -1e30f;
+                land.heights.fill(1000);
+            }
+        }
+        const auto place = [&](const char* model, float x, float y, float z) -> Object& {
+            Object object;
+            object.baseType = 0x54415453;  // STAT
+            object.model = model;
+            object.position = { x, y, z };
+            world.objects.push_back(object);
+            return world.objects.back();
+        };
+        place("house.nif", 4096 * 2 + 100, 4096 + 100, 1000);  // the tile at 0, 0: x 2, y 1
+        place("house.nif", 4096 * 2 + 100, 4096 + 900, 5000).important = true;
+        place("house.nif", 100, 100, 5000).parented = true;
+        place("house.nif", 100, 100, -5000);  // all of it below the land
+        place("big.nif", -100, -100, 5000).scale = 2;
+        place("big.nif", -100, -100, 5000).scale = 0.5f;
+        place("big_imposter.nif", 100, 100, 5000).scale = 9;
+
+        const auto folder = std::filesystem::temp_directory_path() / ("fnv-object-test-" + std::to_string(std::rand()));
+        const auto build = [&](const char* name, unsigned threads) {
+            std::map<std::string, std::size_t> notes;
+            const auto count = WriteNestedObjectLod(folder / name, NewVegas(), world, { source.source }, threads, notes);
+            Check(notes.empty(), "nothing to note about distant objects");
+            std::map<std::string, std::string> files;
+            for (const auto& entry : std::filesystem::recursive_directory_iterator(folder / name)) {
+                if (!entry.is_regular_file()) continue;
+                std::ifstream in(entry.path(), std::ios::binary);
+                files[entry.path().filename().string()] = { std::istreambuf_iterator<char>(in), {} };
+            }
+            return std::pair(count, files);
+        };
+        const auto [count, files] = build("one", 1);
+        const auto many = build("many", 7).second;
+        std::filesystem::remove_all(folder);
+        Check(files == many, "distant objects do not depend on the number of threads");
+        Check(count.merged == 4 && count.listed == 1, "which objects are seen from afar");
+        Check(files.size() == 5 && files.contains("Test.Level4.X0.Y0.nif") && files.contains("Test.Level4.High.X0.Y0.nif") &&
+            files.contains("Test.Level4.X-4.Y-4.nif") && files.contains("Test.Buildings.dds") && files.contains("Test.Buildings_n.dds"),
+            "files of distant objects");
+        if (files.size() != 5) return;
+        const auto& tile = files.at("Test.Level4.X0.Y0.nif");
+        const auto shapes = ReadModelShapes(NewVegas(), std::as_bytes(std::span(tile)));
+        const auto nif = ogc::DecodeFalloutNifBlockDirectory(std::as_bytes(std::span(tile)));
+        Check(bool(nif) && shapes.size() == 1 && shapes[0].texture == "Textures\\Landscape\\LOD\\Test\\Blocks\\Test.Buildings.dds",
+            "a tile is one shape with the atlas");
+        if (!nif || shapes.size() != 1) return;
+        bool inAtlas = true;
+        float area = 0;
+        for (const auto& vertex : shapes[0].vertices) {
+            for (const float value : vertex.uv) inAtlas &= value > 0 && value < 1;
+        }
+        for (const auto& t : shapes[0].triangles) {
+            const auto &a = shapes[0].vertices[t[0]].position, &b = shapes[0].vertices[t[1]].position, &c = shapes[0].vertices[t[2]].position;
+            area += std::abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])) / 2;
+        }
+        Check(inAtlas && shapes[0].triangles.size() == 19, "a repeated texture is cut into parts of the atlas");
+        // But for one corner, 512 / 3 wide and 1024 / 3 high, that is under the land.
+        Check(std::abs(area - (2 * 512 * 1024 - 512.0f * 1024 / 18)) < 10, "only what is under the land is gone");
+        const auto node = nif.directory.Block(1)->bytes;
+        std::uint32_t segment[2];
+        std::memcpy(segment, node.data() + node.size() - 16 * 9 + (1 + 2 * 4) * 9 + 1, sizeof segment);
+        Check(segment[0] == 0 && segment[1] == 19, "the triangles belong to the segment of their cell");
+    }
+
     void TestLandLod()
     {
         World world;
@@ -268,6 +418,7 @@ namespace
 int main()
 {
     TestLandLod();
+    TestObjectLod();
     TestSealedIn();
     auto world = Flat();
     const CellCoordinates cell{ 0, 0 };

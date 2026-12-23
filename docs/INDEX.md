@@ -18,7 +18,7 @@ Reference, in [research/](research/):
 - [Oblivion's grass and models](research/oblivion-grass.md), and
   [the cache in game](experiments/E-oblivion-grass-cache.md),
   [land LOD](experiments/E-oblivion-land-lod.md), [object LOD](experiments/E-oblivion-object-lod.md)
-- New Vegas' [distant land](experiments/E-fnv-land-lod.md), beside xLODGen's
+- New Vegas' [distant land](experiments/E-fnv-land-lod.md) and [objects](experiments/E-fnv-object-lod.md), beside xLODGen's
 - [Fallout 4 placement](research/fo4-grass-placement.md)
 - [Fallout 4 collision](research/fo4-collision.md)
 - [The compiler's event stream](research/cli-event-schema.md)

@@ -320,7 +320,7 @@ namespace ogc
     {
         std::string first(path.substr(0, path.find_first_of("/\\")));
         std::ranges::transform(first, first.begin(), FoldAscii);
-        return NormalizeBelow(first == "textures" || first == "distantlod" ? first : "meshes", path);
+        return NormalizeBelow(first == "textures" || first == "distantlod" || first == "lodsettings" ? first : "meshes", path);
     }
 
     AssetSourceCreateResult CreateInMemoryAssetSource(
@@ -397,7 +397,8 @@ namespace ogc
             } else if (std::filesystem::is_regular_file(status) &&
                        (IsBelow(relativePath, "meshes") ||
                         (textures && (IsBelow(relativePath, "textures") ||
-                            IsBelow(relativePath, "distantlod"))))) {
+                            IsBelow(relativePath, "distantlod") ||
+                            IsBelow(relativePath, "lodsettings"))))) {
                 const auto location = relativePath.generic_string();
                 const auto normalized = NormalizeDataVirtualPath(location);
                 if (!normalized) {
