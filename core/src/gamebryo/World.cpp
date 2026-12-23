@@ -81,6 +81,17 @@ namespace ogc::gamebryo
                 return value;
             }
 
+            // The FormIDs in every subrecord of this type.
+            std::vector<std::uint32_t> All(std::uint32_t type) const
+            {
+                std::vector<std::uint32_t> values;
+                for (const auto& field : fields_) {
+                    if (field.type != type || field.dataSize < 4) continue;
+                    std::memcpy(&values.emplace_back(), Payload().data() + field.dataOffset, 4);
+                }
+                return values;
+            }
+
             std::string Text(std::uint32_t type) const
             {
                 const auto data = Find(type);
@@ -272,6 +283,35 @@ namespace ogc::gamebryo
                 if (land != id && wanted.contains(land)) cityOf[id] = land;
             }
             for (const auto& [id, land] : cityOf) wanted.insert(id);
+        }
+        if (game.rules.settlements) {
+            // What a recipe makes: an object, or a list of them, which can hold lists.
+            const auto add = [&](const auto& self, std::uint32_t id, int depth) -> void {
+                const auto found = byId.find(id);
+                if (found == byId.end() || common.buildables.contains(id)) return;
+                const auto type = found->second.record->type;
+                const auto placeable = { Tag("STAT"), Tag("MSTT"), Tag("SCOL"), Tag("FURN"), Tag("CONT"), Tag("ACTI"),
+                    Tag("DOOR"), Tag("FLOR"), Tag("LIGH"), Tag("TERM"), Tag("MISC") };
+                const bool list = type == Tag("FLST");
+                if ((!list && std::ranges::find(placeable, type) == placeable.end()) || (list && depth == 8)) return;
+                const auto data = fields(found->second);
+                if (!data) return;
+                if (!list) {
+                    if (auto model = Lower(data->Text(Tag("MODL"))); !model.empty()) {
+                        common.buildables.emplace(id, std::move(model));
+                    }
+                    return;
+                }
+                for (const auto raw : data->All(Tag("LNAM"))) {
+                    self(self, resolve(found->second.resolved->pluginIndex, raw), depth + 1);
+                }
+            };
+            for (const auto& winner : byType[Tag("COBJ")]) {
+                if (const auto data = fields(winner)) {
+                    add(add, resolve(winner.resolved->pluginIndex,
+                        data->Value<std::uint32_t>(Tag("CNAM")).value_or(0)), 0);
+                }
+            }
         }
         const auto worldOf = [&](const Winner& winner) {
             return resolve(winner.resolved->pluginIndex, winner.record->worldspaceFormId);

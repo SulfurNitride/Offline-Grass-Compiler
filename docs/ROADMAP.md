@@ -36,19 +36,8 @@ The engine has a reader for grass files, off by default.
 4. **Done:** [distant grass](research/fo4-distant-grass.md), in a plugin that also turns the reader on.
    To do: longer play, and the versions 1.10.163 and 1.10.984.
 5. The Mod Organizer window, the Windows build, release.
-6. **Settlements:** in the same F4SE plugin, so users install one mod.
-   - The compiler cannot know where a player will build. It can prepare every
-     buildable item's shape, mods included, so that placing one is a lookup: no
-     collision check in game, and no work until the player changes something.
-     Measured in a 76-plugin load order, but the
-     measurement is not in the research log and has to be repeated: 2,266 of 2,375 buildable items
-     have collision the trial decoder reads fully, 91 more in part.
-   - Grass comes back when the item is moved or scrapped.
-   - Save files are not read: decided 2026-12-22.
-   - Needs an experiment: how to change the grass of a loaded cell. The mod
-     Dynamic Grass 2.1.1 shows it can be done (evidence not in the research log yet), from the workshop's item placed,
-     moved and destroyed events. By its own log text it does not filter grass
-     loaded from files, so the two would not work together.
+6. **Done:** no grass in [what players build](research/fo4-settlements.md), in the same plugin.
+   To do: a try with the workshop itself, and the objects the game put in settlements.
 
 An unfinished decompilation, <https://f4decomp.com>, targets 1.10.163. No
 published source was found on 2026-12-22. It would help with steps 1, 2 and 6;

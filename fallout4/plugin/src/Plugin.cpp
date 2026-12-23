@@ -5,19 +5,27 @@
 // from a cell. So for distant grass it gets a stand-in cell, and the game's own
 // function removes that grass again. Evidence: docs/research/fo4-distant-grass.md.
 //
+// Grass in what players build is hidden while it is read; a cell is read again when
+// something in it changed. Evidence: docs/research/fo4-settlements.md.
+//
 // All addresses come from byte patterns. If one is not found, nothing is changed.
+#include "Settlement.h"
+
 #include <Windows.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cmath>
 #include <cstring>
 #include <initializer_list>
 #include <map>
 #include <memory>
+#include <optional>
 #include <mutex>
 #include <set>
 #include <shared_mutex>
@@ -69,16 +77,23 @@ namespace
     {
         void* world;
         Position at;
+        bool grass;  // else the game frees the cell without calling the remover
     };
+    using Items = std::vector<settlement::Item>;
 
     using Read = bool (*)(Byte* manager, Cell* cell);
     using Remove = void (*)(Byte* manager, Cell* cell);
+    using ReadBytes = void (*)(void* stream, void* to, std::uint32_t size);
+    using MakeShape = void* (*)(void* manager, const Byte* type, int blockX, int blockY, void* key, void* name);
     using Clear = void (*)(Byte* manager);
     using SetFade = void (*)(float inStart, float inEnd, float outStart, float outEnd);
 
     Read readGrass;
     Remove removeGrass;
     Clear clearShapes;
+    ReadBytes readBytes;
+    MakeShape makeShape;
+    const Byte *plantsCall, *shapeCall;  // the calls of these two in the reader
     SetFade setFade;
     Byte **manager, **player, *allowLoad;
     const float* fadeRange;
@@ -96,6 +111,10 @@ namespace
     std::set<Position> tried;
     std::vector<std::unique_ptr<StandIn>> all;
     std::vector<StandIn*> unused;
+    settlement::Shapes shapes;
+    std::map<std::pair<void*, Position>, Items> built;  // by cell, also of cells left behind
+    std::map<const Cell*, Items> seen;                  // at the last look
+    std::set<const Cell*> changed;                      // cells to read again
     void* shownWorld;
     Position centre{};
     bool complete;
@@ -113,15 +132,221 @@ namespace
         }
     }
 
+    // What this thread is reading: the built items near the cell, the corner the
+    // plants' positions count from, and the type of grass.
+    struct Reading
+    {
+        std::vector<settlement::Placed> items;
+        float corner[2]{};
+        settlement::Plant plant;
+    };
+    thread_local Reading* reading;
+
+    float FromHalf(std::uint16_t half)
+    {
+        const int exponent = half >> 10 & 31, fraction = half & 1023;
+        const float value = exponent == 0 ? std::ldexp(float(fraction), -24) : std::ldexp(float(fraction + 1024), exponent - 25);
+        return half & 0x8000 ? -value : value;
+    }
+
+    // One patch: 16 half floats for each plant. The first three are its position, the
+    // fifth to thirteenth its rotation. Without that it has no size.
+    void OnReadBytes(void* stream, void* to, std::uint32_t size)
+    {
+        readBytes(stream, to, size);
+        if (!reading || reading->items.empty()) {
+            return;
+        }
+        auto* words = static_cast<std::uint16_t*>(to);
+        for (std::uint32_t i = 0; i + 16 <= size / 2; i += 16) {
+            const std::array foot{ reading->corner[0] + FromHalf(words[i]), reading->corner[1] + FromHalf(words[i + 1]),
+                FromHalf(words[i + 2]) };
+            for (const auto& item : reading->items) {
+                if (item.Hides(foot, reading->plant)) {
+                    std::memset(words + i + 4, 0, 18);
+                    break;
+                }
+            }
+        }
+    }
+
+    void* OnShape(void* from, const Byte* type, int blockX, int blockY, void* key, void* name)
+    {
+        if (reading) {
+            std::uint32_t id;
+            std::memcpy(&id, type + 8, 4);
+            const auto plant = shapes.plants.find(id);
+            reading->plant = plant == shapes.plants.end() ? settlement::Plant{ 32, 16 } : plant->second;
+        }
+        return makeShape(from, type, blockX, blockY, key, name);
+    }
+
+    // Whether the item can touch grass of the cell; plants lean over its border.
+    bool Near(const settlement::Item& item, Position at)
+    {
+        const float reach = item.shape->reach * item.scale + 256;
+        const float x = item.position[0] - (float(at.x) + 0.5f) * kCell, y = item.position[1] - (float(at.y) + 0.5f) * kCell;
+        return std::fabs(x) < kCell / 2 + reach && std::fabs(y) < kCell / 2 + reach;
+    }
+
+    bool ReadCell(Byte* from, Cell* cell)
+    {
+        Reading now;
+        if (!shapes.items.empty() && cell->position) {
+            const Position at{ cell->position[0], cell->position[1] };
+            const std::lock_guard lock(guard);
+            for (int y = at.y - 2; y <= at.y + 2; ++y) {
+                for (int x = at.x - 2; x <= at.x + 2; ++x) {
+                    const auto items = built.find({ cell->world, { x, y } });
+                    if (items == built.end()) {
+                        continue;
+                    }
+                    for (const auto& item : items->second) {
+                        if (Near(item, at)) {
+                            now.items.emplace_back(item);
+                        }
+                    }
+                }
+            }
+            now.corner[0] = float(at.x / 12 * 12) * kCell;  // toward 0, as the game does
+            now.corner[1] = float(at.y / 12 * 12) * kCell;
+        }
+        reading = &now;
+        const bool read = readGrass(from, cell);
+        reading = nullptr;
+        return read;
+    }
+
+    bool HasGrass(const Cell* cell)
+    {
+        for (auto* one = static_cast<const Byte*>(cell->extra->first); one;) {
+            if (one[0x12] == 0xA7) {
+                return *reinterpret_cast<const std::uint32_t*>(one + 0x28) != 0;
+            }
+            one = *reinterpret_cast<const Byte* const*>(one + 8);
+        }
+        return false;
+    }
+
     bool OnRead(Byte* from, Cell* cell)
     {
         const std::shared_lock use(grass);
-        const bool read = readGrass(from, cell);
+        const bool read = ReadCell(from, cell);
         if (read && (cell->flags & 1) == 0 && cell->position) {
             const std::lock_guard lock(guard);
-            real[cell] = { cell->world, { cell->position[0], cell->position[1] } };
+            real[cell] = { cell->world, { cell->position[0], cell->position[1] }, HasGrass(cell) };
         }
         return read;
+    }
+
+    template <class T>
+    T At(const void* from, std::size_t offset)
+    {
+        T value;
+        std::memcpy(&value, static_cast<const Byte*>(from) + offset, sizeof value);
+        return value;
+    }
+
+    // The items the player made that are in this cell now: FormIDs FF......
+    std::optional<Items> Look(Cell* cell)
+    {
+        // The lock of the cell's list: a thread and a count (0x4DBF90).
+        auto* owner = reinterpret_cast<volatile LONG*>(reinterpret_cast<Byte*>(cell) + 0xC0);
+        auto* count = reinterpret_cast<volatile LONG*>(reinterpret_cast<Byte*>(cell) + 0xC4);
+        if (InterlockedCompareExchange(count, 1, 0) != 0) {
+            return std::nullopt;
+        }
+        InterlockedExchange(owner, LONG(GetCurrentThreadId()));
+        Items items;
+        const auto* list = At<const Byte* const*>(cell, 0x70);
+        const auto size = At<std::uint32_t>(cell, 0x80);
+        for (std::uint32_t i = 0; list && i < size; ++i) {
+            const auto* object = list[i];
+            constexpr std::uint32_t deletedOrDisabled = 0x20 | 0x800;
+            if (!object || At<std::uint32_t>(object, 0x14) >> 24 != 0xFF ||
+                (At<std::uint32_t>(object, 0x10) & deletedOrDisabled) != 0) {
+                continue;
+            }
+            const auto* kind = At<const Byte*>(object, 0xE0);
+            const auto shape = kind ? shapes.items.find(At<std::uint32_t>(kind, 0x14)) : shapes.items.end();
+            if (shape != shapes.items.end()) {
+                items.push_back({ At<std::uint32_t>(object, 0x14), &shape->second, At<std::array<float, 3>>(object, 0xD0),
+                    At<std::array<float, 3>>(object, 0xC0), float(At<std::uint16_t>(object, 0x108)) / 100 });
+            }
+        }
+        InterlockedExchange(owner, 0);
+        InterlockedExchange(count, 0);
+        std::ranges::sort(items, {}, &settlement::Item::id);
+        return items;
+    }
+
+    // Looks at one loaded cell, and reads one changed cell again. An item must rest
+    // for two looks: grass does not follow what the player still moves.
+    void UpdateBuilt()
+    {
+        if (shapes.items.empty()) {
+            return;
+        }
+        std::map<const Cell*, Real> loaded;
+        {
+            const std::lock_guard lock(guard);
+            loaded = real;
+        }
+        std::erase_if(loaded, [](const auto& one) { return !one.second.grass; });
+        std::erase_if(seen, [&](const auto& one) { return !loaded.contains(one.first); });
+        std::erase_if(changed, [&](const Cell* one) { return !loaded.contains(one); });
+        if (loaded.empty()) {
+            return;
+        }
+        static const Cell* last = nullptr;
+        auto next = loaded.upper_bound(last);
+        if (next == loaded.end()) {
+            next = loaded.begin();
+        }
+        last = next->first;
+        if (auto items = Look(const_cast<Cell*>(last))) {
+            const auto before = seen.find(last);
+            const bool rests = before != seen.end() && before->second == *items;
+            const std::pair place(next->second.world, next->second.at);
+            Items old;
+            {
+                const std::lock_guard lock(guard);
+                if (const auto known = built.find(place); known != built.end()) {
+                    old = known->second;
+                }
+                if (rests && old != *items) {
+                    built[place] = *items;
+                }
+            }
+            if (rests && old != *items) {
+                std::size_t count = 0;
+                const auto mark = [&](const Items& some, const Items& others) {
+                    for (const auto& item : some) {
+                        if (std::ranges::find(others, item) != others.end()) {
+                            continue;
+                        }
+                        ++count;
+                        for (const auto& [cell, one] : loaded) {
+                            if (one.world == next->second.world && Near(item, one.at)) {
+                                changed.insert(cell);
+                            }
+                        }
+                    }
+                };
+                mark(old, *items);
+                mark(*items, old);
+                Log("cell %d %d: %zu built items, the last is %08X; %zu changes, %zu cells to read again",
+                    next->second.at.x, next->second.at.y, items->size(), items->empty() ? 0 : items->back().id, count,
+                    changed.size());
+            }
+            seen[last] = std::move(*items);
+        }
+        if (!changed.empty()) {
+            auto* cell = const_cast<Cell*>(*changed.begin());
+            changed.erase(changed.begin());
+            removeGrass(*manager, cell);
+            ReadCell(*manager, cell);
+        }
     }
 
     void OnRemove(Byte* from, Cell* cell)
@@ -173,7 +398,7 @@ namespace
         one->cell.world = shownWorld;
         one->position[0] = at.x;
         one->position[1] = at.y;
-        if (!readGrass(*manager, &one->cell)) {
+        if (!ReadCell(*manager, &one->cell)) {
             return false;
         }
         unused.pop_back();
@@ -188,7 +413,7 @@ namespace
         const auto* cell = *player ? *reinterpret_cast<Cell**>(*player + 0xB8) : nullptr;
         const std::unique_lock use(grass, std::try_to_lock);
         // The pointer is there before the manager is complete; its node comes late.
-        if (cells == 0 || !use || !*manager || !*reinterpret_cast<void**>(*manager + 0x60)) {
+        if (!use || !*manager || !*reinterpret_cast<void**>(*manager + 0x60)) {
             return;
         }
         if (!cell || (cell->flags & 1) != 0 || !cell->position || !cell->world) {
@@ -196,6 +421,10 @@ namespace
                 HideAll();
             }
             shownWorld = nullptr;
+            return;
+        }
+        UpdateBuilt();
+        if (cells == 0) {
             return;
         }
         // The game sets its own distance when it starts and when settings change.
@@ -340,6 +569,12 @@ namespace
             0xC0, 0xE9 });
         const auto clear = Find({ 0x40, 0x53, 0x57, 0x41, 0x55, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x8B, 0x15, -1, -1, -1,
             -1, 0x4C, 0x8B, 0xF9, 0x65, 0x48, 0x8B, 0x04, 0x25, 0x58, 0, 0, 0, 0xB9, -1, -1, -1, -1, 0x4C, 0x8B, 0x2C, 0xD0 });
+        const auto plants = Find({ 0x44, 0x8B, 0x44, 0x24, 0x58, 0x48, 0x83, 0xC1, 0x08, 0x48, 0x8B, 0xD8, 0xE8 });
+        auto kind = Find({ 0x49, 0x8B, 0xCE, 0x48, 0x89, 0x44, 0x24, 0x20, 0xE8 });
+        if (load.size() == 1) {
+            const auto* start = Target(load[0] + 31);  // the reader has one of them
+            std::erase_if(kind, [&](const Byte* at) { return at < start || at >= start + 0x440; });
+        }
         std::map<Byte*, int> votes;
         for (const auto* at : Find({ 0x48, 0x8B, 0x05, -1, -1, -1, -1, 0x48, 0x85, 0xC0, 0x74, -1, 0x48, 0x8B, 0x88, 0xB8,
                  0, 0, 0 })) {
@@ -347,12 +582,16 @@ namespace
         }
         const auto person = std::ranges::max_element(votes, {}, [](const auto& one) { return one.second; });
         if (load.size() != 1 || detach.size() != 1 || cap.size() != 1 || tail.size() != 1 ||
-            clear.size() != 1 || votes.empty() ||
+            clear.size() != 1 || plants.size() != 1 || kind.size() != 1 || votes.empty() ||
             person->second < 2) {
-            Log("this version of the game is not known: %zu %zu %zu %zu %zu %zu", load.size(), detach.size(), cap.size(),
-                tail.size(), clear.size(), votes.size());
+            Log("this version of the game is not known: %zu %zu %zu %zu %zu %zu %zu %zu", load.size(), detach.size(), cap.size(),
+                tail.size(), clear.size(), plants.size(), kind.size(), votes.size());
             return false;
         }
+        plantsCall = plants[0] + 12;
+        shapeCall = kind[0] + 8;
+        readBytes = reinterpret_cast<ReadBytes>(Target(plantsCall + 1));
+        makeShape = reinterpret_cast<MakeShape>(Target(shapeCall + 1));
         manager = reinterpret_cast<Byte**>(Target(detach[0] + 9));
         clearShapes = reinterpret_cast<Clear>(const_cast<Byte*>(clear[0]));
         allowLoad = Target(load[0] + 3);
@@ -364,8 +603,9 @@ namespace
         return true;
     }
 
-    // Leads every direct call of `function` to `hook`, by a jump near the game.
-    int Redirect(const void* function, const void* hook)
+    // Leads every direct call of `function` to `hook`, by a jump near the game; with
+    // `only`, that one call.
+    int Redirect(const void* function, const void* hook, const Byte* only = nullptr)
     {
         static Byte* stubs = nullptr;
         for (std::uintptr_t at = reinterpret_cast<std::uintptr_t>(code.data()) & ~0xFFFFull; !stubs;) {
@@ -380,26 +620,77 @@ namespace
         std::memcpy(stubs, jump, sizeof jump);
         std::memcpy(stubs + sizeof jump, &hook, 8);
         int count = 0;
-        for (std::size_t i = 0; i + 5 <= code.size(); ++i) {
+        const auto lead = [&](const Byte* at) {
+            const auto offset = std::int32_t(stubs - (at + 5));
+            DWORD old;
+            VirtualProtect(const_cast<Byte*>(at + 1), 4, PAGE_EXECUTE_READWRITE, &old);
+            std::memcpy(const_cast<Byte*>(at + 1), &offset, 4);
+            VirtualProtect(const_cast<Byte*>(at + 1), 4, old, &old);
+            ++count;
+        };
+        if (only) {
+            lead(only);
+        }
+        for (std::size_t i = 0; !only && i + 5 <= code.size(); ++i) {
             const auto* at = code.data() + i;
             if (*at == 0xE8 && Target(at + 1) == function) {
-                const auto offset = std::int32_t(stubs - (at + 5));
-                DWORD old;
-                VirtualProtect(const_cast<Byte*>(at + 1), 4, PAGE_EXECUTE_READWRITE, &old);
-                std::memcpy(const_cast<Byte*>(at + 1), &offset, 4);
-                VirtualProtect(const_cast<Byte*>(at + 1), 4, old, &old);
-                ++count;
+                lead(at);
             }
         }
         stubs += 16;
         return count;
     }
+
+    void ReadShapes()
+    {
+        FILE* file = std::fopen("Data\\Grass\\Settlement.ogcgrass", "rb");
+        if (!file) {
+            Log("no Data\\Grass\\Settlement.ogcgrass: grass stays in what players build");
+            return;
+        }
+        std::vector<std::uint8_t> bytes(1 << 16);
+        std::size_t size = 0;
+        while (const auto got = std::fread(bytes.data() + size, 1, bytes.size() - size, file)) {
+            size += got;
+            if (size == bytes.size()) {
+                bytes.resize(size * 2);
+            }
+        }
+        std::fclose(file);
+        if (auto read = settlement::Read({ bytes.data(), size })) {
+            shapes = std::move(*read);
+            Log("%zu items players can build", shapes.items.size());
+        } else {
+            Log("Settlement.ogcgrass is damaged, or of another version");
+        }
+    }
+
+    // What was built belongs to one save.
+    struct Message
+    {
+        const char* sender;
+        std::uint32_t type;
+    };
+    void OnMessage(const Message* message)
+    {
+        constexpr std::uint32_t beforeLoad = 2, newGame = 8;
+        if (message->type == beforeLoad || message->type == newGame) {
+            const std::lock_guard lock(guard);
+            built.clear();
+        }
+    }
+    struct Messaging
+    {
+        std::uint32_t version;
+        bool (*RegisterListener)(std::uint32_t plugin, const char* sender, void (*handler)(const Message*));
+    };
 }
 
 struct F4SEInterface
 {
     std::uint32_t f4se, runtime, editor, isEditor;
     void* (*QueryInterface)(std::uint32_t id);
+    std::uint32_t (*GetPluginHandle)();
 };
 struct PluginInfo
 {
@@ -439,6 +730,14 @@ extern "C" __declspec(dllexport) bool F4SEPlugin_Load(const F4SEInterface* f4se)
     }
     const int reads = Redirect(reinterpret_cast<const void*>(readGrass), reinterpret_cast<const void*>(&OnRead));
     const int removes = Redirect(reinterpret_cast<const void*>(removeGrass), reinterpret_cast<const void*>(&OnRemove));
+    ReadShapes();
+    if (!shapes.items.empty()) {
+        Redirect(nullptr, reinterpret_cast<const void*>(&OnReadBytes), plantsCall);
+        Redirect(nullptr, reinterpret_cast<const void*>(&OnShape), shapeCall);
+        if (const auto* messaging = static_cast<const Messaging*>(f4se->QueryInterface(1))) {
+            messaging->RegisterListener(f4se->GetPluginHandle(), "F4SE", &OnMessage);
+        }
+    }
     const int clears = Redirect(reinterpret_cast<const void*>(clearShapes), reinterpret_cast<const void*>(&OnClear));
     Log("%d cells; calls: %d read, %d remove, %d clear", cells, reads, removes, clears);
     CloseHandle(CreateThread(nullptr, 0, &Tick, nullptr, 0, nullptr));

@@ -1,6 +1,7 @@
 // Writes the grass files of Fallout 4, one for each cell.
 #include "ogc/fallout4/Fallout4.h"
 #include "ogc/fallout4/GrassFile.h"
+#include "ogc/fallout4/Settlement.h"
 #include "ogc/gamebryo/Objects.h"
 
 #include <algorithm>
@@ -148,6 +149,10 @@ namespace
                 std::to_string(world.objects.size()) + " objects");
             Notes(world.notes);
             const auto models = Models(world);
+            for (const auto& [id, model] : models) {
+                sizes_[id] = gamebryo::Largest(model.bounds, world.grasses.at(id).record.data);
+            }
+            if (buildables_.empty()) buildables_ = world.buildables;
 
             gamebryo::ObjectWorld objects;
             fallout4::Allowed allowed;
@@ -195,6 +200,7 @@ namespace
 
         void Finish()
         {
+            if (options_.checkObjects && !buildables_.empty()) WriteBuildables();
             if (!options_.missing.empty()) {
                 std::ofstream list(options_.missing);
                 for (const auto& [model, count] : missing_) list << count << "\t" << model << "\n";
@@ -208,6 +214,36 @@ namespace
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start_;
             std::printf("[%5.1f s] %s\n", seconds.count(), line.c_str());
             std::fflush(stdout);
+        }
+
+        void WriteBuildables()
+        {
+            std::vector<std::pair<std::uint32_t, std::string>> list(buildables_.begin(), buildables_.end());
+            std::vector<fallout4::ItemShape> shapes(list.size());
+            std::vector<std::string> errors(list.size());
+            gamebryo::Parallel(list.size(), options_.threads, [&](std::size_t i) {
+                const auto asset = ResolveGrassModelAsset(list[i].second, options_.assets);
+                if (!asset) {
+                    errors[i] = asset.status == AssetReadStatus::notFound ? "file not found" : asset.error;
+                    return;
+                }
+                auto model = game_.collision(asset.bytes);
+                errors[i] = model.error;
+                if (model.error.empty() && !model.Empty()) shapes[i] = fallout4::BuildItemShape(std::move(model));
+                shapes[i].formId = list[i].first;
+            });
+            std::map<std::string, std::size_t> notes;
+            for (const auto& error : errors) if (!error.empty()) ++notes["items without: " + error];
+            std::erase_if(shapes, [](const auto& shape) { return shape.blocks.empty(); });
+            const auto path = folder_ / fallout4::kSettlementFile;
+            const auto bytes = fallout4::EncodeSettlement(sizes_, shapes);
+            std::ofstream stream(path, std::ios::binary);
+            stream.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+            stream.close();
+            if (!stream) throw std::runtime_error("cannot write " + path.string());
+            Report("shapes of " + std::to_string(shapes.size()) + " of " + std::to_string(list.size()) +
+                " items players can build");
+            Notes(notes);
         }
 
         static void Notes(const std::map<std::string, std::size_t>& list)
@@ -267,6 +303,8 @@ namespace
         std::filesystem::path folder_;
         fallout4::Tables tables_;
         std::map<std::string, std::size_t> missing_;
+        std::map<std::uint32_t, GrassObjectBounds> sizes_;
+        std::map<std::uint32_t, std::string> buildables_;
         std::size_t files_{};
         std::chrono::steady_clock::time_point start_ = std::chrono::steady_clock::now();
     };

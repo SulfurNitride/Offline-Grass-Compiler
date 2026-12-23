@@ -25,6 +25,7 @@ namespace ogc::gamebryo
         bool waterOnlyOverLand{};        // height of the cell or 0, only where land is lower
         bool landOfParent{};             // a worldspace with a parent has the parent's land
         bool keepLandRecord{};           // Land::record instead of Land::opacity
+        bool settlements{};              // players build items: World::buildables
         bool armorModelIsForm{};         // the MODL of an ARMO is a FormID, not a path
         float worldWaterFrom{ 3.4028235e38f };  // a cell's water height from here on: the world's
     };

@@ -16,6 +16,9 @@ cells without one ([E-fo4-grass-files](experiments/E-fo4-grass-files.md)).
 plants, and its input comes from the plugins bit for bit. Those draws start from the clock, so the game's own layout differs in every run
 ([fo4-grass-placement](research/fo4-grass-placement.md)).
 
+**Confirmed** in game: single plants can be hidden while the game reads a file, which clears
+[settlements](research/fo4-settlements.md) in about a millisecond a cell.
+
 **Confirmed** in game: its own reader also shows grass on cells that are not loaded, at little cost
 ([fo4-distant-grass](research/fo4-distant-grass.md)).
 

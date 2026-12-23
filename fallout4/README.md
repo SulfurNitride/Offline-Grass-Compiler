@@ -4,7 +4,7 @@ In progress. What is planned: [ROADMAP](../docs/ROADMAP.md), section 2.
 
 | Folder | What it is |
 |---|---|
-| `plugin/` | `GrassCacheFO4.dll`, for F4SE: shows the grass files, also on [distant cells](../docs/research/fo4-distant-grass.md). |
+| `plugin/` | `GrassCacheFO4.dll`, for F4SE: shows the grass files, also on [distant cells](../docs/research/fo4-distant-grass.md), and hides those in [what players build](../docs/research/fo4-settlements.md). |
 | `compiler/` | `fo4_grass_compiler`, which writes the grass files, and `fo4_replay`, which checks it against a recording. |
 | `oracle/` | A research F4SE plugin for 1.11.240 that records the grass the game makes. Not a mod. |
 

@@ -10,6 +10,7 @@
 #include <Windows.h>
 #include <d3d11.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdarg>
 #include <cstdint>
@@ -175,11 +176,12 @@ namespace
         void* key, void* name);
 
     std::uint8_t* fileShape;
+    Shape shapeOfFile;
 
     template <bool fromFile>
     std::uint8_t* OnShape(void* manager, const std::uint8_t* parameter, int blockX, int blockY, void* key, void* name)
     {
-        auto* shape = At<Shape>(kShape)(manager, parameter, blockX, blockY, key, name);
+        auto* shape = (fromFile ? shapeOfFile : At<Shape>(kShape))(manager, parameter, blockX, blockY, key, name);
         static std::vector<std::uint32_t> seen;
         if (fromFile) {
             fileShape = shape;
@@ -205,7 +207,8 @@ namespace
         return shape;
     }
 
-    // Points one `call` at a hook, through a jump near the game's code.
+    // Points one `call` at a hook, through a jump near the game's code. A target of 0
+    // takes the call as it is.
     bool Redirect(std::uint32_t site, std::uint32_t target, void* hook)
     {
         static std::uint8_t* stubs = [] {
@@ -220,7 +223,7 @@ namespace
         auto* call = base + site;
         std::int32_t offset;
         std::memcpy(&offset, call + 1, 4);
-        if (!stubs || *call != 0xE8 || call + 5 + offset != base + target) {
+        if (!stubs || *call != 0xE8 || (target != 0 && call + 5 + offset != base + target)) {
             Log("no such call at %08X", site);
             return false;
         }
@@ -369,8 +372,26 @@ namespace
             FormId(Pointer(player, 0xB8)), calls.load(), plants.load());
     }
 
-    void RunStep(const Step& step)
+    // The newest object made in this game, in the player's cell.
+    std::uint32_t LastMade()
     {
+        std::uint32_t last = 0, count = 0;
+        if (const auto* cell = Pointer(Pointer(base + kPlayer, 0), 0xB8)) {
+            std::memcpy(&count, cell + 0x80, 4);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                last = (std::max)(last, FormId(Pointer(Pointer(cell, 0x70), i * 8)));
+            }
+        }
+        return last;
+    }
+
+    void RunStep(Step step)
+    {
+        if (const auto at = step.text.find("$LAST"); at != std::string::npos) {
+            char id[16];
+            std::snprintf(id, sizeof id, "%08X", LastMade());
+            step.text.replace(at, 5, id);
+        }
         if (step.verb == "cmd") {
             At<RunConsole>(kRunConsole)(step.text.c_str());
             LogPlace(("cmd " + step.text).c_str());
@@ -517,10 +538,14 @@ extern "C" __declspec(dllexport) bool F4SEPlugin_Load(const void*)
     if (!ReadScript()) {
         return false;
     }
+    // The plugin of players may have this call already: then this one goes before it.
+    std::int32_t offset;
+    std::memcpy(&offset, base + kShapeCallFile + 1, 4);
+    shapeOfFile = reinterpret_cast<Shape>(base + kShapeCallFile + 5 + offset);
     const bool hooked = Redirect(kPlaceCall, kPlace, reinterpret_cast<void*>(&OnPlace)) &&
         Redirect(kDrawCall, kDraw, reinterpret_cast<void*>(&OnDraw)) &&
         Redirect(kShapeCallMake, kShape, reinterpret_cast<void*>(&OnShape<false>)) &&
-        Redirect(kShapeCallFile, kShape, reinterpret_cast<void*>(&OnShape<true>));
+        Redirect(kShapeCallFile, 0, reinterpret_cast<void*>(&OnShape<true>));
     Log("gate %s\nready %d", gate == Gate::fixed ? "fixed" : "native", hooked);
     if (hooked) {
         CloseHandle(CreateThread(nullptr, 0, &Watch, nullptr, 0, nullptr));

@@ -13,6 +13,7 @@ namespace ogc::fallout4
         game.extension = ".gid";
         game.textureThreshold = 0.005F;
         game.rules.keepLandRecord = true;
+        game.rules.settlements = true;
         game.rules.armorModelIsForm = true;
         game.rules.worldWaterFrom = kCellWaterDefaultThreshold;
         // Static, animated static, trees, terrain, ground. Not: clutter and props that

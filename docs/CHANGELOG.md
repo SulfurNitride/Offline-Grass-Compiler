@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-23 - Fallout 4: no grass in settlements
+
+- The compiler writes the shapes of all items players can build, and the plugin hides the grass in
+  those that are placed. [How](research/fo4-settlements.md).
+- The recorder works beside the plugin, and `$LAST` in a step is the newest object in the cell.
+
 ## 2026-12-23 - Fallout 4: distant grass
 
 - `GrassCacheFO4.dll`, an F4SE plugin: turns on the game's reader of grass files and shows them up to

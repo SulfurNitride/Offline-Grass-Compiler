@@ -69,6 +69,7 @@ namespace ogc::gamebryo
         // Base objects of the game itself that are never seen from afar, by FormID,
         // and their models: one each. Distant meshes can use them.
         std::vector<std::pair<std::uint32_t, std::string>> standIns;
+        std::map<std::uint32_t, std::string> buildables;  // what players can build, and its model
         std::vector<Object> objects;  // enabled at the start of a game
         // The objects of the worldspaces on this one's land, by FormID: its cities.
         std::map<std::uint32_t, std::vector<Object>> cities;
