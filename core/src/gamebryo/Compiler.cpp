@@ -211,12 +211,16 @@ try {
             for (const auto& [id, grass] : world.grasses) {
                 const auto asset = ogc::ResolveGrassModelAsset(grass.record.model, assets);
                 bounds[id] = asset ? GrassBounds(game, asset.bytes) : std::nullopt;
+                if (bounds[id]) bounds[id] = Largest(*bounds[id], grass.record.data);
                 if (!bounds[id]) {
                     print("    no size for grass " + grass.record.model + "; checked as a point");
                 }
             }
             ogc::NgioCapsuleSettings capsule;
             capsule.improved = true;
+            // Half its width: less, and it leans through walls; more, and there is a
+            // bare strip around everything (E-oblivion-grass-cache.md).
+            capsule.improvedFootprint = 0.5f;
             capsule.layerMask = game.collisionLayers;
             allowed = [&, capsule](std::uint32_t grass, const std::array<float, 3>& position,
                           const std::array<float, 3>& normal) {

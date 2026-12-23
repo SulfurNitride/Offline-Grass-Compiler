@@ -179,4 +179,19 @@ namespace ogc::gamebryo
         }
         return bounds;
     }
+
+    ogc::GrassObjectBounds Largest(ogc::GrassObjectBounds bounds, const ogc::GrassData& data)
+    {
+        const float most = 1.0f + std::clamp(std::abs(data.heightRange), 0.0f, 10.0f);
+        for (std::size_t axis = (data.flags & ogc::kGrassUniformScale) ? 0 : 2; axis < 3; ++axis) {
+            const auto grow = [most](std::int16_t value) {
+                const float grown = float(value) * most;
+                return std::int16_t(std::clamp(grown < 0 ? std::floor(grown) : std::ceil(grown),
+                    -32768.0f, 32767.0f));
+            };
+            bounds.minimum[axis] = grow(bounds.minimum[axis]);
+            bounds.maximum[axis] = grow(bounds.maximum[axis]);
+        }
+        return bounds;
+    }
 }

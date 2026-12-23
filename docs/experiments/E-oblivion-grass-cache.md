@@ -85,3 +85,24 @@ beside New Vegas at 4. Density 2 has not been run in game yet.
   plugins that change grass, such as Oblivion Reloaded.
 - The game's distant land is above much of the distant grass; ours is not:
   [E-oblivion-land-lod](E-oblivion-land-lod.md).
+
+## Grass through the rim of an object (2026-12-23)
+
+Seen in a picture of an Ayleid ruin (`artowerfloor01.nif` at -49760 -16416, Tamriel).
+
+- **Confirmed** (decompilation, `AddGrass`, 0x007C4F50): each plant is scaled by 1 plus or
+  minus up to the type's height range (0.35 to 0.4 here). The check used the model's own size:
+  78 units under a rim at 91, where the plant can have 109.
+- **Inference:** with the flag "uniform scaling" the width grows as well (named so in the
+  record; seen in the picture, not read in the shader).
+- Plants of Tamriel at density 2, with the largest size and a share of the width:
+
+  | Share | Left within 370 units of the centre | Fewer plants in all |
+  |---|---:|---:|
+  | release 1.0.0 (own size, 0.25) | 17 | |
+  | 0.25 | 9 | 0.7% |
+  | **0.5** | 0 | 2.8% |
+  | 0.75 | 0 | 5.7%, bare strips along rocks and walks |
+
+- **Known limit:** the collision of this floor ends some 20 units inside the stone that is
+  seen, so a few leaves of a wide plant still show at one place.

@@ -38,4 +38,9 @@ namespace ogc::gamebryo
     // Oblivion's have none.
     std::optional<ogc::GrassObjectBounds> GrassBounds(const Game& game,
         std::span<const std::byte> nif);
+
+    // The same for the largest plant of a grass type: the game gives each its own
+    // size, by up to the type's height range (AddGrass), and its width with it if
+    // the type scales uniformly.
+    ogc::GrassObjectBounds Largest(ogc::GrassObjectBounds bounds, const ogc::GrassData& data);
 }

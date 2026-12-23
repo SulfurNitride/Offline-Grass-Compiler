@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-23 - Less grass through the edges of objects (Oblivion, New Vegas)
+
+- A plant is checked at the largest size the game can give it, and with half its width, not a
+  quarter. Seen by a player at a ruin's stone rim. **Build the grass again** to get it.
+
 ## 2026-12-23 - Oblivion's distant files can crash the game (open)
 
 - Found while taking pictures: see [the experiment](experiments/E-oblivion-travel-crash.md). The

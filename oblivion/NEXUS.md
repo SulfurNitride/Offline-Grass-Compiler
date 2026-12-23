@@ -80,4 +80,4 @@ If something goes wrong, press [b]Copy log[/b] in the tool and post it here with
 
 **Pictures**, as before and after pairs. Distance, everything on (grass 2x, 12 cells):
 `imperial-city`, `gold-coast`, `great-forest`, `lake-rumare`. Grass in objects, both at
-2x: `ruin-walkway`, `fort-floor`, `ruin-circle`, `rock`.
+2x: `ruin-walkway`, `fort-floor`, `ruin-circle` (these show the version after 1.0.0).

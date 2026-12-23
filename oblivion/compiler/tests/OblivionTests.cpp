@@ -104,6 +104,14 @@ namespace
             const auto bounds = GrassBounds(Oblivion(), nif.Span());
             Check(bounds && bounds->minimum[0] == -10 && bounds->maximum[1] == 5 &&
                 bounds->maximum[2] == 40, "size of a grass model");
+            ogc::GrassData data;
+            data.heightRange = 0.5f;
+            auto largest = Largest(*bounds, data);
+            Check(largest.minimum[0] == -10 && largest.maximum[2] == 60, "the tallest plant");
+            data.flags = ogc::kGrassUniformScale;
+            largest = Largest(*bounds, data);
+            Check(largest.minimum[0] == -15 && largest.maximum[1] == 8 && largest.maximum[2] == 60,
+                "the widest plant");
             Check(ogc::ExtractOblivionModelCollision(nif.Span()).Empty(), "no collision");
             nif.data += '\0';
             Check(!ogc::DecodeOblivionNifBlockDirectory(nif.Span()), "a file that is too long");
