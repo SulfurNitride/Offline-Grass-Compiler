@@ -1,8 +1,14 @@
 # Oblivion
 
-A grass cache for Oblivion (2006, version 1.2.0.416 with xOBSE): grass kept out
-of objects, and grass far away. Not released: it was tried in one list on Linux only
-([test](../docs/experiments/E-oblivion-grass-cache.md)).
+*Then Pay With Your Sod - Dense, Distant, and Out of Objects*: a grass cache for
+Oblivion (2006, version 1.2.0.416 with xOBSE), built with a Mod Organizer button
+([mo2-plugin](../mo2-plugin/README.md#oblivion)). Optional and work in progress:
+distant land, objects and trees.
+
+This is a first release, so expect bugs. It was tested on Linux with one small mod
+list ([test](../docs/experiments/E-oblivion-grass-cache.md)); the Windows compiler
+passes its tests on Windows, but the Mod Organizer button and the game were not
+tried there. The text of its Nexus page is [NEXUS.md](NEXUS.md).
 
 | Folder | What it is |
 |---|---|
@@ -12,9 +18,6 @@ of objects, and grass far away. Not released: it was tried in one list on Linux 
 
 The two plugins are `core/include/ogc/gamebryo/GrassPlugin.h` and
 `OraclePlugin.h`, shared with New Vegas; `Engine.h` has this game's addresses.
-
-*Tools > Offline Grass Compiler (Oblivion)* in Mod Organizer builds and installs it
-([window](../mo2-plugin/README.md#oblivion)).
 
 It works as the [New Vegas](../fallout-nv/README.md) compiler does, with the same
 options. How the game differs: [oblivion-grass](../docs/research/oblivion-grass.md).

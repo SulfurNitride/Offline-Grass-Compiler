@@ -7,6 +7,7 @@ launching the game.
 |---|---|
 | **Skyrim Special Edition** | Writes the grass caches that NGIO makes in game. This page. |
 | **Fallout: New Vegas** *(first release)* | Denser and distant grass, kept out of objects: [fallout-nv](fallout-nv/README.md) |
+| **Oblivion** *(first release)* | The same, and optional distant land, objects and trees: [oblivion](oblivion/README.md) |
 
 ## Skyrim Special Edition
 

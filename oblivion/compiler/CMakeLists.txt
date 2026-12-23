@@ -1,5 +1,6 @@
 # Oblivion: Grass/*.obgrass. No game plugin loads them yet.
-project(OfflineGrassOblivion VERSION 0.1.0 LANGUAGES CXX)
+# The version is the one of the release tag oblivion-vVERSION.
+project(OfflineGrassOblivion VERSION 1.0.0 LANGUAGES CXX)
 
 ogc_add_program(oblivion_grass_compiler src/Main.cpp OfflineGrass::Gamebryo)
 if(BUILD_TESTING)

@@ -19,7 +19,7 @@ layout to match, because its random numbers start from the clock.
 4. SpeedTree trunks: 20% of outdoor objects are `.spt`, which we cannot read, so
    grass grows through trees.
 5. **Done:** the Mod Organizer window; distant land, objects and trees are optional there.
-   To do: a long ride to look for stutter, then the release.
+   To do: a long ride to look for stutter, and a heavily modded list. **Released** as 1.0.0 on 2026-12-23.
 
 Oblivion Remastered is a different engine and not covered.
 

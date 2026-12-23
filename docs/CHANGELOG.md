@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-23 - Oblivion 1.0.0
+
+- First release for Oblivion, *Then Pay With Your Sod*. A tag `oblivion-vVERSION` makes the draft
+  release. The text of its Nexus page: [NEXUS.md](../oblivion/NEXUS.md).
+
 ## 2026-12-23 - Oblivion builds in half the time
 
 - A full build of Oblivion takes 14 s, not 30 (16 threads); New Vegas 1.5 s, not 2.8. The files are

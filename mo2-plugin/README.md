@@ -104,7 +104,7 @@ Build again after changing mods that touch land, grass or objects. The
 
 ## Oblivion
 
-*Tools > Offline Grass Compiler (Oblivion)* (beta, not released) is the same window. The game
+*Tools > Offline Grass Compiler (Oblivion)* (beta) is the same window. The game
 needs xOBSE. Density 2x is recommended; the game's own reach is 1 cell.
 
 **Distant view** is optional, off by default and work in progress. It needs the Unofficial Oblivion
