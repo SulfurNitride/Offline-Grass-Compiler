@@ -12,18 +12,20 @@ is listed are trees. Can every big rock and building be there without a slow gam
 ## Answer
 
 Yes. `oblivion_grass_compiler --land-lod FOLDER` also makes them
-(`core/src/gamebryo/ObjectLod.cpp`): in Tamriel 16,319 more objects, in 4,652 meshes.
-All 61 worldspaces with grass, land and objects take 26 s here.
+(`core/src/gamebryo/ObjectLod.cpp`): in Tamriel 17,447 more objects, in 4,364 meshes.
+All 61 worldspaces with grass, land and objects take 30 s here.
 
 **Confirmed** in game (2026-12-22, 1920x1080, clear weather, one run each, medians):
 
-| Tamriel, seen from | the game's own | each object by itself | ours |
+| Tamriel, seen from | without our objects | each object by itself | ours |
 |---|---:|---:|---:|
-| 10 30, over the Imperial City | 1.11 ms, 294 MB | 14.92 ms, 405 MB | 2.56 ms, 388 MB |
+| 10 30, over the Imperial City | 1.28 ms, 291 MB | 14.92 ms, 405 MB | 2.87 ms, 487 MB |
 | 10 30, to Bruma | 1.26 ms | 5.58 ms | 2.03 ms |
 | -46 1, to the north | 1.03 ms | 3.44 ms | 1.52 ms |
 
-The Bruma and -46 1 numbers of ours are from before buildings got finer detail.
+Only the first row is with the cities (below), and only its first column is surely the
+game's own files: **corrected**, our distant land was installed in the test profile, so the
+other rows may be with our land. `run-in-game.py --off MOD` now leaves a mod out.
 
 Anvil (-46 -4, looking south) gets its chapel, lighthouse and ships; the Shivering
 Isles their giant mushrooms.
@@ -60,7 +62,7 @@ units from where they grow (90% within -271 and +359); ours stand where they gro
 - Objects from 4,000 units keep their own model and textures.
 - **A mesh needs a base object, and an own plugin for those would break when the load
   order changes.** So each hangs on a base object of `Oblivion.esm` that is never seen from
-  afar, such as a spoon: 7,749 have a model of their own, and we need 6,133. **Confirmed** in
+  afar, such as a spoon: 7,749 have a model of their own, and we need about 5,500. **Confirmed** in
   game: the same meshes on such objects look the same and cost the same.
 - Every mesh has a base object to itself, over all worldspaces. In a first version the
   biggest objects used their own, and 41 meshes were overwritten by another worldspace's;
@@ -72,6 +74,37 @@ units from where they grow (90% within -271 and +359); ours stand where they gro
 
 Approximations: rocks are simplified to boxes of a tenth of their size and at least 96 units,
 the rest to a 24th and at least 48. See-through parts are left out when most of the texture is empty.
+
+## Cities
+
+**Confirmed** from the plugins and in game: a city is a worldspace of its own on Tamriel's
+land. Tamriel has its walls and plain houses (`anvilhousegeneric01`, `brumalodhouse`), and
+nothing in the Imperial City's districts. So the parent's lists also get what stands in
+its cities, from 300 units (pavements), and their trees. Left out:
+
+- plain houses with a real one in their place: flagged "visible when distant", and of a
+  model that no city has;
+- what is there already: 70% of its surface at that of others (boxes of 64 units), or
+  the same model moved by less than half its size, such as Anvil's gate tower;
+- other versions of a city that share a quarter of their things with an earlier one:
+  the two worldspaces of quest MQ16, two of Kvatch's, and `E3Kvatch`.
+
+**Limit:** in the loaded cells the game shows Tamriel's own plain houses. They
+take the place of the real ones when you come near the walls.
+
+## Water
+
+- Objects are cut off at the water: its reflection shows what is below.
+- Land under the distant water (height 0) is 128 units deeper. Shallow land flickers: from
+  afar the depth buffer cannot tell it from the water. **Confirmed** that the game's own
+  land does it too. Pixels in patches that change when the camera rises 3 units, three times,
+  from 10 30 at 24,000: the game's 134, 75, 215; ours before 186, 0, 0; now 0, 0, 30.
+  A small sample; turning the camera was not measured.
+- **Confirmed**, the game's own doing: the water also reflects the distant objects of the loaded
+  cells (`TESWater.cpp:1370`). From inside a city, whose worldspace does not have
+  Tamriel's rocks, dark reflections without a rock are seen from above the walls.
+- **Confirmed**, the same with the game's own files: from above a city's walls there is no sea, and
+  the land breaks off where the loaded cells end. Only the city's own cells have land and water.
 
 ## Not done
 

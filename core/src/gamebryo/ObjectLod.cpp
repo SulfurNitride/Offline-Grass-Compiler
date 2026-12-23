@@ -8,9 +8,12 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <numeric>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <tuple>
+#include <unordered_set>
 
 namespace ogc::gamebryo
 {
@@ -18,6 +21,7 @@ namespace ogc::gamebryo
     {
         constexpr float kCell = 4096.0f;
         constexpr float kSmallest = 1000.0f;   // units across; smaller objects are left out
+        constexpr float kCitySmallest = 300.0f;  // the same inside cities: pavements
         constexpr float kOwnMesh = 4000.0f;    // from here on an object keeps its textures
         constexpr float kDetail = 96.0f;       // the nearest is 10,000 units away
         constexpr float kGrain = 1024.0f;      // units along the grain's texture
@@ -25,6 +29,7 @@ namespace ogc::gamebryo
         constexpr float kParts = 10.0f;        // or this part of the object, if more
         constexpr float kFineDetail = 48.0f;   // the same for what is not a rock: roofs and
         constexpr float kFineParts = 24.0f;    // towers lose their shape sooner
+        constexpr float kCityDetail = 32.0f, kCityParts = 48.0f;
         constexpr float kBuried = 32.0f;       // so far below the land nothing shows
         constexpr float kTreeSize = 400.0f;    // the game leaves out shrubs, up to 350
         constexpr char kMark[] = "Offline Grass Compiler";
@@ -380,8 +385,180 @@ namespace ogc::gamebryo
                 const auto& heights = land->second.heights;
                 const float low = std::min({ heights[at], heights[at + 1], heights[at + 33], heights[at + 34] });
                 buried[i] = p[2] + origin[2] < low - kBuried;
+                // Nothing under water: it is not seen, but the water reflects it.
+                const float water = std::min(land->second.water, 0.0f);
+                if (p[2] + origin[2] < water) {
+                    buried[i] = true;
+                    shape.vertices[i].position[2] = water - origin[2];
+                }
             }
             std::erase_if(shape.triangles, [&](const auto& t) { return buried[t[0]] && buried[t[1]] && buried[t[2]]; });
+        }
+
+        // Of a city: not triggers, effects or what only the editor shows.
+        bool IsOfCity(const Object& object)
+        {
+            const auto& model = object.model;
+            return (object.baseType == Tag("STAT") || object.baseType == Tag("DOOR") || object.baseType == Tag("ACTI")) &&
+                model.ends_with(".nif") && !model.starts_with("effects\\") && model.find("\\triggers\\") == model.npos &&
+                model.find("marker") == model.npos;
+        }
+
+        // The boxes of kBox units that surfaces go through.
+        class Boxes
+        {
+        public:
+            template <class Use>
+            static void Each(const std::vector<ModelShape>& shapes, const Object& object, const Use& use)
+            {
+                const Transform place{ ogc::NgioReferenceRotation(object.angles), object.position, object.scale };
+                for (const auto& shape : shapes) {
+                    std::vector<std::array<float, 3>> points;
+                    for (const auto& vertex : shape.vertices) points.push_back(place(vertex.position));
+                    for (const auto& t : shape.triangles) {
+                        const auto &a = points[t[0]], &b = points[t[1]], &c = points[t[2]];
+                        float longest = 0;
+                        for (std::size_t i = 0; i < 3; ++i) {
+                            longest = std::max({ longest, std::abs(b[i] - a[i]), std::abs(c[i] - a[i]), std::abs(c[i] - b[i]) });
+                        }
+                        const int steps = std::clamp(int(std::ceil(longest / (kBox / 2))), 1, 256);
+                        for (int u = 0; u <= steps; ++u) {
+                            for (int v = 0; v <= steps - u; ++v) {
+                                std::array<int, 3> box{};
+                                for (std::size_t i = 0; i < 3; ++i) {
+                                    box[i] = int(std::floor((a[i] + (b[i] - a[i]) * float(u) / float(steps) +
+                                        (c[i] - a[i]) * float(v) / float(steps)) / kBox));
+                                }
+                                use(box);
+                            }
+                        }
+                    }
+                }
+            }
+            void Add(const std::vector<ModelShape>& shapes, const Object& object)
+            {
+                Each(shapes, object, [&](const std::array<int, 3>& box) { boxes_.insert(box); });
+            }
+            // Whether other surfaces are at, or right beside, most of its own.
+            [[nodiscard]] bool Cover(const std::vector<ModelShape>& shapes, const Object& object) const
+            {
+                std::unordered_set<std::array<int, 3>, Hash> own;
+                Each(shapes, object, [&](const std::array<int, 3>& box) { own.insert(box); });
+                std::size_t covered = 0;
+                for (const auto& box : own) {
+                    bool near = false;
+                    for (int i = 0; i < 27 && !near; ++i) {
+                        near = boxes_.contains({ box[0] + i % 3 - 1, box[1] + i / 3 % 3 - 1, box[2] + i / 9 - 1 });
+                    }
+                    covered += near;
+                }
+                return covered * 10 >= own.size() * 7;
+            }
+
+        private:
+            static constexpr float kBox = 64;
+            struct Hash
+            {
+                std::size_t operator()(const std::array<int, 3>& box) const
+                {
+                    return std::size_t(std::uint32_t(box[0]) * 73856093u ^ std::uint32_t(box[1]) * 19349663u ^ std::uint32_t(box[2]) * 83492791u);
+                }
+            };
+            std::unordered_set<std::array<int, 3>, Hash> boxes_;
+        };
+
+        // What to show from afar: the objects of a worldspace and those of its
+        // cities (true), without what would be there twice. `sizeOf` is 0 for what is
+        // not shown.
+        template <class Shapes, class Shown>
+        std::vector<std::pair<const Object*, bool>> WithCities(const World& world, const Shapes& shapesOf, const Shown& sizeOf)
+        {
+            const auto tree = [](const Object& object) { return object.baseType == Tag("TREE"); };
+            // Several versions of a city, for a quest: the first.
+            using Place = std::tuple<std::string, int, int, int>;
+            std::vector<std::set<Place>> seen;
+            std::vector<const Object*> city;
+            std::set<std::string> cityModels;
+            for (const auto& [id, objects] : world.cities) {
+                std::set<Place> places;
+                std::vector<const Object*> own;
+                for (const auto& object : objects) {
+                    if (!tree(object) && !IsOfCity(object)) continue;
+                    own.push_back(&object);
+                    const auto* shapes = shapesOf(object);
+                    if (!shapes || SizeOf(*shapes) * object.scale < kCitySmallest) continue;
+                    const auto near = [&](std::size_t i) { return int(std::floor(object.position[i] / 16)); };
+                    places.emplace(object.model, near(0), near(1), near(2));
+                }
+                const bool version = std::any_of(seen.begin(), seen.end(), [&](const std::set<Place>& other) {
+                    std::size_t both = 0;
+                    for (const auto& place : places) both += other.contains(place);
+                    return both > 0 && both * 4 >= std::min(places.size(), other.size());
+                });
+                seen.push_back(std::move(places));
+                if (version) continue;
+                for (const auto* object : own) {
+                    city.push_back(object);
+                    cityModels.insert(object->model);
+                }
+            }
+            // Big first: a wall covers its parts.
+            std::vector<float> sizes;
+            for (const auto* object : city) {
+                const auto* shapes = shapesOf(*object);
+                sizes.push_back(shapes ? SizeOf(*shapes) * object->scale : 0);
+            }
+            std::vector<std::size_t> order(city.size());
+            std::iota(order.begin(), order.end(), std::size_t(0));
+            std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return sizes[a] > sizes[b]; });
+
+            constexpr float kTile = 4096;
+            const auto tile = [&](float value) { return int(std::floor(value / kTile)); };
+            std::map<std::pair<int, int>, std::vector<std::size_t>> at;
+            for (std::size_t i = 0; i < city.size(); ++i) {
+                if (sizes[i] >= kCitySmallest) at[{ tile(city[i]->position[0]), tile(city[i]->position[1]) }].push_back(i);
+            }
+            std::vector<std::pair<const Object*, bool>> shown;
+            Boxes boxes;
+            std::set<std::size_t> twice;
+            for (const auto& object : world.objects) {
+                const float size = tree(object) ? 0 : sizeOf(object);
+                bool replaced = false, near = false;
+                if (size > 0) {
+                    for (int i = 0; i < 25; ++i) {
+                        const auto there = at.find({ tile(object.position[0]) + i % 5 - 2, tile(object.position[1]) + i / 5 - 2 });
+                        if (there == at.end()) continue;
+                        near = true;
+                        // The same tower, moved a little. The patch has put its name before some.
+                        const auto file = object.model.substr(object.model.find_last_of('\\') + 1);
+                        for (const auto k : there->second) {
+                            const float x = city[k]->position[0] - object.position[0], y = city[k]->position[1] - object.position[1];
+                            if (x * x + y * y < size * size / 4 && std::abs(sizes[k] - size) < size / 20 &&
+                                city[k]->model.ends_with(file)) twice.insert(k);
+                        }
+                        // A plain house in the place of a real one: no city has it itself.
+                        if (!object.distant || size >= kOwnMesh || cityModels.contains(object.model)) continue;
+                        for (const auto k : there->second) {
+                            const float x = city[k]->position[0] - object.position[0], y = city[k]->position[1] - object.position[1];
+                            replaced |= x * x + y * y < size * size / 4 && sizes[k] > size / 2 && sizes[k] < size * 2;
+                        }
+                    }
+                }
+                if (replaced) continue;
+                shown.emplace_back(&object, false);
+                if (near) boxes.Add(*shapesOf(object), object);
+            }
+            for (const auto i : order) {
+                const auto& object = *city[i];
+                if (!tree(object)) {
+                    if (sizes[i] < kCitySmallest || twice.contains(i)) continue;
+                    const auto& shapes = *shapesOf(object);
+                    if (boxes.Cover(shapes, object)) continue;
+                    if (sizes[i] >= kSmallest) boxes.Add(shapes, object);
+                }
+                shown.emplace_back(&object, true);
+            }
+            return shown;
         }
 
         float ScaleOf(float scale) { return std::floor(scale * 100 + 0.5f) + 0.97f; }
@@ -681,6 +858,11 @@ namespace ogc::gamebryo
             const bool solid = object.baseType == Tag("STAT") || object.baseType == Tag("ACTI") || object.baseType == Tag("DOOR");
             if (object.model.ends_with(".nif") && (solid || object.distant)) models.try_emplace(object.model);
         }
+        for (const auto& [id, objects] : world.cities) {
+            for (const auto& object : objects) {
+                if (IsOfCity(object)) models.try_emplace(object.model);
+            }
+        }
         std::vector<std::pair<const std::string, Model>*> list;
         for (auto& model : models) list.push_back(&model);
         Parallel(list.size(), threads, [&](std::size_t i) {
@@ -700,9 +882,26 @@ namespace ogc::gamebryo
             }
         });
 
+        const auto shown = WithCities(world, [&](const Object& object) {
+            const auto model = models.find(object.model);
+            return model == models.end() ? nullptr : &model->second.shapes;
+        }, [&](const Object& object) {
+            const auto model = models.find(object.model);
+            if (model == models.end()) return 0.0f;
+            const float size = model->second.size * object.scale;
+            return size >= kSmallest || (object.distant && model->second.far) ? size : 0.0f;
+        });
+
         // Colours, only of what will be merged.
         std::map<std::string, float> biggest;
-        for (const auto& object : world.objects) {
+        std::set<std::string> ofCity;
+        std::set<const Object*> cityObjects;
+        for (const auto& [pointer, inCity] : shown) {
+            const auto& object = *pointer;
+            if (inCity) {
+                ofCity.insert(object.model);
+                cityObjects.insert(&object);
+            }
             const auto model = models.find(object.model);
             if (model == models.end()) continue;
             auto& size = biggest[object.model];
@@ -711,7 +910,7 @@ namespace ogc::gamebryo
         }
         std::map<std::string, std::optional<SmallPicture>> pictures;
         for (auto& [path, model] : models) {
-            if (model.far || biggest[path] < kSmallest) {
+            if (model.far || biggest[path] < (ofCity.contains(path) ? kCitySmallest : kSmallest)) {
                 model.shapes.clear();
             }
             for (const auto& shape : model.shapes) pictures.try_emplace(shape.texture);
@@ -757,7 +956,8 @@ namespace ogc::gamebryo
             return usedStandIns < world.standIns.size() ? &world.standIns[usedStandIns++] : nullptr;
         };
         for (const auto& [cell, land] : world.lands) cells[cell];
-        for (const auto& object : world.objects) {
+        for (const auto& [pointer, inCity] : shown) {
+            const auto& object = *pointer;
             const CellCoordinates cell{ int(std::floor(object.position[1] / kCell)), int(std::floor(object.position[0] / kCell)) };
             Entry entry{ {}, object.angles, ScaleOf(object.scale) };
             // The parts of a unit light a tree, as the slope of its land. The real slope
@@ -766,7 +966,7 @@ namespace ogc::gamebryo
             for (std::size_t i = 0; i < 3; ++i) entry.position[i] = std::floor(object.position[i]) + part[i];
             if (object.baseType == Tag("TREE")) {
                 const auto size = world.treeSizes.find(object.base);
-                if (!object.distant || size == world.treeSizes.end() || size->second < kTreeSize) continue;
+                if ((!object.distant && !inCity) || size == world.treeSizes.end() || size->second < kTreeSize) continue;
                 cells[cell][object.base].push_back(entry);
                 ++total.trees;
                 continue;
@@ -775,7 +975,7 @@ namespace ogc::gamebryo
             if (found == models.end()) continue;
             const auto& model = found->second;
             const float size = model.size * object.scale;
-            if (!(object.distant && model.far) && size < kSmallest) continue;
+            if (!(object.distant && model.far) && size < (inCity ? kCitySmallest : kSmallest)) continue;
             if (!model.far && model.shapes.empty()) continue;
             if (!model.far && (size < kOwnMesh || model.file.empty())) {
                 merge[cell].push_back(&object);
@@ -823,7 +1023,8 @@ namespace ogc::gamebryo
             job.height = std::floor(job.objects->front()->position[2]);
             const std::array<float, 3> origin{ (float(job.cell.second) + 0.5f) * kCell, (float(job.cell.first) + 0.5f) * kCell, job.height };
             FarMesh all;
-            try {
+            const auto merged = [&](float coarser) {
+                all = {};
                 for (const auto* object : *job.objects) {
                     Transform place{ ogc::NgioReferenceRotation(object->angles), {}, object->scale };
                     for (std::size_t k = 0; k < 3; ++k) place.translation[k] = object->position[k] - origin[k];
@@ -834,15 +1035,26 @@ namespace ogc::gamebryo
                     }
                     const float size = models.at(object->model).size * object->scale;
                     const bool rock = object->model.find("rocks\\") != std::string::npos;
-                    const auto mesh = SimplifyModel(shapes, rock ? std::max(kDetail, size / kParts) : std::max(kFineDetail, size / kFineParts));
+                    const float detail = rock ? std::max(kDetail, size / kParts) :
+                        cityObjects.contains(object) ? std::max(kCityDetail, size / kCityParts) :
+                        std::max(kFineDetail, size / kFineParts);
+                    const auto mesh = SimplifyModel(shapes, coarser * detail);
                     const auto first = all.vertices.size();
                     if (first + mesh.vertices.size() > 65535 || all.triangles.size() + mesh.triangles.size() > 65535) {
-                        throw std::runtime_error("too many objects in one cell");
+                        return false;
                     }
                     all.vertices.insert(all.vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
                     for (const auto& t : mesh.triangles) {
                         all.triangles.push_back({ std::uint16_t(t[0] + first), std::uint16_t(t[1] + first), std::uint16_t(t[2] + first) });
                     }
+                }
+                return true;
+            };
+            try {
+                float coarser = 1;
+                while (!merged(coarser)) {
+                    coarser *= 1.5f;
+                    if (coarser > 16) throw std::runtime_error("too many objects in one cell");
                 }
             } catch (const std::runtime_error& error) {
                 job.error = error.what();

@@ -175,6 +175,8 @@ def main() -> int:
     parser.add_argument("--data", type=Path, action="append", default=[],
                         help="a folder with files for the game's Data folder")
     parser.add_argument("--size", default="1280x720")
+    parser.add_argument("--off", action="append", default=[], metavar="MOD",
+                        help="a mod of the profile to leave out, such as an installed build")
     parser.add_argument("--play", action="store_true",
                         help="for a person: the profile's own display settings; ends with the game")
     args = parser.parse_args()
@@ -252,8 +254,11 @@ def main() -> int:
         (plugins / f"GrassOracle{suffix}.txt").write_text(
             "out Z:" + str(out).replace("/", "\\") + "\n" + steps)
         modlist = profile / "modlist.txt"
-        off = game["off"][1:] if args.play else game["off"]
-        lines = [re.sub(rf"^\+({'|'.join(off)})$", r"-\1", line) for line in modlist.read_text().splitlines()]
+        off = [*(game["off"][1:] if args.play else game["off"]), *args.off]
+        for name in args.off:
+            if "+" + name not in modlist.read_text().splitlines():
+                raise SystemExit(f"--off: no active mod named {name}")
+        lines = [re.sub(rf"^\+({'|'.join(map(re.escape, off))})$", r"-\1", line) for line in modlist.read_text().splitlines()]
         for name in ("plugins.txt", "loadorder.txt"):
             path = profile / name
             path.write_text("\n".join(line for line in path.read_text().splitlines()

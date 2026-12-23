@@ -216,14 +216,16 @@ namespace ogc::gamebryo
                     Space{ winner.id, data->Value<float>(Tag("DNAM"), 4).value_or(0.0f), winner.id });
             }
         }
-        if (spaces.empty()) Fail("no worldspace named " + worldspace);
-        for (auto& [name, space] : spaces) {
+        const auto landOf = [&](std::uint32_t space) {
             for (int hop = 0; hop < 16; ++hop) {
-                const auto parent = parents.find(space.land);
+                const auto parent = parents.find(space);
                 if (parent == parents.end() || parent->second == 0) break;
-                space.land = parent->second;
+                space = parent->second;
             }
-        }
+            return space;
+        };
+        if (spaces.empty()) Fail("no worldspace named " + worldspace);
+        for (auto& [name, space] : spaces) space.land = landOf(space.formId);
 
         for (const auto& winner : byType[Tag("GRAS")]) {
             const auto data = fields(winner);
@@ -261,6 +263,14 @@ namespace ogc::gamebryo
 
         std::set<std::uint32_t> wanted;
         for (const auto& [name, space] : spaces) wanted.insert(space.formId);
+        std::map<std::uint32_t, std::uint32_t> cityOf;  // worldspace -> whose land it is on
+        if (game.landLod) {
+            for (const auto& [id, parent] : parents) {
+                const auto land = landOf(id);
+                if (land != id && wanted.contains(land)) cityOf[id] = land;
+            }
+            for (const auto& [id, land] : cityOf) wanted.insert(id);
+        }
         const auto worldOf = [&](const Winner& winner) {
             return resolve(winner.resolved->pluginIndex, winner.record->worldspaceFormId);
         };
@@ -435,14 +445,16 @@ namespace ogc::gamebryo
             }
 
             for (const auto& [id, reference] : references) {
-                if (reference.world != space.formId) continue;
+                const auto city = cityOf.find(reference.world);
+                const bool inCity = city != cityOf.end() && city->second == space.formId;
+                if (reference.world != space.formId && !inCity) continue;
                 const auto base = byId.find(reference.base);
                 if (base == byId.end()) {
-                    ++world.notes["reference without a base object"];
+                    if (!inCity) ++world.notes["reference without a base object"];
                     continue;
                 }
                 if (!enabled(id)) {
-                    ++world.notes["reference disabled at the start"];
+                    if (!inCity) ++world.notes["reference disabled at the start"];
                     continue;
                 }
                 auto model = models.find(reference.base);
@@ -453,7 +465,7 @@ namespace ogc::gamebryo
                 }
                 if (model->second.empty()) continue;  // sounds, markers, texture sets
                 const auto& place = *reference.record.transform;
-                world.objects.push_back({ id, base->second.record->type, model->second,
+                (inCity ? world.cities[reference.world] : world.objects).push_back({ id, base->second.record->type, model->second,
                     place.position, place.rotationRadians, reference.record.declaredScale, reference.base,
                     reference.distant });
             }

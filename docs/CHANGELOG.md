@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-22 - Cities in Oblivion's distance
+
+- The distant cities have their real houses, pavements, statues and trees; the Imperial
+  City was empty. Plain houses in their place are left out
+  ([how](experiments/E-oblivion-object-lod.md#cities)).
+- Shores flicker less, and the water no longer reflects what lies in it.
+- `run-in-game.py --off MOD` leaves an installed mod out of a test.
+- **Build again**, all worldspaces at once.
+
 ## 2026-12-22 - Rocks and buildings in Oblivion's distance
 
 - `--land-lod` also makes the distant objects: every rock and building from 1,000 units

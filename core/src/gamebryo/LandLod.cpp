@@ -400,6 +400,10 @@ namespace ogc::gamebryo
         return simplifier.Mesh();
     }
 
+    // Land just under the distant water, which is at 0, flickers: from afar the game
+    // cannot tell which is in front. Nobody sees how deep it is.
+    static float UnderWater(float height) { return height < 0 ? height - 128 : height; }
+
     LodLand LandOfQuad(const World& world, const std::vector<CellCoordinates>& cells,
         const std::vector<PlacedCell>& placed, int x, int y)
     {
@@ -417,7 +421,7 @@ namespace ogc::gamebryo
                 for (int j = std::max(0, -cy * 32); j <= std::min(32, kLast - cy * 32); ++j) {
                     for (int i = std::max(0, -cx * 32); i <= std::min(32, kLast - cx * 32); ++i) {
                         auto& height = quad.heights[At(cx * 32 + i, cy * 32 + j)];
-                        height = std::min(height, land->second.heights[std::size_t(j * 33 + i)]);
+                        height = std::min(height, UnderWater(land->second.heights[std::size_t(j * 33 + i)]));
                     }
                 }
             }

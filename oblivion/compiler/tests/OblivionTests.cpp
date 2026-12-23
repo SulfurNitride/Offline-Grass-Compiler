@@ -273,6 +273,39 @@ namespace
         Check(std::filesystem::exists(folder / "Meshes" / "a" / "fork_far.nif") &&
             !std::filesystem::exists(folder / "Meshes" / "spoon_far.nif") &&
             std::filesystem::file_size(folder / "DistantLOD" / "One.cmp") == 12, "and are where the game looks");
+
+        // A city on the same land.
+        const auto house = memory(foreign);
+        const auto town = ogc::CreateInMemoryAssetSource("town", { { "meshes/plain.nif", house }, { "meshes/house.nif", house },
+            { "meshes/a/wall.nif", house }, { "meshes/a/uopwall.nif", house }, { "meshes/effects/smoke.nif", house },
+            { "textures/landscapelod/objects.dds", memory(EncodeDds(std::vector<Color>(16, { 90, 90, 90 }), 4)) } });
+        const auto shown = [&](std::vector<Object> objects, std::map<std::uint32_t, std::vector<Object>> cities) {
+            world.objects = std::move(objects);
+            world.cities = std::move(cities);
+            used = 0;
+            return WriteObjectLod(folder, Oblivion(), world, { town.source }, used, 2, notes).merged;
+        };
+        const Object plain{ 1, stat, "plain.nif", { 100, 100, 0 }, {}, 1, 50, true };
+        const Object wall{ 2, stat, "a\\wall.nif", { 20000, 100, 0 }, {}, 1, 51, true };
+        const Object real{ 3, stat, "house.nif", { 250, 100, 0 }, {}, 1, 52, false };
+        const Object kerb{ 4, stat, "house.nif", { 9000, 100, 0 }, {}, 0.25f, 52, false };
+        Check(shown({ plain, wall }, {}) == 2, "a worldspace without a city");
+        Check(shown({ plain, wall }, { { 100, { real } } }) == 2, "a real house takes the place of a plain one");
+        Check(shown({ plain, wall }, { { 100, { real, kerb } } }) == 3, "smaller things count in a city");
+        Check(shown({ plain, wall, kerb }, {}) == 2, "and not elsewhere");
+        auto moved = wall, inside = wall, smoke = kerb;
+        moved.model = "a\\uopwall.nif";
+        moved.position[0] += 520;
+        moved.scale = 1.03f;
+        inside.model = "house.nif";
+        smoke.model = "effects\\smoke.nif";
+        Check(shown({ wall }, { { 100, { moved, inside, smoke } } }) == 1, "nothing stands there twice, and no effects");
+        Check(shown({ wall }, { { 100, { real, kerb } }, { 200, { real, kerb, plain } } }) == 3, "of two versions of a city the first");
+        Check(notes.empty(), "nothing left out");
+        auto sunken = real;
+        sunken.position[2] = -3000;
+        sunken.distant = true;
+        Check(shown({ sunken }, {}) == 0 && notes.size() == 1, "nothing under water");
         std::filesystem::remove_all(folder);
     }
 
@@ -286,6 +319,9 @@ namespace
         const auto at = [](int x, int y) { return std::size_t(y) * kLodSide + std::size_t(x); };
         Check(std::count(left.grass.begin(), left.grass.end(), 1) == 4 &&
             left.grass[at(3 * 32 + 5, 2 * 32 + 6)] == 1, "grass is where the plant is");
+        auto sea = world;
+        for (auto& [cell2, land] : sea.lands) land.heights.fill(-3);
+        Check(LandOfQuad(sea, {}, {}, 0, 0).heights[at(3 * 32 + 5, 2 * 32 + 6)] == -131, "the sea bed is well below the water");
         Check(LandOfQuad(world, {}, {}, 0, kLodCells).heights[at(5, 5)] == -2048, "no land is far down");
 
         const auto a = SimplifyLand(left), b = SimplifyLand(right);

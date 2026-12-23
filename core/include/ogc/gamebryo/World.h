@@ -66,6 +66,8 @@ namespace ogc::gamebryo
         // and their models: one each. Distant meshes can use them.
         std::vector<std::pair<std::uint32_t, std::string>> standIns;
         std::vector<Object> objects;  // enabled at the start of a game
+        // The objects of the worldspaces on this one's land, by FormID: its cities.
+        std::map<std::uint32_t, std::vector<Object>> cities;
         std::map<std::string, std::size_t> notes;  // what was skipped, and why
     };
 
