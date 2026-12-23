@@ -19,15 +19,15 @@ Tamriel, the mesh sampled every 128 units:
 
 | Mesh | more than 32 units | more than 128 |
 |---|---:|---:|
-| ours | 0.02% | 0.00% |
+| ours | 0.00% | 0.00% |
 | Unofficial Oblivion Patch | 27.1% | 6.9% |
 | base game | 35.6% | 16.9% |
 
-Ours is a median of 3 to 23 units below the ground, by quad, and at most 86 at the 95th
-percentile. It has about 42,000 triangles in a full quad; the patch's have about 40,000.
+Ours is a median of 2 to 18 units below the ground, by quad, and at most 71 at the 95th
+percentile. It has 65,535 triangles in a full quad; the patch's have about 40,000.
 
-**Confirmed** in game (2026-12-22, 1920x1080, 12 cells, the patch's meshes and ours, one
-run each; captures in `captures/private/oblivion/lod*`):
+**Confirmed** in game (2026-12-22, 1920x1080, 12 cells, the patch's meshes and our first
+ones, one run each; captures in `captures/private/oblivion/lod*`):
 
 - Tamriel -46 1, looking north: the smooth patches without grass are there with the
   patch's meshes and gone with ours.
@@ -35,14 +35,32 @@ run each; captures in `captures/private/oblivion/lod*`):
   middle of the map (0 0) or in the Shivering Isles (0 0). Horizons look the same.
 - Frame times are the same: medians of 2.2 to 4.2 ms with the patch, 2.2 to 3.9 with ours.
 
+## The hole at the edge of the loaded cells
+
+A player saw through the world near Anvil, with the camera outside the loaded cells.
+
+- **Confirmed** in the vertex shader `SLS2001.vso`: points strictly inside the loaded
+  area sink by 2048 units, points on its border stay. In our first meshes 10,554 of
+  42,261 triangles of quad -64 -32 crossed a cell border (the patch: 0; the base game:
+  200 of 16,840), and were pulled down with them.
+- Now every cell is triangulated for itself, shares the points on its border, and has
+  a point in its middle, so that it sinks as a whole. A test checks it.
+- **Confirmed** with the shader's rule on that quad, 300 places: 126 triangles outside the
+  loaded cells were pulled down on average, now 0.
+- **Confirmed** in game from two places outside the loaded cells (-46 -7 and -47 -7, the
+  player at -46 -4, `captures/private/oblivion/hole4-*`): the hole is there with the first
+  meshes and gone with the new ones. From inside the loaded cells it did not show.
+
 **Confirmed** for the 68 files: every quad is covered exactly once, right side up, and
 all 72 shared edges have the same points. The Windows build and 1 or 6 threads give the
 same bytes (tried on the Shivering Isles).
 
 ## How ours is made
 
-- Points are added where the mesh is worst, in a Delaunay triangulation. Land over grass
-  counts four times land under it. Then the heights are fitted to the land.
+- Points are added where the mesh is worst, in a Delaunay triangulation of each cell. Land
+  over grass counts four times land under it. On cell borders all errors count more, and
+  most of all land over the ground, which would be a wall where the loaded cells end.
+  Then the heights are fitted to the land.
 - The points on a quad's edge depend on that edge only, so neighbours meet.
 - Only meshes the game has already are replaced: others would have no texture.
 - Cells without land are at -2048, as in the patch's sea.
@@ -59,8 +77,7 @@ same bytes (tried on the Shivering Isles).
 - `fLODLandVerticalBias:LOD` (default 0) moves all distant land up or down
   (`Main.cpp:3565`). Computed: -128 would leave 9% of the plants near -46 1 under the
   patch's mesh, with the rest floating as much. Not needed, and not tried in game.
-- The game gives the shader the loaded area (`SetLoadedRange`). **Hypothesis:** the
-  mesh is cut away there.
+- The game gives the shader the loaded area (`SetLoadedRange`), which sinks the land there.
 
 **Confirmed** in `Oblivion.exe` (0x004ED4D4 to 0x004ED515): the mesh is moved to the
 quad's corner only if it is there when `BuildMesh` returns. **Inference:** it loads in the
@@ -70,13 +87,28 @@ but its `60.-96.00` is like the base game's. Ours are too: right in either case.
 
 **Confirmed** from the files: NIF 20.0.0.5, user version 11, `NiTriStrips` and
 `NiTriStripsData`, no normals, one strip. The strip's triangles are counted in 16 bits,
-with the empty ones that join its parts: 65,535 at most.
+with the empty ones that join its parts: 65,535 at most. Ours is a `NiTriShape`, which the
+game takes too and which has no empty ones; tes4ll's best setting also writes those.
 
 ## Not done
 
 - **Unknown:** the view from the ground: the one place tried was inside a tree.
 - **Unknown:** lists with mods that change land. The textures still show the old land.
 - **Unknown:** meshes for quads the game has none for; they need textures first.
-- Textures, objects (`_far.nif`, `distantlod\*.lod`) and trees. For objects, read
-  [slowLODGen](https://github.com/slowpard/slowLODGen) `cb5f850` for facts: it merges the
-  meshes of a cell for fewer draw calls. No licence for its own code found: copy nothing.
+- Textures, objects (`_far.nif`, `distantlod\*.lod`) and trees.
+
+## Other tools
+
+- [tes4ll](https://github.com/Gruftikus/tes4ll) `98404f6`, GPL-3.0: makes land meshes,
+  normal maps and colour maps for Oblivion. Learn from it; copying code would put ours
+  under the GPL. Its manual (`REFERENCE_MANUAL-tes4ll.pdf`, I.c) explains the sinking.
+  Its `ultimate` setting puts 18,000 points in a quad, and more on cell borders until
+  they are within 80 units ("wall remover"). For textures: it shrinks each ground texture
+  to 4 x 4 pixels, blends those by the land's layers, and makes 1024 to 4096 pixels
+  for each quad.
+- [slowLODGen](https://github.com/slowpard/slowLODGen) `cb5f850`, no licence for its own
+  code found: copy nothing. Objects only; it says to use tes4ll for land. It
+  merges the `_far.nif` meshes of a cell into one, up to 3 times the frame rate by its
+  own tests, and leaves out what is under water. The `.lod` files name objects by
+  their full FormID, so they break when the load order changes. Only its README and
+  settings were read, not yet its code.

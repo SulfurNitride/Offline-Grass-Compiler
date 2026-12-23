@@ -1,5 +1,13 @@
 # Research log
 
+## 2026-12-22 - Oblivion sinks its distant land inside the loaded cells
+
+**Confirmed** in the game's vertex shader `SLS2001.vso` (`shaderpackage019.sdp`): a point
+of the distant land strictly inside the loaded area (`HighDetailRange`) is lowered by
+2048 units; one on its border is not. The land is not cut away, as was the
+hypothesis. So no triangle may cross a cell border. tes4ll's manual says the same.
+[E-oblivion-land-lod](experiments/E-oblivion-land-lod.md).
+
 ## 2026-12-22 - Oblivion's distant land: placement, shift and size
 
 **Confirmed** (code of `Oblivion.exe`, 0x004ED4F8): the game moves a land mesh to its

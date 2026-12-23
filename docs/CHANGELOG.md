@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-22 - No holes at the edge of the loaded land in Oblivion
+
+- `--land-lod`: a player saw through the world where the loaded cells end. The game
+  sinks the distant land inside them, and triangles that crossed a cell border were
+  pulled down with it. Now none does. **Build the meshes again.**
+- Plain triangles instead of one strip: 65,535 in a full mesh, was about 42,000. In
+  Tamriel 0.00% of the plants are more than 32 units under the distant land.
+- [tes4ll and slowLODGen](experiments/E-oblivion-land-lod.md) are reviewed.
+
 ## 2026-12-22 - Oblivion's distant land, made from the real land
 
 - `oblivion_grass_compiler --land-lod FOLDER` also makes the distant land meshes, from

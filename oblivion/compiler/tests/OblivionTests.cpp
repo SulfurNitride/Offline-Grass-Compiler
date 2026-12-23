@@ -203,19 +203,15 @@ namespace
         Check(LandOfQuad(world, {}, {}, 0, kLodCells).heights[at(5, 5)] == -2048, "no land is far down");
 
         const auto a = SimplifyLand(left), b = SimplifyLand(right);
-        Check(a.strip.size() - 2 <= 65535 && a.triangles.size() > 30000, "fills the strip");
-        // The strip is the same triangles, the same way up.
-        std::vector<std::array<std::uint16_t, 3>> strip, list = a.triangles;
-        for (std::size_t i = 2; i < a.strip.size(); ++i) {
-            std::array<std::uint16_t, 3> t{ a.strip[i - 2], a.strip[i - 1], a.strip[i] };
-            if (i % 2) std::swap(t[1], t[2]);
-            if (t[0] != t[1] && t[1] != t[2] && t[0] != t[2]) strip.push_back(t);
+        Check(a.triangles.size() <= 65535 && a.triangles.size() > 60000, "fills the mesh");
+        bool inside = true;
+        for (const auto& t : a.triangles) {
+            for (const std::size_t axis : { 0u, 1u }) {
+                const auto range = std::minmax({ a.vertices[t[0]][axis], a.vertices[t[1]][axis], a.vertices[t[2]][axis] });
+                inside &= range.second <= (std::floor(range.first / 4096) + 1) * 4096;
+            }
         }
-        for (auto* triangles : { &strip, &list }) {
-            for (auto& t : *triangles) std::rotate(t.begin(), std::min_element(t.begin(), t.end()), t.end());
-            std::sort(triangles->begin(), triangles->end());
-        }
-        Check(strip == list, "strip and triangles agree");
+        Check(inside, "no triangle crosses the border of a cell");
         double area = 0;
         bool up = true;
         for (const auto& t : a.triangles) {
@@ -238,7 +234,7 @@ namespace
 
         LodLand flat{ std::vector<float>(left.heights.size(), 64.0f), std::vector<std::uint8_t>(left.grass.size()) };
         const auto plain = SimplifyLand(flat);
-        Check(plain.triangles.size() == 2 && plain.vertices[0][2] == 64, "flat land is two triangles");
+        Check(plain.triangles.size() == 4096 && plain.vertices[0][2] == 64, "flat land is four triangles a cell");
         const auto nif = LodNif(a, -131072, 0);
         const auto directory = ogc::DecodeOblivionNifBlockDirectory(std::as_bytes(std::span(nif)));
         Check(bool(directory) && directory.directory.Blocks().size() == 2, "a file that can be read");

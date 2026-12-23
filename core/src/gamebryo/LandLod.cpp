@@ -18,9 +18,12 @@ namespace ogc::gamebryo
     namespace
     {
         constexpr int kLast = kLodSide - 1;
-        constexpr std::size_t kMaxStrip = 65535;  // NiTriStripsData counts in 16 bits
+        constexpr int kCell = 32;  // land points along a cell
+        constexpr std::size_t kMaxTriangles = 65535;  // NiTriShapeData counts in 16 bits
         // Land over grass hides it; land under it only shows a gap from the side.
         constexpr double kOverGrass = 4.0;
+        // Where a loaded cell ends, distant land over the real land is a wall.
+        constexpr double kOverBorder = 8.0, kUnderBorder = 2.0;
         constexpr double kFlatEnough = 6.0;  // units; no more triangles for less
         constexpr double kEdgeOver = 12.0, kEdgeUnder = 36.0;
         constexpr int kFitPasses = 24;
@@ -72,18 +75,34 @@ namespace ogc::gamebryo
         public:
             explicit Simplifier(const LodLand& land) : land_(land), vertexAt_(land.heights.size(), -1)
             {
-                AddVertex({ 0, 0 });
-                AddVertex({ kLast, 0 });
-                AddVertex({ kLast, kLast });
-                AddVertex({ 0, kLast });
-                triangles_.push_back({ { 0, 1, 2 }, { -1, -1, 1 } });
-                triangles_.push_back({ { 0, 2, 3 }, { 0, -1, -1 } });
-                Measure(0);
-                Measure(1);
+                // Two triangles for each cell: 2 n below the diagonal, 2 n + 1 above it.
+                for (int y = 0; y <= kLodCells; ++y) {
+                    for (int x = 0; x <= kLodCells; ++x) AddVertex({ x * kCell, y * kCell });
+                }
+                const auto triangle = [](int x, int y, int upper) {
+                    if (x < 0 || y < 0 || x >= kLodCells || y >= kLodCells) return -1;
+                    return (y * kLodCells + x) * 2 + upper;
+                };
+                for (int y = 0; y < kLodCells; ++y) {
+                    for (int x = 0; x < kLodCells; ++x) {
+                        const int v = y * (kLodCells + 1) + x, above = v + kLodCells + 1;
+                        triangles_.push_back({ { v, v + 1, above + 1 },
+                            { triangle(x, y - 1, 1), triangle(x + 1, y, 1), triangle(x, y, 1) } });
+                        triangles_.push_back({ { v, above + 1, above },
+                            { triangle(x, y, 0), triangle(x, y + 1, 0), triangle(x - 1, y, 0) } });
+                    }
+                }
+                for (int i = 0; i < kLodCells * kLodCells * 2; ++i) Measure(i);
                 for (int side = 0; side < 4; ++side) {
-                    std::vector<int> cuts;
-                    CutEdge(side, 0, kLast, cuts);
-                    for (const int cut : cuts) Insert(OnEdge(side, cut));
+                    for (int from = 0; from < kLast; from += kCell) {
+                        std::vector<int> cuts;
+                        CutEdge(side, from, from + kCell, cuts);
+                        for (const int cut : cuts) InsertInCell(OnEdge(side, cut));
+                    }
+                }
+                // A cell without a point inside would not sink as a whole.
+                for (int y = kCell / 2; y < kLast; y += kCell) {
+                    for (int x = kCell / 2; x < kLast; x += kCell) InsertInCell({ x, y });
                 }
             }
 
@@ -94,17 +113,8 @@ namespace ogc::gamebryo
                     const auto next = worst_.top();
                     worst_.pop();
                     if (next.version != triangles_[std::size_t(next.triangle)].version) continue;
-                    Insert(next.point);
+                    Insert(next.point, next.triangle);
                 }
-            }
-
-            std::vector<std::array<std::uint16_t, 3>> Triangles() const
-            {
-                std::vector<std::array<std::uint16_t, 3>> list;
-                for (const auto& t : triangles_) {
-                    list.push_back({ std::uint16_t(t.v[0]), std::uint16_t(t.v[1]), std::uint16_t(t.v[2]) });
-                }
-                return list;
             }
 
             LodMesh Mesh() const
@@ -115,7 +125,9 @@ namespace ogc::gamebryo
                     mesh.vertices.push_back({ float(points_[i].x) * kLodSpacing,
                         float(points_[i].y) * kLodSpacing, float(std::floor(z[i])) });
                 }
-                mesh.triangles = Triangles();
+                for (const auto& t : triangles_) {
+                    mesh.triangles.push_back({ std::uint16_t(t.v[0]), std::uint16_t(t.v[1]), std::uint16_t(t.v[2]) });
+                }
                 return mesh;
             }
 
@@ -142,8 +154,18 @@ namespace ogc::gamebryo
 
             double Cost(int x, int y, double over) const
             {
-                if (over <= 0) return -over;
-                return land_.grass[At(x, y)] ? over * kOverGrass : over;
+                return std::abs(over) * Weight(x, y, over);
+            }
+
+            double Weight(int x, int y, double over) const
+            {
+                if (x % kCell == 0 || y % kCell == 0) return over > 0 ? kOverBorder : kUnderBorder;
+                return over > 0 && land_.grass[At(x, y)] ? kOverGrass : 1.0;
+            }
+
+            static bool OnBorder(Point a, Point b)
+            {
+                return (a.x == b.x && a.x % kCell == 0) || (a.y == b.y && a.y % kCell == 0);
             }
 
             static Point OnEdge(int side, int i)
@@ -214,25 +236,25 @@ namespace ogc::gamebryo
                 }
             }
 
-            // Walks to the triangle with p, from the one changed last.
-            int Find(Point p) const
+            // Walks from the cell's first triangle, which stays in the cell.
+            void InsertInCell(Point p)
             {
-                int at = last_;
+                const int x = std::min(p.x / kCell, kLodCells - 1), y = std::min(p.y / kCell, kLodCells - 1);
+                int at = (y * kLodCells + x) * 2;
                 for (std::size_t steps = 0; steps <= triangles_.size(); ++steps) {
                     const auto& t = triangles_[std::size_t(at)];
                     int next = -1;
                     for (std::size_t i = 0; i < 3 && next < 0; ++i) {
                         if (Cross(P(t.v[i]), P(t.v[(i + 1) % 3]), p) < 0) next = t.to[i];
                     }
-                    if (next < 0) return at;
+                    if (next < 0) return Insert(p, at);
                     at = next;
                 }
                 throw std::logic_error("land LOD: point not found");
             }
 
-            void Insert(Point p)
+            void Insert(Point p, int first)
             {
-                const int first = Find(p);
                 const int v = AddVertex(p);
                 const auto t = triangles_[std::size_t(first)];
                 std::vector<int> changed;
@@ -275,7 +297,6 @@ namespace ogc::gamebryo
                         changed.push_back(d);
                     }
                 }
-                last_ = first;
                 auto pending = changed;
                 while (!pending.empty()) {
                     const int at = pending.back();
@@ -294,7 +315,7 @@ namespace ogc::gamebryo
                 std::size_t i = 0;
                 while (t.v[i] != v) ++i;
                 const int a = t.v[(i + 1) % 3], b = t.v[(i + 2) % 3], other = t.to[(i + 1) % 3];
-                if (other < 0) return;
+                if (other < 0 || OnBorder(P(a), P(b))) return;
                 auto& o = triangles_[std::size_t(other)];
                 std::size_t j = 0;
                 while (o.v[j] == a || o.v[j] == b) ++j;
@@ -324,7 +345,7 @@ namespace ogc::gamebryo
                         const auto a = std::size_t(t.v[0]), b = std::size_t(t.v[1]), c = std::size_t(t.v[2]);
                         Scan(points_[a], points_[b], points_[c], [&](int x, int y, double wa, double wb, double wc) {
                             const double over = wa * z[a] + wb * z[b] + wc * z[c] - Ground({ x, y });
-                            const double w = over > 0 && land_.grass[At(x, y)] ? kOverGrass * kOverGrass : 1.0;
+                            const double weigh = Weight(x, y, over), w = weigh * weigh;
                             pull[a] += w * wa * over;
                             pull[b] += w * wb * over;
                             pull[c] += w * wc * over;
@@ -347,111 +368,7 @@ namespace ogc::gamebryo
             std::vector<int> vertexAt_;
             std::vector<Triangle> triangles_;
             std::priority_queue<Worst> worst_;
-            int last_{};
         };
-
-        // One strip over every triangle, joined by empty triangles. Starts where
-        // the fewest neighbours are left, and takes the longest of the three ways.
-        std::vector<std::uint16_t> MakeStrip(const std::vector<std::array<std::uint16_t, 3>>& triangles)
-        {
-            const int count = int(triangles.size());
-            std::vector<std::pair<std::uint32_t, int>> edges;  // from << 16 | to, triangle
-            for (int t = 0; t < count; ++t) {
-                for (int i = 0; i < 3; ++i) {
-                    const auto& v = triangles[std::size_t(t)];
-                    edges.push_back({ std::uint32_t(v[std::size_t(i)]) << 16 | v[std::size_t((i + 1) % 3)], t });
-                }
-            }
-            std::sort(edges.begin(), edges.end());
-            const auto across = [&](std::uint16_t from, std::uint16_t to) {
-                const std::pair<std::uint32_t, int> key{ std::uint32_t(from) << 16 | to, 0 };
-                const auto found = std::lower_bound(edges.begin(), edges.end(), key);
-                return found != edges.end() && found->first == key.first ? found->second : -1;
-            };
-            std::vector<int> used(triangles.size(), -1);  // the try that took it; count: taken
-            const int taken = count * 3 + 3;
-            const auto left = [&](int t) {
-                int free = 0;
-                const auto& v = triangles[std::size_t(t)];
-                for (std::size_t i = 0; i < 3; ++i) {
-                    const int next = across(v[(i + 1) % 3], v[i]);
-                    free += next >= 0 && used[std::size_t(next)] != taken;
-                }
-                return free;
-            };
-            std::array<std::vector<int>, 4> queue;
-            for (int t = count - 1; t >= 0; --t) queue[std::size_t(left(t))].push_back(t);
-
-            std::vector<std::uint16_t> strip;
-            int attempt = 0;
-            for (;;) {
-                int start = -1;
-                for (std::size_t n = 0; n < 4 && start < 0; ++n) {
-                    while (!queue[n].empty() && start < 0) {
-                        const int t = queue[n].back();
-                        queue[n].pop_back();
-                        if (used[std::size_t(t)] != taken && left(t) == int(n)) start = t;
-                    }
-                }
-                if (start < 0) break;
-                std::vector<std::uint16_t> best;
-                std::vector<int> bestPath;
-                for (std::size_t turn = 0; turn < 3; ++turn) {
-                    ++attempt;
-                    const auto& v = triangles[std::size_t(start)];
-                    std::vector<std::uint16_t> run{ v[turn], v[(turn + 1) % 3], v[(turn + 2) % 3] };
-                    std::vector<int> path{ start };
-                    used[std::size_t(start)] = attempt;
-                    for (;;) {
-                        // The next triangle has the last two points; odd ones are turned round.
-                        const auto free = [&](int next) {
-                            return next >= 0 && used[std::size_t(next)] != taken && used[std::size_t(next)] != attempt;
-                        };
-                        auto a = run[run.size() - 2];
-                        const auto b = run.back();
-                        int next = run.size() % 2 ? across(b, a) : across(a, b);
-                        if (!free(next)) {
-                            // Turn: p a b becomes p a p b, and goes on over p b.
-                            const auto p = run[run.size() - 3];
-                            next = run.size() % 2 ? across(p, b) : across(b, p);
-                            if (p == a || p == b || !free(next)) break;
-                            run.back() = p;
-                            run.push_back(b);
-                            a = p;
-                        }
-                        const auto& n = triangles[std::size_t(next)];
-                        for (const auto p : n) {
-                            if (p != a && p != b) {
-                                run.push_back(p);
-                                break;
-                            }
-                        }
-                        used[std::size_t(next)] = attempt;
-                        path.push_back(next);
-                    }
-                    if (path.size() > bestPath.size()) {
-                        best = std::move(run);
-                        bestPath = std::move(path);
-                    }
-                }
-                if (!strip.empty()) {
-                    const auto last = strip.back();
-                    strip.push_back(last);
-                    strip.push_back(best.front());
-                    if (strip.size() % 2) strip.push_back(best.front());  // keep which side is up
-                }
-                strip.insert(strip.end(), best.begin(), best.end());
-                for (const int t : bestPath) used[std::size_t(t)] = taken;
-                for (const int t : bestPath) {
-                    const auto& v = triangles[std::size_t(t)];
-                    for (std::size_t i = 0; i < 3; ++i) {
-                        const int next = across(v[(i + 1) % 3], v[i]);
-                        if (next >= 0 && used[std::size_t(next)] != taken) queue[std::size_t(left(next))].push_back(next);
-                    }
-                }
-            }
-            return strip;
-        }
 
         struct Writer
         {
@@ -476,19 +393,9 @@ namespace ogc::gamebryo
         if (land.heights.size() != size || land.grass.size() != size) {
             throw std::invalid_argument("land LOD: wrong size");
         }
-        // The empty triangles between the runs of a strip count too, and how many
-        // there are is only known afterwards.
-        for (std::size_t count = 60000;;) {
-            Simplifier simplifier(land);
-            simplifier.Refine(count);
-            auto strip = MakeStrip(simplifier.Triangles());
-            if (strip.size() - 2 <= kMaxStrip) {
-                auto mesh = simplifier.Mesh();
-                mesh.strip = std::move(strip);
-                return mesh;
-            }
-            count = std::min(count * 99 / 100, count * kMaxStrip / strip.size() * 995 / 1000);
-        }
+        Simplifier simplifier(land);
+        simplifier.Refine(kMaxTriangles);
+        return simplifier.Mesh();
     }
 
     LodLand LandOfQuad(const World& world, const std::vector<CellCoordinates>& cells,
@@ -592,8 +499,8 @@ namespace ogc::gamebryo
         nif.Add(std::uint8_t(1));
         nif.Add(std::uint8_t(0));
         nif.Add(std::uint16_t(2));
-        nif.Text("NiTriStrips");
-        nif.Text("NiTriStripsData");
+        nif.Text("NiTriShape");
+        nif.Text("NiTriShapeData");
         nif.Add(std::uint16_t(0));
         nif.Add(std::uint16_t(1));
         nif.Add(std::uint32_t(0));  // groups
@@ -636,11 +543,13 @@ namespace ogc::gamebryo
         }
         nif.Add(std::uint16_t(0));  // consistency
         nif.Add(std::int32_t(-1));  // additional data
-        nif.Add(std::uint16_t(mesh.strip.size() - 2));
-        nif.Add(std::uint16_t(1));
-        nif.Add(std::uint16_t(mesh.strip.size()));
+        nif.Add(std::uint16_t(mesh.triangles.size()));
+        nif.Add(std::uint32_t(mesh.triangles.size() * 3));
         nif.Add(std::uint8_t(1));
-        for (const auto index : mesh.strip) nif.Add(index);
+        for (const auto& triangle : mesh.triangles) {
+            for (const auto index : triangle) nif.Add(index);
+        }
+        nif.Add(std::uint16_t(0));  // match groups
 
         nif.Add(std::uint32_t(1));  // roots
         nif.Add(std::uint32_t(0));

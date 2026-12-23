@@ -27,11 +27,12 @@ namespace ogc::gamebryo
     {
         std::vector<std::array<float, 3>> vertices;            // from the quad's corner
         std::vector<std::array<std::uint16_t, 3>> triangles;   // counter-clockwise from above
-        std::vector<std::uint16_t> strip;                      // the same, as one strip
     };
 
-    // As close to the land as one strip allows, and rather under grass than over
-    // it. Quads that share an edge get the same points on it.
+    // As close to the land as one mesh allows, and rather under grass than over
+    // it. Quads that share an edge get the same points on it. The game sinks the
+    // points inside the loaded cells by 2048 units, so no triangle crosses the
+    // border of a cell: it would be pulled down and leave a hole.
     LodMesh SimplifyLand(const LodLand& land);
 
     // The land of the quad whose south-west cell is x, y, with the grass on it.
@@ -39,7 +40,8 @@ namespace ogc::gamebryo
     LodLand LandOfQuad(const World& world, const std::vector<CellCoordinates>& cells,
         const std::vector<PlacedCell>& placed, int x, int y);
 
-    // The file as the base game's are: points from the corner, and a translation.
+    // The file: points from the corner, and a translation, as the base game has;
+    // but plain triangles, of which it can hold more than of a strip.
     std::string LodNif(const LodMesh& mesh, float cornerX, float cornerY);
 
     // Writes the meshes of a worldspace below a Data folder: only those the game
