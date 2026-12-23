@@ -47,7 +47,7 @@ namespace ogc
         [[nodiscard]] bool IsCanonicalVirtualPath(
             std::string_view path) noexcept
         {
-            const auto normalized = NormalizeGrassModelVirtualPath(path);
+            const auto normalized = NormalizeDataVirtualPath(path);
             return normalized && normalized.path == path;
         }
 
@@ -222,8 +222,9 @@ namespace ogc
             std::map<std::string, IndexedAsset> entries_;
         };
 
-        [[nodiscard]] bool IsMeshesRelativePath(
-            const std::filesystem::path& relativePath)
+        [[nodiscard]] bool IsBelow(
+            const std::filesystem::path& relativePath,
+            std::string_view folder)
         {
             const auto iterator = relativePath.begin();
             if (iterator == relativePath.end()) {
@@ -231,11 +232,12 @@ namespace ogc
             }
             std::string first = iterator->generic_string();
             std::ranges::transform(first, first.begin(), FoldAscii);
-            return first == "meshes";
+            return first == folder;
         }
     }
 
-    VirtualAssetPathResult NormalizeGrassModelVirtualPath(
+    static VirtualAssetPathResult NormalizeBelow(
+        std::string_view root,
         std::string_view modelPath)
     {
         if (modelPath.empty()) {
@@ -285,8 +287,8 @@ namespace ogc
             componentStart = index + 1;
         }
 
-        if (components.front() != "meshes") {
-            components.insert(components.begin(), "meshes");
+        if (components.front() != root) {
+            components.insert(components.begin(), std::string(root));
         }
         if (components.size() < 2) {
             return { {}, "GRAS model path has no asset component" };
@@ -302,6 +304,25 @@ namespace ogc
         return { std::move(normalized), {} };
     }
 
+    VirtualAssetPathResult NormalizeGrassModelVirtualPath(
+        std::string_view modelPath)
+    {
+        return NormalizeBelow("meshes", modelPath);
+    }
+
+    VirtualAssetPathResult NormalizeTextureVirtualPath(
+        std::string_view texturePath)
+    {
+        return NormalizeBelow("textures", texturePath);
+    }
+
+    VirtualAssetPathResult NormalizeDataVirtualPath(std::string_view path)
+    {
+        std::string first(path.substr(0, path.find_first_of("/\\")));
+        std::ranges::transform(first, first.begin(), FoldAscii);
+        return NormalizeBelow(first == "textures" ? "textures" : "meshes", path);
+    }
+
     AssetSourceCreateResult CreateInMemoryAssetSource(
         std::string sourceName,
         std::vector<MemoryAssetEntry> entries)
@@ -312,7 +333,7 @@ namespace ogc
         std::map<std::string, MemoryAssetEntry> indexed;
         for (auto& entry : entries) {
             const auto location = entry.virtualPath;
-            const auto normalized = NormalizeGrassModelVirtualPath(
+            const auto normalized = NormalizeDataVirtualPath(
                 entry.virtualPath);
             if (!normalized) {
                 return {
@@ -344,7 +365,8 @@ namespace ogc
 
     AssetSourceCreateResult CreateLooseDirectoryAssetSource(
         std::string sourceName,
-        const std::filesystem::path& root)
+        const std::filesystem::path& root,
+        bool textures)
     {
         if (const auto error = ValidateSourceName(sourceName); !error.empty()) {
             return { {}, error };
@@ -373,9 +395,10 @@ namespace ogc
                 }
                 error.clear();
             } else if (std::filesystem::is_regular_file(status) &&
-                       IsMeshesRelativePath(relativePath)) {
+                       (IsBelow(relativePath, "meshes") ||
+                        (textures && IsBelow(relativePath, "textures")))) {
                 const auto location = relativePath.generic_string();
-                const auto normalized = NormalizeGrassModelVirtualPath(location);
+                const auto normalized = NormalizeDataVirtualPath(location);
                 if (!normalized) {
                     return {
                         {},
@@ -386,7 +409,12 @@ namespace ogc
                 const auto [existing, inserted] = indexed.emplace(
                     normalized.path,
                     IndexedAsset{ entryPath, location });
-                if (!inserted) {
+                if (!inserted && existing->first.starts_with("textures/")) {
+                    // Only colours are read from them: no reason to refuse a mod.
+                    if (location < existing->second.location) {
+                        existing->second = IndexedAsset{ entryPath, location };
+                    }
+                } else if (!inserted) {
                     return {
                         {},
                         "case-insensitive loose asset collision for '" +
@@ -410,11 +438,10 @@ namespace ogc
         };
     }
 
-    AssetReadResult ResolveGrassModelAsset(
-        std::string_view modelPath,
+    static AssetReadResult Resolve(
+        const VirtualAssetPathResult& normalized,
         std::span<const AssetSourcePtr> orderedSources)
     {
-        const auto normalized = NormalizeGrassModelVirtualPath(modelPath);
         if (!normalized) {
             return {
                 AssetReadStatus::error,
@@ -456,5 +483,19 @@ namespace ogc
             {},
             {},
         };
+    }
+
+    AssetReadResult ResolveGrassModelAsset(
+        std::string_view modelPath,
+        std::span<const AssetSourcePtr> orderedSources)
+    {
+        return Resolve(NormalizeGrassModelVirtualPath(modelPath), orderedSources);
+    }
+
+    AssetReadResult ResolveTextureAsset(
+        std::string_view texturePath,
+        std::span<const AssetSourcePtr> orderedSources)
+    {
+        return Resolve(NormalizeTextureVirtualPath(texturePath), orderedSources);
     }
 }

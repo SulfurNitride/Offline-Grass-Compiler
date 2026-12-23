@@ -1,8 +1,8 @@
 # Experiment: land LOD for Oblivion that does not bury the grass
 
-- Status: Answered; the shape is built and seen in game
+- Status: Answered; shape and textures are built and seen in game
 - Priority: P1
-- Next: textures, then objects and trees (see "Not done")
+- Next: objects, then trees (see "Not done")
 
 ## Question
 
@@ -65,6 +65,29 @@ same bytes (tried on the Shivering Isles).
 - Only meshes the game has already are replaced: others would have no texture.
 - Cells without land are at -2048, as in the patch's sea.
 
+## Textures
+
+Colours, 2048 pixels along a quad (`core/src/gamebryo/LandTexture.cpp`): the mean colour of
+each ground texture, mixed by the land's layers, times the vertex colours. Land without a
+texture has `Landscape\Default.dds`. Then the grass the compiler placed there, by the mean
+colour of its texture and its size. Normals, 1024 pixels: those of the land.
+
+- **Confirmed** in the pixel shaders `SLS2001.pso` (distant) and `SLS2068.pso` (the fade of
+  the loaded land into it): colour = texture x light x (0.5 + 0.5 x noise), the noise being
+  `Textures\Effects\terrainnoise.dds`, 20 times along a quad. It darkens to 0.857 on
+  average, so our colours are divided by that.
+- **Confirmed:** the first row of the texture is the south, the normals are in the world's
+  axes. Ours correlate with the base game's at 0.60 to 0.85 in two quads, and at 0.09 or
+  less when turned upside down.
+- **Confirmed** in game (10 views, one run each, `captures/private/oblivion/tex*`): roads
+  go on into the distance, hills beyond the grass have its colour, and white patches around
+  ruins are gone. Frame times are the same (1.2 to 3.0 ms, was 1.3 to 3.1).
+- An approximation: how much ground a plant hides is an estimate from its model's size,
+  not measured. Mean colours have no pattern of their own; near it is the game's noise that
+  gives the land its grain.
+- The base game's colours are darker (mean 98 against our 121 in green, quad -64 -32): its
+  textures have trees drawn on them. Ours have none, because trees stand there already.
+
 ## How the game does it
 
 **Confirmed** in `tes4decomp-public` 56de3ba, `TESTerrainLODManager.cpp` and
@@ -93,9 +116,10 @@ game takes too and which has no empty ones; tes4ll's best setting also writes th
 ## Not done
 
 - **Unknown:** the view from the ground: the one place tried was inside a tree.
-- **Unknown:** lists with mods that change land. The textures still show the old land.
-- **Unknown:** meshes for quads the game has none for; they need textures first.
-- Textures, objects (`_far.nif`, `distantlod\*.lod`) and trees.
+- **Unknown:** lists with mods that change land.
+- **Unknown:** quads the game has no mesh for: we make none.
+- Mod Organizer's window has no switch for `--land-lod` yet.
+- Objects (`_far.nif`, `distantlod\*.lod`) and trees.
 
 ## Other tools
 

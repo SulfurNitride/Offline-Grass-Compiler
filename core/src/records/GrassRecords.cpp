@@ -12,6 +12,7 @@ namespace ogc
         constexpr std::uint32_t kObjectBounds = 0x444E424Fu;
         constexpr std::uint32_t kModel = 0x4C444F4Du;
         constexpr std::uint32_t kData = 0x41544144u;
+        constexpr std::uint32_t kIcon = 0x4E4F4349u;
         constexpr std::uint32_t kGrassLink = 0x4D414E47u;
         constexpr std::size_t kGrassDataSize = 32;
 
@@ -116,6 +117,8 @@ namespace ogc
                 subrecord.dataSize);
             if (subrecord.type == kEditorId) {
                 result.value.editorId = ReadString(data);
+            } else if (subrecord.type == kIcon) {
+                result.value.texture = ReadString(data);
             } else if (subrecord.type == kGrassLink) {
                 if (data.size() != sizeof(std::uint32_t)) {
                     result.error = "LTEX GNAM must contain exactly one FormID";

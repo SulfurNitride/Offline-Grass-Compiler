@@ -2,6 +2,7 @@
 #include "../src/Oblivion.h"
 
 #include "ogc/gamebryo/LandLod.h"
+#include "ogc/gamebryo/LandTexture.h"
 #include "ogc/gamebryo/Objects.h"
 #include "ogc/gamebryo/Placement.h"
 
@@ -239,6 +240,49 @@ namespace
         const auto directory = ogc::DecodeOblivionNifBlockDirectory(std::as_bytes(std::span(nif)));
         Check(bool(directory) && directory.directory.Blocks().size() == 2, "a file that can be read");
     }
+
+    void TestLandTexture()
+    {
+        // Blocks of one colour, and a slow change, survive the file.
+        std::vector<Color> pixels(64 * 64);
+        for (std::size_t i = 0; i < pixels.size(); ++i) {
+            pixels[i] = i % 64 < 32 ? Color{ 200, 100, 50 } : Color{ float(i / 64) * 4, 128, 255 - float(i / 64) * 4 };
+        }
+        const auto file = EncodeDds(pixels, 64);
+        Check(file.size() == 128 + (256 + 64 + 16 + 4 + 1 + 1 + 1) * 8, "all levels of a texture");
+        const auto picture = DecodeDds(std::as_bytes(std::span(file)));
+        Check(picture && picture->width == 64 && picture->height == 64, "a texture that can be read");
+        float worst = 0;
+        for (std::size_t i = 0; picture && i < pixels.size(); ++i) {
+            for (std::size_t c = 0; c < 3; ++c) worst = std::max(worst, std::abs(float(picture->pixels[i * 4 + c]) - pixels[i][c]));
+        }
+        Check(worst <= 8, "colours are kept");
+        Check(!DecodeDds(std::as_bytes(std::span(file)).first(200)), "a short texture is refused");
+
+        // Half of a cell has another texture; grass covers one place.
+        World world;
+        Land land;
+        land.colors.fill(255);
+        for (std::size_t i = 0; i < land.normals.size(); i += 3) land.normals[i] = land.normals[i + 2] = 90;
+        land.base = { 1, 2, 1, 2 };
+        world.lands[{ 0, 0 }] = land;
+        LandLook look;
+        look.textures = { { 0, { 1, 1, 1 } }, { 1, { 40, 80, 120 } }, { 2, { 100, 20, 60 } } };
+        look.grasses[7] = { { 200, 200, 0 }, 1e9f };
+        look.noise = 0.5f;
+        PlacedCell cell;
+        cell.chunks.push_back({ 0, 7, { Plant{ 32, 32, 0, {}, 255 } } });
+        const auto colors = LandColors(world, look, { { { 0, 0 }, &cell } }, 0, 0, 2048);
+        const auto near = [](const Color& a, const Color& b) {
+            return std::abs(a[0] - b[0]) + std::abs(a[1] - b[1]) + std::abs(a[2] - b[2]) < 1;
+        };
+        Check(near(colors[20 * 2048 + 10], { 80, 160, 240 }) && near(colors[20 * 2048 + 50], { 200, 40, 120 }),
+            "the ground has its textures' colours, lighter by the noise");
+        Check(near(colors[0], { 255, 255, 0 }), "grass hides the ground");
+        Check(near(colors[100 * 2048], { 2, 2, 2 }), "no land has the plain colour");
+        const auto normals = LandNormals(world, 0, 0, 1024);
+        Check(near(normals[5], { 217.7f, 127.5f, 217.7f }) && near(normals[500], { 127.5f, 127.5f, 255 }), "normals");
+    }
 }
 
 int main()
@@ -247,6 +291,7 @@ int main()
     TestPlugin();
     TestPlacement();
     TestLandLod();
+    TestLandTexture();
     if (failures == 0) std::puts("ok");
     return failures;
 }

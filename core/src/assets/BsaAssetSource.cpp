@@ -214,7 +214,7 @@ namespace ogc
             [[nodiscard]] AssetReadResult Read(
                 std::string_view virtualPath) const override
             {
-                const auto normalized = NormalizeGrassModelVirtualPath(
+                const auto normalized = NormalizeDataVirtualPath(
                     virtualPath);
                 if (!normalized || normalized.path != virtualPath) {
                     return ReadError(
@@ -362,25 +362,13 @@ namespace ogc
             return { {}, std::move(error) };
         }
 
-        [[nodiscard]] bool IsMeshesVirtualPath(std::string_view path) noexcept
+        [[nodiscard]] bool IsBelow(std::string_view path, std::string_view folder) noexcept
         {
             const auto separator = path.find_first_of("/\\");
-            const auto first = path.substr(0, separator);
-            if (first.size() != 6) {
-                return false;
-            }
-            constexpr std::string_view expected = "meshes";
-            for (std::size_t index = 0; index < first.size(); ++index) {
-                auto value = static_cast<unsigned char>(first[index]);
-                if (value >= static_cast<unsigned char>('A') &&
-                    value <= static_cast<unsigned char>('Z')) {
-                    value = static_cast<unsigned char>(value + ('a' - 'A'));
-                }
-                if (value != static_cast<unsigned char>(expected[index])) {
-                    return false;
-                }
-            }
-            return separator != std::string_view::npos;
+            return separator == folder.size() &&
+                std::ranges::equal(path.substr(0, separator), folder, [](char a, char b) {
+                    return (a >= 'A' && a <= 'Z' ? char(a + ('a' - 'A')) : a) == b;
+                });
         }
     }
 
@@ -397,7 +385,8 @@ namespace ogc
         std::string sourceName,
         const std::filesystem::path& archivePath,
         std::size_t maximumAssetBytes,
-        std::uint32_t expectedVersion)
+        std::uint32_t expectedVersion,
+        bool textures)
     {
         // The layout and compression of 103 and 104 are the same.
         const bool fallout = expectedVersion != kSseBsaVersion;
@@ -634,11 +623,13 @@ namespace ogc
                 sourcePath.push_back('/');
             }
             sourcePath += filename;
-            if (!IsMeshesVirtualPath(sourcePath)) {
+            const bool texture = IsBelow(sourcePath, "textures");
+            if (!(texture && textures) && !IsBelow(sourcePath, "meshes")) {
                 continue;
             }
-            const auto normalized = NormalizeGrassModelVirtualPath(sourcePath);
+            const auto normalized = NormalizeDataVirtualPath(sourcePath);
             if (!normalized) {
+                if (texture) continue;
                 return CreateFailure(
                     "invalid named BSA asset path '" + sourcePath +
                     "': " + normalized.error);
@@ -647,7 +638,7 @@ namespace ogc
             const auto [existing, inserted] = indexed.emplace(
                 normalized.path,
                 std::move(pendingEntry.entry));
-            if (!inserted) {
+            if (!inserted && !texture) {
                 return CreateFailure(
                     "case-insensitive BSA asset collision for '" +
                     normalized.path + "' between '" +
@@ -684,24 +675,26 @@ namespace ogc
         std::size_t maximumAssetBytes)
     {
         return CreateBsaAssetSource(
-            std::move(sourceName), archivePath, maximumAssetBytes, kSseBsaVersion);
+            std::move(sourceName), archivePath, maximumAssetBytes, kSseBsaVersion, false);
     }
 
     AssetSourceCreateResult CreateFalloutBsaAssetSource(
         std::string sourceName,
         const std::filesystem::path& archivePath,
-        std::size_t maximumAssetBytes)
+        std::size_t maximumAssetBytes,
+        bool textures)
     {
         return CreateBsaAssetSource(
-            std::move(sourceName), archivePath, maximumAssetBytes, kFalloutBsaVersion);
+            std::move(sourceName), archivePath, maximumAssetBytes, kFalloutBsaVersion, textures);
     }
 
     AssetSourceCreateResult CreateOblivionBsaAssetSource(
         std::string sourceName,
         const std::filesystem::path& archivePath,
-        std::size_t maximumAssetBytes)
+        std::size_t maximumAssetBytes,
+        bool textures)
     {
         return CreateBsaAssetSource(
-            std::move(sourceName), archivePath, maximumAssetBytes, kOblivionBsaVersion);
+            std::move(sourceName), archivePath, maximumAssetBytes, kOblivionBsaVersion, textures);
     }
 }

@@ -38,7 +38,7 @@ namespace ogc::gamebryo
         std::uint64_t collisionLayers{};
         PluginFormat plugins{ PluginFormat::tes5 };
         AssetSourceCreateResult (*openArchive)(std::string name,
-            const std::filesystem::path& path, std::size_t maximumAssetBytes){};
+            const std::filesystem::path& path, std::size_t maximumAssetBytes, bool textures){};
         NgioModelCollision (*collision)(std::span<const std::byte> nif){};
         NifBlockDirectoryResult (*blocks)(std::span<const std::byte> nif){};
     };

@@ -1,0 +1,488 @@
+#include "ogc/gamebryo/LandTexture.h"
+
+#include "ogc/gamebryo/LandLod.h"
+#include "ogc/gamebryo/Objects.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <set>
+#include <stdexcept>
+
+namespace ogc::gamebryo
+{
+    namespace
+    {
+        constexpr float kCellSize = 4096.0f;
+
+        std::uint32_t U32(std::span<const std::byte> bytes, std::size_t at)
+        {
+            std::uint32_t value;
+            std::memcpy(&value, bytes.data() + at, sizeof value);
+            return value;
+        }
+
+        std::array<int, 3> Rgb565(unsigned value)
+        {
+            const int r = int(value >> 11 & 31), g = int(value >> 5 & 63), b = int(value & 31);
+            return { r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2 };
+        }
+
+        // The four colours of a DXT block; the last is transparent in the mode with three.
+        std::array<std::array<int, 4>, 4> Palette(unsigned first, unsigned second, bool four)
+        {
+            const auto a = Rgb565(first), b = Rgb565(second);
+            std::array<std::array<int, 4>, 4> colors{};
+            for (std::size_t c = 0; c < 3; ++c) {
+                colors[0][c] = a[c];
+                colors[1][c] = b[c];
+                colors[2][c] = four ? (2 * a[c] + b[c]) / 3 : (a[c] + b[c]) / 2;
+                colors[3][c] = four ? (a[c] + 2 * b[c]) / 3 : 0;
+            }
+            for (auto& color : colors) color[3] = 255;
+            if (!four) colors[3][3] = 0;
+            return colors;
+        }
+
+        // One 4 x 4 block of opaque DXT1.
+        std::array<std::uint8_t, 8> EncodeBlock(const std::array<Color, 16>& pixels)
+        {
+            Color mean{};
+            for (const auto& pixel : pixels) {
+                for (std::size_t c = 0; c < 3; ++c) mean[c] += pixel[c] / 16;
+            }
+            float spread[3][3]{};
+            for (const auto& pixel : pixels) {
+                for (std::size_t i = 0; i < 3; ++i) {
+                    for (std::size_t j = 0; j < 3; ++j) spread[i][j] += (pixel[i] - mean[i]) * (pixel[j] - mean[j]);
+                }
+            }
+            // The direction in which the colours differ most. It starts as that of the
+            // channel that differs most: any fixed one could be at right angles to it.
+            std::size_t most = 0;
+            for (std::size_t c = 1; c < 3; ++c) {
+                if (spread[c][c] > spread[most][most]) most = c;
+            }
+            Color axis{};
+            axis[most] = 1;
+            for (int step = 0; step < 6; ++step) {
+                Color next{};
+                for (std::size_t i = 0; i < 3; ++i) {
+                    for (std::size_t j = 0; j < 3; ++j) next[i] += spread[i][j] * axis[j];
+                }
+                const float size = std::max({ std::abs(next[0]), std::abs(next[1]), std::abs(next[2]) });
+                if (size < 1e-6f) break;
+                for (std::size_t i = 0; i < 3; ++i) axis[i] = next[i] / size;
+            }
+            const float length = axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2];
+            float low = 0, high = 0;
+            for (const auto& pixel : pixels) {
+                float along = 0;
+                for (std::size_t c = 0; c < 3; ++c) along += (pixel[c] - mean[c]) * axis[c] / length;
+                low = std::min(low, along);
+                high = std::max(high, along);
+            }
+            Color ends[2];
+            for (std::size_t c = 0; c < 3; ++c) {
+                ends[0][c] = mean[c] + axis[c] * high;
+                ends[1][c] = mean[c] + axis[c] * low;
+            }
+
+            std::array<std::uint8_t, 8> best{};
+            float bestError = -1;
+            for (int round = 0; round < 3; ++round) {
+                unsigned codes[2];
+                for (int end = 0; end < 2; ++end) {
+                    const auto part = [&](std::size_t c, int most) {
+                        return unsigned(std::clamp(int(ends[end][c] * float(most) / 255.0f + 0.5f), 0, most));
+                    };
+                    codes[end] = part(0, 31) << 11 | part(1, 63) << 5 | part(2, 31);
+                }
+                if (codes[0] < codes[1]) std::swap(codes[0], codes[1]);
+                const auto colors = Palette(codes[0], codes[1], true);
+                std::uint32_t indices = 0;
+                float error = 0;
+                std::array<int, 16> chosen{};
+                for (std::size_t i = 0; i < 16; ++i) {
+                    float nearest = -1;
+                    // Equal ends mean the mode with three colours, whose last is black.
+                    for (int k = 0; k < (codes[0] == codes[1] ? 1 : 4); ++k) {
+                        float distance = 0;
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            const float d = pixels[i][c] - float(colors[std::size_t(k)][c]);
+                            distance += d * d;
+                        }
+                        if (nearest < 0 || distance < nearest) {
+                            nearest = distance;
+                            chosen[i] = k;
+                        }
+                    }
+                    error += nearest;
+                    indices |= std::uint32_t(chosen[i]) << (2 * i);
+                }
+                if (bestError < 0 || error < bestError) {
+                    bestError = error;
+                    best = { std::uint8_t(codes[0]), std::uint8_t(codes[0] >> 8), std::uint8_t(codes[1]),
+                        std::uint8_t(codes[1] >> 8), std::uint8_t(indices), std::uint8_t(indices >> 8),
+                        std::uint8_t(indices >> 16), std::uint8_t(indices >> 24) };
+                }
+                // The ends that fit this choice best.
+                constexpr float share[4] = { 1, 0, 2.0f / 3, 1.0f / 3 };
+                float aa = 0, ab = 0, bb = 0;
+                Color ap{}, bp{};
+                for (std::size_t i = 0; i < 16; ++i) {
+                    const float a = share[chosen[i]], b = 1 - a;
+                    aa += a * a;
+                    ab += a * b;
+                    bb += b * b;
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        ap[c] += a * pixels[i][c];
+                        bp[c] += b * pixels[i][c];
+                    }
+                }
+                const float determinant = aa * bb - ab * ab;
+                if (std::abs(determinant) < 1e-4f) break;
+                for (std::size_t c = 0; c < 3; ++c) {
+                    ends[0][c] = (ap[c] * bb - bp[c] * ab) / determinant;
+                    ends[1][c] = (bp[c] * aa - ap[c] * ab) / determinant;
+                }
+            }
+            return best;
+        }
+
+        // A colour without its transparent parts, and how much is not transparent.
+        std::pair<Color, float> Average(const Picture& picture)
+        {
+            std::array<std::uint64_t, 3> sum{};
+            std::uint64_t weight = 0;
+            for (std::size_t i = 0; i < picture.pixels.size(); i += 4) {
+                const std::uint64_t alpha = picture.pixels[i + 3];
+                for (std::size_t c = 0; c < 3; ++c) sum[c] += picture.pixels[i + c] * alpha;
+                weight += alpha;
+            }
+            Color color{};
+            if (weight == 0) return { color, 0.0f };
+            for (std::size_t c = 0; c < 3; ++c) color[c] = float(double(sum[c]) / double(weight));
+            return { color, float(double(weight) / (255.0 * double(picture.pixels.size() / 4))) };
+        }
+
+        // The first texture a model names that is not a normal or glow map.
+        std::string TextureOfModel(std::span<const std::byte> nif)
+        {
+            for (std::size_t at = 0; at + 9 < nif.size(); ++at) {
+                const auto size = U32(nif, at);
+                if (size < 5 || size > 260 || at + 4 + size > nif.size()) continue;
+                std::string text(reinterpret_cast<const char*>(nif.data()) + at + 4, size);
+                bool readable = true;
+                for (auto& c : text) {
+                    readable &= c >= ' ' && c <= '~';
+                    if (c >= 'A' && c <= 'Z') c = char(c + 32);
+                    if (c == '/') c = '\\';
+                }
+                if (!readable || !text.ends_with(".dds") || text.ends_with("_n.dds") || text.ends_with("_g.dds")) continue;
+                const auto folder = text.rfind("textures\\");
+                return folder == std::string::npos ? text : text.substr(folder);
+            }
+            return {};
+        }
+
+        const Land* LandAt(const World& world, int cellX, int cellY)
+        {
+            const auto found = world.lands.find({ cellY, cellX });
+            return found == world.lands.end() ? nullptr : &found->second;
+        }
+    }
+
+    std::optional<Picture> DecodeDds(std::span<const std::byte> file)
+    {
+        if (file.size() < 128 || std::memcmp(file.data(), "DDS ", 4) != 0) return std::nullopt;
+        const auto height = U32(file, 12), width = U32(file, 16);
+        const auto flags = U32(file, 80), code = U32(file, 84), bits = U32(file, 88);
+        if (width == 0 || height == 0 || width > 16384 || height > 16384) return std::nullopt;
+        Picture picture{ int(width), int(height), std::vector<std::uint8_t>(std::size_t(width) * height * 4) };
+        const auto data = file.subspan(128);
+        const auto put = [&](std::size_t x, std::size_t y, std::size_t channel, int value) {
+            picture.pixels[(y * width + x) * 4 + channel] = std::uint8_t(value);
+        };
+        if (flags & 4) {
+            constexpr std::uint32_t dxt1 = 0x31545844, dxt3 = 0x33545844, dxt5 = 0x35545844;
+            if (code != dxt1 && code != dxt3 && code != dxt5) return std::nullopt;
+            const std::size_t size = code == dxt1 ? 8 : 16;
+            const std::size_t across = (width + 3) / 4, down = (height + 3) / 4;
+            if (data.size() < across * down * size) return std::nullopt;
+            for (std::size_t block = 0; block < across * down; ++block) {
+                const auto bytes = data.subspan(block * size, size);
+                const auto ends = U32(bytes, size - 8), indices = U32(bytes, size - 4);
+                const unsigned first = ends & 0xFFFF, second = ends >> 16;
+                const auto colors = Palette(first, second, code != dxt1 || first > second);
+                std::uint64_t alphas = 0;
+                if (code != dxt1) std::memcpy(&alphas, bytes.data(), 8);
+                const int a0 = int(alphas & 255), a1 = int(alphas >> 8 & 255);
+                for (std::size_t i = 0; i < 16; ++i) {
+                    const std::size_t x = block % across * 4 + i % 4, y = block / across * 4 + i / 4;
+                    if (x >= width || y >= height) continue;
+                    const auto& color = colors[indices >> (2 * i) & 3];
+                    int alpha = color[3];
+                    if (code == dxt3) alpha = int(alphas >> (4 * i) & 15) * 17;
+                    if (code == dxt5) {
+                        const int k = int(alphas >> (16 + 3 * i) & 7);
+                        alpha = k == 0 ? a0 : k == 1 ? a1 :
+                            a0 > a1 ? ((8 - k) * a0 + (k - 1) * a1) / 7 :
+                            k == 6 ? 0 : k == 7 ? 255 : ((6 - k) * a0 + (k - 1) * a1) / 5;
+                    }
+                    for (std::size_t c = 0; c < 3; ++c) put(x, y, c, color[c]);
+                    put(x, y, 3, alpha);
+                }
+            }
+            return picture;
+        }
+        const std::size_t size = bits / 8;
+        if (!(flags & 0x40) || (size != 3 && size != 4) || data.size() < std::size_t(width) * height * size) return std::nullopt;
+        for (std::size_t c = 0; c < 4; ++c) {
+            const auto mask = U32(file, 92 + 4 * c);
+            const std::size_t byte = mask == 0xFF ? 0 : mask == 0xFF00 ? 1 : mask == 0xFF0000 ? 2 : 3;
+            const bool there = c < 3 || ((flags & 1) && size == 4);
+            if (there && byte >= size) return std::nullopt;
+            for (std::size_t i = 0; i < std::size_t(width) * height; ++i) {
+                picture.pixels[i * 4 + c] = there ? std::uint8_t(data[i * size + byte]) : std::uint8_t(255);
+            }
+        }
+        return picture;
+    }
+
+    std::string EncodeDds(std::vector<Color> pixels, int side)
+    {
+        if (side < 4 || (side & (side - 1)) != 0 || pixels.size() != std::size_t(side) * std::size_t(side)) {
+            throw std::runtime_error("bad size of a texture");
+        }
+        std::uint32_t levels = 1;
+        for (int size = side; size > 1; size /= 2) ++levels;
+        std::array<std::uint32_t, 32> header{};
+        header[0] = 0x20534444;
+        header[1] = 124;
+        header[2] = 0x000A1007;  // caps, height, width, format, levels, size
+        header[3] = header[4] = std::uint32_t(side);
+        header[5] = std::uint32_t(side) * std::uint32_t(side) / 2;
+        header[7] = levels;
+        header[19] = 32;
+        header[20] = 4;
+        header[21] = 0x31545844;  // DXT1
+        header[27] = 0x00401008;  // texture, with levels
+        std::string file(reinterpret_cast<const char*>(header.data()), sizeof header);
+        for (int size = side;; size /= 2) {
+            const auto at = [&](int x, int y) -> const Color& {
+                return pixels[std::size_t(std::min(y, size - 1)) * std::size_t(size) + std::size_t(std::min(x, size - 1))];
+            };
+            for (int y = 0; y < size; y += 4) {
+                for (int x = 0; x < size; x += 4) {
+                    std::array<Color, 16> block;
+                    for (int i = 0; i < 16; ++i) block[std::size_t(i)] = at(x + i % 4, y + i / 4);
+                    const auto bytes = EncodeBlock(block);
+                    file.append(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+                }
+            }
+            if (size == 1) return file;
+            std::vector<Color> half(std::size_t(size / 2) * std::size_t(size / 2));
+            for (int y = 0; y < size / 2; ++y) {
+                for (int x = 0; x < size / 2; ++x) {
+                    auto& pixel = half[std::size_t(y) * std::size_t(size / 2) + std::size_t(x)];
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        pixel[c] = (at(2 * x, 2 * y)[c] + at(2 * x + 1, 2 * y)[c] +
+                            at(2 * x, 2 * y + 1)[c] + at(2 * x + 1, 2 * y + 1)[c]) / 4;
+                    }
+                }
+            }
+            pixels = std::move(half);
+        }
+    }
+
+    LandLook LoadLandLook(const Game& game, const World& world, const std::vector<ogc::AssetSourcePtr>& assets)
+    {
+        LandLook look;
+        const auto read = [&](const std::string& path) -> std::optional<Picture> {
+            if (path.empty()) return std::nullopt;
+            const auto asset = ogc::ResolveTextureAsset(path, assets);
+            auto picture = asset ? DecodeDds(asset.bytes) : std::nullopt;
+            if (!picture) {
+                ++look.notes["texture not read: " + path + " (" + (asset ? "not a DDS file we know" :
+                    asset.error.empty() ? "not found" : asset.error) + ")"];
+            }
+            return picture;
+        };
+        const auto opaque = [](Picture picture) {  // the alpha of ground is its shine
+            for (std::size_t i = 3; i < picture.pixels.size(); i += 4) picture.pixels[i] = 255;
+            return Average(picture).first;
+        };
+        Color plain{ 96, 88, 66 };
+        if (const auto picture = read("landscape\\default.dds")) plain = opaque(*picture);
+        look.textures[0] = plain;
+
+        std::set<std::uint32_t> used, grown;
+        for (const auto& [cell, land] : world.lands) {
+            for (std::size_t quadrant = 0; quadrant < 4; ++quadrant) {
+                used.insert(land.base[quadrant]);
+                used.insert(land.layer[quadrant].begin(), land.layer[quadrant].end());
+            }
+        }
+        for (const auto id : used) {
+            const auto path = world.texturePaths.find(id);
+            if (id == 0 || path == world.texturePaths.end()) continue;
+            const auto picture = read("landscape\\" + path->second);
+            look.textures[id] = picture ? opaque(*picture) : plain;
+            if (const auto list = world.textureGrasses.find(id); list != world.textureGrasses.end()) {
+                grown.insert(list->second.begin(), list->second.end());
+            }
+        }
+        for (const auto id : grown) {
+            const auto grass = world.grasses.find(id);
+            if (grass == world.grasses.end()) continue;
+            const auto model = ogc::ResolveGrassModelAsset(grass->second.record.model, assets);
+            if (!model) continue;
+            const auto picture = read(TextureOfModel(model.bytes));
+            const auto bounds = GrassBounds(game, model.bytes);
+            if (!picture || !bounds) continue;
+            const auto [color, solid] = Average(*picture);
+            const float width = float(bounds->maximum[0] - bounds->minimum[0]);
+            const float depth = float(bounds->maximum[1] - bounds->minimum[1]);
+            const float height = float(bounds->maximum[2] - bounds->minimum[2]);
+            // Seen from afar at a low angle: the sides count, not only the top.
+            look.grasses[id] = { color, solid * (width * depth + (width + depth) / 2 * height) / 2 };
+        }
+        if (const auto noise = read("effects\\terrainnoise.dds")) {
+            look.noise = 0.5f + 0.5f * opaque(*noise)[0] / 255.0f;
+        }
+        return look;
+    }
+
+    std::vector<Color> LandColors(const World& world, const LandLook& look,
+        const std::map<CellCoordinates, const PlacedCell*>& placed, int x, int y, int side)
+    {
+        const auto textureColor = [&](std::uint32_t id) -> const Color& {
+            const auto found = look.textures.find(id);
+            return found == look.textures.end() ? look.textures.at(0) : found->second;
+        };
+        std::vector<Color> colors(std::size_t(side) * std::size_t(side), textureColor(0));
+        const int perCell = side / kLodCells;
+        const float step = kCellSize / float(perCell);
+        for (int cy = 0; cy < kLodCells; ++cy) {
+            for (int cx = 0; cx < kLodCells; ++cx) {
+                const auto* land = LandAt(world, x + cx, y + cy);
+                if (!land) continue;
+                // The colour of the ground at every land point of every quadrant.
+                std::array<std::array<Color, kSide * kSide>, 4> ground;
+                for (std::size_t quadrant = 0; quadrant < 4; ++quadrant) {
+                    for (std::size_t point = 0; point < kSide * kSide; ++point) {
+                        const auto& opacity = land->opacity[quadrant][point];
+                        float base = 1;
+                        for (const float value : opacity) base -= value;
+                        base = std::max(base, 0.0f);
+                        float total = base;
+                        Color sum = textureColor(land->base[quadrant]);
+                        for (auto& c : sum) c *= base;
+                        for (std::size_t layer = 0; layer < opacity.size(); ++layer) {
+                            if (opacity[layer] <= 0) continue;
+                            const auto& color = textureColor(land->layer[quadrant][layer]);
+                            for (std::size_t c = 0; c < 3; ++c) sum[c] += color[c] * opacity[layer];
+                            total += opacity[layer];
+                        }
+                        const std::size_t px = point % kSide + (quadrant & 1) * (kSide - 1);
+                        const std::size_t py = point / kSide + (quadrant >> 1) * (kSide - 1);
+                        const std::size_t vertex = (py * (2 * kSide - 1) + px) * 3;
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            ground[quadrant][point][c] = sum[c] / total * float(land->colors[vertex + c]) / 255.0f;
+                        }
+                    }
+                }
+                for (int py = 0; py < perCell; ++py) {
+                    for (int px = 0; px < perCell; ++px) {
+                        const float gx = (float(px) + 0.5f) * step / kLodSpacing, gy = (float(py) + 0.5f) * step / kLodSpacing;
+                        const int left = int(gx), low = int(gy);
+                        const std::size_t quadrant = std::size_t(left >= 16) + 2 * std::size_t(low >= 16);
+                        const auto point = std::size_t(low % 16 * kSide + left % 16);
+                        const float fx = gx - float(left), fy = gy - float(low);
+                        const auto& square = ground[quadrant];
+                        auto& pixel = colors[std::size_t(cy * perCell + py) * std::size_t(side) + std::size_t(cx * perCell + px)];
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            pixel[c] = (square[point][c] * (1 - fx) + square[point + 1][c] * fx) * (1 - fy) +
+                                (square[point + kSide][c] * (1 - fx) + square[point + kSide + 1][c] * fx) * fy;
+                        }
+                    }
+                }
+            }
+        }
+
+        // The grass that stands there. A plant is shared by the four pixels around it.
+        std::vector<Color> grass(colors.size());
+        std::vector<float> cover(colors.size());
+        for (int cy = -1; cy <= kLodCells; ++cy) {
+            for (int cx = -1; cx <= kLodCells; ++cx) {
+                const auto found = placed.find({ y + cy, x + cx });
+                if (found == placed.end()) continue;
+                for (const auto& chunk : found->second->chunks) {
+                    const auto type = look.grasses.find(chunk.grass);
+                    if (type == look.grasses.end()) continue;
+                    const float cornerX = float(cx) * kCellSize + float(chunk.chunk % kChunksPerSide * kChunkSize);
+                    const float cornerY = float(cy) * kCellSize + float(chunk.chunk / kChunksPerSide * kChunkSize);
+                    for (const auto& plant : chunk.plants) {
+                        const float gx = (cornerX + float(plant.x)) / step - 0.5f, gy = (cornerY + float(plant.y)) / step - 0.5f;
+                        const int left = int(std::floor(gx)), low = int(std::floor(gy));
+                        const float fx = gx - float(left), fy = gy - float(low);
+                        for (int corner = 0; corner < 4; ++corner) {
+                            const int px = left + (corner & 1), py = low + (corner >> 1);
+                            if (px < 0 || py < 0 || px >= side || py >= side) continue;
+                            const auto at = std::size_t(py) * std::size_t(side) + std::size_t(px);
+                            const float part = (corner & 1 ? fx : 1 - fx) * (corner >> 1 ? fy : 1 - fy) *
+                                type->second.area / (step * step);
+                            cover[at] += part;
+                            const float lit = part * float(plant.light) / 255.0f;
+                            for (std::size_t c = 0; c < 3; ++c) grass[at][c] += type->second.color[c] * lit;
+                        }
+                    }
+                }
+            }
+        }
+        for (std::size_t i = 0; i < colors.size(); ++i) {
+            // Plants hide each other: twice as many do not hide twice as much.
+            const float hidden = cover[i] / (cover[i] + 1);
+            for (std::size_t c = 0; c < 3; ++c) {
+                if (cover[i] > 0) colors[i][c] += (grass[i][c] / cover[i] - colors[i][c]) * hidden;
+                colors[i][c] = std::min(colors[i][c] / look.noise, 255.0f);
+            }
+        }
+        return colors;
+    }
+
+    std::vector<Color> LandNormals(const World& world, int x, int y, int side)
+    {
+        std::vector<Color> colors(std::size_t(side) * std::size_t(side), Color{ 127.5f, 127.5f, 255.0f });
+        const int perCell = side / kLodCells;
+        const float step = kCellSize / float(perCell);
+        constexpr int points = 2 * kSide - 1;
+        for (int cy = 0; cy < kLodCells; ++cy) {
+            for (int cx = 0; cx < kLodCells; ++cx) {
+                const auto* land = LandAt(world, x + cx, y + cy);
+                if (!land) continue;
+                for (int py = 0; py < perCell; ++py) {
+                    for (int px = 0; px < perCell; ++px) {
+                        const float gx = (float(px) + 0.5f) * step / kLodSpacing, gy = (float(py) + 0.5f) * step / kLodSpacing;
+                        const int left = int(gx), low = int(gy);
+                        const float fx = gx - float(left), fy = gy - float(low);
+                        Color normal{};
+                        for (int corner = 0; corner < 4; ++corner) {
+                            const auto vertex = std::size_t((low + (corner >> 1)) * points + left + (corner & 1)) * 3;
+                            const float part = (corner & 1 ? fx : 1 - fx) * (corner >> 1 ? fy : 1 - fy);
+                            for (std::size_t c = 0; c < 3; ++c) {
+                                normal[c] += part * float(std::int8_t(land->normals[vertex + c]));
+                            }
+                        }
+                        const float length = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+                        if (length < 1) continue;
+                        auto& pixel = colors[std::size_t(cy * perCell + py) * std::size_t(side) + std::size_t(cx * perCell + px)];
+                        for (std::size_t c = 0; c < 3; ++c) pixel[c] = (normal[c] / length + 1) * 127.5f;
+                    }
+                }
+            }
+        }
+        return colors;
+    }
+}

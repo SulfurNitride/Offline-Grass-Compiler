@@ -1,5 +1,7 @@
 #include "ogc/gamebryo/LandLod.h"
 
+#include "ogc/gamebryo/LandTexture.h"
+
 #include "ogc/gamebryo/Objects.h"
 
 #include <algorithm>
@@ -441,9 +443,13 @@ namespace ogc::gamebryo
         return quad;
     }
 
-    std::size_t WriteLandLod(const std::filesystem::path& data, const World& world,
+    // Pixels along a quad: 64 units each, and 128, as far apart as land points.
+    constexpr int kColorSide = 2048, kNormalSide = 1024;
+
+    std::size_t WriteLandLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed,
-        const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads)
+        const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads,
+        std::map<std::string, std::size_t>& notes)
     {
         std::set<CellCoordinates> quads;
         const auto corner = [](int cell) { return (cell >= 0 ? cell : cell - kLodCells + 1) / kLodCells * kLodCells; };
@@ -456,23 +462,36 @@ namespace ogc::gamebryo
         std::vector<File> files;
         for (const auto& [y, x] : quads) {
             char name[64];
-            std::snprintf(name, sizeof name, "%u.%02d.%02d.%d.NIF", unsigned(world.formId), x, y, kLodCells);
-            if (ogc::ResolveGrassModelAsset("Landscape\\LOD\\" + std::string(name), assets)) {
+            std::snprintf(name, sizeof name, "%u.%02d.%02d.%d", unsigned(world.formId), x, y, kLodCells);
+            if (ogc::ResolveGrassModelAsset("Landscape\\LOD\\" + std::string(name) + ".nif", assets)) {
                 files.push_back({ x, y, name });
             }
         }
         if (files.empty()) return 0;
         const auto folder = data / "Meshes" / "Landscape" / "LOD";
+        const auto pictures = data / "Textures" / "LandscapeLOD" / "Generated";
         std::filesystem::create_directories(folder);
+        std::filesystem::create_directories(pictures);
+        const auto look = LoadLandLook(game, world, assets);
+        for (const auto& [note, count] : look.notes) notes[note] += count;
+        std::map<CellCoordinates, const PlacedCell*> plants;
+        for (std::size_t i = 0; i < cells.size(); ++i) plants[cells[i]] = &placed[i];
         std::vector<std::string> errors(files.size());
         Parallel(files.size(), threads, [&](std::size_t i) {
             try {
                 const auto& file = files[i];
                 const auto nif = LodNif(SimplifyLand(LandOfQuad(world, cells, placed, file.x, file.y)),
                     float(file.x) * 4096.0f, float(file.y) * 4096.0f);
-                std::ofstream out(folder / file.name, std::ios::binary);
-                out.write(nif.data(), std::streamsize(nif.size()));
-                if (!out.flush()) errors[i] = "cannot write " + (folder / file.name).string();
+                const auto write = [](const std::filesystem::path& path, const std::string& bytes) {
+                    std::ofstream out(path, std::ios::binary);
+                    out.write(bytes.data(), std::streamsize(bytes.size()));
+                    if (!out.flush()) throw std::runtime_error("cannot write " + path.string());
+                };
+                write(folder / (file.name + ".NIF"), nif);
+                write(pictures / (file.name + ".dds"), EncodeDds(
+                    LandColors(world, look, plants, file.x, file.y, kColorSide), kColorSide));
+                write(pictures / (file.name + "_FN.dds"), EncodeDds(
+                    LandNormals(world, file.x, file.y, kNormalSide), kNormalSide));
             } catch (const std::exception& error) {
                 errors[i] = files[i].name + ": " + error.what();
             }

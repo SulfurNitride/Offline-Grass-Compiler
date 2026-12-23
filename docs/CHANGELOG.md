@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-22 - Oblivion's distant land has its real colours
+
+- `--land-lod` also makes the textures of the distant land: colours from the ground
+  textures, vertex colours and the grass that stands there, and normals from the land.
+  [In game](experiments/E-oblivion-land-lod.md) roads go on into the distance and hills
+  match the grass in front of them. **Build again.**
+- The asset reader can read textures too; only Oblivion's compiler asks for them.
+
 ## 2026-12-22 - No holes at the edge of the loaded land in Oblivion
 
 - `--land-lod`: a player saw through the world where the loaded cells end. The game

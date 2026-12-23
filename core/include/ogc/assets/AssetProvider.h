@@ -90,16 +90,25 @@ namespace ogc
     [[nodiscard]] VirtualAssetPathResult NormalizeGrassModelVirtualPath(
         std::string_view modelPath);
 
+    // The same for a texture: below `textures`, whether or not the path says so.
+    [[nodiscard]] VirtualAssetPathResult NormalizeTextureVirtualPath(
+        std::string_view texturePath);
+
+    // Of a file named from the Data folder: a texture, or else a model.
+    [[nodiscard]] VirtualAssetPathResult NormalizeDataVirtualPath(
+        std::string_view path);
+
     [[nodiscard]] AssetSourceCreateResult CreateInMemoryAssetSource(
         std::string sourceName,
         std::vector<MemoryAssetEntry> entries);
 
     // The loose root is a Data-style directory. Only files below its direct
-    // `meshes` child are indexed. Directory symlinks and file symlinks are not
+    // `meshes` child, and with `textures` that child too, are indexed. Directory symlinks and file symlinks are not
     // followed. Callers should keep the selected root stable while it is used.
     [[nodiscard]] AssetSourceCreateResult CreateLooseDirectoryAssetSource(
         std::string sourceName,
-        const std::filesystem::path& root);
+        const std::filesystem::path& root,
+        bool textures = false);
 
     // Reads named mesh entries from a Skyrim Special Edition BSA version 105.
     // Compressed entries require the optional, pinned liblz4 dependency; an
@@ -114,17 +123,22 @@ namespace ogc
     [[nodiscard]] AssetSourceCreateResult CreateFalloutBsaAssetSource(
         std::string sourceName,
         const std::filesystem::path& archivePath,
-        std::size_t maximumAssetBytes = 256u * 1024u * 1024u);
+        std::size_t maximumAssetBytes = 256u * 1024u * 1024u,
+        bool textures = false);
     // BSA version 103 with zlib: Oblivion.
     [[nodiscard]] AssetSourceCreateResult CreateOblivionBsaAssetSource(
         std::string sourceName,
         const std::filesystem::path& archivePath,
-        std::size_t maximumAssetBytes = 256u * 1024u * 1024u);
+        std::size_t maximumAssetBytes = 256u * 1024u * 1024u,
+        bool textures = false);
     [[nodiscard]] bool IsSseBsaLz4FrameSupported() noexcept;
 
     // Sources are queried in span order; the first found asset wins. A source
     // error is terminal and is never mistaken for a miss in a lower layer.
     [[nodiscard]] AssetReadResult ResolveGrassModelAsset(
         std::string_view modelPath,
+        std::span<const AssetSourcePtr> orderedSources);
+    [[nodiscard]] AssetReadResult ResolveTextureAsset(
+        std::string_view texturePath,
         std::span<const AssetSourcePtr> orderedSources);
 }

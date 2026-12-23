@@ -44,9 +44,10 @@ namespace ogc::gamebryo
     // but plain triangles, of which it can hold more than of a strip.
     std::string LodNif(const LodMesh& mesh, float cornerX, float cornerY);
 
-    // Writes the meshes of a worldspace below a Data folder: only those the game
-    // has already, because only they have textures. Returns how many.
-    std::size_t WriteLandLod(const std::filesystem::path& data, const World& world,
+    // Writes the meshes of a worldspace and their textures below a Data folder: only
+    // those the game has already. Returns how many; adds what it could not read.
+    std::size_t WriteLandLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed,
-        const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads);
+        const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads,
+        std::map<std::string, std::size_t>& notes);
 }

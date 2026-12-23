@@ -252,6 +252,7 @@ namespace ogc::gamebryo
                 left(winner, texture.error);
                 continue;
             }
+            common.texturePaths[winner.id] = texture.value.texture;
             auto& list = common.textureGrasses[winner.id];
             for (const auto raw : texture.value.grasses) {
                 list.push_back(resolve(winner.resolved->pluginIndex, raw));

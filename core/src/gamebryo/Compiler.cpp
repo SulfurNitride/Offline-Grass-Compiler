@@ -114,10 +114,10 @@ try {
             landLod = text();
         } else if (name == "--loose") {
             const auto path = text();
-            source(ogc::CreateLooseDirectoryAssetSource(path, path), path);
+            source(ogc::CreateLooseDirectoryAssetSource(path, path, game.landLod), path);
         } else if (name == "--bsa") {
             const auto path = text();
-            source(game.openArchive(path, path, 256u * 1024u * 1024u), path);
+            source(game.openArchive(path, path, 256u * 1024u * 1024u, game.landLod), path);
         } else if (name.starts_with("--")) {
             throw Usage("unknown option " + name);
         } else {
@@ -231,8 +231,10 @@ try {
             std::to_string(total.slope) + " slope, " + std::to_string(total.water) + " water, " +
             std::to_string(total.noLand) + " no land");
         if (!landLod.empty() && world.ownLand) {
-            const auto count = WriteLandLod(landLod, world, cells, placed, assets, threads);
-            if (count) report("distant land: " + std::to_string(count) + " meshes");
+            std::map<std::string, std::size_t> unread;
+            const auto count = WriteLandLod(landLod, game, world, cells, placed, assets, threads, unread);
+            if (count) report("distant land: " + std::to_string(count) + " meshes and their textures");
+            notes(unread);
         }
         const auto file = worldspace.empty() ?
             std::filesystem::path(out) / (world.name + game.extension) : std::filesystem::path(out);

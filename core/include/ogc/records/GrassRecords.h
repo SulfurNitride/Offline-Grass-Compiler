@@ -48,6 +48,7 @@ namespace ogc
     {
         std::uint32_t formId{};
         std::string editorId;
+        std::string texture;  // Oblivion: below Textures\Landscape
         std::vector<std::uint32_t> grasses;
     };
 

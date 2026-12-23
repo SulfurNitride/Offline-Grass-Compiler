@@ -1,0 +1,56 @@
+// The textures of Oblivion's distant land: colours and normals of 32 x 32 cells.
+// See docs/experiments/E-oblivion-land-lod.md.
+#pragma once
+
+#include "ogc/gamebryo/Placement.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ogc::gamebryo
+{
+    using Color = std::array<float, 3>;  // 0 to 255
+
+    struct Picture
+    {
+        int width{}, height{};
+        std::vector<std::uint8_t> pixels;  // red, green, blue, alpha; from the top
+    };
+
+    // The largest level of a DXT1, DXT3, DXT5 or uncompressed file.
+    std::optional<Picture> DecodeDds(std::span<const std::byte> file);
+
+    // A DXT1 file with all smaller levels. The side must be a power of two.
+    std::string EncodeDds(std::vector<Color> pixels, int side);
+
+    // What the grass of one type looks like from afar.
+    struct GrassLook
+    {
+        Color color{};
+        float area{};  // the ground a plant of scale 1 hides, square units
+    };
+
+    struct LandLook
+    {
+        std::map<std::uint32_t, Color> textures;  // by LTEX; 0: land without one
+        std::map<std::uint32_t, GrassLook> grasses;
+        float noise{ 1 };  // how much the game's noise darkens distant land on average
+        std::map<std::string, std::size_t> notes;  // what could not be read
+    };
+
+    LandLook LoadLandLook(const Game& game, const World& world,
+        const std::vector<ogc::AssetSourcePtr>& assets);
+
+    // Colours of the quad whose south-west cell is x, y, from the south-west.
+    std::vector<Color> LandColors(const World& world, const LandLook& look,
+        const std::map<CellCoordinates, const PlacedCell*>& placed, int x, int y, int side);
+
+    // Its normals, in the world's axes, as colours.
+    std::vector<Color> LandNormals(const World& world, int x, int y, int side);
+}

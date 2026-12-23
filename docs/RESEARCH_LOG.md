@@ -1,5 +1,12 @@
 # Research log
 
+## 2026-12-22 - How Oblivion colours its distant land
+
+**Confirmed** in the shaders `SLS2001.pso` and `SLS2068.pso` (`shaderpackage019.sdp`): the
+colour is texture x light x (0.5 + 0.5 x `terrainnoise.dds`, 20 times along a quad). The
+loaded land fades into the same texture over its last 2048 units, with the same light and
+noise. [E-oblivion-land-lod](experiments/E-oblivion-land-lod.md).
+
 ## 2026-12-22 - Oblivion sinks its distant land inside the loaded cells
 
 **Confirmed** in the game's vertex shader `SLS2001.vso` (`shaderpackage019.sdp`): a point

@@ -57,6 +57,7 @@ namespace ogc::gamebryo
         Rules rules;
         std::map<CellCoordinates, Land> lands;
         std::map<std::uint32_t, std::vector<std::uint32_t>> textureGrasses;
+        std::map<std::uint32_t, std::string> texturePaths;  // below Textures\Landscape
         std::map<std::uint32_t, Grass> grasses;
         std::vector<Object> objects;  // enabled at the start of a game
         std::map<std::string, std::size_t> notes;  // what was skipped, and why
