@@ -1,0 +1,902 @@
+#include "ogc/gamebryo/ObjectLod.h"
+
+#include "ogc/collision/NgioCollisionWorld.h"
+#include "ogc/gamebryo/Objects.h"
+#include "ogc/nif/NifBlockDirectory.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <optional>
+#include <stdexcept>
+#include <tuple>
+
+namespace ogc::gamebryo
+{
+    namespace
+    {
+        constexpr float kCell = 4096.0f;
+        constexpr float kSmallest = 1000.0f;   // units across; smaller objects are left out
+        constexpr float kOwnMesh = 4000.0f;    // from here on an object keeps its textures
+        constexpr float kDetail = 96.0f;       // the nearest is 10,000 units away
+        constexpr float kGrain = 1024.0f;      // units along the grain's texture
+        constexpr int kGrainSide = 256;
+        constexpr float kParts = 10.0f;        // or this part of the object, if more
+        constexpr float kFineDetail = 48.0f;   // the same for what is not a rock: roofs and
+        constexpr float kFineParts = 24.0f;    // towers lose their shape sooner
+        constexpr float kBuried = 32.0f;       // so far below the land nothing shows
+        constexpr float kTreeSize = 400.0f;    // the game leaves out shrubs, up to 350
+        constexpr char kMark[] = "Offline Grass Compiler";
+        constexpr char kPlain[] = "textures\\landscapelod\\objects.dds";
+
+        constexpr std::uint32_t Tag(const char (&text)[5])
+        {
+            return std::uint32_t(std::uint8_t(text[0])) | std::uint32_t(std::uint8_t(text[1])) << 8 |
+                std::uint32_t(std::uint8_t(text[2])) << 16 | std::uint32_t(std::uint8_t(text[3])) << 24;
+        }
+
+        // The fields of one block. The directory has measured it already.
+        class Reader
+        {
+        public:
+            Reader(const ogc::NifBlockView& block, std::uint32_t version) :
+                bytes_(block.bytes), version_(version) {}
+
+            bool Old() const { return version_ < 0x0A010000u; }
+            std::uint32_t Version() const { return version_; }
+
+            void Skip(std::size_t size)
+            {
+                if (size > bytes_.size() - at_) throw std::runtime_error("a block is too short");
+                at_ += size;
+            }
+            template <class T>
+            T Read()
+            {
+                T value;
+                const auto from = at_;
+                Skip(sizeof value);
+                std::memcpy(&value, bytes_.data() + from, sizeof value);
+                return value;
+            }
+            std::string Text()
+            {
+                const std::size_t size = Read<std::uint32_t>(), from = at_;
+                Skip(size);
+                return std::string(reinterpret_cast<const char*>(bytes_.data() + from), size);
+            }
+            std::vector<std::uint32_t> References()
+            {
+                const std::size_t count = Read<std::uint32_t>();
+                if (count > bytes_.size() / 4) throw std::runtime_error("a block is too short");
+                std::vector<std::uint32_t> list(count);
+                for (auto& item : list) item = Read<std::uint32_t>();
+                return list;
+            }
+            void Named()
+            {
+                Text();
+                References();
+                Skip(4);
+            }
+
+        private:
+            std::span<const std::byte> bytes_;
+            std::size_t at_{};
+            std::uint32_t version_;
+        };
+
+        struct Transform
+        {
+            std::array<std::array<float, 3>, 3> rotation{ { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } };
+            std::array<float, 3> translation{};
+            float scale{ 1 };
+
+            std::array<float, 3> operator()(const std::array<float, 3>& point) const
+            {
+                std::array<float, 3> out{};
+                for (std::size_t i = 0; i < 3; ++i) {
+                    out[i] = (rotation[i][0] * point[0] + rotation[i][1] * point[1] + rotation[i][2] * point[2]) *
+                        scale + translation[i];
+                }
+                return out;
+            }
+            Transform operator*(const Transform& child) const
+            {
+                Transform out;
+                for (std::size_t i = 0; i < 3; ++i) {
+                    for (std::size_t j = 0; j < 3; ++j) {
+                        out.rotation[i][j] = rotation[i][0] * child.rotation[0][j] +
+                            rotation[i][1] * child.rotation[1][j] + rotation[i][2] * child.rotation[2][j];
+                    }
+                }
+                out.translation = (*this)(child.translation);
+                out.scale = scale * child.scale;
+                return out;
+            }
+        };
+
+        class ShapeReader
+        {
+        public:
+            explicit ShapeReader(const ogc::NifBlockDirectory& directory) : directory_(directory) {}
+
+            std::vector<ModelShape> Read()
+            {
+                for (const auto root : directory_.RootIndices()) Object(root, {}, {}, 0);
+                return std::move(shapes_);
+            }
+
+        private:
+            void Object(std::uint32_t index, const Transform& parent, std::vector<std::uint32_t> properties, int depth)
+            {
+                const auto block = directory_.Block(index);
+                if (!block || depth > 32) return;
+                const bool node = block->type.ends_with("Node");
+                if (!node && block->type != "NiTriShape" && block->type != "NiTriStrips") return;
+                Reader in(*block, directory_.FileVersion());
+                in.Named();
+                if (in.Read<std::uint16_t>() & 1) return;  // hidden
+                Transform own;
+                for (auto& value : own.translation) value = in.Read<float>();
+                for (auto& row : own.rotation) {
+                    for (auto& value : row) value = in.Read<float>();
+                }
+                own.scale = in.Read<float>();
+                // The nearest property of a kind counts: later ones win.
+                for (const auto property : in.References()) properties.push_back(property);
+                in.Skip(4);
+                const auto place = parent * own;
+                if (node) {
+                    const auto children = in.References();
+                    for (const auto child : children) {
+                        Object(child, place, properties, depth + 1);
+                        if (block->type == "NiSwitchNode" || block->type == "NiLODNode") break;
+                    }
+                    return;
+                }
+                const auto data = directory_.Block(in.Read<std::uint32_t>());
+                if (!data) return;
+                ModelShape shape;
+                Geometry(*data, shape);
+                for (auto& vertex : shape.vertices) vertex.position = place(vertex.position);
+                for (const auto property : properties) Property(property, shape);
+                if (!shape.triangles.empty()) shapes_.push_back(std::move(shape));
+            }
+
+            void Property(std::uint32_t index, ModelShape& shape) const
+            {
+                const auto block = directory_.Block(index);
+                if (!block) return;
+                Reader in(*block, directory_.FileVersion());
+                if (block->type == "NiAlphaProperty") {
+                    in.Named();
+                    shape.blended = (in.Read<std::uint16_t>() & 1) != 0;
+                } else if (block->type == "NiTexturingProperty") {
+                    in.Named();
+                    in.Skip(in.Old() ? 6 : 4);
+                    if (in.Read<std::uint32_t>() == 0 || in.Read<std::uint8_t>() == 0) return;
+                    const auto source = directory_.Block(in.Read<std::uint32_t>());
+                    if (!source || source->type != "NiSourceTexture") return;
+                    Reader texture(*source, directory_.FileVersion());
+                    texture.Named();
+                    const bool external = texture.Read<std::uint8_t>() != 0;
+                    if (external) shape.texture = texture.Text();
+                }
+            }
+
+            void Geometry(const ogc::NifBlockView& block, ModelShape& shape) const
+            {
+                const bool strips = block.type == "NiTriStripsData";
+                if (!strips && block.type != "NiTriShapeData") return;
+                Reader in(block, directory_.FileVersion());
+                if (in.Version() >= 0x0A010072u) in.Skip(4);
+                const std::size_t count = in.Read<std::uint16_t>();
+                if (!in.Old()) in.Skip(2);
+                shape.vertices.resize(count);
+                if (in.Read<std::uint8_t>() == 0) return;
+                for (auto& vertex : shape.vertices) {
+                    for (auto& value : vertex.position) value = in.Read<float>();
+                }
+                const auto flags = in.Read<std::uint16_t>();
+                if (in.Read<std::uint8_t>()) in.Skip((!in.Old() && (flags & 0x1000u) ? 36 : 12) * count);
+                in.Skip(16);
+                if (in.Read<std::uint8_t>()) {
+                    for (auto& vertex : shape.vertices) {
+                        for (auto& value : vertex.color) value = std::clamp(in.Read<float>(), 0.0f, 1.0f) * 255;
+                        in.Skip(4);
+                    }
+                }
+                for (unsigned set = 0; set < (flags & 63u); ++set) {
+                    for (auto& vertex : shape.vertices) {
+                        const std::array<float, 2> uv{ in.Read<float>(), in.Read<float>() };
+                        if (set == 0) vertex.uv = uv;
+                    }
+                }
+                in.Skip(2);
+                if (in.Version() >= 0x14000004u) in.Skip(4);
+                const auto add = [&](std::uint32_t a, std::uint32_t b, std::uint32_t c) {
+                    if (a >= count || b >= count || c >= count) throw std::runtime_error("a triangle has no vertex");
+                    if (a != b && b != c && a != c) shape.triangles.push_back({ a, b, c });
+                };
+                const std::size_t triangles = in.Read<std::uint16_t>();
+                if (strips) {
+                    std::vector<std::uint16_t> lengths(in.Read<std::uint16_t>());
+                    for (auto& length : lengths) length = in.Read<std::uint16_t>();
+                    if (!in.Old() && in.Read<std::uint8_t>() == 0) return;
+                    for (const auto length : lengths) {
+                        std::uint32_t a = 0, b = 0;
+                        for (int i = 0; i < length; ++i) {
+                            const std::uint32_t c = in.Read<std::uint16_t>();
+                            if (i >= 2) i % 2 == 0 ? add(a, b, c) : add(b, a, c);
+                            a = b;
+                            b = c;
+                        }
+                    }
+                } else {
+                    in.Skip(4);
+                    if (!in.Old() && in.Read<std::uint8_t>() == 0) return;
+                    for (std::size_t i = 0; i < triangles; ++i) {
+                        const std::uint32_t a = in.Read<std::uint16_t>(), b = in.Read<std::uint16_t>();
+                        add(a, b, in.Read<std::uint16_t>());
+                    }
+                }
+            }
+
+            const ogc::NifBlockDirectory& directory_;
+            std::vector<ModelShape> shapes_;
+        };
+
+        // A texture as a few big pixels, each without its transparent parts.
+        struct SmallPicture
+        {
+            static constexpr int kSide = 16;
+            std::array<Color, kSide * kSide> pixels{};
+            float solid{};
+        };
+
+        SmallPicture Shrink(const Picture& picture)
+        {
+            SmallPicture small;
+            constexpr auto side = SmallPicture::kSide;
+            std::array<std::array<double, 4>, side * side> sums{};
+            std::array<double, 4> all{};
+            for (int y = 0; y < picture.height; ++y) {
+                for (int x = 0; x < picture.width; ++x) {
+                    const auto* pixel = &picture.pixels[(std::size_t(y) * std::size_t(picture.width) + std::size_t(x)) * 4];
+                    auto& sum = sums[std::size_t(y * side / picture.height * side + x * side / picture.width)];
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        sum[c] += double(pixel[c]) * pixel[3];
+                        all[c] += double(pixel[c]) * pixel[3];
+                    }
+                    sum[3] += pixel[3];
+                    all[3] += pixel[3];
+                }
+            }
+            for (std::size_t i = 0; i < sums.size(); ++i) {
+                const auto& sum = sums[i][3] > 0 ? sums[i] : all;
+                for (std::size_t c = 0; c < 3; ++c) small.pixels[i][c] = sum[3] > 0 ? float(sum[c] / sum[3]) : 128.0f;
+            }
+            small.solid = float(all[3] / (255.0 * picture.width * picture.height));
+            return small;
+        }
+
+        void Paint(ModelShape& shape, const SmallPicture& picture)
+        {
+            constexpr auto side = SmallPicture::kSide;
+            const auto pixel = [](float value) {
+                if (!std::isfinite(value)) return 0;
+                return std::min(int((value - std::floor(value)) * float(side)), side - 1);
+            };
+            for (auto& vertex : shape.vertices) {
+                const auto& color = picture.pixels[std::size_t(pixel(vertex.uv[1]) * side + pixel(vertex.uv[0]))];
+                for (std::size_t c = 0; c < 3; ++c) vertex.color[c] *= color[c] / 255;
+            }
+        }
+
+        float SizeOf(const std::vector<ModelShape>& shapes)
+        {
+            std::array<float, 3> low{ 1e9f, 1e9f, 1e9f }, high{ -1e9f, -1e9f, -1e9f };
+            for (const auto& shape : shapes) {
+                for (const auto& triangle : shape.triangles) {
+                    for (const auto index : triangle) {
+                        for (std::size_t i = 0; i < 3; ++i) {
+                            low[i] = std::min(low[i], shape.vertices[index].position[i]);
+                            high[i] = std::max(high[i], shape.vertices[index].position[i]);
+                        }
+                    }
+                }
+            }
+            if (low[0] > high[0]) return 0;
+            float sum = 0;
+            for (std::size_t i = 0; i < 3; ++i) sum += (high[i] - low[i]) * (high[i] - low[i]);
+            return std::sqrt(sum);
+        }
+
+        std::array<float, 3> Cross(const std::array<float, 3>& a, const std::array<float, 3>& b, const std::array<float, 3>& c)
+        {
+            const std::array<float, 3> u{ b[0] - a[0], b[1] - a[1], b[2] - a[2] }, v{ c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+            return { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0] };
+        }
+
+        std::string FarPath(const std::string& model)
+        {
+            return model.substr(0, model.rfind('.')) + "_far.nif";
+        }
+
+        void Write(const std::filesystem::path& path, const void* bytes, std::size_t size)
+        {
+            std::ofstream out(path, std::ios::binary);
+            out.write(static_cast<const char*>(bytes), std::streamsize(size));
+            if (!out.flush()) throw std::runtime_error("cannot write " + path.string());
+        }
+
+        std::filesystem::path MeshFile(const std::filesystem::path& data, std::string model)
+        {
+            std::replace(model.begin(), model.end(), '\\', '/');
+            while (model.starts_with('/')) model.erase(0, 1);
+            const auto file = data / "Meshes" / model;
+            std::filesystem::create_directories(file.parent_path());
+            return file;
+        }
+
+        struct Bytes
+        {
+            std::string data;
+
+            template <class T>
+            void Add(T value)
+            {
+                data.append(reinterpret_cast<const char*>(&value), sizeof value);
+            }
+            void Text(std::string_view text)
+            {
+                Add(std::uint32_t(text.size()));
+                data += text;
+            }
+        };
+
+        // An entry of a list, with the parts of a unit the game's own lists have.
+        struct Entry
+        {
+            std::array<float, 3> position{}, angles{};
+            float scale{};
+        };
+        using CellList = std::map<std::uint32_t, std::vector<Entry>>;
+
+        // Leaves out what is under the land, which is half of most rocks.
+        void DropBuried(ModelShape& shape, const World& world, const std::array<float, 3>& origin)
+        {
+            std::vector<char> buried(shape.vertices.size());
+            for (std::size_t i = 0; i < buried.size(); ++i) {
+                const auto& p = shape.vertices[i].position;
+                const float x = (p[0] + origin[0]) / 128, y = (p[1] + origin[1]) / 128;
+                const int px = int(std::floor(x)), py = int(std::floor(y));
+                const auto cell = [](int point) { return (point >= 0 ? point : point - 31) / 32; };
+                const auto land = world.lands.find({ cell(py), cell(px) });
+                if (land == world.lands.end()) continue;
+                const auto at = std::size_t((py - cell(py) * 32) * 33 + px - cell(px) * 32);
+                const auto& heights = land->second.heights;
+                const float low = std::min({ heights[at], heights[at + 1], heights[at + 33], heights[at + 34] });
+                buried[i] = p[2] + origin[2] < low - kBuried;
+            }
+            std::erase_if(shape.triangles, [&](const auto& t) { return buried[t[0]] && buried[t[1]] && buried[t[2]]; });
+        }
+
+        float ScaleOf(float scale) { return std::floor(scale * 100 + 0.5f) + 0.97f; }
+    }
+
+    std::vector<ModelShape> ReadModelShapes(const Game& game, std::span<const std::byte> nif)
+    {
+        const auto blocks = game.blocks(nif);
+        if (!blocks) throw std::runtime_error(blocks.error);
+        return ShapeReader(blocks.directory).Read();
+    }
+
+    FarMesh SimplifyModel(const std::vector<ModelShape>& shapes, float detail)
+    {
+        using Box = std::array<int, 3>;
+        const auto boxOf = [&](const std::array<float, 3>& p) {
+            return Box{ int(std::floor(p[0] / detail)), int(std::floor(p[1] / detail)), int(std::floor(p[2] / detail)) };
+        };
+        std::array<float, 3> middle{};
+        std::size_t count = 0;
+        for (const auto& shape : shapes) {
+            for (const auto& vertex : shape.vertices) {
+                for (std::size_t i = 0; i < 3; ++i) middle[i] += vertex.position[i];
+                ++count;
+            }
+        }
+        for (auto& value : middle) value /= float(std::max<std::size_t>(count, 1));
+        // The outermost point stands for a box: the outline stays.
+        std::map<Box, std::pair<float, std::array<float, 3>>> points;
+        for (const auto& shape : shapes) {
+            for (const auto& triangle : shape.triangles) {
+                for (const auto index : triangle) {
+                    const auto& p = shape.vertices[index].position;
+                    float far = 0;
+                    for (std::size_t i = 0; i < 3; ++i) far += (p[i] - middle[i]) * (p[i] - middle[i]);
+                    const auto [found, added] = points.try_emplace(boxOf(p), far, p);
+                    if (!added && far > found->second.first) found->second = { far, p };
+                }
+            }
+        }
+
+        struct Sum
+        {
+            std::uint32_t index{};
+            float weight{};
+        };
+        std::map<std::pair<Box, int>, Sum> corners;
+        std::map<std::array<std::uint32_t, 3>, bool> seen;
+        FarMesh mesh;
+        std::vector<float> weights;
+        for (const auto& shape : shapes) {
+            for (const auto& triangle : shape.triangles) {
+                std::array<Box, 3> boxes;
+                std::array<std::array<float, 3>, 3> p;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    boxes[k] = boxOf(shape.vertices[triangle[k]].position);
+                    p[k] = points.at(boxes[k]).second;
+                }
+                if (boxes[0] == boxes[1] || boxes[1] == boxes[2] || boxes[0] == boxes[2]) continue;
+                const auto normal = Cross(p[0], p[1], p[2]);
+                const float area = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+                if (!(area > 1.0f)) continue;
+                std::size_t axis = 0;
+                for (std::size_t i = 1; i < 3; ++i) {
+                    if (std::abs(normal[i]) > std::abs(normal[axis])) axis = i;
+                }
+                const int side = int(axis) * 2 + (normal[axis] < 0);
+                std::array<std::uint32_t, 3> corner;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const auto [found, added] = corners.try_emplace({ boxes[k], side }, Sum{ std::uint32_t(mesh.vertices.size()), 0 });
+                    if (added) {
+                        const std::size_t u = axis == 0 ? 1 : 0, v = axis == 2 ? 1 : 2;
+                        mesh.vertices.push_back({ p[k], {}, {}, { p[k][u] / kGrain, p[k][v] / kGrain } });
+                        weights.push_back(0);
+                    }
+                    corner[k] = found->second.index;
+                    auto& vertex = mesh.vertices[corner[k]];
+                    for (std::size_t i = 0; i < 3; ++i) {
+                        vertex.normal[i] += normal[i];
+                        vertex.color[i] += shape.vertices[triangle[k]].color[i] * area;
+                    }
+                    weights[corner[k]] += area;
+                }
+                auto key = corner;
+                std::rotate(key.begin(), std::min_element(key.begin(), key.end()), key.end());
+                if (!seen.try_emplace(key, true).second) continue;
+                if (mesh.vertices.size() > 65535) throw std::runtime_error("too many vertices");
+                mesh.triangles.push_back({ std::uint16_t(corner[0]), std::uint16_t(corner[1]), std::uint16_t(corner[2]) });
+            }
+        }
+        for (std::size_t v = 0; v < mesh.vertices.size(); ++v) {
+            auto& vertex = mesh.vertices[v];
+            const auto& n = vertex.normal;
+            const float length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            for (std::size_t i = 0; i < 3; ++i) {
+                vertex.normal[i] = length > 0 ? vertex.normal[i] / length : (i == 2 ? 1.0f : 0.0f);
+                vertex.color[i] /= weights[v];
+            }
+        }
+        return mesh;
+    }
+
+    std::string FarNif(const FarMesh& mesh)
+    {
+        Bytes nif;
+        nif.data = "Gamebryo File Format, Version 20.0.0.5\n";
+        nif.Add(std::uint32_t(0x14000005));
+        nif.Add(std::uint8_t(1));
+        nif.Add(std::uint32_t(11));
+        constexpr const char* types[] = { "NiNode", "NiTriShape", "NiBinaryExtraData", "NiMaterialProperty",
+            "NiVertexColorProperty", "NiTexturingProperty", "NiSourceTexture", "NiTriShapeData" };
+        nif.Add(std::uint32_t(std::size(types)));
+        nif.Add(std::uint32_t(11));
+        nif.Add(std::uint8_t(sizeof kMark));
+        nif.data.append(kMark, sizeof kMark);
+        for (int text = 0; text < 2; ++text) {
+            nif.Add(std::uint8_t(1));
+            nif.Add(std::uint8_t(0));
+        }
+        nif.Add(std::uint16_t(std::size(types)));
+        for (const auto* type : types) nif.Text(type);
+        for (std::size_t i = 0; i < std::size(types); ++i) nif.Add(std::uint16_t(i));
+        nif.Add(std::uint32_t(0));  // groups
+
+        const auto none = std::int32_t(-1);
+        const auto placed = [&] {
+            nif.Add(none);              // controller
+            nif.Add(std::uint16_t(16));  // flags
+            for (const float value : { 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1 }) nif.Add(value);
+        };
+        nif.Text("Scene Root");
+        nif.Add(std::uint32_t(0));
+        placed();
+        nif.Add(std::uint32_t(0));  // properties
+        nif.Add(none);              // collision
+        nif.Add(std::uint32_t(1));  // children
+        nif.Add(std::uint32_t(1));
+        nif.Add(std::uint32_t(0));  // effects
+
+        nif.Text("Objects");
+        nif.Add(std::uint32_t(1));
+        nif.Add(std::uint32_t(2));
+        placed();
+        nif.Add(std::uint32_t(3));
+        for (const std::uint32_t property : { 3u, 4u, 5u }) nif.Add(property);
+        nif.Add(none);              // collision
+        nif.Add(std::uint32_t(7));  // data
+        nif.Add(none);              // skin
+        nif.Add(std::uint8_t(0));   // shader
+
+        // The texture is flat: any two directions along the surface do.
+        nif.Text("Tangent space (binormal & tangent vectors)");
+        nif.Add(std::uint32_t(mesh.vertices.size() * 24));
+        for (const bool second : { false, true }) {
+            for (const auto& vertex : mesh.vertices) {
+                const auto& n = vertex.normal;
+                std::array<float, 3> t = std::abs(n[2]) < 0.9f ? std::array<float, 3>{ -n[1], n[0], 0 } :
+                    std::array<float, 3>{ 0, -n[2], n[1] };
+                const float length = std::sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+                for (auto& value : t) value /= length;
+                if (second) t = { n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0] };
+                for (const float value : t) nif.Add(value);
+            }
+        }
+
+        nif.Text("Objects");  // material
+        nif.Add(std::uint32_t(0));
+        nif.Add(none);
+        for (const float value : { 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 10, 1 }) nif.Add(value);
+
+        nif.Text("");  // vertex colours: ambient and diffuse, lit
+        nif.Add(std::uint32_t(0));
+        nif.Add(none);
+        nif.Add(std::uint16_t(0));
+        nif.Add(std::uint32_t(2));
+        nif.Add(std::uint32_t(1));
+
+        nif.Text("");  // texturing
+        nif.Add(std::uint32_t(0));
+        nif.Add(none);
+        nif.Add(std::uint32_t(2));  // modulate
+        nif.Add(std::uint32_t(7));
+        nif.Add(std::uint8_t(1));
+        nif.Add(std::uint32_t(6));
+        nif.Add(std::uint32_t(3));  // wrap
+        nif.Add(std::uint32_t(2));  // trilinear
+        nif.Add(std::uint32_t(0));  // first set
+        nif.Add(std::uint8_t(0));   // no transform
+        for (int slot = 1; slot < 7; ++slot) nif.Add(std::uint8_t(0));
+        nif.Add(std::uint32_t(0));  // shader textures
+
+        nif.Text("");  // source
+        nif.Add(std::uint32_t(0));
+        nif.Add(none);
+        nif.Add(std::uint8_t(1));
+        nif.Text(kPlain);
+        nif.Add(none);
+        nif.Add(std::uint32_t(5));  // pixel layout, mipmaps, alpha: defaults
+        nif.Add(std::uint32_t(2));
+        nif.Add(std::uint32_t(3));
+        nif.Add(std::uint8_t(1));
+        nif.Add(std::uint8_t(1));
+
+        nif.Add(std::uint32_t(0));
+        nif.Add(std::uint16_t(mesh.vertices.size()));
+        nif.Add(std::uint16_t(0));
+        nif.Add(std::uint8_t(1));
+        std::array<float, 3> low = mesh.vertices.front().position, high = low;
+        for (const auto& vertex : mesh.vertices) {
+            for (std::size_t i = 0; i < 3; ++i) {
+                nif.Add(vertex.position[i]);
+                low[i] = std::min(low[i], vertex.position[i]);
+                high[i] = std::max(high[i], vertex.position[i]);
+            }
+        }
+        nif.Add(std::uint16_t(1));  // one set of texture coordinates
+        nif.Add(std::uint8_t(1));
+        for (const auto& vertex : mesh.vertices) {
+            for (const float value : vertex.normal) nif.Add(value);
+        }
+        float radius = 0;
+        for (std::size_t i = 0; i < 3; ++i) {
+            nif.Add((low[i] + high[i]) / 2);
+            radius += (high[i] - low[i]) * (high[i] - low[i]) / 4;
+        }
+        nif.Add(std::sqrt(radius) + 1);
+        nif.Add(std::uint8_t(1));
+        for (const auto& vertex : mesh.vertices) {
+            for (const float value : vertex.color) nif.Add(value / 255);
+            nif.Add(1.0f);
+        }
+        for (const auto& vertex : mesh.vertices) {
+            for (const float value : vertex.uv) nif.Add(value);
+        }
+        nif.Add(std::uint16_t(0x4000));  // static
+        nif.Add(none);
+        nif.Add(std::uint16_t(mesh.triangles.size()));
+        nif.Add(std::uint32_t(mesh.triangles.size() * 3));
+        nif.Add(std::uint8_t(1));
+        for (const auto& triangle : mesh.triangles) {
+            for (const auto index : triangle) nif.Add(index);
+        }
+        nif.Add(std::uint16_t(0));
+
+        nif.Add(std::uint32_t(1));  // roots
+        nif.Add(std::uint32_t(0));
+        return nif.data;
+    }
+
+    bool IsOurFarNif(std::span<const std::byte> nif)
+    {
+        const std::string_view head(reinterpret_cast<const char*>(nif.data()), std::min<std::size_t>(nif.size(), 128));
+        return head.find(kMark) != head.npos;
+    }
+
+    std::string MarkNif(std::span<const std::byte> nif)
+    {
+        const std::string_view text(reinterpret_cast<const char*>(nif.data()), nif.size());
+        const auto line = text.find('\n');
+        // Version, byte order, user version, blocks, stream, then the author's name.
+        constexpr std::size_t before = 4 + 1 + 4 + 4 + 4;
+        if (line == text.npos || nif.size() < line + 1 + before + 1) return {};
+        std::uint32_t version, user;
+        std::memcpy(&version, nif.data() + line + 1, 4);
+        std::memcpy(&user, nif.data() + line + 1 + 5, 4);
+        if (version < 0x14000004u || user < 10) return {};
+        const auto name = line + 1 + before;
+        const auto rest = name + 1 + std::size_t(std::uint8_t(nif[name]));
+        if (rest > nif.size()) return {};
+        std::string marked(text.substr(0, name));
+        marked += char(sizeof kMark);
+        marked.append(kMark, sizeof kMark);
+        marked += text.substr(rest);
+        return marked;
+    }
+
+    ObjectLodCount WriteObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
+        const std::vector<ogc::AssetSourcePtr>& assets, std::size_t& usedStandIns, unsigned threads,
+        std::map<std::string, std::size_t>& notes)
+    {
+        ObjectLodCount total;
+        if (std::none_of(world.objects.begin(), world.objects.end(), [](const Object& o) { return o.distant; })) return total;
+        struct Model
+        {
+            std::vector<ModelShape> shapes;
+            float size{};
+            bool far{};
+            std::string file;  // to be written as it is, for the biggest
+            std::string error;
+        };
+        const auto hasFar = [&](const std::string& path) {
+            const auto asset = ogc::ResolveGrassModelAsset(FarPath(path), assets);
+            return asset && !IsOurFarNif(asset.bytes);
+        };
+        std::map<std::string, Model> models;
+        for (const auto& object : world.objects) {
+            const bool solid = object.baseType == Tag("STAT") || object.baseType == Tag("ACTI") || object.baseType == Tag("DOOR");
+            if (object.model.ends_with(".nif") && (solid || object.distant)) models.try_emplace(object.model);
+        }
+        std::vector<std::pair<const std::string, Model>*> list;
+        for (auto& model : models) list.push_back(&model);
+        Parallel(list.size(), threads, [&](std::size_t i) {
+            auto& [path, model] = *list[i];
+            const auto asset = ogc::ResolveGrassModelAsset(path, assets);
+            if (!asset) {
+                model.error = "file not found";
+                return;
+            }
+            try {
+                model.shapes = ReadModelShapes(game, asset.bytes);
+                model.size = SizeOf(model.shapes);
+                model.far = hasFar(path);
+                if (!model.far) model.file = MarkNif(asset.bytes);
+            } catch (const std::runtime_error& error) {
+                model.error = error.what();
+            }
+        });
+
+        // Colours, only of what will be merged.
+        std::map<std::string, float> biggest;
+        for (const auto& object : world.objects) {
+            const auto model = models.find(object.model);
+            if (model == models.end()) continue;
+            auto& size = biggest[object.model];
+            size = std::max(size, model->second.size * object.scale);
+            if (!model->second.error.empty()) ++notes["object with a model not read: " + model->second.error];
+        }
+        std::map<std::string, std::optional<SmallPicture>> pictures;
+        for (auto& [path, model] : models) {
+            if (model.far || biggest[path] < kSmallest) {
+                model.shapes.clear();
+            }
+            for (const auto& shape : model.shapes) pictures.try_emplace(shape.texture);
+        }
+        std::vector<std::pair<const std::string, std::optional<SmallPicture>>*> toRead;
+        for (auto& picture : pictures) toRead.push_back(&picture);
+        Parallel(toRead.size(), threads, [&](std::size_t i) {
+            if (toRead[i]->first.empty()) return;
+            const auto asset = ogc::ResolveTextureAsset(toRead[i]->first, assets);
+            if (const auto picture = asset ? DecodeDds(asset.bytes) : std::nullopt) toRead[i]->second = Shrink(*picture);
+        });
+        for (const auto& [path, picture] : pictures) {
+            if (!picture) ++notes["texture not read: " + path];
+        }
+        Parallel(list.size(), threads, [&](std::size_t i) {
+            auto& shapes = list[i]->second.shapes;
+            std::erase_if(shapes, [&](const ModelShape& shape) {
+                const auto& picture = pictures.at(shape.texture);
+                return !picture || (shape.blended && picture->solid < 0.5f);
+            });
+            for (auto& shape : shapes) Paint(shape, *pictures.at(shape.texture));
+        });
+
+        auto grain = LandNoise(kGrainSide);
+        double mean = 0;
+        for (auto& pixel : grain) {
+            for (auto& value : pixel) value = std::clamp((value - 190) * 1.8f + 180, 0.0f, 255.0f);
+            mean += double(pixel[0]) / double(grain.size());
+        }
+        for (auto* model : list) {  // the grain darkens
+            for (auto& shape : model->second.shapes) {
+                for (auto& vertex : shape.vertices) {
+                    for (auto& value : vertex.color) value = std::min(value * float(255 / mean), 255.0f);
+                }
+            }
+        }
+
+        std::map<CellCoordinates, CellList> cells;
+        std::map<CellCoordinates, std::vector<const Object*>> merge;
+        std::map<std::string, std::uint32_t> copies;  // model -> the base object it is on
+        const auto freeStandIn = [&]() -> const std::pair<std::uint32_t, std::string>* {
+            while (usedStandIns < world.standIns.size() && hasFar(world.standIns[usedStandIns].second)) ++usedStandIns;
+            return usedStandIns < world.standIns.size() ? &world.standIns[usedStandIns++] : nullptr;
+        };
+        for (const auto& [cell, land] : world.lands) cells[cell];
+        for (const auto& object : world.objects) {
+            const CellCoordinates cell{ int(std::floor(object.position[1] / kCell)), int(std::floor(object.position[0] / kCell)) };
+            Entry entry{ {}, object.angles, ScaleOf(object.scale) };
+            // The parts of a unit light a tree, as the slope of its land. The real slope
+            // makes trees on steep land nearly black; this is level land.
+            constexpr std::array<float, 3> part{ 0.5f, 0.5f, 0.97f };
+            for (std::size_t i = 0; i < 3; ++i) entry.position[i] = std::floor(object.position[i]) + part[i];
+            if (object.baseType == Tag("TREE")) {
+                const auto size = world.treeSizes.find(object.base);
+                if (!object.distant || size == world.treeSizes.end() || size->second < kTreeSize) continue;
+                cells[cell][object.base].push_back(entry);
+                ++total.trees;
+                continue;
+            }
+            const auto found = models.find(object.model);
+            if (found == models.end()) continue;
+            const auto& model = found->second;
+            const float size = model.size * object.scale;
+            if (!(object.distant && model.far) && size < kSmallest) continue;
+            if (!model.far && model.shapes.empty()) continue;
+            if (!model.far && (size < kOwnMesh || model.file.empty())) {
+                merge[cell].push_back(&object);
+                continue;
+            }
+            auto base = object.base;
+            if (!model.far) {
+                const auto [copy, added] = copies.try_emplace(object.model, 0);
+                if (added) {
+                    if (const auto* standIn = freeStandIn()) {
+                        copy->second = standIn->first;
+                        Write(MeshFile(data, FarPath(standIn->second)), model.file.data(), model.file.size());
+                        ++total.meshes;
+                    }
+                }
+                base = copy->second;
+                if (base == 0) {
+                    ++notes["big object left out: no base object is free"];
+                    continue;
+                }
+            }
+            cells[cell][base].push_back(entry);
+            ++total.listed;
+        }
+
+        struct Job
+        {
+            CellCoordinates cell;
+            const std::vector<const Object*>* objects;
+            const std::pair<std::uint32_t, std::string>* standIn;
+            float height{};
+            std::string error;
+        };
+        std::vector<Job> jobs;
+        for (const auto& [cell, objects] : merge) {
+            const auto* standIn = freeStandIn();
+            if (!standIn) {
+                notes["cell without its distant objects: no base object is free"] += 1;
+                continue;
+            }
+            jobs.push_back({ cell, &objects, standIn, 0, {} });
+        }
+        Parallel(jobs.size(), threads, [&](std::size_t i) {
+            auto& job = jobs[i];
+            job.height = std::floor(job.objects->front()->position[2]);
+            const std::array<float, 3> origin{ (float(job.cell.second) + 0.5f) * kCell, (float(job.cell.first) + 0.5f) * kCell, job.height };
+            FarMesh all;
+            try {
+                for (const auto* object : *job.objects) {
+                    Transform place{ ogc::NgioReferenceRotation(object->angles), {}, object->scale };
+                    for (std::size_t k = 0; k < 3; ++k) place.translation[k] = object->position[k] - origin[k];
+                    auto shapes = models.at(object->model).shapes;
+                    for (auto& shape : shapes) {
+                        for (auto& vertex : shape.vertices) vertex.position = place(vertex.position);
+                        DropBuried(shape, world, origin);
+                    }
+                    const float size = models.at(object->model).size * object->scale;
+                    const bool rock = object->model.find("rocks\\") != std::string::npos;
+                    const auto mesh = SimplifyModel(shapes, rock ? std::max(kDetail, size / kParts) : std::max(kFineDetail, size / kFineParts));
+                    const auto first = all.vertices.size();
+                    if (first + mesh.vertices.size() > 65535 || all.triangles.size() + mesh.triangles.size() > 65535) {
+                        throw std::runtime_error("too many objects in one cell");
+                    }
+                    all.vertices.insert(all.vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
+                    for (const auto& t : mesh.triangles) {
+                        all.triangles.push_back({ std::uint16_t(t[0] + first), std::uint16_t(t[1] + first), std::uint16_t(t[2] + first) });
+                    }
+                }
+            } catch (const std::runtime_error& error) {
+                job.error = error.what();
+                return;
+            }
+            if (all.triangles.empty()) {
+                job.error = "nothing to see";
+                return;
+            }
+            const auto nif = FarNif(all);
+            Write(MeshFile(data, FarPath(job.standIn->second)), nif.data(), nif.size());
+        });
+        for (const auto& job : jobs) {
+            if (!job.error.empty()) {
+                ++notes["cell without its distant objects: " + job.error];
+                continue;
+            }
+            cells[job.cell][job.standIn->first].push_back({ { (float(job.cell.second) + 0.5f) * kCell + 0.5f,
+                (float(job.cell.first) + 0.5f) * kCell + 0.5f, job.height + 0.97f }, {}, ScaleOf(1) });
+            ++total.meshes;
+            total.merged += job.objects->size();
+        }
+
+        std::filesystem::create_directories(data / "Textures" / "LandscapeLOD");
+        const auto texture = [&](const char* name, std::vector<Color> pixels, int side) {
+            const auto dds = EncodeDds(std::move(pixels), side);
+            Write(data / "Textures" / "LandscapeLOD" / name, dds.data(), dds.size());
+        };
+        texture("Objects.dds", grain, kGrainSide);
+        texture("Objects_n.dds", std::vector<Color>(16, { 128, 128, 255 }), 4);
+        std::filesystem::create_directories(data / "DistantLOD");
+        Bytes known;
+        for (const auto& [cell, objects] : cells) {
+            Bytes file;
+            file.Add(std::uint32_t(objects.size()));
+            bool solid = false;
+            for (const auto& [base, entries] : objects) {
+                solid |= !world.treeSizes.contains(base);
+                file.Add(base);
+                file.Add(std::uint32_t(entries.size()));
+                for (const auto& entry : entries) {
+                    for (const float value : entry.position) file.Add(value);
+                }
+                for (const auto& entry : entries) {
+                    for (const float value : entry.angles) file.Add(value);
+                }
+                for (const auto& entry : entries) file.Add(entry.scale);
+            }
+            if (solid) known.Add(std::uint32_t(cell.second) << 16 | (std::uint32_t(cell.first) & 0xFFFFu));
+            Write(data / "DistantLOD" / (world.name + "_" + std::to_string(cell.second) + "_" +
+                std::to_string(cell.first) + ".lod"), file.data.data(), file.data.size());
+        }
+        known.Add(std::uint32_t(7));  // it has trees and objects
+        Write(data / "DistantLOD" / (world.name + ".cmp"), known.data.data(), known.data.size());
+        return total;
+    }
+}

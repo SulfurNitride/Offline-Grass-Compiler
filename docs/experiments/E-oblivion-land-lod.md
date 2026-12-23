@@ -2,7 +2,7 @@
 
 - Status: Answered; shape and textures are built and seen in game
 - Priority: P1
-- Next: objects, then trees (see "Not done")
+- Next: trees; [objects](E-oblivion-object-lod.md) are done
 
 ## Question
 
@@ -123,10 +123,8 @@ game takes too and which has no empty ones; tes4ll's best setting also writes th
 - **Unknown:** lists with mods that change land.
 - **Unknown:** quads the game has no mesh for: we make none.
 - Mod Organizer's window has no switch for `--land-lod` yet.
-- Objects (`_far.nif`, `distantlod\*.lod`) and trees.
-
 - Cities. AnvilWorld is a worldspace of its own; in Tamriel stand simpler houses in its
-  place, without the chapel. **Confirmed** in game: seen from above, inside AnvilWorld the
+  place. **Corrected:** the chapel stands there too, but had no distant mesh. **Confirmed** in game: seen from above, inside AnvilWorld the
   sea outside the harbour is missing, with the game's own files too.
 
 ## Other tools

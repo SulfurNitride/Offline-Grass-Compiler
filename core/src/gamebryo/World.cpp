@@ -272,15 +272,20 @@ namespace ogc::gamebryo
             std::uint32_t base, parent;
             bool opposite;
             std::uint32_t world;  // 0: not an object in a worldspace
+            bool distant;
         };
+        constexpr std::uint32_t visibleWhenDistant = 0x8000;
         std::map<std::uint32_t, Reference> references;
+        std::set<std::uint32_t> distantBases;
         for (const auto type : { Tag("REFR"), Tag("ACHR"), Tag("ACRE") }) {
             for (const auto& winner : byType[type]) {
                 const auto data = fields(winner);
                 if (!data) continue;
                 const auto plugin = winner.resolved->pluginIndex;
                 Reference reference{ {}, 0, resolve(plugin, data->Value<std::uint32_t>(Tag("XESP")).value_or(0)),
-                    (data->Value<std::uint8_t>(Tag("XESP"), 4).value_or(0) & 1) != 0, 0 };
+                    (data->Value<std::uint8_t>(Tag("XESP"), 4).value_or(0) & 1) != 0, 0,
+                    (winner.record->flags & visibleWhenDistant) != 0 };
+                if (reference.distant) distantBases.insert(resolve(plugin, data->Value<std::uint32_t>(Tag("NAME")).value_or(0)));
                 reference.record.initiallyDisabled = (winner.record->flags & 0x800u) != 0;
                 if (type == Tag("REFR") && wanted.contains(worldOf(winner))) {
                     auto record = ogc::DecodePlacedReferenceRecord(data->Payload(), *winner.record);
@@ -310,6 +315,38 @@ namespace ogc::gamebryo
             return !invert;
         };
         std::unordered_map<std::uint32_t, std::string> models;
+        if (game.landLod) {
+            for (const auto& winner : byType[Tag("TREE")]) {
+                const auto data = fields(winner);
+                if (data) common.treeSizes[winner.id] = data->Value<float>(Tag("BNAM"), 4).value_or(0.0f);
+            }
+            std::map<std::string, std::uint32_t> free;
+            std::set<std::string> taken;
+            for (const auto type : { Tag("STAT"), Tag("ACTI"), Tag("DOOR"), Tag("CONT"), Tag("FURN"), Tag("MISC"),
+                     Tag("WEAP"), Tag("INGR"), Tag("FLOR"), Tag("ALCH"), Tag("APPA"), Tag("BOOK") }) {
+                for (const auto& winner : byType[type]) {
+                    const auto data = fields(winner);
+                    if (!data) continue;
+                    // Some write the same file in different ways.
+                    std::string model;
+                    for (const char c : Lower(data->Text(Tag("MODL")))) {
+                        const char next = c == '/' ? '\\' : c;
+                        if (next != '\\' || (!model.empty() && model.back() != '\\')) model += next;
+                    }
+                    if (model.starts_with("meshes\\")) model.erase(0, 7);
+                    if (!model.ends_with(".nif")) continue;
+                    if (distantBases.contains(winner.id)) taken.insert(model);
+                    // Only of the first plugin, the game's: its FormIDs never change.
+                    if (winner.id >> 24 != 0) continue;
+                    const auto [found, added] = free.emplace(model, winner.id);
+                    if (!added) found->second = std::min(found->second, winner.id);
+                }
+            }
+            for (const auto& [model, id] : free) {
+                if (!taken.contains(model)) common.standIns.emplace_back(id, model);
+            }
+            std::sort(common.standIns.begin(), common.standIns.end());
+        }
 
         for (const auto& [name, space] : spaces) {
             World world = common;
@@ -417,7 +454,8 @@ namespace ogc::gamebryo
                 if (model->second.empty()) continue;  // sounds, markers, texture sets
                 const auto& place = *reference.record.transform;
                 world.objects.push_back({ id, base->second.record->type, model->second,
-                    place.position, place.rotationRadians, reference.record.declaredScale });
+                    place.position, place.rotationRadians, reference.record.declaredScale, reference.base,
+                    reference.distant });
             }
             use(std::move(world));
         }

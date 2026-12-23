@@ -1,0 +1,77 @@
+// The distant objects of Oblivion: rocks, buildings and trees beyond the loaded
+// cells. See docs/experiments/E-oblivion-object-lod.md.
+#pragma once
+
+#include "ogc/gamebryo/LandTexture.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace ogc::gamebryo
+{
+    struct ShapeVertex
+    {
+        std::array<float, 3> position{};
+        std::array<float, 2> uv{};
+        Color color{ 255, 255, 255 };
+    };
+
+    // What is seen of a model, in its own space.
+    struct ModelShape
+    {
+        std::vector<ShapeVertex> vertices;
+        std::vector<std::array<std::uint32_t, 3>> triangles;
+        std::string texture;  // as the model names it
+        bool blended{};       // may be see-through
+    };
+
+    // Throws std::runtime_error when the model cannot be read.
+    std::vector<ModelShape> ReadModelShapes(const Game& game, std::span<const std::byte> nif);
+
+    struct FarVertex
+    {
+        std::array<float, 3> position{}, normal{};
+        Color color{};
+        std::array<float, 2> uv{};  // of the grain, along the side it faces
+    };
+
+    struct FarMesh
+    {
+        std::vector<FarVertex> vertices;
+        std::vector<std::array<std::uint16_t, 3>> triangles;
+    };
+
+    // Joins what is nearer than `detail` units. Faces that look in different
+    // directions keep their own vertices, so edges stay sharp.
+    FarMesh SimplifyModel(const std::vector<ModelShape>& shapes, float detail);
+
+    // One mesh with colours at its vertices and a grain as its texture, which is
+    // the same for all: what has one texture takes one draw call.
+    std::string FarNif(const FarMesh& mesh);
+
+    // The same model with our name in its header, or nothing if there is no place
+    // for one.
+    std::string MarkNif(std::span<const std::byte> nif);
+
+    // Whether we wrote this file: an earlier build may be among the assets.
+    bool IsOurFarNif(std::span<const std::byte> nif);
+
+    struct ObjectLodCount
+    {
+        std::size_t meshes{}, merged{}, listed{}, trees{};
+    };
+
+    // Writes the lists of distant objects of a worldspace, and one mesh for each
+    // cell with big objects the game has no distant mesh for. Every mesh is that of a
+    // base object which is never seen from afar, and of one only. `usedStandIns` goes
+    // from one worldspace to the next.
+    ObjectLodCount WriteObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
+        const std::vector<ogc::AssetSourcePtr>& assets, std::size_t& usedStandIns, unsigned threads,
+        std::map<std::string, std::size_t>& notes);
+}

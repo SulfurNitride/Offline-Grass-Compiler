@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-22 - Rocks and buildings in Oblivion's distance
+
+- `--land-lod` also makes the distant objects: every rock and building from 1,000 units
+  across, such as Anvil's chapel and lighthouse. They are merged by cell to stay fast
+  ([measured](experiments/E-oblivion-object-lod.md)). No plugin is needed.
+- Distant trees stand where they grow, not on the game's rough distant land.
+- **Build again**, all worldspaces at once.
+
 ## 2026-12-22 - No black dots on Oblivion's distant land
 
 - `--land-lod` also makes `Textures/Effects/TerrainNoise.dds`. The game lays that noise

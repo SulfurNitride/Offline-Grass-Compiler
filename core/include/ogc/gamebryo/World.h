@@ -47,6 +47,8 @@ namespace ogc::gamebryo
         std::string model;
         std::array<float, 3> position{}, angles{};
         float scale{ 1 };
+        std::uint32_t base{};
+        bool distant{};  // "visible when distant"
     };
 
     struct World
@@ -59,6 +61,10 @@ namespace ogc::gamebryo
         std::map<std::uint32_t, std::vector<std::uint32_t>> textureGrasses;
         std::map<std::uint32_t, std::string> texturePaths;  // below Textures\Landscape
         std::map<std::uint32_t, Grass> grasses;
+        std::map<std::uint32_t, float> treeSizes;  // of the picture of a distant TREE
+        // Base objects of the game itself that are never seen from afar, by FormID,
+        // and their models: one each. Distant meshes can use them.
+        std::vector<std::pair<std::uint32_t, std::string>> standIns;
         std::vector<Object> objects;  // enabled at the start of a game
         std::map<std::string, std::size_t> notes;  // what was skipped, and why
     };

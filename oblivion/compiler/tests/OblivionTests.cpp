@@ -2,6 +2,7 @@
 #include "../src/Oblivion.h"
 
 #include "ogc/gamebryo/LandLod.h"
+#include "ogc/gamebryo/ObjectLod.h"
 #include "ogc/gamebryo/LandTexture.h"
 #include "ogc/gamebryo/Objects.h"
 #include "ogc/gamebryo/Placement.h"
@@ -10,6 +11,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace ogc::gamebryo;
@@ -191,6 +194,88 @@ namespace
         return world;
     }
 
+    void TestObjectLod()
+    {
+        // A box of 1000 units, its corners shared by three sides.
+        ModelShape box;
+        for (int i = 0; i < 8; ++i) {
+            box.vertices.push_back({ { i & 1 ? 1000.0f : 0.0f, i & 2 ? 1000.0f : 0.0f, i & 4 ? 1000.0f : 0.0f }, {}, { 200, 100, 50 } });
+        }
+        box.triangles = { { 0, 2, 1 }, { 1, 2, 3 }, { 4, 5, 6 }, { 5, 7, 6 }, { 0, 1, 4 }, { 1, 5, 4 },
+            { 2, 6, 3 }, { 3, 6, 7 }, { 0, 4, 2 }, { 2, 4, 6 }, { 1, 3, 5 }, { 3, 7, 5 } };
+        const auto mesh = SimplifyModel({ box }, 100);
+        Check(mesh.triangles.size() == 12 && mesh.vertices.size() == 24, "a box keeps its sides and sharp edges");
+        bool straight = true, colored = true;
+        for (const auto& v : mesh.vertices) {
+            const float most = std::max({ std::abs(v.normal[0]), std::abs(v.normal[1]), std::abs(v.normal[2]) });
+            straight &= std::abs(most - 1) < 1e-5f;
+            colored &= std::abs(v.color[0] - 200) < 0.1f && std::abs(v.color[2] - 50) < 0.1f;
+        }
+        Check(straight && colored, "with their normals and colours");
+        Check(SimplifyModel({ box }, 5000).triangles.empty(), "nothing is left of what is smaller than the detail");
+
+        const auto file = FarNif(mesh);
+        const auto bytes = std::as_bytes(std::span(file));
+        Check(IsOurFarNif(bytes) && !IsOurFarNif(bytes.subspan(200)), "knows its own files");
+        const auto shapes = ReadModelShapes(Oblivion(), bytes);
+        Check(shapes.size() == 1 && shapes[0].triangles.size() == 12 && shapes[0].vertices.size() == 24 &&
+            shapes[0].vertices[5].position == mesh.vertices[5].position && shapes[0].vertices[5].uv == mesh.vertices[5].uv &&
+            !shapes[0].blended && shapes[0].texture.ends_with("objects.dds"), "reads what it wrote");
+        bool refused = false;
+        try {
+            ReadModelShapes(Oblivion(), bytes.first(bytes.size() - 9));
+        } catch (const std::runtime_error&) {
+            refused = true;
+        }
+        Check(refused, "refuses a damaged model");
+
+        // A rock and a hall, in two worldspaces, one after the other.
+        const auto memory = [](const std::string& text) {
+            const auto view = std::as_bytes(std::span(text));
+            return std::vector<std::byte>(view.begin(), view.end());
+        };
+        auto foreign = file;
+        foreign.replace(foreign.find("Offline"), 7, "Someone");
+        const auto marked = MarkNif(std::as_bytes(std::span(foreign)));
+        Check(!IsOurFarNif(std::as_bytes(std::span(foreign))) && IsOurFarNif(std::as_bytes(std::span(marked))) &&
+            ReadModelShapes(Oblivion(), std::as_bytes(std::span(marked))).size() == 1, "marks a copy");
+        const auto assets = ogc::CreateInMemoryAssetSource("test", { { "meshes/rock.nif", memory(foreign) },
+            { "meshes/spoon_far.nif", memory(foreign) },
+            { "textures/landscapelod/objects.dds", memory(EncodeDds(std::vector<Color>(16, { 90, 90, 90 }), 4)) } });
+        Check(bool(assets), "assets");
+        World world;
+        constexpr std::uint32_t stat = 0x54415453;
+        world.lands[{ 0, 0 }].heights.fill(-5000);
+        world.objects = { { 1, stat, "rock.nif", { 100, 100, 0 }, {}, 1, 50, true },
+            { 2, stat, "rock.nif", { 5000, 100, 0 }, {}, 4, 50, false }, { 3, stat, "rock.nif", { 5000, 100, 0 }, {}, 4, 50, false },
+            { 4, stat, "rock.nif", { 100, 100, 0 }, {}, 0.1f, 50, false } };
+        world.standIns = { { 10, "spoon.nif" }, { 11, "cup.nif" }, { 12, "rock.nif" }, { 13, "a\\fork.nif" }, { 14, "plate.nif" } };
+        const auto folder = std::filesystem::temp_directory_path() / "ogc-object-lod-test";
+        std::filesystem::remove_all(folder);
+        std::size_t used = 0;
+        std::map<std::string, std::size_t> notes;
+        for (const char* name : { "One", "Two" }) {
+            world.name = name;
+            const auto count = WriteObjectLod(folder, Oblivion(), world, { assets.source }, used, 2, notes);
+            Check(count.meshes == 2 && count.merged == 1 && count.listed == 2, "merges the rock, keeps the hall");
+        }
+        Check(notes.empty() && used == 5, "a base object for every mesh, but not one with a distant mesh");
+        const auto entry = [&](const char* list) {
+            std::ifstream in(folder / "DistantLOD" / list, std::ios::binary);
+            std::array<std::uint32_t, 3> head{};
+            in.read(reinterpret_cast<char*>(head.data()), sizeof head);
+            return head;
+        };
+        Check(entry("One_1_0.lod") == std::array<std::uint32_t, 3>{ 1, 11, 2 } &&
+            entry("One_0_0.lod") == std::array<std::uint32_t, 3>{ 1, 12, 1 } &&
+            entry("Two_1_0.lod") == std::array<std::uint32_t, 3>{ 1, 13, 2 } &&
+            entry("Two_0_0.lod") == std::array<std::uint32_t, 3>{ 1, 14, 1 }, "worldspaces share no mesh");
+        Check(std::filesystem::exists(folder / "Meshes" / "a" / "fork_far.nif") &&
+            !std::filesystem::exists(folder / "Meshes" / "spoon_far.nif") &&
+            std::filesystem::file_size(folder / "DistantLOD" / "One.cmp") == 12, "and are where the game looks");
+        std::filesystem::remove_all(folder);
+    }
+
     void TestLandLod()
     {
         const auto world = Hills();
@@ -296,6 +381,7 @@ int main()
     TestPlacement();
     TestLandLod();
     TestLandTexture();
+    TestObjectLod();
     if (failures == 0) std::puts("ok");
     return failures;
 }

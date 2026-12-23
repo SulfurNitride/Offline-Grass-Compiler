@@ -87,6 +87,7 @@ add_library(
     src/gamebryo/Compiler.cpp
     src/gamebryo/LandLod.cpp
     src/gamebryo/LandTexture.cpp
+    src/gamebryo/ObjectLod.cpp
     src/gamebryo/Objects.cpp
     src/gamebryo/Placement.cpp
     src/gamebryo/World.cpp

@@ -31,7 +31,9 @@ options. How the game differs: [oblivion-grass](../docs/research/oblivion-grass.
 
 `--land-lod FOLDER` also makes the distant land, meshes and textures, below `FOLDER`:
 the game's own are above much of the ground and hide distant grass
-([measured](../docs/experiments/E-oblivion-land-lod.md)). Install the folder as a mod
+([measured](../docs/experiments/E-oblivion-land-lod.md)). It adds the big rocks and
+buildings the game leaves out ([how](../docs/experiments/E-oblivion-object-lod.md)); for these, build all
+worldspaces at once. Install the folder as a mod
 that wins over the Unofficial Oblivion Patch, which is required. Build again when the
 load order changes: a mod's worldspace has its position in the load order in the file name.
 

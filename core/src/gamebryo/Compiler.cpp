@@ -1,6 +1,7 @@
 // The command line program of the compilers for games without grass files.
 #include "ogc/gamebryo/CacheWriter.h"
 #include "ogc/gamebryo/LandLod.h"
+#include "ogc/gamebryo/ObjectLod.h"
 #include "ogc/gamebryo/Objects.h"
 #include "ogc/gamebryo/Placement.h"
 
@@ -27,7 +28,7 @@ namespace
         "  --grasses-per-texture N iMaxGrassTypesPerTexure (2)\n"
         "  --min-grass-size N      iMinGrassSize (80)\n"
         "  --center X Y --radius N only cells this near\n"
-        "  --land-lod DATA_FOLDER  also make the distant land (Oblivion)\n"
+        "  --land-lod DATA_FOLDER  also make the distant land and objects (Oblivion)\n"
         "  --keep-in-objects       do not check objects\n"
         "  --list-missing FILE     objects without collision, by model\n"
         "  --threads N\n";
@@ -139,7 +140,7 @@ try {
         for (const auto& [note, count] : list) std::printf("    %zu %s\n", count, note.c_str());
     };
     if (worldspace.empty()) std::filesystem::create_directories(out);
-    std::size_t files = 0;
+    std::size_t files = 0, standIns = 0;
     LoadWorlds(game, plugins, worldspace, [&](const World& world) {
         if (world.lands.empty()) return;
         report(world.name + ": " + std::to_string(world.lands.size()) + " cells with land, " +
@@ -233,7 +234,12 @@ try {
         if (!landLod.empty() && world.ownLand) {
             std::map<std::string, std::size_t> unread;
             const auto count = WriteLandLod(landLod, game, world, cells, placed, assets, threads, unread);
-            if (count) report("distant land: " + std::to_string(count) + " meshes and their textures");
+            if (count) {
+                report("distant land: " + std::to_string(count) + " meshes and their textures");
+                const auto far = WriteObjectLod(landLod, game, world, assets, standIns, threads, unread);
+                report("distant objects: " + std::to_string(far.merged) + " in " + std::to_string(far.meshes) +
+                    " new meshes, " + std::to_string(far.listed) + " with their own, " + std::to_string(far.trees) + " trees");
+            }
             notes(unread);
         }
         const auto file = worldspace.empty() ?

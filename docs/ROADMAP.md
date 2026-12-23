@@ -70,5 +70,5 @@ placed 66,996 times.
 
 ## Later
 
-LOD generation (Oblivion's [land](experiments/E-oblivion-land-lod.md) is done, shape and textures; next
-objects, then trees, then other games), Seasons of Skyrim, cheaper far grass, Improved mode out of beta.
+LOD generation (Oblivion's [land](experiments/E-oblivion-land-lod.md) and [objects](experiments/E-oblivion-object-lod.md) are
+done; next trees, then other games), Seasons of Skyrim, cheaper far grass, Improved mode out of beta.

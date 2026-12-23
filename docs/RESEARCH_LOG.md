@@ -1,5 +1,14 @@
 # Research log
 
+## 2026-12-22 - Oblivion's lists of distant objects
+
+**Confirmed** in `tes4decomp-public` 56de3ba (`TESObjectCELL.cpp:6390`, `TESModel.cpp:437`,
+`TESObject.cpp:445`) and in game: a list may name any base object, and the game draws that
+object's `<model>_far.NIF`. So distant meshes can hang on objects of `Oblivion.esm` that
+are never seen from afar, without a plugin. The base game's own lists follow from the "visible
+when distant" flag and the size of a tree's picture.
+[E-oblivion-object-lod](experiments/E-oblivion-object-lod.md).
+
 ## 2026-12-22 - How Oblivion colours its distant land
 
 **Confirmed** in the shaders `SLS2001.pso` and `SLS2068.pso` (`shaderpackage019.sdp`): the
