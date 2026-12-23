@@ -358,6 +358,18 @@ namespace ogc::gamebryo
             std::sort(common.standIns.begin(), common.standIns.end());
         }
 
+        // Once by worldspace, not every record again for each of them.
+        std::unordered_map<std::uint32_t, std::vector<const Winner*>> landsOf, cellsOf;
+        for (const auto& winner : byType[Tag("LAND")]) landsOf[worldOf(winner)].push_back(&winner);
+        for (const auto& winner : byType[Tag("CELL")]) cellsOf[worldOf(winner)].push_back(&winner);
+        std::unordered_map<std::uint32_t, std::vector<const std::pair<const std::uint32_t, Reference>*>> referencesOf;
+        for (const auto& entry : references) {
+            const auto of = entry.second.world;
+            if (of == 0) continue;
+            referencesOf[of].push_back(&entry);
+            if (const auto city = cityOf.find(of); city != cityOf.end()) referencesOf[city->second].push_back(&entry);
+        }
+
         for (const auto& [name, space] : spaces) {
             World world = common;
             world.formId = space.formId;
@@ -368,7 +380,8 @@ namespace ogc::gamebryo
             std::map<CellCoordinates, float> ownWater;
             std::set<CellCoordinates> near;
             if (space.land != space.formId) {
-                for (const auto& winner : byType[Tag("CELL")]) {
+                for (const auto* cellWinner : cellsOf[space.formId]) {
+                    const auto& winner = *cellWinner;
                     constexpr std::uint32_t persistent = 0x400;
                     if ((winner.record->flags & persistent) || worldOf(winner) != space.formId) continue;
                     const auto data = fields(winner);
@@ -380,7 +393,8 @@ namespace ogc::gamebryo
                     for (int cell = 0; cell < 25; ++cell) near.insert({ *y + cell / 5 - 2, *x + cell % 5 - 2 });
                 }
             }
-            for (const auto& winner : byType[Tag("LAND")]) {
+            for (const auto* landWinner : landsOf[space.land]) {
+                const auto& winner = *landWinner;
                 if (worldOf(winner) != space.land) continue;
                 const auto cell = byId.find(
                     resolve(winner.resolved->pluginIndex, winner.record->cellFormId));
@@ -444,7 +458,8 @@ namespace ogc::gamebryo
                 world.lands.insert_or_assign({ *y, *x }, std::move(land));
             }
 
-            for (const auto& [id, reference] : references) {
+            for (const auto* entry : referencesOf[space.formId]) {
+                const auto& [id, reference] = *entry;
                 const auto city = cityOf.find(reference.world);
                 const bool inCity = city != cityOf.end() && city->second == space.formId;
                 if (reference.world != space.formId && !inCity) continue;

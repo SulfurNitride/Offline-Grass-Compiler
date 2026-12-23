@@ -14,6 +14,8 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <optional>
+#include <thread>
 
 using namespace ogc::gamebryo;
 
@@ -258,14 +260,14 @@ namespace
         world.standIns = { { 10, "spoon.nif" }, { 11, "cup.nif" }, { 12, "rock.nif" }, { 13, "a\\fork.nif" }, { 14, "plate.nif" } };
         const auto folder = std::filesystem::temp_directory_path() / "ogc-object-lod-test";
         std::filesystem::remove_all(folder);
-        std::size_t used = 0;
+        std::optional<StandIns> used(std::in_place);
         std::map<std::string, std::size_t> notes;
         for (const char* name : { "One", "Two" }) {
             world.name = name;
-            const auto count = WriteObjectLod(folder, Oblivion(), world, { assets.source }, {}, used, 2, notes);
+            const auto count = WriteObjectLod(folder, Oblivion(), world, { assets.source }, {}, *used, std::size_t(name[0] == 'T'), 2, notes);
             Check(count.meshes == 2 && count.merged == 1 && count.listed == 2, "merges the rock, keeps the hall");
         }
-        Check(notes.empty() && used == 5, "a base object for every mesh, but not one with a distant mesh");
+        Check(notes.empty() && used->used == 5, "a base object for every mesh, but not one with a distant mesh");
         const auto entry = [&](const char* list) {
             std::ifstream in(folder / "DistantLOD" / list, std::ios::binary);
             std::array<std::uint32_t, 3> head{};
@@ -279,6 +281,23 @@ namespace
         Check(std::filesystem::exists(folder / "Meshes" / "a" / "fork_far.nif") &&
             !std::filesystem::exists(folder / "Meshes" / "spoon_far.nif") &&
             std::filesystem::file_size(folder / "DistantLOD" / "One.cmp") == 12, "and are where the game looks");
+
+        // Built at the same time, the later one waits for its turn.
+        for (int round = 0; round < 4; ++round) {
+            StandIns order;
+            const auto make = [&](const char* name, std::size_t turn) {
+                auto copy = world;
+                copy.name = name;
+                std::map<std::string, std::size_t> none;
+                WriteObjectLod(folder, Oblivion(), copy, { assets.source }, {}, order, turn, 2, none);
+            };
+            std::thread second([&] { make("Four", 2); });
+            std::thread first([&] { make("Three", 0); });
+            order.Done(1);  // needs none
+            first.join();
+            second.join();
+            Check(entry("Three_1_0.lod")[1] == 11 && entry("Four_1_0.lod")[1] == 13, "in the same order every time");
+        }
 
         // Only trees, or only the rest: what is left out is the game's own.
         {
@@ -309,18 +328,18 @@ namespace
                     { "distantlod/old_0_0.lod", memory(list) },
                     { "textures/landscapelod/objects.dds", memory(EncodeDds(std::vector<Color>(16, { 90, 90, 90 }), 4)) } }).source;
             };
-            used = 0;
-            auto count = WriteObjectLod(folder, Oblivion(), treeWorld, { has(old) }, { false, true }, used, 2, notes);
+            used.emplace();
+            auto count = WriteObjectLod(folder, Oblivion(), treeWorld, { has(old) }, { false, true }, *used, 0, 2, notes);
             auto list = words("Old_0_0.lod");
-            Check(count.trees == 1 && count.meshes == 0 && used == 0 && list.size() == 19 && list[0] == 2 && list[1] == 7 &&
+            Check(count.trees == 1 && count.meshes == 0 && used->used == 0 && list.size() == 19 && list[0] == 2 && list[1] == 7 &&
                 list[3] == 1 && list[10] == 20 && list[12] != 2, "new trees, the game's own rocks");
-            count = WriteObjectLod(folder, Oblivion(), treeWorld, { has(old) }, { true, false }, used, 2, notes);
+            count = WriteObjectLod(folder, Oblivion(), treeWorld, { has(old) }, { true, false }, *used, 0, 2, notes);
             list = words("Old_0_0.lod");
             Check(count.trees == 0 && count.merged == 1 && list.size() == 19 && list[1] != 7 && list[10] == 20 && list[12] == 2,
                 "new rocks, the game's own trees");
             Check(notes.empty(), "both lists are read");
             old.pop_back();
-            WriteObjectLod(folder, Oblivion(), treeWorld, { has(old) }, { true, false }, used, 2, notes);
+            WriteObjectLod(folder, Oblivion(), treeWorld, { has(old) }, { true, false }, *used, 0, 2, notes);
             Check(notes.size() == 1, "a damaged list is reported");
             notes.clear();
         }
@@ -333,8 +352,8 @@ namespace
         const auto shown = [&](std::vector<Object> objects, std::map<std::uint32_t, std::vector<Object>> cities) {
             world.objects = std::move(objects);
             world.cities = std::move(cities);
-            used = 0;
-            return WriteObjectLod(folder, Oblivion(), world, { town.source }, {}, used, 2, notes).merged;
+            used.emplace();
+            return WriteObjectLod(folder, Oblivion(), world, { town.source }, {}, *used, 0, 2, notes).merged;
         };
         const Object plain{ 1, stat, "plain.nif", { 100, 100, 0 }, {}, 1, 50, true };
         const Object wall{ 2, stat, "a\\wall.nif", { 20000, 100, 0 }, {}, 1, 51, true };

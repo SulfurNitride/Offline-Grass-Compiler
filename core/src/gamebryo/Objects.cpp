@@ -128,14 +128,12 @@ namespace ogc::gamebryo
             { eye[0], eye[1], eye[2] + kReach }, layers, [](const auto&) { return true; });
         for (const auto& roof : roofs) {
             // Other objects before its walls, such as doors, change nothing.
-            const auto itself = [&](const ogc::NgioInstance& object) {
-                return collision.InstanceIndex(object) == roof.instance;
-            };
+            const auto& itself = collision.Instance(roof.instance);
             // Level, and rising, for low walls and holes in walls.
             const auto closed = [&](float rise) {
                 return std::ranges::count_if(circle, [&](const std::array<float, 2>& way) {
-                    return collision.NearestRay(0, eye, { eye[0] + way[0] * kReach,
-                        eye[1] + way[1] * kReach, eye[2] + rise * kReach }, layers, itself).has_value();
+                    return collision.RayHits(itself, eye, { eye[0] + way[0] * kReach,
+                        eye[1] + way[1] * kReach, eye[2] + rise * kReach }, layers);
                 }) >= kWalls;
             };
             if (closed(0.0f) && closed(0.35f)) return roof.instance;

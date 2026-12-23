@@ -5,11 +5,13 @@
 #include "ogc/gamebryo/Objects.h"
 #include "ogc/gamebryo/Placement.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <mutex>
 #include <stdexcept>
 #include <thread>
 
@@ -51,8 +53,11 @@ try {
     std::vector<std::filesystem::path> plugins;
     std::vector<ogc::AssetSourcePtr> assets;
     // "skipped [FILE] WHAT: WHY": the Mod Organizer window reads these lines.
-    const auto skip = [](const std::string& file, const std::string& what, const std::string& why) {
-        std::printf("skipped [%s] %s: %s\n", file.c_str(), what.c_str(), why.c_str());
+    const auto skipped = [](const std::string& file, const std::string& what, const std::string& why) {
+        return "skipped [" + file + "] " + what + ": " + why;
+    };
+    const auto skip = [&](const std::string& file, const std::string& what, const std::string& why) {
+        std::puts(skipped(file, what, why).c_str());
         std::fflush(stdout);
     };
     int centerX = 0, centerY = 0, radius = -1;
@@ -152,18 +157,34 @@ try {
     if (!lod.empty() && radius >= 0) throw Usage("--lod needs every cell, not --radius");
 
     const auto start = std::chrono::steady_clock::now();
-    const auto report = [&](const std::string& text) {
+    const auto stamp = [&] {
         const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
-        std::printf("[%5.1f s] %s\n", seconds.count(), text.c_str());
-        std::fflush(stdout);
-    };
-    const auto notes = [](const std::map<std::string, std::size_t>& list) {
-        for (const auto& [note, count] : list) std::printf("    %zu %s\n", count, note.c_str());
+        char text[32];
+        std::snprintf(text, sizeof text, "[%5.1f s] ", seconds.count());
+        return std::string(text);
     };
     if (worldspace.empty()) std::filesystem::create_directories(out);
-    std::size_t files = 0, standIns = 0;
-    LoadWorlds(game, plugins, worldspace, [&](const World& world) {
-        if (world.lands.empty()) return;
+    // What the worldspaces share while several are built at once.
+    std::mutex lock;
+    std::size_t files = 0;
+    bool anyLand = false, anyObjects = false;
+    std::map<std::string, std::size_t> allMissing;
+    StandIns standIns;
+    // `live`: print at once, and not all lines together when it is done.
+    const auto build = [&](const World& world, std::size_t turn, unsigned threads, bool live) {
+        std::string text;
+        const auto print = [&](const std::string& line) {
+            text += line + "\n";
+            if (!live) return;
+            const std::scoped_lock hold(lock);
+            std::fputs(text.c_str(), stdout);
+            std::fflush(stdout);
+            text.clear();
+        };
+        const auto report = [&](const std::string& line) { print(stamp() + line); };
+        const auto notes = [&](const std::map<std::string, std::size_t>& list) {
+            for (const auto& [note, count] : list) print("    " + std::to_string(count) + " " + note);
+        };
         report(world.name + ": " + std::to_string(world.lands.size()) + " cells with land, " +
             std::to_string(world.objects.size()) + " objects");
         notes(world.notes);
@@ -184,15 +205,14 @@ try {
             report("objects loaded");
             notes(objects.notes);
             if (!missing.empty()) {
-                std::ofstream list(missing);
-                for (const auto& [model, count] : objects.missing) list << count << "\t" << model << "\n";
+                const std::scoped_lock hold(lock);
+                for (const auto& [model, count] : objects.missing) allMissing[model] += count;
             }
             for (const auto& [id, grass] : world.grasses) {
                 const auto asset = ogc::ResolveGrassModelAsset(grass.record.model, assets);
                 bounds[id] = asset ? GrassBounds(game, asset.bytes) : std::nullopt;
                 if (!bounds[id]) {
-                    std::printf("    no size for grass %s; checked as a point\n",
-                        grass.record.model.c_str());
+                    print("    no size for grass " + grass.record.model + "; checked as a point");
                 }
             }
             ogc::NgioCapsuleSettings capsule;
@@ -225,8 +245,8 @@ try {
         std::size_t kept = 0;
         for (std::size_t i = 0; i < cells.size(); ++i) {
             if (!errors[i].empty()) {
-                skip(world.lands.at(cells[i]).plugin, world.name + " cell " +
-                    std::to_string(cells[i].second) + " " + std::to_string(cells[i].first), errors[i]);
+                print(skipped(world.lands.at(cells[i]).plugin, world.name + " cell " +
+                    std::to_string(cells[i].second) + " " + std::to_string(cells[i].first), errors[i]));
                 continue;
             }
             if (kept != i) {
@@ -256,27 +276,76 @@ try {
             std::map<std::string, std::size_t> unread;
             if (lodLand) {
                 const auto count = WriteLandLod(lod, game, world, cells, placed, assets, threads, unread);
+                {
+                    const std::scoped_lock hold(lock);
+                    anyLand = true;
+                }
                 report("distant land: " + std::to_string(count) + " meshes and their textures");
             }
             if (lodParts.objects || lodParts.trees) {
-                const auto far = WriteObjectLod(lod, game, world, assets, lodParts, standIns, threads, unread);
+                const auto far = WriteObjectLod(lod, game, world, assets, lodParts, standIns, turn, threads, unread);
+                {
+                    const std::scoped_lock hold(lock);
+                    anyObjects |= lodParts.objects;
+                }
                 report("distant objects: " + std::to_string(far.merged) + " in " + std::to_string(far.meshes) +
                     " new meshes, " + std::to_string(far.listed) + " with their own, " + std::to_string(far.trees) + " trees");
             }
             notes(unread);
         }
+        standIns.Done(turn);
         const auto file = worldspace.empty() ?
             std::filesystem::path(out) / (world.name + game.extension) : std::filesystem::path(out);
         if (total.tried == 0) {
             std::filesystem::remove(file);  // of an earlier build
             report("no grass there: no file");
-            return;
+            return text;
         }
         const auto bytes = WriteCache(file, game.magic, world, cells, placed);
-        ++files;
+        {
+            const std::scoped_lock hold(lock);
+            ++files;
+        }
         report("wrote " + file.string() + ", " + std::to_string(bytes) + " bytes");
+        return text;
+    };
+
+    std::vector<World> worlds;
+    LoadWorlds(game, plugins, worldspace, [&](World world) {
+        if (!world.lands.empty()) worlds.push_back(std::move(world));
     }, skip);
-    report(std::to_string(files) + " files written");
+    // One small worldspace cannot keep all threads busy: several at once. Then the big
+    // ones, one after the other, each with all threads.
+    constexpr std::size_t kBigCells = 3000;
+    constexpr unsigned kAtOnce = 4;
+    const auto big = std::stable_partition(worlds.begin(), worlds.end(),
+        [](const World& world) { return world.lands.size() < kBigCells; });
+    std::stable_sort(big, worlds.end(), [](const World& a, const World& b) { return a.lands.size() < b.lands.size(); });
+    const auto small = std::size_t(big - worlds.begin());
+    Parallel(small, std::min(kAtOnce, threads), [&](std::size_t i) {
+        std::string text;
+        try {
+            text = build(worlds[i], i, (threads + kAtOnce - 1) / kAtOnce, false);
+        } catch (...) {
+            standIns.Done(i);  // others may wait for it
+            throw;
+        }
+        worlds[i] = {};
+        const std::scoped_lock hold(lock);
+        std::fputs(text.c_str(), stdout);
+        std::fflush(stdout);
+    });
+    for (auto i = small; i < worlds.size(); ++i) {
+        build(worlds[i], i, threads, true);
+        worlds[i] = {};
+    }
+    if (anyLand) WriteLandNoise(lod);
+    if (anyObjects) WriteObjectTextures(lod);
+    if (!missing.empty()) {
+        std::ofstream list(missing);
+        for (const auto& [model, count] : allMissing) list << count << "\t" << model << "\n";
+    }
+    std::puts((stamp() + std::to_string(files) + " files written").c_str());
     return 0;
 } catch (const Usage& error) {
     std::cerr << "error: " << error.what() << "\nusage: " << game.program << kUsage;

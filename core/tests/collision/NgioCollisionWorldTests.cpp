@@ -1,6 +1,7 @@
 #include <sstream>
 #include "ogc/collision/NgioCollisionWorld.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -309,6 +310,7 @@ namespace
             }
         }
         const auto any = [](const auto&) { return true; };
+        int rays = 0, rayHits = 0;
         for (int r = 0; r < 2000; ++r) {
             const std::array<float, 3> from{ next(-300, 300), next(-300, 300), next(-100, 100) };
             const std::array<float, 3> to = r % 2 ?
@@ -321,13 +323,20 @@ namespace
                     expected = &h;
                 }
             }
+            const auto i = static_cast<std::uint32_t>(r) % 400u;
+            Require(world.RayHits(world.Instance(i), from, to, 1ull << 1u) ==
+                std::any_of(hits.begin(), hits.end(), [&](const auto& h) { return h.instance == i; }),
+                "ray against one instance");
+            rayHits += expected && world.RayHits(world.Instance(expected->instance), from, to, 1ull << 1u);
             const auto got = world.NearestRay(0, from, to, 1ull << 1u, any);
             Require(got.has_value() == (expected != nullptr), "nearest ray: hit or miss");
             if (got && expected) {
                 Require(got->instance == expected->instance && got->piece == expected->piece &&
                     got->fraction == expected->fraction, "nearest ray: same hit");
+                ++rays;
             }
         }
+        Require(rays > 100 && rayHits == rays, "ray against the instance it hits");
     }
 
     // --improved (ADR 0125): the grass's own space, then the first surface

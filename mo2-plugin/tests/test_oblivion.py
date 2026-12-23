@@ -23,7 +23,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from offline_grass_compiler import cache_window, oblivion  # noqa: E402
 
-NAME = "Then Pay With Your Sod"
+NAME = "Oblivion Window Test"  # the instance may have a mod with the usual name
 # Stands in for the compiler: writes a cache and a file for each part asked for.
 FAKE = r"""#!/bin/sh
 echo "$@" > "$(dirname "$0")/arguments.txt"
@@ -73,6 +73,7 @@ def main(argv):
         for field, value in values.items():
             widget = getattr(window, "_" + field)
             (widget.setChecked if isinstance(value, bool) else widget.setValue)(value)
+        window._mod_name.setText(NAME)
         window._compiler.setText(program)
         window.start()
         if window._runner.running:
@@ -96,7 +97,7 @@ def main(argv):
           f"{gathered.asset_sources} asset sources")
 
     window = oblivion.OblivionDialog(organizer)
-    check(window._density.value() == 2 and window._distant.value() == 12 and window._objects.isChecked()
+    check(window._mod_name.text() == game.mod_name and window._density.value() == 2 and window._distant.value() == 12 and window._objects.isChecked()
           and not window._chosen_parts(), "grass is on by default, land, objects and trees are off")
     check("xOBSE" not in window._notes.text(), "finds the script extender in the root folder of a mod")
     if len(argv) > 5:
@@ -138,7 +139,7 @@ def main(argv):
     window = build(program=compiler, land=True, rocks=True, trees=True)
     print("  ", window._stage.text())
     lists = len(list((out / "DistantLOD").glob("*.lod")))
-    check(not messages and lists > 0 and any((out / "Meshes/Landscape/LOD").iterdir()) and
+    check(not messages and lists > 0 and any((out / "Meshes/landscape/LOD").iterdir()) and
           (out / "Textures/LandscapeLOD/Objects.dds").is_file() and len(list((out / "Grass").iterdir())) > 1,
           f"the real compiler makes all of it: {lists} lists")
 

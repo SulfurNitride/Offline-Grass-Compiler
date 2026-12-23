@@ -47,6 +47,9 @@ namespace ogc::gamebryo
     // Whether the game has distant land for this worldspace.
     bool HasLandLod(const World& world, const std::vector<ogc::AssetSourcePtr>& assets);
 
+    // The noise the game lays over all distant land, the same for all worldspaces.
+    void WriteLandNoise(const std::filesystem::path& data);
+
     // Writes the meshes of a worldspace and their textures below a Data folder: only
     // those the game has already. Returns how many; adds what it could not read.
     std::size_t WriteLandLod(const std::filesystem::path& data, const Game& game, const World& world,

@@ -503,6 +503,16 @@ namespace ogc::gamebryo
         return !LodFiles(world, assets).empty();
     }
 
+    void WriteLandNoise(const std::filesystem::path& data)
+    {
+        const auto folder = data / "Textures" / "Effects";
+        std::filesystem::create_directories(folder);
+        const auto dds = EncodeDds(LandNoise(kNoiseSide), kNoiseSide);
+        std::ofstream out(folder / "TerrainNoise.dds", std::ios::binary);
+        out.write(dds.data(), std::streamsize(dds.size()));
+        if (!out.flush()) throw std::runtime_error("cannot write " + (folder / "TerrainNoise.dds").string());
+    }
+
     std::size_t WriteLandLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed,
         const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads,
@@ -510,7 +520,8 @@ namespace ogc::gamebryo
     {
         const auto files = LodFiles(world, assets);
         if (files.empty()) return 0;
-        const auto folder = data / "Meshes" / "Landscape" / "LOD";
+        // As object models name it: on Linux, another spelling is another folder.
+        const auto folder = data / "Meshes" / "landscape" / "LOD";
         const auto pictures = data / "Textures" / "LandscapeLOD" / "Generated";
         std::filesystem::create_directories(folder);
         std::filesystem::create_directories(pictures);
@@ -524,8 +535,6 @@ namespace ogc::gamebryo
         double sum = 0;
         for (const auto& pixel : noise) sum += double(pixel[0]);
         look.noise = float(0.5 + 0.5 * sum / double(noise.size()) / 255.0);
-        std::filesystem::create_directories(data / "Textures" / "Effects");
-        write(data / "Textures" / "Effects" / "TerrainNoise.dds", EncodeDds(noise, kNoiseSide));
         for (const auto& [note, count] : look.notes) notes[note] += count;
         std::map<CellCoordinates, const PlacedCell*> plants;
         for (std::size_t i = 0; i < cells.size(); ++i) plants[cells[i]] = &placed[i];

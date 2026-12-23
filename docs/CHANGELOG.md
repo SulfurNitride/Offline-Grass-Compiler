@@ -1,5 +1,17 @@
 # Change log
 
+## 2026-12-23 - Oblivion builds in half the time
+
+- A full build of Oblivion takes 14 s, not 30 (16 threads); New Vegas 1.5 s, not 2.8. The files are
+  the same. Measured on one list each.
+  - A plant is checked against the one rock it may be in, with rays that stop at the first hit.
+  - Records are sorted by worldspace once, not searched again for each.
+  - Small worldspaces are built four at a time, then the big ones with all threads. This needs more
+    memory: at most 3.7 GB for Oblivion, and 2.7 instead of 1.8 GB for New Vegas.
+- All worldspaces but the big ones print their lines together, when they are done.
+- On Linux the distant land went into `Meshes/Landscape` and some distant objects into
+  `Meshes/landscape`, two folders. It is one now: **build the distant view again** there.
+
 ## 2026-12-23 - A Mod Organizer window for Oblivion
 
 - *Tools > Offline Grass Compiler (Oblivion)* builds the grass and installs it as a mod. Distant

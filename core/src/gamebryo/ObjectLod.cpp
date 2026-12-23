@@ -883,8 +883,45 @@ namespace ogc::gamebryo
         return marked;
     }
 
+    void StandIns::Wait(std::size_t turn)
+    {
+        std::unique_lock hold(lock_);
+        passed_.wait(hold, [&] { return turn_ >= turn; });
+    }
+
+    void StandIns::Done(std::size_t turn)
+    {
+        const std::scoped_lock hold(lock_);
+        done_.insert(turn);
+        while (done_.contains(turn_)) ++turn_;
+        passed_.notify_all();
+    }
+
+    namespace
+    {
+        std::vector<Color> Grain()
+        {
+            auto grain = LandNoise(kGrainSide);
+            for (auto& pixel : grain) {
+                for (auto& value : pixel) value = std::clamp((value - 190) * 1.8f + 180, 0.0f, 255.0f);
+            }
+            return grain;
+        }
+    }
+
+    void WriteObjectTextures(const std::filesystem::path& data)
+    {
+        std::filesystem::create_directories(data / "Textures" / "LandscapeLOD");
+        const auto texture = [&](const char* name, std::vector<Color> pixels, int side) {
+            const auto dds = EncodeDds(std::move(pixels), side);
+            Write(data / "Textures" / "LandscapeLOD" / name, dds.data(), dds.size());
+        };
+        texture("Objects.dds", Grain(), kGrainSide);
+        texture("Objects_n.dds", std::vector<Color>(16, { 128, 128, 255 }), 4);
+    }
+
     ObjectLodCount WriteObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
-        const std::vector<ogc::AssetSourcePtr>& assets, ObjectLodParts parts, std::size_t& usedStandIns,
+        const std::vector<ogc::AssetSourcePtr>& assets, ObjectLodParts parts, StandIns& standIns, std::size_t turn,
         unsigned threads, std::map<std::string, std::size_t>& notes)
     {
         ObjectLodCount total;
@@ -982,10 +1019,9 @@ namespace ogc::gamebryo
             for (auto& shape : shapes) Paint(shape, *pictures.at(shape.texture));
         });
 
-        auto grain = LandNoise(kGrainSide);
+        const auto grain = Grain();
         double mean = 0;
-        for (auto& pixel : grain) {
-            for (auto& value : pixel) value = std::clamp((value - 190) * 1.8f + 180, 0.0f, 255.0f);
+        for (const auto& pixel : grain) {
             mean += double(pixel[0]) / double(grain.size());
         }
         for (auto* model : list) {  // the grain darkens
@@ -1000,12 +1036,14 @@ namespace ogc::gamebryo
         std::map<CellCoordinates, std::vector<const Object*>> merge;
         std::map<std::string, std::uint32_t> copies;  // model -> the base object it is on
         const auto freeStandIn = [&]() -> const std::pair<std::uint32_t, std::string>* {
-            while (usedStandIns < world.standIns.size() && hasFar(world.standIns[usedStandIns].second)) ++usedStandIns;
-            return usedStandIns < world.standIns.size() ? &world.standIns[usedStandIns++] : nullptr;
+            auto& used = standIns.used;
+            while (used < world.standIns.size() && hasFar(world.standIns[used].second)) ++used;
+            return used < world.standIns.size() ? &world.standIns[used++] : nullptr;
         };
         const auto listName = [&](const CellCoordinates& cell) {
             return world.name + "_" + std::to_string(cell.second) + "_" + std::to_string(cell.first) + ".lod";
         };
+        standIns.Wait(turn);
         for (const auto& [cell, land] : world.lands) {
             auto& list = cells[cell];
             if (parts.objects && parts.trees) continue;
@@ -1086,6 +1124,7 @@ namespace ogc::gamebryo
             }
             jobs.push_back({ cell, &objects, standIn, 0, {} });
         }
+        standIns.Done(turn);
         Parallel(jobs.size(), threads, [&](std::size_t i) {
             auto& job = jobs[i];
             job.height = std::floor(job.objects->front()->position[2]);
@@ -1151,15 +1190,6 @@ namespace ogc::gamebryo
             total.merged += job.objects->size();
         }
 
-        if (parts.objects) {
-            std::filesystem::create_directories(data / "Textures" / "LandscapeLOD");
-            const auto texture = [&](const char* name, std::vector<Color> pixels, int side) {
-                const auto dds = EncodeDds(std::move(pixels), side);
-                Write(data / "Textures" / "LandscapeLOD" / name, dds.data(), dds.size());
-            };
-            texture("Objects.dds", grain, kGrainSide);
-            texture("Objects_n.dds", std::vector<Color>(16, { 128, 128, 255 }), 4);
-        }
         std::filesystem::create_directories(data / "DistantLOD");
         Bytes known;
         for (const auto& [cell, objects] : cells) {

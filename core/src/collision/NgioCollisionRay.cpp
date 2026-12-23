@@ -318,4 +318,52 @@ namespace ogc
         }
         return best;
     }
+
+    bool NgioCollisionWorld::RayHits(const NgioInstance& instance, const std::array<float, 3>& worldFrom,
+        const std::array<float, 3>& worldTo, std::uint64_t layerMask) const
+    {
+        const auto& model = models_[instance.model];
+        if (model.nodes.empty()) return false;
+        const auto from = instance.toModel.Apply(worldFrom);
+        const auto to = instance.toModel.Apply(worldTo);
+        // Whether the ray itself passes a box, with a margin for rounding. A box
+        // around a long, slanted ray would hold most of the model.
+        std::array<double, 3> start{}, inverse{};
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            start[axis] = from[axis];
+            const double way = double(to[axis]) - from[axis];
+            inverse[axis] = 1.0 / (std::abs(way) < 1e-9 ? 1e-9 : way);
+        }
+        const auto passes = [&](const CollisionAabb& box) {
+            double t0 = 0, t1 = 1;
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                const double a = (box.minimum[axis] - 1.0 - start[axis]) * inverse[axis];
+                const double b = (box.maximum[axis] + 1.0 - start[axis]) * inverse[axis];
+                t0 = std::max(t0, std::min(a, b));
+                t1 = std::min(t1, std::max(a, b));
+            }
+            return t0 <= t1;
+        };
+        std::uint32_t stack[128];
+        int top = 0;
+        stack[top++] = 0;
+        while (top > 0) {
+            const auto& node = model.nodes[stack[--top]];
+            if (!passes(node.bounds)) continue;
+            if (node.count == 0) {
+                if (top + 2 <= 128) {
+                    stack[top++] = node.first;
+                    stack[top++] = node.first + 1;
+                }
+                continue;
+            }
+            for (std::uint32_t i = node.first; i < node.first + node.count; ++i) {
+                const auto& piece = model.pieces[model.order[i]];
+                if ((layerMask & (1ull << (piece.layer & 63u))) == 0 || !passes(piece.bounds)) continue;
+                if (NgioRayPiece(from, to, std::span<const std::array<float, 3>>(
+                        model.points.data() + piece.firstPoint, piece.pointCount), piece.radius)) return true;
+            }
+        }
+        return false;
+    }
 }

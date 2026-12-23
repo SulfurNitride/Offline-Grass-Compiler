@@ -8,7 +8,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <condition_variable>
 #include <map>
+#include <mutex>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -74,11 +77,30 @@ namespace ogc::gamebryo
         bool objects{ true }, trees{ true };
     };
 
+    // Which base objects have a mesh already. Worldspaces built at the same time take
+    // theirs one after the other, by turn, so that the files are always the same.
+    class StandIns
+    {
+    public:
+        std::size_t used{};
+
+        void Wait(std::size_t turn);
+        void Done(std::size_t turn);  // also of a worldspace that needs none
+
+    private:
+        std::mutex lock_;
+        std::condition_variable passed_;
+        std::size_t turn_{};
+        std::set<std::size_t> done_;
+    };
+
+    // The grain, the same for all worldspaces.
+    void WriteObjectTextures(const std::filesystem::path& data);
+
     // Writes the lists of distant objects of a worldspace, and one mesh for each
     // cell with big objects the game has no distant mesh for. Every mesh is that of a
-    // base object which is never seen from afar, and of one only. `usedStandIns` goes
-    // from one worldspace to the next.
+    // base object which is never seen from afar, and of one only.
     ObjectLodCount WriteObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
-        const std::vector<ogc::AssetSourcePtr>& assets, ObjectLodParts parts, std::size_t& usedStandIns,
+        const std::vector<ogc::AssetSourcePtr>& assets, ObjectLodParts parts, StandIns& standIns, std::size_t turn,
         unsigned threads, std::map<std::string, std::size_t>& notes);
 }

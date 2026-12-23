@@ -282,6 +282,10 @@ namespace ogc
             return static_cast<std::uint32_t>(&instance - instances_.data());
         }
 
+        // Whether the ray hits this instance anywhere.
+        [[nodiscard]] bool RayHits(const NgioInstance& instance, const std::array<float, 3>& from,
+            const std::array<float, 3>& to, std::uint64_t layerMask) const;
+
         // Every instance whose world box overlaps box, each once.
         void InstancesInBox(std::uint32_t worldspace, const CollisionAabb& box,
             std::vector<std::uint32_t>& out) const;
