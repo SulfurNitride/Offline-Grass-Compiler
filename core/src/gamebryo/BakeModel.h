@@ -1,0 +1,49 @@
+// Paints a model for afar with the look of the real one, which mods may have changed since
+// the model for afar was made. See docs/experiments/E-fnv-object-lod.md, "Painted anew".
+#pragma once
+
+#include "ogc/gamebryo/ObjectLod.h"
+
+#include <memory>
+
+namespace ogc::gamebryo
+{
+    // The textures of real models, each read once and with its smaller levels.
+    class Skins
+    {
+    public:
+        struct Levels
+        {
+            std::vector<Picture> levels;  // each half the one before
+            bool holes{};
+        };
+
+        explicit Skins(const std::vector<ogc::AssetSourcePtr>& assets) : assets_(assets) {}
+
+        // Null when it cannot be read.
+        std::shared_ptr<const Levels> Get(const std::string& path);
+
+    private:
+        struct Entry
+        {
+            std::once_flag once;
+            std::shared_ptr<const Levels> levels;
+        };
+        const std::vector<ogc::AssetSourcePtr>& assets_;
+        std::mutex lock_;
+        std::map<std::string, std::shared_ptr<Entry>> entries_;
+    };
+
+    struct Baked
+    {
+        ModelShape shape;  // all of `far`, with its place in the picture
+        Picture picture;
+    };
+
+    // Where the real one has nothing, the texture of `far` stays. Shapes with `holes` keep
+    // theirs, and get those of the real one. The picture is at most `largest` wide, or twice
+    // that if it would lose more than half the detail.
+    // Nothing when `far` has too many separate faces, or nothing of `real` is near them.
+    std::optional<Baked> BakeModel(const std::vector<ModelShape>& far, const std::vector<char>& holes,
+        const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest);
+}

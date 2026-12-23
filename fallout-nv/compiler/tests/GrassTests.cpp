@@ -231,10 +231,13 @@ namespace
             red.pixels[i + 1] = red.pixels[i + 2] = 0;
         }
         const auto dds = EncodeDds(red, true, 1);
-        for (std::size_t i = 0; i < red.pixels.size(); i += 4) red.pixels[i] = 180;
+        for (std::size_t i = 0; i < red.pixels.size(); i += 4) {
+            red.pixels[i] = 0;
+            red.pixels[i + 2] = 180;
+        }
         const auto source = ogc::CreateInMemoryAssetSource("test", {
-            { "meshes/house.nif", bytes(Square(3, "textures\\light.dds")) },  // half as bright again as from afar
-            { "textures/light.dds", bytes(EncodeDds(red, true, 1)) },
+            { "meshes/house.nif", bytes(Square(3, "textures\\blue.dds")) },  // red from afar, until now
+            { "textures/blue.dds", bytes(EncodeDds(red, true, 1)) },
             { "lodsettings/test.dlodsettings", bytes(settings) },
             { "meshes/house_lod.nif", bytes(Square(3, "Data\\textures\\red.dds")) },
             { "meshes/big.nif", bytes(Square(1, "textures\\red.dds")) },
@@ -294,11 +297,12 @@ namespace
         const auto atlas = DecodeDds(std::as_bytes(std::span(files.at("Test.Buildings.dds"))));
         Check(bool(atlas), "the atlas can be read");
         if (!atlas) return;
-        int brightest = 0;
+        std::size_t blue = 0, reds = 0;
         for (std::size_t i = 0; i + 3 < atlas->pixels.size(); i += 4) {
-            if (atlas->pixels[i + 1] < 20) brightest = std::max(brightest, int(atlas->pixels[i]));
+            blue += atlas->pixels[i + 2] > 160 && atlas->pixels[i] < 20;
+            reds += atlas->pixels[i] > 100 && atlas->pixels[i + 2] < 20;
         }
-        Check(brightest > 135 && brightest < 190, "a texture for afar gets the brightness of the real object");
+        Check(blue > 1000 && reds > 100, "a model for afar gets the look of the real object");
         const auto& tile = files.at("Test.Level4.X0.Y0.nif");
         const auto shapes = ReadModelShapes(NewVegas(), std::as_bytes(std::span(tile)));
         const auto nif = ogc::DecodeFalloutNifBlockDirectory(std::as_bytes(std::span(tile)));

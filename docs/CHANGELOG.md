@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-23 - New Vegas: distant objects look like the real ones
+
+- Each distant model gets a texture painted from the real one, with the user's own texture mods. Before, a house could have another
+  roof from afar than from near, and rails looked orange. Models we make had only a colour for each point; now they have textures.
+  [How, and limits](experiments/E-fnv-object-lod.md#painted-anew).
+
 ## 2026-12-23 - New Vegas: objects change from distant to real without flicker
 
 - The plugin ends the game's 1.2 s of showing both versions: `ChangeAtOnce=1` in `GrassCacheFNV.ini`.
@@ -11,7 +17,7 @@
 ## 2026-12-23 - New Vegas: distant objects as bright as the real ones
 
 - Rail tracks were nearly black from afar: their LOD textures are about a third darker than the real models. Each distant
-  texture now gets the brightness of the objects that use it. [Rule and limits](experiments/E-fnv-object-lod.md#brightness).
+  texture now gets the brightness of the objects that use it. [Rule and limits](experiments/E-fnv-object-lod.md#painted-anew).
 - Found why objects flicker when a cell loads: the game draws both versions for 1.2 s.
   [Why](experiments/E-fnv-object-lod.md#the-change-to-the-real-object).
 

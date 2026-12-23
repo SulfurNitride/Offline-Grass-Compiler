@@ -74,14 +74,32 @@ LOD Fixes tests the alpha of everything. A solid texture with something else in 
 unless the model has a NiAlphaProperty (even switched off) or the picture clearly has holes. **Inference** from one stall of wire mesh
 that turned solid in game, and right with this rule.
 
-## Brightness
+## Painted anew
 
-**Confirmed** by measuring 1,056 distant models of the "Extended" packs against their real ones (texture times vertex colour, by
-area): the middle half has 0.92 to 1.24 times the brightness, but 5% less than 0.70 and 5% more than 1.69. Rail tracks have 0.65 to 0.78.
+**Confirmed** by measuring 1,056 distant models of the "Extended" packs against their real ones: the middle half has 0.92 to 1.24 times
+the brightness, but 5% less than 0.70 and 5% more than 1.69, and hues differ too. A pack is made for certain textures, not for those
+of the user's other mods. **Confirmed** in game: shacks and pavements then change their look when one comes near.
 
-So each texture in the atlas is multiplied by real / distant, the mean over the objects that use it. **An approximation:**
-at most twice or half; one factor for all colours, so hues stay; none where the models that share a texture disagree by more
-than a factor of two. xLODGen does not do this. Seen in game at the Emergency Service Railyard: the tracks are lighter.
+So each distant model keeps its shape and gets a new texture, painted from the real model as this load order has it
+(`core/src/gamebryo/BakeModel.cpp`). xLODGen does not do this. The models we make get one too, instead of a colour for each point.
+
+- Faces are laid flat, one of six ways. For each pixel a ray looks from outside at the real model; its texture and vertex colours are taken there.
+- If it hits nothing, or only something more than 16 units further in, the nearest real surface counts. If there is none within 4 units, the
+  pack's own texture stays: a roller coaster has open gaps between its rails, where the pack has a picture of rails.
+- A texture with holes keeps them, and gets a hole where nothing real is within 24 units.
+- 8 units to a pixel, at most 512 pixels, or 1,024 for the 49 models that would lose more than half of that.
+
+**Approximations:** shapes of which more than half is holes (fences, masts) keep the pack's texture and its colours. Painted models have no
+normal map. Shiny parts and decals are left out. The shape is still the pack's: a dome with open ribs stays closed.
+
+**Confirmed** in game: six places photographed with the old distant objects, the new ones, and the real ones at the same distance
+(`uGridsToLoad=11`). The first version painted a dark disc on Black Mountain's dishes, whose real bowl is 100 units before the pack's.
+
+**Cost**, two flights each over the Mojave at 4K: 7.51 and 7.52 ms a frame, before 7.43 and 7.43; at most 727 MB committed, before 677. Building the
+Mojave's objects takes 20 to 30 s instead of 3.
+
+This replaces the first correction, one factor of brightness for each texture. It kept wrong hues, and made them brighter: **Inference:** that is why rail
+tracks looked orange.
 
 ## The change to the real object
 
@@ -98,6 +116,9 @@ for half a second or more, then goes in one frame. **Inference:** this is the fl
 **Our fix**, in `fallout-nv/plugin/src/ObjectChange.h` (`ChangeAtOnce=1` in the ini): when a cell is attached, call the game's own
 0x557AE0, which gives all objects of a cell their full strength and sets `bCanHideLOD`. Filmed on the same walk: the distant version
 until one frame, the real one from the next. Things without a distant version appear at once too, some 8,000 units or more away.
+
+**Unknown:** whether it has a part in one crash of a long, fast play session with it on (0x00CBF76C, a ray cast of Havok's, called by the
+path finding of an NPC; none of our code in the trace). Six fast flights over the same place, three with it and three without, had no crash.
 
 **Also tried:** moving the distant blocks 2% and 5% back for that time (enlarged around the camera, so that they look the same). The real
 objects then cover them, but the game draws them too dark while they fade in, and they still jump at the end. Not kept.
