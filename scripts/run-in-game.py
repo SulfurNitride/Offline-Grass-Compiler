@@ -185,7 +185,8 @@ def main() -> int:
     parser.add_argument("--off", action="append", default=[], metavar="MOD",
                         help="a mod of the profile to leave out, such as an installed build")
     parser.add_argument("--play", action="store_true",
-                        help="for a person: the profile's own display settings; ends with the game")
+                        help="for a person: the profile's own display settings; ends with the game;\n"
+                             "its saves stay in --out, and are there again the next time")
     args = parser.parse_args()
     settings = args.instance / "ModOrganizer.ini"
     before = settings.read_bytes()
@@ -240,7 +241,10 @@ def main() -> int:
     try:
         shutil.copytree(args.instance / "profiles" / args.source, profile, symlinks=True,
                         ignore=shutil.ignore_patterns("saves", "Saves", "*backups*", "*.2026_*"))
-        (profile / "saves").mkdir()
+        if args.play and (out / "saves").is_dir():
+            shutil.copytree(out / "saves", profile / "saves")
+        else:
+            (profile / "saves").mkdir()
         for name in profile.iterdir():
             if name.name.lower() in game["inis"] and not name.is_symlink():
                 edit_ini(name)
@@ -341,6 +345,8 @@ def main() -> int:
         root.restore(out / "game")
         in_place.restore(out / "rewritten", args.instance)
         source.restore(out / "profile")
+        if args.play and (profile / "saves").is_dir() and any((profile / "saves").iterdir()):
+            shutil.copytree(profile / "saves", out / "saves", dirs_exist_ok=True)
         shutil.rmtree(profile, ignore_errors=True)
         shutil.rmtree(mod, ignore_errors=True)
 

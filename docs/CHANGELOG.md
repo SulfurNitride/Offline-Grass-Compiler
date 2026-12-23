@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-23 - Fallout 4: no grass under raised floors
+
+- Grass goes under built items that are less than 128 units above it, not only where it touches them.
+- The plugin's log tells where an item is and how many plants were hidden.
+- `run-in-game.py --play` keeps the saves.
+
 ## 2026-12-23 - Fallout 4: a first look at LOD
 
 - [Which big objects have no distant model](research/fo4-lod.md).

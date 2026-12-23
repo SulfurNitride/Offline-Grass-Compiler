@@ -71,7 +71,9 @@ int main()
     const auto hides = [&](float x, float y, float z) { return settlement::Placed(item).Hides({ x, y, z }, plant); };
     Check(hides(1064, 2000, 295), "grass in the floor");
     Check(!hides(936, 2000, 295), "none under the open roof");
-    Check(!hides(1064, 2000, 200), "none far below the floor");
+    Check(hides(1064, 2000, 200), "grass under a floor too low to stand below");
+    Check(!hides(1064, 2000, 150), "none far below the floor");
+    Check(!hides(1140, 2000, 200), "none beside a raised floor");
     Check(hides(936, 2000, 460), "a hill that reaches the roof");
     Check(!hides(1064, 2090, 295) && hides(1064, 2070, 295), "leaves count for half their length");
     item.angles[2] = std::numbers::pi_v<float> / 2;  // +X turns to -Y

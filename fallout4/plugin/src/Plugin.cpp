@@ -139,6 +139,7 @@ namespace
         std::vector<settlement::Placed> items;
         float corner[2]{};
         settlement::Plant plant;
+        std::size_t hidden = 0;
     };
     thread_local Reading* reading;
 
@@ -164,6 +165,7 @@ namespace
             for (const auto& item : reading->items) {
                 if (item.Hides(foot, reading->plant)) {
                     std::memset(words + i + 4, 0, 18);
+                    ++reading->hidden;
                     break;
                 }
             }
@@ -189,7 +191,7 @@ namespace
         return std::fabs(x) < kCell / 2 + reach && std::fabs(y) < kCell / 2 + reach;
     }
 
-    bool ReadCell(Byte* from, Cell* cell)
+    bool ReadCell(Byte* from, Cell* cell, std::size_t* hidden = nullptr)
     {
         Reading now;
         if (!shapes.items.empty() && cell->position) {
@@ -214,6 +216,9 @@ namespace
         reading = &now;
         const bool read = readGrass(from, cell);
         reading = nullptr;
+        if (hidden) {
+            *hidden = now.hidden;
+        }
         return read;
     }
 
@@ -335,9 +340,13 @@ namespace
                 };
                 mark(old, *items);
                 mark(*items, old);
-                Log("cell %d %d: %zu built items, the last is %08X; %zu changes, %zu cells to read again",
-                    next->second.at.x, next->second.at.y, items->size(), items->empty() ? 0 : items->back().id, count,
-                    changed.size());
+                Log("cell %d %d: %zu built items; %zu changes, %zu cells to read again", next->second.at.x,
+                    next->second.at.y, items->size(), count, changed.size());
+                if (!items->empty()) {
+                    const auto& [id, shape, at, angles, scale] = items->back();
+                    Log("    the last is %08X at %.0f %.0f %.0f, turned %.2f %.2f %.2f", id, at[0], at[1], at[2],
+                        angles[0], angles[1], angles[2]);
+                }
             }
             seen[last] = std::move(*items);
         }
@@ -345,7 +354,9 @@ namespace
             auto* cell = const_cast<Cell*>(*changed.begin());
             changed.erase(changed.begin());
             removeGrass(*manager, cell);
-            ReadCell(*manager, cell);
+            std::size_t hidden = 0;
+            ReadCell(*manager, cell, &hidden);
+            Log("cell %d %d: read again, %zu plants hidden", loaded.at(cell).at.x, loaded.at(cell).at.y, hidden);
         }
     }
 

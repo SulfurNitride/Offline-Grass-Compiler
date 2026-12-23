@@ -15,6 +15,9 @@
 namespace settlement
 {
     constexpr float kBlock = 16;
+    // Grass goes under what is lower than this above it: nobody can stand there, and a
+    // floor on uneven ground hangs above some of it.
+    constexpr float kUnder = 128;
 
     struct Plant
     {
@@ -121,7 +124,8 @@ namespace settlement
         }
 
         // Whether a plant standing there touches the item: its stem, and four points
-        // half as far out as its leaves go, as for objects in the compiler.
+        // half as far out as its leaves go, as for objects in the compiler. Or whether
+        // the item is right above its foot.
         bool Hides(const std::array<float, 3>& foot, const Plant& plant) const
         {
             const float x = foot[0] - item_.position[0], y = foot[1] - item_.position[1];
@@ -133,12 +137,14 @@ namespace settlement
             const float points[5][2]{ { 0, 0 }, { out, 0 }, { -out, 0 }, { 0, out }, { 0, -out } };
             const float step = kBlock / 2;
             for (const auto& point : points) {
+                const bool stem = &point == points;
+                const float top = stem && plant.height < kUnder ? kUnder : plant.height;
                 for (float up = step;; up += step) {
-                    const float height = up < plant.height ? up : plant.height;
+                    const float height = up < top ? up : top;
                     if (Touches({ x + point[0], y + point[1], foot[2] - item_.position[2] + height })) {
                         return true;
                     }
-                    if (up >= plant.height) {
+                    if (up >= top) {
                         break;
                     }
                 }
