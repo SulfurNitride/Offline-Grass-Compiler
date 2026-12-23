@@ -25,6 +25,8 @@ Oblivion Remastered is a different engine and not covered.
 
 ## 2. Fallout 4
 
+Paused on 2026-12-23, not finished and not released. What is left is under "To do", and items 5 and 7.
+
 The engine has a reader for grass files, off by default.
 
 1. **Done:** it loads and draws them, loose or in a BA2 ([test](experiments/E-fo4-grass-files.md)).
@@ -37,8 +39,8 @@ The engine has a reader for grass files, off by default.
    To do: longer play, and the versions 1.10.163 and 1.10.984.
 5. The Mod Organizer window, the Windows build, release.
 6. **Done:** no grass in [what players build](research/fo4-settlements.md), in the same plugin.
-   To do: a try with the workshop itself, and the objects the game put in settlements.
-
+   Tried once in the workshop. To do: a longer try, objects of the game that a player scraps or
+   moves, and whether to clear the grass clumps that are objects in precombined meshes.
 7. **Distant land and objects:** a [first look](research/fo4-lod.md) says many big objects have no
    distant model. Next: time xLODGen and compare pictures.
 

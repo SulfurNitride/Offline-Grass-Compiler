@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-23 - Fallout 4 is paused
+
+- The [roadmap](ROADMAP.md) lists what is left.
+
 ## 2026-12-23 - Fallout 4: no grass under raised floors
 
 - Grass goes under built items that are less than 128 units above it, not only where it touches them.
