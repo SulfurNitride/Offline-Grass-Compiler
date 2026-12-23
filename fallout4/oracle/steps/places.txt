@@ -1,0 +1,17 @@
+# A few places with grass, 25 cells each. Put "gate fixed" on top for draws that
+# depend only on the place.
+ms 15000
+tables
+cmd coc SanctuaryExt
+settle 4000
+shot sanctuary
+ms 500
+cmd cow Commonwealth -10 5
+settle 4000
+shot farm
+ms 500
+cmd cow Commonwealth 10 -20
+settle 4000
+shot marsh
+ms 500
+exit

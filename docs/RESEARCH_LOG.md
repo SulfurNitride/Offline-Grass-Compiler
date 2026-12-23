@@ -1,5 +1,17 @@
 # Research log
 
+## 2026-12-23 - Fallout 4 recorded and replayed
+
+`GrassOracleFO4.dll` in a copy of a 29-mod profile, `Fallout4.exe` 1.11.240 (sha256 `fdcef37a...`),
+three places in the Commonwealth, two starts. Recorded per call of `0x33C900`: the input, each draw at
+`0x33CC0A`, the output.
+
+- Runs 1 and 2: 41,413 calls each, 161,850 and 161,484 plants. `fo4_replay` with `Fallout4.esm`
+  and `ppf.esm`: all calls exact in both; the random and slope tables too.
+- **Refuted:** that the layout repeats between starts, which was expected from Skyrim.
+- Pictures of the window from outside kept showing an old frame, so the recorder saves the
+  game's own back buffer (`shot`).
+
 ## 2026-12-23 - What Oblivion does at a cell border
 
 **Confirmed** in `tes4decomp-public` 56de3ba and timed in game: all of the change happens in one

@@ -18,6 +18,7 @@ Reference, in [research/](research/):
 - [Oblivion's grass and models](research/oblivion-grass.md), and
   [the cache in game](experiments/E-oblivion-grass-cache.md),
   [land LOD](experiments/E-oblivion-land-lod.md), [object LOD](experiments/E-oblivion-object-lod.md)
+- [Fallout 4 placement](research/fo4-grass-placement.md)
 - [Fallout 4 collision](research/fo4-collision.md)
 - [The compiler's event stream](research/cli-event-schema.md)
 - The engine's placement in Skyrim 1.6.1170: [the candidate function](research/grass-function-1.6.1170.md),

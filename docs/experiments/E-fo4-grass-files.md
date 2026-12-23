@@ -1,6 +1,6 @@
 # Experiment: does Fallout 4 load grass we built?
 
-- Status: Open. The code is read; nothing has been run in game.
+- Status: **Yes, from loose files** (2026-12-23). Open: files in a BA2.
 - Game: `Fallout4.exe` 1.11.240 (Steam). Addresses are RVAs in that file, whose
   `.text` is not encrypted.
 
@@ -40,17 +40,19 @@ It would have to override the CELL record, which also holds the precombined
 data, so it would conflict with the Previsibines Repair Pack and similar mods.
 Files do not. Prefer files.
 
-**Unknown:** the packing inside an instance (Skyrim uses 32 bytes); whether
-files load from a BA2; whether the game draws loaded grass correctly.
+**Unknown:** whether files load from a BA2.
 
-## Test
+## Result
 
-1. Record the grass the game makes for a few cells from memory, with a small
-   F4SE plugin. This replaces the files the writer cannot make.
-2. Write one `.gid` from the recording, with one patch moved to a visible place.
-3. Temporary Mod Organizer profile, `bAllowLoadGrass=1`: is the moved patch
-   there? Do cells without a file still have grass?
-4. Repeat with the file in a BA2.
+**Confirmed** in game, 2026-12-23, with `bAllowLoadGrass=1` and one file,
+`Commonwealthx-020y0021.gid`: a square lattice of 400 plants over the road in Sanctuary.
 
-Closes when step 3 is answered. If it fails, an F4SE plugin has to load the
-files, as `GrassCacheFNV.dll` does for New Vegas.
+- The game drew the lattice, and hid it with the console's `tg`.
+- It made the grass of the other 24 loaded cells itself, and none for this one.
+- An instance is Skyrim's 32 bytes. The three flag bytes are fits to slope, then the parameter bytes
+  `+0x21` and `+0x20`. The triangle count in the patch header is 0, as in the game's own patches.
+- The game reads the file as it is: plants 64 units lower were hidden in the road.
+
+## Left to do
+
+The same file in a BA2. The recorder and its steps are in `fallout4/oracle`.

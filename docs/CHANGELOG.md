@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-23 - Fallout 4: the placement is exact, and the game loads our files
+
+- `fallout4/`: the placement function, a recorder for the game (`scripts/build-fo4-plugins.sh`) and
+  `fo4_replay`, which compares the two. No compiler to use yet.
+- `run-in-game.py` runs Fallout 4.
+
 ## 2026-12-23 - No more hitch at Oblivion's cell borders with distant objects or trees
 
 - With them, the game stood still for 130 to 160 ms at every border, under Wine. The plugin now

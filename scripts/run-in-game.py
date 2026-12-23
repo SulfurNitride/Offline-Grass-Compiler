@@ -33,6 +33,11 @@ GAMES = {
         executable="Oblivion", documents="Oblivion", extension=".obgrass",
         inis=("oblivion.ini", "oblivionprefs.ini"),
         off=("Oblivion Display Tweaks", "Main Menu Video Player"), general={"SIntroSequence": "", "SMainMenuMovieIntro": ""}),
+    "Fallout 4": dict(
+        suffix="FO4", folder="fallout4", build="fo4", plugins="F4SE", process=("fallout4.exe", "f4se_loader.exe"),
+        executable="F4SE", documents="Fallout4", extension=".gid",
+        inis=("fallout4.ini", "fallout4prefs.ini", "fallout4custom.ini"),
+        off=("",), general={"sIntroSequence": "", "bAlwaysActive": "1"}),
 }
 INI = {
     "General": {},

@@ -27,9 +27,11 @@ Oblivion Remastered is a different engine and not covered.
 
 The engine has a reader for grass files, off by default.
 
-1. **Does it load them?** [E-fo4-grass-files](experiments/E-fo4-grass-files.md).
-   Decides how much game plugin is needed, so it comes first.
-2. Match the game's own placement, checked against recordings from the game.
+1. **Done:** it loads and draws them ([test](experiments/E-fo4-grass-files.md)).
+   To do: from a BA2.
+2. **Done:** the [placement](research/fo4-grass-placement.md) is exact for the same random draws.
+   The game's draws start from the clock, so there is no vanilla layout to match. To do: the
+   compiler around it.
 3. Collision reader. The [format](research/fo4-collision.md) is known: 96.6%
    of the objects with collision can be decoded. That does not say it is in the right
    place: the NIF node positions are not applied, and 89% of the models with one body

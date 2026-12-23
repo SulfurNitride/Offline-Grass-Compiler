@@ -5,6 +5,15 @@ File paths in entries before 2026-12-21 are the old ones; the changelog entry
 `core/src/<group>/X.cpp` or `skyrim/src/<group>/X.cpp`). Code named here that no longer exists is at the
 tag `research-archive-2026-12`.
 
+## 2026-12-23 - Fallout 4 loads our grass files, and its placement is known exactly
+
+**Confirmed** in game: the unmodified game draws grass from a file we wrote, and makes its own for
+cells without one ([E-fo4-grass-files](experiments/E-fo4-grass-files.md)).
+
+**Confirmed** by replay: given the game's random draws, our placement gives its bytes, for 323,334
+plants. Those draws start from the clock, so the game's own layout differs in every run
+([fo4-grass-placement](research/fo4-grass-placement.md)).
+
 ## 2026-12-22 - Fallout 4 can probably load our grass files itself
 
 **Confirmed** from the game's code: the reader is there and switched off by a
