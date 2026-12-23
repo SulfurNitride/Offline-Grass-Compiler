@@ -97,7 +97,8 @@ namespace ogc::fallout4
 
     void PlacePatch(const PatchInput& input, const LandscapeRecord& land,
         const std::array<float, kLandscapeVertexCount>& heights, const RandomTable& table,
-        const GrassSlopeTable& slopes, const DrawPlant& draw, std::vector<std::uint16_t>& output)
+        const GrassSlopeTable& slopes, const DrawPlant& draw, std::vector<std::uint16_t>& output,
+        const KeepPlant& keep)
     {
         const auto grid = BuildGrassCandidateGrid(kPatchHalfExtent, input.positionRange, input.minimumGrassSize);
         if (grid.dimension == 0) {
@@ -157,6 +158,9 @@ namespace ogc::fallout4
                 const float light = Lighting(ground.color, input.colorRange, next());
                 const auto turn = Orientation(next() * 2.0F - 1.0F, normal, input.fitsToSlope);
                 const float size = (next() * 2.0F - 1.0F) * input.heightRange;
+                if (keep && !keep({ block[0] + localX, localY + block[1], ground.height }, normal)) {
+                    continue;
+                }
                 for (const float value : { localX, localY, ground.height, light,
                          turn[0][0], turn[1][0], turn[2][0], turn[1][2], turn[0][1], turn[1][1],
                          turn[2][1], turn[2][2], turn[0][2], size }) {

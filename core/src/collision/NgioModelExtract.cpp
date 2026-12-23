@@ -1,4 +1,5 @@
 // The collision shapes of one NIF, as NGIO's checks see them.
+#include "HavokPackfile.h"
 #include "NgioGeometry.h"
 
 #include "ogc/nif/NifBlockDirectory.h"
@@ -12,6 +13,8 @@
 #include <cstring>
 #include <limits>
 #include <map>
+#include <memory>
+#include <stdexcept>
 #include <span>
 #include <string_view>
 
@@ -149,6 +152,30 @@ namespace ogc
                 }
                 ++out_.bodies;
                 Shape(shape, transform, layer, 0);
+            }
+
+            // Fallout 4: a body of a Havok file inside the NIF.
+            void PackfileBody(std::uint32_t block, std::uint32_t number, const NgioTransform& node)
+            {
+                const auto view = directory_.Block(block);
+                if (!view || view->type != "bhkPhysicsSystem" || view->bytes.size() < 4) {
+                    ++out_.unsupported[view ? std::string(view->type) : "<bad body reference>"];
+                    return;
+                }
+                try {
+                    auto& file = packfiles_[block];
+                    if (!file) file = std::make_unique<HavokPackfile>(view->bytes.subspan(4));
+                    const auto body = file->ReadBody(number, out_.unsupported);
+                    ++out_.bodies;
+                    std::vector<Vec3> points;
+                    for (const auto& piece : body.pieces) {
+                        points.clear();
+                        for (const auto& point : piece.points) points.push_back(Mul(point, havokToGame_));
+                        Piece(points, piece.radius * havokToGame_, node, body.layer, piece.points);
+                    }
+                } catch (const std::runtime_error& error) {
+                    ++out_.unsupported[error.what()];
+                }
             }
 
         private:
@@ -584,6 +611,7 @@ namespace ogc
             float havokToGame_{};
             bool oblivion_{};
             std::uint8_t kind_{};
+            std::map<std::uint32_t, std::unique_ptr<HavokPackfile>> packfiles_;
         };
 
 
@@ -684,6 +712,15 @@ namespace ogc
                                    objectReader.At(6, body)) {
                             extractor.Body(body, world);
                         }
+                    } else if (object && object->type == "bhkNPCollisionObject") {
+                        // Its node, flags, the system, the number of the body in it.
+                        const Reader objectReader(object->bytes);
+                        std::uint32_t system{}, body{};
+                        if (objectReader.At(6, system) && objectReader.At(10, body)) {
+                            extractor.PackfileBody(system, body, world);
+                        } else {
+                            ++model.unsupported["<truncated collision object>"];
+                        }
                     } else if (object) {
                         ++model.unsupported[std::string(object->type)];
                     }
@@ -716,6 +753,13 @@ namespace ogc
     {
         return Extract(DecodeFalloutNifBlockDirectory(nifBytes),
             { kFalloutHavokToGame, true, false });
+    }
+
+    NgioModelCollision ExtractFallout4ModelCollision(
+        std::span<const std::byte> nifBytes)
+    {
+        return Extract(DecodeFallout4NifBlockDirectory(nifBytes),
+            { kNgioHavokToGame, false, false });
     }
 
     NgioModelCollision ExtractOblivionModelCollision(

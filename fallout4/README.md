@@ -4,8 +4,17 @@ In progress. What is planned: [ROADMAP](../docs/ROADMAP.md), section 2.
 
 | Folder | What it is |
 |---|---|
-| `compiler/` | The placement function, and `fo4_replay`, which checks it against a recording. |
+| `compiler/` | `fo4_grass_compiler`, which writes the grass files, and `fo4_replay`, which checks it against a recording. |
 | `oracle/` | A research F4SE plugin for 1.11.240 that records the grass the game makes. Not a mod. |
+
+To build grass, with the plugins in load order and the winning asset source first:
+
+```sh
+build/linux/fo4_grass_compiler --out DATA --grasses-per-texture GRASSES --loose DATA --ba2 FILE... PLUGIN...
+```
+
+The game reads `DATA/Grass` with `bAllowLoadGrass=1` in `[Grass]` of its ini. Build again when the
+load order changes: the files hold FormIDs.
 
 To record and check:
 

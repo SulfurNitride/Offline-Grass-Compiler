@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-23 - Fallout 4: a compiler, and no grass in objects
+
+- `fo4_grass_compiler` writes the game's own grass files for all worldspaces, and leaves out what
+  would stand in an object. A 34-plugin load order takes 5 seconds. Not released.
+- New readers: BA2 archives, Fallout 4 NIFs, and the collision in them. Every model of
+  `Fallout4 - Meshes.ba2` that has collision can be read, except skeletons.
+- The recorder's `settle` also waits for grass from files; before, it stopped a run that had only those.
+
 ## 2026-12-23 - Fallout 4: the placement is exact, and the game loads our files
 
 - `fallout4/`: the placement function, a recorder for the game (`scripts/build-fo4-plugins.sh`) and

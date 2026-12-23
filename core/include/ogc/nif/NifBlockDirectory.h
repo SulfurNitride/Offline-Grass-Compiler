@@ -134,6 +134,10 @@ namespace ogc
     [[nodiscard]] NifBlockDirectoryResult DecodeFalloutNifBlockDirectory(
         std::span<const std::byte> bytes);
 
+    // Fallout 4: user 12, stream 130.
+    [[nodiscard]] NifBlockDirectoryResult DecodeFallout4NifBlockDirectory(
+        std::span<const std::byte> bytes);
+
     // Oblivion: 10.0.1.0 to 20.0.0.5. Names are in the blocks: Strings() is empty.
     [[nodiscard]] NifBlockDirectoryResult DecodeOblivionNifBlockDirectory(
         std::span<const std::byte> bytes);

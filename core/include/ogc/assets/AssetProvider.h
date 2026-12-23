@@ -132,6 +132,13 @@ namespace ogc
         const std::filesystem::path& archivePath,
         std::size_t maximumAssetBytes = 256u * 1024u * 1024u,
         bool textures = false);
+    // Fallout 4's BA2, versions 1, 7 and 8: the meshes. An archive with textures
+    // opens and is empty; `textures` has no effect.
+    [[nodiscard]] AssetSourceCreateResult CreateBa2AssetSource(
+        std::string sourceName,
+        const std::filesystem::path& archivePath,
+        std::size_t maximumAssetBytes = 256u * 1024u * 1024u,
+        bool textures = false);
     [[nodiscard]] bool IsSseBsaLz4FrameSupported() noexcept;
 
     // Sources are queried in span order; the first found asset wins. A source

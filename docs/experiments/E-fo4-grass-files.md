@@ -1,6 +1,6 @@
 # Experiment: does Fallout 4 load grass we built?
 
-- Status: **Yes, from loose files** (2026-12-23). Open: files in a BA2.
+- Status: **Closed: yes**, loose and in a BA2 (2026-12-23).
 - Game: `Fallout4.exe` 1.11.240 (Steam). Addresses are RVAs in that file, whose
   `.text` is not encrypted.
 
@@ -40,8 +40,6 @@ It would have to override the CELL record, which also holds the precombined
 data, so it would conflict with the Previsibines Repair Pack and similar mods.
 Files do not. Prefer files.
 
-**Unknown:** whether files load from a BA2.
-
 ## Result
 
 **Confirmed** in game, 2026-12-23, with `bAllowLoadGrass=1` and one file,
@@ -53,6 +51,10 @@ Files do not. Prefer files.
   `+0x21` and `+0x20`. The triangle count in the patch header is 0, as in the game's own patches.
 - The game reads the file as it is: plants 64 units lower were hidden in the road.
 
-## Left to do
+With all files of `fo4_grass_compiler`, the same day:
 
-The same file in a BA2. The recorder and its steps are in `fallout4/oracle`.
+- At seven places the game made no grass itself (0 calls of `0x33C900`; without our files, over
+  70,000), from loose files and from a BA2 in `SResourceArchiveList2`.
+- **A file without types keeps a cell empty** (cell -5,0). So the compiler writes one where all
+  grass would stand in objects.
+- Grass that came through a mound of rubble, a railway and a road is gone; that beside them is there.

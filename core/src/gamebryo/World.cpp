@@ -487,8 +487,10 @@ namespace ogc::gamebryo
                 auto model = models.find(reference.base);
                 if (model == models.end()) {
                     const auto data = fields(base->second);
+                    const bool path = !(game.rules.armorModelIsForm &&
+                        base->second.record->type == Tag("ARMO"));
                     model = models.emplace(reference.base,
-                        data ? Lower(data->Text(Tag("MODL"))) : std::string{}).first;
+                        data && path ? Lower(data->Text(Tag("MODL"))) : std::string{}).first;
                 }
                 if (model->second.empty()) continue;  // sounds, markers, texture sets
                 const auto& place = *reference.record.transform;

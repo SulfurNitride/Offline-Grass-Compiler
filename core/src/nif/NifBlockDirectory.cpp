@@ -15,6 +15,7 @@ namespace ogc
         constexpr std::uint32_t kSseFileVersion = 0x14020007u;
         constexpr std::uint32_t kSseUserVersion = 12u;
         constexpr std::uint32_t kSseStreamVersion = 100u;
+        constexpr std::uint32_t kFallout4StreamVersion = 130u;
         constexpr std::uint8_t kLittleEndian = 1u;
         constexpr std::uint32_t kMaximumBlocks = 1024u * 1024u;
         constexpr std::uint32_t kMaximumStrings = 1024u * 1024u;
@@ -248,6 +249,21 @@ namespace ogc
         return result;
     }
 
+    NifBlockDirectoryResult DecodeFallout4NifBlockDirectory(
+        std::span<const std::byte> bytes)
+    {
+        std::uint32_t stream{};
+        auto result = DecodeNifBlockDirectory(bytes,
+            [](std::uint32_t user, std::uint32_t version) {
+                return user == kSseUserVersion && version == kFallout4StreamVersion;
+            },
+            stream);
+        if (result.status == NifBlockDirectoryStatus::unsupportedVersion) {
+            result.error = "not a Fallout 4 NIF (user 12, stream 130)";
+        }
+        return result;
+    }
+
     NifBlockDirectoryResult DecodeNifBlockDirectory(
         std::span<const std::byte> bytes,
         NifVersionCheck accepted,
@@ -297,7 +313,9 @@ namespace ogc
                 "NIF block count exceeds the safety limit");
         }
         if (!SkipByteString(cursor) || !SkipByteString(cursor) ||
-            !SkipByteString(cursor)) {
+            !SkipByteString(cursor) ||
+            // Fallout 4 has a fourth, the path the model was exported to.
+            (streamVersion == kFallout4StreamVersion && !SkipByteString(cursor))) {
             return Failure(
                 NifBlockDirectoryStatus::invalidBethesdaHeader,
                 "NIF Bethesda header strings are truncated");

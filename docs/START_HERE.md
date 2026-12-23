@@ -14,7 +14,7 @@ it is in the [README](../README.md); what works today is in
 | `scripts/` | Builds, packaging, and the output lock. |
 | `fallout-nv/` | Fallout: New Vegas: compiler, game plugin and research plugin. See its [README](../fallout-nv/README.md). |
 | `oblivion/` | Oblivion: compiler, game plugin and research plugin. See its [README](../oblivion/README.md). |
-| `fallout4/` | Fallout 4, in progress: the placement and a research plugin. |
+| `fallout4/` | Fallout 4, in progress: the compiler and a research plugin. |
 | `docs/` | See the [index](INDEX.md). |
 
 A new game gets its own folder beside `skyrim/`, a line in the top

@@ -1,8 +1,8 @@
 # Fallout 4 collision
 
-- Status: **Confirmed** for the shapes below, with a throwaway Python decoder on
-  the base game's outdoor models. No product code yet.
-- Source: the bytes themselves, `Fallout4.esm` object bounds (OBND) as the check.
+- Status: **Confirmed**, with two independent readers of all 30,998 models in
+  `Fallout4 - Meshes.ba2`. Ours is `core/src/collision/HavokPackfile.cpp`.
+- Source: the bytes themselves, with the visible meshes and object bounds (OBND) as the check.
 
 ## Container
 
@@ -22,34 +22,33 @@ Offsets below are from the start of each object. An array is a pointer, then a
 | `hknpCompressedMeshShapeData` | box `+0x20`/`+0x30`; arrays: sections `+0x50`, primitives `+0x60`, shared indices `+0x70` (u16), packed vertices `+0x80` (u32), shared vertices `+0x90` (u64) |
 | its section, 0x60 bytes | offset and scale, 6 floats `+0x30`; first packed vertex `+0x48`; first shared index `+0x4C >> 8`; primitives `+0x50`, first `>> 8`, count `& 255`; packed vertex count `+0x58` (u8) |
 | `hknpConvexPolytopeShape` | vertices: count and offset (u16) at `+0x30`; faces `+0x44`; face indices `+0x48` |
-| `hknpDynamicCompoundShape` | `+0x60` instances, 0x80 bytes each: transform `+0`, scale `+0x40`, shape pointer `+0x50` |
+| `hknpConvexShape` | as the polytope, vertices only |
+| `hknpSphereShape`, `hknpCapsuleShape` | centre `+0x40`; ends `+0x50` and `+0x60` |
+| `hknpScaledConvexShape` | shape pointer `+0x30`, scale `+0x40`, translation `+0x50` |
+| `hknpDynamicCompoundShape`, `hknpStaticCompoundShape` | `+0x60` instances, 0x80 bytes each: transform `+0`, scale `+0x40`, shape pointer `+0x50` |
 
 - Packed vertex: x 11, y 11, z 10 bits, times the section's scale plus offset.
   Shared vertex: x 21, y 21, z 22 bits across the mesh's box.
+- Every shape has its radius at `+0x14`. The collision layer is the low 7 bits of a body's `+0x14`.
 - A primitive is four vertex numbers `a b c d`: triangles `abc` and `acd`, or only
   `abc` when `c = d`. Numbers from the packed count on go through the shared
   indices.
-- **The body's stored position is not where the shape goes.** `rockcliff06`
-  stores (-473, -6280, -1415), yet the shape alone matches the object's bounds
-  within 2 units. **Inference:** the NIF node that owns the collision object
-  places it; in `rockcliff05` seven of eight bodies equal their nodes' positions.
+- **A primitive `a b b b` is no triangle but a convex piece.** `a` leads to its header in the shared
+  indices: `count << 8 | kind`; the number of its first point; with `kind & 0x40`, the upper half of
+  its radius as a float, else the mesh's radius counts. Kind `0x50` is a sphere (1 point),
+  `0x51` a capsule (2), `0x52` and `0x12` a hull. The points are packed vertices of 4 bytes in the list of
+  shared vertices, two to an entry, across the box of the **section** (`+0x10`, `+0x20`).
+- `DE AD DE AD` is an empty primitive.
+- **The NIF node places the body**, not the position stored in it: `bhkNPCollisionObject` is the node,
+  16 bits of flags, the `bhkPhysicsSystem` and the number of the body in it.
 
 ## Check
 
-All 505,171 outdoor objects whose model has collision:
-
-- 487,957 (96.6%) decode, 10,198 models, 1.7 million mesh triangles. No mesh
-  vertex lies outside its mesh's own box.
-- Of the 9,413 with one body, 89% (91% by placed objects) stay within 10 units
-  of the object's bounds. The rest is not explained one by one; the worst are
-  effects, water, trigger and animated models. Nodes were not applied.
+- Bodies whose own position differs from their node's, against the visible mesh of the model, share within 10 units:
+  by the node 96.5% (on the root) and 96.7% (below it); by the body 43% and 28%.
+- In the Commonwealth of a 34-plugin load order, 495,763 references have collision. The other
+  170,000 have models without any.
 
 ## Not read
 
-| What | Placed objects |
-|---|---|
-| 254 merged objects (`scol\…`) with a mesh variant whose indices do not fit | 8,959 |
-| `hknpScaledConvexShape`, `hknpCapsuleShape`, `hknpConvexShape`, `hknpSphereShape`, `hknpStaticCompoundShape` | 8,304 at most |
-
-**Hypothesis:** a SCOL record lists its parts, so the parts' own collision can
-stand in for the unread variant.
+`bhkRagdollSystem`: 75 models, skeletons of creatures.

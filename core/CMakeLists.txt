@@ -19,6 +19,7 @@ add_library(
     src/settings/GrassSettings.cpp
     src/assets/AssetProvider.cpp
     src/assets/AssetSourceConfig.cpp
+    src/assets/Ba2AssetSource.cpp
     src/assets/BsaAssetSource.cpp
     src/nif/CollisionGeometry.cpp
     src/nif/NifBlockDirectory.cpp
@@ -26,6 +27,7 @@ add_library(
     src/nif/NifCompressedMeshGeometry.cpp
     src/nif/NifGeometry.cpp
     src/nif/OblivionNif.cpp
+    src/collision/HavokPackfile.cpp
     src/collision/ImprovedAudit.cpp
     src/collision/NativeRefrRotation.cpp
     src/collision/NgioCollisionRay.cpp
@@ -104,6 +106,8 @@ ogc_add_program(offline_visual_shape_report tools/VisualShapeReport.cpp OfflineG
 
 if(BUILD_TESTING)
     ogc_add_test(offline_asset_source_config_tests tests/assets/AssetSourceConfigTests.cpp OfflineGrass::Core)
+    ogc_add_test(offline_ba2_asset_source_tests tests/assets/Ba2AssetSourceTests.cpp OfflineGrass::Core)
+    ogc_add_test(offline_havok_packfile_tests tests/collision/HavokPackfileTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_ngio_collision_world_tests tests/collision/NgioCollisionWorldTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_ngio_form_list_tests tests/collision/NgioFormListTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_ngio_visual_mesh_tests tests/collision/NgioVisualMeshTests.cpp OfflineGrass::Core)

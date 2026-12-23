@@ -153,6 +153,8 @@ namespace ogc
         std::span<const std::byte> nifBytes);
     [[nodiscard]] NgioModelCollision ExtractFalloutModelCollision(
         std::span<const std::byte> nifBytes);
+    [[nodiscard]] NgioModelCollision ExtractFallout4ModelCollision(
+        std::span<const std::byte> nifBytes);
     [[nodiscard]] NgioModelCollision ExtractOblivionModelCollision(
         std::span<const std::byte> nifBytes);
 

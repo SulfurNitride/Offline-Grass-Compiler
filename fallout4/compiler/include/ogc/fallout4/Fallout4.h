@@ -13,7 +13,14 @@ namespace ogc::fallout4
         game.extension = ".gid";
         game.textureThreshold = 0.005F;
         game.rules.keepLandRecord = true;
+        game.rules.armorModelIsForm = true;
         game.rules.worldWaterFrom = kCellWaterDefaultThreshold;
+        // Static, animated static, trees, terrain, ground. Not: clutter and props that
+        // move, wire fences (3, transparent), triggers, water, stairs' ramps (31).
+        game.collisionLayers = 1ull << 1 | 1ull << 2 | 1ull << 9 | 1ull << 13 | 1ull << 17;
+        game.openArchive = CreateBa2AssetSource;
+        game.collision = ExtractFallout4ModelCollision;
+        game.blocks = DecodeFallout4NifBlockDirectory;
         return game;
     }
 }

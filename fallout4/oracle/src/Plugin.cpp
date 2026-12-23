@@ -76,7 +76,7 @@ namespace
     std::vector<Step> steps;
     std::size_t nextStep;
     ULONGLONG waitUntil;
-    ULONGLONG quietFor;               // "settle": wait until no grass was made for so long
+    ULONGLONG quietFor;               // "settle": wait until no grass was made or read for so long
     std::atomic<ULONGLONG> lastCall;
     std::string outFolder;
     WNDPROC gameProcedure;
@@ -183,6 +183,7 @@ namespace
         static std::vector<std::uint32_t> seen;
         if (fromFile) {
             fileShape = shape;
+            lastCall = GetTickCount64();
         }
         std::uint32_t grass;
         std::memcpy(&grass, parameter + 8, 4);

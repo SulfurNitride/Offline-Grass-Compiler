@@ -27,19 +27,14 @@ Oblivion Remastered is a different engine and not covered.
 
 The engine has a reader for grass files, off by default.
 
-1. **Done:** it loads and draws them ([test](experiments/E-fo4-grass-files.md)).
-   To do: from a BA2.
+1. **Done:** it loads and draws them, loose or in a BA2 ([test](experiments/E-fo4-grass-files.md)).
 2. **Done:** the [placement](research/fo4-grass-placement.md) is exact for the same random draws.
-   The game's draws start from the clock, so there is no vanilla layout to match. To do: the
-   compiler around it.
-3. Collision reader. The [format](research/fo4-collision.md) is known: 96.6%
-   of the objects with collision can be decoded. That does not say it is in the right
-   place: the NIF node positions are not applied, and 89% of the models with one body
-   are within 10 units of their bounds. Left are those positions, one variant in merged objects,
-   and five rare shapes.
-4. Object check. Use the placed references; precombined meshes are not needed.
-5. BA2 archives, Mod Organizer button, release. Steps 3 and 4 need the archives for
-   whole load orders; until then, extracted files.
+   The game's draws start from the clock, so there is no vanilla layout to match. The compiler
+   around it is done too.
+3. **Done:** the [collision](research/fo4-collision.md) reader and the object check, seen in game.
+   They use the placed references; precombined meshes are not needed.
+4. A plugin for players that turns `bAllowLoadGrass` on, and the Mod Organizer window.
+5. Distant grass, beyond the loaded cells. Release.
 6. **Settlements:** in the same F4SE plugin, so users install one mod.
    - The compiler cannot know where a player will build. It can prepare every
      buildable item's shape, mods included, so that placing one is a lookup: no

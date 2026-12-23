@@ -7,6 +7,8 @@ tag `research-archive-2026-12`.
 
 ## 2026-12-23 - Fallout 4 loads our grass files, and its placement is known exactly
 
+The same day: from a BA2 too, and its [collision](research/fo4-collision.md) is read completely.
+
 **Confirmed** in game: the unmodified game draws grass from a file we wrote, and makes its own for
 cells without one ([E-fo4-grass-files](experiments/E-fo4-grass-files.md)).
 

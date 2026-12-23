@@ -1,5 +1,20 @@
 # Research log
 
+## 2026-12-23 - Fallout 4's collision, complete
+
+A survey of `Fallout4 - Meshes.ba2` (1.11.240) with a Python reader, then our C++ against it:
+30,998 models, none refused; of 7,750 read by both, piece counts and extents are the same.
+
+- **Confirmed:** the NIF node places a body. Against the visible mesh, 96.5% of the bodies that differ from their
+  node fit within 10 units placed by the node, 43% by the body's own position.
+- **Confirmed:** the unread variant in merged objects holds spheres, capsules and hulls among the
+  triangles. Their points lie in the box of the section: closer to the visible mesh than in the box
+  of the whole mesh for 6,759 of 7,370.
+- **Confirmed** by disassembly: plants are staged and grouped as in Skyrim; a patch that would reach
+  0x40000 bytes is dropped whole (`0x17D6BC0`). The game takes the first child of a grass model
+  without looking at its type (`0x33DB55`).
+- Triangles, vertices and group size of the 21 grass models in the recordings are the ones we read.
+
 ## 2026-12-23 - Fallout 4 recorded and replayed
 
 `GrassOracleFO4.dll` in a copy of a 29-mod profile, `Fallout4.exe` 1.11.240 (sha256 `fdcef37a...`),

@@ -40,8 +40,14 @@ namespace ogc::fallout4
     // Returns 0..0x7FFE. The game takes this from a generator seeded by the clock.
     using DrawPlant = std::function<std::int32_t()>;
 
+    // Whether a plant may stand there. One that may not has taken its random numbers:
+    // the others stay as they are.
+    using KeepPlant = std::function<bool(const std::array<float, 3>& position,
+        const std::array<float, 3>& normal)>;
+
     // Appends 16 half words for each plant.
     void PlacePatch(const PatchInput& input, const LandscapeRecord& land,
         const std::array<float, kLandscapeVertexCount>& heights, const RandomTable& table,
-        const GrassSlopeTable& slopes, const DrawPlant& draw, std::vector<std::uint16_t>& output);
+        const GrassSlopeTable& slopes, const DrawPlant& draw, std::vector<std::uint16_t>& output,
+        const KeepPlant& keep = {});
 }
