@@ -36,7 +36,7 @@ distant land, objects and trees. Large object files need the plugin [LOD Fixes](
 
 Density 4 is the recommended dense setting: at 4K about 1 ms a frame cheaper than 6.
 
-`run-in-game.py` works on a copy of the profile and undoes everything afterwards. The
+`run-in-game.py` runs the game on a hidden screen (it needs KWin; else `--visible`), works on a copy of the profile and undoes everything afterwards. The
 game needs the 4 GB patch. Steps are one per line: `cmd` (a console command),
 `frames`, `ms`, `label`, `replace 1`, `far CELLS SPACING`, `dump`, `exit`.
 `dump` writes the game's code: keep it and all captures under

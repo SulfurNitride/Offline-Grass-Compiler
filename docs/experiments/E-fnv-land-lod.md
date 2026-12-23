@@ -66,6 +66,21 @@ from Novac by Helios to New Vegas, without distant objects:
 - At xLODGen's size, an eighth of the triangles (64 MB), xLODGen's is closer: 28 against 46 units at level 4, 464
   against 542 at level 32. **Inference:** our points on every cell border, which keep tiles together, cost that much.
 
+### Is the highest quality worth it?
+
+**Confirmed** (2026-12-23, 3840x2160, Radeon RX 9070 XT, the "Extended" profile with distant grass, objects and trees): the flight from Novac to
+New Vegas, twice each. Highest is `--lod-detail high --lod-textures 2048`, which gives levels 4 and 8 2048 pixels and the others 1024.
+
+| | default | highest |
+|---|---:|---:|
+| mean frame, ms | 7.42, 7.42 | 7.52, 7.56 |
+| jumps over 4 ms | 86, 76 | 77, 96 |
+| longest frame, ms | 17.6, 18.5 | 22.0, 26.2 |
+| memory at three labels, MB | 632-679 | 644-692 |
+
+It is cheap, but in two views, over rocks and over open ground by Helios One, no difference was seen; neighbouring pixels differ by 1-2% more in
+the far rows. Rocks, grass and haze cover most of the distant land. The default stays.
+
 ### Across the Mojave
 
 **Confirmed** (2026-12-23, 3840x2160, Radeon RX 9070 XT): 67 cells in 77 s, 250 units above the ground, from Goodsprings by

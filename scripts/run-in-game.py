@@ -187,7 +187,10 @@ def main() -> int:
     parser.add_argument("--play", action="store_true",
                         help="for a person: the profile's own display settings; ends with the game;\n"
                              "its saves stay in --out, and are there again the next time")
+    parser.add_argument("--visible", action="store_true", help="on your own screen, not a hidden one")
     args = parser.parse_args()
+    if not args.play and not args.visible and "OGC_HIDDEN" not in os.environ:
+        os.execv(ROOT / "scripts/hidden-screen.sh", ["hidden-screen.sh", sys.executable, *sys.argv])
     settings = args.instance / "ModOrganizer.ini"
     before = settings.read_bytes()
     text = before.decode(errors="replace")
@@ -209,6 +212,9 @@ def main() -> int:
         INI["General"].update(zip(("sStartingWorld", "sStartingCellX", "sStartingCellY"), start.groups()))
     if not args.play and steps.split()[-1:] != ["exit"]:
         sys.exit(f"{args.steps} does not end with exit, so the game would stay open")
+    if "OGC_HIDDEN" in os.environ:  # nor to be heard
+        INI.setdefault("AudioMenu", {})["fAudioMasterVolume"] = "0.0"
+        INI.setdefault("Audio", {})["fDefaultMasterVolume"] = "0.0"
     for setting in args.ini:
         section, _, rest = setting.partition(":")
         key, equals, value = rest.partition("=")

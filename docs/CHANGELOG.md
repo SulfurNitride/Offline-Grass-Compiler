@@ -1,11 +1,19 @@
 # Change log
 
+## 2026-12-23 - New Vegas: objects change from distant to real without flicker
+
+- The plugin ends the game's 1.2 s of showing both versions: `ChangeAtOnce=1` in `GrassCacheFNV.ini`.
+  [How](experiments/E-fnv-object-lod.md#the-change-to-the-real-object). It should do the same for xLODGen's files (not tried).
+- `run-in-game.py` runs the game silently on a screen of its own that is not shown (`scripts/hidden-screen.sh`, a second
+  KWin): it no longer takes the focus. `--visible` for the old way; `--play` is always visible.
+- The highest quality of distant land costs 0.1 ms a frame, but [no difference was seen](experiments/E-fnv-land-lod.md#is-the-highest-quality-worth-it).
+
 ## 2026-12-23 - New Vegas: distant objects as bright as the real ones
 
 - Rail tracks were nearly black from afar: their LOD textures are about a third darker than the real models. Each distant
   texture now gets the brightness of the objects that use it. [Rule and limits](experiments/E-fnv-object-lod.md#brightness).
 - Found why objects flicker when a cell loads: the game draws both versions for 1.2 s.
-  [Not fixed](experiments/E-fnv-object-lod.md#the-change-to-the-real-object).
+  [Why](experiments/E-fnv-object-lod.md#the-change-to-the-real-object).
 
 ## 2026-12-23 - New Vegas: lighter distant land
 

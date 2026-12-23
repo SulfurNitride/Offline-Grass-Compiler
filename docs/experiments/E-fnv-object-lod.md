@@ -93,7 +93,14 @@ LOD Fixes (`ac3c3b6`, `main.cpp`, `UpdateBlockVisibility`) waits for the same fl
 for half a second or more, then goes in one frame. **Inference:** this is the flicker that is seen among many buildings.
 
 **Refuted:** that moving the distant surfaces inwards helps. Pixels that change in the last frame: 335 as is, 475 with 8 units,
-448 with 24. The models differ in shape, not by a small distance. **Not tried:** a change in the plugin, and xLODGen's files on the same walk.
+448 with 24. The models differ in shape, not by a small distance. **Not tried:** xLODGen's files on the same walk.
+
+**Our fix**, in `fallout-nv/plugin/src/ObjectChange.h` (`ChangeAtOnce=1` in the ini): when a cell is attached, call the game's own
+0x557AE0, which gives all objects of a cell their full strength and sets `bCanHideLOD`. Filmed on the same walk: the distant version
+until one frame, the real one from the next. Things without a distant version appear at once too, some 8,000 units or more away.
+
+**Also tried:** moving the distant blocks 2% and 5% back for that time (enlarged around the camera, so that they look the same). The real
+objects then cover them, but the game draws them too dark while they fade in, and they still jump at the end. Not kept.
 
 ## Limits
 
