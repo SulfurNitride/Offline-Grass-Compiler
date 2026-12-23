@@ -215,6 +215,7 @@ def main() -> int:
         sys.exit("Mod Organizer is open; close it first")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    (out / "oracle.log").unlink(missing_ok=True)  # an old one would look like a game that hangs
     profile = args.instance / "profiles" / NAME
     mod = args.instance / "mods" / NAME
     if profile.exists() or mod.exists():

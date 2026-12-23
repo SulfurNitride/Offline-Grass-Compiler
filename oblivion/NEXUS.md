@@ -32,6 +32,7 @@ Off by default. Tick what you want:
 [*][b]Trees:[/b] forests that go on much farther.
 [/list]
 They work best together and take about 800 MB.
+[b]The game can crash while travelling with these on.[/b] Save before fast travel, or use only the grass, which did not crash in the same test.
 
 [size=4][b]Requirements[/b][/size]
 [list]
@@ -76,3 +77,7 @@ If something goes wrong, press [b]Copy log[/b] in the tool and post it here with
 [/list]
 [url=https://github.com/SulfurNitride/Offline-Grass-Compiler]Source code on GitHub[/url]
 ```
+
+**Pictures**, as before and after pairs. Distance, everything on (grass 2x, 12 cells):
+`imperial-city`, `gold-coast`, `great-forest`, `lake-rumare`. Grass in objects, both at
+2x: `ruin-walkway`, `fort-floor`, `ruin-circle`, `rock`.

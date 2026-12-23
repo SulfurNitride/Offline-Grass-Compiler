@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-23 - Oblivion's distant files can crash the game (open)
+
+- Found while taking pictures: see [the experiment](experiments/E-oblivion-travel-crash.md). The
+  release and the mod page warn about it.
+- `run-in-game.py` clears its old log first; with one, it ended a new run at once.
+
 ## 2026-12-23 - Oblivion 1.0.0
 
 - First release for Oblivion, *Then Pay With Your Sod*. A tag `oblivion-vVERSION` makes the draft
