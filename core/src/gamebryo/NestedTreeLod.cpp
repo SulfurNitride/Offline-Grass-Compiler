@@ -169,7 +169,7 @@ namespace ogc::gamebryo
                             &picture.pixels[std::size_t(y) * std::size_t(picture.width) * 4], std::size_t(picture.width) * 4);
                     }
                 }
-                Write(data / "Textures" / "Landscape" / "Trees" / "TreeDeadLod.dds", EncodeDds(std::move(atlas), true, threads));
+                Write(data / "Textures" / "landscape" / "Trees" / "TreeDeadLod.dds", EncodeDds(std::move(atlas), true, threads));
             });
         }
         if (tiles.empty()) return 0;

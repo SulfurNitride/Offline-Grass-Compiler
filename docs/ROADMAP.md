@@ -77,7 +77,7 @@ The goal: everything xLODGen does for New Vegas, and better. Objects may need th
 6. No faces below land or water. **Done**
 7. Objects without a `_lod.nif`: we make the model. **Done**, with plain colours instead of textures
 8. Trees and their atlas. **Done.** They need a plugin that marks them; ours could do that in game
-9. Settings, the Mod Organizer window, a warning without LOD Fixes
+9. Settings, the Mod Organizer window, a warning without LOD Fixes. **Done.** Left: smaller, 4.2 GB for all maps is a lot
 
 Each is compared with xLODGen in game. [Land](experiments/E-fnv-land-lod.md), [objects](experiments/E-fnv-object-lod.md) and [trees](experiments/E-fnv-tree-lod.md) so far.
 

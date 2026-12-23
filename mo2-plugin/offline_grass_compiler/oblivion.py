@@ -24,7 +24,9 @@ OBLIVION = CacheGame(
     density=2,
     reach=1,
     mod_name="Then Pay With Your Sod",
+    distant_files=("distantlod", ".lod"),
     patch="Unofficial Oblivion Patch.esp",
+    trees_as_objects=True,
 )
 
 

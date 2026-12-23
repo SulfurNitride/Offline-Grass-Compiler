@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-23 - New Vegas: the distant view in the Mod Organizer window
+
+- The New Vegas window can also build distant land, objects and trees, and choose the size of the land's textures.
+  Off by default, as in Oblivion's. It says when LOD Fixes is missing or the profile has distant trees switched off.
+- All of it for every map: 4.2 GB and 105 s, or 2.5 GB and 38 s with textures of 512.
+- The atlas of the trees went into a second folder, `Textures/Landscape`, beside the land's `landscape` on Linux. Now one.
+
 ## 2026-12-23 - New Vegas: distant trees
 
 - `--lod` also makes New Vegas' distant trees and their atlas; `--lod-parts trees` only them. From the same mods

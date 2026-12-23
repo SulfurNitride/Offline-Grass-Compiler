@@ -80,7 +80,8 @@ class NewVegasGrassTool(OfflineGrassCompilerTool):
 
     def description(self) -> str:
         return ("Builds the grass of New Vegas without launching the game: kept out of objects, "
-                "denser, and shown in the distance. Installs it as a mod.")
+                "denser, and shown in the distance; optionally distant land, objects and trees. "
+                "Installs it as a mod.")
 
     def version(self) -> mobase.VersionInfo:
         return mobase.VersionInfo(1, 0, 0, 0, mobase.ReleaseType.BETA)
@@ -93,6 +94,10 @@ class NewVegasGrassTool(OfflineGrassCompilerTool):
             mobase.PluginSetting("density", "Grass density, 1 = as the game", 4),
             mobase.PluginSetting("check_objects", "Keep grass out of objects", True),
             mobase.PluginSetting("distant_cells", "Distant grass, in cells (2 or less: off)", 12),
+            mobase.PluginSetting("distant_land", "Make the distant land (work in progress)", False),
+            mobase.PluginSetting("distant_textures", "Pixels a side of a tile of distant land: 512, 1024 or 2048", 1024),
+            mobase.PluginSetting("distant_objects", "Make distant rocks and buildings (work in progress)", False),
+            mobase.PluginSetting("distant_trees", "Make distant trees (work in progress)", False),
             mobase.PluginSetting("enable_mod", "Enable the output mod when finished", True),
             mobase.PluginSetting("output_mod", "Output mod name", "Ain't That a Blade in the Grass"),
             mobase.PluginSetting("compiler_path", "fnv_grass_compiler path (empty: bundled)", ""),

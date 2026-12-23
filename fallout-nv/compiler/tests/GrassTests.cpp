@@ -365,7 +365,7 @@ namespace
         const std::string trees = "Meshes/landscape/LOD/Test/Trees/";
         const auto types = read(trees + "TreeTypes.lst");
         const auto west = read(trees + "Test.Level8.X-4.Y-4.dtl"), east = read(trees + "Test.Level8.X4.Y-4.dtl");
-        const auto atlas = read("Textures/Landscape/Trees/TreeDeadLod.dds");
+        const auto atlas = read("Textures/landscape/Trees/TreeDeadLod.dds");
         std::filesystem::remove_all(folder);
         const auto number = [](const std::string& data, std::size_t at) {
             std::uint32_t value = 0;

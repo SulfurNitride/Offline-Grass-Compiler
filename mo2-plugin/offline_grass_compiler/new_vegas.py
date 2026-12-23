@@ -20,10 +20,15 @@ NEW_VEGAS = CacheGame(
         ("--min-grass-size", "iMinGrassSize", 80),
     ),
     archives=("fallout - ", "update.bsa"),
-    asset_folders=("meshes",),
+    asset_folders=("meshes", "textures", "lodsettings"),
     density=4,
     reach=2,
     mod_name="Ain't That a Blade in the Grass",
+    distant_files=("meshes/landscape/lod/*/blocks", ".nif"),
+    fixes=("LOD Fixes and Improvements - NVSE", "nvse/plugins/lod fixes.dll"),
+    tree_settings="TerrainManager",
+    tree_inis=("Fallout.ini", "FalloutPrefs.ini", "FalloutCustom.ini"),
+    texture_sizes=(1024, 512, 2048),
 )
 
 

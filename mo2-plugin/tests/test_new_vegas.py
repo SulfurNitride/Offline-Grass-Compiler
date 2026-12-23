@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -74,7 +75,10 @@ def main(argv):
         window = new_vegas.NewVegasDialog(organizer)
         for field, value in values.items():
             widget = getattr(window, "_" + field)
-            (widget.setChecked if isinstance(value, bool) else widget.setValue)(value)
+            if field == "textures":
+                widget.setCurrentIndex(widget.findData(value))
+            else:
+                (widget.setChecked if isinstance(value, bool) else widget.setValue)(value)
         window._mod_name.setText(name)
         window._compiler.setText(program)
         window.start()
@@ -129,6 +133,32 @@ def main(argv):
     again = new_vegas.NewVegasDialog(organizer)
     check((again._density.value(), again._distant.value(), again._objects.isChecked()) == (1, 9, False),
           "settings are remembered")
+
+    # The distant view, which is off until chosen.
+    check(not again._chosen_parts() and not (out / "Meshes").exists() and "--lod" not in window._log.toPlainText(),
+          "no distant view by default")
+    for choice in again._parts().values():
+        choice.setChecked(True)
+    if len(argv) > 5:
+        again.show()
+        app.processEvents()
+        again.grab().save(argv[5])
+    has_fixes = cache_window.inputs.active_file(organizer, "nvse/plugins/lod fixes.dll")
+    check(("Distant objects need" in again._notes.text()) != has_fixes, f"asks for LOD Fixes only without it (has it: {has_fixes})")
+    trees_on = cache_window.distant_trees_on(game, organizer)
+    check(("bUseDistantTrees=1" in again._notes.text()) != trees_on, f"names the settings of distant trees if they are off (on: {trees_on})")
+    window = build(land=True, rocks=True, trees=True, textures=512)
+    log = window._log.toPlainText()
+    lod = out / "Meshes/landscape/LOD/WastelandNV"
+    check(not messages and "--lod-parts land,objects,trees" in log and "--lod-textures 512" in log and
+          (out / "Textures/landscape/LOD").is_dir() and len(os.listdir(out / "Textures")) == 1 and len(list((lod / "Blocks").glob("*.nif"))) > 100,
+          f"installs distant land and objects {messages}")
+    marked = any(int(n) for n in re.findall(r"distant trees: (\d+)", log))
+    check((lod / "Trees/TreeTypes.lst").is_file() == marked, f"trees if a plugin marks them (does: {marked})")
+    check(cache_window.inputs.file_owners(organizer, "", *game.distant_files)[0] == "Ain't That a Blade in the Grass",
+          "finds mods with distant objects")
+    build(land=False, rocks=False, trees=False)
+    check(not (out / "Meshes").exists() and not (out / "Textures").exists(), "what is no longer chosen goes away")
 
     # A damaged plugin record or archive is left out and named; the rest is built.
     fake = scratch / "skips.sh"

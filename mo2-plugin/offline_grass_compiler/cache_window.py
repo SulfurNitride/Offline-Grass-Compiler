@@ -11,15 +11,15 @@ from dataclasses import dataclass
 import mobase
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QCheckBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QSpinBox, QWidget,
+    QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+    QPushButton, QSpinBox, QWidget,
 )
 
 from . import inputs, log_text
 from .runner import CacheRunner, RunResult, default_compiler_path
 from .window import BuildWindow
 
-# What the compiler makes for the distance (Oblivion), all below Data. A build replaces them.
+# What the compiler makes for the distance, all below Data. A build replaces them.
 DISTANT_FOLDERS = ("DistantLOD", "Meshes", "Textures")
 
 
@@ -41,7 +41,14 @@ class CacheGame:
     density: int                   # recommended
     reach: int                     # the game's own, in cells
     mod_name: str
-    patch: str = ""                # the distance needs this plugin; empty: no distance
+    distant_files: tuple[str, str]  # the folder and end of the files that list distant objects
+    # What the distant view needs: for objects (or for all of it), an active plugin or a file in a mod.
+    patch: str = ""
+    fixes: tuple[str, str] = ("", "")  # name, path below Data
+    tree_settings: str = ""        # the INI section with the game's switches for distant trees
+    tree_inis: tuple[str, ...] = ()
+    trees_as_objects: bool = False  # the game plugin can show them as far as objects
+    texture_sizes: tuple[int, ...] = ()  # of a tile of distant land, the best one first
 
     @property
     def ini(self) -> str:
@@ -88,14 +95,20 @@ def gather_inputs(game: CacheGame, organizer: mobase.IOrganizer, output_mod: str
     return out
 
 
-def grass_arguments(game: CacheGame, organizer: mobase.IOrganizer) -> list[str]:
-    """The profile's [Grass] settings that decide where grass grows."""
+def ini_values(names: tuple[str, ...], organizer: mobase.IOrganizer) -> dict:
+    """The profile's settings, by section and key in lower case."""
     values: dict = {}
-    for name in game.inis:
+    for name in names:
         path = organizer.profile().absoluteIniFilePath(name)
         if path and os.path.isfile(path):
             with open(path, "rb") as handle:
                 values.update(inputs.read_simpleini(handle.read().decode("utf-8-sig", "replace")))
+    return values
+
+
+def grass_arguments(game: CacheGame, organizer: mobase.IOrganizer) -> list[str]:
+    """The profile's [Grass] settings that decide where grass grows."""
+    values = ini_values(game.inis, organizer)
     arguments = []
     for option, key, default in game.grass_settings:
         text = values.get(("grass", key.lower()), "")
@@ -113,6 +126,13 @@ def has_file(organizer: mobase.IOrganizer, name: str) -> bool:
         folder = organizer.modList().getMod(mod).absolutePath()
         folders += [os.path.join(folder, "root"), os.path.join(folder, "Root")]
     return any(os.path.isfile(os.path.join(folder, name)) for folder in folders)
+
+
+def distant_trees_on(game: CacheGame, organizer: mobase.IOrganizer) -> bool:
+    values = ini_values(game.tree_inis, organizer)
+    section = game.tree_settings.lower()
+    return all((inputs.simpleini_double(values.get((section, key), "")) or 0) > 0
+               for key in ("busedistanttrees", "ftreeloaddistance"))
 
 
 def ini_with(text: str, section: str, key: str, value: int) -> str:
@@ -147,9 +167,8 @@ class CacheDialog(BuildWindow):
         form.addRow("Distant grass:", self._distant)
         form.addRow(self._objects)
         layout.addWidget(box)
-        self._distance = self._distance_box() if game.patch else None
-        if self._distance is not None:
-            layout.addWidget(self._distance)
+        self._distance = self._distance_box()
+        layout.addWidget(self._distance)
 
         self._output_box = QGroupBox("Output")
         output = QFormLayout(self._output_box)
@@ -180,6 +199,8 @@ class CacheDialog(BuildWindow):
         self._objects.setChecked(self._flag_setting("check_objects", True))
         for part, choice in self._parts().items():
             choice.setChecked(self._flag_setting("distant_" + part, False))
+        self._textures.setCurrentIndex(max(0, self._textures.findData(
+            self._number_setting("distant_textures", 0))))
         self._enable.setChecked(self._flag_setting("enable_mod", True))
         self._mod_name.setText(str(self._setting("output_mod", game.mod_name)))
         self._compiler.setText(str(self._setting("compiler_path", "")) or
@@ -193,6 +214,11 @@ class CacheDialog(BuildWindow):
         self._land.setToolTip("The shape and colours of the distant land, made from the real "
                               "land. The game's own is rough and hides part of the distant "
                               "grass.")
+        self._textures = QComboBox()
+        for size in self.GAME.texture_sizes:
+            self._textures.addItem(f"{size} × {size}", size)
+        self._textures.setToolTip("Of each tile of the land. Half the size takes a quarter of "
+                                  "the disk space and video memory.")
         self._rocks = QCheckBox("Objects")
         self._rocks.setToolTip("Rocks, buildings and cities, many of which the game leaves out.")
         self._trees = QCheckBox("Trees")
@@ -201,12 +227,12 @@ class CacheDialog(BuildWindow):
         for choice in (self._land, self._rocks, self._trees):
             choice.toggled.connect(self._refresh_notes)
             form.addRow(choice)
+        if self.GAME.texture_sizes:
+            form.insertRow(1, "Land textures:", self._textures)
         return box
 
     def _parts(self) -> dict[str, QCheckBox]:
         """The compiler's names for the parts of the distance."""
-        if self._distance is None:
-            return {}
         return {"land": self._land, "objects": self._rocks, "trees": self._trees}
 
     def _chosen_parts(self) -> list[str]:
@@ -219,12 +245,14 @@ class CacheDialog(BuildWindow):
             return default
 
     def _save_settings(self) -> None:
+        game = self.GAME
         compiler = self._compiler.text().strip()
         for key, value in (
                 ("density", self._density.value()), ("distant_cells", self._distant.value()),
                 ("check_objects", self._objects.isChecked()), ("enable_mod", self._enable.isChecked()),
                 ("output_mod", self._mod_name.text().strip()),
                 *(("distant_" + part, choice.isChecked()) for part, choice in self._parts().items()),
+                *((("distant_textures", self._textures.currentData()),) if game.texture_sizes else ()),
                 ("compiler_path", "" if compiler == default_compiler_path(self.GAME.program) else compiler)):
             self._organizer.setPluginSetting(self.PLUGIN, key, value)
 
@@ -241,13 +269,24 @@ class CacheDialog(BuildWindow):
             notes.append("These also have grass caches for this game, which can mix with the new "
                          "ones; disable or remove them: " + ", ".join(owners) + ".")
         parts = self._chosen_parts()
-        if parts and game.patch.lower() not in (
+        if parts and game.patch and game.patch.lower() not in (
                 p.lower() for p in inputs.active_plugins(self._organizer)):
             notes.append(f"The distant view needs “{game.patch}”, which is not active.")
+        fixes, path = game.fixes
+        if "objects" in parts and fixes and not inputs.active_file(self._organizer, path):
+            notes.append(f"Distant objects need the mod “{fixes}”, which was not found. Without it "
+                         "the game shows some of them wrong or not at all.")
+        if "trees" in parts and game.tree_settings:
+            if not distant_trees_on(game, self._organizer):
+                notes.append(f"Distant trees are off in this profile's INI files: set "
+                             f"bUseDistantTrees=1 and fTreeLoadDistance (40000, for example) "
+                             f"in [{game.tree_settings}].")
+            notes.append("Distant trees are made only for trees that a plugin marks “Has Tree "
+                         "LOD”, as LOD packs do. The log says if none does.")
         if parts and "land" not in parts:
             notes.append("Without Land, some distant objects and trees float over the game's "
                          "rough distant land or sink into it.")
-        owners = inputs.file_owners(self._organizer, name, "distantlod", ".lod") if parts else []
+        owners = inputs.file_owners(self._organizer, name, *game.distant_files) if parts else []
         if owners:
             notes.append("These also have distant objects, which can mix with the new ones; "
                          "disable them: " + ", ".join(owners) + ".")
@@ -256,8 +295,7 @@ class CacheDialog(BuildWindow):
 
     def _set_running(self, running: bool) -> None:
         for widget in (self._grass_box, self._distance, self._output_box, self._build, self._close):
-            if widget is not None:
-                widget.setEnabled(not running)
+            widget.setEnabled(not running)
         self._cancel.setEnabled(running)
         self._progress.setRange(0, 0 if running else 100)  # busy while it runs
 
@@ -288,6 +326,8 @@ class CacheDialog(BuildWindow):
         if self._built_parts:
             arguments += ["--lod-parts", ",".join(self._built_parts),
                           "--lod", os.path.join(self._build_folder, "Distance")]
+            if game.texture_sizes:
+                arguments += ["--lod-textures", str(self._textures.currentData())]
         self._log.clear()
         self._append(f"{gathered.plugins} plugins, {gathered.asset_sources} asset sources → "
                      f"mod “{name}”.")
@@ -342,7 +382,7 @@ class CacheDialog(BuildWindow):
             text = handle.read()
         with open(ini, "w", encoding="utf-8", errors="surrogateescape", newline="") as handle:
             text = ini_with(text, "DistantGrass", "Cells", self._distant.value())
-            if game.patch:
+            if game.trees_as_objects:
                 text = ini_with(text, "DistantTrees", "AsFarAsObjects",
                                 int("trees" in self._built_parts))
             handle.write(text)
@@ -350,7 +390,7 @@ class CacheDialog(BuildWindow):
         grass = os.path.join(self._target_folder, "Grass")
         shutil.rmtree(grass, ignore_errors=True)
         os.replace(os.path.join(self._build_folder, "Grass"), grass)
-        for folder in DISTANT_FOLDERS if game.patch else ():
+        for folder in DISTANT_FOLDERS:
             old = os.path.join(self._target_folder, folder)
             new = os.path.join(self._build_folder, "Distance", folder)
             shutil.rmtree(old, ignore_errors=True)

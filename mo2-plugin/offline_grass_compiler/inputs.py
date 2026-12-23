@@ -160,19 +160,34 @@ def gather_inputs(organizer: mobase.IOrganizer, output_mod: str) -> CompileInput
     return out
 
 
-def file_owners(organizer: mobase.IOrganizer, skip: str, folder: str, extension: str) -> list[str]:
-    """Active mods (and Overwrite) with such files in this folder of theirs."""
-    def has_one(root: str) -> bool:
+def _children(roots: list[str], name: str) -> list[str]:
+    """What is directly in these folders under this name in any case; `*`: all of it."""
+    found = []
+    for root in roots:
         try:
             with os.scandir(root) as entries:
-                found = [e.path for e in entries if e.is_dir() and e.name.lower() == folder]
-            for path in found:
-                with os.scandir(path) as files:
-                    if any(f.name.lower().endswith(extension) for f in files):
-                        return True
+                found += [e.path for e in entries if name == "*" or e.name.lower() == name]
         except OSError:
             pass
-        return False
+    return found
+
+
+def active_file(organizer: mobase.IOrganizer, path: str) -> bool:
+    """Whether an active mod, Overwrite or the game has this file (with /, in lower case)."""
+    found = data_roots(organizer, "")
+    for name in path.split("/"):
+        found = _children(found, name)
+    return any(os.path.isfile(p) for p in found)
+
+
+def file_owners(organizer: mobase.IOrganizer, skip: str, folder: str, extension: str) -> list[str]:
+    """Active mods (and Overwrite) with such files in this folder of theirs. In
+    `folder`, with /, a part can be `*`."""
+    def has_one(root: str) -> bool:
+        found = [root]
+        for name in folder.split("/"):
+            found = _children(found, name)
+        return any(p.lower().endswith(extension) for p in _children(found, "*"))
 
     owners = [n for n in active_mods_highest_first(organizer, skip)
               if has_one(organizer.modList().getMod(n).absolutePath())]
