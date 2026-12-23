@@ -50,6 +50,7 @@ is out since 2026-12-23; its authors say nearly all functions match. Its grass c
 and `f4blk_14019*`. Use it to check the plugin's structure offsets for 1.10.163 and what we read out of 1.11.240.
 **Hypothesis:** the plugin's byte patterns do not fit that version, which was built with Visual C++ 2012; it
 then changes nothing. Read it for facts and copy no code: its CC0 covers only what its contributors wrote.
+The Address Library covers 1.10.130 to 1.11.240.
 
 ## 3. Tale of Two Wastelands
 
