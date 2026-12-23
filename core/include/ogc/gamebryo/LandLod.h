@@ -57,18 +57,21 @@ namespace ogc::gamebryo
     // The noise the game lays over all distant land, the same for all worldspaces.
     void WriteLandNoise(const std::filesystem::path& data);
 
+    // How close Fallout's distant land is to the real one: each step has half the triangles.
+    enum class LandDetail { high, medium, low };
+
     // Writes the meshes of a worldspace and their textures below a Data folder: only
     // those the game has already. Returns how many; adds what it could not read. The
     // side of the colours, in pixels, is for nested land only.
     std::size_t WriteLandLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed,
         const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads,
-        std::map<std::string, std::size_t>& notes, int colorSide = 1024);
+        std::map<std::string, std::size_t>& notes, int colorSide = 1024, LandDetail detail = LandDetail::medium);
 
     // The two above for Fallout 3 and New Vegas, which call them.
     bool HasNestedLandLod(const World& world, const std::vector<ogc::AssetSourcePtr>& assets);
     std::size_t WriteNestedLandLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed,
         const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads,
-        std::map<std::string, std::size_t>& notes, int colorSide = 1024);
+        std::map<std::string, std::size_t>& notes, int colorSide = 1024, LandDetail detail = LandDetail::medium);
 }

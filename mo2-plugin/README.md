@@ -98,10 +98,10 @@ installs it with the game plugin that shows it. The game needs xNVSE and the
   other changes in that file stay.
 - **Keep grass out of objects**: roads, rocks, buildings.
 
-**Distant view** is optional, off by default and work in progress. All of it takes about 4.2 GB, or
-2.5 GB with land textures of 512:
+**Distant view** is optional, off by default and work in progress. All of it takes about 3.9 GB, or
+2.2 GB with land textures of 512:
 
-- **Land**: closer to the real shape than the game's, with the pattern of the ground.
+- **Land**: closer to the real shape than the game's, with the pattern of the ground. Low detail saves space and a little time.
 - **Objects**: rocks and buildings, also those without a model for the distance. Needs
   [LOD Fixes](https://github.com/WallSoGB/Fallout-LOD-Fixes).
 - **Trees**: only those that a plugin marks "Has Tree LOD", as LOD packs do. In the profile's INI files,

@@ -32,6 +32,7 @@ namespace
         "  --center X Y --radius N only cells this near\n"
         "  --lod DATA_FOLDER       also make what is seen in the distance (not Fallout 4)\n"
         "  --lod-parts LIST        of it: land,objects,trees (default: all)\n"
+        "  --lod-detail DETAIL     shape of distant land: high, medium or low (default medium; Fallout)\n"
         "  --lod-textures SIZE     colours of distant land: 512, 1024 or 2048 pixels (default 1024; Fallout)\n"
         "  --keep-in-objects       do not check objects\n"
         "  --list-missing FILE     objects without collision, by model\n"
@@ -52,6 +53,7 @@ try {
     bool lodLand = true;
     ObjectLodParts lodParts;
     int lodTextures = 1024;
+    auto lodDetail = LandDetail::medium;
         std::vector<std::filesystem::path> plugins;
     std::vector<ogc::AssetSourcePtr> assets;
     // "skipped [FILE] WHAT: WHY": the Mod Organizer window reads these lines.
@@ -146,6 +148,12 @@ try {
             if (game.landLod != LandLod::nested || (lodTextures & (lodTextures - 1)) != 0) {
                 throw Usage("--lod-textures: 512, 1024 or 2048, for Fallout only");
             }
+        } else if (name == "--lod-detail") {
+            const auto detail = text();
+            if (game.landLod != LandLod::nested || (detail != "high" && detail != "medium" && detail != "low")) {
+                throw Usage("--lod-detail: high, medium or low, for Fallout only");
+            }
+            lodDetail = detail == "high" ? LandDetail::high : detail == "medium" ? LandDetail::medium : LandDetail::low;
         } else if (name == "--loose") {
             const auto path = text();
             source(ogc::CreateLooseDirectoryAssetSource(path, path, game.landLod != LandLod::none), path);
@@ -287,7 +295,7 @@ try {
         if (!lod.empty() && world.ownLand && HasLandLod(game, world, assets)) {
             std::map<std::string, std::size_t> unread;
             if (lodLand) {
-                const auto count = WriteLandLod(lod, game, world, cells, placed, assets, threads, unread, lodTextures);
+                const auto count = WriteLandLod(lod, game, world, cells, placed, assets, threads, unread, lodTextures, lodDetail);
                 {
                     const std::scoped_lock hold(lock);
                     anyLand = true;

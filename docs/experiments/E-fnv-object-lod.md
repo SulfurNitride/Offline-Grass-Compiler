@@ -1,8 +1,8 @@
 # Experiment: object LOD for New Vegas
 
-- Status: Built and seen in game from eight views
+- Status: Built, seen in game from eight views, and flown past beside xLODGen's
 - Priority: P1
-- Closes when: flown past in game, with frame times beside xLODGen's
+- Closes when: played with for a while
 
 ## Question
 
@@ -51,8 +51,18 @@ With the mods that Viva New Vegas' ready-made xLODGen files were made from (its 
 | textures | 358 MB | 179 MB |
 | memory in game, eight views | 577-623 MB | 591-662 MB |
 
-In the eight views both show the same city, bridges, rocks and masts, near and far. Ours needs more memory: that is
-work for later, with the frame time, which is **not measured yet**.
+In the eight views both show the same city, bridges, rocks and masts, near and far. Ours needs more memory.
+
+**Confirmed** (2026-12-23, 3840x2160, Radeon RX 9070 XT): a flight from Novac by Helios to New Vegas, 30 s, 250 units above
+the ground, with our land in all three:
+
+| | no such files | xLODGen | ours |
+|---|---:|---:|---:|
+| median frame, ms | 3.13, 3.12 | 3.60, 3.60, 3.61 | 3.65, 3.64, 3.66 |
+| memory at three labels, MB | 428-477 | 568-613 | 590-638 |
+
+Jumps differ more between sessions (66 to 343 for the same files) than between the two sets. Merging points closer than
+one can see saves only 2% of them, so we do not.
 
 **Unknown:** how the author of those files chose the objects of the High files. **Refuted:** by flag 0x10000 of the base
 object (sidewalks and lamp posts have it), by any other of its flags, or by the pack or type of its model. Our rule by
@@ -68,4 +78,4 @@ that turned solid in game, and right with this rule.
 
 - Pieces that see-through textures make up by more than half are left out of our models: mesh fences, wires.
 - Two-sided shapes are written twice, once for each side.
-- Trees: not yet. Fallout 3: not tried.
+- Fallout 3: not tried.

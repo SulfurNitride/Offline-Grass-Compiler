@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-23 - New Vegas: lighter distant land
+
+- `--lod-detail high|medium|low`, also in the Mod Organizer window. The default is now medium: half the triangles of before
+  (high), 219 MB of meshes for the Mojave instead of 371, and 0.1 ms a frame faster. Even low is
+  [closer to the real land](experiments/E-fnv-land-lod.md#how-much-detail) than xLODGen's.
+- All maps with everything: 3.9 GB, or 2.2 GB with textures of 512.
+- Distant objects cost as much per frame as xLODGen's ([measured](experiments/E-fnv-object-lod.md#compared)).
+
 ## 2026-12-23 - New Vegas: the distant view in the Mod Organizer window
 
 - The New Vegas window can also build distant land, objects and trees, and choose the size of the land's textures.

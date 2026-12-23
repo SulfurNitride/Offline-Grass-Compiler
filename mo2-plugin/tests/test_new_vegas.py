@@ -75,7 +75,7 @@ def main(argv):
         window = new_vegas.NewVegasDialog(organizer)
         for field, value in values.items():
             widget = getattr(window, "_" + field)
-            if field == "textures":
+            if field in ("textures", "detail"):
                 widget.setCurrentIndex(widget.findData(value))
             else:
                 (widget.setChecked if isinstance(value, bool) else widget.setValue)(value)
@@ -147,10 +147,10 @@ def main(argv):
     check(("Distant objects need" in again._notes.text()) != has_fixes, f"asks for LOD Fixes only without it (has it: {has_fixes})")
     trees_on = cache_window.distant_trees_on(game, organizer)
     check(("bUseDistantTrees=1" in again._notes.text()) != trees_on, f"names the settings of distant trees if they are off (on: {trees_on})")
-    window = build(land=True, rocks=True, trees=True, textures=512)
+    window = build(land=True, rocks=True, trees=True, textures=512, detail="low")
     log = window._log.toPlainText()
     lod = out / "Meshes/landscape/LOD/WastelandNV"
-    check(not messages and "--lod-parts land,objects,trees" in log and "--lod-textures 512" in log and
+    check(not messages and "--lod-parts land,objects,trees" in log and "--lod-textures 512" in log and "--lod-detail low" in log and
           (out / "Textures/landscape/LOD").is_dir() and len(os.listdir(out / "Textures")) == 1 and len(list((lod / "Blocks").glob("*.nif"))) > 100,
           f"installs distant land and objects {messages}")
     marked = any(int(n) for n in re.findall(r"distant trees: (\d+)", log))

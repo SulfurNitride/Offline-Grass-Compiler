@@ -47,6 +47,25 @@ of each set, nine views from a height at four places):
   The slowest 1% of frames varies too much from run to run to compare.
 - Committed memory 32 to 43 MB more than with the game's land, 26 to 36 MB more than with xLODGen's.
 
+### How much detail
+
+**Confirmed** (2026-12-23): the table above is with `--lod-detail high`. The same tiles, and two flights each at 4K
+from Novac by Helios to New Vegas, without distant objects:
+
+| | high | medium (default) | low | xLODGen |
+|---|---:|---:|---:|---:|
+| meshes of the Mojave | 371 MB | 219 MB | 118 MB | 72 MB |
+| 95% of the land is within: level 4 | 8 units | 14 | 26 | 28 |
+| level 8 | 19 | 34 | 59 | 78 |
+| level 16 | 41 | 72 | 130 | 202 |
+| level 32 | 87 | 156 | 283 | 464 |
+| more than 32 too high, level 8 | 0.0% | 1.8% | 7.5% | 19.7% |
+| mean frame, ms | 3.16, 3.16 | 3.05, 3.03 | 2.96, 2.98 | 2.94, 2.94 |
+
+- Tiles meet at all 2,176 cell edges checked, with medium and low too. Eight pictures with medium: no cracks seen.
+- At xLODGen's size, an eighth of the triangles (64 MB), xLODGen's is closer: 28 against 46 units at level 4, 464
+  against 542 at level 32. **Inference:** our points on every cell border, which keep tiles together, cost that much.
+
 ### Across the Mojave
 
 **Confirmed** (2026-12-23, 3840x2160, Radeon RX 9070 XT): 67 cells in 77 s, 250 units above the ground, from Goodsprings by

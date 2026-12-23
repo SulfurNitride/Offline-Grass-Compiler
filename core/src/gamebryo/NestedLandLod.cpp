@@ -19,8 +19,8 @@ namespace ogc::gamebryo
         struct Level
         {
             int cells;
-            std::size_t triangles;       // at most
-            double flatEnough;           // units
+            std::size_t triangles;       // at most, with high detail
+            double flatEnough;           // units, the same
             int normalSide;              // pixels
         };
         // The farther away, the rougher. The points on the edges do not depend on the
@@ -213,7 +213,7 @@ namespace ogc::gamebryo
     std::size_t WriteNestedLandLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed,
         const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads,
-        std::map<std::string, std::size_t>& notes, int colorSide)
+        std::map<std::string, std::size_t>& notes, int colorSide, LandDetail detail)
     {
         std::vector<Tile> tiles;
         ForTiles(world, assets, [&](const Tile& tile) {
@@ -230,6 +230,8 @@ namespace ogc::gamebryo
             out.write(bytes.data(), std::streamsize(bytes.size()));
             if (!out.flush()) throw std::runtime_error("cannot write " + path.string());
         };
+        const std::size_t fewer = detail == LandDetail::high ? 1 : detail == LandDetail::medium ? 2 : 4;
+        const double rougher = detail == LandDetail::high ? 1.0 : detail == LandDetail::medium ? 1.5 : 2.0;
         const auto look = LoadLandLook(game, world, assets);
         for (const auto& [note, count] : look.notes) notes[note] += count;
         std::map<CellCoordinates, const PlacedCell*> plants;
@@ -244,7 +246,7 @@ namespace ogc::gamebryo
             const auto& level = *tile.level;
             const auto old = ogc::ResolveGrassModelAsset(MeshPath(world, tile.name), assets);
             const auto mesh = SimplifyLand(LandOfQuad(world, cells, placed, tile.x, tile.y, level.cells),
-                level.triangles, level.flatEnough);
+                level.triangles / fewer, level.flatEnough * rougher);
             std::string nif;
             try {
                 nif = ReplaceLand(old.bytes, mesh, float(level.cells) * 4096.0f);

@@ -29,6 +29,7 @@ NEW_VEGAS = CacheGame(
     tree_settings="TerrainManager",
     tree_inis=("Fallout.ini", "FalloutPrefs.ini", "FalloutCustom.ini"),
     texture_sizes=(1024, 512, 2048),
+    land_details=("medium", "high", "low"),
 )
 
 

@@ -523,10 +523,10 @@ namespace ogc::gamebryo
     std::size_t WriteLandLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed,
         const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads,
-        std::map<std::string, std::size_t>& notes, int colorSide)
+        std::map<std::string, std::size_t>& notes, int colorSide, LandDetail detail)
     {
         if (game.landLod == LandLod::nested) {
-            return WriteNestedLandLod(data, game, world, cells, placed, assets, threads, notes, colorSide);
+            return WriteNestedLandLod(data, game, world, cells, placed, assets, threads, notes, colorSide, detail);
         }
         const auto files = LodFiles(world, assets);
         if (files.empty()) return 0;
