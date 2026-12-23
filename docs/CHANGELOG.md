@@ -5,6 +5,7 @@
 - The distant cities have their real houses, pavements, statues and trees; the Imperial
   City was empty. Plain houses in their place are left out
   ([how](experiments/E-oblivion-object-lod.md#cities)).
+- The distant ground of a city no longer comes through its pavements.
 - Shores flicker less, and the water no longer reflects what lies in it.
 - `run-in-game.py --off MOD` leaves an installed mod out of a test.
 - **Build again**, all worldspaces at once.

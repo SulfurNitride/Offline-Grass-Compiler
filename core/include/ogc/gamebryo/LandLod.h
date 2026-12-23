@@ -20,7 +20,7 @@ namespace ogc::gamebryo
     struct LodLand
     {
         std::vector<float> heights;       // kLodSide * kLodSide
-        std::vector<std::uint8_t> grass;  // the same; 1: grass grows here
+        std::vector<std::uint8_t> grass;  // the same; 1: grass, or a city, is here
     };
 
     struct LodMesh

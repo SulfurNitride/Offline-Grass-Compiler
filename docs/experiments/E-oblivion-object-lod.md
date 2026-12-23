@@ -89,6 +89,13 @@ its cities, from 300 units (pavements), and their trees. Left out:
 - other versions of a city that share a quarter of their things with an earlier one:
   the two worldspaces of quest MQ16, two of Kvatch's, and `E3Kvatch`.
 
+**Pavements.** A player saw them broken, and changing with every step. **Confirmed**, measured in
+all cities: half of their tops are less than 19 units over the ground, and the distant land was
+more than 19 units too high in a tenth of the places. Now the distant land is 40 units lower
+within 512 units of a city's objects (never below 8, for the water), flat things are 24 higher
+and keep their top when simplified. In Anvil they are whole; what still changes when the
+camera rises 4 units is single pixels at edges, about as many as before.
+
 **Limit:** in the loaded cells the game shows Tamriel's own plain houses. They
 take the place of the real ones when you come near the walls.
 

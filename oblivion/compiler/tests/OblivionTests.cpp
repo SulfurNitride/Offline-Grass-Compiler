@@ -214,6 +214,12 @@ namespace
         Check(straight && colored, "with their normals and colours");
         Check(SimplifyModel({ box }, 5000).triangles.empty(), "nothing is left of what is smaller than the detail");
 
+        auto slab = box;
+        for (auto& v : slab.vertices) v.position[2] *= 0.03f;
+        const auto thin = SimplifyModel({ slab }, 100);
+        Check(!thin.vertices.empty() && std::all_of(thin.vertices.begin(), thin.vertices.end(),
+            [](const auto& v) { return v.position[2] == 30; }), "a pavement keeps its top");
+
         const auto file = FarNif(mesh);
         const auto bytes = std::as_bytes(std::span(file));
         Check(IsOurFarNif(bytes) && !IsOurFarNif(bytes.subspan(200)), "knows its own files");
@@ -319,6 +325,17 @@ namespace
         const auto at = [](int x, int y) { return std::size_t(y) * kLodSide + std::size_t(x); };
         Check(std::count(left.grass.begin(), left.grass.end(), 1) == 4 &&
             left.grass[at(3 * 32 + 5, 2 * 32 + 6)] == 1, "grass is where the plant is");
+        auto town = world;
+        town.cities[9] = { { 1, 0x54415453, "house.nif", { 5 * 128, 6 * 128, 0 }, {}, 1, 1, false } };
+        const auto built = LandOfQuad(town, {}, {}, 0, 0);
+        Check(std::count(built.grass.begin(), built.grass.end(), 1) == 81 && built.grass[at(9, 10)] == 1,
+            "land stays under a city as under grass");
+        for (auto& [cell2, land] : town.lands) land.heights.fill(100);
+        town.cities[9][0].position = { 3 * 4096 + 640, 2 * 4096 + 640, 0 };
+        const auto low = LandOfQuad(town, {}, {}, 0, 0);
+        for (auto& [cell2, land] : town.lands) land.heights.fill(20);
+        Check(low.heights[at(101, 69)] == 60 && low.heights[at(110, 69)] == 100 &&
+            LandOfQuad(town, {}, {}, 0, 0).heights[at(101, 69)] == 8, "and is lower there, but not under water");
         auto sea = world;
         for (auto& [cell2, land] : sea.lands) land.heights.fill(-3);
         Check(LandOfQuad(sea, {}, {}, 0, 0).heights[at(3 * 32 + 5, 2 * 32 + 6)] == -131, "the sea bed is well below the water");

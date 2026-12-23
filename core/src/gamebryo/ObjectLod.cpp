@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <numeric>
 #include <optional>
 #include <set>
@@ -30,6 +31,7 @@ namespace ogc::gamebryo
         constexpr float kFineDetail = 48.0f;   // the same for what is not a rock: roofs and
         constexpr float kFineParts = 24.0f;    // towers lose their shape sooner
         constexpr float kCityDetail = 32.0f, kCityParts = 48.0f;
+        constexpr float kLift = 24.0f;  // for pavements: from afar they flicker with the land
         constexpr float kBuried = 32.0f;       // so far below the land nothing shows
         constexpr float kTreeSize = 400.0f;    // the game leaves out shrubs, up to 350
         constexpr char kMark[] = "Offline Grass Compiler";
@@ -395,6 +397,23 @@ namespace ogc::gamebryo
             std::erase_if(shape.triangles, [&](const auto& t) { return buried[t[0]] && buried[t[1]] && buried[t[2]]; });
         }
 
+        // A pavement or a street: only its top is seen.
+        bool IsFlat(const std::vector<ModelShape>& shapes)
+        {
+            std::array<float, 3> low, high;
+            low.fill(std::numeric_limits<float>::max());
+            high.fill(std::numeric_limits<float>::lowest());
+            for (const auto& shape : shapes) {
+                for (const auto& vertex : shape.vertices) {
+                    for (std::size_t i = 0; i < 3; ++i) {
+                        low[i] = std::min(low[i], vertex.position[i]);
+                        high[i] = std::max(high[i], vertex.position[i]);
+                    }
+                }
+            }
+            return (high[2] - low[2]) * 5 < std::max(high[0] - low[0], high[1] - low[1]);
+        }
+
         // Of a city: not triggers, effects or what only the editor shows.
         bool IsOfCity(const Object& object)
         {
@@ -586,7 +605,9 @@ namespace ogc::gamebryo
             }
         }
         for (auto& value : middle) value /= float(std::max<std::size_t>(count, 1));
-        // The outermost point stands for a box: the outline stays.
+        // The outermost point stands for a box: the outline stays. Of a flat thing the
+        // highest, or its top would drop to its bottom.
+        const bool flat = IsFlat(shapes);
         std::map<Box, std::pair<float, std::array<float, 3>>> points;
         for (const auto& shape : shapes) {
             for (const auto& triangle : shape.triangles) {
@@ -594,6 +615,7 @@ namespace ogc::gamebryo
                     const auto& p = shape.vertices[index].position;
                     float far = 0;
                     for (std::size_t i = 0; i < 3; ++i) far += (p[i] - middle[i]) * (p[i] - middle[i]);
+                    if (flat) far = p[2];
                     const auto [found, added] = points.try_emplace(boxOf(p), far, p);
                     if (!added && far > found->second.first) found->second = { far, p };
                 }
@@ -997,6 +1019,7 @@ namespace ogc::gamebryo
                     continue;
                 }
             }
+            if (inCity && !model.far && IsFlat(model.shapes)) entry.position[2] += kLift;
             cells[cell][base].push_back(entry);
             ++total.listed;
         }
@@ -1032,6 +1055,11 @@ namespace ogc::gamebryo
                     for (auto& shape : shapes) {
                         for (auto& vertex : shape.vertices) vertex.position = place(vertex.position);
                         DropBuried(shape, world, origin);
+                    }
+                    if (cityObjects.contains(object) && IsFlat(models.at(object->model).shapes)) {
+                        for (auto& shape : shapes) {
+                            for (auto& vertex : shape.vertices) vertex.position[2] += kLift;
+                        }
                     }
                     const float size = models.at(object->model).size * object->scale;
                     const bool rock = object->model.find("rocks\\") != std::string::npos;

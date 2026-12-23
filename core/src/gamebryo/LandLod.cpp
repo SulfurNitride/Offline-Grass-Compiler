@@ -444,6 +444,28 @@ namespace ogc::gamebryo
                 }
             }
         }
+        // Nor over the pavements of a city, which are barely above the ground: there
+        // it is lower, by about what the simplified land is too high at worst.
+        constexpr int around = 4;
+        constexpr float lower = 40.0f, dry = 8.0f;
+        std::vector<char> city(world.cities.empty() ? 0 : quad.heights.size());
+        for (const auto& [id, objects] : world.cities) {
+            for (const auto& object : objects) {
+                const float left = (object.position[0] - float(x) * 4096) / kLodSpacing;
+                const float low = (object.position[1] - float(y) * 4096) / kLodSpacing;
+                if (!(left > -around && low > -around && left < kLast + around && low < kLast + around)) continue;
+                const int px = int(std::floor(left)), py = int(std::floor(low));
+                for (int j = std::max(0, py - around); j <= std::min(kLast, py + around); ++j) {
+                    for (int i = std::max(0, px - around); i <= std::min(kLast, px + around); ++i) city[At(i, j)] = 1;
+                }
+            }
+        }
+        for (std::size_t i = 0; i < city.size(); ++i) {
+            if (!city[i]) continue;
+            quad.grass[i] = 1;
+            auto& height = quad.heights[i];
+            if (height > dry) height = std::max(height - lower, dry);
+        }
         return quad;
     }
 
