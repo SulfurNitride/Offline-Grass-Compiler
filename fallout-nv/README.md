@@ -31,7 +31,7 @@ page is [NEXUS.md](NEXUS.md).
         --steps fallout-nv/oracle/steps/far.txt [--cache Grass/WastelandNV.fnvgrass]
 
 `--lod FOLDER` also makes the distant land, below `FOLDER`: a mod to load after other
-distant land. Not tried in game yet ([measured](../docs/experiments/E-fnv-land-lod.md)).
+distant land. Seen in game from a height, not yet while walking ([measured](../docs/experiments/E-fnv-land-lod.md)).
 
 Density 4 is the recommended dense setting: at 4K about 1 ms a frame cheaper than 6.
 

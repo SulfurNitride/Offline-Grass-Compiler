@@ -7,7 +7,8 @@ xEdit, LODGen, `fnv_decomp` 3cbfabe, the game's files and Viva New Vegas' ready-
 
 - **Confirmed:** the file format, the mirrored textures, and how far each set is from the land.
 - **Confirmed:** xEdit's source has no land generator, and for Oblivion only lists objects with a `_far.nif`.
-- **Unknown:** ours in game.
+- **Confirmed** in game: ours shows without holes in nine views, at the same frame time.
+- For unattended runs: the DLCs' start messages stop the game until someone clicks OK. `tm` hides them, not their effect.
 
 ## 2026-12-23 - Fallout 4's collision, complete
 

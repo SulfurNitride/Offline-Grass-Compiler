@@ -1,8 +1,8 @@
 # Experiment: land LOD for New Vegas
 
-- Status: Built and measured; **not yet seen in game**
+- Status: Built, measured and seen in game from a height
 - Priority: P1
-- Closes when: seen in game from a height, with frame times, and walking over tile borders
+- Closes when: seen while walking over tile borders, and with distant grass
 
 ## Question
 
@@ -30,7 +30,7 @@ three, but few: 4 of level 4, 4 of level 8, 2 of level 16, 1 of level 32.
 | triangles: ours | 15,418 | 24,576 | 32,768 | 49,152 |
 
 On 24 random tiles each of level 4 and 8 ours is the same as here. The price is size: 371 MB of meshes for
-WastelandNV, xLODGen's 69. **Unknown:** what that costs in memory and frame time.
+WastelandNV, xLODGen's 69.
 
 **Confirmed:** no triangle of the sampled tiles crosses the border of a cell (xLODGen: none at level 4, 25% to 76%
 of them at the others), and all 2,176 cell edges on tile borders between -32 and 32 have the same points in every
@@ -38,6 +38,14 @@ tile, also where levels meet (1,152). In the game's files 2,160 of them differ.
 
 **Confirmed** for colours, five tiles: the mean differs from the game's by at most 2 of 255. Correlation with
 the game's 0.92 to 0.98 (xLODGen 0.90 to 0.97), normals 0.91 to 0.98 (0.89 to 0.97).
+
+**Confirmed** in game (2026-12-23, `Viva New Vegas` without its LOD mods but with LOD Fixes, 1280x720, one run
+of each set, nine views from a height at four places):
+
+- No holes, cracks or wrong colours seen. At this size it looks much like xLODGen's.
+- Median frame time 0.58 to 1.94 ms, within 0.08 ms of the game's own land and 0.05 ms of xLODGen's in every view.
+  The slowest 1% of frames varies too much from run to run to compare.
+- Committed memory 32 to 43 MB more than with the game's land, 26 to 36 MB more than with xLODGen's.
 
 ## How the game does it
 
@@ -92,7 +100,7 @@ Read on 2026-12-23:
 
 ## Not done
 
-- **Unknown:** everything in game: how it looks, frame time, memory.
+- **Unknown:** the change of level while walking, distant grass on it, and how it is on a slow graphics card.
 - **Unknown:** Fallout 3 and Tale of Two Wastelands.
 - Textures of Mojave roads and rocks have no pattern of their own from afar, only mean colours.
 - Objects and trees.
