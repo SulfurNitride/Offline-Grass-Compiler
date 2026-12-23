@@ -24,6 +24,8 @@ namespace ogc::gamebryo
         bool fitToSlope{};               // grass with that flag uses the triangle's own normal
         bool waterOnlyOverLand{};        // height of the cell or 0, only where land is lower
         bool landOfParent{};             // a worldspace with a parent has the parent's land
+        bool keepLandRecord{};           // Land::record instead of Land::opacity
+        float worldWaterFrom{ 3.4028235e38f };  // a cell's water height from here on: the world's
     };
 
     struct Game

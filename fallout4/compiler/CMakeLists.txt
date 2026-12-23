@@ -2,10 +2,10 @@
 project(OfflineGrassFallout4Compiler VERSION 0.1.0 LANGUAGES CXX)
 
 # The half floats, terrain and slope code are the ones Skyrim uses.
-add_library(offline_grass_fallout4 src/Placement.cpp)
+add_library(offline_grass_fallout4 src/Cell.cpp src/Placement.cpp)
 add_library(OfflineGrass::Fallout4 ALIAS offline_grass_fallout4)
 target_include_directories(offline_grass_fallout4 PUBLIC include)
-target_link_libraries(offline_grass_fallout4 PUBLIC OfflineGrass::Skyrim)
+target_link_libraries(offline_grass_fallout4 PUBLIC OfflineGrass::Skyrim OfflineGrass::Gamebryo)
 ogc_warnings(offline_grass_fallout4)
 
 # Development tool: checks the placement against a recording of the game.

@@ -11,7 +11,7 @@ tag `research-archive-2026-12`.
 cells without one ([E-fo4-grass-files](experiments/E-fo4-grass-files.md)).
 
 **Confirmed** by replay: given the game's random draws, our placement gives its bytes, for 323,334
-plants. Those draws start from the clock, so the game's own layout differs in every run
+plants, and its input comes from the plugins bit for bit. Those draws start from the clock, so the game's own layout differs in every run
 ([fo4-grass-placement](research/fo4-grass-placement.md)).
 
 ## 2026-12-22 - Fallout 4 can probably load our grass files itself

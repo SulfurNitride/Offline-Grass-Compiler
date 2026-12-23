@@ -1,28 +1,28 @@
-// Replays a recording of GrassOracleFO4.dll: the same input and the same draws
-// must give the same bytes as the game.
-//   fo4_replay grass.bin random-table.bin cosine-table.bin PLUGIN...
-// The plugins are the game's, in load order; the last LAND of a form wins.
-#include "ogc/fallout4/Placement.h"
-
-#include "ogc/records/PluginScanner.h"
-#include "ogc/records/RecordReader.h"
+// Checks our grass against a recording of GrassOracleFO4.dll:
+//   fo4_replay FOLDER WORLDSPACE GRASSES_PER_TEXTURE PLUGIN...
+// 1. What the game passed to its placement function, call by call, is what we
+//    get from the plugins.
+// 2. The same input and the same draws give the same bytes.
+// The plugins are the game's, in load order; the number is its iMaxGrassTypesPerTexure.
+#include "ogc/fallout4/Cell.h"
+#include "ogc/fallout4/Fallout4.h"
 
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <map>
-#include <memory>
+#include <set>
+#include <stdexcept>
 
 using namespace ogc;
 
 namespace
 {
-    std::vector<std::byte> Read(const char* path)
+    std::vector<std::byte> Read(const std::filesystem::path& path)
     {
         std::ifstream file(path, std::ios::binary | std::ios::ate);
         if (!file) {
-            std::fprintf(stderr, "cannot read %s\n", path);
-            std::exit(2);
+            throw std::runtime_error("cannot read " + path.string());
         }
         std::vector<std::byte> bytes(static_cast<std::size_t>(file.tellg()));
         file.seekg(0);
@@ -42,12 +42,6 @@ namespace
         std::uint32_t grass, draws, words;
     };
 
-    struct Land
-    {
-        LandscapeRecord record;
-        std::array<float, kLandscapeVertexCount> heights;
-    };
-
     template <class T>
     T Get(const void* at)
     {
@@ -55,15 +49,37 @@ namespace
         std::memcpy(&value, at, sizeof value);
         return value;
     }
+
+    // The input's fields in one fixed order, by name.
+    std::vector<std::pair<const char*, std::uint32_t>> Fields(const fallout4::CellPatch& patch)
+    {
+        const auto& input = patch.input;
+        const auto bits = [](float value) { return Get<std::uint32_t>(&value); };
+        std::vector<std::pair<const char*, std::uint32_t>> fields{
+            { "grass", patch.grass }, { "quadrant", patch.quadrant }, { "corner x", bits(input.corner[0]) },
+            { "corner y", bits(input.corner[1]) }, { "table", input.counter },
+            { "position range", bits(input.positionRange) }, { "height range", bits(input.heightRange) },
+            { "colour range", bits(input.colorRange) }, { "fits to slope", input.fitsToSlope },
+            { "water distance", bits(input.waterDistance) }, { "water state", input.waterState },
+            { "water level", bits(input.waterLevel) }, { "least slope", input.minimumSlope },
+            { "most slope", input.maximumSlope } };
+        for (const float value : input.density) {
+            fields.emplace_back("density", bits(value));
+        }
+        return fields;
+    }
 }
 
 int main(int count, char** arguments)
-{
+try {
     if (count < 5) {
-        std::fprintf(stderr, "usage: fo4_replay grass.bin random-table.bin cosine-table.bin PLUGIN...\n");
+        std::fprintf(stderr, "usage: fo4_replay FOLDER WORLDSPACE GRASSES_PER_TEXTURE PLUGIN...\n");
         return 2;
     }
-    const auto recording = Read(arguments[1]);
+    const std::filesystem::path folder(arguments[1]);
+    fallout4::Settings settings;
+    settings.grassesPerTexture = std::stoi(arguments[3]);
+    const auto recording = Read(folder / "grass.bin");
     const auto table = fallout4::BuildRandomTable();
     const auto slopes = BuildGrassSlopeTable();
     const auto compare = [](const char* name, const auto& ours, const std::vector<std::byte>& game) {
@@ -74,55 +90,46 @@ int main(int count, char** arguments)
         std::printf("%s: %zu of %zu entries differ\n", name, different, ours.size());
         return different == 0;
     };
-    bool good = compare("random table", table, Read(arguments[2]));
-    good &= compare("slope table", slopes, Read(arguments[3]));
+    bool good = compare("random table", table, Read(folder / "random-table.bin"));
+    good &= compare("slope table", slopes, Read(folder / "cosine-table.bin"));
 
-    std::map<std::uint32_t, std::vector<std::size_t>> wanted;
+    const auto world = gamebryo::LoadWorld(fallout4::Fallout4(), { arguments + 4, arguments + count }, arguments[2],
+        [](const std::string& plugin, const std::string& what, const std::string& why) {
+            std::printf("skipped [%s] %s: %s\n", plugin.c_str(), what.c_str(), why.c_str());
+        });
+
+    std::size_t patches = 0, exact = 0, plants = 0, samePlants = 0, other = 0, shown = 0;
+    // The calls of a cell come in a row on one thread; a cell can be made again.
+    std::map<std::uint32_t, std::vector<std::size_t>> byThread;
     for (std::size_t at = 0; at < recording.size();) {
         const auto record = Get<Record>(&recording[at]);
-        wanted[record.land].push_back(at);
+        if (record.world == world.formId) {
+            byThread[record.thread].push_back(at);
+        } else {
+            ++other;
+        }
         at += sizeof record + record.draws * 4u + record.words * 2u;
     }
-    std::map<std::uint32_t, Land> lands;
-    for (int i = 4; i < count; ++i) {
-        const auto bytes = Read(arguments[i]);
-        const auto scan = ScanPlugin(bytes);
-        if (!scan) {
-            std::fprintf(stderr, "%s: %s\n", arguments[i], scan.error.c_str());
-            return 2;
-        }
-        for (const auto& record : scan.index.records) {
-            if (record.type != Get<std::uint32_t>("LAND") || !wanted.contains(record.formId)) {
-                continue;
-            }
-            const auto payload = ReadRecordPayload(bytes, record);
-            if (!payload) {
-                std::fprintf(stderr, "LAND %08X: %s\n", record.formId, payload.error.c_str());
-                return 2;
-            }
-            auto land = DecodeLandscapeRecord(payload.bytes, record);
-            if (!land) {
-                std::fprintf(stderr, "LAND %08X: %s\n", record.formId, land.error.c_str());
-                return 2;
-            }
-            const auto heights = ReconstructLandscapeHeights(land.value);
-            lands[record.formId] = { std::move(land.value), heights.value };
-        }
-    }
-
-    std::size_t patches = 0, exact = 0, plants = 0, samePlants = 0, noLand = 0, shown = 0;
-    std::array<std::size_t, 16> wrong{};
-    for (const auto& [form, places] : wanted) {
-        const auto land = lands.find(form);
-        if (land == lands.end()) {
-            noLand += places.size();
-            continue;
-        }
+    std::size_t visits = 0, wrongLength = 0, inputs = 0, sameInputs = 0;
+    std::set<gamebryo::CellCoordinates> cells;
+    std::map<std::string, std::size_t> wrongFields;
+    for (const auto& [thread, places] : byThread) {
+        std::vector<fallout4::CellPatch> ours;
+        std::size_t next = 0;
+        std::uint32_t land = 0;
         for (const auto at : places) {
             const auto record = Get<Record>(&recording[at]);
-            const auto* draws = &recording[at + sizeof record];
-            const auto* words = draws + record.draws * 4u;
-            fallout4::PatchInput input;
+            const gamebryo::CellCoordinates cell{ record.cellY, record.cellX };
+            if (record.land != land || next == ours.size()) {
+                wrongLength += next != ours.size();
+                land = record.land;
+                next = 0;
+                ours = fallout4::PatchesOfCell(world, cell, settings);
+                ++visits;
+                cells.insert(cell);
+            }
+            fallout4::CellPatch game{ record.grass, static_cast<std::uint8_t>(record.quadrant), {} };
+            auto& input = game.input;
             input.cell = { record.cellX, record.cellY };
             input.corner = { record.corner[0], record.corner[1] };
             input.positionRange = Get<float>(record.parameter + 0x0C);
@@ -136,44 +143,51 @@ int main(int count, char** arguments)
             input.minimumSlope = record.water[3];
             input.maximumSlope = record.water[4];
             input.counter = record.water[5];
+            ++inputs;
+            if (next < ours.size()) {
+                const auto a = Fields(ours[next]), b = Fields(game);
+                sameInputs += a == b;
+                for (std::size_t i = 0; i < a.size(); ++i) {
+                    if (a[i] != b[i]) {
+                        ++wrongFields[a[i].first];
+                        if (shown++ < 8) {
+                            std::printf("cell %d,%d call %zu grass %08X: %s %08X, the game %08X\n", record.cellX,
+                                record.cellY, next, record.grass, a[i].first, a[i].second, b[i].second);
+                        }
+                    }
+                }
+                ++next;
+            }
+
+            const auto* draws = &recording[at + sizeof record];
+            const auto* words = draws + record.draws * 4u;
+            const auto& ground = world.lands.at(cell);
             std::size_t drawn = 0;
             std::vector<std::uint16_t> output;
-            fallout4::PlacePatch(input, land->second.record, land->second.heights, table, slopes, [&] {
+            fallout4::PlacePatch(input, *ground.record, ground.heights, table, slopes, [&] {
                 return drawn < record.draws ? Get<std::int32_t>(draws + 4 * drawn++) : (++drawn, 0x7FFF);
             }, output);
             ++patches;
             plants += record.words / 16;
-            const bool same = drawn == record.draws && output.size() == record.words &&
+            exact += drawn == record.draws && output.size() == record.words &&
                 std::memcmp(output.data(), words, record.words * 2u) == 0;
-            exact += same;
             if (output.size() == record.words) {
                 for (std::size_t plant = 0; plant < record.words; plant += 16) {
-                    bool equal = true;
-                    for (std::size_t word = 0; word < 16; ++word) {
-                        const bool match = Get<std::uint16_t>(words + 2 * (plant + word)) == output[plant + word];
-                        wrong[word] += !match;
-                        equal &= match;
-                    }
-                    samePlants += equal;
+                    samePlants += std::memcmp(output.data() + plant, words + 2 * plant, 32) == 0;
                 }
-            }
-            if (!same && shown++ < 6) {
-                std::printf("land %08X cell %d,%d corner %.0f,%.0f grass %08X slope fit %d: "
-                            "draws %zu/%u plants %zu/%u\n", form, record.cellX, record.cellY, input.corner[0],
-                    input.corner[1], record.grass, input.fitsToSlope, drawn, record.draws, output.size() / 16,
-                    record.words / 16);
-                for (std::size_t word = 0; word < std::min<std::size_t>(16, std::min<std::size_t>(record.words, output.size())); ++word) {
-                    std::printf("  %04X/%04X", output[word], Get<std::uint16_t>(words + 2 * word));
-                }
-                std::printf("\n");
             }
         }
+        wrongLength += next != ours.size();
     }
-    std::printf("patches %zu, exact %zu; plants %zu, exact %zu; without LAND %zu\nwrong words:", patches, exact,
-        plants, samePlants, noLand);
-    for (const auto value : wrong) {
-        std::printf(" %zu", value);
+    std::printf("input: %zu cells, %zu visits, %zu with a wrong number of calls; calls %zu, exact %zu\n", cells.size(),
+        visits, wrongLength, inputs, sameInputs);
+    for (const auto& [name, number] : wrongFields) {
+        std::printf("  wrong %s: %zu\n", name.c_str(), number);
     }
-    std::printf("\n");
-    return good && exact == patches && noLand == 0 ? 0 : 1;
+    std::printf("output: calls %zu, exact %zu; plants %zu, exact %zu; calls in other worldspaces %zu\n", patches,
+        exact, plants, samePlants, other);
+    return good && exact == patches && sameInputs == inputs && wrongLength == 0 && patches != 0 ? 0 : 1;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "error: %s\n", error.what());
+    return 2;
 }

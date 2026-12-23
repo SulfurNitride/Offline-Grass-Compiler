@@ -200,6 +200,7 @@ namespace ogc::gamebryo
             std::uint32_t formId;
             float water;
             std::uint32_t land;  // the worldspace whose land it has
+            std::uint8_t flags;
         };
         std::unordered_map<std::uint32_t, std::uint32_t> parents;
         std::map<std::string, Space> spaces;
@@ -213,7 +214,8 @@ namespace ogc::gamebryo
             }
             if (worldspace.empty() || Lower(name) == Lower(worldspace)) {
                 spaces.insert_or_assign(name,
-                    Space{ winner.id, data->Value<float>(Tag("DNAM"), 4).value_or(0.0f), winner.id });
+                    Space{ winner.id, data->Value<float>(Tag("DNAM"), 4).value_or(0.0f), winner.id,
+                        data->Value<std::uint8_t>(Tag("DATA")).value_or(0) });
             }
         }
         const auto landOf = [&](std::uint32_t space) {
@@ -374,6 +376,7 @@ namespace ogc::gamebryo
             World world = common;
             world.formId = space.formId;
             world.name = name;
+            world.flags = space.flags;
             world.ownLand = space.land == space.formId;
             // On the land of a parent: the cells this worldspace has itself, and two
             // around them, which the game loads with them (uGridsToLoad 5).
@@ -409,7 +412,7 @@ namespace ogc::gamebryo
                 if (space.land != space.formId && (!x || !y || !near.contains({ *y, *x }))) continue;
                 const auto landData = fields(winner);
                 if (!landData) continue;
-                const auto record = ogc::DecodeLandscapeRecord(landData->Payload(), *winner.record);
+                auto record = ogc::DecodeLandscapeRecord(landData->Payload(), *winner.record);
                 if (!record) {
                     left(winner, record.error);
                     continue;
@@ -425,6 +428,7 @@ namespace ogc::gamebryo
                 }
                 Land land;
                 land.plugin = pluginOf(winner);
+                land.hiddenQuadrants = cellData->Value<std::uint8_t>(Tag("XCLC"), 8).value_or(0) & 15;
                 land.heights = heights.value;
                 land.normals = *record.value.normals;
                 if (record.value.colors) {
@@ -432,9 +436,17 @@ namespace ogc::gamebryo
                 } else {
                     land.colors.fill(255);
                 }
-                FillTextures(land, record.value, game.rules, [&](std::uint32_t raw) {
+                const auto running = [&](std::uint32_t raw) {
                     return resolve(winner.resolved->pluginIndex, raw);
-                }, world.notes);
+                };
+                if (game.rules.keepLandRecord) {
+                    for (auto& layer : record.value.layers) layer.textureFormId = running(layer.textureFormId);
+                    record.value.formId = winner.id;
+                    land.opacity = {};
+                    land.record = std::make_shared<const ogc::LandscapeRecord>(std::move(record.value));
+                } else {
+                    FillTextures(land, record.value, game.rules, running, world.notes);
+                }
                 if (game.rules.waterOnlyOverLand) {
                     // Oblivion's TES::LoadGridCell: a cell has water if its lowest
                     // land is below its water height, which is 0 when not given.
@@ -453,7 +465,7 @@ namespace ogc::gamebryo
                 land.water = -none;
                 if (cellData->Value<std::uint8_t>(Tag("DATA")).value_or(0) & 2) {
                     const auto own = cellData->Value<float>(Tag("XCLW")).value_or(none);
-                    land.water = own != none ? own : space.water;
+                    land.water = own < game.rules.worldWaterFrom ? own : space.water;
                 }
                 world.lands.insert_or_assign({ *y, *x }, std::move(land));
             }

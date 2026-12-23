@@ -5,6 +5,8 @@
 - `fallout4/`: the placement function, a recorder for the game (`scripts/build-fo4-plugins.sh`) and
   `fo4_replay`, which compares the two. No compiler to use yet.
 - `run-in-game.py` runs Fallout 4.
+- What the game passes to its placement function now comes from the plugins, also exact. For this
+  the shared loader keeps the LAND record and reads twelve-byte owners (`XOWN`).
 
 ## 2026-12-23 - No more hitch at Oblivion's cell borders with distant objects or trees
 

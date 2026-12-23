@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -29,8 +30,10 @@ namespace ogc::gamebryo
         std::array<std::uint8_t, ogc::kLandscapeVertexCount * 3> colors{};
         std::array<std::uint32_t, 4> base{};                         // LTEX per quadrant
         std::array<std::array<std::uint32_t, kLayers>, 4> layer{};   // LTEX per layer
-        std::array<std::array<std::array<float, kLayers>, kSide * kSide>, 4> opacity{};
+        std::vector<std::array<std::array<float, kLayers>, kSide * kSide>> opacity{ 4 };  // per quadrant
+        std::shared_ptr<const ogc::LandscapeRecord> record;  // its FormIDs are those of the running game
         float water{};
+        std::uint8_t hiddenQuadrants{};  // CELL XCLC, as bits: no land is drawn there
         std::string plugin;  // that last changed the land
     };
 
@@ -55,6 +58,7 @@ namespace ogc::gamebryo
     {
         std::uint32_t formId{};
         std::string name;  // editor id
+        std::uint8_t flags{};  // WRLD DATA
         bool ownLand{ true };  // false: it is on the land of its parent
         Rules rules;
         std::map<CellCoordinates, Land> lands;

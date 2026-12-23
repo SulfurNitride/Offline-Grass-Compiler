@@ -8,6 +8,9 @@ three places in the Commonwealth, two starts. Recorded per call of `0x33C900`: t
 
 - Runs 1 and 2: 41,413 calls each, 161,850 and 161,484 plants. `fo4_replay` with `Fallout4.esm`
   and `ppf.esm`: all calls exact in both; the random and slope tables too.
+- With the whole load order (34 plugins) and `iMaxGrassTypesPerTexure` 4 from the profile's ini, the
+  input of all calls in all 75 cells is exact too. Six layers and the cell's plain water level, as in
+  Skyrim, are **refuted**.
 - **Refuted:** that the layout repeats between starts, which was expected from Skyrim.
 - Pictures of the window from outside kept showing an old frame, so the recorder saves the
   game's own back buffer (`shot`).

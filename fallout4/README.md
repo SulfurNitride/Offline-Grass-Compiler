@@ -12,7 +12,7 @@ To record and check:
 ```sh
 scripts/build-fo4-plugins.sh
 python3 scripts/run-in-game.py --instance INSTANCE --from PROFILE --steps fallout4/oracle/steps/places.txt --out OUT
-build/linux/fo4_replay OUT/grass.bin OUT/random-table.bin OUT/cosine-table.bin PLUGIN...
+build/linux/fo4_replay OUT Commonwealth GRASSES PLUGIN...
 ```
 
-`PLUGIN...` are the masters and plugins that change land, in load order.
+`GRASSES` is `iMaxGrassTypesPerTexure` of the recorded game; `PLUGIN...` its whole load order.

@@ -246,8 +246,9 @@ namespace ogc
                 };
             }
             else if (subrecord.type == kOwner) {
-                if (!MarkOnce(foundOwner) || data.size() != sizeof(std::uint32_t)) {
-                    result.error = "placed-reference XOWN must occur at most once with four bytes";
+                // Fallout 4 has eight more bytes after the owner.
+                if (!MarkOnce(foundOwner) || (data.size() != 4u && data.size() != 12u)) {
+                    result.error = "placed-reference XOWN must occur at most once with four or twelve bytes";
                     return result;
                 }
                 placed.ownerFormId = Read<std::uint32_t>(data, 0);
