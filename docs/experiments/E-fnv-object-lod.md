@@ -2,7 +2,7 @@
 
 - Status: Built and seen in game from eight views
 - Priority: P1
-- Closes when: compared with xLODGen from the same models, and flown past in game
+- Closes when: flown past in game, with frame times beside xLODGen's
 
 ## Question
 
@@ -15,11 +15,12 @@ and one atlas with normals. 1, 5 and 8 threads give the same bytes, and so do Wi
 
 **Which objects** (xEdit `53bfa88`, `Core/wbLOD.pas` 2840-3010): STAT, SCOL, ACTI and MSTT with a `_lod.nif` beside
 their model; not when disabled at the start, nor with an enable parent unless "visible when distant".
-References with "high priority" go into the `.High` files as well. Not copied: xEdit's exception for the Megaton
+References with "high priority" go into the `.High` files as well, which the game shows in the far range. Not copied: xEdit's exception for the Megaton
 toggle of Fallout 3.
 
 **What we add:**
 
+- Every object from 1,000 units in the `.High` files too: some 30,000 units away it is still 40 pixels wide at 1440p. Plugins mark too few.
 - A model for objects from 1,000 units that have none: 4,704 in the Mojave, mostly canyon rocks. It has few points and
   the mean colours of its textures, **an approximation**: seen up close it is plain. Not for stand-ins (`imposter`), effects, lights,
   wires and the monorail's engines, which are known **by name**: a mod's own could slip through.
@@ -32,20 +33,36 @@ toggle of Fallout 3.
 - BSMultiBoundNode with BSSegmentedTriShapes, at the south-west corner of the tile, and a BSMultiBoundAABB.
   Each shape has 16 segments of triangles, one for each cell: number y + 4x. The game hides those of loaded cells.
   All our triangles lie in or beside the cell of their segment, as 99.9% of the game's do.
-- All shapes name `<W>.Buildings.dds` and `_n.dds`. We write a file for each the game has, if need be an empty one:
+- The game's shapes name `<W>.Buildings.dds` and `_n.dds`; with LOD Fixes each may name its own. We write a file for each the game has, if need be an empty one:
   the game's own would show our atlas.
 - The game reads the first shape only, 65,535 points. More need LOD Fixes (`ac3c3b6`, `main.cpp`): 6 files here.
 
 ## Compared
 
-| The Mojave, normal files | Files | Triangles | Points |
-|---|---:|---:|---:|
-| the game | 289 | 1,701,884 | 2,281,946 |
-| ours, from the game's models | 289 | 2,514,873 | 3,559,507 |
+The game's models only, normal files of the Mojave: the game 1,701,884 triangles, ours 2,514,873, both 289 files.
 
-xLODGen's files here come from packs with more models; an equal comparison is still to do.
+With the mods that Viva New Vegas' ready-made xLODGen files were made from (its "Extended" profile, 43 plugins):
+
+| The Mojave | xLODGen | Ours |
+|---|---:|---:|
+| files, normal and High | 580 | 580 |
+| triangles, normal | 6,070,626 | about 7.4 million |
+| triangles, High | 2,440,383 | 2,640,019 |
+| textures | 358 MB | 179 MB |
+| memory in game, eight views | 577-623 MB | 591-662 MB |
+
+In the eight views both show the same city, bridges, rocks and masts, near and far. Ours needs more memory: that is
+work for later, with the frame time, which is **not measured yet**.
+
+**Unknown:** how the author of those files chose the objects of the High files. **Refuted:** by flag 0x10000 of the base
+object (sidewalks and lamp posts have it), by any other of its flags, or by the pack or type of its model. Our rule by
+size gives similar numbers tile by tile.
 
 Colours at the vertices are used, as xLODGen does and the game's own files do not: shaded walls are darker than in the game's.
+
+LOD Fixes tests the alpha of everything. A solid texture with something else in its alpha would get holes, so we write it solid,
+unless the model has a NiAlphaProperty (even switched off) or the picture clearly has holes. **Inference** from one stall of wire mesh
+that turned solid in game, and right with this rule.
 
 ## Limits
 

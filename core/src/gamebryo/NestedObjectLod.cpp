@@ -20,9 +20,13 @@ namespace ogc::gamebryo
         constexpr float kCell = 4096.0f;
         constexpr int kTile = 4;                  // cells
         constexpr float kSmallest = 1000.0f;      // units; smaller objects need a model of their own
+        // Objects of this size are also shown in the far range, the High files, which begin
+        // some 30,000 units away: there it is still 40 pixels wide on a 1440p screen.
+        constexpr float kLandmark = 1000.0f;
         constexpr float kDetail = 48.0f, kParts = 24.0f;            // of a model we make
         constexpr float kRockDetail = 96.0f, kRockParts = 10.0f;
-        constexpr int kLargestTexture = 1024, kLargestAtlas = 8192;
+        constexpr int kLargestTexture = 1024, kLargestAtlas = 8192, kOneAtlas = 4096;
+        constexpr std::size_t kMostSolid = 2, kMostClear = 1;       // atlases of that size
         constexpr std::size_t kMost = 65535;      // points, and triangles, of one shape
         constexpr char kWhite[] = "?white";       // of models with coloured vertices
 
@@ -43,17 +47,23 @@ namespace ogc::gamebryo
             return Settings{ corner[0], corner[1] };
         }
 
+        // A texture as a shape uses it. Whether one can see through it is up to the shape:
+        // solid ones may keep something else in their alpha, but LOD Fixes tests it for all.
+        // See HasHoles for the exception.
+        using Skin = std::pair<std::string, bool>;  // path, see-through
+
         struct Place
         {
             int x{}, y{}, width{}, height{};
         };
 
-        // The textures of all models in one picture, and their normals in another of
+        // The textures of many models in one picture, and their normals in another of
         // half the size.
         struct Atlas
         {
             int width{}, height{};
-            std::map<std::string, Place> places;
+            bool transparent{};
+            std::map<Skin, Place> places;
         };
 
         int PowerOfTwo(int side)
@@ -91,27 +101,53 @@ namespace ogc::gamebryo
             return out;
         }
 
-        // Sides are powers of two and the largest come first, so rows leave little empty.
-        bool Pack(Atlas& atlas, std::vector<std::pair<std::string, Place>>& list)
+        // Fills one atlas as far as they fit and returns the rest. Sides are powers of two
+        // and the largest come first, so rows leave little empty.
+        std::vector<std::pair<Skin, Place>> Pack(Atlas& atlas, std::vector<std::pair<Skin, Place>> list)
         {
             std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) {
                 return std::tuple(-a.second.height, -a.second.width, a.first) < std::tuple(-b.second.height, -b.second.width, b.first);
             });
             int x = 0, y = 0, row = 0;
-            for (auto& [name, place] : list) {
-                if (place.width > atlas.width) return false;
-                if (x + place.width > atlas.width) {
-                    y += row;
-                    x = row = 0;
+            std::vector<std::pair<Skin, Place>> rest;
+            for (auto [skin, place] : list) {
+                int nextX = x, nextY = y, nextRow = row;
+                if (nextX + place.width > atlas.width) {
+                    nextY += nextRow;
+                    nextX = nextRow = 0;
                 }
-                if (y + place.height > atlas.height) return false;
-                place.x = x;
-                place.y = y;
-                x += place.width;
-                row = std::max(row, place.height);
+                if (place.width > atlas.width || nextY + place.height > atlas.height) {
+                    rest.push_back({ skin, place });
+                    continue;
+                }
+                place.x = nextX;
+                place.y = nextY;
+                x = nextX + place.width;
+                y = nextY;
+                row = std::max(nextRow, place.height);
+                atlas.places[skin] = place;
             }
-            for (const auto& [name, place] : list) atlas.places[name] = place;
-            return true;
+            return rest;
+        }
+
+        // Atlases for all, each as small as it can be; none when they need more than `most`.
+        std::vector<Atlas> Packed(std::vector<std::pair<Skin, Place>> list, int largest, std::size_t most, bool transparent)
+        {
+            std::vector<Atlas> atlases;
+            while (!list.empty()) {
+                if (atlases.size() == most) return {};
+                Atlas atlas;
+                std::vector<std::pair<Skin, Place>> rest;
+                for (int width = 512, height = 512;; (width > height ? height : width) *= 2) {
+                    atlas = { width, height, transparent, {} };
+                    rest = Pack(atlas, list);
+                    if (rest.empty() || (width == largest && height == largest)) break;
+                }
+                if (atlas.places.empty()) return {};
+                atlases.push_back(std::move(atlas));
+                list = std::move(rest);
+            }
+            return atlases;
         }
 
         // Textures repeat, an atlas cannot: cuts the triangles where a repeat begins.
@@ -248,6 +284,7 @@ namespace ogc::gamebryo
             std::vector<ShapeVertex> vertices;
             std::vector<std::array<std::uint16_t, 3>> triangles;
             std::array<std::uint32_t, kTile * kTile + 1> segments{};  // where each begins
+            std::size_t atlas{};
         };
 
         template <class T>
@@ -256,7 +293,7 @@ namespace ogc::gamebryo
             data.append(reinterpret_cast<const char*>(&value), sizeof value);
         }
 
-        std::string BlockNif(const std::vector<Shape>& shapes, const std::string& atlas, const std::array<float, 3>& corner)
+        std::string BlockNif(const std::vector<Shape>& shapes, const std::vector<std::string>& atlases, const std::array<float, 3>& corner)
         {
             const auto none = std::int32_t(-1);
             const char* types[] = { "BSMultiBoundNode", "BSSegmentedTriShape", "BSShaderPPLightingProperty",
@@ -313,7 +350,7 @@ namespace ogc::gamebryo
                 Add(shader, 8.0f);
                 Add(shader, 1.0f);
                 Add(textures, std::uint32_t(6));
-                for (const auto& path : { atlas + ".dds", atlas + "_n.dds", std::string{}, std::string{}, std::string{}, std::string{} }) {
+                for (const auto& path : { atlases[shape.atlas] + ".dds", atlases[shape.atlas] + "_n.dds", std::string{}, std::string{}, std::string{}, std::string{} }) {
                     Add(textures, std::uint32_t(path.size()));
                     textures += path;
                 }
@@ -406,6 +443,19 @@ namespace ogc::gamebryo
             std::string error;
             std::map<std::string, std::size_t> notes;
         };
+
+        // Some models have a texture with holes and no setting for it. Alpha that
+        // is nearly all on or off is holes; anything between is shine or the like.
+        bool HasHoles(const Picture& picture)
+        {
+            std::size_t holes = 0, between = 0;
+            const auto count = picture.pixels.size() / 4;
+            for (std::size_t i = 3; i < picture.pixels.size(); i += 4) {
+                holes += picture.pixels[i] < 32;
+                between += picture.pixels[i] >= 32 && picture.pixels[i] < 224;
+            }
+            return holes * 50 > count && holes * 100 < count * 98 && between * 5 < count;
+        }
 
         // What must not get a model from us: the game's crude stand-ins lie over the real
         // walls and bridges; the others are light, air, lines too thin for a few points, or
@@ -501,28 +551,32 @@ namespace ogc::gamebryo
                 model.error = error.what();
             }
         });
-        std::map<std::string, std::string> normals{ { kWhite, {} } };
+        const auto skinOf = [](const ModelShape& shape) { return Skin{ shape.texture, shape.alpha }; };
+        std::map<Skin, std::string> normals{ { { kWhite, false }, {} } };
         std::map<std::string, float> sizes;
         for (const auto& [path, model] : models) {
             if (!model.error.empty()) ++notes["object with a model not read: " + model.error];
             for (const auto& [note, count] : model.notes) notes[note] += count;
-            for (const auto& shape : model.shapes) normals.try_emplace(shape.texture, shape.normals);
+            for (const auto& shape : model.shapes) normals.try_emplace(skinOf(shape), shape.normals);
             sizes[path] = SizeOf(model.shapes);
         }
 
-        // The atlas.
-        std::vector<std::pair<std::string, std::string>> names(normals.begin(), normals.end());
+        // The atlases.
+        std::vector<std::pair<Skin, std::string>> names(normals.begin(), normals.end());
         std::vector<std::optional<Picture>> colors(names.size()), bumps(names.size());
+        std::vector<char> clearSkin(names.size());
         const auto read = [&](const std::string& path) -> std::optional<Picture> {
             const auto asset = path.empty() ? ogc::AssetReadResult{} : ogc::ResolveTextureAsset(path, assets);
             return asset ? DecodeDds(asset.bytes) : std::nullopt;
         };
         Parallel(names.size(), threads, [&](std::size_t i) {
-            if (names[i].first == kWhite) {
+            if (names[i].first.first == kWhite) {
                 colors[i] = Picture{ 32, 32, std::vector<std::uint8_t>(32 * 32 * 4, 255) };
-            } else if ((colors[i] = read(names[i].first))) {
+            } else if ((colors[i] = read(names[i].first.first))) {
+                clearSkin[i] = names[i].first.second || HasHoles(*colors[i]);
                 const auto side = [](int from) { return std::min(PowerOfTwo(from), kLargestTexture); };
                 colors[i] = Resized(*colors[i], side(colors[i]->width), side(colors[i]->height));
+                for (std::size_t p = 3; !clearSkin[i] && p < colors[i]->pixels.size(); p += 4) colors[i]->pixels[p] = 255;
             }
             if (!colors[i]) return;
             const int width = std::max(colors[i]->width / 2, 1), height = std::max(colors[i]->height / 2, 1);
@@ -536,25 +590,38 @@ namespace ogc::gamebryo
                 }
             }
         });
-        std::vector<std::pair<std::string, Place>> rects;
+        std::vector<std::pair<Skin, Place>> all, solid, clear;
         for (std::size_t i = 0; i < names.size(); ++i) {
-            if (!colors[i]) ++notes["texture not read: " + names[i].first];
-            else rects.push_back({ names[i].first, { 0, 0, colors[i]->width, colors[i]->height } });
+            if (!colors[i]) {
+                ++notes["texture not read: " + names[i].first.first];
+                continue;
+            }
+            all.push_back({ names[i].first, { 0, 0, colors[i]->width, colors[i]->height } });
+            (clearSkin[i] ? clear : solid).push_back(all.back());
         }
-        Atlas atlas;
-        for (int shrink = 1;; shrink *= 2) {
-            auto smaller = rects;
-            for (auto& [name, place] : smaller) {
-                place.width = std::max(place.width / shrink, std::min(place.width, 32));
-                place.height = std::max(place.height / shrink, std::min(place.height, 32));
-            }
-            atlas.width = atlas.height = 512;
-            while (!Pack(atlas, smaller)) {
-                if (atlas.width == kLargestAtlas && atlas.height == kLargestAtlas) break;
-                (atlas.width > atlas.height ? atlas.height : atlas.width) *= 2;
-            }
-            if (!atlas.places.empty()) break;
-            ++notes["textures of distant objects made smaller, to fit one atlas"];
+        // One atlas while it is small. More need LOD Fixes; solid ones take half the memory.
+        auto atlases = Packed(all, kOneAtlas, 1, true);
+        if (atlases.empty()) {
+            const auto fit = [&](std::vector<std::pair<Skin, Place>>& list, std::size_t most) {
+                auto packed = Packed(list, kLargestAtlas, most, &list == &clear);
+                while (packed.empty() && !list.empty()) {
+                    ++notes["textures of distant objects made smaller, to fit their atlases"];
+                    for (auto& [skin, place] : list) {
+                        place.width = std::max(place.width / 2, std::min(place.width, 32));
+                        place.height = std::max(place.height / 2, std::min(place.height, 32));
+                    }
+                    packed = Packed(list, kLargestAtlas, most, &list == &clear);
+                }
+                for (auto& atlas : packed) atlases.push_back(std::move(atlas));
+            };
+            fit(solid, kMostSolid);
+            fit(clear, kMostClear);
+        }
+        std::map<Skin, std::pair<std::size_t, Place>> places;
+        std::vector<std::string> atlasNames;
+        for (std::size_t a = 0; a < atlases.size(); ++a) {
+            for (const auto& [skin, place] : atlases[a].places) places[skin] = { a, place };
+            atlasNames.push_back(world.name + ".Buildings" + (a > 0 ? "0" + std::to_string(a) : ""));
         }
 
         // Which object belongs to which tile, and to which cell in it.
@@ -571,7 +638,7 @@ namespace ogc::gamebryo
             if (x < 0 || y < 0) continue;
             const auto cell = std::size_t(y % kTile + x % kTile * kTile);
             for (const bool high : { false, true }) {
-                if (high && !object->important) continue;
+                if (high && !object->important && sizes.at(object->model) * object->scale < kLandmark) continue;
                 tiles[{ y / kTile, x / kTile, high }].cells[cell].push_back(object);
             }
             ++total.merged;
@@ -604,14 +671,17 @@ namespace ogc::gamebryo
                 }
             }
         }
-        const std::string texture = "Data\\Textures\\Landscape\\LOD\\" + world.name + "\\Blocks\\" + world.name + ".Buildings";
+        std::vector<std::string> textures;
+        for (const auto& name : atlasNames) textures.push_back("Data\\Textures\\Landscape\\LOD\\" + world.name + "\\Blocks\\" + name);
         std::vector<std::pair<const std::tuple<int, int, bool>, Tile>*> jobs;
         for (auto& tile : tiles) jobs.push_back(&tile);
         std::vector<std::size_t> pieces(jobs.size());
         Parallel(jobs.size(), threads, [&](std::size_t i) {
             const auto [ty, tx, high] = jobs[i]->first;
             const std::array<float, 3> corner{ float(settings->x + tx * kTile) * kCell, float(settings->y + ty * kTile) * kCell, 0 };
-            std::vector<Shape> shapes(1);
+            std::vector<Shape> shapes(atlases.size());
+            std::vector<std::size_t> open(atlases.size());  // the shape each atlas is filling
+            for (std::size_t a = 0; a < atlases.size(); ++a) shapes[a].atlas = open[a] = a;
             for (std::size_t cell = 0; cell < kTile * kTile; ++cell) {
                 for (auto& shape : shapes) shape.segments[cell] = std::uint32_t(shape.triangles.size());
                 for (const auto* object : jobs[i]->second.cells[cell]) {
@@ -622,8 +692,10 @@ namespace ogc::gamebryo
                         return out;
                     };
                     for (auto part : models.at(object->model).shapes) {
-                        const auto place = atlas.places.find(part.texture);
-                        if (place == atlas.places.end()) continue;
+                        const auto place = places.find(skinOf(part));
+                        if (place == places.end()) continue;
+                        const auto& [number, r] = place->second;
+                        const auto& atlas = atlases[number];
                         for (auto& vertex : part.vertices) {
                             vertex.position = turn(vertex.position);
                             for (std::size_t c = 0; c < 3; ++c) {
@@ -633,7 +705,6 @@ namespace ogc::gamebryo
                             vertex.tangent = turn(vertex.tangent);
                             vertex.bitangent = turn(vertex.bitangent);
                             // Half a pixel from the edge: beside it is another texture.
-                            const auto& r = place->second;
                             vertex.uv[0] = (float(r.x) + 0.5f + std::clamp(vertex.uv[0], 0.0f, 1.0f) * float(r.width - 1)) / float(atlas.width);
                             vertex.uv[1] = (float(r.y) + 0.5f + std::clamp(vertex.uv[1], 0.0f, 1.0f) * float(r.height - 1)) / float(atlas.height);
                         }
@@ -652,12 +723,12 @@ namespace ogc::gamebryo
                         }
                         std::vector<std::int64_t> index(part.vertices.size(), -1);
                         for (const auto& triangle : part.triangles) {
-                            if (shapes.back().vertices.size() + 3 > kMost || shapes.back().triangles.size() + 1 > kMost) {
-                                Shape next;
-                                shapes.push_back(std::move(next));
+                            if (shapes[open[number]].vertices.size() + 3 > kMost || shapes[open[number]].triangles.size() + 1 > kMost) {
+                                open[number] = shapes.size();
+                                shapes.emplace_back().atlas = number;
                                 std::fill(index.begin(), index.end(), -1);
                             }
-                            auto& shape = shapes.back();
+                            auto& shape = shapes[open[number]];
                             std::array<std::uint16_t, 3> out;
                             for (std::size_t k = 0; k < 3; ++k) {
                                 auto& at = index[triangle[k]];
@@ -673,34 +744,40 @@ namespace ogc::gamebryo
                 }
             }
             for (auto& shape : shapes) shape.segments[kTile * kTile] = std::uint32_t(shape.triangles.size());
-            if (shapes[0].triangles.empty()) {
+            std::erase_if(shapes, [](const Shape& shape) { return shape.triangles.empty(); });
+            if (shapes.empty()) {
+                shapes.emplace_back();
                 shapes[0].vertices.assign(3, {});
                 shapes[0].triangles = { { 0, 1, 2 } };
                 shapes[0].segments[kTile * kTile] = 1;
             }
             pieces[i] = shapes.size();
-            write(folder / nameOf(tx, ty, high), BlockNif(shapes, texture, corner));
+            write(folder / nameOf(tx, ty, high), BlockNif(shapes, textures, corner));
         });
         for (const auto count : pieces) {
             if (count > 1) ++notes["file of distant objects that needs the plugin LOD Fixes"];
         }
         total.meshes = jobs.size();
 
-        for (const bool bump : { false, true }) {
-            const int part = bump ? 2 : 1;
-            Picture all{ atlas.width / part, atlas.height / part, {} };
-            all.pixels.resize(std::size_t(all.width) * std::size_t(all.height) * 4);
-            for (std::size_t i = 0; i < names.size(); ++i) {
-                const auto place = atlas.places.find(names[i].first);
-                if (place == atlas.places.end()) continue;
-                const auto& r = place->second;
-                const auto picture = Resized(bump ? *bumps[i] : *colors[i], std::max(r.width / part, 1), std::max(r.height / part, 1));
-                for (int y = 0; y < picture.height; ++y) {
-                    std::memcpy(&all.pixels[(std::size_t(r.y / part + y) * std::size_t(all.width) + std::size_t(r.x / part)) * 4],
-                        &picture.pixels[std::size_t(y) * std::size_t(picture.width) * 4], std::size_t(picture.width) * 4);
-                }
+        for (std::size_t a = 0; a < atlases.size(); ++a) {
+            for (const bool bump : { false, true }) {
+                const auto& atlas = atlases[a];
+                const int part = bump ? 2 : 1;
+                Picture picture{ atlas.width / part, atlas.height / part, {} };
+                picture.pixels.resize(std::size_t(picture.width) * std::size_t(picture.height) * 4);
+                Parallel(names.size(), threads, [&](std::size_t i) {
+                    const auto place = atlas.places.find(names[i].first);
+                    if (place == atlas.places.end()) return;
+                    const auto& r = place->second;
+                    const auto own = Resized(bump ? *bumps[i] : *colors[i], std::max(r.width / part, 1), std::max(r.height / part, 1));
+                    for (int y = 0; y < own.height; ++y) {
+                        std::memcpy(&picture.pixels[(std::size_t(r.y / part + y) * std::size_t(picture.width) + std::size_t(r.x / part)) * 4],
+                            &own.pixels[std::size_t(y) * std::size_t(own.width) * 4], std::size_t(own.width) * 4);
+                    }
+                });
+                write(pictures / (atlasNames[a] + (bump ? "_n.dds" : ".dds")),
+                    EncodeDds(std::move(picture), bump || atlas.transparent, threads));
             }
-            write(pictures / (world.name + (bump ? ".Buildings_n.dds" : ".Buildings.dds")), EncodeDds5(std::move(all), threads));
         }
         return total;
     }

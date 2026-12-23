@@ -29,8 +29,9 @@ namespace ogc::gamebryo
     // A DXT1 file with all smaller levels. The side must be a power of two.
     std::string EncodeDds(std::vector<Color> pixels, int side);
 
-    // A DXT5 file, with transparency and all smaller levels. Both sides must be powers of two.
-    std::string EncodeDds5(Picture picture, unsigned threads);
+    // A file with all smaller levels: DXT5 with transparency, or DXT1 without, half the
+    // size. Both sides must be powers of two.
+    std::string EncodeDds(Picture picture, bool transparent, unsigned threads);
 
     // What the grass of one type looks like from afar.
     struct GrassLook

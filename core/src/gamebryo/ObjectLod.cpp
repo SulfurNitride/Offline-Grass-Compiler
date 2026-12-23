@@ -193,6 +193,7 @@ namespace ogc::gamebryo
                 if (block->type == "NiAlphaProperty") {
                     in.Named();
                     const auto flags = in.Read<std::uint16_t>();
+                    shape.alpha = true;
                     shape.blended = (flags & 1) != 0;
                     shape.tested = (flags & 0x200) != 0;
                 } else if (block->type == "NiStencilProperty" && in.Fallout()) {

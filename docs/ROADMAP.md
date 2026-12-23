@@ -70,10 +70,10 @@ The goal: everything xLODGen does for New Vegas, and better. Objects may need th
 3,911 of 13,741 objects over 1,000 units have no `_lod.nif`, so xLODGen leaves them out.
 
 1. Ground textures. **Done:** sharper, with the pattern of the ground's own textures. Seen in game. Left: as bright as the near ground
-2. Ground mesh: a lighter setting, and a comparison with xLODGen at the same size
+2. Ground mesh: a lighter setting, and a comparison with xLODGen at the same size. Less memory for objects, and their frame time
 3. Objects that have a `_lod.nif`: chosen by the same rules, merged by tile, a segment for each cell. **Done**
 4. Their textures in one atlas, from the load order. **Done**
-5. Landmarks further away (high priority references: **done**), also by how visible they are
+5. Landmarks further away (high priority references), also by size. **Done**
 6. No faces below land or water. **Done**
 7. Objects without a `_lod.nif`: we make the model. **Done**, with plain colours instead of textures
 8. Trees and their atlas

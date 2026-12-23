@@ -225,7 +225,7 @@ namespace
         add(4);
         Picture red{ 64, 64, std::vector<std::uint8_t>(64 * 64 * 4, 255) };
         for (std::size_t i = 0; i < red.pixels.size(); i += 4) red.pixels[i + 1] = red.pixels[i + 2] = 0;
-        const auto dds = EncodeDds5(red, 1);
+        const auto dds = EncodeDds(red, true, 1);
         const auto source = ogc::CreateInMemoryAssetSource("test", {
             { "lodsettings/test.dlodsettings", bytes(settings) },
             { "meshes/house_lod.nif", bytes(Square(3, "Data\\textures\\red.dds")) },
@@ -278,10 +278,11 @@ namespace
         std::filesystem::remove_all(folder);
         Check(files == many, "distant objects do not depend on the number of threads");
         Check(count.merged == 4 && count.listed == 1, "which objects are seen from afar");
-        Check(files.size() == 5 && files.contains("Test.Level4.X0.Y0.nif") && files.contains("Test.Level4.High.X0.Y0.nif") &&
+        Check(files.size() == 6 && files.contains("Test.Level4.X0.Y0.nif") && files.contains("Test.Level4.High.X0.Y0.nif") &&
+            files.contains("Test.Level4.High.X-4.Y-4.nif") &&
             files.contains("Test.Level4.X-4.Y-4.nif") && files.contains("Test.Buildings.dds") && files.contains("Test.Buildings_n.dds"),
             "files of distant objects");
-        if (files.size() != 5) return;
+        if (files.size() != 6) return;
         const auto& tile = files.at("Test.Level4.X0.Y0.nif");
         const auto shapes = ReadModelShapes(NewVegas(), std::as_bytes(std::span(tile)));
         const auto nif = ogc::DecodeFalloutNifBlockDirectory(std::as_bytes(std::span(tile)));

@@ -34,6 +34,7 @@ namespace ogc::gamebryo
         std::string texture, normals;  // as the model names them; normals only in Fallout
         bool blended{};       // may be see-through
         bool tested{};        // has holes
+        bool alpha{};         // has the setting for either, even if switched off
         bool bothSides{}, decal{};  // Fallout only
     };
 

@@ -334,7 +334,7 @@ namespace ogc::gamebryo
         }
     }
 
-    std::string EncodeDds5(Picture picture, unsigned threads)
+    std::string EncodeDds(Picture picture, bool transparent, unsigned threads)
     {
         const auto power = [](int side) { return side >= 4 && (side & (side - 1)) == 0; };
         if (!power(picture.width) || !power(picture.height)) throw std::runtime_error("bad size of a texture");
@@ -346,11 +346,12 @@ namespace ogc::gamebryo
         header[2] = 0x000A1007;
         header[3] = std::uint32_t(picture.height);
         header[4] = std::uint32_t(picture.width);
-        header[5] = header[3] * header[4];
+        const std::size_t blockSize = transparent ? 16 : 8;
+        header[5] = header[3] * header[4] / (transparent ? 1 : 2);
         header[7] = levels;
         header[19] = 32;
         header[20] = 4;
-        header[21] = 0x35545844;  // DXT5
+        header[21] = transparent ? 0x35545844 : 0x31545844;  // DXT5, DXT1
         header[27] = 0x00401008;
         std::string file(reinterpret_cast<const char*>(header.data()), sizeof header);
         for (std::uint32_t level = 0; level < levels; ++level) {
@@ -360,7 +361,7 @@ namespace ogc::gamebryo
             };
             const int across = (width + 3) / 4, down = (height + 3) / 4;
             const auto start = file.size();
-            file.resize(start + std::size_t(across) * std::size_t(down) * 16);
+            file.resize(start + std::size_t(across) * std::size_t(down) * blockSize);
             Parallel(std::size_t(down), threads, [&](std::size_t row) {
                 for (int column = 0; column < across; ++column) {
                     std::array<Color, 16> colors;
@@ -386,7 +387,8 @@ namespace ogc::gamebryo
                     for (std::size_t i = 0; i < 6; ++i) block[2 + i] = std::uint8_t(indices >> (8 * i));
                     const auto bytes = EncodeBlock(colors);
                     std::copy(bytes.begin(), bytes.end(), block.begin() + 8);
-                    std::memcpy(file.data() + start + (row * std::size_t(across) + std::size_t(column)) * 16, block.data(), 16);
+                    std::memcpy(file.data() + start + (row * std::size_t(across) + std::size_t(column)) * blockSize,
+                        block.data() + 16 - blockSize, blockSize);
                 }
             });
             if (level + 1 == levels) break;

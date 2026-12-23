@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-23 - New Vegas: distant objects as far as xLODGen's
+
+- Objects from 1,000 units are also shown in the far range. Before, only the few that a plugin marks were: the city
+  around the Strip and the rocks across the river were missing where xLODGen shows them.
+- Up to three atlases at full size, solid and see-through apart, instead of one at half size. With many models from
+  mods, most files now need LOD Fixes. The game's own models still fit in one.
+- Solid textures are written without transparency; those with holes keep them.
+- [Compared with xLODGen](experiments/E-fnv-object-lod.md#compared) from the same mods, in eight views.
+
 ## 2026-12-23 - New Vegas: distant objects
 
 - `--lod` also makes New Vegas' distant objects and one atlas of their textures from the load order; `--lod-parts land,objects`
