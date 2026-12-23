@@ -1,5 +1,14 @@
 # Research log
 
+## 2026-12-23 - New Vegas' distant land
+
+xEdit, LODGen, `fnv_decomp` 3cbfabe, the game's files and Viva New Vegas' ready-made xLODGen terrain, read and measured:
+[E-fnv-land-lod](experiments/E-fnv-land-lod.md).
+
+- **Confirmed:** the file format, the mirrored textures, and how far each set is from the land.
+- **Confirmed:** xEdit's source has no land generator, and for Oblivion only lists objects with a `_far.nif`.
+- **Unknown:** ours in game.
+
 ## 2026-12-23 - Fallout 4's collision, complete
 
 A survey of `Fallout4 - Meshes.ba2` (1.11.240) with a Python reader, then our C++ against it:

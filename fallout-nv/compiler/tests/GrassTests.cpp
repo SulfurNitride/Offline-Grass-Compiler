@@ -1,12 +1,17 @@
 // Placement rules and the cache file, on a small made-up world.
 #include "ogc/gamebryo/CacheWriter.h"
+#include "ogc/gamebryo/LandLod.h"
+#include "ogc/gamebryo/LandTexture.h"
 #include "ogc/gamebryo/Objects.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
+
+#include "../src/NewVegas.h"
 
 using namespace ogc::gamebryo;
 
@@ -111,8 +116,144 @@ namespace
     }
 }
 
+namespace
+{
+    // The game's file for a tile: land, water that must stay as it is, and a box.
+    std::string LandTile(const std::string& water)
+    {
+        std::string nif = "Gamebryo File Format, Version 20.2.0.7\n";
+        const auto add = [&](auto value) { nif.append(reinterpret_cast<const char*>(&value), sizeof value); };
+        const std::vector<std::string> types{ "NiTriShapeData", "NiAdditionalGeometryData", "Water", "BSMultiBoundAABB" };
+        std::string box;
+        for (const float value : { 8192.0f, 8192.0f, 0.0f, 8192.0f, 8192.0f, 5000.0f }) {
+            box.append(reinterpret_cast<const char*>(&value), sizeof value);
+        }
+        const std::vector<std::string> blocks{ "old land", "old heights", water, box };
+        add(std::uint32_t(0x14020007));
+        add(std::uint8_t(1));
+        add(std::uint32_t(11));
+        add(std::uint32_t(blocks.size()));
+        add(std::uint32_t(34));
+        for (int i = 0; i < 3; ++i) {
+            add(std::uint8_t(1));
+            add(std::uint8_t(0));
+        }
+        add(std::uint16_t(types.size()));
+        for (const auto& type : types) {
+            add(std::uint32_t(type.size()));
+            nif += type;
+        }
+        for (std::uint16_t i = 0; i < types.size(); ++i) add(i);
+        for (const auto& block : blocks) add(std::uint32_t(block.size()));
+        add(std::uint32_t(1));  // strings
+        add(std::uint32_t(4));
+        add(std::uint32_t(4));
+        nif += "name";
+        add(std::uint32_t(0));  // groups
+        for (const auto& block : blocks) nif += block;
+        add(std::uint32_t(1));  // roots
+        add(std::uint32_t(0));
+        return nif;
+    }
+
+    void TestLandLod()
+    {
+        World world;
+        world.name = "Test";
+        for (int y = 0; y < 8; ++y) {
+            for (int x = 0; x < 12; ++x) {
+                auto& land = world.lands[{ y, x }];
+                land.water = -1e30f;
+                land.colors.fill(x < 4 ? 255 : 0);
+                for (int j = 0; j < 33; ++j) {
+                    for (int i = 0; i < 33; ++i) {
+                        const int gx = x * 32 + i, gy = y * 32 + j;
+                        land.heights[std::size_t(j * 33 + i)] = float(std::abs(gx % 90 - 45) * 30 +
+                            std::abs(gy % 70 - 35) * 20 + (gx * 7919 + gy * 104729) % 31);
+                    }
+                }
+            }
+        }
+        // A fine tile beside a rough one: along the cells both have, the same points.
+        const auto fine = SimplifyLand(LandOfQuad(world, {}, {}, 0, 0, 4), 16384, 8);
+        const auto rough = SimplifyLand(LandOfQuad(world, {}, {}, 4, 0, 8), 6000, 64);
+        const auto edge = [](const LodMesh& mesh, float x) {
+            std::vector<std::pair<float, float>> points;
+            for (const auto& v : mesh.vertices) {
+                if (v[0] == x && v[1] <= 16384) points.push_back({ v[1], v[2] });
+            }
+            std::sort(points.begin(), points.end());
+            return points;
+        };
+        Check(edge(fine, 16384) == edge(rough, 0) && edge(rough, 0).size() > 8, "tiles of different levels meet");
+        Check(rough.triangles.size() <= 6000 && fine.triangles.size() > rough.triangles.size(), "as many triangles as asked");
+        auto lake = world;
+        for (auto& [cell, land] : lake.lands) land.water = 100000;
+        Check(LandOfQuad(lake, {}, {}, 0, 0, 4).heights[7] == LandOfQuad(world, {}, {}, 0, 0, 4).heights[7] - 128,
+            "the bed of a lake is well below its water");
+
+        lake.noLand = 1000;
+        Check(LandOfQuad(lake, {}, {}, 0, 8, 4).heights[2000] == 1000, "without land it is as high as the map says");
+
+        const auto old = LandTile("water, not to be touched");
+        const auto text = ReplaceLand(std::as_bytes(std::span(old)), fine, 16384);
+        const auto read = ogc::DecodeFalloutNifBlockDirectory(std::as_bytes(std::span(text)));
+        Check(bool(read) && read.directory.Blocks().size() == 4, "a file that can be read");
+        if (read) {
+            const auto bytes = [&](std::size_t block) {
+                const auto view = read.directory.Block(block)->bytes;
+                return std::string(reinterpret_cast<const char*>(view.data()), view.size());
+            };
+            Check(bytes(2) == "water, not to be touched", "the water stays");
+            std::array<float, 6> box;
+            std::memcpy(box.data(), bytes(3).data(), sizeof box);
+            Check(box[2] - box[5] == -5000 && box[2] + box[5] == 5000, "the box still holds the water");
+            const auto land = bytes(0);
+            std::uint16_t points;
+            std::memcpy(&points, land.data() + 4, 2);
+            std::array<float, 2> uv;
+            const auto at = std::size_t(9 + points * 12 + 3 + 16 + 1);
+            std::memcpy(uv.data(), land.data() + at, sizeof uv);
+            Check(points == fine.vertices.size() && uv[0] == 1 && uv[1] == 0, "the texture begins in the south-east");
+            Check(ReplaceLand(std::as_bytes(std::span(text)), fine, 16384) == text, "a second build is the same");
+        }
+        bool refused = false;
+        try {
+            ReplaceLand(std::as_bytes(std::span(old)).first(200), fine, 16384);
+        } catch (const std::runtime_error&) {
+            refused = true;
+        }
+        Check(refused, "a damaged file is refused");
+
+        // Only tiles the game has. Their pictures are mirrored.
+        const auto assets = ogc::CreateInMemoryAssetSource("test", { { "meshes\\landscape\\lod\\test\\test.level4.x0.y0.nif",
+            { std::as_bytes(std::span(old)).begin(), std::as_bytes(std::span(old)).end() } } });
+        Check(bool(assets), "assets");
+        if (!assets) return;
+        for (auto& land : world.lands) {
+            for (std::size_t i = 0; i < 33 * 33; ++i) {
+                if (land.first.second == 0) land.second.colors[i * 3] = 0;  // no red in the west
+            }
+        }
+        const auto folder = std::filesystem::temp_directory_path() / ("fnv-lod-test-" + std::to_string(std::rand()));
+        std::map<std::string, std::size_t> notes;
+        Check(HasLandLod(NewVegas(), world, { assets.source }) &&
+            WriteLandLod(folder, NewVegas(), world, {}, {}, { assets.source }, 2, notes) == 1, "one tile");
+        std::ifstream file(folder / "Textures/landscape/LOD/Test/Diffuse/Test.n.Level4.X0.Y0.dds", std::ios::binary);
+        const std::string dds{ std::istreambuf_iterator<char>(file), {} };
+        file.close();
+        const auto picture = DecodeDds(std::as_bytes(std::span(dds)));
+        Check(picture && picture->width == 512 && picture->pixels[0] > 50 && picture->pixels[511 * 4] == 0,
+            "the first column is the east");
+        Check(std::filesystem::exists(folder / "Meshes/landscape/LOD/Test/Test.Level4.X0.Y0.nif") &&
+            std::filesystem::exists(folder / "Textures/landscape/LOD/Test/Normals/Test.n.Level4.X0.Y0.dds"), "its files");
+        std::filesystem::remove_all(folder);
+    }
+}
+
 int main()
 {
+    TestLandLod();
     TestSealedIn();
     auto world = Flat();
     const CellCoordinates cell{ 0, 0 };

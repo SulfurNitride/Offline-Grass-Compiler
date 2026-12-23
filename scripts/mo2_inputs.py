@@ -61,9 +61,8 @@ def main():
     if args.plugins_only:
         return
 
-    # Oblivion's distance is made from textures and the game's own lists, too.
-    oblivion = any(name.lower() == "oblivion.esm" for name in plugins)
-    wanted = {"meshes", "textures", "distantlod"} if oblivion else {"meshes"}
+    # Distant land is made from textures, too, and Oblivion's objects from its own lists.
+    wanted = {"meshes", "textures", "distantlod"}
     for folder in folders:
         if any(child.name.lower() in wanted for child in folder.iterdir()):
             print("--loose\n" + str(folder))

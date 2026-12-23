@@ -1,5 +1,5 @@
-// The textures of Oblivion's distant land: colours and normals of 32 x 32 cells.
-// See docs/experiments/E-oblivion-land-lod.md.
+// The textures of distant land: colours and normals. See
+// docs/experiments/E-oblivion-land-lod.md and E-fnv-land-lod.md.
 #pragma once
 
 #include "ogc/gamebryo/Placement.h"
@@ -52,10 +52,11 @@ namespace ogc::gamebryo
     LandLook LoadLandLook(const Game& game, const World& world,
         const std::vector<ogc::AssetSourcePtr>& assets);
 
-    // Colours of the quad whose south-west cell is x, y, from the south-west.
+    // Colours of the quad of size x size cells whose south-west cell is x, y, from the
+    // south-west.
     std::vector<Color> LandColors(const World& world, const LandLook& look,
-        const std::map<CellCoordinates, const PlacedCell*>& placed, int x, int y, int side);
+        const std::map<CellCoordinates, const PlacedCell*>& placed, int x, int y, int side, int size = 32);
 
     // Its normals, in the world's axes, as colours.
-    std::vector<Color> LandNormals(const World& world, int x, int y, int side);
+    std::vector<Color> LandNormals(const World& world, int x, int y, int side, int size = 32);
 }

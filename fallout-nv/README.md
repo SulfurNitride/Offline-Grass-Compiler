@@ -30,6 +30,9 @@ page is [NEXUS.md](NEXUS.md).
     scripts/run-in-game.py --instance DIR --from PROFILE --out DIR \
         --steps fallout-nv/oracle/steps/far.txt [--cache Grass/WastelandNV.fnvgrass]
 
+`--lod FOLDER` also makes the distant land, below `FOLDER`: a mod to load after other
+distant land. Not tried in game yet ([measured](../docs/experiments/E-fnv-land-lod.md)).
+
 Density 4 is the recommended dense setting: at 4K about 1 ms a frame cheaper than 6.
 
 `run-in-game.py` works on a copy of the profile and undoes everything afterwards. The

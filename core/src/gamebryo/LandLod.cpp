@@ -19,14 +19,12 @@ namespace ogc::gamebryo
 {
     namespace
     {
-        constexpr int kLast = kLodSide - 1;
         constexpr int kCell = 32;  // land points along a cell
         constexpr std::size_t kMaxTriangles = 65535;  // NiTriShapeData counts in 16 bits
         // Land over grass hides it; land under it only shows a gap from the side.
         constexpr double kOverGrass = 4.0;
         // Where a loaded cell ends, distant land over the real land is a wall.
         constexpr double kOverBorder = 8.0, kUnderBorder = 2.0;
-        constexpr double kFlatEnough = 6.0;  // units; no more triangles for less
         constexpr double kEdgeOver = 12.0, kEdgeUnder = 36.0;
         constexpr int kFitPasses = 24;
 
@@ -34,8 +32,6 @@ namespace ogc::gamebryo
         {
             int x, y;
         };
-
-        std::size_t At(int x, int y) { return std::size_t(y) * kLodSide + std::size_t(x); }
 
         std::int64_t Cross(Point a, Point b, Point c)
         {
@@ -75,36 +71,38 @@ namespace ogc::gamebryo
         class Simplifier
         {
         public:
-            explicit Simplifier(const LodLand& land) : land_(land), vertexAt_(land.heights.size(), -1)
+            Simplifier(const LodLand& land, double flatEnough) :
+                land_(land), cells_(land.cells), last_(land.cells * kCell), flatEnough_(flatEnough),
+                vertexAt_(land.heights.size(), -1)
             {
                 // Two triangles for each cell: 2 n below the diagonal, 2 n + 1 above it.
-                for (int y = 0; y <= kLodCells; ++y) {
-                    for (int x = 0; x <= kLodCells; ++x) AddVertex({ x * kCell, y * kCell });
+                for (int y = 0; y <= cells_; ++y) {
+                    for (int x = 0; x <= cells_; ++x) AddVertex({ x * kCell, y * kCell });
                 }
-                const auto triangle = [](int x, int y, int upper) {
-                    if (x < 0 || y < 0 || x >= kLodCells || y >= kLodCells) return -1;
-                    return (y * kLodCells + x) * 2 + upper;
+                const auto triangle = [this](int x, int y, int upper) {
+                    if (x < 0 || y < 0 || x >= cells_ || y >= cells_) return -1;
+                    return (y * cells_ + x) * 2 + upper;
                 };
-                for (int y = 0; y < kLodCells; ++y) {
-                    for (int x = 0; x < kLodCells; ++x) {
-                        const int v = y * (kLodCells + 1) + x, above = v + kLodCells + 1;
+                for (int y = 0; y < cells_; ++y) {
+                    for (int x = 0; x < cells_; ++x) {
+                        const int v = y * (cells_ + 1) + x, above = v + cells_ + 1;
                         triangles_.push_back({ { v, v + 1, above + 1 },
                             { triangle(x, y - 1, 1), triangle(x + 1, y, 1), triangle(x, y, 1) } });
                         triangles_.push_back({ { v, above + 1, above },
                             { triangle(x, y, 0), triangle(x, y + 1, 0), triangle(x - 1, y, 0) } });
                     }
                 }
-                for (int i = 0; i < kLodCells * kLodCells * 2; ++i) Measure(i);
+                for (int i = 0; i < cells_ * cells_ * 2; ++i) Measure(i);
                 for (int side = 0; side < 4; ++side) {
-                    for (int from = 0; from < kLast; from += kCell) {
+                    for (int from = 0; from < last_; from += kCell) {
                         std::vector<int> cuts;
                         CutEdge(side, from, from + kCell, cuts);
                         for (const int cut : cuts) InsertInCell(OnEdge(side, cut));
                     }
                 }
                 // A cell without a point inside would not sink as a whole.
-                for (int y = kCell / 2; y < kLast; y += kCell) {
-                    for (int x = kCell / 2; x < kLast; x += kCell) InsertInCell({ x, y });
+                for (int y = kCell / 2; y < last_; y += kCell) {
+                    for (int x = kCell / 2; x < last_; x += kCell) InsertInCell({ x, y });
                 }
             }
 
@@ -148,7 +146,7 @@ namespace ogc::gamebryo
                 bool operator<(const Worst& other) const
                 {
                     if (cost != other.cost) return cost < other.cost;
-                    return At(point.x, point.y) > At(other.point.x, other.point.y);
+                    return std::pair(point.y, point.x) > std::pair(other.point.y, other.point.x);
                 }
             };
 
@@ -170,13 +168,13 @@ namespace ogc::gamebryo
                 return (a.x == b.x && a.x % kCell == 0) || (a.y == b.y && a.y % kCell == 0);
             }
 
-            static Point OnEdge(int side, int i)
+            Point OnEdge(int side, int i) const
             {
                 switch (side) {
                 case 0: return { i, 0 };
-                case 1: return { i, kLast };
+                case 1: return { i, last_ };
                 case 2: return { 0, i };
-                default: return { kLast, i };
+                default: return { last_, i };
                 }
             }
 
@@ -214,10 +212,10 @@ namespace ogc::gamebryo
                 ++t.version;
                 const auto a = P(t.v[0]), b = P(t.v[1]), c = P(t.v[2]);
                 const double za = Ground(a), zb = Ground(b), zc = Ground(c);
-                Worst worst{ kFlatEnough, index, t.version, { -1, -1 } };
+                Worst worst{ flatEnough_, index, t.version, { -1, -1 } };
                 Scan(a, b, c, [&](int x, int y, double wa, double wb, double wc) {
                     // The outer edge has its points already.
-                    if (x == 0 || y == 0 || x == kLast || y == kLast) return;
+                    if (x == 0 || y == 0 || x == last_ || y == last_) return;
                     const double cost = Cost(x, y, wa * za + wb * zb + wc * zc - Ground({ x, y }));
                     if (cost > worst.cost && vertexAt_[At(x, y)] < 0) {
                         worst.cost = cost;
@@ -241,8 +239,8 @@ namespace ogc::gamebryo
             // Walks from the cell's first triangle, which stays in the cell.
             void InsertInCell(Point p)
             {
-                const int x = std::min(p.x / kCell, kLodCells - 1), y = std::min(p.y / kCell, kLodCells - 1);
-                int at = (y * kLodCells + x) * 2;
+                const int x = std::min(p.x / kCell, cells_ - 1), y = std::min(p.y / kCell, cells_ - 1);
+                int at = (y * cells_ + x) * 2;
                 for (std::size_t steps = 0; steps <= triangles_.size(); ++steps) {
                     const auto& t = triangles_[std::size_t(at)];
                     int next = -1;
@@ -358,14 +356,18 @@ namespace ogc::gamebryo
                     }
                     for (std::size_t i = 0; i < z.size(); ++i) {
                         const auto p = points_[i];
-                        if (p.x == 0 || p.y == 0 || p.x == kLast || p.y == kLast || weight[i] == 0) continue;
+                        if (p.x == 0 || p.y == 0 || p.x == last_ || p.y == last_ || weight[i] == 0) continue;
                         z[i] -= pull[i] / weight[i];
                     }
                 }
                 return z;
             }
 
+            std::size_t At(int x, int y) const { return std::size_t(y) * std::size_t(last_ + 1) + std::size_t(x); }
+
             const LodLand& land_;
+            const int cells_, last_;  // cells and land points along the quad
+            const double flatEnough_;  // units; no more triangles for less
             std::vector<Point> points_;
             std::vector<int> vertexAt_;
             std::vector<Triangle> triangles_;
@@ -389,55 +391,59 @@ namespace ogc::gamebryo
         };
     }
 
-    LodMesh SimplifyLand(const LodLand& land)
+    LodMesh SimplifyLand(const LodLand& land, std::size_t triangles, double flatEnough)
     {
-        constexpr auto size = std::size_t(kLodSide) * kLodSide;
+        const auto side = std::size_t(land.cells * kCell + 1), size = side * side;
         if (land.heights.size() != size || land.grass.size() != size) {
             throw std::invalid_argument("land LOD: wrong size");
         }
-        Simplifier simplifier(land);
-        simplifier.Refine(kMaxTriangles);
+        Simplifier simplifier(land, flatEnough);
+        simplifier.Refine(std::min(triangles, kMaxTriangles));
         return simplifier.Mesh();
     }
 
-    // Land just under the distant water, which is at 0, flickers: from afar the game
-    // cannot tell which is in front. Nobody sees how deep it is.
-    static float UnderWater(float height) { return height < 0 ? height - 128 : height; }
+    // Land just under the distant water flickers: from afar the game cannot tell which
+    // is in front. Nobody sees how deep it is.
+    static float UnderWater(float height, float water) { return height < water ? height - 128 : height; }
 
     LodLand LandOfQuad(const World& world, const std::vector<CellCoordinates>& cells,
-        const std::vector<PlacedCell>& placed, int x, int y)
+        const std::vector<PlacedCell>& placed, int x, int y, int size)
     {
+        const int last = size * kCell;
+        const auto At = [&](int px, int py) { return std::size_t(py) * std::size_t(last + 1) + std::size_t(px); };
         constexpr float none = std::numeric_limits<float>::max();
-        constexpr float noLand = -2048.0f;
         LodLand quad;
-        quad.heights.assign(std::size_t(kLodSide) * kLodSide, none);
+        quad.cells = size;
+        quad.heights.assign(std::size_t(last + 1) * std::size_t(last + 1), none);
         quad.grass.assign(quad.heights.size(), 0);
         // With the cells around: neighbours can differ where they meet, and both
         // quads must take the same height there.
-        for (int cy = -1; cy <= kLodCells; ++cy) {
-            for (int cx = -1; cx <= kLodCells; ++cx) {
+        for (int cy = -1; cy <= size; ++cy) {
+            for (int cx = -1; cx <= size; ++cx) {
                 const auto land = world.lands.find({ y + cy, x + cx });
                 if (land == world.lands.end()) continue;
-                for (int j = std::max(0, -cy * 32); j <= std::min(32, kLast - cy * 32); ++j) {
-                    for (int i = std::max(0, -cx * 32); i <= std::min(32, kLast - cx * 32); ++i) {
+                // Oblivion's distant water is at 0 everywhere.
+                const float water = world.rules.waterOnlyOverLand ? 0.0f : land->second.water;
+                for (int j = std::max(0, -cy * 32); j <= std::min(32, last - cy * 32); ++j) {
+                    for (int i = std::max(0, -cx * 32); i <= std::min(32, last - cx * 32); ++i) {
                         auto& height = quad.heights[At(cx * 32 + i, cy * 32 + j)];
-                        height = std::min(height, UnderWater(land->second.heights[std::size_t(j * 33 + i)]));
+                        height = std::min(height, UnderWater(land->second.heights[std::size_t(j * 33 + i)], water));
                     }
                 }
             }
         }
         for (auto& height : quad.heights) {
-            if (height == none) height = noLand;
+            if (height == none) height = world.noLand;
         }
         for (std::size_t n = 0; n < cells.size(); ++n) {
             const int cx = cells[n].second - x, cy = cells[n].first - y;
-            if (cx < 0 || cy < 0 || cx >= kLodCells || cy >= kLodCells) continue;
+            if (cx < 0 || cy < 0 || cx >= size || cy >= size) continue;
             for (const auto& chunk : placed[n].chunks) {
                 const int left = cx * 32 + chunk.chunk % kChunksPerSide * 4;
                 const int low = cy * 32 + chunk.chunk / kChunksPerSide * 4;
                 for (const auto& plant : chunk.plants) {
-                    const int px = std::clamp(left + int(std::floor(plant.x / kLodSpacing)), 0, kLast - 1);
-                    const int py = std::clamp(low + int(std::floor(plant.y / kLodSpacing)), 0, kLast - 1);
+                    const int px = std::clamp(left + int(std::floor(plant.x / kLodSpacing)), 0, last - 1);
+                    const int py = std::clamp(low + int(std::floor(plant.y / kLodSpacing)), 0, last - 1);
                     for (const auto at : { At(px, py), At(px + 1, py), At(px, py + 1), At(px + 1, py + 1) }) {
                         quad.grass[at] = 1;
                     }
@@ -453,10 +459,10 @@ namespace ogc::gamebryo
             for (const auto& object : objects) {
                 const float left = (object.position[0] - float(x) * 4096) / kLodSpacing;
                 const float low = (object.position[1] - float(y) * 4096) / kLodSpacing;
-                if (!(left > -around && low > -around && left < kLast + around && low < kLast + around)) continue;
+                if (!(left > -around && low > -around && left < last + around && low < last + around)) continue;
                 const int px = int(std::floor(left)), py = int(std::floor(low));
-                for (int j = std::max(0, py - around); j <= std::min(kLast, py + around); ++j) {
-                    for (int i = std::max(0, px - around); i <= std::min(kLast, px + around); ++i) city[At(i, j)] = 1;
+                for (int j = std::max(0, py - around); j <= std::min(last, py + around); ++j) {
+                    for (int i = std::max(0, px - around); i <= std::min(last, px + around); ++i) city[At(i, j)] = 1;
                 }
             }
         }
@@ -498,8 +504,9 @@ namespace ogc::gamebryo
         }
     }
 
-    bool HasLandLod(const World& world, const std::vector<ogc::AssetSourcePtr>& assets)
+    bool HasLandLod(const Game& game, const World& world, const std::vector<ogc::AssetSourcePtr>& assets)
     {
+        if (game.landLod == LandLod::nested) return HasNestedLandLod(world, assets);
         return !LodFiles(world, assets).empty();
     }
 
@@ -518,6 +525,9 @@ namespace ogc::gamebryo
         const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads,
         std::map<std::string, std::size_t>& notes)
     {
+        if (game.landLod == LandLod::nested) {
+            return WriteNestedLandLod(data, game, world, cells, placed, assets, threads, notes);
+        }
         const auto files = LodFiles(world, assets);
         if (files.empty()) return 0;
         // As object models name it: on Linux, another spelling is another folder.
@@ -606,7 +616,7 @@ namespace ogc::gamebryo
         }
         nif.Add(std::uint16_t(0x1001));  // one set of texture coordinates
         nif.Add(std::uint8_t(0));        // no normals: they are in the _FN texture
-        constexpr float half = kLodSpacing * kLast / 2;
+        constexpr float half = kLodSpacing * (kLodSide - 1) / 2;
         const float middle = (low + high) / 2, up = high - middle;
         nif.Add(half);
         nif.Add(half);

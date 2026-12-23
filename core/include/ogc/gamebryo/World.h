@@ -60,10 +60,11 @@ namespace ogc::gamebryo
         std::string name;  // editor id
         std::uint8_t flags{};  // WRLD DATA
         bool ownLand{ true };  // false: it is on the land of its parent
+        float noLand{ -2048 };  // the height of distant land in cells without land
         Rules rules;
         std::map<CellCoordinates, Land> lands;
         std::map<std::uint32_t, std::vector<std::uint32_t>> textureGrasses;
-        std::map<std::uint32_t, std::string> texturePaths;  // below Textures\Landscape
+        std::map<std::uint32_t, std::string> texturePaths;  // below Textures
         std::map<std::uint32_t, Grass> grasses;
         std::map<std::uint32_t, float> treeSizes;  // of the picture of a distant TREE
         // Base objects of the game itself that are never seen from afar, by FormID,

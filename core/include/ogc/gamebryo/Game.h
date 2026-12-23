@@ -30,13 +30,22 @@ namespace ogc::gamebryo
         float worldWaterFrom{ 3.4028235e38f };  // a cell's water height from here on: the world's
     };
 
+    // How a game shows the land beyond the loaded cells.
+    enum class LandLod
+    {
+        none,     // or not in a way we can make
+        one,      // Oblivion: one mesh for each 32 x 32 cells
+        nested,   // Fallout 3, New Vegas: tiles of 4, 8, 16 and 32 cells, finer near the player
+    };
+
     struct Game
     {
         std::string program;    // "fnv_grass_compiler"
         std::string extension;  // of a cache file
         std::uint32_t magic{};  // of a cache file
         Rules rules;
-        bool landLod{};         // the distant land is one we can make
+        LandLod landLod{};
+        std::string defaultLandTexture{ "landscape\\default.dds" };  // of land without one
         float textureThreshold{};  // the default of fTexturePctThreshold
         // Collision layers that stop grass, as bits.
         std::uint64_t collisionLayers{};

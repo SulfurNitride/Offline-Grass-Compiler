@@ -13,6 +13,8 @@ inline ogc::gamebryo::Game NewVegas()
     // Static, animated static, trees, terrain, ground. Not: clutter and props
     // that move, wire fences (3, transparent), triggers, water.
     game.collisionLayers = 1ull << 1 | 1ull << 2 | 1ull << 9 | 1ull << 13 | 1ull << 17;
+    game.landLod = ogc::gamebryo::LandLod::nested;
+    game.defaultLandTexture = "landscape\\dirtwasteland01.dds";
     game.openArchive = ogc::CreateFalloutBsaAssetSource;
     game.collision = ogc::ExtractFalloutModelCollision;
     game.blocks = ogc::DecodeFalloutNifBlockDirectory;

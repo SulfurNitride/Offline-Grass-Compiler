@@ -66,4 +66,4 @@ placed 66,996 times.
 ## Later
 
 LOD generation (Oblivion's [land](experiments/E-oblivion-land-lod.md) and [objects](experiments/E-oblivion-object-lod.md) are
-done, trees too; next other games), Seasons of Skyrim, cheaper far grass, Improved mode out of beta.
+done, trees too; New Vegas' [land](experiments/E-fnv-land-lod.md) is built and not yet seen in game, its objects are next), Seasons of Skyrim, cheaper far grass, Improved mode out of beta.

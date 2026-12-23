@@ -347,7 +347,7 @@ namespace ogc::gamebryo
             return Average(picture).first;
         };
         Color plain{ 96, 88, 66 };
-        if (const auto picture = read("landscape\\default.dds")) plain = opaque(*picture);
+        if (const auto picture = read(game.defaultLandTexture)) plain = opaque(*picture);
         look.textures[0] = plain;
 
         std::set<std::uint32_t> used, grown;
@@ -360,7 +360,7 @@ namespace ogc::gamebryo
         for (const auto id : used) {
             const auto path = world.texturePaths.find(id);
             if (id == 0 || path == world.texturePaths.end()) continue;
-            const auto picture = read("landscape\\" + path->second);
+            const auto picture = read(path->second);
             look.textures[id] = picture ? opaque(*picture) : plain;
             if (const auto list = world.textureGrasses.find(id); list != world.textureGrasses.end()) {
                 grown.insert(list->second.begin(), list->second.end());
@@ -385,17 +385,17 @@ namespace ogc::gamebryo
     }
 
     std::vector<Color> LandColors(const World& world, const LandLook& look,
-        const std::map<CellCoordinates, const PlacedCell*>& placed, int x, int y, int side)
+        const std::map<CellCoordinates, const PlacedCell*>& placed, int x, int y, int side, int size)
     {
         const auto textureColor = [&](std::uint32_t id) -> const Color& {
             const auto found = look.textures.find(id);
             return found == look.textures.end() ? look.textures.at(0) : found->second;
         };
         std::vector<Color> colors(std::size_t(side) * std::size_t(side), textureColor(0));
-        const int perCell = side / kLodCells;
+        const int perCell = side / size;
         const float step = kCellSize / float(perCell);
-        for (int cy = 0; cy < kLodCells; ++cy) {
-            for (int cx = 0; cx < kLodCells; ++cx) {
+        for (int cy = 0; cy < size; ++cy) {
+            for (int cx = 0; cx < size; ++cx) {
                 const auto* land = LandAt(world, x + cx, y + cy);
                 if (!land) continue;
                 // The colour of the ground at every land point of every quadrant.
@@ -444,8 +444,8 @@ namespace ogc::gamebryo
         // The grass that stands there. A plant is shared by the four pixels around it.
         std::vector<Color> grass(colors.size());
         std::vector<float> cover(colors.size());
-        for (int cy = -1; cy <= kLodCells; ++cy) {
-            for (int cx = -1; cx <= kLodCells; ++cx) {
+        for (int cy = -1; cy <= size; ++cy) {
+            for (int cx = -1; cx <= size; ++cx) {
                 const auto found = placed.find({ y + cy, x + cx });
                 if (found == placed.end()) continue;
                 for (const auto& chunk : found->second->chunks) {
@@ -482,14 +482,14 @@ namespace ogc::gamebryo
         return colors;
     }
 
-    std::vector<Color> LandNormals(const World& world, int x, int y, int side)
+    std::vector<Color> LandNormals(const World& world, int x, int y, int side, int size)
     {
         std::vector<Color> colors(std::size_t(side) * std::size_t(side), Color{ 127.5f, 127.5f, 255.0f });
-        const int perCell = side / kLodCells;
+        const int perCell = side / size;
         const float step = kCellSize / float(perCell);
         constexpr int points = 2 * kSide - 1;
-        for (int cy = 0; cy < kLodCells; ++cy) {
-            for (int cx = 0; cx < kLodCells; ++cx) {
+        for (int cy = 0; cy < size; ++cy) {
+            for (int cx = 0; cx < size; ++cx) {
                 const auto* land = LandAt(world, x + cx, y + cy);
                 if (!land) continue;
                 for (int py = 0; py < perCell; ++py) {

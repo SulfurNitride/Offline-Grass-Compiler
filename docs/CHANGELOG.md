@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-23 - New Vegas: distant land
+
+- `fnv_grass_compiler --lod FOLDER` makes the distant land: meshes, colours and normals.
+  [Measured](experiments/E-fnv-land-lod.md) closer to the ground than the game's and xLODGen's; not seen in game yet.
+- Oblivion's output is unchanged (Shivering Isles compared byte for byte).
+- `mo2_inputs.py` lists folders with textures for New Vegas too.
+
 ## 2026-12-23 - Fallout 4 is paused
 
 - The [roadmap](ROADMAP.md) lists what is left.

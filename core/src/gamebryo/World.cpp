@@ -212,6 +212,7 @@ namespace ogc::gamebryo
             float water;
             std::uint32_t land;  // the worldspace whose land it has
             std::uint8_t flags;
+            float noLand;
         };
         std::unordered_map<std::uint32_t, std::uint32_t> parents;
         std::map<std::string, Space> spaces;
@@ -226,7 +227,9 @@ namespace ogc::gamebryo
             if (worldspace.empty() || Lower(name) == Lower(worldspace)) {
                 spaces.insert_or_assign(name,
                     Space{ winner.id, data->Value<float>(Tag("DNAM"), 4).value_or(0.0f), winner.id,
-                        data->Value<std::uint8_t>(Tag("DATA")).value_or(0) });
+                        data->Value<std::uint8_t>(Tag("DATA")).value_or(0),
+                        // Oblivion has no such field: as in the Unofficial Oblivion Patch.
+                        game.landLod == LandLod::nested ? data->Value<float>(Tag("DNAM")).value_or(-2048.0f) : -2048.0f });
             }
         }
         const auto landOf = [&](std::uint32_t space) {
@@ -267,7 +270,16 @@ namespace ogc::gamebryo
                 left(winner, texture.error);
                 continue;
             }
-            common.texturePaths[winner.id] = texture.value.texture;
+            if (!texture.value.texture.empty()) {
+                common.texturePaths[winner.id] = "landscape\\" + texture.value.texture;
+            } else if (const auto set = byId.find(resolve(winner.resolved->pluginIndex,
+                           data->Value<std::uint32_t>(Tag("TNAM")).value_or(0)));
+                game.landLod == LandLod::nested && set != byId.end() && set->second.record->type == Tag("TXST")) {
+                // Since Fallout 3 it names a set of textures.
+                if (const auto textures = fields(set->second)) {
+                    common.texturePaths[winner.id] = Lower(textures->Text(Tag("TX00")));
+                }
+            }
             auto& list = common.textureGrasses[winner.id];
             for (const auto raw : texture.value.grasses) {
                 list.push_back(resolve(winner.resolved->pluginIndex, raw));
@@ -277,7 +289,7 @@ namespace ogc::gamebryo
         std::set<std::uint32_t> wanted;
         for (const auto& [name, space] : spaces) wanted.insert(space.formId);
         std::map<std::uint32_t, std::uint32_t> cityOf;  // worldspace -> whose land it is on
-        if (game.landLod) {
+        if (game.landLod == LandLod::one) {
             for (const auto& [id, parent] : parents) {
                 const auto land = landOf(id);
                 if (land != id && wanted.contains(land)) cityOf[id] = land;
@@ -367,7 +379,7 @@ namespace ogc::gamebryo
             return !invert;
         };
         std::unordered_map<std::uint32_t, std::string> models;
-        if (game.landLod) {
+        if (game.landLod == LandLod::one) {
             for (const auto& winner : byType[Tag("TREE")]) {
                 const auto data = fields(winner);
                 if (data) common.treeSizes[winner.id] = data->Value<float>(Tag("BNAM"), 4).value_or(0.0f);
@@ -417,6 +429,7 @@ namespace ogc::gamebryo
             world.formId = space.formId;
             world.name = name;
             world.flags = space.flags;
+            world.noLand = space.noLand;
             world.ownLand = space.land == space.formId;
             // On the land of a parent: the cells this worldspace has itself, and two
             // around them, which the game loads with them (uGridsToLoad 5).

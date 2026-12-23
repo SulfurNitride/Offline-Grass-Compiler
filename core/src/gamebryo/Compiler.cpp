@@ -30,8 +30,8 @@ namespace
         "  --grasses-per-texture N iMaxGrassTypesPerTexure (2)\n"
         "  --min-grass-size N      iMinGrassSize (80)\n"
         "  --center X Y --radius N only cells this near\n"
-        "  --lod DATA_FOLDER       also make what is seen in the distance (Oblivion)\n"
-        "  --lod-parts LIST        of it: land,objects,trees (default: all)\n"
+        "  --lod DATA_FOLDER       also make what is seen in the distance (not Fallout 4)\n"
+        "  --lod-parts LIST        of it: land,objects,trees (default: all; Fallout: land)\n"
         "  --keep-in-objects       do not check objects\n"
         "  --list-missing FILE     objects without collision, by model\n"
         "  --threads N\n";
@@ -50,6 +50,7 @@ try {
     std::string worldspace, out, missing, lod;
     bool lodLand = true;
     ObjectLodParts lodParts;
+    if (game.landLod == LandLod::nested) lodParts = { false, false };
     std::vector<std::filesystem::path> plugins;
     std::vector<ogc::AssetSourcePtr> assets;
     // "skipped [FILE] WHAT: WHY": the Mod Organizer window reads these lines.
@@ -119,7 +120,7 @@ try {
         } else if (name == "--list-missing") {
             missing = text();
         } else if (name == "--lod") {
-            if (!game.landLod) throw Usage("--lod is not for this game");
+            if (game.landLod == LandLod::none) throw Usage("--lod is not for this game");
             lod = text();
         } else if (name == "--lod-parts") {
             const auto list = text();
@@ -130,6 +131,8 @@ try {
                 const auto part = list.substr(at, end - at);
                 if (part == "land") {
                     lodLand = true;
+                } else if (game.landLod == LandLod::nested) {
+                    throw Usage("--lod-parts: only land for this game");
                 } else if (part == "objects") {
                     lodParts.objects = true;
                 } else if (part == "trees") {
@@ -141,10 +144,10 @@ try {
             }
         } else if (name == "--loose") {
             const auto path = text();
-            source(ogc::CreateLooseDirectoryAssetSource(path, path, game.landLod), path);
+            source(ogc::CreateLooseDirectoryAssetSource(path, path, game.landLod != LandLod::none), path);
         } else if (name == "--bsa") {
             const auto path = text();
-            source(game.openArchive(path, path, 256u * 1024u * 1024u, game.landLod), path);
+            source(game.openArchive(path, path, 256u * 1024u * 1024u, game.landLod != LandLod::none), path);
         } else if (name.starts_with("--")) {
             throw Usage("unknown option " + name);
         } else {
@@ -276,7 +279,7 @@ try {
             " cells; not placed: " + std::to_string(total.blocked) + " in objects, " +
             std::to_string(total.slope) + " slope, " + std::to_string(total.water) + " water, " +
             std::to_string(total.noLand) + " no land");
-        if (!lod.empty() && world.ownLand && HasLandLod(world, assets)) {
+        if (!lod.empty() && world.ownLand && HasLandLod(game, world, assets)) {
             std::map<std::string, std::size_t> unread;
             if (lodLand) {
                 const auto count = WriteLandLod(lod, game, world, cells, placed, assets, threads, unread);
@@ -343,7 +346,7 @@ try {
         build(worlds[i], i, threads, true);
         worlds[i] = {};
     }
-    if (anyLand) WriteLandNoise(lod);
+    if (anyLand && game.landLod == LandLod::one) WriteLandNoise(lod);
     if (anyObjects) WriteObjectTextures(lod);
     if (!missing.empty()) {
         std::ofstream list(missing);
