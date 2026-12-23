@@ -40,9 +40,14 @@ namespace ogc::gamebryo
     {
         std::map<std::uint32_t, Color> textures;  // by LTEX; 0: land without one
         std::map<std::uint32_t, GrassLook> grasses;
-        float noise{ 1 };  // how much the game's noise darkens distant land on average
+        float noise{ 1 };  // how much the noise darkens distant land on average
         std::map<std::string, std::size_t> notes;  // what could not be read
     };
+
+    // The grain the game lays over all distant land, 20 times along a quad:
+    // color * (0.5 + 0.5 * noise). Its own has hard black dots. Ours is soft, and
+    // repeats without a seam. The side must be a power of two.
+    std::vector<Color> LandNoise(int side);
 
     LandLook LoadLandLook(const Game& game, const World& world,
         const std::vector<ogc::AssetSourcePtr>& assets);

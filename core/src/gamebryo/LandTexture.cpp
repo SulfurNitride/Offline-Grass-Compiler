@@ -296,6 +296,39 @@ namespace ogc::gamebryo
         }
     }
 
+    std::vector<Color> LandNoise(int side)
+    {
+        const auto random = [](std::uint32_t x, std::uint32_t y, std::uint32_t octave) {
+            std::uint32_t h = x * 0x9E3779B1u ^ y * 0x85EBCA77u ^ octave * 0xC2B2AE3Du;
+            h = (h ^ h >> 15) * 0x2C1B3C6Du;
+            h = (h ^ h >> 12) * 0x297A2D39u;
+            h ^= h >> 15;
+            return float(h >> 16) / 65535.0f - 0.5f;
+        };
+        std::vector<Color> pixels(std::size_t(side) * std::size_t(side));
+        for (int y = 0; y < side; ++y) {
+            for (int x = 0; x < side; ++x) {
+                float value = 0;
+                std::uint32_t octave = 0;
+                // Patches of 32 pixels, about 200 units, down to single ones.
+                for (int size = 32; size >= 1; size /= 2, ++octave) {
+                    const int count = side / size;
+                    const auto at = [&](int gx, int gy) {
+                        return random(std::uint32_t(gx % count), std::uint32_t(gy % count), octave);
+                    };
+                    const auto smooth = [](float t) { return t * t * (3 - 2 * t); };
+                    const float fx = smooth(float(x % size) / float(size)), fy = smooth(float(y % size) / float(size));
+                    const int gx = x / size, gy = y / size;
+                    value += (at(gx, gy) * (1 - fx) + at(gx + 1, gy) * fx) * (1 - fy) +
+                        (at(gx, gy + 1) * (1 - fx) + at(gx + 1, gy + 1) * fx) * fy;
+                }
+                const float level = std::clamp(190.0f + value * 28.0f, 0.0f, 255.0f);
+                pixels[std::size_t(y) * std::size_t(side) + std::size_t(x)] = { level, level, level };
+            }
+        }
+        return pixels;
+    }
+
     LandLook LoadLandLook(const Game& game, const World& world, const std::vector<ogc::AssetSourcePtr>& assets)
     {
         LandLook look;
@@ -347,9 +380,6 @@ namespace ogc::gamebryo
             const float height = float(bounds->maximum[2] - bounds->minimum[2]);
             // Seen from afar at a low angle: the sides count, not only the top.
             look.grasses[id] = { color, solid * (width * depth + (width + depth) / 2 * height) / 2 };
-        }
-        if (const auto noise = read("effects\\terrainnoise.dds")) {
-            look.noise = 0.5f + 0.5f * opaque(*noise)[0] / 255.0f;
         }
         return look;
     }

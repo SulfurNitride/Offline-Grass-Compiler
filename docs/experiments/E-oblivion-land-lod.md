@@ -75,7 +75,11 @@ colour of its texture and its size. Normals, 1024 pixels: those of the land.
 - **Confirmed** in the pixel shaders `SLS2001.pso` (distant) and `SLS2068.pso` (the fade of
   the loaded land into it): colour = texture x light x (0.5 + 0.5 x noise), the noise being
   `Textures\Effects\terrainnoise.dds`, 20 times along a quad. It darkens to 0.857 on
-  average, so our colours are divided by that.
+  average.
+- The game's noise has hard black dots, which a player saw from near. We write our own in
+  its place (`LandNoise`), 1024 pixels, soft, and divide our colours by its mean.
+  **Confirmed** in game (`captures/private/oblivion/noise-*`): the dots are there with the
+  game's own files and gone with ours.
 - **Confirmed:** the first row of the texture is the south, the normals are in the world's
   axes. Ours correlate with the base game's at 0.60 to 0.85 in two quads, and at 0.09 or
   less when turned upside down.
@@ -120,6 +124,10 @@ game takes too and which has no empty ones; tes4ll's best setting also writes th
 - **Unknown:** quads the game has no mesh for: we make none.
 - Mod Organizer's window has no switch for `--land-lod` yet.
 - Objects (`_far.nif`, `distantlod\*.lod`) and trees.
+
+- Cities. AnvilWorld is a worldspace of its own; in Tamriel stand simpler houses in its
+  place, without the chapel. **Confirmed** in game: seen from above, inside AnvilWorld the
+  sea outside the harbour is missing, with the game's own files too.
 
 ## Other tools
 

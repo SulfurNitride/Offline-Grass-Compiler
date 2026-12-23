@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-22 - No black dots on Oblivion's distant land
+
+- `--land-lod` also makes `Textures/Effects/TerrainNoise.dds`. The game lays that noise
+  over all distant land, and its own has hard black dots, seen from near. Ours is soft.
+
 ## 2026-12-22 - Oblivion's distant land has its real colours
 
 - `--land-lod` also makes the textures of the distant land: colours from the ground

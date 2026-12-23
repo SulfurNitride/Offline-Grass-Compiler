@@ -259,6 +259,10 @@ namespace
         Check(worst <= 8, "colours are kept");
         Check(!DecodeDds(std::as_bytes(std::span(file)).first(200)), "a short texture is refused");
 
+        const auto noise = LandNoise(256);
+        const auto [dark, light] = std::minmax_element(noise.begin(), noise.end());
+        Check((*dark)[0] > 100 && (*light)[0] < 255 && (*light)[0] - (*dark)[0] > 40, "soft noise");
+
         // Half of a cell has another texture; grass covers one place.
         World world;
         Land land;

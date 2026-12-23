@@ -444,7 +444,7 @@ namespace ogc::gamebryo
     }
 
     // Pixels along a quad: 64 units each, and 128, as far apart as land points.
-    constexpr int kColorSide = 2048, kNormalSide = 1024;
+    constexpr int kColorSide = 2048, kNormalSide = 1024, kNoiseSide = 1024;
 
     std::size_t WriteLandLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed,
@@ -472,7 +472,18 @@ namespace ogc::gamebryo
         const auto pictures = data / "Textures" / "LandscapeLOD" / "Generated";
         std::filesystem::create_directories(folder);
         std::filesystem::create_directories(pictures);
-        const auto look = LoadLandLook(game, world, assets);
+        const auto write = [](const std::filesystem::path& path, const std::string& bytes) {
+            std::ofstream out(path, std::ios::binary);
+            out.write(bytes.data(), std::streamsize(bytes.size()));
+            if (!out.flush()) throw std::runtime_error("cannot write " + path.string());
+        };
+        auto look = LoadLandLook(game, world, assets);
+        const auto noise = LandNoise(kNoiseSide);
+        double sum = 0;
+        for (const auto& pixel : noise) sum += double(pixel[0]);
+        look.noise = float(0.5 + 0.5 * sum / double(noise.size()) / 255.0);
+        std::filesystem::create_directories(data / "Textures" / "Effects");
+        write(data / "Textures" / "Effects" / "TerrainNoise.dds", EncodeDds(noise, kNoiseSide));
         for (const auto& [note, count] : look.notes) notes[note] += count;
         std::map<CellCoordinates, const PlacedCell*> plants;
         for (std::size_t i = 0; i < cells.size(); ++i) plants[cells[i]] = &placed[i];
@@ -482,11 +493,6 @@ namespace ogc::gamebryo
                 const auto& file = files[i];
                 const auto nif = LodNif(SimplifyLand(LandOfQuad(world, cells, placed, file.x, file.y)),
                     float(file.x) * 4096.0f, float(file.y) * 4096.0f);
-                const auto write = [](const std::filesystem::path& path, const std::string& bytes) {
-                    std::ofstream out(path, std::ios::binary);
-                    out.write(bytes.data(), std::streamsize(bytes.size()));
-                    if (!out.flush()) throw std::runtime_error("cannot write " + path.string());
-                };
                 write(folder / (file.name + ".NIF"), nif);
                 write(pictures / (file.name + ".dds"), EncodeDds(
                     LandColors(world, look, plants, file.x, file.y, kColorSide), kColorSide));
