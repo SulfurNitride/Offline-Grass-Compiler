@@ -84,8 +84,11 @@ namespace ogc::gamebryo
         // and their models: one each. Distant meshes can use them.
         std::vector<std::pair<std::uint32_t, std::string>> standIns;
         std::map<std::uint32_t, std::string> buildables;  // what players can build, and its model
+        // Fallout: the colours of placed water (PWAT), by FormID.
+        std::map<std::uint32_t, std::array<std::uint8_t, 3>> waterColors;
         std::vector<Object> objects;  // enabled at the start of a game
-        // The objects of the worldspaces on this one's land, by FormID: its cities.
+        // The objects of the worldspaces that are a part of this one, by FormID: its cities.
+        // Oblivion's are on its land; Fallout's have places of their own.
         std::map<std::uint32_t, std::vector<Object>> cities;
         std::map<std::string, std::size_t> notes;  // what was skipped, and why
     };

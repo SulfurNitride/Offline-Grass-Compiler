@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <optional>
@@ -22,7 +23,8 @@ namespace ogc::gamebryo
     {
         constexpr float kCell = 4096.0f;
         constexpr int kTile = 4;                  // cells
-        constexpr float kSmallest = 1000.0f;      // units; smaller objects need a model of their own
+        constexpr float kSmallest = 400.0f;       // units; smaller objects need a model of their own
+        constexpr float kCitySmallest = 300.0f;   // the same in a city
         // Objects of this size are also shown in the far range, the High files, which begin
         // some 30,000 units away: there it is still 40 pixels wide on a 1440p screen.
         constexpr float kLandmark = 1000.0f;
@@ -36,6 +38,7 @@ namespace ogc::gamebryo
         constexpr int kLargestPaint = 512;
         constexpr double kFewHoles = 0.03, kMostHoles = 0.5;  // fences and masts keep their own
         constexpr char kPainted[] = "?painted\\";
+        constexpr char kWater[] = "?water\\";     // RRGGBB\\path: a model of placed water
         constexpr char kWhite[] = "?white";       // of models with coloured vertices
 
         // A texture as a shape uses it. Whether one can see through it is up to the shape:
@@ -498,6 +501,109 @@ namespace ogc::gamebryo
             return false;
         }
 
+        constexpr std::uint32_t Tag(const char (&t)[5])
+        {
+            return std::uint32_t(std::uint8_t(t[0])) | std::uint32_t(std::uint8_t(t[1])) << 8 |
+                std::uint32_t(std::uint8_t(t[2])) << 16 | std::uint32_t(std::uint8_t(t[3])) << 24;
+        }
+
+        // The name of a model without what marks its plain copies: lucky38_wl, terminal02_imposter.
+        std::string PlainName(const std::string& path)
+        {
+            auto name = path.substr(path.find_last_of('\\') + 1);
+            if (name.ends_with(".nif")) name.resize(name.size() - 4);
+            for (bool again = true; again;) {
+                again = false;
+                for (const std::string_view end : { "wl", "low", "imposter", "opt" }) {
+                    if (!name.ends_with(end)) continue;
+                    auto size = name.size() - end.size();
+                    if (size > 0 && (name[size - 1] == '_' || name[size - 1] == '-')) --size;
+                    if (size < 4) continue;
+                    name.resize(size);
+                    again = true;
+                }
+            }
+            return name;
+        }
+
+        // Fallout's cities have coordinates of their own. One can have several pieces, each
+        // from another place. The two worldspaces have some of the same things: from these,
+        // where each piece is. Without those of which that is not known, such as Freeside and
+        // the Strip, which are not built as the Mojave shows them.
+        std::vector<Object> CityInPlace(const std::vector<Object>& objects, const std::vector<Object>& city)
+        {
+            constexpr std::size_t kFewestInCell = 5, kFewestInPiece = 60;
+            constexpr std::size_t kCommon = 30;      // more of one name say little
+            constexpr std::size_t kFewestNames = 8;  // the right places have 11 and more, wrong ones up to 3
+            constexpr double kNear = 64;
+            constexpr float kCell = 4096;
+            using Cell = std::pair<int, int>;
+            std::map<Cell, std::vector<const Object*>> cells;
+            for (const auto& object : city) {
+                cells[{ int(std::floor(object.position[0] / kCell)), int(std::floor(object.position[1] / kCell)) }].push_back(&object);
+            }
+            std::erase_if(cells, [](const auto& cell) { return cell.second.size() < kFewestInCell; });
+            std::map<std::string, std::vector<const Object*>> byName;
+            for (const auto& object : objects) byName[PlainName(object.model)].push_back(&object);
+
+            std::vector<Object> out;
+            while (!cells.empty()) {
+                std::vector<const Object*> piece;
+                std::vector<Cell> open{ cells.begin()->first };
+                while (!open.empty()) {
+                    const auto at = open.back();
+                    open.pop_back();
+                    const auto cell = cells.find(at);
+                    if (cell == cells.end()) continue;
+                    piece.insert(piece.end(), cell->second.begin(), cell->second.end());
+                    cells.erase(cell);
+                    for (int i = 0; i < 9; ++i) open.push_back({ at.first + i % 3 - 1, at.second + i / 3 - 1 });
+                }
+                if (piece.size() < kFewestInPiece) continue;
+
+                using Way = std::array<double, 3>;
+                using Spot = std::array<int, 3>;
+                struct Votes
+                {
+                    std::set<std::string> names;
+                    std::vector<Way> ways;
+                };
+                std::map<Spot, Votes> votes;  // each spot twice as wide as they are apart
+                for (const auto* own : piece) {
+                    const auto name = PlainName(own->model);
+                    const auto same = byName.find(name);
+                    if (same == byName.end() || same->second.size() > kCommon) continue;
+                    for (const auto* other : same->second) {
+                        if (std::abs(std::remainder(double(own->angles[2]) - other->angles[2], 6.283185307179586)) > 0.03) continue;
+                        Way way{};
+                        for (std::size_t i = 0; i < 3; ++i) way[i] = double(other->position[i]) - own->position[i];
+                        for (int k = 0; k < 8; ++k) {
+                            Spot spot{};
+                            for (std::size_t i = 0; i < 3; ++i) spot[i] = int(std::floor(way[i] / kNear)) - (k >> i & 1);
+                            auto& vote = votes[spot];
+                            vote.names.insert(name);
+                            vote.ways.push_back(way);
+                        }
+                    }
+                }
+                Votes* best = nullptr;
+                for (auto& [spot, vote] : votes) {
+                    if (!best || std::pair(vote.names.size(), vote.ways.size()) > std::pair(best->names.size(), best->ways.size())) best = &vote;
+                }
+                if (!best || best->names.size() < kFewestNames) continue;
+                std::array<float, 3> offset{};  // for each axis the one in the middle
+                for (std::size_t i = 0; i < 3; ++i) {
+                    std::sort(best->ways.begin(), best->ways.end(), [&](const Way& a, const Way& b) { return a[i] < b[i]; });
+                    offset[i] = float(best->ways[best->ways.size() / 2][i]);
+                }
+                for (const auto* object : piece) {
+                    out.push_back(*object);
+                    for (std::size_t i = 0; i < 3; ++i) out.back().position[i] += offset[i];
+                }
+            }
+            return out;
+        }
+
         // Our own model: few points, with the colours of its textures.
         std::vector<ModelShape> Simplified(const std::vector<ModelShape>& shapes, float detail)
         {
@@ -542,21 +648,46 @@ namespace ogc::gamebryo
         }
         const auto [west, south] = *southWest;
 
-        // Which objects: as xLODGen, those that are always there.
-        std::vector<const Object*> objects;
-        std::map<std::string, float> biggest;
+        // Which objects: as xLODGen, those that are always there. And water, and cities.
+        World seen;
+        const auto always = [](const Object& object) {
+            return (object.baseType == Tag("STAT") || object.baseType == Tag("SCOL") || object.baseType == Tag("ACTI") ||
+                       object.baseType == Tag("MSTT") || object.baseType == Tag("DOOR")) &&
+                (!object.parented || object.distant) && object.model.size() >= 5;
+        };
+        const auto addWater = [&](std::vector<Object>& to, Object object) {
+            const auto color = world.waterColors.find(object.base);
+            if (color == world.waterColors.end() || object.parented) return;
+            char text[7];
+            std::snprintf(text, sizeof text, "%02x%02x%02x", color->second[0], color->second[1], color->second[2]);
+            object.model = std::string(kWater) + text + "\\" + object.model;
+            to.push_back(std::move(object));
+        };
         for (const auto& object : world.objects) {
-            constexpr auto tag = [](const char (&t)[5]) {
-                return std::uint32_t(std::uint8_t(t[0])) | std::uint32_t(std::uint8_t(t[1])) << 8 |
-                    std::uint32_t(std::uint8_t(t[2])) << 16 | std::uint32_t(std::uint8_t(t[3])) << 24;
-            };
-            if (object.baseType != tag("STAT") && object.baseType != tag("SCOL") && object.baseType != tag("ACTI") &&
-                object.baseType != tag("MSTT")) continue;
-            if ((object.parented && !object.distant) || object.model.size() < 5) continue;
-            objects.push_back(&object);
-            auto& scale = biggest[object.model];
-            scale = std::max(scale, object.scale);
+            if (object.baseType == Tag("PWAT")) addWater(seen.objects, object);
+            else if (always(object) && object.baseType != Tag("DOOR")) seen.objects.push_back(object);
         }
+        std::set<std::string> ofCities;
+        for (const auto& [id, city] : world.cities) {
+            auto& own = seen.cities[id];
+            for (auto& object : CityInPlace(world.objects, city)) {
+                if (object.baseType == Tag("PWAT")) {
+                    addWater(seen.objects, object);
+                } else if (always(object)) {
+                    ofCities.insert(object.model);
+                    own.push_back(std::move(object));
+                }
+            }
+        }
+        std::map<std::string, float> biggest;
+        const auto measure = [&](const std::vector<Object>& objects) {
+            for (const auto& object : objects) {
+                auto& scale = biggest[object.model];
+                scale = std::max(scale, object.scale);
+            }
+        };
+        measure(seen.objects);
+        for (const auto& [id, city] : seen.cities) measure(city);
         std::map<std::string, Model> models;
         Skins skins(assets);
         for (const auto& [path, scale] : biggest) models[path];
@@ -566,6 +697,27 @@ namespace ogc::gamebryo
             const auto& path = list[i]->first;
             auto& model = list[i]->second;
             try {
+                if (path.starts_with(kWater)) {
+                    const auto water = ogc::ResolveGrassModelAsset(path.substr(sizeof kWater - 1 + 7), assets);
+                    if (!water) return;
+                    model.made = true;
+                    model.shapes = ReadModelShapes(game, water.bytes, true);
+                    const auto rgb = std::stoul(path.substr(sizeof kWater - 1, 6), nullptr, 16);
+                    for (auto& shape : model.shapes) {
+                        const auto geometry = std::move(shape);
+                        shape = {};
+                        shape.triangles = geometry.triangles;
+                        shape.texture = kWhite;
+                        for (const auto& vertex : geometry.vertices) {
+                            auto& own = shape.vertices.emplace_back();
+                            own.position = vertex.position;
+                            own.uv = { 0.5f, 0.5f };
+                            own.color = { float(rgb >> 16), float(rgb >> 8 & 255), float(rgb & 255) };
+                        }
+                        AddDirections(shape);
+                    }
+                    return;
+                }
                 const auto far = ogc::ResolveGrassModelAsset(path.substr(0, path.size() - 4) + "_lod.nif", assets);
                 if (far) {
                     model.shapes = ReadModelShapes(game, far.bytes);
@@ -576,7 +728,7 @@ namespace ogc::gamebryo
                     }
                     if (const auto near = ogc::ResolveGrassModelAsset(path, assets)) {
                         try {
-                            PaintAnew(model, path, ReadModelShapes(game, near.bytes), biggest.at(path), skins);
+                            PaintAnew(model, path, ReadModelShapes(game, near.bytes, true), biggest.at(path), skins);
                         } catch (const std::runtime_error&) {
                             // Its model for afar can do without.
                         }
@@ -586,10 +738,10 @@ namespace ogc::gamebryo
                 if (NotSolid(path)) return;
                 const auto near = ogc::ResolveGrassModelAsset(path, assets);
                 if (!near) return;
-                auto shapes = ReadModelShapes(game, near.bytes);
+                auto shapes = ReadModelShapes(game, near.bytes, true);
                 std::erase_if(shapes, [](const ModelShape& shape) { return shape.texture.empty() || shape.decal; });
                 const float size = SizeOf(shapes);
-                if (size * biggest.at(path) < kSmallest) return;
+                if (size * biggest.at(path) < (ofCities.contains(path) ? kCitySmallest : kSmallest)) return;
                 const auto real = shapes;
                 PaintModel(shapes, assets, model.notes);
                 const bool rock = path.find("rock") != std::string::npos;
@@ -683,9 +835,14 @@ namespace ogc::gamebryo
             std::array<std::vector<const Object*>, kTile * kTile> cells;
         };
         std::map<std::tuple<int, int, bool>, Tile> tiles;
-        for (const auto* object : objects) {
+        const auto shown = ObjectsWithCities(seen, [&](const Object& object) { return &models.at(object.model).shapes; },
+            [&](const Object& object) {
+                const float size = sizes.at(object.model) * object.scale;
+                return models.at(object.model).made && size < kSmallest ? 0.0f : size;
+            });
+        for (const auto& [object, inCity] : shown) {
             const auto& model = models.at(object->model);
-            if (model.shapes.empty() || (model.made && sizes.at(object->model) * object->scale < kSmallest)) continue;
+            if (model.shapes.empty() || (model.made && sizes.at(object->model) * object->scale < (inCity ? kCitySmallest : kSmallest))) continue;
             const int x = int(std::floor(object->position[0] / kCell)) - west;
             const int y = int(std::floor(object->position[1] / kCell)) - south;
             if (x < 0 || y < 0) continue;

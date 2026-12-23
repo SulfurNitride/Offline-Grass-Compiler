@@ -288,11 +288,20 @@ namespace ogc::gamebryo
 
         std::set<std::uint32_t> wanted;
         for (const auto& [name, space] : spaces) wanted.insert(space.formId);
-        std::map<std::uint32_t, std::uint32_t> cityOf;  // worldspace -> whose land it is on
+        std::map<std::uint32_t, std::uint32_t> cityOf;  // worldspace -> the one it is a part of
         if (game.landLod == LandLod::one) {
             for (const auto& [id, parent] : parents) {
                 const auto land = landOf(id);
                 if (land != id && wanted.contains(land)) cityOf[id] = land;
+            }
+            for (const auto& [id, land] : cityOf) wanted.insert(id);
+        }
+        if (game.landLod == LandLod::nested) {
+            // On land of their own, at another place: see CityInPlace.
+            for (const auto& winner : byType[Tag("WRLD")]) {
+                const auto data = fields(winner);
+                const auto parent = data ? resolve(winner.resolved->pluginIndex, data->Value<std::uint32_t>(Tag("WNAM")).value_or(0)) : 0;
+                if (parent != 0 && parent != winner.id && wanted.contains(parent)) cityOf[winner.id] = parent;
             }
             for (const auto& [id, land] : cityOf) wanted.insert(id);
         }
@@ -392,6 +401,23 @@ namespace ogc::gamebryo
                     tree.width = data->Value<float>(Tag("BNAM")).value_or(0.0f);
                     tree.height = data->Value<float>(Tag("BNAM"), 4).value_or(0.0f);
                 }
+            }
+        }
+        if (game.landLod == LandLod::nested) {
+            for (const auto& winner : byType[Tag("PWAT")]) {
+                const auto data = fields(winner);
+                const auto type = data ? byId.find(resolve(winner.resolved->pluginIndex, data->Value<std::uint32_t>(Tag("DNAM"), 4).value_or(0))) : byId.end();
+                const auto water = type == byId.end() || type->second.record->type != Tag("WATR") ? std::nullopt : fields(type->second);
+                if (!water) continue;
+                // Its colour where deep with some of where it is shallow and of the sky, as measured
+                // at the ponds of Quarry Junction.
+                constexpr std::array<int, 3> kSky{ 128, 160, 176 };
+                std::array<std::uint8_t, 3> color{};
+                for (std::size_t c = 0; c < 3; ++c) {
+                    color[c] = std::uint8_t((water->Value<std::uint8_t>(Tag("DNAM"), 40 + c).value_or(0) +
+                        water->Value<std::uint8_t>(Tag("DNAM"), 44 + c).value_or(0) * 6 + kSky[c]) / 8);
+                }
+                common.waterColors[winner.id] = color;
             }
         }
         if (game.landLod == LandLod::one) {

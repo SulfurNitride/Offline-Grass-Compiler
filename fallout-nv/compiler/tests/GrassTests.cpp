@@ -160,14 +160,14 @@ namespace
     }
 
     // A NIF of one upright square, 512 wide and from 512 below its origin to 512
-    // above; its texture repeats `repeat` times across.
-    std::string Square(float repeat, const std::string& texture)
+    // above; its texture repeats `repeat` times across. `lift`: of its outermost node.
+    std::string Square(float repeat, const std::string& texture, float lift = 0)
     {
         std::string file = "Gamebryo File Format, Version 20.2.0.7\n";
         const auto add = [](std::string& to, auto value) { to.append(reinterpret_cast<const char*>(&value), sizeof value); };
         std::string shape, shader, textures, data;
         for (const int value : { -1, 0, -1, 14 }) add(shape, value);
-        for (const float value : { 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1 }) add(shape, value);
+        for (const float value : { 0.0f, 0.0f, lift, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f }) add(shape, value);
         for (const int value : { 1, 1, -1, 3, -1, 0, 0 }) add(shape, value);
         add(shape, std::uint8_t(0));
         for (const int value : { -1, 0, -1 }) add(shader, value);
@@ -268,7 +268,7 @@ namespace
         place("house.nif", 100, 100, 5000).parented = true;
         place("house.nif", 100, 100, -5000);  // all of it below the land
         place("big.nif", -100, -100, 5000).scale = 2;
-        place("big.nif", -100, -100, 5000).scale = 0.5f;
+        place("big.nif", -100, -100, 5000).scale = 0.3f;  // too small
         place("big_imposter.nif", 100, 100, 5000).scale = 9;
 
         const auto folder = std::filesystem::temp_directory_path() / ("fnv-object-test-" + std::to_string(std::rand()));
@@ -325,6 +325,84 @@ namespace
         std::uint32_t segment[2];
         std::memcpy(segment, node.data() + node.size() - 16 * 9 + (1 + 2 * 4) * 9 + 1, sizeof segment);
         Check(segment[0] == 0 && segment[1] == 19, "the triangles belong to the segment of their cell");
+    }
+
+    // A city with coordinates of its own is shown at its place in the worldspace; ponds are shown.
+    void TestCityLod()
+    {
+        const auto bytes = [](const std::string& text) {
+            const auto view = std::as_bytes(std::span(text));
+            return std::vector<std::byte>(view.begin(), view.end());
+        };
+        std::string settings;
+        const auto add = [&](auto value) { settings.append(reinterpret_cast<const char*>(&value), sizeof value); };
+        for (const int value : { 4, 4, 16 }) add(value);
+        for (const int value : { -4, -4, 3, 3 }) add(std::int16_t(value));
+        add(4);
+        const auto source = ogc::CreateInMemoryAssetSource("test", {
+            { "lodsettings/test.dlodsettings", bytes(settings) },
+            { "meshes/tent.nif", bytes(Square(1, "textures\\gray.dds", 3000)) },  // the game drops the 3000
+            { "meshes/pond.nif", bytes(Square(1, "textures\\gray.dds")) },
+            { "textures/gray.dds", bytes(EncodeDds(Picture{ 64, 64, std::vector<std::uint8_t>(64 * 64 * 4, 255) }, true, 1)) } });
+        Check(bool(source), "test files");
+        if (!source) return;
+
+        const auto build = [&](int common) {
+            World world;
+            world.name = "Test";
+            for (int y = -4; y < 4; ++y) {
+                for (int x = -4; x < 4; ++x) {
+                    auto& land = world.lands[{ y, x }];
+                    land.water = -1e30f;
+                    land.heights.fill(1000);
+                }
+            }
+            const auto place = [](std::vector<Object>& to, const std::string& model, float x, float y, float z) -> Object& {
+                Object object;
+                object.baseType = 0x54415453;  // STAT
+                object.model = model;
+                object.position = { x, y, z };
+                to.push_back(object);
+                return to.back();
+            };
+            auto& city = world.cities[0x99];
+            for (int i = 0; i < common; ++i) {
+                const float x = float(i) * 200, y = float(i * i) * 50;
+                place(world.objects, "thing" + std::to_string(i) + "_wl.nif", x, y, 2000);
+                place(city, "thing" + std::to_string(i) + ".nif", x + 50000, y - 90000, 700);
+            }
+            for (int i = 0; i < 60; ++i) place(city, "crate.nif", 50000 + float(i) * 40, -89000, 700);
+            place(city, "tent.nif", 51000, -89000, 5700);
+            auto& pond = place(world.objects, "pond.nif", 2000, 3000, 7000);
+            pond.baseType = 0x54415750;  // PWAT
+            pond.base = 0x77;
+            world.waterColors[0x77] = { 40, 50, 20 };
+
+            const auto folder = std::filesystem::temp_directory_path() / ("fnv-city-test-" + std::to_string(std::rand()));
+            std::map<std::string, std::size_t> notes;
+            const auto count = WriteNestedObjectLod(folder, NewVegas(), world, { source.source }, 2, notes);
+            Check(notes.empty(), "nothing to note about a city");
+            std::string tile;
+            for (const auto& entry : std::filesystem::recursive_directory_iterator(folder)) {
+                if (entry.path().filename() != "Test.Level4.X0.Y0.nif") continue;
+                std::ifstream in(entry.path(), std::ios::binary);
+                tile = { std::istreambuf_iterator<char>(in), {} };
+            }
+            std::filesystem::remove_all(folder);
+            return std::pair(count.merged, tile);
+        };
+        Check(build(5).first == 1, "a city of which the place is not known is left out");
+        const auto [merged, tile] = build(12);
+        Check(merged == 2, "a city's tent and a pond are seen from afar");
+        if (merged != 2) return;
+        std::array<float, 3> low{ 1e9f, 1e9f, 1e9f };
+        for (const auto& shape : ReadModelShapes(NewVegas(), std::as_bytes(std::span(tile)))) {
+            for (const auto& vertex : shape.vertices) {
+                for (std::size_t i = 0; i < 3; ++i) low[i] = std::min(low[i], vertex.position[i]);
+            }
+        }
+        // The tent: at 1000, 1000, 7000, and down to 512 below.
+        Check(std::abs(low[0] - 1000) < 2 && std::abs(low[1] - 1000) < 2 && std::abs(low[2] - 6488) < 2, "a city's things are at their place");
     }
 
     void TestTreeLod()
@@ -513,6 +591,7 @@ int main()
 {
     TestLandLod();
     TestObjectLod();
+    TestCityLod();
     TestTreeLod();
     TestSealedIn();
     auto world = Flat();

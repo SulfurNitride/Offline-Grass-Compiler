@@ -41,7 +41,7 @@ namespace ogc::gamebryo
     };
 
     // Where the real one has nothing, the texture of `far` stays. Shapes with `holes` keep
-    // theirs, and get those of the real one. The picture is at most `largest` wide, or twice
+    // theirs. The picture is at most `largest` wide, or twice
     // that if it would lose more than half the detail.
     // Nothing when `far` has too many separate faces, or nothing of `real` is near them.
     std::optional<Baked> BakeModel(const std::vector<ModelShape>& far, const std::vector<char>& holes,

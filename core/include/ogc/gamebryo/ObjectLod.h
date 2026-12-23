@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <condition_variable>
 #include <optional>
 #include <map>
@@ -39,8 +40,15 @@ namespace ogc::gamebryo
         bool bothSides{}, decal{};  // Fallout only
     };
 
-    // Throws std::runtime_error when the model cannot be read.
-    std::vector<ModelShape> ReadModelShapes(const Game& game, std::span<const std::byte> nif);
+    // Throws std::runtime_error when the model cannot be read. `asPlaced`: without the place
+    // and turn of the outermost node, which the game replaces by those of the object.
+    std::vector<ModelShape> ReadModelShapes(const Game& game, std::span<const std::byte> nif, bool asPlaced = false);
+
+    // What to show from afar: the objects of a worldspace and those of its cities (true),
+    // without what would be there twice. No shapes, or size 0, for what is not shown.
+    std::vector<std::pair<const Object*, bool>> ObjectsWithCities(const World& world,
+        const std::function<const std::vector<ModelShape>*(const Object&)>& shapesOf,
+        const std::function<float(const Object&)>& sizeOf);
 
     float SizeOf(const std::vector<ModelShape>& shapes);
 

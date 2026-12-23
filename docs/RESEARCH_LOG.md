@@ -16,6 +16,9 @@ The game's and xLODGen's block files, xEdit `53bfa88`, LOD Fixes `ac3c3b6` and 1
 [E-fnv-object-lod](experiments/E-fnv-object-lod.md).
 
 - **Confirmed:** the format of the files, and that segment = y + 4x of the cell in its tile.
+- **Confirmed** with the plugins' bounds: the game ignores the place and turn of a model's outermost node.
+- **Confirmed** by matching objects: where Camp McCarran's inside, the Fort and Boulder City lie in the Mojave. **Refuted:** that the
+  map offset (ONAM) says it, and that the Strip has the layout of its stand-ins.
 - **Confirmed** in game: ours load and stand where the game's do.
 - **Confirmed:** `architecture\strip\imposter` holds stand-ins that lie over the real walls and bridges. They must
   not get a distant model.

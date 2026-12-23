@@ -13,7 +13,7 @@ namespace ogc::gamebryo
 
         constexpr int kLargestSkin = 256;
         constexpr std::size_t kMostCharts = 4000;
-        constexpr float kDeep = 16.0f, kBeside = 4.0f, kGone = 24.0f;  // units
+        constexpr float kDeep = 16.0f, kBeside = 4.0f;  // units
         constexpr int kSpace = 2;  // pixels around a chart
 
         Vec Minus(const Vec& a, const Vec& b) { return { a[0] - b[0], a[1] - b[1], a[2] - b[2] }; }
@@ -489,7 +489,7 @@ namespace ogc::gamebryo
                     }
                     // Four looks for each pixel.
                     std::array<float, 3> sum{};
-                    int looks = 0, empty = 0;
+                    int looks = 0;
                     for (const float ox : { -0.25f, 0.25f }) {
                         for (const float oy : { -0.25f, 0.25f }) {
                             Vec p{};
@@ -507,7 +507,6 @@ namespace ogc::gamebryo
                                 // Nothing, or only what is further in: the real one may have a hole here.
                                 const auto near = surface.Near(p, face.normal, std::max(before * 2, size / 4));
                                 const float beside = near.triangle ? near.distance : 1e30f;
-                                empty += behind > kGone && beside > kGone;
                                 if (!hit.triangle && beside > kBeside) ours = true;
                                 else if (near.triangle && beside < behind && Dot(near.triangle->normal, face.normal) > 0.8f) hit = near;
                                 else if (!hit.triangle) hit = near;
@@ -518,7 +517,6 @@ namespace ogc::gamebryo
                             ++looks;
                         }
                     }
-                    if (face.holes && empty == 4) solid = 0;
                     alpha[std::size_t(y) * std::size_t(side) + std::size_t(x)] = std::uint8_t(solid);
                     ++asked;
                     if (looks == 0) continue;

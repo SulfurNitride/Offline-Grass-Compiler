@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-23 - New Vegas: walls, ponds and the inside of Camp McCarran from afar
+
+- Fixed: Camp McCarran's walls were gone from afar, and a casino in Primm was see-through. Painting cut holes where it found nothing
+  real, and it read models with a turn that the game ignores. [Both rules](experiments/E-fnv-object-lod.md#painted-anew).
+- New from afar: placed ponds, objects from 400 units (before: 1,000), and what is inside Camp McCarran, the Fort and Boulder City.
+  [The Strip and Freeside cannot be done this way](experiments/E-fnv-object-lod.md#cities).
+
 ## 2026-12-23 - New Vegas: distant objects look like the real ones
 
 - Each distant model gets a texture painted from the real one, with the user's own texture mods. Before, a house could have another

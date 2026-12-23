@@ -21,9 +21,10 @@ toggle of Fallout 3.
 **What we add:**
 
 - Every object from 1,000 units in the `.High` files too: some 30,000 units away it is still 40 pixels wide at 1440p. Plugins mark too few.
-- A model for objects from 1,000 units that have none: 4,704 in the Mojave, mostly canyon rocks. It has few points and
-  the mean colours of its textures, **an approximation**: seen up close it is plain. Not for stand-ins (`imposter`), effects, lights,
+- A model for objects from 400 units that have none, such as trucks and excavator buckets (at first from 1,000). It has few points and
+  a painted texture, **an approximation**: seen up close it is plain. Not for stand-ins (`imposter`), effects, lights,
   wires and the monorail's engines, which are known **by name**: a mod's own could slip through.
+- Placed water (PWAT), such as the ponds of Quarry Junction, and the contents of three cities. See below.
 - No faces under the land or water. We compare with the land of the plugins, not with the distant land.
 - Textures that repeat are cut where a repeat begins, since an atlas cannot repeat.
 
@@ -86,7 +87,11 @@ So each distant model keeps its shape and gets a new texture, painted from the r
 - Faces are laid flat, one of six ways. For each pixel a ray looks from outside at the real model; its texture and vertex colours are taken there.
 - If it hits nothing, or only something more than 16 units further in, the nearest real surface counts. If there is none within 4 units, the
   pack's own texture stays: a roller coaster has open gaps between its rails, where the pack has a picture of rails.
-- A texture with holes keeps them, and gets a hole where nothing real is within 24 units.
+- A texture with holes keeps them. New ones are never made. **Refuted:** that the pack's surface can go where nothing real is within 24 units. It cut
+  into 197 models: Camp McCarran's walls disappeared and a casino in Primm became see-through.
+- The real model is read without the place and turn of its outermost node: the game replaces it by the object's. **Confirmed** with the bounds in the
+  plugins (OBND): of 43 real models where it matters, 37 fit only without it, 2 only with it. McCarran's walls were painted from a wall turned
+  by 90 degrees. The pack's `_lod.nif` do need theirs: 145 of 159 then fit the real model, 12 without.
 - 8 units to a pixel, at most 512 pixels, or 1,024 for the 49 models that would lose more than half of that.
 
 **Approximations:** shapes of which more than half is holes (fences, masts) keep the pack's texture and its colours. Painted models have no
@@ -95,11 +100,33 @@ normal map. Shiny parts and decals are left out. The shape is still the pack's: 
 **Confirmed** in game: six places photographed with the old distant objects, the new ones, and the real ones at the same distance
 (`uGridsToLoad=11`). The first version painted a dark disc on Black Mountain's dishes, whose real bowl is 100 units before the pack's.
 
-**Cost**, two flights each over the Mojave at 4K: 7.51 and 7.52 ms a frame, before 7.43 and 7.43; at most 727 MB committed, before 677. Building the
-Mojave's objects takes 20 to 30 s instead of 3.
+**Cost** of painting, two flights each over the Mojave at 4K: 7.51 and 7.52 ms a frame, before 7.43 and 7.43; at most 727 MB committed, before 677. Building the
+Mojave's objects takes 20 to 30 s instead of 3. Adding cities, ponds and small objects costs nothing that can be measured: 7.47 and 7.58 ms,
+in the same session without them 7.50 and 7.40; the same memory. The build takes 34 s.
 
 This replaces the first correction, one factor of brightness for each texture. It kept wrong hues, and made them brighter: **Inference:** that is why rail
 tracks looked orange.
+
+## Cities
+
+The Mojave has only the outer walls and stand-ins of places with a worldspace of their own. These have other coordinates, and the map offset in
+their record (ONAM) is off by 8,000 units for Boulder City. So we look for things that both worldspaces have, by name and turn, for each connected
+piece of a city, and take the shift that most different names agree on (`CityInPlace`).
+
+**Confirmed** for the "Extended" load order: right places share 11 to 84 names, wrong ones at most 3; we ask for 8. `WastelandNVmini` has four
+pieces from different places, one of them the inside of Camp McCarran.
+
+- **Shown now:** Camp McCarran, the Fort, Boulder City. Things of 300 units and more, without what the Mojave shows already (Oblivion's rule).
+  Seen in game at the right place. They go when their cells load, since the game has nothing there itself.
+- **Not shown:** the Strip and Freeside. No shift has more than 2 names for either. The Strip has another layout than its stand-ins in the Mojave: Gomorrah,
+  The Tops and the Lucky 38 would each need another shift, up to 6,400 units apart. Freeside's scale on the map is 0.7. **Inference:** it is
+  built bigger than its gap in the Mojave. The game's own stand-ins stay.
+
+## Water
+
+The game's own land files, which we keep, hold the water of cells, raised lakes too. Placed water is not in them. We add its real shape in one colour: 6 parts the
+water's deep colour, 1 part its shallow one, 1 part sky. **Inference** from one comparison: Quarry Junction's ponds then look like the real ones by day. At
+night, or for other water, it can differ. It does not mirror or move.
 
 ## The change to the real object
 

@@ -130,7 +130,7 @@ namespace ogc::gamebryo
         class ShapeReader
         {
         public:
-            explicit ShapeReader(const ogc::NifBlockDirectory& directory) : directory_(directory) {}
+            ShapeReader(const ogc::NifBlockDirectory& directory, bool asPlaced) : directory_(directory), asPlaced_(asPlaced) {}
 
             std::vector<ModelShape> Read()
             {
@@ -156,6 +156,7 @@ namespace ogc::gamebryo
                     for (auto& value : row) value = in.Read<float>();
                 }
                 own.scale = in.Read<float>();
+                if (depth == 0 && asPlaced_) own = {};
                 // The nearest property of a kind counts: later ones win.
                 for (const auto property : in.References()) properties.push_back(property);
                 in.Skip(4);
@@ -302,6 +303,7 @@ namespace ogc::gamebryo
             }
 
             const ogc::NifBlockDirectory& directory_;
+            bool asPlaced_;
             std::vector<ModelShape> shapes_;
         };
 
@@ -424,7 +426,8 @@ namespace ogc::gamebryo
         bool IsOfCity(const Object& object)
         {
             const auto& model = object.model;
-            return (object.baseType == Tag("STAT") || object.baseType == Tag("DOOR") || object.baseType == Tag("ACTI")) &&
+            return (object.baseType == Tag("STAT") || object.baseType == Tag("DOOR") || object.baseType == Tag("ACTI") ||
+                       object.baseType == Tag("SCOL")) &&
                 model.ends_with(".nif") && !model.starts_with("effects\\") && model.find("\\triggers\\") == model.npos &&
                 model.find("marker") == model.npos;
         }
@@ -675,11 +678,18 @@ namespace ogc::gamebryo
         });
     }
 
-    std::vector<ModelShape> ReadModelShapes(const Game& game, std::span<const std::byte> nif)
+    std::vector<std::pair<const Object*, bool>> ObjectsWithCities(const World& world,
+        const std::function<const std::vector<ModelShape>*(const Object&)>& shapesOf,
+        const std::function<float(const Object&)>& sizeOf)
+    {
+        return WithCities(world, shapesOf, sizeOf);
+    }
+
+    std::vector<ModelShape> ReadModelShapes(const Game& game, std::span<const std::byte> nif, bool asPlaced)
     {
         const auto blocks = game.blocks(nif);
         if (!blocks) throw std::runtime_error(blocks.error);
-        return ShapeReader(blocks.directory).Read();
+        return ShapeReader(blocks.directory, asPlaced).Read();
     }
 
     FarMesh SimplifyModel(const std::vector<ModelShape>& shapes, float detail)
