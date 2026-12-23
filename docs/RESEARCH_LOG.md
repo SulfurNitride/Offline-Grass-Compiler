@@ -1,5 +1,12 @@
 # Research log
 
+## 2026-12-23 - What Oblivion does at a cell border
+
+**Confirmed** in `tes4decomp-public` 56de3ba and timed in game: all of the change happens in one
+frame, in `TES::UpdateCurrentGridCell` (`TES.cpp:3433`), and for each of the ~55 distant cells
+that come into view the main thread asks the disk whether a list exists
+(`DistantLODLoader.cpp:983`). [E-oblivion-cell-border](experiments/E-oblivion-cell-border.md).
+
 ## 2026-12-22 - Oblivion's distant trees end before its distant objects
 
 **Confirmed** in `tes4decomp-public` 56de3ba (`GridDistant.cpp:25-29, 302, 380-395`), in the code of

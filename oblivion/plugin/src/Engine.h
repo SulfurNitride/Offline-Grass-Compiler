@@ -32,6 +32,12 @@ namespace
     constexpr std::uintptr_t kReadTreeRange = 0x00483DA9;
     constexpr std::uint8_t kReadsTreeRange[] = { 0x8B, 0x15, 0x98, 0x6A, 0xB0, 0x00 };
     constexpr std::uint8_t kReadsObjectRange[] = { 0x8B, 0x15, 0x90, 0x6A, 0xB0, 0x00 };
+    // Where the game gets FileFinder::Exist from its table of functions, to ask on the main
+    // thread for the list of each distant cell that comes into view (DistantLODLoader.cpp:983).
+    constexpr std::uintptr_t kFindDistantList = 0x004BD59B;
+    constexpr std::uint8_t kFindsDistantList[] = { 0x8B, 0x11, 0x8B, 0x52, 0x04 };
+    constexpr std::uintptr_t kExist = 0x00431020;
+    constexpr std::uint32_t kOnlyArchives = 2 | 4;  // not the game's folder, not Data
     // The scene graph, its camera, and a scene object's place in the world.
     char** const kSceneGraph = reinterpret_cast<char**>(0x00B333CC);
     constexpr std::size_t kCamera = 0xDC, kWorldPosition = 0x88, kFlags = 0x18;

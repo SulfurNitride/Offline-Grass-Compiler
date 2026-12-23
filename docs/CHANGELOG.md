@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-23 - No more hitch at Oblivion's cell borders with distant objects or trees
+
+- With them, the game stood still for 130 to 160 ms at every border, under Wine. The plugin now
+  reads the list of distant files once at the start: 12 to 25 ms, close to a game without our files.
+  [The experiment](experiments/E-oblivion-cell-border.md). Not released yet.
+
 ## 2026-12-23 - Oblivion 1.0.1
 
 - Releases the entry below for Oblivion. New Vegas has it on `main` only.
