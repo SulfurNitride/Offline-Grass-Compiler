@@ -5,6 +5,7 @@
 - Grass goes under built items that are less than 128 units above it, not only where it touches them.
 - The plugin's log tells where an item is and how many plants were hidden.
 - `run-in-game.py --play` keeps the saves.
+- Noted: grass clumps that the game places as objects [stay](research/fo4-settlements.md#not-covered).
 
 ## 2026-12-23 - Fallout 4: a first look at LOD
 
