@@ -1,5 +1,16 @@
 # Research log
 
+## 2026-12-22 - Oblivion's distant land: placement, shift and size
+
+**Confirmed** (code of `Oblivion.exe`, 0x004ED4F8): the game moves a land mesh to its
+quad's corner only if it is loaded when `BuildMesh` returns. **Inference:** loading is in
+the background, so the mesh's own translation counts, which is why the base game's
+and the patch's different coordinates both work.
+
+**Corrected:** `fLODLandVerticalBias` is a shift of the distant land in units, not a z
+bias. **Confirmed** in game: meshes made from the real land uncover the distant grass.
+[E-oblivion-land-lod](experiments/E-oblivion-land-lod.md).
+
 ## 2026-12-22 - Both games can skip their own grass cells
 
 **Confirmed** (code of both executables; decompilations `tes4decomp-public` 56de3ba,

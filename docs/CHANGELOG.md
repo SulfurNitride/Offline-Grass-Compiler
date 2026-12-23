@@ -1,5 +1,16 @@
 # Change log
 
+## 2026-12-22 - Oblivion's distant land, made from the real land
+
+- `oblivion_grass_compiler --land-lod FOLDER` also makes the distant land meshes, from
+  the load order's own land. In Tamriel 0.02% of the plants are more than 32 units
+  under them, against 27% with the Unofficial Oblivion Patch and 36% with the base game.
+  [Seen in game](experiments/E-oblivion-land-lod.md): the bare patches are gone.
+- The Unofficial Oblivion Patch is now required for Oblivion.
+- Grass files are the same bytes as before. The Windows build makes the same meshes
+  (tried on the Shivering Isles).
+- `run-in-game.py --data FOLDER` adds files to the game for one run.
+
 ## 2026-12-22 - Oblivion's distant land buries grass
 
 - [E-oblivion-land-lod](experiments/E-oblivion-land-lod.md): what was measured, how

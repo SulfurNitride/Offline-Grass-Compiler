@@ -53,6 +53,7 @@ namespace ogc::gamebryo
     {
         std::uint32_t formId{};
         std::string name;  // editor id
+        bool ownLand{ true };  // false: it is on the land of its parent
         Rules rules;
         std::map<CellCoordinates, Land> lands;
         std::map<std::uint32_t, std::vector<std::uint32_t>> textureGrasses;

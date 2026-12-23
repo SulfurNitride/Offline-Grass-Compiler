@@ -17,6 +17,7 @@ inline ogc::gamebryo::Game Oblivion()
     game.rules.fitToSlope = true;
     game.rules.waterOnlyOverLand = true;
     game.rules.landOfParent = true;
+    game.landLod = true;
     game.textureThreshold = 0.3f;
     // Static, animated static, trees, terrain, ground, stairs. Not: clutter and
     // props that move, fences (3, transparent), triggers, water.

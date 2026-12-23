@@ -85,6 +85,7 @@ add_library(
     offline_grass_gamebryo
     src/gamebryo/CacheWriter.cpp
     src/gamebryo/Compiler.cpp
+    src/gamebryo/LandLod.cpp
     src/gamebryo/Objects.cpp
     src/gamebryo/Placement.cpp
     src/gamebryo/World.cpp

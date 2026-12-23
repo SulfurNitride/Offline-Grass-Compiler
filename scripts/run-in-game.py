@@ -172,6 +172,8 @@ def main() -> int:
     parser.add_argument("--distant", type=int, default=12, help="Cells in the plugin's ini")
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                         help="another setting in the plugin's ini")
+    parser.add_argument("--data", type=Path, action="append", default=[],
+                        help="a folder with files for the game's Data folder")
     parser.add_argument("--size", default="1280x720")
     parser.add_argument("--play", action="store_true",
                         help="for a person: the profile's own display settings; ends with the game")
@@ -244,6 +246,8 @@ def main() -> int:
             (mod / "Grass").mkdir()
             for path in args.cache:
                 shutil.copy2(path, mod / "Grass")
+        for folder in args.data:
+            shutil.copytree(folder, mod, dirs_exist_ok=True)
         (out / "steps.txt").write_text(steps)
         (plugins / f"GrassOracle{suffix}.txt").write_text(
             "out Z:" + str(out).replace("/", "\\") + "\n" + steps)

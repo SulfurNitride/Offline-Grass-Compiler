@@ -1,30 +1,51 @@
 # Experiment: land LOD for Oblivion that does not bury the grass
 
-- Status: Open; measured from files, nothing built
+- Status: Answered; the shape is built and seen in game
 - Priority: P1
-- Closes when: our land meshes are in game, and no distant grass is lost under them
+- Next: textures, then objects and trees (see "Not done")
 
-## Goal
+## Question
 
-Build Oblivion's distant land meshes from the real land heights, so that distant grass
-stands on them. First only the shape; the textures that exist are kept. Textures,
-objects and trees are later steps, and so are the other games.
+Oblivion's distant land is above the real ground in many places. Does a mesh made from
+the real land heights bring back the distant grass it hides?
 
-## Why
+## Answer
 
-A player saw smooth, blurry patches without grass among distant grass (modded list with
-the Unofficial Oblivion Patch, Tamriel near -46 1, 12 cells, density 2).
+Yes. `oblivion_grass_compiler --land-lod FOLDER` makes the meshes
+(`core/src/gamebryo/LandLod.cpp`).
 
-**Confirmed** (computed from the files): height of the land mesh above our plants in
-the 32 x 32 cells from -64 0, the mesh sampled every 128 units:
+**Confirmed** (computed, OME list, density 2): plants under the distant land in all of
+Tamriel, the mesh sampled every 128 units:
 
-| Mesh | Triangles | Mesh above the ground | by over 32 | over 64 | over 128 |
-|---|---:|---:|---:|---:|---:|
-| base game | 23,326 | 55% of plants | 47% | 40% | 32% |
-| Unofficial Oblivion Patch | 39,720 | 48% | 30% | 19% | 8% |
+| Mesh | more than 32 units | more than 128 |
+|---|---:|---:|
+| ours | 0.02% | 0.00% |
+| Unofficial Oblivion Patch | 27.1% | 6.9% |
+| base game | 35.6% | 16.9% |
 
-**Inference:** this is what hides the grass. To confirm in game: `tll` turns the distant
-land off and on; grass should appear in the patches.
+Ours is a median of 3 to 23 units below the ground, by quad, and at most 86 at the 95th
+percentile. It has about 42,000 triangles in a full quad; the patch's have about 40,000.
+
+**Confirmed** in game (2026-12-22, 1920x1080, 12 cells, the patch's meshes and ours, one
+run each; captures in `captures/private/oblivion/lod*`):
+
+- Tamriel -46 1, looking north: the smooth patches without grass are there with the
+  patch's meshes and gone with ours.
+- No cracks near the corner where four quads meet (-33 0), at Anvil (-46 -8), in the
+  middle of the map (0 0) or in the Shivering Isles (0 0). Horizons look the same.
+- Frame times are the same: medians of 2.2 to 4.2 ms with the patch, 2.2 to 3.9 with ours.
+
+**Confirmed** for the 68 files: every quad is covered exactly once, right side up, and
+all 72 shared edges have the same points. The Windows build and 1 or 6 threads give the
+same bytes (tried on the Shivering Isles).
+
+## How ours is made
+
+- Points are added where the mesh is worst, in a Delaunay triangulation. Land over grass
+  counts four times land under it. Then the heights are fitted to the land.
+- The points on a quad's edge depend on that edge only, so neighbours meet.
+- Only meshes the game has already are replaced: others would have no texture.
+- Cells without land are at -2048, as in the patch's sea.
 
 ## How the game does it
 
@@ -35,45 +56,27 @@ land off and on; grass should appear in the patches.
   `Meshes\Landscape\LOD\<worldspace FormID, decimal>.<x>.<y>.32.NIF`; x and y are the
   south-west cell, printed with `%02i`. `ScanForLOD` looks for x and y from -1024 to 992.
 - Textures: `Textures\LandscapeLOD\Generated\<same name>.dds` and `_FN.dds` (normals).
-- `SelectMeshes` places the mesh at the quad's corner, height 0.
-- `fLODLandVerticalBias:LOD` (default 0) goes into a z bias in `Main.cpp:3565`. Not
-  tried: it may uncover grass, at the price of gaps.
+- `fLODLandVerticalBias:LOD` (default 0) moves all distant land up or down
+  (`Main.cpp:3565`). Computed: -128 would leave 9% of the plants near -46 1 under the
+  patch's mesh, with the rest floating as much. Not needed, and not tried in game.
 - The game gives the shader the loaded area (`SetLoadedRange`). **Hypothesis:** the
-  mesh is cut away there, so only cells outside it matter.
+  mesh is cut away there.
 
-**Confirmed** from the files: NIF 20.0.0.5, user version 11, two blocks, `NiTriStrips`
-and `NiTriStripsData`; the quad above has 11,837 vertices in the base game and 20,082 in
-the patch. The base game's meshes are in `Oblivion - Meshes.bsa` (4 more in the
-Shivering Isles BSA). The patch replaces 29 as loose files.
+**Confirmed** in `Oblivion.exe` (0x004ED4D4 to 0x004ED515): the mesh is moved to the
+quad's corner only if it is there when `BuildMesh` returns. **Inference:** it loads in the
+background, so normally its own translation counts. The base game's meshes have points
+from the corner and a translation; most of the patch's have world coordinates and none,
+but its `60.-96.00` is like the base game's. Ours are too: right in either case.
 
-## Open
+**Confirmed** from the files: NIF 20.0.0.5, user version 11, `NiTriStrips` and
+`NiTriStripsData`, no normals, one strip. The strip's triangles are counted in 16 bits,
+with the empty ones that join its parts: 65,535 at most.
 
-- **Unknown:** the base game's mesh has corner-relative vertices and a translation; the
-  patch's has world coordinates and none. By the decompilation the game sets the
-  translation to the corner, which would put the patch's mesh one offset too far. Which
-  of the two is on screen, and why, comes first: it decides what we write.
-- **Unknown:** the vertex and index limits of a mesh. Heights are 128 units apart, 1025 x
-  1025 points in a quad, too many for 16-bit indices: the mesh has to be simplified.
-- **Unknown:** what a mesh kept below the ground does to the horizon, coasts, and the
-  border of the loaded area.
-- **Unknown:** land without height data, and child worldspaces that use Tamriel's LOD.
+## Not done
 
-## Plan
-
-1. Confirm the cause with `tll`, and settle the mesh's coordinates.
-2. Write a mesh from the compiler's own land (`core/src/gamebryo/World.cpp` reads every
-   LAND): simplify by error, more finely where grass grows, never above the ground
-   there. Same bytes on every platform and with any number of threads.
-3. Measure it as above, for all quads. Then see it in game: horizon, coasts, borders,
-   frame time.
-4. Decide on textures, then objects.
-
-## Other tools
-
-- [slowLODGen](https://github.com/slowpard/slowLODGen) `cb5f850`: objects only; its
-  README says land needs tes4ll. It merges the `_far.nif` meshes of a cell into one,
-  for fewer draw calls, and writes `distantlod\*.lod`. No licence for its own code
-  found: read for facts, copy nothing.
-- tes4ll: makes land LOD; not looked at.
-- [lodlite](https://github.com/YoucefNabil/lodlite): Skyrim AE only, GPL-3.0: learn from
-  it; copying code would put ours under the GPL.
+- **Unknown:** the view from the ground: the one place tried was inside a tree.
+- **Unknown:** lists with mods that change land. The textures still show the old land.
+- **Unknown:** meshes for quads the game has none for; they need textures first.
+- Textures, objects (`_far.nif`, `distantlod\*.lod`) and trees. For objects, read
+  [slowLODGen](https://github.com/slowpard/slowLODGen) `cb5f850` for facts: it merges the
+  meshes of a cell for fewer draw calls. No licence for its own code found: copy nothing.

@@ -1,9 +1,11 @@
 // What Oblivion does differently from New Vegas, on made-up land and files.
 #include "../src/Oblivion.h"
 
+#include "ogc/gamebryo/LandLod.h"
 #include "ogc/gamebryo/Objects.h"
 #include "ogc/gamebryo/Placement.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -166,6 +168,81 @@ namespace
         const double ratio = plants(Oblivion().rules) / plants({});
         Check(ratio > 1.8 && ratio < 2.2, "density is kept when the tries are capped");
     }
+
+    // Two quads of hills side by side, as a world of cells.
+    World Hills()
+    {
+        World world;
+        world.formId = 60;
+        for (int y = 0; y < kLodCells; ++y) {
+            for (int x = 0; x < kLodCells * 2; ++x) {
+                auto& land = world.lands[{ y, x }];
+                for (int j = 0; j < 33; ++j) {
+                    for (int i = 0; i < 33; ++i) {
+                        const int gx = x * 32 + i, gy = y * 32 + j;
+                        const int bump = (gx * 7919 + gy * 104729) % 31;
+                        land.heights[std::size_t(j * 33 + i)] = float(std::abs(gx % 200 - 100) * 24 +
+                            std::abs(gy % 150 - 75) * 16 + bump) - 400;
+                    }
+                }
+            }
+        }
+        return world;
+    }
+
+    void TestLandLod()
+    {
+        const auto world = Hills();
+        PlacedCell cell;
+        cell.chunks.push_back({ 9, 1, { Plant{ 130, 260, 0, {}, 0 } } });
+        const auto left = LandOfQuad(world, { { 2, 3 } }, { cell }, 0, 0);
+        const auto right = LandOfQuad(world, {}, {}, kLodCells, 0);
+        const auto at = [](int x, int y) { return std::size_t(y) * kLodSide + std::size_t(x); };
+        Check(std::count(left.grass.begin(), left.grass.end(), 1) == 4 &&
+            left.grass[at(3 * 32 + 5, 2 * 32 + 6)] == 1, "grass is where the plant is");
+        Check(LandOfQuad(world, {}, {}, 0, kLodCells).heights[at(5, 5)] == -2048, "no land is far down");
+
+        const auto a = SimplifyLand(left), b = SimplifyLand(right);
+        Check(a.strip.size() - 2 <= 65535 && a.triangles.size() > 30000, "fills the strip");
+        // The strip is the same triangles, the same way up.
+        std::vector<std::array<std::uint16_t, 3>> strip, list = a.triangles;
+        for (std::size_t i = 2; i < a.strip.size(); ++i) {
+            std::array<std::uint16_t, 3> t{ a.strip[i - 2], a.strip[i - 1], a.strip[i] };
+            if (i % 2) std::swap(t[1], t[2]);
+            if (t[0] != t[1] && t[1] != t[2] && t[0] != t[2]) strip.push_back(t);
+        }
+        for (auto* triangles : { &strip, &list }) {
+            for (auto& t : *triangles) std::rotate(t.begin(), std::min_element(t.begin(), t.end()), t.end());
+            std::sort(triangles->begin(), triangles->end());
+        }
+        Check(strip == list, "strip and triangles agree");
+        double area = 0;
+        bool up = true;
+        for (const auto& t : a.triangles) {
+            const auto &p = a.vertices[t[0]], &q = a.vertices[t[1]], &r = a.vertices[t[2]];
+            const double twice = double(q[0] - p[0]) * (r[1] - p[1]) - double(q[1] - p[1]) * (r[0] - p[0]);
+            up &= twice > 0;
+            area += twice / 2;
+        }
+        Check(up && area == 131072.0 * 131072.0, "covers the quad once");
+
+        const auto edge = [](const LodMesh& mesh, float x) {
+            std::vector<std::pair<float, float>> points;
+            for (const auto& v : mesh.vertices) {
+                if (v[0] == x) points.push_back({ v[1], v[2] });
+            }
+            std::sort(points.begin(), points.end());
+            return points;
+        };
+        Check(edge(a, 131072) == edge(b, 0) && edge(a, 131072).size() > 20, "neighbours meet");
+
+        LodLand flat{ std::vector<float>(left.heights.size(), 64.0f), std::vector<std::uint8_t>(left.grass.size()) };
+        const auto plain = SimplifyLand(flat);
+        Check(plain.triangles.size() == 2 && plain.vertices[0][2] == 64, "flat land is two triangles");
+        const auto nif = LodNif(a, -131072, 0);
+        const auto directory = ogc::DecodeOblivionNifBlockDirectory(std::as_bytes(std::span(nif)));
+        Check(bool(directory) && directory.directory.Blocks().size() == 2, "a file that can be read");
+    }
 }
 
 int main()
@@ -173,6 +250,7 @@ int main()
     TestNif();
     TestPlugin();
     TestPlacement();
+    TestLandLod();
     if (failures == 0) std::puts("ok");
     return failures;
 }

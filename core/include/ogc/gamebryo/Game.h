@@ -32,6 +32,7 @@ namespace ogc::gamebryo
         std::string extension;  // of a cache file
         std::uint32_t magic{};  // of a cache file
         Rules rules;
+        bool landLod{};         // the distant land is one we can make
         float textureThreshold{};  // the default of fTexturePctThreshold
         // Collision layers that stop grass, as bits.
         std::uint64_t collisionLayers{};

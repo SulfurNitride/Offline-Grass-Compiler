@@ -83,5 +83,5 @@ beside New Vegas at 4. Density 2 has not been run in game yet.
   each time.
 - **Unknown:** how it runs with heavily modded lists, on Windows, and beside other
   plugins that change grass, such as Oblivion Reloaded.
-- The simplified distant land is above much of the distant grass:
+- The game's distant land is above much of the distant grass; ours is not:
   [E-oblivion-land-lod](E-oblivion-land-lod.md).

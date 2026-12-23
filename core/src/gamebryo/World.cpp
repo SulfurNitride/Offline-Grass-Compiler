@@ -314,6 +314,7 @@ namespace ogc::gamebryo
             World world = common;
             world.formId = space.formId;
             world.name = name;
+            world.ownLand = space.land == space.formId;
             // On the land of a parent: the cells this worldspace has itself, and two
             // around them, which the game loads with them (uGridsToLoad 5).
             std::map<CellCoordinates, float> ownWater;

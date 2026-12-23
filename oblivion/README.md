@@ -29,6 +29,12 @@ options. How the game differs: [oblivion-grass](../docs/research/oblivion-grass.
 | density 1, as the game | 14 million | 157 MB |
 | density 4 | 56 million | 581 MB |
 
+`--land-lod FOLDER` also makes the distant land meshes, in `FOLDER/Meshes/Landscape/LOD`:
+the game's own are above much of the ground and hide distant grass
+([measured](../docs/experiments/E-oblivion-land-lod.md)). Install the folder as a mod
+that wins over the Unofficial Oblivion Patch, which is required. Build again when the
+load order changes: a mod's worldspace has its position in the load order in the file name.
+
 Density 2 is the recommended setting; 4 is very dense in this game.
 
 Not read: SpeedTree trees, so grass grows through trunks.

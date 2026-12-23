@@ -1,5 +1,6 @@
 // The command line program of the compilers for games without grass files.
 #include "ogc/gamebryo/CacheWriter.h"
+#include "ogc/gamebryo/LandLod.h"
 #include "ogc/gamebryo/Objects.h"
 #include "ogc/gamebryo/Placement.h"
 
@@ -26,6 +27,7 @@ namespace
         "  --grasses-per-texture N iMaxGrassTypesPerTexure (2)\n"
         "  --min-grass-size N      iMinGrassSize (80)\n"
         "  --center X Y --radius N only cells this near\n"
+        "  --land-lod DATA_FOLDER  also make the distant land (Oblivion)\n"
         "  --keep-in-objects       do not check objects\n"
         "  --list-missing FILE     objects without collision, by model\n"
         "  --threads N\n";
@@ -41,7 +43,7 @@ try {
     std::vector<std::string> arguments(argv + 1, argv + argc);
     Settings settings;
     settings.textureThreshold = game.textureThreshold;
-    std::string worldspace, out, missing;
+    std::string worldspace, out, missing, landLod;
     std::vector<std::filesystem::path> plugins;
     std::vector<ogc::AssetSourcePtr> assets;
     // "skipped [FILE] WHAT: WHY": the Mod Organizer window reads these lines.
@@ -107,6 +109,9 @@ try {
             checkObjects = false;
         } else if (name == "--list-missing") {
             missing = text();
+        } else if (name == "--land-lod") {
+            if (!game.landLod) throw Usage("--land-lod is not for this game");
+            landLod = text();
         } else if (name == "--loose") {
             const auto path = text();
             source(ogc::CreateLooseDirectoryAssetSource(path, path), path);
@@ -122,6 +127,7 @@ try {
     if (out.empty() || plugins.empty()) {
         throw Usage("--out and plugins are required");
     }
+    if (!landLod.empty() && radius >= 0) throw Usage("--land-lod needs every cell, not --radius");
 
     const auto start = std::chrono::steady_clock::now();
     const auto report = [&](const std::string& text) {
@@ -224,6 +230,10 @@ try {
             " cells; not placed: " + std::to_string(total.blocked) + " in objects, " +
             std::to_string(total.slope) + " slope, " + std::to_string(total.water) + " water, " +
             std::to_string(total.noLand) + " no land");
+        if (!landLod.empty() && world.ownLand) {
+            const auto count = WriteLandLod(landLod, world, cells, placed, assets, threads);
+            if (count) report("distant land: " + std::to_string(count) + " meshes");
+        }
         const auto file = worldspace.empty() ?
             std::filesystem::path(out) / (world.name + game.extension) : std::filesystem::path(out);
         if (total.tried == 0) {
