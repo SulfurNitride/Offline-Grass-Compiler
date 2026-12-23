@@ -74,6 +74,27 @@ LOD Fixes tests the alpha of everything. A solid texture with something else in 
 unless the model has a NiAlphaProperty (even switched off) or the picture clearly has holes. **Inference** from one stall of wire mesh
 that turned solid in game, and right with this rule.
 
+## Brightness
+
+**Confirmed** by measuring 1,056 distant models of the "Extended" packs against their real ones (texture times vertex colour, by
+area): the middle half has 0.92 to 1.24 times the brightness, but 5% less than 0.70 and 5% more than 1.69. Rail tracks have 0.65 to 0.78.
+
+So each texture in the atlas is multiplied by real / distant, the mean over the objects that use it. **An approximation:**
+at most twice or half; one factor for all colours, so hues stay; none where the models that share a texture disagree by more
+than a factor of two. xLODGen does not do this. Seen in game at the Emergency Service Railyard: the tracks are lighter.
+
+## The change to the real object
+
+**Confirmed** in the game's code (1.4.0.525): when a cell is attached, its objects fade in, and `bCanHideLOD` (cell + 0xD0) is
+set only once a timer (cell + 0xC8) passes 1.0 * 1.2 s, two constants at 0x118B698 and 0x118B694 that no code writes directly.
+LOD Fixes (`ac3c3b6`, `main.cpp`, `UpdateBlockVisibility`) waits for the same flag. Until then both versions are drawn at the same place.
+
+**Confirmed** on film at the NCR Correctional Facility (60 pictures a second, walking pace): the distant building covers much of the real one
+for half a second or more, then goes in one frame. **Inference:** this is the flicker that is seen among many buildings.
+
+**Refuted:** that moving the distant surfaces inwards helps. Pixels that change in the last frame: 335 as is, 475 with 8 units,
+448 with 24. The models differ in shape, not by a small distance. **Not tried:** a change in the plugin, and xLODGen's files on the same walk.
+
 ## Limits
 
 - Pieces that see-through textures make up by more than half are left out of our models: mesh fences, wires.

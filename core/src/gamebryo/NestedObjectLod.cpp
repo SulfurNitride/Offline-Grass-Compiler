@@ -9,6 +9,7 @@
 #include <cstring>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <tuple>
 #include <utility>
@@ -28,6 +29,7 @@ namespace ogc::gamebryo
         constexpr int kLargestTexture = 1024, kLargestAtlas = 8192, kOneAtlas = 4096;
         constexpr std::size_t kMostSolid = 2, kMostClear = 1;       // atlases of that size
         constexpr std::size_t kMost = 65535;      // points, and triangles, of one shape
+        constexpr double kMostGain = 0.7, kDisagree = 0.7;          // logarithms: twice as bright
         constexpr char kWhite[] = "?white";       // of models with coloured vertices
 
         // A texture as a shape uses it. Whether one can see through it is up to the shape:
@@ -395,9 +397,37 @@ namespace ogc::gamebryo
         {
             std::vector<ModelShape> shapes;
             bool made{};  // by us, from the model seen from near
+            double brighter{};  // the real one, than its model for afar; 0: not known
             std::string error;
             std::map<std::string, std::size_t> notes;
         };
+
+        // The mean brightness of all faces, by their size. 0 to 255.
+        double Brightness(std::vector<ModelShape> shapes, const std::vector<ogc::AssetSourcePtr>& assets)
+        {
+            std::map<std::string, std::size_t> notes;  // told where the textures are used
+            std::erase_if(shapes, [](const ModelShape& shape) { return shape.texture.empty() || shape.decal; });
+            PaintModel(shapes, assets, notes);
+            double sum = 0, all = 0;
+            for (const auto& shape : shapes) {
+                for (const auto& t : shape.triangles) {
+                    const auto &a = shape.vertices[t[0]], &b = shape.vertices[t[1]], &c = shape.vertices[t[2]];
+                    std::array<double, 3> e{}, f{};
+                    double light = 0;
+                    for (std::size_t i = 0; i < 3; ++i) {
+                        e[i] = double(b.position[i]) - a.position[i];
+                        f[i] = double(c.position[i]) - a.position[i];
+                        light += (double(a.color[i]) + b.color[i] + c.color[i]) / 9;
+                    }
+                    const double x = e[1] * f[2] - e[2] * f[1], y = e[2] * f[0] - e[0] * f[2], z = e[0] * f[1] - e[1] * f[0];
+                    const double area = std::sqrt(x * x + y * y + z * z);
+                    if (!std::isfinite(area) || !std::isfinite(light)) continue;
+                    sum += light * area;
+                    all += area;
+                }
+            }
+            return all > 0 ? sum / all : 0;
+        }
 
         // Some models have a texture with holes and no setting for it. Alpha that
         // is nearly all on or off is holes; anything between is shine or the like.
@@ -501,6 +531,14 @@ namespace ogc::gamebryo
                         AddDirections(shape);
                         CutRepeats(shape);
                     }
+                    if (const auto near = ogc::ResolveGrassModelAsset(path, assets)) {
+                        try {
+                            const double real = Brightness(ReadModelShapes(game, near.bytes), assets), afar = Brightness(model.shapes, assets);
+                            if (real > 1 && afar > 1) model.brighter = real / afar;
+                        } catch (const std::runtime_error&) {
+                            // Its model for afar can do without.
+                        }
+                    }
                     return;
                 }
                 if (NotSolid(path)) return;
@@ -529,6 +567,35 @@ namespace ogc::gamebryo
             sizes[path] = SizeOf(model.shapes);
         }
 
+        // Textures for afar are often darker or brighter than the real object, which then
+        // seems to change when one comes near. Each gets the brightness of the objects that
+        // use it, if these agree.
+        std::map<Skin, std::pair<double, double>> brighter;  // logarithm times weight, weight
+        std::map<Skin, std::pair<double, double>> range;
+        std::map<std::string, std::size_t> uses;
+        for (const auto* object : objects) ++uses[object->model];
+        for (const auto& [path, model] : models) {
+            if (model.brighter == 0) continue;
+            const double value = std::log(model.brighter);
+            std::set<Skin> own;
+            for (const auto& shape : model.shapes) own.insert(skinOf(shape));
+            for (const auto& skin : own) {
+                auto& [sum, weight] = brighter[skin];
+                const double count = double(uses[path]);
+                sum += value * count;
+                weight += count;
+                const auto [found, added] = range.try_emplace(skin, value, value);
+                found->second = { std::min(found->second.first, value), std::max(found->second.second, value) };
+            }
+        }
+        const auto gainOf = [&](const Skin& skin) {
+            const auto found = brighter.find(skin);
+            if (found == brighter.end()) return 1.0f;
+            const double value = std::clamp(found->second.first / found->second.second, range.at(skin).first, range.at(skin).second);
+            if (range.at(skin).second - range.at(skin).first > kDisagree) return 1.0f;
+            return float(std::exp(std::clamp(value, -kMostGain, kMostGain)));
+        };
+
         // The atlases.
         std::vector<std::pair<Skin, std::string>> names(normals.begin(), normals.end());
         std::vector<std::optional<Picture>> colors(names.size()), bumps(names.size());
@@ -544,6 +611,11 @@ namespace ogc::gamebryo
                 clearSkin[i] = names[i].first.second || HasHoles(*colors[i]);
                 const auto side = [](int from) { return std::min(PowerOfTwo(from), kLargestTexture); };
                 colors[i] = Resized(*colors[i], side(colors[i]->width), side(colors[i]->height));
+                const float gain = gainOf(names[i].first);
+                for (std::size_t p = 0; p < colors[i]->pixels.size(); ++p) {
+                    if (p % 4 == 3) continue;
+                    colors[i]->pixels[p] = std::uint8_t(std::min(float(colors[i]->pixels[p]) * gain + 0.5f, 255.0f));
+                }
                 for (std::size_t p = 3; !clearSkin[i] && p < colors[i]->pixels.size(); p += 4) colors[i]->pixels[p] = 255;
             }
             if (!colors[i]) return;

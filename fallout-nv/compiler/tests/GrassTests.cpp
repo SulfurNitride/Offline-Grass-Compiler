@@ -226,9 +226,15 @@ namespace
         for (const int value : { -4, -4, 3, 3 }) add(std::int16_t(value));
         add(4);
         Picture red{ 64, 64, std::vector<std::uint8_t>(64 * 64 * 4, 255) };
-        for (std::size_t i = 0; i < red.pixels.size(); i += 4) red.pixels[i + 1] = red.pixels[i + 2] = 0;
+        for (std::size_t i = 0; i < red.pixels.size(); i += 4) {
+            red.pixels[i] = 120;
+            red.pixels[i + 1] = red.pixels[i + 2] = 0;
+        }
         const auto dds = EncodeDds(red, true, 1);
+        for (std::size_t i = 0; i < red.pixels.size(); i += 4) red.pixels[i] = 180;
         const auto source = ogc::CreateInMemoryAssetSource("test", {
+            { "meshes/house.nif", bytes(Square(3, "textures\\light.dds")) },  // half as bright again as from afar
+            { "textures/light.dds", bytes(EncodeDds(red, true, 1)) },
             { "lodsettings/test.dlodsettings", bytes(settings) },
             { "meshes/house_lod.nif", bytes(Square(3, "Data\\textures\\red.dds")) },
             { "meshes/big.nif", bytes(Square(1, "textures\\red.dds")) },
@@ -285,6 +291,14 @@ namespace
             files.contains("Test.Level4.X-4.Y-4.nif") && files.contains("Test.Buildings.dds") && files.contains("Test.Buildings_n.dds"),
             "files of distant objects");
         if (files.size() != 6) return;
+        const auto atlas = DecodeDds(std::as_bytes(std::span(files.at("Test.Buildings.dds"))));
+        Check(bool(atlas), "the atlas can be read");
+        if (!atlas) return;
+        int brightest = 0;
+        for (std::size_t i = 0; i + 3 < atlas->pixels.size(); i += 4) {
+            if (atlas->pixels[i + 1] < 20) brightest = std::max(brightest, int(atlas->pixels[i]));
+        }
+        Check(brightest > 135 && brightest < 190, "a texture for afar gets the brightness of the real object");
         const auto& tile = files.at("Test.Level4.X0.Y0.nif");
         const auto shapes = ReadModelShapes(NewVegas(), std::as_bytes(std::span(tile)));
         const auto nif = ogc::DecodeFalloutNifBlockDirectory(std::as_bytes(std::span(tile)));

@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-23 - New Vegas: distant objects as bright as the real ones
+
+- Rail tracks were nearly black from afar: their LOD textures are about a third darker than the real models. Each distant
+  texture now gets the brightness of the objects that use it. [Rule and limits](experiments/E-fnv-object-lod.md#brightness).
+- Found why objects flicker when a cell loads: the game draws both versions for 1.2 s.
+  [Not fixed](experiments/E-fnv-object-lod.md#the-change-to-the-real-object).
+
 ## 2026-12-23 - New Vegas: lighter distant land
 
 - `--lod-detail high|medium|low`, also in the Mod Organizer window. The default is now medium: half the triangles of before
