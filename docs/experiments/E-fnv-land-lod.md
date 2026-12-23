@@ -1,8 +1,8 @@
 # Experiment: land LOD for New Vegas
 
-- Status: Built, measured and seen in game from a height
+- Status: Built, measured and seen in game, from a height and on a fast flight over the ground
 - Priority: P1
-- Closes when: seen while walking over tile borders, and with distant grass
+- Closes when: seen with distant grass, and at walking speed
 
 ## Question
 
@@ -46,6 +46,26 @@ of each set, nine views from a height at four places):
 - Median frame time 0.58 to 1.94 ms, within 0.08 ms of the game's own land and 0.05 ms of xLODGen's in every view.
   The slowest 1% of frames varies too much from run to run to compare.
 - Committed memory 32 to 43 MB more than with the game's land, 26 to 36 MB more than with xLODGen's.
+
+### Across the Mojave
+
+**Confirmed** (2026-12-23, 3840x2160, Radeon RX 9070 XT): 67 cells in 77 s, 250 units above the ground, from Goodsprings by
+Primm, Novac and Helios to New Vegas. Two runs of each set:
+
+| | the game | xLODGen | ours |
+|---|---:|---:|---:|
+| mean frame, ms | 2.96, 2.96 | 2.98, 3.00 | 3.17, 3.17 |
+| slowest 1% of frames from, ms | 5.27, 5.48 | 5.40, 5.83 | 5.63, 5.71 |
+| frames 4 ms over the median around them | 205, 217 | 207, 219 | 197, 204 |
+| most memory at the five labels, MB | 492, 496 | 508, 502 | 516, 504 |
+
+- Ours costs 0.2 ms a frame here, and no more jumps. **Inference:** the triangles; fewer would be cheaper.
+- 19 pictures on the way with ours: no cracks or holes seen.
+- In one the ground at the camera has the distant texture. It is the same with the game's and xLODGen's land after
+  that flight, also 11 s later, and with none of them after `cow` to the place. So it is not from our files.
+  **Unknown:** why the game does not change it.
+- One more run, with the game's own land, crashed (C0000417, `WastelandShrub01.spt` on the stack). It did not
+  happen again. **Unknown:** why.
 
 ## How the game does it
 
@@ -100,7 +120,7 @@ Read on 2026-12-23:
 
 ## Not done
 
-- **Unknown:** the change of level while walking, distant grass on it, and how it is on a slow graphics card.
+- **Unknown:** how the change of level looks in motion (only still pictures were compared), distant grass on it, and how it is on a slow graphics card.
 - **Unknown:** Fallout 3 and Tale of Two Wastelands.
 - Textures of Mojave roads and rocks have no pattern of their own from afar, only mean colours.
 - Objects and trees.
