@@ -66,6 +66,7 @@ find "${stage}/offline_grass_compiler/bin" -mindepth 1 -type d -exec rm -rf {} +
 fi
 chmod +x "${stage}/offline_grass_compiler/bin/"*
 cp "${root}/LICENSE" "${stage}/offline_grass_compiler/"
+cp "${root}/third_party/meshoptimizer/LICENSE.md" "${stage}/offline_grass_compiler/LICENSE-meshoptimizer.md"
 rm -f "${out}"
 # zip keeps the Linux compiler's executable bit.
 python3 - "${stage}" "${out}" <<'PY'

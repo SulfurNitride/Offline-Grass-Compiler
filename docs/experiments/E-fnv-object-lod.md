@@ -21,8 +21,8 @@ toggle of Fallout 3.
 **What we add:**
 
 - Every object from 1,000 units in the `.High` files too: some 30,000 units away it is still 40 pixels wide at 1440p. Plugins mark too few.
-- A model for objects from 400 units that have none, such as trucks and excavator buckets (at first from 1,000). It has few points and
-  a painted texture, **an approximation**: seen up close it is plain. Not for stand-ins (`imposter`), effects, lights,
+- A model for objects from 400 units that have none, such as trucks and excavator buckets (at first from 1,000). It has [fewer triangles](#fewer-triangles)
+  and a painted texture, **an approximation**. Not for stand-ins (`imposter`), effects, lights,
   wires and the monorail's engines, which are known **by name**: a mod's own could slip through.
 - Placed water (PWAT), such as the ponds of Quarry Junction, and the contents of three cities. See below.
 - No faces under the land or water. We compare with the land of the plugins, not with the distant land.
@@ -150,18 +150,24 @@ path finding of an NPC; none of our code in the trace). Six fast flights over th
 **Also tried:** moving the distant blocks 2% and 5% back for that time (enlarged around the camera, so that they look the same). The real
 objects then cover them, but the game draws them too dark while they fade in, and they still jump at the end. Not kept.
 
-## A better way to simplify
+## Fewer triangles
 
-**Confirmed** by measuring, not built yet: meshoptimizer (`67a14bf`, MIT, `meshopt_simplify` with pruning) against our `SimplifyModel`, on the 352
-models we make for the Mojave, each with no more triangles than ours. 400 points on each surface, distance to the other one, as a part of the size:
+Our models are made with `meshopt_simplify` (`third_party/meshoptimizer`, `67a14bf`), before they are painted. Points at one place are made one first.
+Triangles go as long as the model stays within 4 units of the real one, about a pixel at 4K where distant objects begin, but 256 may always stay.
 
-| | real surface to ours, median | our surface to the real one, median |
-|---|---:|---:|
-| 30 rocks: ours / meshoptimizer | 1.00% / 0.55% | 0.86% / 0.47% |
-| 322 others: ours / meshoptimizer | 0.71% / 0.30% | 0.35% / 0.13% |
+**Confirmed** by measuring the 352 models we make for the Mojave, 300 points on each surface, medians in units and degrees:
 
-It is closer for 288 of the 352. In the worst tenth of the others it loses a little more (10.1% against 8.7%): thin parts go. **Unknown:** whether it gives the same bytes
-on Windows and Linux.
+| | triangles, all | real to ours | ours to real | direction of faces |
+|---|---:|---:|---:|---:|
+| one point for each box of a grid (before) | 70,800 | 5.49 | 3.11 | 24.3 |
+| meshoptimizer, as many triangles | 68,777 | 2.69 | 1.09 | 16.1 |
+| the same, weighing normals too | 68,708 | 3.09 | 1.14 | 18.5 |
+| within 4 units, at least 256 (now) | 217,105 | 0.31 | 0.19 | 3.1 |
+
+- Weighing normals does not help, so we do not. With an error limit alone, thin things vanish: hence the 256.
+- 7 models come out less close than before, among them a clothesline and a destroyed scaffold: thin parts still go first.
+- **Confirmed** in game: the scaffolds at REPCONN and on Hoover Dam now look like the real ones. 5 threads, all threads and Windows give the same bytes.
+- **Cost:** flights at 4K take 7.77 and 7.73 ms (median), before 7.71 and 7.69; 20 to 30 MB more memory; 10% bigger meshes.
 
 ## Limits
 

@@ -6,6 +6,8 @@
 #include "ogc/collision/NgioCollisionWorld.h"
 #include "ogc/gamebryo/Objects.h"
 
+#include <meshoptimizer.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -28,8 +30,10 @@ namespace ogc::gamebryo
         // Objects of this size are also shown in the far range, the High files, which begin
         // some 30,000 units away: there it is still 40 pixels wide on a 1440p screen.
         constexpr float kLandmark = 1000.0f;
-        constexpr float kDetail = 48.0f, kParts = 24.0f;            // of a model we make
-        constexpr float kRockDetail = 96.0f, kRockParts = 10.0f;
+        // Of a model we make: units it may be off, a pixel at 4K where distant objects begin,
+        // and triangles it may always have: thin things go first.
+        constexpr float kError = 4.0f;
+        constexpr std::size_t kFewest = 256;
         constexpr int kLargestTexture = 1024, kLargestAtlas = 8192, kOneAtlas = 4096;
         constexpr std::size_t kMostSolid = 2, kMostClear = 1;       // atlases of that size
         constexpr std::size_t kMost = 65535;      // points, and triangles, of one shape
@@ -604,21 +608,82 @@ namespace ogc::gamebryo
             return out;
         }
 
-        // Our own model: few points, with the colours of its textures.
-        std::vector<ModelShape> Simplified(const std::vector<ModelShape>& shapes, float detail)
+        // Our own model: fewer triangles, with the colours of its textures at the points. As
+        // many go as leave it within `error` units of the real one, but not below kFewest.
+        std::vector<ModelShape> Simplified(const std::vector<ModelShape>& shapes, float error)
         {
-            const auto mesh = SimplifyModel(shapes, detail);
+            struct Point
+            {
+                std::array<float, 3> color{};
+                float count{};
+            };
+            // One point for all that are at one place, or each part would keep its own edges.
+            std::map<std::array<float, 3>, std::uint32_t> known;
+            std::vector<std::array<float, 3>> positions;
+            std::vector<Point> points;
+            std::vector<unsigned> indices;
+            for (const auto& shape : shapes) {
+                for (const auto& triangle : shape.triangles) {
+                    std::array<unsigned, 3> corner{};
+                    bool good = true;
+                    for (std::size_t k = 0; k < 3; ++k) {
+                        const auto& vertex = shape.vertices[triangle[k]];
+                        for (const float value : vertex.position) good &= std::isfinite(value);
+                        if (!good) break;
+                        const auto [found, added] = known.try_emplace(vertex.position, std::uint32_t(positions.size()));
+                        if (added) {
+                            positions.push_back(vertex.position);
+                            points.emplace_back();
+                        }
+                        corner[k] = found->second;
+                        for (std::size_t c = 0; c < 3; ++c) points[corner[k]].color[c] += vertex.color[c];
+                        points[corner[k]].count += 1;
+                    }
+                    if (!good || corner[0] == corner[1] || corner[1] == corner[2] || corner[0] == corner[2]) continue;
+                    indices.insert(indices.end(), corner.begin(), corner.end());
+                }
+            }
+            if (indices.empty()) return {};
+            indices.resize(meshopt_simplify(indices.data(), indices.data(), indices.size(), positions[0].data(), positions.size(),
+                sizeof positions[0], std::min(kFewest * 3, indices.size()), error, meshopt_SimplifyErrorAbsolute, nullptr));
+
+            // A point has a normal for each of the six ways its triangles face: edges stay sharp.
             ModelShape out;
             out.texture = kWhite;
-            for (const auto& vertex : mesh.vertices) {
-                ShapeVertex v;
-                v.position = vertex.position;
-                v.normal = vertex.normal;
-                v.color = vertex.color;
-                v.uv = { 0.5f, 0.5f };
-                out.vertices.push_back(v);
+            std::map<std::pair<unsigned, int>, std::uint32_t> corners;
+            for (std::size_t t = 0; t < indices.size(); t += 3) {
+                const auto &a = positions[indices[t]], &b = positions[indices[t + 1]], &c = positions[indices[t + 2]];
+                std::array<float, 3> e{}, f{};
+                for (std::size_t i = 0; i < 3; ++i) {
+                    e[i] = b[i] - a[i];
+                    f[i] = c[i] - a[i];
+                }
+                const std::array<float, 3> normal{ e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0] };
+                std::size_t axis = 0;
+                for (std::size_t i = 1; i < 3; ++i) {
+                    if (std::abs(normal[i]) > std::abs(normal[axis])) axis = i;
+                }
+                std::array<std::uint32_t, 3> triangle{};
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const auto index = indices[t + k];
+                    const auto [found, added] = corners.try_emplace({ index, int(axis) * 2 + (normal[axis] < 0) }, std::uint32_t(out.vertices.size()));
+                    if (added) {
+                        ShapeVertex v;
+                        v.position = positions[index];
+                        for (std::size_t i = 0; i < 3; ++i) v.color[i] = points[index].color[i] / points[index].count;
+                        v.uv = { 0.5f, 0.5f };
+                        out.vertices.push_back(v);
+                    }
+                    for (std::size_t i = 0; i < 3; ++i) out.vertices[found->second].normal[i] += normal[i];
+                    triangle[k] = found->second;
+                }
+                out.triangles.push_back(triangle);
             }
-            for (const auto& t : mesh.triangles) out.triangles.push_back({ t[0], t[1], t[2] });
+            for (auto& v : out.vertices) {
+                const float length = std::sqrt(v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2]);
+                if (!(length > 0)) v.normal = { 0, 0, 1 };
+                else for (auto& value : v.normal) value /= length;
+            }
             AddDirections(out);
             if (out.triangles.empty()) return {};
             return { std::move(out) };
@@ -744,9 +809,8 @@ namespace ogc::gamebryo
                 if (size * biggest.at(path) < (ofCities.contains(path) ? kCitySmallest : kSmallest)) return;
                 const auto real = shapes;
                 PaintModel(shapes, assets, model.notes);
-                const bool rock = path.find("rock") != std::string::npos;
                 model.made = true;
-                model.shapes = Simplified(shapes, rock ? std::max(kRockDetail, size / kRockParts) : std::max(kDetail, size / kParts));
+                model.shapes = Simplified(shapes, kError / std::max(biggest.at(path), 0.1f));
                 PaintAnew(model, path, real, biggest.at(path), skins);
             } catch (const std::runtime_error& error) {
                 model.shapes.clear();

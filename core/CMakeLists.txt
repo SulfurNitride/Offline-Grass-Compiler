@@ -83,6 +83,15 @@ endif()
 # The compiler of the games that have no grass files of their own: Oblivion,
 # Fallout 3 and New Vegas. A game adds its Game.h description and a main().
 find_package(Threads REQUIRED)
+# Not our code: without our warnings, but with the same strict arithmetic.
+add_library(offline_grass_meshoptimizer STATIC
+    ../third_party/meshoptimizer/simplifier.cpp
+    ../third_party/meshoptimizer/allocator.cpp
+)
+target_include_directories(offline_grass_meshoptimizer SYSTEM PUBLIC ../third_party/meshoptimizer)
+if(NOT MSVC)
+    target_compile_options(offline_grass_meshoptimizer PRIVATE -fno-fast-math -ffp-contract=off)
+endif()
 add_library(
     offline_grass_gamebryo
     src/gamebryo/CacheWriter.cpp
@@ -99,7 +108,7 @@ add_library(
     src/gamebryo/World.cpp
 )
 add_library(OfflineGrass::Gamebryo ALIAS offline_grass_gamebryo)
-target_link_libraries(offline_grass_gamebryo PUBLIC OfflineGrass::Core Threads::Threads)
+target_link_libraries(offline_grass_gamebryo PUBLIC OfflineGrass::Core Threads::Threads PRIVATE offline_grass_meshoptimizer)
 if(NOT MSVC)
     target_compile_options(offline_grass_gamebryo PRIVATE -Wall -Wextra -Werror)
 endif()

@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-23 - New Vegas: distant models closer to the real shape
+
+- The models we make are simplified with [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT, now in `third_party/`) instead of our own
+  grid: typically 0.3 units off instead of 5.5. Scaffolds no longer melt. [Measured](experiments/E-fnv-object-lod.md#fewer-triangles).
+
 ## 2026-12-23 - New Vegas: walls, ponds and the inside of Camp McCarran from afar
 
 - Fixed: Camp McCarran's walls were gone from afar, and a casino in Primm was see-through. Painting cut holes where it found nothing
