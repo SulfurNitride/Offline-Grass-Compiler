@@ -243,6 +243,21 @@ Triangles go as long as the model stays within 4 units of the real one, about a 
 - **Confirmed** in game: the scaffolds at REPCONN and on Hoover Dam now look like the real ones. 5 threads, all threads and Windows give the same bytes.
 - **Cost:** flights at 4K take 7.77 and 7.73 ms (median), before 7.71 and 7.69; 20 to 30 MB more memory; 10% bigger meshes.
 
+## Things that move or shine
+
+**Status:** not started, on the [roadmap](../ROADMAP.md#new-vegas-lod). We make no `.esp`.
+
+The game shows the lights of the Strip from afar with references it calls imposters. **Confirmed** in the records:
+
+- the reference is persistent (0x400) and has `XSRF` with flag 2 (xEdit `53bfa88`, `wbDefinitionsFNV.pas:7649`);
+- a region with data of type 8 lists it in `RDID` (the same file, 7827 and 7897). 239 of the 243 in the Mojave of the test setup are in such a list.
+
+**Inference:** it is shown while the player is in that region. LOD Fixes (`ac3c3b6`, `main.cpp:257`) keeps imposters animated.
+All five windmill models have an animation; there are 28 windmills in the Mojave, 4 of them `spinningwindmill.nif`.
+
+**Hypothesis:** our game plugin could do it without an `.esp`, by marking references while the game loads, or by showing the real model itself.
+Closed by one windmill that turns, seen from beyond the loaded cells, and is not there twice from near.
+
 ## Limits
 
 - Pieces that see-through textures make up by more than half are left out of our models: mesh fences, wires.

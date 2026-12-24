@@ -6,6 +6,7 @@
   [How](experiments/E-fnv-object-lod.md#glow).
 - Trees have a trunk and branches from afar, made from the real ones, in place of two crossed pictures. The far range keeps the pictures.
 - Trees that are crossed pictures are shown in the far range from 300 units: the hills around Jacobstown were half bare.
+- Windmills that turn and signs that shine from afar are on the [roadmap](ROADMAP.md#new-vegas-lod): the game's own way needs an `.esp`, which we do not make.
 - What stands on the Strip keeps its shape from outside. It was half as wide as it should be; now only the streets are.
 
 ## 2026-12-23 - New Vegas: lakes stay, and no distant walls beside real ones
