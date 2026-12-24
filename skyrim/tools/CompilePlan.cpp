@@ -25,7 +25,11 @@ int main(int argc, char** argv)
         return EXIT_FAILURE;
     }
 
+    const bool list = cli.options.listWorldspaces;
     ogc::CompileRun run(std::move(cli.options));
+    if (list) {
+        return run.ListWorldspaces() ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
     if (!run.Generate()) {
         return EXIT_FAILURE;
     }

@@ -64,6 +64,13 @@ namespace ogc
             "      --ngio-grass-cliffs             NGIO Grass-cliffs-enabled: grass under a cliff\n"
             "                                      form moves up onto it (research; unverified).\n"
             "      --ngio-grass-cliff-forms LIST   NGIO Grass-cliffs-forms (default: NGIO's list).\n"
+            "      --only-worldspaces LIST         NGIO Only-pregenerate-world-spaces: build only\n"
+            "                                      these worldspaces (EditorID;EditorID;...).\n"
+            "      --skip-worldspaces LIST         NGIO Skip-pregenerate-world-spaces: build all\n"
+            "                                      but these. Ignored with --only-worldspaces.\n"
+            "      --list-worldspaces              List the worldspaces (worldspace-choice events,\n"
+            "                                      last), and which of them the two options above\n"
+            "                                      select. Writes nothing; needs only plugins.\n"
             "  @FILE                              Read more arguments from FILE, one per line.\n"
             "      --threads N                     Worker threads for per-cell work (default:\n"
             "                                      one per hardware thread; 1 runs serially).\n"
@@ -85,8 +92,8 @@ namespace ogc
             "      --texture-pct-threshold F       Override fTexturePctThreshold with finite float F.\n"
             "\n"
             "Options must precede the explicit plugin load order (at least one plugin).\n"
-            "All winning primary-LAND jobs that NGIO's schedule loads are built; NGIO's\n"
-            "skip/only worldspace filters are not applied.\n"
+            "All winning primary-LAND jobs that NGIO's schedule loads are built, in every\n"
+            "worldspace unless --only-worldspaces or --skip-worldspaces is given.\n"
             "Successful help/version output is human-readable control\n"
             "output; schema-1 NDJSON applies to execution and execution-error runs.\n";
 
@@ -228,6 +235,21 @@ namespace ogc
                         index += 2u;
                         continue;
                     }
+                }
+                if (option == "--only-worldspaces" || option == "--skip-worldspaces") {
+                    // May be empty, as in NGIO's settings.
+                    if (index + 1u >= arguments.size()) {
+                        return Invalid(index, "option " + std::string(option) + " requires a value");
+                    }
+                    (option == "--only-worldspaces" ? options.onlyWorldspaces :
+                        options.skipWorldspaces) = arguments[index + 1u];
+                    index += 2u;
+                    continue;
+                }
+                if (option == "--list-worldspaces") {
+                    options.listWorldspaces = true;
+                    ++index;
+                    continue;
                 }
                 if (option == "--improved") {
                     options.improved = true;
@@ -433,6 +455,10 @@ namespace ogc
                 return Invalid(
                     arguments.size(),
                     "at least one plugin input is required");
+            }
+            if (options.listWorldspaces) {
+                options.improvedAudit.reset();  // nothing is written
+                return result;
             }
             if (options.outputGrassDirectory.empty()) {
                 return Invalid(arguments.size(), "--generate-grass is required");

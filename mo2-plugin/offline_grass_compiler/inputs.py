@@ -252,6 +252,9 @@ NGIO_DEFAULTS = {
     ("GrassConfig", "Overwrite-min-grass-size"): "-1",
     ("GrassConfig", "Super-dense-grass"): "false",
     ("GrassConfig", "Global-grass-scale"): "1",
+    ("GrassConfig", "Skip-pregenerate-world-spaces"):
+        "DLC2ApocryphaWorld;DLC01Boneyard;WindhelmPitWorldspace",
+    ("GrassConfig", "Only-pregenerate-world-spaces"): "",
     ("RayCastConfig", "Ray-cast-enabled"): "true",
     ("RayCastConfig", "Ray-cast-height"): "150",
     ("RayCastConfig", "Ray-cast-depth"): "5",
@@ -360,6 +363,15 @@ class NgioSettings:
     @property
     def grass_cliffs(self) -> bool:
         return self.flag("RayCastConfig", "Grass-cliffs-enabled")
+
+    def worldspaces(self) -> tuple[list[str], list[str]]:
+        """The worldspaces NGIO makes grass caches for: (only these, all but
+        these). The second is empty when the first is not, as NGIO ignores it."""
+        def names(key: str) -> list[str]:
+            # NGIO's trim removes quotes; its split keeps spaces.
+            return [n for n in self.raw("GrassConfig", key).strip('"\r\v\n').split(";") if n]
+        only = names("Only-pregenerate-world-spaces")
+        return only, [] if only else names("Skip-pregenerate-world-spaces")
 
     def ray_values(self) -> dict:
         """The ray-cast settings as NGIO reads them, by INI key."""

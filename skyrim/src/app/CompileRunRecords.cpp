@@ -159,7 +159,8 @@ namespace ogc
                     FormKeyText(formKey) + ": " + runtimeFormId.error);
                 return false;
             }
-            const bool modelMissing = SkipGrassModel(formKey, grass.model);
+            const bool modelMissing = !cli.listWorldspaces &&
+                SkipGrassModel(formKey, grass.model);
             baseLandGrassDefinitions.push_back(
                 BaseLandGrassDefinition{
                     formKey,

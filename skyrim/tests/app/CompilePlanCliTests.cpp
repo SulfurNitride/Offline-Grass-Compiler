@@ -59,7 +59,7 @@ namespace
                 Contains(helpText, "--max-grass-types-per-texure") &&
                 Contains(helpText, "iMaxGrassTypesPerTexure") &&
                 Contains(helpText, "All winning primary-LAND jobs") &&
-                Contains(helpText, "worldspace filters are not applied") &&
+                Contains(helpText, "--skip-worldspaces LIST") &&
                 Contains(helpText, "schema-1 NDJSON"),
             "help text contains stable control essentials");
 
@@ -249,6 +249,23 @@ namespace
             "a plugin load order is required");
     }
 
+    void TestWorldspaceOptions()
+    {
+        const auto filtered = ParseBuild({
+            "--only-worldspaces", "", "--skip-worldspaces", "A;b", "plugin.esm",
+        });
+        Require(static_cast<bool>(filtered) && filtered.options.onlyWorldspaces.empty() &&
+                filtered.options.skipWorldspaces == "A;b" && !filtered.options.listWorldspaces,
+            "worldspace lists are kept as given and may be empty");
+        const auto list = Parse({ "--list-worldspaces", "--only-worldspaces", "A", "plugin.esm" });
+        Require(static_cast<bool>(list) && list.options.listWorldspaces &&
+                list.options.onlyWorldspaces == "A",
+            "the list needs no mode, output or asset source");
+        Require(Parse({ "--list-worldspaces" }).status ==
+                ogc::CompilePlanCliStatus::invalidInput,
+            "the list needs a plugin");
+    }
+
     void TestObjectAwareOptions()
     {
         const auto parsed = Parse({
@@ -304,6 +321,7 @@ int main()
     TestAliasProvenance();
     TestValidationFailures();
     TestGenerationConstraints();
+    TestWorldspaceOptions();
     TestObjectAwareOptions();
     return EXIT_SUCCESS;
 }

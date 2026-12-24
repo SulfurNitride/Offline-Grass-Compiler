@@ -739,8 +739,10 @@ namespace ogc
             ","
             "\"scheduling_policy\":\"deterministic-offline-worldspace-y-x\","
             "\"worldspace_scope\":\"all-winning-primary-land-jobs\","
-            "\"ngio_worldspace_filter_status\":\"not-applied\","
-            "\"ngio_direct_task_grid_status\":\"applied\","
+            "\"ngio_worldspace_filter_status\":" +
+            JsonString(cli.onlyWorldspaces.empty() && cli.skipWorldspaces.empty() ?
+                "not-applied" : "applied") +
+            ",\"ngio_direct_task_grid_status\":\"applied\","
             "\"elapsed_seconds\":" + std::to_string(SecondsSince(started)));
         // Cells left out are reported (failed-cells, landscape-failure) and do
         // not fail the run.

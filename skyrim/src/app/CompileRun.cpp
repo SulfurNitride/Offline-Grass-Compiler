@@ -23,6 +23,17 @@ namespace ogc
     {
     }
 
+    // The winning records grass depends on.
+    bool CompileRun::IndexRecords()
+    {
+        phases.Mark("index-records");
+        if (!IndexWorldspaces() || !IndexGrasses()) {
+            return false;
+        }
+        IndexWorldspaceWater();
+        return IndexLandscapeTextures() && IndexCells();
+    }
+
     bool CompileRun::Generate()
     {
         // Inputs: settings, plugins, archives.
@@ -36,13 +47,7 @@ namespace ogc
             return false;
         }
 
-        // The winning records grass depends on.
-        phases.Mark("index-records");
-        if (!IndexWorldspaces() || !IndexGrasses()) {
-            return false;
-        }
-        IndexWorldspaceWater();
-        if (!IndexLandscapeTextures() || !IndexCells()) {
+        if (!IndexRecords() || !SelectWorldspaces()) {
             return false;
         }
 

@@ -51,6 +51,8 @@ class OfflineGrassCompilerTool(mobase.IPluginTool):
         return [
             mobase.PluginSetting("mode", "vanilla or ngio", "vanilla"),
             mobase.PluginSetting("extend_grass_count", "auto, on or off", "auto"),
+            mobase.PluginSetting("skip_worldspaces", "Worldspaces not to build, a JSON list "
+                                 "(empty: as NGIO's settings say)", ""),
             mobase.PluginSetting("enable_mod", "Enable the output mod when finished", True),
             mobase.PluginSetting("output_mod", "Output mod name", "Offline Grass Cache"),
             mobase.PluginSetting("compiler_path", "offline_compile_plan path (empty: bundled)", ""),

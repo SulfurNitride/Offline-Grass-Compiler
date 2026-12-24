@@ -55,7 +55,8 @@ offline_compile_plan --mode object-aware --generate-grass /abs/path/Grass @input
 ```
 
 Use `--mode engine-matching` for Match Vanilla, add `--ngio-grass-cliffs`
-for cliffs or `--improved` for Improved. `offline_compile_plan --help` lists every option. In game, keep
+for cliffs or `--improved` for Improved. `--only-worldspaces` and `--skip-worldspaces` choose what is built;
+`offline_compile_plan --list-worldspaces @inputs.txt` lists what there is. `offline_compile_plan --help` lists every option. In game, keep
 NGIO installed with *Use-grass-cache* on.
 
 ## Slow writing on Windows

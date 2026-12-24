@@ -346,8 +346,10 @@ namespace ogc
                 CgidTypeDuplicationPolicyText(typeDuplicationPolicy))) +
             ",\"missing_ltex_policy\":\"allow-unresolved-ltex-explicit-opt-in\""
             ",\"worldspace_scope\":\"all-winning-primary-land-jobs\","
-            "\"ngio_worldspace_filter_status\":\"not-applied\","
-            "\"ngio_direct_task_grid_status\":\"applied\"");
+            "\"ngio_worldspace_filter_status\":" +
+            JsonString(cli.onlyWorldspaces.empty() && cli.skipWorldspaces.empty() ?
+                "not-applied" : "applied") +
+            ",\"ngio_direct_task_grid_status\":\"applied\"");
     }
 
     // --self-check: assembles the cell a second time and compares.

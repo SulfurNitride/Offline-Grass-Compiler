@@ -22,8 +22,6 @@ with NGIO's `Only-load-from-cache` on.
 
 - NGIO's `Ray-cast-texture-forms`, `*_NGIO.ini` object configs and
   Super-dense-grass. The MO2 plugin warns when they are set.
-- NGIO's list of worldspaces to skip or build: every worldspace its schedule
-  loads is built.
 - Improved together with grass cliffs.
 - Seasons of Skyrim. NGIO has one cache file per cell and none per season.
   Grass Cache Helper NG 1.0.3 has names for season files (`.WIN.cgid`, …) in

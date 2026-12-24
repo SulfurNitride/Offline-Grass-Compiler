@@ -26,9 +26,20 @@ class BuildOptions:
     skip_unreadable: bool = False
     grass_cliffs: bool = False
     ray_arguments: list[str] = field(default_factory=list)
+    only_worldspaces: list[str] = field(default_factory=list)
+    skip_worldspaces: list[str] = field(default_factory=list)
     footprint_percent: int = 25
     trunks: bool = True
     visual: bool = True
+
+
+def worldspace_arguments(only: list[str], skip: list[str]) -> list[str]:
+    arguments = []
+    if only:
+        arguments += ["--only-worldspaces", ";".join(only)]
+    if skip:
+        arguments += ["--skip-worldspaces", ";".join(skip)]
+    return arguments
 
 
 def compiler_arguments(options: BuildOptions, grass_folder: str, inputs_file: str) -> list[str]:
@@ -38,6 +49,7 @@ def compiler_arguments(options: BuildOptions, grass_folder: str, inputs_file: st
         arguments.append("--ngio-extend-grass-count")
     if options.skip_unreadable:
         arguments.append("--skip-unreadable-grass-models")
+    arguments += worldspace_arguments(options.only_worldspaces, options.skip_worldspaces)
     if options.object_aware:
         arguments += options.ray_arguments
         if options.improved:

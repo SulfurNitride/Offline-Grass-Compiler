@@ -1,5 +1,18 @@
 # Research log
 
+## 2026-12-23 - NGIO's worldspace lists
+
+NGIO-NG `0173e22`; the lines are the same in `cae68b6`.
+
+- **Confirmed** (source): `Only-pregenerate-world-spaces` and `Skip-pregenerate-world-spaces` (`src/Config.cpp:88-89`) are split at
+  semicolons (`include/GrassControl/Util.h:94-111`), without case and with their spaces kept. If "only" has a name, "skip" is ignored
+  (`src/GidFileCache.cpp:371-401`). The defaults are in `include/GrassControl/Config.h:44-45`.
+- **Confirmed** (five base-game masters): without object checks, a filtered build has the same bytes as those files of a full build, also
+  for city worlds whose land is Tamriel's while Tamriel is off.
+- **Confirmed** (same): with object checks, 27 of 197 files differ when only Riften and Dragonsreach are built. NGIO keeps the radius
+  of its first check for the whole run, and the first worldspace is another one then: 4.5 in place of 7.95.
+- **Inference:** NGIO's own files differ in the same way. No game run with such lists was compared.
+
 ## 2026-12-23 - New Vegas' distant trees
 
 xLODGen's files, xEdit `53bfa88`, the game's code, and an atlas painted magenta in game:

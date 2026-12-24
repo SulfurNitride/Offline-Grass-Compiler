@@ -60,6 +60,12 @@ namespace ogc
         // compiler cannot read, like a missing one, instead of stopping.
         bool skipUnreadableGrassModels{};
         std::optional<std::string> ngioGrassCliffForms;
+        // NGIO's Only- and Skip-pregenerate-world-spaces: editor IDs separated
+        // by semicolons. With a name in the first, the second is ignored.
+        std::string onlyWorldspaces;
+        std::string skipWorldspaces;
+        // --list-worldspaces: report the worldspaces and write nothing.
+        bool listWorldspaces{};
         bool replaceExisting{};
         bool ngioExtendGrassCount{};
         // Worker threads for per-cell work; 0 means one per hardware thread.

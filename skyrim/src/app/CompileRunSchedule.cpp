@@ -163,9 +163,6 @@ namespace ogc
     {
         phases.Mark("ngio-schedule");
         // Each world's schedule is independent; simulate them in parallel.
-        for (const auto& entry : worldspaceDefinitions) {
-            worldOrder.push_back(&entry);
-        }
         const std::set<std::array<std::int32_t, 2>> noCells;
         schedules.resize(worldOrder.size());
         std::vector<float> scheduleSeconds(worldOrder.size(), -1.0F);

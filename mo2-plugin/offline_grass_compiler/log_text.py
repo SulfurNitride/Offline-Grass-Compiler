@@ -225,6 +225,14 @@ def event_lines(event: dict, *, skip_unreadable: bool, windows: bool) -> list[st
             lines.append(f"Ignoring {event['ignored_instances']:,} objects (Ray-cast-ignore-forms).")
     elif kind == "object-aware-summary" and event.get("cliff_relocations"):
         lines.append(f"Moved {event['cliff_relocations']:,} grass placements onto cliffs.")
+    elif kind == "worldspace-filter":
+        skipped = event.get("skipped") or []
+        shown = ", ".join(skipped[:8]) + (f" and {len(skipped) - 8} more" if len(skipped) > 8 else "")
+        lines.append(f"Building {event.get('selected', 0):,} worldspaces" +
+                     (f"; left out: {shown}." if skipped else "."))
+        if event.get("unknown"):
+            lines.append("Worldspaces chosen or left out that are not in this load order: " +
+                         ", ".join(event["unknown"]) + ".")
     elif kind == "missing-grass-model":
         lines.append(missing_model_text(event))
     elif kind == "failed-cells":

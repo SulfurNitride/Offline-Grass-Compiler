@@ -45,6 +45,12 @@ your game's zip (`OfflineGrassCompiler-Skyrim-…`, `-FalloutNV-…` or `-Oblivi
   names the file, the mod that supplies it and why
   (`--skip-unreadable-grass-models`). Off, the build stops at the first one.
   Please report such files; *Copy log* copies the whole log.
+- **Worldspaces**: preset from NGIO's `Only-pregenerate-world-spaces` and
+  `Skip-pregenerate-world-spaces`. *Choose…* scans the load order (a few
+  seconds) and shows a toggle for each worldspace with grass. *Save* keeps your
+  choice in place of NGIO's lists; worldspaces of mods added later are on.
+  *Use NGIO's settings* goes back. Every build replaces the whole cache, so a
+  worldspace that is off has no cache files.
 - **After building**: *Ask* (default), *Pack into a BSA with an ESL plugin*
   or *Keep loose files*. Packing puts the caches into `<mod>.bsa` with an
   empty light plugin `<mod>.esp` that makes the game load it (light plugins
@@ -133,7 +139,7 @@ nothing else in them.
 ## Code and tests
 
 `window.py` is what the windows share, `dialog.py` the Skyrim window, `cache_window.py` the one
-for New Vegas and Oblivion, whose differences are in `new_vegas.py` and `oblivion.py`. `runner.py` builds the
+for New Vegas and Oblivion, whose differences are in `new_vegas.py` and `oblivion.py`. `worldspaces.py` is Skyrim's worldspace chooser. `runner.py` builds the
 command line and runs the compiler, `log_text.py` words the log, `inputs.py`
 reads the profile and NGIO's settings, and `bsa_pack.py` packs the archive.
 

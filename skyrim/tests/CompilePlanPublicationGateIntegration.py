@@ -557,7 +557,7 @@ def check_published_grass(compiler: Path, root: Path, fixture: object) -> None:
     require([leaf.read_bytes() for leaf in leaves(grass)] == [control_bytes], "the same bytes")
 
     # NGIO-NG cae68b6 Config.h:44 skips this worldspace by default; the
-    # compiler does not apply NGIO's worldspace filters.
+    # compiler does so only when told to.
     code, rows, grass = run_case(
         compiler, root, "ngio-default-skipped-world",
         nonempty_worldspace_plugin(fixture, 0, b"WindhelmPitWorldspace"), (), model,
@@ -565,6 +565,32 @@ def check_published_grass(compiler: Path, root: Path, fixture: object) -> None:
     require(code == 0, "NGIO's default-skipped name is built")
     check_preflight(rows, 1, unique_destinations=1)
     require([leaf.read_bytes() for leaf in leaves(grass)] == [control_bytes], "with equal bytes")
+
+    pit = nonempty_worldspace_plugin(fixture, 0, b"WindhelmPitWorldspace")
+    for options, selected, unknown in (
+        (("--skip-worldspaces", "Other;;windhelmpitWORLDSPACE"), 0, ["Other"]),
+        (("--skip-worldspaces", " WindhelmPitWorldspace"), 1, [" WindhelmPitWorldspace"]),
+        (("--only-worldspaces", "Other"), 0, ["Other"]),
+        (("--only-worldspaces", "windhelmpitworldspace",
+          "--skip-worldspaces", "WindhelmPitWorldspace"), 1, []),
+        (("--only-worldspaces", ";", "--skip-worldspaces", "WindhelmPitWorldspace"), 0, []),
+    ):
+        code, rows, grass = run_case(
+            compiler, root, "worldspace-filter", pit, ("--replace-existing", *options), model)
+        chosen = events(rows, "worldspace-filter")[0]
+        require(chosen["selected"] == selected and chosen["unknown"] == unknown,
+                f"{options}: {chosen}")
+        # An empty choice is an error, not an empty cache.
+        require(code == (0 if selected else 1), f"{options}: exit code {code}")
+        require(len(events(rows, "error")) == 1 - selected, f"{options}: errors")
+        if selected:
+            require([leaf.read_bytes() for leaf in leaves(grass)] == [control_bytes],
+                    f"{options}: with equal bytes")
+        _, rows, _ = run_case(
+            compiler, root, "worldspace-list", pit, ("--list-worldspaces", *options), model)
+        require([(row["editor_id"], row["selected"], row["grass_cells"], row["cells"])
+                 for row in events(rows, "worldspace-choice")] ==
+                [("WindhelmPitWorldspace", bool(selected), 1, 1)], f"{options}: list")
 
     # NGIO's schedule never loads this cell.
     code, rows, grass = run_case(

@@ -83,6 +83,8 @@ namespace ogc
         CompileRun& operator=(const CompileRun&) = delete;
 
         [[nodiscard]] bool Generate();
+        // --list-worldspaces: reports each worldspace instead of building.
+        [[nodiscard]] bool ListWorldspaces();
         // The closing report. False if any cell failed.
         [[nodiscard]] bool Summarize();
 
@@ -133,6 +135,8 @@ namespace ogc
 
         // Records
         [[nodiscard]] bool IndexWorldspaces();
+        [[nodiscard]] bool IndexRecords();
+        [[nodiscard]] bool SelectWorldspaces();
         [[nodiscard]] bool SkipGrassModel(
             const FormKey& formKey, const std::string& model) const;
         [[nodiscard]] bool IndexGrasses();
@@ -142,6 +146,7 @@ namespace ogc
 
         // Plan
         [[nodiscard]] bool PlanCells();
+        [[nodiscard]] bool LandNeeded(const ResolvedRecord& winner) const;
         [[nodiscard]] bool PlanLandscape(const ResolvedRecord& winner);
         void ReportBadLandscape(
             const ResolvedRecord& winner,
@@ -264,6 +269,11 @@ namespace ogc
         std::vector<WorldspaceWaterNode> worldspaceWaterNodes;
         std::map<Key, std::size_t> worldspaceNodeIndexes;
 
+        // The worldspaces to build.
+        std::vector<const std::pair<const Key, WorldspaceDefinition>*> worldOrder;
+        // With a worldspace filter: the worlds whose LAND those use.
+        std::optional<std::set<Key>> landWorlds;
+
         // --- Plan ---
         std::vector<CellJob> jobs;
         std::size_t landscapeCount{};
@@ -280,7 +290,6 @@ namespace ogc
         std::map<Key, std::set<std::array<std::int32_t, 2>>> existingCells;
         std::map<std::tuple<Key, std::int32_t, std::int32_t>, const CellDefinition*>
             childCellAt;
-        std::vector<const std::pair<const Key, WorldspaceDefinition>*> worldOrder;
         std::vector<NgioWorldTaskSchedule> schedules;  // by worldOrder
 
         // --- Objects (--mode object-aware: the Match NGIO scene, ADR 0126) ---

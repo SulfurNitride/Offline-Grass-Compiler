@@ -54,6 +54,12 @@ class LogText(unittest.TestCase):
         self.assertIn(log_text.ISSUES_URL, offered[1])
         self.assertEqual(lines({"event": "error", "message": "x"}, skip_unreadable=False), ["Error: x"])
 
+    def test_worldspace_filter(self):
+        self.assertEqual(
+            lines({"event": "worldspace-filter", "selected": 2, "skipped": ["A"], "unknown": ["B"]}),
+            ["Building 2 worldspaces; left out: A.",
+             "Worldspaces chosen or left out that are not in this load order: B."])
+
     def test_missing_model(self):
         known = lines({"event": "missing-grass-model",
                        "model_path": "meshes\\landscape\\grass\\DLC02VolcanicAshRocks01.nif"})
@@ -133,6 +139,10 @@ class LogText(unittest.TestCase):
 class CommandLine(unittest.TestCase):
     def arguments(self, **options):
         return runner.compiler_arguments(runner.BuildOptions(**options), "G", "in.txt")
+
+    def test_worldspaces(self):
+        self.assertEqual(self.arguments(only_worldspaces=["A", "B"], skip_worldspaces=["C"])[4:],
+                         ["--only-worldspaces", "A;B", "--skip-worldspaces", "C", "@in.txt"])
 
     def test_vanilla_ignores_ngio_options(self):
         self.assertEqual(self.arguments(ray_arguments=["--ngio-ray-width", "1"], grass_cliffs=True),

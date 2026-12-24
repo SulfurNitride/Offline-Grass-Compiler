@@ -22,10 +22,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 import mobase  # noqa: E402
-from PyQt6.QtCore import QDir, QEventLoop, QTimer  # noqa: E402
+from PyQt6.QtCore import QDir, QEventLoop, Qt, QTimer  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
-from offline_grass_compiler import dialog, inputs, window as build_window  # noqa: E402
+from offline_grass_compiler import (  # noqa: E402
+    dialog, inputs, runner, window as build_window, worldspaces,
+)
 
 IMPLICIT = ["Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm", "Dragonborn.esm"]
 
@@ -326,7 +328,8 @@ def main(argv):
     direct.mkdir()
     (direct / "inputs.txt").write_text("".join(a + "\n" for a in gathered.arguments), encoding="utf-8")
     ngio = inputs.read_ngio_settings(organizer)
-    ngio_options = inputs.ray_arguments(ngio.ray_values())[0] + (
+    worlds = runner.worldspace_arguments(*ngio.worldspaces())
+    ngio_options = worlds + inputs.ray_arguments(ngio.ray_values())[0] + (
         ["--ngio-grass-cliffs"] if ngio.grass_cliffs else [])
     subprocess.run([compiler, "--mode", "object-aware", *ngio_options,
                     "--generate-grass", str(direct / "Grass"),
@@ -348,7 +351,8 @@ def main(argv):
     direct2 = scratch / "direct2"
     direct2.mkdir()
     overridden = dict(ngio.ray_values(), **{"Ray-cast-ignore-grass-forms": grass})
-    subprocess.run([compiler, "--mode", "object-aware", *inputs.ray_arguments(overridden)[0],
+    subprocess.run([compiler, "--mode", "object-aware", *worlds,
+                    *inputs.ray_arguments(overridden)[0],
                     *(["--ngio-grass-cliffs"] if ngio.grass_cliffs else []),
                     "--generate-grass", str(direct2 / "Grass"), "@" + str(direct / "inputs.txt")],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
@@ -376,7 +380,8 @@ def main(argv):
               "improved: settings shown, grass cliffs hidden")
         target = scratch / ("improved-" + str(len(extra)))
         target.mkdir()
-        subprocess.run([compiler, "--mode", "object-aware", *inputs.ray_arguments(ngio.ray_values())[0],
+        subprocess.run([compiler, "--mode", "object-aware", *worlds,
+                        *inputs.ray_arguments(ngio.ray_values())[0],
                         "--improved", *extra, "--generate-grass", str(target / "Grass"),
                         "@" + str(direct / "inputs.txt")], stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=True)
@@ -386,6 +391,41 @@ def main(argv):
     check(again._improved.isChecked() and again._footprint.value() == 40 and
           not again._trunks.isChecked() and not again._visual.isChecked(),
           "improved settings are remembered")
+
+    # 3c2. The worldspace chooser: starts at NGIO's lists, saves, is
+    # remembered, and the build leaves out what is off.
+    def choose(act):
+        chooser = worldspaces.WorldspaceDialog(
+            compiler, gathered.arguments, worlds, again._skipped_worldspaces)
+        while chooser._runner.running:
+            app.processEvents(); time.sleep(0.01)
+        items = {i.text(): i for i in chooser._items()}
+        act(chooser, items)
+        chooser._on_save()
+        again._skipped_worldspaces = chooser.skipped
+        again._save_worldspaces()
+        return items
+    only, skip = ngio.worldspaces()
+    states = {}
+    def turn_off_all_but_one(chooser, items):
+        states.update({n: i.checkState() == Qt.CheckState.Checked for n, i in items.items()})
+        chooser._none.click()
+        check(not chooser._save.isEnabled(), "worldspaces: nothing on cannot be saved")
+        items["RiftenWorld"].setCheckState(Qt.CheckState.Checked)
+        check(chooser._save.isEnabled(), "worldspaces: one on can be saved")
+    items = choose(turn_off_all_but_one)
+    folded = {n.lower() for n in only or skip}
+    check(states and all(on == ((n.lower() in folded) == bool(only)) for n, on in states.items()),
+          f"worldspaces: {len(states)} listed, NGIO's lists are the start")
+    window, progress, messages = run_build(app, organizer, ngio=False, extend=False,
+                                           disable_others=False, name="OGC Test Cache",
+                                           compiler=compiler)
+    built = {n.lower().split("x")[0] for n in os.listdir(out / "Grass")}
+    check(not messages and built == {"riftenworld"}, f"worldspaces: only the chosen one is built {built}")
+    check(len(window._skipped_worldspaces) == len(items) - 1, "worldspaces: the choice is remembered")
+    choose(lambda chooser, items: chooser._reset.click())
+    check(dialog.CompilerDialog(organizer)._skipped_worldspaces is None,
+          "worldspaces: back to NGIO's settings")
 
     # 3d. Packing into a BSA with an ESL plugin (needs OGC_BSA_TOOL).
     if os.environ.get("OGC_BSA_TOOL"):
@@ -488,6 +528,7 @@ def main(argv):
     (realm / "BrokenRealm.esp").write_bytes(broken)
     ml.mods.append(FakeMod("Realm Mod", realm)); ml.active.add("Realm Mod")
     organizer.pluginList().order.append("BrokenRealm.esp")
+    organizer.settings["skip_worldspaces"] = "[]"  # all, whatever NGIO's lists say
     window, progress, messages = run_build(app, organizer, ngio=False, extend=False,
                                            disable_others=False, name="Skipping Build",
                                            compiler=compiler)

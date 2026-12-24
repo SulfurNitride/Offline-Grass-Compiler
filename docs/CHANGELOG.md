@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-23 - Skyrim: choose the worldspaces
+
+- The Mod Organizer window follows NGIO's `Only-pregenerate-world-spaces` and `Skip-pregenerate-world-spaces`. **This changes the default
+  output:** NGIO skips Apocrypha, the Boneyard and the Windhelm pit unless told otherwise, and so do we now (99 fewer files on the five base-game masters).
+- *Choose…* scans the load order and shows a toggle for each worldspace with grass; the choice is saved.
+- Compiler: `--only-worldspaces`, `--skip-worldspaces`, and `--list-worldspaces`, which lists what is there and writes nothing. Without them every
+  worldspace is built, as before (output lock unchanged). A choice that leaves nothing is an error, not an empty cache.
+- City worlds are built from Tamriel's land also when Tamriel itself is off.
+  [Evidence](RESEARCH_LOG.md#2026-12-23---ngios-worldspace-lists).
+
 ## 2026-12-23 - New Vegas: glowing signs, and a Strip that is not stretched
 
 - Painted distant models have the glow of the real ones: the letters of HELIOS One were brown from afar, and are blue-white now.

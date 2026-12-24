@@ -16,8 +16,10 @@ from PyQt6.QtWidgets import (
 from . import bsa_pack, inputs, log_text
 from .runner import (
     BuildOptions, CompilerRunner, RunResult, compiler_arguments, default_compiler_path,
+    worldspace_arguments,
 )
 from .window import BuildWindow
+from .worldspaces import WorldspaceDialog
 
 PLUGIN_NAME = "Offline Grass Compiler"
 
@@ -130,6 +132,17 @@ class CompilerDialog(BuildWindow):
             "A grass mesh the compiler cannot read is skipped like a missing one: that grass "
             "type is left out, which is probably what the game does too. Off: the build stops "
             "at the first such mesh.")
+        self._skipped_worldspaces: list[str] | None = None  # None: as NGIO's settings say
+        self._worldspaces = QLabel()
+        self._worldspaces.setWordWrap(True)
+        self._choose_worldspaces = QPushButton("Choose…")
+        self._choose_worldspaces.setToolTip(
+            "Scans the load order and shows a toggle for each worldspace with grass. A build "
+            "replaces the whole cache, so a worldspace that is off has no cache files.")
+        self._choose_worldspaces.clicked.connect(self._on_choose_worldspaces)
+        worldspaces_row = QHBoxLayout()
+        worldspaces_row.addWidget(self._worldspaces, 1)
+        worldspaces_row.addWidget(self._choose_worldspaces)
         self._enable = QCheckBox("Enable the mod and give it top priority when finished")
         self._owners = inputs.grass_cache_owners(self._organizer, self._mod_name_setting())
         self._disable_others = QCheckBox()
@@ -138,6 +151,7 @@ class CompilerDialog(BuildWindow):
         options_layout.addWidget(self._extend)
         options_layout.addWidget(self._cliffs)
         options_layout.addWidget(self._skip_unreadable)
+        options_layout.addLayout(worldspaces_row)
         options_layout.addWidget(self._enable)
         options_layout.addWidget(self._disable_others)
         self._update_owner_toggle()
@@ -208,6 +222,13 @@ class CompilerDialog(BuildWindow):
         self._extend.setChecked(self._ngio.extend_grass_count if extend == "auto" else extend == "on")
         cliffs = str(self._setting("grass_cliffs", "auto"))
         self._cliffs.setChecked(self._ngio.grass_cliffs if cliffs == "auto" else cliffs == "on")
+        try:
+            skipped = json.loads(str(self._setting("skip_worldspaces", "null")))
+        except ValueError:
+            skipped = None
+        self._skipped_worldspaces = ([str(n) for n in skipped] if isinstance(skipped, list)
+                                     else None)
+        self._show_worldspaces()
         self._enable.setChecked(bool(self._setting("enable_mod", True)))
         self._skip_unreadable.setChecked(self._flag_setting("skip_unreadable_models", True))
         after = self._after_build.findData(str(self._setting("after_build", "ask")))
@@ -233,6 +254,7 @@ class CompilerDialog(BuildWindow):
         set_("extend_grass_count", "auto" if self._extend.isChecked() == self._ngio.extend_grass_count else extend)
         set_("grass_cliffs", "auto" if self._cliffs.isChecked() == self._ngio.grass_cliffs
              else ("on" if self._cliffs.isChecked() else "off"))
+        self._save_worldspaces()
         set_("enable_mod", self._enable.isChecked())
         set_("skip_unreadable_models", self._skip_unreadable.isChecked())
         set_("after_build", self._after_build.currentData())
@@ -240,6 +262,42 @@ class CompilerDialog(BuildWindow):
         compiler = self._compiler.text().strip()
         set_("compiler_path", "" if compiler == default_compiler_path() else compiler)
         set_("ray_overrides", json.dumps(self._ray_values()) if self._advanced.isChecked() else "")
+
+    def _save_worldspaces(self) -> None:
+        skipped = self._skipped_worldspaces
+        self._organizer.setPluginSetting(PLUGIN_NAME, "skip_worldspaces",
+                                         "" if skipped is None else json.dumps(skipped))
+
+    def _worldspace_lists(self) -> tuple[list[str], list[str]]:
+        """The worldspaces to build: (only these, all but these)."""
+        if self._skipped_worldspaces is None:
+            return self._ngio.worldspaces()
+        return [], self._skipped_worldspaces
+
+    def _show_worldspaces(self) -> None:
+        only, skip = self._worldspace_lists()
+        names = only or skip
+        shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        what = f"only {shown}" if only else f"all but {shown}" if skip else "all"
+        source = " (NGIO's settings)" if self._skipped_worldspaces is None else ""
+        self._worldspaces.setText(f"Worldspaces{source}: {what}")
+
+    def _on_choose_worldspaces(self) -> None:
+        checked = self._checked_name_and_compiler()
+        if checked is None:
+            return
+        name, compiler = checked
+        gathered = inputs.gather_inputs(self._organizer, name)
+        if gathered.errors:
+            QMessageBox.warning(self, PLUGIN_NAME, "\n".join(gathered.errors))
+            return
+        chooser = WorldspaceDialog(compiler, gathered.arguments,
+                                   worldspace_arguments(*self._ngio.worldspaces()),
+                                   self._skipped_worldspaces, self)
+        if chooser.exec() == WorldspaceDialog.DialogCode.Accepted:
+            self._skipped_worldspaces = chooser.skipped
+            self._save_worldspaces()
+            self._show_worldspaces()
 
     def _fill_ray_fields(self, values: dict | None) -> None:
         ini = self._ngio.ray_values()
@@ -291,6 +349,7 @@ class CompilerDialog(BuildWindow):
     def _set_running(self, running: bool) -> None:
         for widget in (self._build, self._close, self._vanilla, self._ngio_mode, self._improved,
                        self._extend, self._cliffs, self._skip_unreadable, self._after_build,
+                       self._choose_worldspaces,
                        self._enable,
                        self._disable_others,
                        self._mod_name, self._compiler, self._advanced, self._ray_container,
@@ -337,6 +396,7 @@ class CompilerDialog(BuildWindow):
 
     def _build_options(self, ray_arguments: list[str]) -> BuildOptions:
         improved = self._improved.isChecked()
+        only, skip = self._worldspace_lists()
         # With NGIO's ray cast off, NGIO keeps grass out of nothing; Improved
         # still checks objects, at NGIO's ray-cast settings.
         object_aware = improved or (self._ngio_mode.isChecked() and
@@ -348,6 +408,8 @@ class CompilerDialog(BuildWindow):
             skip_unreadable=self._skip_unreadable.isChecked(),
             grass_cliffs=self._cliffs.isChecked(),
             ray_arguments=ray_arguments,
+            only_worldspaces=only,
+            skip_worldspaces=skip,
             footprint_percent=self._footprint.value(),
             trunks=self._trunks.isChecked(),
             visual=self._visual.isChecked())

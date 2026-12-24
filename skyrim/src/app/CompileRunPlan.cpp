@@ -93,7 +93,7 @@ namespace ogc
             const auto& winner = winners[position];
             const auto& input = inputs[winner.pluginIndex];
             const auto& record = input.snapshot.Index().records[winner.recordIndex];
-            if (!winner.deleted && record.type == kLandscape) {
+            if (!winner.deleted && record.type == kLandscape && LandNeeded(winner)) {
                 const SlowestTimer landTimer{ slowestLandSeconds, slowestLand, position };
                 if (!PlanLandscape(winner)) {
                     return false;
@@ -171,6 +171,22 @@ namespace ogc
             ",\"path\":" + JsonString(input.path.string()) +
             ",\"status\":" + JsonString(status) +
             ",\"error\":" + JsonString(error));
+    }
+
+    // Whether a worldspace to build uses this LAND.
+    bool CompileRun::LandNeeded(const ResolvedRecord& winner) const
+    {
+        if (!landWorlds) {
+            return true;
+        }
+        const auto& record = inputs[winner.pluginIndex].snapshot.Index()
+            .records[winner.recordIndex];
+        const auto world = resolver.ResolveReference(
+            winner.pluginIndex,
+            record.worldspaceFormId,
+            OutOfRangeMasterPolicy::resolveToSource);
+        // PlanLandscape reports a LAND whose world is not known.
+        return !world || !world.value || landWorlds->contains(MakeKey(*world.value));
     }
 
     bool CompileRun::PlanLandscape(const ResolvedRecord& winner)

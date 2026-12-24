@@ -28,6 +28,7 @@ add_library(
     src/app/CompileRunRecords.cpp
     src/app/CompileRunSchedule.cpp
     src/app/CompileRunSummary.cpp
+    src/app/CompileRunWorldspaces.cpp
     src/app/CompileRunWrite.cpp
     src/app/Events.cpp
 )
