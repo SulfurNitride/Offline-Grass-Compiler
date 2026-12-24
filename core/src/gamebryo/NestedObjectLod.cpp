@@ -559,7 +559,9 @@ namespace ogc::gamebryo
         // the Strip, which are not built as the Mojave shows them.
         std::vector<Object> CityInPlace(const std::vector<Object>& objects, const std::vector<Object>& city)
         {
-            constexpr std::size_t kFewestInCell = 5, kFewestInPiece = 60;
+            // g++ 13 calls a constant that only a lambda uses unused.
+            [[maybe_unused]] constexpr std::size_t kFewestInCell = 5;
+            constexpr std::size_t kFewestInPiece = 60;
             constexpr std::size_t kCommon = 30;      // more of one name say little
             constexpr std::size_t kFewestNames = 8;  // the right places have 11 and more, wrong ones up to 3
             constexpr std::size_t kFewestNearby = 5;

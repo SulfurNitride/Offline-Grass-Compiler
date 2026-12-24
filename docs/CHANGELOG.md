@@ -7,6 +7,7 @@
 - *Choose…* scans the load order and shows a toggle for each worldspace with grass; the choice is saved.
 - Compiler: `--only-worldspaces`, `--skip-worldspaces`, and `--list-worldspaces`, which lists what is there and writes nothing. Without them every
   worldspace is built, as before (output lock unchanged). A choice that leaves nothing is an error, not an empty cache.
+- Fixed: the release build and GitHub's Linux build failed on a false warning of g++ 13 in the New Vegas code.
 - City worlds are built from Tamriel's land also when Tamriel itself is off.
   [Evidence](RESEARCH_LOG.md#2026-12-23---ngios-worldspace-lists).
 
