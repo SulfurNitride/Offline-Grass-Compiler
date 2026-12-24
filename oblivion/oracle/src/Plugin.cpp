@@ -5,6 +5,7 @@
 
 #include "ogc/gamebryo/OraclePlugin.h"
 #include "Sampler.h"
+#include "Census.h"
 
 namespace
 {
@@ -18,6 +19,7 @@ namespace
         // these hooks and calls them.
         static const bool ready = HookGrass();
         gameFrame(game);
+        census::OnFrame();
         if (ready) {
             static std::string last = label;
             OnFrame();
@@ -45,6 +47,12 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const ObseInterface* obse)
         return false;
     }
     console = static_cast<ObseConsole*>(obse->QueryInterface(kConsoleInterface));
+    gameStep = [](const Step& step) {
+        if (step.verb == "census") {
+            census::Start(unsigned(std::atoi(step.text.c_str())), outFolder + "\\census.csv");
+        }
+        return step.verb == "census";
+    };
     runCommand = [](const char* line) { return console->RunScriptLine(line); };
     const auto* call = reinterpret_cast<const std::uint8_t*>(kFrameCall);
     Log("loaded, %zu steps, console %d, frame call %02X", steps.size(), console != nullptr, call[0]);

@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-24 - Oblivion: people's faces
+
+- Found: the game sends every face to the graphics card again at each draw. `[Experimental] KeepFaces=1`, off by default, sends it when it has
+  changed: 8 % shorter frames in a view with five people, 12 % with more. [Results](experiments/E-oblivion-faces.md).
+- The test plugin's step `census` lists what the game draws, and `scripts/oblivion-census.py` sums it up.
+
 ## 2026-12-24 - Oblivion's instanced grass: fewer pixels
 
 - Still a test, off by default. With `Instancing=1`, plants' cards are cut to the part of the texture that shows something (`FitCards`), plants two cells

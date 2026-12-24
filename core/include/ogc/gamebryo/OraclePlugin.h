@@ -271,6 +271,8 @@ namespace
         return sites;
     }
 
+    bool (*gameStep)(const Step& step);  // steps of one game only; false if it is none
+
     void RunStep(const Step& step)
     {
         if (step.verb == "cmd") {
@@ -307,7 +309,7 @@ namespace
                 std::fclose(file);
             }
             TerminateProcess(GetCurrentProcess(), 0);
-        } else {
+        } else if (!gameStep || !gameStep(step)) {
             Log("unknown step %s", step.verb.c_str());
         }
     }

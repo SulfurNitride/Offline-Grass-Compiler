@@ -7,6 +7,7 @@
 
 #include "ogc/gamebryo/GrassPlugin.h"
 
+#include "Faces.h"
 #include "Instancing.h"
 
 #include <cctype>
@@ -18,6 +19,8 @@ namespace
     using Frame = void(__thiscall*)(void* game);
     Frame gameFrame;
 
+    Faces faces;
+    bool keepFaces;
     Instancing instancing;
     constexpr OwnGrass kInstanced{
         [](int x, int y, const GrassParameters& parameters, const Point* points, const float* lights, std::size_t count) {
@@ -41,6 +44,9 @@ namespace
         }
         gameFrame(game);
         OnFrame();
+        if (keepFaces) {
+            faces.OnFrame();
+        }
         if (ownGrass && instancing.failed) {
             Log("instancing does not work with these shaders: the game draws the grass");
             farGrass.Restart();
@@ -144,6 +150,8 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const ObseInterface*)
         instancing.fitCards = GetPrivateProfileIntA("Experimental", "FitCards", 1, kSettingsFile) != 0;
         instancing.simpleFar = GetPrivateProfileIntA("Experimental", "SimpleFarPlants", 1, kSettingsFile) != 0;
     }
+    keepFaces = GetPrivateProfileIntA("Experimental", "KeepFaces", 0, kSettingsFile) != 0 && faces.Install();
+    Log("faces are sent %s", keepFaces ? "when they change" : "at every draw, as the game does");
     gameFrame = reinterpret_cast<Frame>(frame);
     Redirect(kFrameCall, reinterpret_cast<std::uintptr_t>(&AroundFrame));
     return true;

@@ -35,6 +35,8 @@ view, 7 % is people and AI.
 - **Confirmed:** every half second or so 3 to 5 frames take 4 to 5 ms longer, in most views. It is not the test runner: polling the game every 1.7 s
   in place of 0.5 s changed nothing. **Unknown:** the cause. Also seen with grass off.
 
+- **Confirmed:** in Blackwood 0.78 ms of 4.2 go to sending people's faces again and again ([fix](E-oblivion-faces.md)).
+
 ## Not covered
 
 Fights and crowds, cities other than Anvil, interiors, ORC at 4K, the graphics card's time for each kind of drawing, travel.
