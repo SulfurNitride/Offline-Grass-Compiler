@@ -618,6 +618,31 @@ namespace ogc::gamebryo
         float ScaleOf(float scale) { return std::floor(scale * 100 + 0.5f) + 0.97f; }
     }
 
+    bool IsCrossed(const std::vector<ModelShape>& shapes)
+    {
+        constexpr std::size_t kMost = 16;
+        std::size_t triangles = 0;
+        std::array<float, 2> first{};
+        bool across = false;
+        for (const auto& shape : shapes) {
+            if (!shape.alpha || (triangles += shape.triangles.size()) > kMost) return false;
+            for (const auto& t : shape.triangles) {
+                const auto &a = shape.vertices[t[0]].position, &b = shape.vertices[t[1]].position, &c = shape.vertices[t[2]].position;
+                std::array<float, 3> way{};
+                for (std::size_t i = 0; i < 3; ++i) {
+                    const auto j = (i + 1) % 3, k = (i + 2) % 3;
+                    way[i] = (b[j] - a[j]) * (c[k] - a[k]) - (b[k] - a[k]) * (c[j] - a[j]);
+                }
+                const float flat = std::hypot(way[0], way[1]);
+                if (flat <= std::abs(way[2]) * 4) return false;
+                const std::array<float, 2> now{ way[0] / flat, way[1] / flat };
+                if (first == std::array<float, 2>{}) first = now;
+                across = across || std::abs(first[0] * now[0] + first[1] * now[1]) < 0.5f;
+            }
+        }
+        return across;
+    }
+
     bool IsFlat(const std::vector<ModelShape>& shapes)
     {
         std::array<float, 3> low, high;

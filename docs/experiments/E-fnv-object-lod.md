@@ -125,6 +125,23 @@ A painted model also gets a normal map, painted from the real one's, at half the
 Textures are encoded with rgbcx (`b9438627eef73a1157e84201b6fa6eb2ffd6d9f0`), level 10: 38.13 dB. Our own encoder had 37.65, level 5 has 37.64,
 level 18 has 38.25 at an eighth of the speed of level 10. The Mojave's objects take 4 s longer.
 
+## Trees with branches
+
+In the near range, a tree of 300 units or more whose distant model is crossed pictures is made from the real one instead. Real crowns are loose cards
+(**Confirmed** for the Joshua trees, cedars, aspens and junipers of the test setup): some of them are kept, 0.3 triangles for each unit of size, spread over the
+whole crown and up to twice as large, so that it stays as dense. The trunk is simplified to within 12 units and has colours at its points.
+**Confirmed** in game beside the real trees, 14,000 to 15,000 units away: shape and colour match, where the crossed pictures were too yellow and too wide.
+It takes 235 MB on disk (1,335 before). Flying at Jacobstown's forest at 4K with vsync off, a frame takes 0.24 ms more (6.53 to 6.77 ms on average, two flights
+each, both the same), and the game commits some 50 MB more.
+
+**Approximations:** a crown that needs leaves more than twice as large gets thinner, as the cedars do. Only paths with "tree", "plant" or "bush" count, for some
+ruined walls and pillars are crossed pictures too. The far range still has the old pictures, with their old colour.
+
+## Far trees
+
+Objects under 1,000 units are left out of the far range. Trees whose distant model is a few crossed pictures are kept from 300 units:
+they have 8 triangles each, and add 17 MB to 275. **Confirmed** in game 38,000 units from Jacobstown, whose hills were half bare.
+
 ## Glow
 
 The real model's glow map times its emissive colour and strength is added to the painted colour. **Confirmed** in game at HELIOS One, at noon and at 22:00,

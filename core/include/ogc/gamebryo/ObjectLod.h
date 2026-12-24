@@ -60,6 +60,8 @@ namespace ogc::gamebryo
 
     // A pavement or a street: only its top is seen.
     bool IsFlat(const std::vector<ModelShape>& shapes);
+    // A tree for afar: a few upright pictures with holes, which stand across each other.
+    bool IsCrossed(const std::vector<ModelShape>& shapes);
 
     // Leaves out what is under the land, which is half of most rocks, and under water.
     void DropBuried(ModelShape& shape, const World& world, const std::array<float, 3>& origin, bool anyWater = false);
@@ -134,6 +136,12 @@ namespace ogc::gamebryo
     ObjectLodCount WriteObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<ogc::AssetSourcePtr>& assets, ObjectLodParts parts, StandIns& standIns, std::size_t turn,
         unsigned threads, std::map<std::string, std::size_t>& notes);
+
+    // A tree for the near range, `size` units large. Its crown is loose cards: some of them stay,
+    // evenly from the whole of it, and are larger, to be as dense as all were. The trunk
+    // may be `error` units off. Nothing when a tree is made in another way.
+    std::vector<ModelShape> MakeTree(const std::vector<ModelShape>& real, float size, float error,
+        const std::vector<ogc::AssetSourcePtr>& assets, std::map<std::string, std::size_t>& notes);
 
     // The same for Fallout 3 and New Vegas: one file for each four by four cells, and
     // one atlas for the worldspace. More than 65,535 points in a file need the plugin

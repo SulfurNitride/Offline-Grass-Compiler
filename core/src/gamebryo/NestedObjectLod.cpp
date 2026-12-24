@@ -35,6 +35,13 @@ namespace ogc::gamebryo
         // Objects of this size are also shown in the far range, the High files, which begin
         // some 30,000 units away: there it is still 40 pixels wide on a 1440p screen.
         constexpr float kLandmark = 1000.0f;
+        // Trees that are crossed pictures cost next to nothing, and a bare hill shows.
+        constexpr float kFarTree = 300.0f;
+        // In the near range a tree has branches: triangles for each unit of its size, of the crown.
+        constexpr float kCrown = 0.3f;
+        constexpr std::size_t kTrunk = 64;     // triangles it may always have
+        constexpr float kTrunkError = 12.0f;   // units it may be off
+        constexpr float kLargerLeaves = 2.0f;  // at most
         // Of a model we make: units it may be off, a pixel at 4K where distant objects begin,
         // and triangles it may always have: thin things go first.
         constexpr float kError = 4.0f;
@@ -421,6 +428,7 @@ namespace ogc::gamebryo
         struct Model
         {
             std::vector<ModelShape> shapes;
+            std::vector<ModelShape> tree;  // a tree with branches, for the near range
             bool made{};  // by us, from the model seen from near
             bool pavement{};
             std::optional<Picture> painted, paintedBumps;  // for the shape with the texture kPainted + path
@@ -870,7 +878,7 @@ namespace ogc::gamebryo
 
         // Our own model: fewer triangles, with the colours of its textures at the points. As
         // many go as leave it within `error` units of the real one, but not below kFewest.
-        std::vector<ModelShape> Simplified(const std::vector<ModelShape>& shapes, float error)
+        std::vector<ModelShape> Simplified(const std::vector<ModelShape>& shapes, float error, std::size_t fewest = kFewest)
         {
             struct Point
             {
@@ -905,7 +913,7 @@ namespace ogc::gamebryo
             }
             if (indices.empty()) return {};
             indices.resize(meshopt_simplify(indices.data(), indices.data(), indices.size(), positions[0].data(), positions.size(),
-                sizeof positions[0], std::min(kFewest * 3, indices.size()), error, meshopt_SimplifyErrorAbsolute, nullptr));
+                sizeof positions[0], std::min(fewest * 3, indices.size()), error, meshopt_SimplifyErrorAbsolute, nullptr));
 
             // A point has a normal for each of the six ways its triangles face: edges stay sharp.
             ModelShape out;
@@ -948,6 +956,90 @@ namespace ogc::gamebryo
             if (out.triangles.empty()) return {};
             return { std::move(out) };
         }
+
+        // Ruined walls and pillars can be crossed pictures too. Paths have small letters.
+        bool IsPlant(const std::string& path)
+        {
+            for (const char* name : { "tree", "plant", "bush" }) {
+                if (path.find(name) != std::string::npos) return true;
+            }
+            return false;
+        }
+    }
+
+    std::vector<ModelShape> MakeTree(const std::vector<ModelShape>& real, float size, float error,
+        const std::vector<ogc::AssetSourcePtr>& assets, std::map<std::string, std::size_t>& notes)
+    {
+        std::vector<ModelShape> trunk, out;
+        std::size_t all = 0;
+        for (const auto& shape : real) {
+            if (shape.blended || shape.tested) all += shape.triangles.size();
+            else trunk.push_back(shape);
+        }
+        if (all == 0) return {};
+        const double share = std::min(double(size * kCrown) / double(all), 1.0);
+        for (const auto& shape : real) {
+            if (!shape.blended && !shape.tested) continue;
+            std::map<std::array<float, 3>, std::uint32_t> places;
+            std::vector<std::uint32_t> parent, at;
+            const auto root = [&](std::uint32_t i) {
+                while (parent[i] != i) i = parent[i] = parent[parent[i]];
+                return i;
+            };
+            for (const auto& vertex : shape.vertices) {
+                for (const float value : vertex.position) {
+                    if (!std::isfinite(value)) return {};
+                }
+                for (const float value : vertex.uv) {
+                    if (!(value > -0.1f && value < 1.1f)) return {};
+                }
+                const auto [found, added] = places.try_emplace(vertex.position, std::uint32_t(parent.size()));
+                if (added) parent.push_back(found->second);
+                at.push_back(found->second);
+            }
+            for (const auto& t : shape.triangles) {
+                for (const auto k : { t[1], t[2] }) parent[root(at[k])] = root(at[t[0]]);
+            }
+            std::map<std::uint32_t, std::vector<std::size_t>> cards;
+            for (std::size_t t = 0; t < shape.triangles.size(); ++t) cards[root(at[shape.triangles[t][0]])].push_back(t);
+            ModelShape left = shape;
+            left.vertices.clear();
+            left.triangles.clear();
+            const float larger = std::min(float(1 / std::sqrt(share)), kLargerLeaves);
+            double due = 0.5;
+            for (const auto& [id, triangles] : cards) {
+                due += share;
+                if (due < 1) continue;
+                due -= 1;
+                std::map<std::uint32_t, std::uint32_t> known;
+                std::array<float, 3> middle{};
+                for (const auto t : triangles) {
+                    std::array<std::uint32_t, 3> triangle{};
+                    for (std::size_t k = 0; k < 3; ++k) {
+                        const auto from = shape.triangles[t][k];
+                        const auto [found, added] = known.try_emplace(from, std::uint32_t(left.vertices.size()));
+                        if (added) {
+                            left.vertices.push_back(shape.vertices[from]);
+                            for (std::size_t c = 0; c < 3; ++c) middle[c] += shape.vertices[from].position[c];
+                        }
+                        triangle[k] = found->second;
+                    }
+                    left.triangles.push_back(triangle);
+                }
+                for (const auto& [from, to] : known) {
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        auto& value = left.vertices[to].position[c];
+                        const float center = middle[c] / float(known.size());
+                        value = center + (value - center) * larger;
+                    }
+                }
+            }
+            AddDirections(left);
+            if (!left.triangles.empty()) out.push_back(std::move(left));
+        }
+        PaintModel(trunk, assets, notes);
+        for (auto& shape : Simplified(trunk, error, kTrunk)) out.push_back(std::move(shape));
+        return out;
     }
 
     std::optional<std::array<int, 2>> NestedLodCorner(const World& world, const std::vector<ogc::AssetSourcePtr>& assets)
@@ -1108,7 +1200,13 @@ namespace ogc::gamebryo
                     }
                     if (const auto near = ogc::ResolveGrassModelAsset(path, assets)) {
                         try {
-                            PaintAnew(model, path, ReadModelShapes(game, near.bytes, true), biggest.at(path), skins);
+                            auto real = ReadModelShapes(game, near.bytes, true);
+                            PaintAnew(model, path, real, biggest.at(path), skins);
+                            const float size = SizeOf(model.shapes) * biggest.at(path);
+                            if (size >= kFarTree && IsPlant(path) && IsCrossed(model.shapes)) {
+                                std::erase_if(real, [](const ModelShape& shape) { return shape.texture.empty() || shape.decal; });
+                                model.tree = MakeTree(real, size, kTrunkError / std::max(biggest.at(path), 0.1f), assets, model.notes);
+                            }
                         } catch (const std::runtime_error&) {
                             // Its model for afar can do without.
                         }
@@ -1151,7 +1249,9 @@ namespace ogc::gamebryo
         for (const auto& [path, model] : models) {
             if (!model.error.empty()) ++notes["object with a model not read: " + model.error];
             for (const auto& [note, count] : model.notes) notes[note] += count;
-            for (const auto& shape : model.shapes) normals.try_emplace(skinOf(shape), shape.normals);
+            for (const auto* shapes : { &model.shapes, &model.tree }) {
+                for (const auto& shape : *shapes) normals.try_emplace(skinOf(shape), shape.normals);
+            }
             sizes[path] = SizeOf(model.shapes);
         }
 
@@ -1254,8 +1354,9 @@ namespace ogc::gamebryo
             if (x < 0 || y < 0) continue;
             // What a city has would go when one comes near, for the worldspace itself has nothing there.
             const auto cell = inCity ? std::size_t(kTile * kTile) : std::size_t(y % kTile + x % kTile * kTile);
+            const float landmark = !inCity && IsCrossed(model.shapes) ? kFarTree : kLandmark;
             for (const bool high : { false, true }) {
-                if (high && !object->important && sizes.at(object->model) * object->scale < kLandmark) continue;
+                if (high && !object->important && sizes.at(object->model) * object->scale < landmark) continue;
                 tiles[{ y / kTile, x / kTile, high }].cells[cell].push_back(object);
             }
             ++total.merged;
@@ -1308,7 +1409,9 @@ namespace ogc::gamebryo
                         for (std::size_t r = 0; r < 3; ++r) out[r] = rotation[r][0] * v[0] + rotation[r][1] * v[1] + rotation[r][2] * v[2];
                         return out;
                     };
-                    for (auto part : models.at(object->model).shapes) {
+                    const auto& model = models.at(object->model);
+                    const bool branches = !high && !model.tree.empty() && sizes.at(object->model) * object->scale >= kFarTree;
+                    for (auto part : branches ? model.tree : model.shapes) {
                         const auto place = places.find(skinOf(part));
                         if (place == places.end()) continue;
                         const auto& [number, r] = place->second;

@@ -260,6 +260,40 @@ namespace
                 "painted bumps look the same way as the real ones");
             Check(std::abs(int(bumps.pixels[at + 3]) - 96) < 4, "and shine as much");
         }
+        const auto picture = [](float x, float y) {
+            ModelShape shape;
+            shape.alpha = true;
+            for (const auto& [side, up] : { std::pair{ -1.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 300.0f }, { -1.0f, 300.0f } }) {
+                shape.vertices.emplace_back().position = { side * x, side * y, up };
+            }
+            shape.triangles = { { 0, 1, 2 }, { 0, 2, 3 } };
+            return shape;
+        };
+        Check(IsCrossed({ picture(100, 0), picture(0, 100) }), "crossed pictures are a tree");
+        Check(!IsCrossed({ picture(100, 0), picture(100, 0) }), "a fence is not");
+        ModelShape crown;
+        crown.alpha = crown.tested = true;
+        crown.texture = "leaf.dds";
+        for (int i = 0; i < 100; ++i) {
+            for (const auto& [u, v] : { std::pair{ 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } }) {
+                auto& corner = crown.vertices.emplace_back();
+                corner.position = { float(i) * 100 + u * 20, 0, v * 20 };
+                corner.uv = { u, v };
+            }
+            const auto at = std::uint32_t(i) * 4;
+            crown.triangles.push_back({ at, at + 1, at + 2 });
+            crown.triangles.push_back({ at, at + 2, at + 3 });
+        }
+        std::map<std::string, std::size_t> notes;
+        const auto tree = MakeTree({ crown }, 200, 4, {}, notes);
+        Check(tree.size() == 1 && tree[0].triangles.size() == 60, "a tree keeps a share of its leaves");
+        if (tree.size() == 1 && tree[0].vertices.size() == 120) {
+            const auto& points = tree[0].vertices;
+            Check(points[0].position[0] < 500 && points[119].position[0] > 9500, "from the whole crown");
+            Check(std::abs(points[1].position[0] - points[0].position[0] - 20 * std::sqrt(100 / 30.0f)) < 0.1f, "and larger ones");
+        }
+        crown.vertices[0].uv[0] = 5;
+        Check(MakeTree({ crown }, 200, 4, {}, notes).empty(), "leaves that repeat their texture are not cards");
         auto lit = wall;
         lit.glow = wall.texture;
         lit.glows = { 0, 0.5f, 2 };
