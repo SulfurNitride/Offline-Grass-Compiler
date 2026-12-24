@@ -165,6 +165,37 @@ namespace trim
 
     inline bool Same(const Vertex& a, const Vertex& b) { return std::memcmp(&a, &b, sizeof a) == 0; }
 
+    // Some models have each triangle twice, once for each side. Seen from both sides, one
+    // is enough. True if all are twice: then the second ones are left out.
+    inline bool DropBacks(Triangles& model)
+    {
+        Triangles once;
+        std::vector<bool> used(model.size());
+        for (std::size_t i = 0; i < model.size(); ++i) {
+            if (used[i]) {
+                continue;
+            }
+            const auto& t = model[i];
+            std::size_t twin = i + 1;
+            const auto isBack = [&](const std::array<Vertex, 3>& other) {
+                for (int k = 0; k < 3; ++k) {
+                    if (Same(other[0], t[k]) && Same(other[1], t[(k + 2) % 3]) && Same(other[2], t[(k + 1) % 3])) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            while (twin < model.size() && (used[twin] || !isBack(model[twin]))) ++twin;
+            if (twin == model.size()) {
+                return false;
+            }
+            used[twin] = true;
+            once.push_back(t);
+        }
+        model = std::move(once);
+        return true;
+    }
+
     // Two triangles that share a side make one card, wherever they are in the list.
     inline std::vector<Card> CardsOf(const Triangles& model)
     {
@@ -321,8 +352,12 @@ namespace trim
 
     // The triangles that a draw of the game shows; empty if there is something in them
     // that is not expected.
-    inline Triangles ModelOf(IDirect3DDevice9* device, INT base, UINT start, UINT count)
+    inline Triangles ModelOf(IDirect3DDevice9* device, D3DPRIMITIVETYPE kind, INT base, UINT start, UINT count)
     {
+        const bool strip = kind == D3DPT_TRIANGLESTRIP;
+        if (!strip && kind != D3DPT_TRIANGLELIST) {
+            return {};
+        }
         D3DVERTEXELEMENT9 elements[MAXD3DDECLLENGTH + 1];
         UINT elementCount = 0;
         IDirect3DVertexDeclaration9* declaration{};
@@ -337,8 +372,13 @@ namespace trim
         if (good && SUCCEEDED(indices->GetDesc(&indexKind)) && indexKind.Format == D3DFMT_INDEX16 &&
             SUCCEEDED(indices->Lock(0, 0, &data, D3DLOCK_READONLY))) {
             const auto* const index = static_cast<const std::uint16_t*>(data) + start;
-            good = (start + order.size()) * 2 <= indexKind.Size;
-            for (std::size_t i = 0; good && i < order.size(); ++i) order[i] = unsigned(int(index[i]) + base);
+            good = (start + (strip ? count + std::size_t(2) : order.size())) * 2 <= indexKind.Size;
+            for (std::size_t i = 0; good && i < order.size(); ++i) {
+                // In a strip, a triangle is the last three corners, and every other one is turned round.
+                const std::size_t t = i / 3, corner = i % 3;
+                const std::size_t at = !strip ? i : t + (t % 2 && corner ? 3 - corner : corner);
+                order[i] = unsigned(int(index[at]) + base);
+            }
             indices->Unlock();
         } else {
             good = false;
@@ -356,15 +396,15 @@ namespace trim
             }
             const int width = into == 3 ? 4 : into == 7 ? 2 : 3;
             IDirect3DVertexBuffer9* buffer{};
-            D3DVERTEXBUFFER_DESC kind{};
+            D3DVERTEXBUFFER_DESC bufferKind{};
             UINT offset = 0, stride = 0;
             device->GetStreamSource(element.Stream, &buffer, &offset, &stride);
             const bool bytes = element.Type == D3DDECLTYPE_D3DCOLOR || element.Type == D3DDECLTYPE_UBYTE4N;
             good = buffer && (bytes ? into == 3 : element.Type <= D3DDECLTYPE_FLOAT4 && element.Type + 1 >= width) &&
-                SUCCEEDED(buffer->GetDesc(&kind)) && SUCCEEDED(buffer->Lock(0, 0, &data, D3DLOCK_READONLY));
+                SUCCEEDED(buffer->GetDesc(&bufferKind)) && SUCCEEDED(buffer->Lock(0, 0, &data, D3DLOCK_READONLY));
             for (std::size_t i = 0; good && i < order.size(); ++i) {
                 const std::size_t at = offset + std::size_t(order[i]) * stride + element.Offset;
-                if (at + (bytes ? 4 : width * 4) > kind.Size) {
+                if (at + (bytes ? 4 : width * 4) > bufferKind.Size) {
                     good = false;
                     break;
                 }
@@ -380,13 +420,18 @@ namespace trim
                 }
             }
             if (buffer) {
-                if (kind.Size) buffer->Unlock();
+                if (bufferKind.Size) buffer->Unlock();
                 buffer->Release();
             }
             found += into != 9 ? 1 : 0;  // the others have to be there
         }
         if (declaration) declaration->Release();
         if (indices) indices->Release();
+        // Strips are joined by triangles without an area.
+        model.erase(std::remove_if(model.begin(), model.end(), [](const auto& t) {
+            const auto same = [&](int a, int b) { return std::memcmp(t[a].position, t[b].position, sizeof t[a].position) == 0; };
+            return same(0, 1) || same(1, 2) || same(2, 0);
+        }), model.end());
         return good && found == 3 ? model : Triangles{};
     }
 }

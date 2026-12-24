@@ -10,7 +10,8 @@ Fallout 4 keeps its plants on the graphics card. Oblivion sends each group of up
 
 ## How it works
 
-`[Performance] Instancing=1` in `GrassCacheOB.ini`; code in `oblivion/plugin/src/Instancing.h`.
+`[Performance] Instancing=1` in `GrassCacheOB.ini`; code in
+`core/include/ogc/gamebryo/Instancing.h`, shared with [New Vegas](E-fnv-instancing.md).
 
 - The plugin's plants go into one Direct3D buffer for each grass type and cell, with the numbers `AddGrass` (0x007C4F50) makes.
 - The game keeps one sample plant of each type, far below the land. When it draws that plant, all of its state is set. The plugin repeats

@@ -43,14 +43,43 @@ namespace
     // Plants of one type and cell that are drawn at once.
     struct Group
     {
-        void* shape;
-        char* object;  // in the scene
+        char* shape;   // what is drawn
+        char* object;  // in the scene, holds the shape
         void* data;
         void* property;
         std::uint16_t capacity, count;
         float (*plants)[4];
         std::uint32_t* chunks;
     };
+
+    // For instancing (Instancing.h), read from the running program
+    // (docs/experiments/E-fnv-instancing.md). The renderer and its Direct3D device, an
+    // object's parent, and the function that copies a group's plants to the shader, with
+    // its call.
+    constexpr std::uintptr_t kRenderer = 0x011C73B4;
+    constexpr std::size_t kDevice = 0x288, kParent = 0x18;
+    constexpr std::uintptr_t kPrepareCalls[] = { 0x00BACBA8 };
+    constexpr std::uintptr_t kPrepare = 0x00BAAF40;
+    constexpr std::size_t kGroupOfProperty = 0x7C;
+
+    inline char* DrawnObject(const Group& group) { return group.shape; }
+    inline float* WorldBound(char* object) { return *reinterpret_cast<float**>(object + 0x20); }
+    // A group's object is a BSMultiBoundNode: the game also tests its box
+    // (BSMultiBoundAABB: center, then half its size).
+    inline void WidenBox(char* object, const Point& eye)
+    {
+        char* const bound = *reinterpret_cast<char**>(object + 0xAC);
+        char* const box = bound ? *reinterpret_cast<char**>(bound + 0xC) : nullptr;
+        if (box) {
+            const float values[] = { eye.x, eye.y, eye.z, 100000, 100000, 100000 };
+            std::memcpy(box + 0xC, values, sizeof values);
+        }
+    }
+    inline void DeleteObject(char* object)
+    {
+        using Delete = void(__thiscall*)(void* object);
+        (*reinterpret_cast<Delete**>(object))[1](object);
+    }
 
     // The game's map from a grass to its groups: ?, buckets, their array, entries.
     [[maybe_unused]] const std::uint32_t* GameGrasses()
@@ -64,8 +93,16 @@ namespace
         return reinterpret_cast<LandWorldspace>(kLandWorldspace)(land);
     }
 
-    // Nothing to do: the game draws new grass as it is.
-    [[maybe_unused]] void RefreshGrass(void*) {}
+    // Gives new grass its bounds, as UpdateGrass does when it ends (0x0057D4A4). Without
+    // them the game leaves it out, until its next update when the player moves.
+    constexpr bool kMayDrawUnsettled = true;
+    [[maybe_unused]] void RefreshGrass(void* node)
+    {
+        std::uint32_t data[8]{};  // NiUpdateData
+        reinterpret_cast<void(__thiscall*)(void*, float, bool, bool)>(0x0043D410)(data, 0.0f, false, false);
+        reinterpret_cast<void(__thiscall*)(void*, void*)>(0x00A59C60)(node, data);
+        reinterpret_cast<void(__thiscall*)(void*)>(0x00A5A040)(node);
+    }
 
     // The game skips the outer ring of its 5 x 5 cells when grass ends early.
     // False if the code is not as expected.

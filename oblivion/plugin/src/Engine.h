@@ -64,6 +64,23 @@ namespace
         std::uint32_t* chunks;
     };
 
+    // For instancing (Instancing.h). The renderer and its Direct3D device, an object's
+    // parent, and the function that copies a group's plants to the shader, with its calls.
+    constexpr std::uintptr_t kRenderer = 0x00B3F928;
+    constexpr std::size_t kDevice = 0x280, kParent = 0x1C;
+    constexpr std::uintptr_t kPrepareCalls[] = { 0x007E91F8, 0x007F7D31 };
+    constexpr std::uintptr_t kPrepare = 0x007E6A90;
+    constexpr std::size_t kGroupOfProperty = 0x9C;
+
+    inline char* DrawnObject(const Group& group) { return group.object; }
+    inline float* WorldBound(char* object) { return reinterpret_cast<float*>(object + 0x20); }
+    inline void WidenBox(char*, const Point&) {}  // only the bound above
+    inline void DeleteObject(char* object)
+    {
+        using Delete = void(__thiscall*)(void* object, int free);
+        (**reinterpret_cast<Delete**>(object))(object, 1);
+    }
+
     // The game's map from a grass to its groups: ?, buckets, their array, entries.
     [[maybe_unused]] const std::uint32_t* GameGrasses()
     {
@@ -78,6 +95,7 @@ namespace
         return cell ? *reinterpret_cast<const char* const*>(cell + kCellWorldspace) : nullptr;
     }
 
+    constexpr bool kMayDrawUnsettled = false;
     // Gives new grass its place and properties, as UpdateGrass does when it ends.
     // Drawing grass that has no properties yet crashes.
     [[maybe_unused]] void RefreshGrass(void* node)

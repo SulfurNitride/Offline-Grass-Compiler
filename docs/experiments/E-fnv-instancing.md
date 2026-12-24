@@ -1,0 +1,44 @@
+# Experiment: New Vegas' grass drawn with instancing
+
+- Status: Open. Works, off by default (`[Performance] Instancing=0` in `GrassCacheFNV.ini`)
+- Priority: P2
+
+## Question
+
+Oblivion's far grass costs much less when the plugin draws it with instancing ([how](E-oblivion-instancing.md#how-it-works)). Is it the
+same in New Vegas?
+
+## How it works
+
+As in Oblivion, with the same code: `core/include/ogc/gamebryo/Instancing.h`, `ShaderModel3.h`, `Trim.h`. What differs is in
+`fallout-nv/plugin/src/Engine.h`:
+
+- **Confirmed** (the running program): `AddGrass` (0x00B62DE0) makes the same numbers as Oblivion's. The plants are copied to the shader
+  in 0x00BAAF40, called only at 0x00BACBA8. Constants: c9 to c12 the view, plants from c20.
+- **Confirmed:** objects have a second bound, a box. Without widening it too, the game left out the samples and no plant was drawn.
+- **Confirmed:** the models are triangle strips. Some of Oblivion's are too: 1.0.1 read those as lists and drew them garbled (`bwfern03`:
+  94 triangles in place of 48). Fixed for both.
+
+## Results (2026-12-24)
+
+Ryzen 9800X3D, RX 9070 series, uncapped, hidden screen, nine views, cache of density 4, 12 cells, one run each. Milliseconds, median frame.
+
+| Far grass | 4K, mean | 4K, heaviest view | 1280x720, mean | 1280x720, heaviest |
+|---|---:|---:|---:|---:|
+| none | 7.79 | 7.60 | 2.35 | |
+| thinned, drawn by the game (as now) | 8.17 | 8.82 | 2.71 | |
+| thinned, instanced | 7.87 | 7.75 | | |
+| all, drawn by the game | 9.13 | 13.5 | 3.43 | 7.16 |
+| all, instanced | 8.35 | 9.96 | 2.75 to 2.78 | 3.33 |
+
+- **Confirmed:** it saves the processor's work. At 4K the graphics card is the limit here, so less is left of it than in Oblivion.
+- **Confirmed:** pictures with and without differ as much as two runs of the same kind (0.2 to 0.9 %; one windy view 2.8 to 3.4 %).
+- **Confirmed:** `SimpleFarPlants` matters (heaviest view 12.0 to 9.9 ms). `FitCards` gives nothing here and is off.
+- One view of flat land is about 0.25 ms slower instanced. **Unknown** why.
+- **Confirmed** (`LogLongFrames`): the first version stopped the game for up to 407 ms: 334 ms to fill all buffers in the first frame that
+  drew them, 61 ms to read textures. Now a buffer is filled as its plants are added. Longest frame of a flight over a forest: 39 ms, with
+  and without instancing.
+
+## What will close it
+
+A decision on the default, and whether far grass is then still thinned. Not tried in the game on Windows.

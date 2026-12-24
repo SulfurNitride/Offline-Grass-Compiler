@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-24 - New Vegas: grass drawn with instancing, off by default
+
+- `[Performance] Instancing=1` in `GrassCacheFNV.ini` draws far grass from the graphics card's memory, with Oblivion's code, which moved to
+  `core/`. All far grass then costs at 4K about what the thinned one costs now. [Results](experiments/E-fnv-instancing.md).
+- Fixed in both games: models made of triangle strips were read as lists, so some of Oblivion's instanced plants were garbled in 1.0.1.
+- Fixed in New Vegas: after starting the game, distant grass stayed hidden until the player moved.
+- New in both: `[Performance] LogLongFrames` writes what long frames were busy with into the plugin's log.
+
 ## 2026-12-24 - New Vegas: one detail setting, and far trees with the colour of the real ones
 
 - `--lod-detail` is for objects too: low is a fifth smaller and has flat trees, high has sharper walls and fuller trees. Medium is as before.

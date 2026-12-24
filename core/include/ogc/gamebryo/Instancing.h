@@ -1,5 +1,5 @@
 // Draws the cache's grass with instancing, as Fallout 4 does.
-// docs/experiments/E-oblivion-instancing.md
+// docs/experiments/E-oblivion-instancing.md, E-fnv-instancing.md
 //
 // The game keeps one plant of each grass, far below the world. Whenever it draws that
 // plant, all of its state is set: textures, light, fog, fade, wind. The plugin then
@@ -9,6 +9,8 @@
 //
 // The model may be drawn in a shape of the plugin's: its cards cut to where the texture
 // shows something (Trim.h), and far away only every other card, wider.
+//
+// Needs the game's Engine.h and GrassPlugin.h first.
 #pragma once
 
 #include "ShaderModel3.h"
@@ -35,9 +37,9 @@ namespace
             return state_ == State::on;
         }
 
-        // The same numbers as the game's AddGrass (0x007C4F50) makes.
+        // The same numbers as the game's AddGrass makes.
         bool Add(int cellX, int cellY, const GrassParameters& parameters, const Point* points,
-            const float* lights, std::size_t count)
+            const float* lights, std::size_t count, bool last)
         {
             if (!Ready()) {
                 return false;
@@ -61,6 +63,9 @@ namespace
                 cell.push_back({ at.x, at.y, at.z, std::floor(height) + color });
             }
             block.changed = true;
+            if (last) {
+                Fill(device_, block);  // now, within the time for adding: many at once would stop the game
+            }
             return true;
         }
 
@@ -123,16 +128,20 @@ namespace
             cellY_ = CellOf(eye.y);
             for (auto& [form, type] : types_) {
                 // The nodes above it too: the game leaves out a node with all it holds.
-                for (char* object = type.object; object;
+                for (char* object = type.drawn; object;
                     object = *reinterpret_cast<char**>(object + kParent)) {
-                    auto* const bound = reinterpret_cast<float*>(object + kWorldBound);
-                    bound[0] = eye.x;
-                    bound[1] = eye.y;
-                    bound[2] = eye.z;
-                    bound[3] = 100000;
+                    if (auto* const bound = WorldBound(object)) {  // center, radius
+                        bound[0] = eye.x;
+                        bound[1] = eye.y;
+                        bound[2] = eye.z;
+                        bound[3] = 100000;
+                    }
                     if (object == *kGrassNode) {
                         break;
                     }
+                }
+                if (type.object) {
+                    WidenBox(type.object, eye);
                 }
             }
         }
@@ -184,24 +193,20 @@ namespace
             IDirect3DVertexBuffer9* vertices{};
             IDirect3DIndexBuffer9* indices{};
             UINT vertexCount{}, triangles{}, half{};  // 0 triangles: draw the game's model
+            bool bothSides{};  // one triangle in place of a front and a back
         };
         struct Type
         {
             Shape shape;
             GrassParameters parameters{};
             Group* sample{};
-            char* object{};  // the sample's, held by the plugin
+            // The sample's, held by the plugin: the game may free the sample itself at any time.
+            char* object{};
+            char* drawn{};  // the object, or what it holds
             std::map<Key, Block> blocks;
         };
 
-        static constexpr std::size_t kParent = 0x1C, kWorldBound = 0x20;  // center, radius
         static constexpr int kSampleCell = 30000;
-        static constexpr std::uintptr_t kRenderer = 0x00B3F928;
-        static constexpr std::size_t kDevice = 0x280;
-        // The two calls of the function that copies a group's plants to the shader (0x007E6A90).
-        static constexpr std::uintptr_t kPrepareCalls[] = { 0x007E91F8, 0x007F7D31 };
-        static constexpr std::uintptr_t kPrepare = 0x007E6A90;
-        static constexpr std::size_t kGroupOfProperty = 0x9C;
         static constexpr std::size_t kDrawIndexedPrimitive = 82;  // in the device's table
         static constexpr BYTE kInstanceUsage = 7;                 // TEXCOORD7
         // From the second ring of cells on, half of the cards do, 1.4 times as wide.
@@ -221,11 +226,13 @@ namespace
         {
             bySample_.erase(type.sample);
             if (type.object && InterlockedDecrement(&References(type.object)) == 0) {
-                using Delete = void(__thiscall*)(void* object, int free);
-                (**reinterpret_cast<Delete**>(type.object))(type.object, 1);
+                DeleteObject(type.object);
+            }
+            if (type.drawn != type.object && InterlockedDecrement(&References(type.drawn)) == 0) {
+                DeleteObject(type.drawn);
             }
             type.sample = nullptr;
-            type.object = nullptr;
+            type.object = type.drawn = nullptr;
         }
 
         static void __fastcall OnPrepare(void* shader, void*, void* geometry, const char* property)
@@ -275,6 +282,7 @@ namespace
             }
             Log("the device is Direct3D 9%s", extended ? "Ex" : "");
             self_ = this;
+            device_ = device;
             for (const auto call : kPrepareCalls) {
                 Redirect(call, reinterpret_cast<std::uintptr_t>(&OnPrepare));
             }
@@ -315,7 +323,9 @@ namespace
                         if (item->group && item->group->count == 1 && item->group->plants[0][2] == below.z) {
                             type.sample = item->group;
                             type.object = type.sample->object;
+                            type.drawn = DrawnObject(*type.sample);
                             InterlockedIncrement(&References(type.object));
+                            if (type.drawn != type.object) InterlockedIncrement(&References(type.drawn));
                             bySample_[type.sample] = &type;
                             return true;
                         }
@@ -337,6 +347,7 @@ namespace
             if (!block.changed) {
                 return !block.parts.empty();
             }
+            const longframes::Scope time(longframes::fillBuffer);
             block.changed = false;
             block.parts.clear();
             const std::size_t count = block.added.size();
@@ -458,6 +469,7 @@ namespace
         {
             const auto [found, isNew] = vertexShaders_.try_emplace(game);
             if (isNew) {
+                const longframes::Scope time(longframes::changeShader);
                 game->AddRef();
                 const auto code = InstancedVertexShader(CodeOf(game), kInstanceUsage);
                 if (code.empty() || FAILED(device->CreateVertexShader(code.data(), &found->second))) {
@@ -472,6 +484,7 @@ namespace
         {
             const auto [found, isNew] = pixelShaders_.try_emplace(game);
             if (isNew) {
+                const longframes::Scope time(longframes::changeShader);
                 game->AddRef();
                 const auto old = CodeOf(game);
                 if (!old.empty() && old[0] >= D3DPS_VERSION(3, 0)) {
@@ -500,10 +513,11 @@ namespace
         }
 
         // Once for each type, when the game has set its model and texture.
-        void MakeShape(IDirect3DDevice9* device, Type& type, INT base, UINT start, UINT count)
+        void MakeShape(IDirect3DDevice9* device, Type& type, D3DPRIMITIVETYPE kind, INT base, UINT start, UINT count)
         {
             auto& shape = type.shape;
             shape.tried = true;
+            const longframes::Scope time(longframes::cutModel);
             if (!shapeLayout_) {
                 const D3DVERTEXELEMENT9 elements[] = {
                     { 0, offsetof(trim::Vertex, position), D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_POSITION, 0 },
@@ -516,11 +530,18 @@ namespace
                 };
                 device->CreateVertexDeclaration(elements, &shapeLayout_);
             }
-            const auto cards = trim::CardsOf(trim::ModelOf(device, base, start, count));
+            trim::Triangles model;
+            {
+                const longframes::Scope reading(longframes::readModel);
+                model = trim::ModelOf(device, kind, base, start, count);
+            }
+            shape.bothSides = !model.empty() && trim::DropBacks(model);
+            const auto cards = trim::CardsOf(model);
             trim::Box box;
             IDirect3DBaseTexture9* texture{};
             device->GetTexture(0, &texture);
             if (fitCards && texture && texture->GetType() == D3DRTYPE_TEXTURE) {
+                const longframes::Scope reading(longframes::readTexture);
                 UINT width = 0, height = 0;
                 const auto alpha = trim::Alpha(device, static_cast<IDirect3DTexture9*>(texture), width, height);
                 if (!alpha.empty()) box = trim::BoxOf(alpha, width, height);
@@ -542,13 +563,14 @@ namespace
             shape.vertexCount = UINT(mesh.vertices.size());
             shape.triangles = UINT(mesh.indices.size() / 3);
             shape.half = simpleFar && mesh.half * 4 >= shape.triangles && mesh.half * 4 <= shape.triangles * 3 ? mesh.half : shape.triangles;
-            Log("%s: %u triangles, %u corners, far away %u; %.0f%% of the area kept", type.parameters.model,
-                shape.triangles, shape.vertexCount, shape.half, 100 * trim::Area(mesh) / trim::Area(trim::MeshOf(cards)));
+            Log("%s: %u triangles of %u, %u corners, far away %u; %.0f%% of the area kept", type.parameters.model,
+                shape.triangles, count, shape.vertexCount, shape.half, 100 * trim::Area(mesh) / trim::Area(trim::MeshOf(cards)));
         }
 
         void DrawType(IDirect3DDevice9* device, Type& type, D3DPRIMITIVETYPE kind, INT base, UINT lowest,
             UINT vertices, UINT start, UINT count)
         {
+            const longframes::Scope time(longframes::drawPlants);
             IDirect3DVertexShader9* vertexShader{};
             IDirect3DPixelShader9* pixelShader{};
             IDirect3DVertexDeclaration9* declaration{};
@@ -564,7 +586,7 @@ namespace
                     float view[4][4];
                     device->GetVertexShaderConstantF(9, view[0], 4);
                     if (!type.shape.tried && (fitCards || simpleFar)) {
-                        MakeShape(device, type, base, start, count);
+                        MakeShape(device, type, kind, base, start, count);
                     }
                     const auto& shape = type.shape;
                     const bool own = shape.triangles != 0;
@@ -581,6 +603,11 @@ namespace
                         device->GetIndices(&gameIndices);
                         device->SetStreamSource(0, shape.vertices, 0, sizeof(trim::Vertex));
                         device->SetIndices(shape.indices);
+                    }
+                    DWORD gameCull = D3DCULL_NONE;
+                    if (own && shape.bothSides) {
+                        device->GetRenderState(D3DRS_CULLMODE, &gameCull);
+                        device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
                     }
                     float gameSize[4];
                     device->GetVertexShaderConstantF(shader::kSize, gameSize, 1);
@@ -647,6 +674,7 @@ namespace
                         if (gameVertices) gameVertices->Release();
                         if (gameIndices) gameIndices->Release();
                     }
+                    if (own && shape.bothSides) device->SetRenderState(D3DRS_CULLMODE, gameCull);
                     device->SetVertexShaderConstantF(shader::kSize, gameSize, 1);
                     device->SetVertexDeclaration(declaration);
                     device->SetVertexShader(vertexShader);
@@ -659,6 +687,7 @@ namespace
         }
 
         State state_{ State::unknown };
+        IDirect3DDevice9* device_{};
         D3DPOOL pool_{ D3DPOOL_MANAGED };
         int cellX_{}, cellY_{};  // where the camera is
         IDirect3DVertexDeclaration9* shapeLayout_{};
@@ -669,4 +698,59 @@ namespace
         std::unordered_map<IDirect3DPixelShader9*, IDirect3DPixelShader9*> pixelShaders_;
         std::unordered_map<IDirect3DVertexDeclaration9*, Layout> layouts_;
     };
+
+    Instancing instancing;
+    constexpr OwnGrass kInstanced{
+        [](int x, int y, const GrassParameters& parameters, const Point* points, const float* lights, std::size_t count,
+            bool last) {
+            return instancing.Add(x, y, parameters, points, lights, count, last);
+        },
+        [](int x, int y) { instancing.Remove(x, y); },
+        [] { instancing.Forget(); },
+        [](const Point& eye) { instancing.Frame(eye); },
+        [](OwnGrass::Use use, void* to) { instancing.EachPart(use, to); },
+    };
+
+    void ReadInstancingSettings(bool byDefault, bool fitCards)
+    {
+        const auto isOn = [](const char* key, bool otherwise) {
+            return GetPrivateProfileIntA("Performance", key, otherwise, kSettingsFile) != 0;
+        };
+        if (isOn("Instancing", byDefault)) {
+            ownGrass = &kInstanced;
+            instancing.fitCards = isOn("FitCards", fitCards);
+            instancing.simpleFar = isOn("SimpleFarPlants", true);
+        }
+    }
+
+    void BeforeInstancedFrame()
+    {
+        const char* scene = ownGrass ? *kSceneGraph : nullptr;
+        const char* camera = scene ? *reinterpret_cast<char* const*>(scene + kCamera) : nullptr;
+        if (camera) {
+            ownGrass->frame(*reinterpret_cast<const Point*>(camera + kWorldPosition));
+        }
+    }
+
+    void AfterInstancedFrame()
+    {
+        static unsigned frames;
+        if (ownGrass && instancing.failed) {
+            Log("instancing is off: the game draws the grass");
+            farGrass.Restart();
+            instancing.Forget();
+            ownGrass = nullptr;
+        }
+        if (ownGrass) {
+            instancing.Restore();
+        }
+        if (ownGrass && ++frames % 1200 == 0) {
+            Log("instanced: %llu draws and %llu plants a frame", instancing.draws / 1200, instancing.plants / 1200);
+            Log("a frame: %llu grass groups prepared, %llu draws by the game, %llu samples; %zu samples made, %llu dropped by the game",
+                instancing.prepared / 1200, instancing.gameDraws / 1200, instancing.matched / 1200, instancing.Samples(),
+                instancing.dropped);
+            instancing.draws = instancing.plants = 0;
+            instancing.prepared = instancing.gameDraws = instancing.matched = 0;
+        }
+    }
 }

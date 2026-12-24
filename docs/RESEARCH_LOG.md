@@ -1,5 +1,11 @@
 # Research log
 
+## 2026-12-24 - New Vegas' grass drawing
+
+fnv_decomp `3cbfabe` and the running program 1.4.0.525: [E-fnv-instancing](experiments/E-fnv-instancing.md).
+
+- **Confirmed:** plants are made as in Oblivion; where they are copied to the shader; the second bound of its objects.
+
 ## 2026-12-23 - NGIO's worldspace lists
 
 NGIO-NG `0173e22`; the lines are the same in `cae68b6`.

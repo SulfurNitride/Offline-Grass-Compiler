@@ -15,6 +15,7 @@
 // plugin has them in its Engine.h, which comes before this header.
 #pragma once
 
+#include "ogc/gamebryo/LongFrames.h"
 #include "ogc/gamebryo/CacheFormat.h"
 
 #include <Windows.h>
@@ -70,11 +71,11 @@ namespace
     constexpr std::size_t kCellsKept = 64;  // read from the file and kept
 
     // An engine may draw the plugin's grass itself. `add` returns false to leave plants to
-    // the game.
+    // the game; `last` says that no more of this grass follow for the cell.
     struct OwnGrass
     {
         bool (*add)(int cellX, int cellY, const GrassParameters& parameters, const Point* points,
-            const float* lights, std::size_t count);
+            const float* lights, std::size_t count, bool last);
         void (*remove)(int cellX, int cellY);
         void (*forget)();
         void (*frame)(const Point& eye);
@@ -231,6 +232,7 @@ namespace
 
         std::unique_ptr<Cell> Load(int x, int y)
         {
+            const longframes::Scope time(longframes::readCell);
             const auto entry = Entry(x, y);
             if (entry == cells_.end()) {
                 return nullptr;
@@ -430,8 +432,9 @@ namespace
                     }
                 }
             }
-            if (worked) {
-                Settle();
+            const bool done = spent < budget && !adding_;
+            if (worked || (done && unsettled_)) {
+                Settle(done);
                 spent = Now() - start;
                 totals.farTime += spent;
                 totals.farLongest = std::max(totals.farLongest, spent);
@@ -447,10 +450,11 @@ namespace
         using Key = std::pair<int, int>;  // y, x
         using Shown = std::map<Key, int>;
 
-        // Before the game draws what was added.
-        void Settle()
+        // Before the game draws what was added; if it can wait, when all has been added,
+        // as this looks at every group of plants.
+        void Settle(bool done = false)
         {
-            if (unsettled_) {
+            if (unsettled_ && (!kMayDrawUnsettled || done || ownGrass || !WorldBound(static_cast<char*>(*kGrassNode)))) {
                 RefreshGrass(*kGrassNode);
                 unsettled_ = false;
             }
@@ -478,6 +482,7 @@ namespace
 
         static void RemoveCell(const Key& key)
         {
+            const longframes::Scope time(longframes::removePlants);
             reinterpret_cast<RemoveFromCell>(kRemoveFromCell)(key.second, key.first);
             if (ownGrass) {
                 ownGrass->remove(key.second, key.first);
@@ -532,6 +537,7 @@ namespace
         // it lacks.
         bool HasModels()
         {
+            const longframes::Scope time(longframes::plantModels);
             bool all = true;
             for (std::size_t grass = 0; adding_ && grass < points_.size(); ++grass) {
                 const auto parameters = ParametersOf(grass);
@@ -556,6 +562,7 @@ namespace
         // them to the game.
         void Prepare(const Key& key, int from, int share)
         {
+            const longframes::Scope time(longframes::prepareCell);
             adding_ = false;
             const Cell* cell = cache_->Find(key.second, key.first);
             if (!cell) {
@@ -596,6 +603,7 @@ namespace
         // to wait for a model.
         bool AddSlice()
         {
+            const longframes::Scope time(longframes::addPlants);
             const auto& grasses = cache_->Grasses();
             while (grass_ < grasses.size() && first_ >= points_[grass_].size()) {
                 ++grass_;
@@ -622,7 +630,8 @@ namespace
             waited_ = 0;
             const auto* const points = points_[grass_].data() + first_;
             const auto* const lights = lights_[grass_].data() + first_;
-            if (!ownGrass || !ownGrass->add(cell_.second, cell_.first, parameters, points, lights, count)) {
+            if (!ownGrass || !ownGrass->add(cell_.second, cell_.first, parameters, points, lights, count,
+                    first_ + count == points_[grass_].size())) {
                 reinterpret_cast<AddGrass>(kAddGrass)(seed, cell_.second, cell_.first, *kGrassNode,
                     &parameters, points, lights, std::uint32_t(count));
             }
@@ -666,6 +675,7 @@ namespace
 
         void Work()
         {
+            const longframes::Scope checking(longframes::hillCheck);
             const char* scene = *kSceneGraph;
             const char* camera = scene ? *reinterpret_cast<char* const*>(scene + kCamera) : nullptr;
             auto* const tes = static_cast<char*>(*kTes);
@@ -1042,7 +1052,11 @@ namespace
         static unsigned frames;
         if (frames++ == 0) {
             Install();
+            longframes::Start(int(GetPrivateProfileIntA("Performance", "LogLongFrames", 0, kSettingsFile)));
             return;
+        }
+        if (const auto text = longframes::Frame(); !text.empty()) {
+            Log("%s", text.c_str());
         }
         if (!caches.empty() && farGrass.cells != 0) {
             farGrass.Work();
