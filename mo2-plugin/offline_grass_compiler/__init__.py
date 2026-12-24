@@ -122,7 +122,7 @@ class OblivionGrassTool(OfflineGrassCompilerTool):
                 "Installs it as a mod.")
 
     def version(self) -> mobase.VersionInfo:
-        return mobase.VersionInfo(1, 0, 1, 0, mobase.ReleaseType.BETA)
+        return mobase.VersionInfo(1, 0, 2, 0, mobase.ReleaseType.BETA)
 
     def requirements(self):
         return [mobase.PluginRequirementFactory.gameDependency("Oblivion")]

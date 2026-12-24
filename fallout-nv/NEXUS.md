@@ -43,7 +43,8 @@ Builds better grass for [b]your[/b] load order in seconds, without launching the
 To uninstall, remove the mod it made and delete [b]offline_grass_compiler[/b] from MO2's plugins folder.
 
 [size=4][b]Performance[/b][/size]
-More grass costs more FPS, especially at 4K. If it runs slowly, lower the density first, then the distance.
+More grass costs more FPS, especially at 4K. If it runs slowly, tick [b]Fewer plants far away[/b] first, then lower the density or the distance.
+If grass is missing or looks wrong, set [b]Instancing=0[/b] in Data\NVSE\Plugins\GrassCacheFNV.ini and please report it.
 
 [size=4][b]First release: expect bugs[/b][/size]
 This was tested on [b]Linux[/b] with the [b]Viva New Vegas[/b] modlist. The Windows version passes its automatic tests on Windows, but nobody has used it in Mod Organizer or in the game there yet, so reports are very welcome.

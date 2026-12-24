@@ -19,7 +19,7 @@ layout to match, because its random numbers start from the clock.
 4. SpeedTree trunks: 20% of outdoor objects are `.spt`, which we cannot read, so
    grass grows through trees.
 5. **Done:** the Mod Organizer window; distant land, objects and trees are optional there.
-   To do: a heavily modded list. The hitch at cell borders is [fixed](experiments/E-oblivion-cell-border.md). **Released** as 1.0.0 on 2026-12-23, 1.0.1 on 2026-12-24.
+   To do: a heavily modded list. The hitch at cell borders is [fixed](experiments/E-oblivion-cell-border.md). **Released** as 1.0.0 on 2026-12-23, 1.0.1 and 1.0.2 on 2026-12-24.
 
 Oblivion Remastered is a different engine and not covered.
 

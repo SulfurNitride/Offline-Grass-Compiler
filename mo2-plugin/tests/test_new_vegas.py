@@ -127,6 +127,7 @@ def main(argv):
     ini.write_text(ini.read_text().replace("StartFadePercent=60", "StartFadePercent=75"))
     build(density=1, distant=9, objects=False)
     text = ini.read_text()
+    check("ThinWithDistance=0" in text and "Instancing=1" in text, "distant grass is not thinned by default")
     check(not messages and "StartFadePercent=75" in text and "\nCells=9\n" in text and
           text.count("Cells=") == 1, "a rebuild keeps the player's ini changes and sets the distance")
     check(not mock.same_tree(direct, out / "Grass"), "density and object check change the output")

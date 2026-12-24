@@ -30,6 +30,7 @@ NEW_VEGAS = CacheGame(
     tree_inis=("Fallout.ini", "FalloutPrefs.ini", "FalloutCustom.ini"),
     texture_sizes=(1024, 512, 2048),
     details=("medium", "high", "low"),
+    offers_thinning=True,
 )
 
 

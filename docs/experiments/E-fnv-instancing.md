@@ -1,6 +1,6 @@
 # Experiment: New Vegas' grass drawn with instancing
 
-- Status: Open. Works, off by default (`[Performance] Instancing=0` in `GrassCacheFNV.ini`)
+- Status: Open. On by default since 2026-12-24, by the user's decision after playing with it. Not tried in the game on Windows
 - Priority: P2
 
 ## Question
@@ -39,6 +39,16 @@ Ryzen 9800X3D, RX 9070 series, uncapped, hidden screen, nine views, cache of den
   drew them, 61 ms to read textures. Now a buffer is filled as its plants are added. Longest frame of a flight over a forest: 39 ms, with
   and without instancing.
 
+### With the default settings
+
+After the fix below, 4K, two runs each, frames a second from the mean frame. Running: about 11 s near Goodsprings, with a turn.
+
+| Far grass | running | nine views, mean | heaviest view |
+|---|---:|---:|---:|
+| thinned, drawn by the game (default before) | 137 | 121 | 116 |
+| **all, instanced (default now)** | 142 | 118 | 102 |
+| all, drawn by the game | 134 | 108 | 75 |
+
 ## Blinking
 
 The user saw grass vanish and come back while moving (2026-12-24). The tests above looked at still pictures and frame times only.
@@ -55,4 +65,4 @@ The user saw grass vanish and come back while moving (2026-12-24). The tests abo
 
 ## What will close it
 
-A decision on the default, and whether far grass is then still thinned. Not tried in the game on Windows.
+A release with it, without reports of missing grass, and a run on Windows.

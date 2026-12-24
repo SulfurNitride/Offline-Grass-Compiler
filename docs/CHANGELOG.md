@@ -1,5 +1,15 @@
 # Change log
 
+## 2026-12-24 - Oblivion 1.0.2
+
+- Releases all entries for Oblivion since 1.0.1: the crash while loading, the blinking grass and the garbled plants.
+
+## 2026-12-24 - New Vegas: all distant grass, drawn with instancing
+
+- `ThinWithDistance=0` and `Instancing=1` are the defaults, decided by the user after playing with them. At 4K the frame rate stays about the
+  same, though the heaviest view goes from 116 to 102. [Results](experiments/E-fnv-instancing.md#with-the-default-settings).
+- The window for New Vegas has the choice "Fewer plants far away (more FPS)" too. A build writes it into the ini, also into one from before.
+
 ## 2026-12-24 - Instanced grass no longer blinks while the player moves
 
 - Every 30 frames or so of walking, all instanced grass was missing for one frame, in New Vegas and in Oblivion 1.0.1. Seen by the user in New

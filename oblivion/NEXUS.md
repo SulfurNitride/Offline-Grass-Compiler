@@ -32,7 +32,7 @@ Off by default. Tick what you want:
 [*][b]Trees:[/b] forests that go on much farther.
 [/list]
 They work best together and take about 800 MB.
-[b]The game can crash while travelling with these on.[/b] Save before fast travel, or use only the grass, which did not crash in the same test.
+A crash of the game itself while travelling, which came more often with these on, is fixed since 1.0.2. Please report any crash you still see.
 
 [size=4][b]Requirements[/b][/size]
 [list]
