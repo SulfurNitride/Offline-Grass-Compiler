@@ -23,6 +23,9 @@ namespace
     constexpr std::uintptr_t kStartFade = 0x00B09B10;   // fGrassStartFadeDistance
     constexpr std::uintptr_t kSecondFade = 0x00B09B18;  // fGrassEndDistance
     constexpr bool kSecondFadeIsEnd = true;
+    // A player saw plants flicker while they were sorted by distance, and not without
+    // (docs/experiments/E-oblivion-grass-flicker.md).
+    constexpr bool kMaySort = false;
     constexpr std::uintptr_t kSkipCells = 0x00B360A4;  // not 0: UpdateGrass skips the cells
     // The one call of the game's work for a frame.
     constexpr std::uintptr_t kFrameCall = 0x0040F270;

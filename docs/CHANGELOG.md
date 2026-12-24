@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-24 - Oblivion: no more sorting of plants, and Heart of the Dead's archive
+
+- The plugin no longer sorts plants by distance (`NearestFirst`): a player saw tufts flicker with it and not without. We could not
+  reproduce it. New Vegas keeps the setting. [Evidence](experiments/E-oblivion-grass-flicker.md).
+- Fixed: archives whose header declares more bytes of folder names than there are were skipped as a whole, with "BSA file data offset
+  or size is out of bounds", so grass grew through that mod's objects. Found with Heart of the Dead 6.5; WAC's was not at hand.
+- [Why Fallout 4 draws more grass for less](research/grass-drawing-cost.md), and what Oblivion could do.
+
 ## 2026-12-24 - Skyrim 1.2.4
 
 - The release with the worldspace chooser below.

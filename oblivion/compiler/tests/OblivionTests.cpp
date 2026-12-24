@@ -136,6 +136,34 @@ namespace
         Check(scan.index.records.size() == 3 && scan.index.records.back().formId == 0x222, "headers of 20 bytes");
     }
 
+    // Heart of the Dead's archive declares more bytes of folder names than it has.
+    void TestArchiveHeader()
+    {
+        const auto open = [](std::uint32_t declared, std::uint32_t shift) {
+            const std::string folder("meshes\0", 7), name("good.nif\0", 9);
+            constexpr std::uint32_t kEnd = 36 + 16 + 8 + 16 + 9;
+            Bytes archive;
+            archive.data.assign("BSA\0", 4);
+            for (const std::uint32_t value : { 103u, 36u, 3u, 1u, 1u, declared, 9u, 1u }) archive.Add(value);
+            archive.Add(std::uint64_t(1)).Add(std::uint32_t(1)).Add(std::uint32_t(36 + 16 + 9));
+            archive.Add(std::uint8_t(7));
+            archive.data += folder;
+            archive.Add(std::uint64_t(1)).Add(std::uint32_t(40)).Add(kEnd + shift);
+            archive.data += name + std::string(40, 'x');
+            const auto path = std::filesystem::temp_directory_path() / "ogc-oblivion-header.bsa";
+            std::ofstream(path, std::ios::binary) << archive.data;
+            const auto created = ogc::CreateOblivionBsaAssetSource("test", path, 1024, false);
+            const bool read = created && created.source->Read("meshes/good.nif").bytes.size() == 40;
+            std::filesystem::remove(path);
+            return read;
+        };
+        Check(open(7, 0), "an archive");
+        Check(open(27, 0), "too many declared folder-name bytes");
+        Check(!open(6, 0), "too few declared folder-name bytes");
+        Check(!open(7, 1), "a file that ends after the archive");
+        Check(!open(27, std::uint32_t(-1)), "a file that starts in the names");
+    }
+
     void TestPlacement()
     {
         World world;
@@ -503,6 +531,7 @@ int main()
 {
     TestNif();
     TestPlugin();
+    TestArchiveHeader();
     TestPlacement();
     TestLandLod();
     TestLandTexture();

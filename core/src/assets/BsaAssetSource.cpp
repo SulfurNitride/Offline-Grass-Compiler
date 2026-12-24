@@ -486,7 +486,7 @@ namespace ogc
             metadataEnd > (std::numeric_limits<std::size_t>::max)()) {
             return CreateFailure("BSA metadata exceeds strict archive bounds");
         }
-        const auto metadata = ReadRange(
+        auto metadata = ReadRange(
             archivePath,
             0,
             static_cast<std::size_t>(metadataEnd));
@@ -573,11 +573,6 @@ namespace ogc
                 }
                 const bool flip = (sizeFlags & kCompressionFlip) != 0;
                 const auto storedSize = sizeFlags & kStoredSizeMask;
-                std::uint64_t entryEnd = 0;
-                if (!AddChecked(offset, storedSize, entryEnd) ||
-                    offset < metadataEnd || entryEnd > archiveSize) {
-                    return CreateFailure("BSA file data offset or size is out of bounds");
-                }
                 pending.push_back({
                     folderName,
                     {
@@ -590,8 +585,20 @@ namespace ogc
                 cursor += kFileRecordSize;
             }
         }
-        if (observedFolderNameBytes != folderNameBytes) {
+        // Some packers declare more folder-name bytes than there are (Heart of the Dead:
+        // 6,575 for 5,815). The names are read by their own lengths; the file data
+        // starts that much earlier.
+        if (observedFolderNameBytes > folderNameBytes) {
             return CreateFailure("BSA folder-name byte total disagrees with header");
+        }
+        metadataEnd -= folderNameBytes - observedFolderNameBytes;
+        metadata->resize(static_cast<std::size_t>(metadataEnd));
+        for (const auto& item : pending) {
+            std::uint64_t entryEnd = 0;
+            if (!AddChecked(item.entry.offset, item.entry.storedSize, entryEnd) ||
+                item.entry.offset < metadataEnd || entryEnd > archiveSize) {
+                return CreateFailure("BSA file data offset or size is out of bounds");
+            }
         }
 
         const auto fileNamesEnd = cursor + static_cast<std::size_t>(fileNameBytes);
