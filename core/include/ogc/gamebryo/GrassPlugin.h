@@ -996,7 +996,7 @@ namespace
             return std::clamp(int(GetPrivateProfileIntA("DistantGrass", name, normal, file)), low, high);
         };
         farGrass.cells = number("Cells", farGrass.cells, kGameRing, 20);
-        farGrass.thin = number("ThinWithDistance", 1, 0, 1) != 0;
+        farGrass.thin = number("ThinWithDistance", kThinByDefault, 0, 1) != 0;
         farGrass.startFade = float(number("StartFadePercent", 60, 0, 99)) / 100.0f;
         farGrass.budget = number("MicrosecondsPerFrame", 1000, 100, 20000);
         culling.on = GetPrivateProfileIntA("Performance", "HideBehindHills", 1, file) != 0;

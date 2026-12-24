@@ -1,6 +1,6 @@
 # Experiment: Oblivion's grass drawn with instancing
 
-- Status: Open. Works with the game's own shaders, on the branch `oblivion-instancing`, off by default
+- Status: Open. On by default since Oblivion 1.0.1, by the user's decision. Not tried in the game on Windows
 - Priority: P2
 
 ## Question
@@ -10,7 +10,7 @@ Fallout 4 keeps its plants on the graphics card. Oblivion sends each group of up
 
 ## How it works
 
-`[Experimental] Instancing=1` in `GrassCacheOB.ini`; code in `oblivion/plugin/src/Instancing.h`.
+`[Performance] Instancing=1` in `GrassCacheOB.ini`; code in `oblivion/plugin/src/Instancing.h`.
 
 - The plugin's plants go into one Direct3D buffer for each grass type and cell, with the numbers `AddGrass` (0x007C4F50) makes.
 - The game keeps one sample plant of each type, far below the land. When it draws that plant, all of its state is set. The plugin repeats
@@ -20,7 +20,9 @@ Fallout 4 keeps its plants on the graphics card. Oblivion sends each group of up
 - The hill check works on its cells too; cells with more than 256 plants of a type are split into 4 x 4 parts.
 - `FitCards=1`: a plant's cards are cut to where its texture shows something (`Trim.h`), read from the game's model and texture when first drawn.
 - `SimpleFarPlants=1`: from the second ring of cells on, about half of a plant's parts, 1.4 times as wide.
-- A shader or layout it does not understand gives the grass back to the game.
+- A shader or layout it does not understand, or a buffer it cannot make, gives the grass back to the game.
+- Its buffers are managed, which survive a lost device. A Direct3D 9Ex device refuses those, so there they are in the default pool.
+  **Unknown:** no such device was at hand.
 
 ## Results, first version: no hill check, the game's models
 
@@ -71,11 +73,26 @@ run each; three normal runs at 1280x720 gave 2.16 to 2.42 for the first view.
   (10.0 with cut cards, 10.1 with fewer too), so numbers do not settle it.
 - One travel run (16 jumps) finished without a crash.
 
+## Without thinning
+
+`ThinWithDistance=0`, the default since 1.0.1; 3840x2160, density 2, 12 cells: 1.8 million plants. One run each, median frame in ms.
+
+| | the game draws | instanced |
+|---|---:|---:|
+| Gold Coast, 0 / 90 / 180 / 270 | 5.47 / 5.02 / 3.27 / 2.67 | 3.72 / 3.50 / 2.49 / 2.24 |
+| Great Forest, 0 / 90 / 180 / 270 | 8.53 / 7.74 / 2.91 / 4.55 | 3.52 / 2.61 / 2.54 / 3.28 |
+
+- **Confirmed:** here instancing matters: the slowest view goes from 117 to 269 frames a second. In the Great Forest the main thread was the limit
+  (98 %), sending the plants.
+
 ## Travel
 
 The game drops the grass of single cells too, and with them samples: a stale pointer, or a type that stays invisible. The plugin holds
 a reference on each sample and makes dropped ones again. **Confirmed:** three runs of 16 jumps between far places, five of them by way of an
 interior and one to the Shivering Isles, finished without a crash; 26 samples were dropped and made again in each. The last views match a normal run.
+
+Without thinning (1.0.1's defaults), one run of 16 jumps each: grass only, with ORC, and with our distant land, objects and trees. None crashed,
+and the last views look right. Up to 2.5 GB of the game's 4 GB of addresses were in use with ORC.
 
 ## Oblivion Reloaded Combined 3.1.5F
 
@@ -103,4 +120,4 @@ runs each.
 
 ## What will close it
 
-A decision by the user whether it goes into a release, after a test on Windows and on a slower processor.
+Reports from Windows and from slower computers.

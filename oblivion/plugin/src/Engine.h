@@ -26,6 +26,7 @@ namespace
     // A player saw plants flicker while they were sorted by distance, and not without
     // (docs/experiments/E-oblivion-grass-flicker.md).
     constexpr bool kMaySort = false;
+    constexpr unsigned kThinByDefault = 0;  // ThinWithDistance
     constexpr std::uintptr_t kSkipCells = 0x00B360A4;  // not 0: UpdateGrass skips the cells
     // The one call of the game's work for a frame.
     constexpr std::uintptr_t kFrameCall = 0x0040F270;

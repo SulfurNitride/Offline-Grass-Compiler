@@ -27,6 +27,7 @@ OBLIVION = CacheGame(
     distant_files=("distantlod", ".lod"),
     patch="Unofficial Oblivion Patch.esp",
     trees_as_objects=True,
+    offers_thinning=True,
 )
 
 

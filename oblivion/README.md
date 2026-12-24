@@ -5,7 +5,7 @@ Oblivion (2006, version 1.2.0.416 with xOBSE), built with a Mod Organizer button
 ([mo2-plugin](../mo2-plugin/README.md#oblivion)). Optional and work in progress:
 distant land, objects and trees.
 
-This is a first release, so expect bugs. It was tested on Linux with one small mod
+This is an early release, so expect bugs. It was tested on Linux with one small mod
 list ([test](../docs/experiments/E-oblivion-grass-cache.md)); the Windows compiler
 passes its tests on Windows, but the Mod Organizer button and the game were not
 tried there. The text of its Nexus page is [NEXUS.md](NEXUS.md).

@@ -122,7 +122,7 @@ class OblivionGrassTool(OfflineGrassCompilerTool):
                 "Installs it as a mod.")
 
     def version(self) -> mobase.VersionInfo:
-        return mobase.VersionInfo(1, 0, 0, 0, mobase.ReleaseType.BETA)
+        return mobase.VersionInfo(1, 0, 1, 0, mobase.ReleaseType.BETA)
 
     def requirements(self):
         return [mobase.PluginRequirementFactory.gameDependency("Oblivion")]
@@ -133,6 +133,7 @@ class OblivionGrassTool(OfflineGrassCompilerTool):
             mobase.PluginSetting("density", "Grass density, 1 = as the game", game.density),
             mobase.PluginSetting("check_objects", "Keep grass out of objects", True),
             mobase.PluginSetting("distant_cells", "Distant grass, in cells (1: off)", 12),
+            mobase.PluginSetting("thin_with_distance", "Fewer plants far away", False),
             mobase.PluginSetting("distant_land", "Make the distant land (work in progress)", False),
             mobase.PluginSetting("distant_objects", "Make distant rocks and buildings (work in progress)", False),
             mobase.PluginSetting("distant_trees", "Make distant trees (work in progress)", False),

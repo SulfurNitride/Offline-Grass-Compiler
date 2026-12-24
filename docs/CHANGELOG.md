@@ -1,5 +1,19 @@
 # Change log
 
+## 2026-12-24 - Oblivion 1.0.1
+
+- Instanced grass is on by default (`[Performance] Instancing=1`, before `[Experimental]`), decided by the user. With distant grass no longer
+  thinned, the slowest view measured goes from 117 to 269 frames a second at 4K. [Results](experiments/E-oblivion-instancing.md).
+- It can use a Direct3D 9Ex device, and gives the grass back to the game if a buffer cannot be made. Before, that grass would have been missing.
+- Releases all entries for Oblivion since 1.0.0.
+
+## 2026-12-24 - Oblivion: distant grass is as dense as near grass
+
+- `ThinWithDistance` is off by default in Oblivion, decided by the user after playing without it: about 190 to 210 frames a second in the Gold
+  Coast at 2560x1440, 12 cells, density 2, with distant land, objects and trees, on a fast computer (9800X3D, RX 9070 series). Slower ones: not
+  tested. New Vegas still thins.
+- The window for Oblivion has the choice "Fewer plants far away (more FPS)". A build writes it into the ini, also into one from before.
+
 ## 2026-12-24 - Oblivion's instanced grass with Oblivion Reloaded
 
 - Plants' cards are now cut with Oblivion Reloaded Combined too: its textures can only be read through the graphics card. Gold Coast at 4K: 9 %

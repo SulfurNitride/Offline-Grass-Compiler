@@ -1,4 +1,4 @@
-// Experimental: draws the cache's grass with instancing, as Fallout 4 does.
+// Draws the cache's grass with instancing, as Fallout 4 does.
 // docs/experiments/E-oblivion-instancing.md
 //
 // The game keeps one plant of each grass, far below the world. Whenever it draws that
@@ -265,6 +265,15 @@ namespace
                     return false;
                 }
             }
+            // Managed buffers survive a lost device. A Direct3D 9Ex device, which a mod may
+            // make, has none, and keeps the others.
+            static constexpr GUID kExtended{ 0xB18B10CE, 0x2649, 0x405A, { 0x87, 0x0F, 0x95, 0xF7, 0x77, 0xD4, 0x31, 0x3A } };
+            IUnknown* extended{};
+            if (SUCCEEDED(device->QueryInterface(kExtended, reinterpret_cast<void**>(&extended)))) {
+                extended->Release();
+                pool_ = D3DPOOL_DEFAULT;
+            }
+            Log("the device is Direct3D 9%s", extended ? "Ex" : "");
             self_ = this;
             for (const auto call : kPrepareCalls) {
                 Redirect(call, reinterpret_cast<std::uintptr_t>(&OnPrepare));
@@ -316,8 +325,14 @@ namespace
             return false;
         }
 
+        void Fail(const char* why)
+        {
+            if (!failed) Log("instancing: %s, the game draws the grass", why);
+            failed = true;
+        }
+
         // Fills a block's buffer again when plants were added.
-        static bool Fill(IDirect3DDevice9* device, Block& block)
+        bool Fill(IDirect3DDevice9* device, Block& block)
         {
             if (!block.changed) {
                 return !block.parts.empty();
@@ -355,17 +370,18 @@ namespace
                 if (block.buffer) block.buffer->Release();
                 block.buffer = nullptr;
                 block.capacity = UINT(count + count / 4);
-                // Managed: it survives a lost device.
                 if (FAILED(device->CreateVertexBuffer(block.capacity * sizeof(Instance), D3DUSAGE_WRITEONLY, 0,
-                        D3DPOOL_MANAGED, &block.buffer, nullptr))) {
+                        pool_, &block.buffer, nullptr))) {
                     block.capacity = 0;
                     block.parts.clear();
+                    Fail("no buffer for grass");
                     return false;
                 }
             }
             void* to;
             if (FAILED(block.buffer->Lock(0, UINT(count * sizeof(Instance)), &to, 0))) {
                 block.parts.clear();
+                Fail("a grass buffer cannot be written");
                 return false;
             }
             std::copy(block.added.begin(), block.added.end(), static_cast<Instance*>(to));
@@ -514,10 +530,10 @@ namespace
             const auto vertexSize = mesh.vertices.size() * sizeof(trim::Vertex);
             const auto indexSize = mesh.indices.size() * sizeof mesh.indices[0];
             if (mesh.indices.empty() || !shapeLayout_ ||
-                FAILED(device->CreateVertexBuffer(UINT(vertexSize), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
+                FAILED(device->CreateVertexBuffer(UINT(vertexSize), D3DUSAGE_WRITEONLY, 0, pool_,
                     &shape.vertices, nullptr)) ||
                 FAILED(device->CreateIndexBuffer(UINT(indexSize), D3DUSAGE_WRITEONLY, D3DFMT_INDEX16,
-                    D3DPOOL_MANAGED, &shape.indices, nullptr)) ||
+                    pool_, &shape.indices, nullptr)) ||
                 !Store(shape.vertices, mesh.vertices.data(), vertexSize) ||
                 !Store(shape.indices, mesh.indices.data(), indexSize)) {
                 Log("%s: drawn as it is", type.parameters.model);
@@ -643,6 +659,7 @@ namespace
         }
 
         State state_{ State::unknown };
+        D3DPOOL pool_{ D3DPOOL_MANAGED };
         int cellX_{}, cellY_{};  // where the camera is
         IDirect3DVertexDeclaration9* shapeLayout_{};
         std::map<std::uint32_t, Type> types_;  // by FormID

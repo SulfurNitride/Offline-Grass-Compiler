@@ -121,6 +121,14 @@ def main(argv):
           and not (out / ".ogc-build").exists() and not (out / "DistantLOD").exists()
           and "AsFarAsObjects=0" in ini(), "installs grass, the game's own trees")
 
+    check("ThinWithDistance=0" in ini(), "distant grass is not thinned by default")
+    build(thin=True)
+    again = oblivion.OblivionDialog(organizer)
+    check("ThinWithDistance=1" in ini() and again._thin.isChecked(),
+          "thinning can be chosen, and is remembered")
+    build(thin=False)
+    check("ThinWithDistance=0" in ini(), "and turned off again, also in an ini from before")
+
     build(land=True, trees=True)
     used = (scratch / "arguments.txt").read_text()
     check(not messages and "--lod-parts land,trees" in used and (out / "Meshes/land.nif").is_file()

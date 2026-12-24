@@ -42,7 +42,7 @@ namespace
         gameFrame(game);
         OnFrame();
         if (ownGrass && instancing.failed) {
-            Log("instancing does not work with these shaders: the game draws the grass");
+            Log("instancing is off: the game draws the grass");
             farGrass.Restart();
             instancing.Forget();
             ownGrass = nullptr;
@@ -139,10 +139,10 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const ObseInterface*)
     }
     ExtendTrees();
     ListDistantCells();
-    if (GetPrivateProfileIntA("Experimental", "Instancing", 0, kSettingsFile) != 0) {
+    if (GetPrivateProfileIntA("Performance", "Instancing", 1, kSettingsFile) != 0) {
         ownGrass = &kInstanced;
-        instancing.fitCards = GetPrivateProfileIntA("Experimental", "FitCards", 1, kSettingsFile) != 0;
-        instancing.simpleFar = GetPrivateProfileIntA("Experimental", "SimpleFarPlants", 1, kSettingsFile) != 0;
+        instancing.fitCards = GetPrivateProfileIntA("Performance", "FitCards", 1, kSettingsFile) != 0;
+        instancing.simpleFar = GetPrivateProfileIntA("Performance", "SimpleFarPlants", 1, kSettingsFile) != 0;
     }
     gameFrame = reinterpret_cast<Frame>(frame);
     Redirect(kFrameCall, reinterpret_cast<std::uintptr_t>(&AroundFrame));

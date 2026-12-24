@@ -48,6 +48,7 @@ class CacheGame:
     tree_settings: str = ""        # the INI section with the game's switches for distant trees
     tree_inis: tuple[str, ...] = ()
     trees_as_objects: bool = False  # the game plugin can show them as far as objects
+    offers_thinning: bool = False  # a choice in the window, off at first
     texture_sizes: tuple[int, ...] = ()  # of a tile of distant land, the usual one first
     land_details: tuple[str, ...] = ()   # the compiler's names, the usual one first
 
@@ -166,6 +167,10 @@ class CacheDialog(BuildWindow):
         self._objects = QCheckBox("Keep grass out of roads, rocks, buildings and other objects")
         form.addRow(f"Density ({game.density}× recommended):", self._density)
         form.addRow("Distant grass:", self._distant)
+        self._thin = QCheckBox("Fewer plants far away (more FPS)")
+        self._thin.setToolTip("The farther away, the thinner the grass. For slower computers.")
+        if game.offers_thinning:
+            form.addRow(self._thin)
         form.addRow(self._objects)
         layout.addWidget(box)
         self._distance = self._distance_box()
@@ -198,6 +203,7 @@ class CacheDialog(BuildWindow):
         self._density.setValue(self._number_setting("density", game.density))
         self._distant.setValue(self._number_setting("distant_cells", 12))
         self._objects.setChecked(self._flag_setting("check_objects", True))
+        self._thin.setChecked(self._flag_setting("thin_with_distance", False))
         for part, choice in self._parts().items():
             choice.setChecked(self._flag_setting("distant_" + part, False))
         self._textures.setCurrentIndex(max(0, self._textures.findData(
@@ -261,6 +267,7 @@ class CacheDialog(BuildWindow):
                 ("density", self._density.value()), ("distant_cells", self._distant.value()),
                 ("check_objects", self._objects.isChecked()), ("enable_mod", self._enable.isChecked()),
                 ("output_mod", self._mod_name.text().strip()),
+                *((("thin_with_distance", self._thin.isChecked()),) if game.offers_thinning else ()),
                 *(("distant_" + part, choice.isChecked()) for part, choice in self._parts().items()),
                 *((("distant_textures", self._textures.currentData()),) if game.texture_sizes else ()),
                 *((("distant_detail", self._detail.currentData()),) if game.land_details else ()),
@@ -395,6 +402,8 @@ class CacheDialog(BuildWindow):
             text = handle.read()
         with open(ini, "w", encoding="utf-8", errors="surrogateescape", newline="") as handle:
             text = ini_with(text, "DistantGrass", "Cells", self._distant.value())
+            if game.offers_thinning:
+                text = ini_with(text, "DistantGrass", "ThinWithDistance", int(self._thin.isChecked()))
             if game.trees_as_objects:
                 text = ini_with(text, "DistantTrees", "AsFarAsObjects",
                                 int("trees" in self._built_parts))
