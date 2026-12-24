@@ -1,6 +1,6 @@
 # Experiment: Oblivion sends faces to the graphics card at every draw
 
-- Status: Open. The fix works in one place, on the branch `oblivion-instancing`, off by default
+- Status: Closed on 2026-12-24. Found and measured; not in the plugin, by the user's decision: it is not about grass
 - Priority: P2
 
 ## Question
@@ -21,7 +21,7 @@ The step `census 60` of the test plugin (`oblivion/oracle/src/Census.h`, `script
 
 ## The fix
 
-`[Experimental] KeepFaces=1` (`oblivion/plugin/src/Faces.h`). Once a frame a volatile skinned model is compared with what was sent last. While the game
+Not in the plugin. The working code is `oblivion/plugin/src/Faces.h` in commit 3ac56a5, with `[Experimental] KeepFaces=1`. Once a frame a volatile skinned model is compared with what was sent last. While the game
 draws it, it is marked static, or changed, and has a buffer of its own. Nothing is guessed: places and directions are compared in full.
 
 Median frame in ms, AI off, two runs each:
@@ -40,6 +40,4 @@ Median frame in ms, AI off, two runs each:
 Talking and faces close up in a conversation, a real crowd in a city, ORC, travel, Windows. Teeth, eyes and other parts without a skin are
 still sent each time.
 
-## What will close it
-
-Those tests, and a decision by the user where it belongs: it is not about grass.
+These have to be tested before anyone uses it, for example in a mod of its own.

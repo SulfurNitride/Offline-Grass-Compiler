@@ -2,8 +2,8 @@
 
 ## 2026-12-24 - Oblivion: people's faces
 
-- Found: the game sends every face to the graphics card again at each draw. `[Experimental] KeepFaces=1`, off by default, sends it when it has
-  changed: 8 % shorter frames in a view with five people, 12 % with more. [Results](experiments/E-oblivion-faces.md).
+- Found: the game sends every face to the graphics card again at each draw. Sending it only when it has
+  changed gave 8 % shorter frames in a view with five people, 12 % with more. Documented, not in the plugin: it is not about grass. [Results](experiments/E-oblivion-faces.md).
 - The test plugin's step `census` lists what the game draws, and `scripts/oblivion-census.py` sums it up.
 
 ## 2026-12-24 - Oblivion's instanced grass: fewer pixels
