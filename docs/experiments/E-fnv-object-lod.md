@@ -125,6 +125,14 @@ A painted model also gets a normal map, painted from the real one's, at half the
 Textures are encoded with rgbcx (`b9438627eef73a1157e84201b6fa6eb2ffd6d9f0`), level 10: 38.13 dB. Our own encoder had 37.65, level 5 has 37.64,
 level 18 has 38.25 at an eighth of the speed of level 10. The Mojave's objects take 4 s longer.
 
+## Glow
+
+The real model's glow map times its emissive colour and strength is added to the painted colour. **Confirmed** in game at HELIOS One, at noon and at 22:00,
+beside the real one: the letters were brown before, and now have its colour.
+
+**Approximations:** it is part of the paint, so by night it gets darker with the rest, unlike a real light. Shapes with a shader that knows no light
+(BSShaderNoLightingProperty: neon tubes, smoke, shadows) are not painted. **Unknown:** whether the distant shader can show light of its own.
+
 ## Cities
 
 The Mojave has only the outer walls and stand-ins of places with a worldspace of their own. These have other coordinates, and the map offset in
@@ -145,7 +153,8 @@ for them, found from landmarks. They are an approximation, and knowledge of this
 | `Freeside*` | 0.5967 x - 15,175 | 0.5967 y + 107,309 | 0.5967 z + 3,765 | its two outer gates, in both worlds; its gate to the Strip then lands at the Strip's end |
 | `TheStripWorldNew` | 0.512 x - 20,656 | 1.063 y + 90,045 | z + 3,360 | its casinos against their stand-ins |
 
-So the Strip's things are half as wide as real ones. Its casinos and the monorail are left out: the Mojave's stand-ins stay.
+Only flat things of the Strip, its streets, are squeezed like that. What stands on them has one scale, 0.738 (the root of the two), or signs and gates
+would be narrow and slanted. Its casinos and the monorail are left out: the Mojave's stand-ins stay.
 
 **What is shown of a city:**
 

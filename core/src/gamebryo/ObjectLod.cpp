@@ -222,6 +222,14 @@ namespace ogc::gamebryo
                     };
                     if (count > 0) shape.texture = path();
                     if (count > 1) shape.normals = path();
+                    if (count > 2) shape.glow = path();
+                } else if (block->type == "NiMaterialProperty" && in.Fallout()) {
+                    in.Named();
+                    in.Skip(12);
+                    for (auto& value : shape.glows) value = in.Read<float>();
+                    in.Skip(8);
+                    const float times = in.Read<float>();
+                    for (auto& value : shape.glows) value = std::isfinite(value * times) ? std::max(value * times, 0.0f) : 0.0f;
                 } else if (block->type == "NiTexturingProperty") {
                     in.Named();
                     in.Skip(in.Old() ? 6 : 4);

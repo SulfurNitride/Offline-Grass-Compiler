@@ -260,6 +260,14 @@ namespace
                 "painted bumps look the same way as the real ones");
             Check(std::abs(int(bumps.pixels[at + 3]) - 96) < 4, "and shine as much");
         }
+        auto lit = wall;
+        lit.glow = wall.texture;
+        lit.glows = { 0, 0.5f, 2 };
+        const auto sign = BakeModel({ wall }, { 0 }, { lit }, skins, 8, 512);
+        Check(sign.has_value(), "a sign is painted");
+        if (!sign) return;
+        const auto* middle = &sign->picture.pixels[(std::size_t(sign->picture.height / 2) * std::size_t(sign->picture.width) + std::size_t(sign->picture.width / 2)) * 4];
+        Check(std::abs(middle[0] - 100) < 5 && std::abs(middle[1] - 150) < 6 && middle[2] == 255, "with the light it gives");
 
         // Half look sideways and shine, half look up and do not: alpha does not weigh.
         Picture half{ 4, 4, std::vector<std::uint8_t>(4 * 4 * 4, 128) };

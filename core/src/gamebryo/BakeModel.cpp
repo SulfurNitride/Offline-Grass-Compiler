@@ -35,8 +35,9 @@ namespace ogc::gamebryo
                 std::array<std::array<float, 2>, 3> uv;
                 std::array<Color, 3> color;
                 std::array<std::array<Vec, 3>, 3> ways;  // of each corner: tangent, bitangent, normal
-                const Skins::Levels *skin, *bumps;       // the second may be null
-                float unitsPerPixel, unitsPerBump;       // of the largest levels
+                const Skins::Levels *skin, *bumps, *glow;  // the last two may be null
+                float unitsPerPixel, unitsPerBump, unitsPerGlow;  // of the largest levels
+                std::array<float, 3> glows;
                 bool bothSides, holes, shiny;
             };
 
@@ -53,6 +54,8 @@ namespace ogc::gamebryo
                     auto skin = skins.Get(shape.texture);
                     if (!skin) continue;
                     auto bumps = shape.normals.empty() ? nullptr : skins.Get(shape.normals);
+                    const bool lit = std::any_of(shape.glows.begin(), shape.glows.end(), [](float value) { return value > 0; });
+                    auto glow = shape.glow.empty() || !lit ? nullptr : skins.Get(shape.glow);
                     const auto& top = skin->levels.front();
                     for (const auto& t : shape.triangles) {
                         const auto &a = shape.vertices[t[0]], &b = shape.vertices[t[1]], &c = shape.vertices[t[2]];
@@ -78,6 +81,9 @@ namespace ogc::gamebryo
                         out.skin = skin.get();
                         out.bumps = bumps.get();
                         out.unitsPerBump = bumps ? unitsOf(bumps->levels.front()) : 0;
+                        out.glow = glow.get();
+                        out.unitsPerGlow = glow ? unitsOf(glow->levels.front()) : 0;
+                        out.glows = shape.glows;
                         out.shiny = shape.shiny;
                         out.bothSides = shape.bothSides;
                         out.holes = shape.blended || shape.tested || (shape.alpha && skin->holes);
@@ -85,6 +91,7 @@ namespace ogc::gamebryo
                     }
                     kept_.push_back(std::move(skin));
                     if (bumps) kept_.push_back(std::move(bumps));
+                    if (glow) kept_.push_back(std::move(glow));
                 }
                 if (!triangles_.empty()) Build(0, triangles_.size());
             }
@@ -163,6 +170,11 @@ namespace ogc::gamebryo
                 for (std::size_t c = 0; c < 3; ++c) {
                     const float light = t.color[0][c] * (1 - hit.u - hit.v) + t.color[1][c] * hit.u + t.color[2][c] * hit.v;
                     out[c] = float(look[c]) * std::clamp(light / 255.0f, 0.0f, 1.0f);
+                }
+                if (t.glow) {
+                    // Letters that shine have another colour than the paint under them.
+                    const auto shine = Look(t, *t.glow, hit.u, hit.v, LevelFor(*t.glow, t.unitsPerGlow, units));
+                    for (std::size_t c = 0; c < 3; ++c) out[c] = std::min(out[c] + float(shine[c]) * t.glows[c], 255.0f);
                 }
                 return out;
             }

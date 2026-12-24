@@ -1135,6 +1135,16 @@ namespace ogc::gamebryo
                 model.error = error.what();
             }
         });
+        // The Strip is squeezed more one way than the other. Its streets are, to have no gaps;
+        // what stands on them keeps its shape.
+        for (auto& [id, city] : seen.cities) {
+            for (auto& object : city) {
+                const auto [x, y, z] = object.squeeze;
+                const auto& shapes = models.at(object.model).shapes;
+                if (x == y || shapes.empty() || IsFlat(shapes)) continue;
+                object.squeeze.fill(std::sqrt(x * y));
+            }
+        }
         const auto skinOf = [](const ModelShape& shape) { return Skin{ shape.texture, shape.alpha }; };
         std::map<Skin, std::string> normals{ { { kWhite, false }, {} } };
         std::map<std::string, float> sizes;

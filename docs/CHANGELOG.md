@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-23 - New Vegas: glowing signs, and a Strip that is not stretched
+
+- Painted distant models have the glow of the real ones: the letters of HELIOS One were brown from afar, and are blue-white now.
+  [How](experiments/E-fnv-object-lod.md#glow).
+- What stands on the Strip keeps its shape from outside. It was half as wide as it should be; now only the streets are.
+
 ## 2026-12-23 - New Vegas: lakes stay, and no distant walls beside real ones
 
 - Fixed: small lakes above the world's water, such as the one at Spring Mountain Ranch, disappeared when one moved away. The game loses them, with its

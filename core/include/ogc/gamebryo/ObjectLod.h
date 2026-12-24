@@ -36,6 +36,8 @@ namespace ogc::gamebryo
         std::vector<ShapeVertex> vertices;
         std::vector<std::array<std::uint32_t, 3>> triangles;
         std::string texture, normals;  // as the model names them; normals only in Fallout
+        std::string glow;              // Fallout: what it adds to the light, times the next
+        std::array<float, 3> glows{};
         bool blended{};       // may be see-through
         bool tested{};        // has holes
         bool alpha{};         // has the setting for either, even if switched off
