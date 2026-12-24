@@ -1,5 +1,15 @@
 # Research log
 
+## 2026-12-24 - Oblivion frees loading tasks twice
+
+Oblivion 1.2.0.416, the running game's reference counts recorded, tes4decomp-public `56de3ba`:
+[E-oblivion-travel-crash](experiments/E-oblivion-travel-crash.md).
+
+- **Confirmed:** `LockFreeMap::RemoveAt` (0x00433380, 0x004BD780; `IOManager.cpp:503`, `DistantLODLoader.cpp:1243`) releases a task after
+  marking its node as removed. A thread in `Find` that meets the mark takes the node out and releases the task too. `Remove`
+  (0x004334B0) does not have this first release.
+- **Unknown:** whether New Vegas still has it. Its maps were rewritten, and no such crash was seen.
+
 ## 2026-12-24 - New Vegas' grass drawing
 
 fnv_decomp `3cbfabe` and the running program 1.4.0.525: [E-fnv-instancing](experiments/E-fnv-instancing.md).

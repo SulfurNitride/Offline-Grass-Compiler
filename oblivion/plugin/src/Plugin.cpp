@@ -40,6 +40,28 @@ namespace
         Log("distant trees reach as far as distant objects");
     }
 
+    // The game marks a loading task as removed from its list, then releases it. Another
+    // thread that walks the list in between takes the task out and releases it as well.
+    // The task is freed while it still waits to be finished, and the game crashes. Whoever
+    // takes a task out releases it, so the first release can go, as in the game's own
+    // LockFreeMap::Remove. docs/experiments/E-oblivion-travel-crash.md
+    void FixLoadingCrash()
+    {
+        if (GetPrivateProfileIntA("Fixes", "LoadingCrash", 1, kSettingsFile) == 0) {
+            return;
+        }
+        for (const auto at : kReleaseRemoved) {
+            if (std::memcmp(reinterpret_cast<const void*>(at), kReleasesRemoved, sizeof kReleasesRemoved) != 0) {
+                Log("the game's list of loading tasks is not as expected: left as it is");
+                return;
+            }
+        }
+        for (const auto at : kReleaseRemoved) {
+            Write(at, &kLeavesRemoved, sizeof kLeavesRemoved);
+        }
+        Log("fixed: loading tasks that were freed twice");
+    }
+
     std::unordered_set<std::string> distantLists;
 
     std::string Lower(std::string text)
@@ -102,6 +124,7 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const ObseInterface*)
         Log("the game's main loop is not as expected: nothing changed");
         return false;
     }
+    FixLoadingCrash();
     ExtendTrees();
     ListDistantCells();
     ReadInstancingSettings(true, true);

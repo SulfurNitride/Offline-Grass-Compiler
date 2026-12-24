@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-24 - Oblivion: a crash while loading, fixed
+
+- The game could free a loading task twice and crash, most often in travel between far places and with distant files installed. The fault is the
+  game's own; the plugin now fixes it (`[Fixes] LoadingCrash=1` in `GrassCacheOB.ini`).
+  [How it was found](experiments/E-oblivion-travel-crash.md).
+
 ## 2026-12-24 - New Vegas: grass drawn with instancing, off by default
 
 - `[Performance] Instancing=1` in `GrassCacheFNV.ini` draws far grass from the graphics card's memory, with Oblivion's code, which moved to

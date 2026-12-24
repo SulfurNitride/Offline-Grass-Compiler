@@ -42,6 +42,11 @@ namespace
     constexpr std::uint8_t kFindsDistantList[] = { 0x8B, 0x11, 0x8B, 0x52, 0x04 };
     constexpr std::uintptr_t kExist = 0x00431020;
     constexpr std::uint32_t kOnlyArchives = 2 | 4;  // not the game's folder, not Data
+    // In LockFreeMap::RemoveAt, for the loading tasks and for the tasks by reference: the
+    // jump past the release of a task that was just marked as removed.
+    constexpr std::uintptr_t kReleaseRemoved[] = { 0x00433400, 0x004BD7FB };
+    constexpr std::uint8_t kReleasesRemoved[] = { 0x74, 0x22 };  // je
+    constexpr std::uint8_t kLeavesRemoved = 0xEB;                // jmp
     // The scene graph, its camera, and a scene object's place in the world.
     char** const kSceneGraph = reinterpret_cast<char**>(0x00B333CC);
     constexpr std::size_t kCamera = 0xDC, kWorldPosition = 0x88, kFlags = 0x18;
