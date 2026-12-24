@@ -6,17 +6,26 @@
 // repeats the draw with the plants from its own buffers. The game's shaders, or those a
 // mod put in their place, read a plant from a constant; a copy of them is changed to
 // read it from the buffer.
+//
+// The model may be drawn in a shape of the plugin's: its cards cut to where the texture
+// shows something (Trim.h), and far away only every other card, wider.
 #pragma once
 
 #include "ShaderModel3.h"
+#include "Trim.h"
 
 #include <d3d9.h>
+
+#include <cstddef>
 
 namespace
 {
     class Instancing
     {
     public:
+        bool fitCards = true, simpleFar = true;
+        bool failed{};  // a shader or layout it cannot use: the game has to draw the grass
+
         bool Ready()
         {
             if (state_ == State::unknown) {
@@ -69,6 +78,19 @@ namespace
             types_.clear();
         }
 
+        void EachPart(OwnGrass::Use use, void* to)
+        {
+            for (auto& [form, type] : types_) {
+                for (auto& [key, block] : type.blocks) {
+                    for (auto& part : block.parts) {
+                        if (!use(to, reinterpret_cast<const float(*)[4]>(block.added.data() + part.first), part.count, part.hidden)) {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
         std::size_t Samples() const { return bySample_.size(); }
 
         // After each frame. The game also drops the grass of single cells, the samples'
@@ -97,6 +119,8 @@ namespace
         // Keeps the samples in view.
         void Frame(const Point& eye)
         {
+            cellX_ = CellOf(eye.x);
+            cellY_ = CellOf(eye.y);
             for (auto& [form, type] : types_) {
                 // The nodes above it too: the game leaves out a node with all it holds.
                 for (char* object = type.object; object;
@@ -124,6 +148,12 @@ namespace
         {
             float x, y, z, sizeAndColor;
         };
+        struct Part  // of a block: what is left out together
+        {
+            UINT first{}, count{};
+            float middle[3]{}, reach[3]{};
+            bool hidden{};  // behind the land
+        };
         struct Block  // the plants of one type in one cell
         {
             ~Block()
@@ -132,12 +162,32 @@ namespace
             }
             std::vector<Instance> added;
             IDirect3DVertexBuffer9* buffer{};
-            UINT capacity{}, count{};
-            float low[3]{}, high[3]{};
+            UINT capacity{};
+            std::vector<Part> parts;
             bool changed{};
+            bool simple{};  // far enough for fewer cards
+        };
+        struct Run  // plants to draw at once
+        {
+            float depth;
+            const Block* block;
+            UINT first, count;
+        };
+        struct Shape  // the model, fitted
+        {
+            ~Shape()
+            {
+                if (vertices) vertices->Release();
+                if (indices) indices->Release();
+            }
+            bool tried{};
+            IDirect3DVertexBuffer9* vertices{};
+            IDirect3DIndexBuffer9* indices{};
+            UINT vertexCount{}, triangles{}, half{};  // 0 triangles: draw the game's model
         };
         struct Type
         {
+            Shape shape;
             GrassParameters parameters{};
             Group* sample{};
             char* object{};  // the sample's, held by the plugin
@@ -154,6 +204,10 @@ namespace
         static constexpr std::size_t kGroupOfProperty = 0x9C;
         static constexpr std::size_t kDrawIndexedPrimitive = 82;  // in the device's table
         static constexpr BYTE kInstanceUsage = 7;                 // TEXCOORD7
+        // From the second ring of cells on, half of the cards do, 1.4 times as wide.
+        static constexpr int kSimpleRing = 2;
+        static constexpr float kSimpleWidth = 1.4f;
+        static constexpr std::size_t kWhole = 256;  // plants: more of them are drawn in parts
 
         using Prepare = void(__thiscall*)(void* shader, void* geometry, const char* property);
         using Draw = HRESULT(__stdcall*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT);
@@ -266,13 +320,36 @@ namespace
         static bool Fill(IDirect3DDevice9* device, Block& block)
         {
             if (!block.changed) {
-                return block.count != 0;
+                return !block.parts.empty();
             }
             block.changed = false;
+            block.parts.clear();
             const std::size_t count = block.added.size();
-            block.count = 0;
             if (count == 0) {
                 return false;
+            }
+            // A cell with many plants in 4 x 4 parts, each together in the buffer.
+            const auto square = [&](const Instance& plant) {
+                const auto at = [](float x) { return int(std::floor(x / 1024)) & 3; };
+                return count > kWhole ? at(plant.y) * 4 + at(plant.x) : 0;
+            };
+            std::stable_sort(block.added.begin(), block.added.end(),
+                [&](const Instance& a, const Instance& b) { return square(a) < square(b); });
+            for (std::size_t from = 0, to; from < count; from = to) {
+                float low[3] = { 1e30f, 1e30f, 1e30f }, high[3] = { -1e30f, -1e30f, -1e30f };
+                for (to = from; to < count && square(block.added[to]) == square(block.added[from]); ++to) {
+                    const float at[3] = { block.added[to].x, block.added[to].y, block.added[to].z };
+                    for (int i = 0; i < 3; ++i) {
+                        low[i] = std::min(low[i], at[i] - 200);
+                        high[i] = std::max(high[i], at[i] + 200);
+                    }
+                }
+                Part part{ UINT(from), UINT(to - from) };
+                for (int i = 0; i < 3; ++i) {
+                    part.middle[i] = (low[i] + high[i]) / 2;
+                    part.reach[i] = (high[i] - low[i]) / 2;
+                }
+                block.parts.push_back(part);
             }
             if (count > block.capacity) {
                 if (block.buffer) block.buffer->Release();
@@ -282,43 +359,43 @@ namespace
                 if (FAILED(device->CreateVertexBuffer(block.capacity * sizeof(Instance), D3DUSAGE_WRITEONLY, 0,
                         D3DPOOL_MANAGED, &block.buffer, nullptr))) {
                     block.capacity = 0;
+                    block.parts.clear();
                     return false;
                 }
             }
             void* to;
             if (FAILED(block.buffer->Lock(0, UINT(count * sizeof(Instance)), &to, 0))) {
+                block.parts.clear();
                 return false;
             }
             std::copy(block.added.begin(), block.added.end(), static_cast<Instance*>(to));
-            std::fill_n(block.low, 3, 1e30f);
-            std::fill_n(block.high, 3, -1e30f);
-            for (const auto& plant : block.added) {
-                const float at[3] = { plant.x, plant.y, plant.z };
-                for (int i = 0; i < 3; ++i) {
-                    block.low[i] = std::min(block.low[i], at[i] - 200);
-                    block.high[i] = std::max(block.high[i], at[i] + 200);
-                }
-            }
             block.buffer->Unlock();
-            block.count = UINT(count);
             return true;
         }
 
+        // The sides of what is in view: a point is outside where `side` gives less than 0.
         // `view` holds the rows of ModelViewProj, c9 to c12 in every grass shader.
-        static bool InView(const Block& block, const float (&view)[4][4])
+        using Sides = float[5][4];
+        static void SidesOf(const float (&view)[4][4], Sides& sides)
         {
-            unsigned outside = 0x1F;
-            for (int corner = 0; corner < 8; ++corner) {
-                const float at[4] = { corner & 1 ? block.high[0] : block.low[0],
-                    corner & 2 ? block.high[1] : block.low[1], corner & 4 ? block.high[2] : block.low[2], 1 };
-                float clip[4]{};
-                for (int row = 0; row < 4; ++row) {
-                    for (int i = 0; i < 4; ++i) clip[row] += view[row][i] * at[i];
-                }
-                outside &= (clip[0] < -clip[3] ? 1u : 0) | (clip[0] > clip[3] ? 2u : 0) |
-                    (clip[1] < -clip[3] ? 4u : 0) | (clip[1] > clip[3] ? 8u : 0) | (clip[2] < 0 ? 16u : 0);
+            for (int i = 0; i < 4; ++i) {
+                sides[0][i] = view[3][i] + view[0][i];
+                sides[1][i] = view[3][i] - view[0][i];
+                sides[2][i] = view[3][i] + view[1][i];
+                sides[3][i] = view[3][i] - view[1][i];
+                sides[4][i] = view[2][i];
             }
-            return outside == 0;
+        }
+        static bool InView(const Part& part, const Sides& sides)
+        {
+            for (const auto& side : sides) {
+                float most = side[3];
+                for (int i = 0; i < 3; ++i) most += side[i] * part.middle[i] + std::abs(side[i]) * part.reach[i];
+                if (most < 0) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         struct Layout
@@ -394,6 +471,65 @@ namespace
             return found->second;
         }
 
+        template <class Buffer>
+        static bool Store(Buffer* buffer, const void* from, std::size_t size)
+        {
+            void* to;
+            if (FAILED(buffer->Lock(0, 0, &to, 0))) {
+                return false;
+            }
+            std::memcpy(to, from, size);
+            buffer->Unlock();
+            return true;
+        }
+
+        // Once for each type, when the game has set its model and texture.
+        void MakeShape(IDirect3DDevice9* device, Type& type, INT base, UINT start, UINT count)
+        {
+            auto& shape = type.shape;
+            shape.tried = true;
+            if (!shapeLayout_) {
+                const D3DVERTEXELEMENT9 elements[] = {
+                    { 0, offsetof(trim::Vertex, position), D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_POSITION, 0 },
+                    { 0, offsetof(trim::Vertex, color), D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_COLOR, 0 },
+                    { 0, offsetof(trim::Vertex, texture), D3DDECLTYPE_FLOAT2, 0, D3DDECLUSAGE_TEXCOORD, 0 },
+                    { 0, offsetof(trim::Vertex, normal), D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_NORMAL, 0 },
+                    // The number of the plant in its group. Not used any more, but the shader asks for it.
+                    { 0, offsetof(trim::Vertex, texture), D3DDECLTYPE_FLOAT1, 0, D3DDECLUSAGE_TEXCOORD, 1 },
+                    { 1, 0, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_TEXCOORD, kInstanceUsage }, D3DDECL_END()
+                };
+                device->CreateVertexDeclaration(elements, &shapeLayout_);
+            }
+            const auto cards = trim::CardsOf(trim::ModelOf(device, base, start, count));
+            trim::Box box;
+            IDirect3DBaseTexture9* texture{};
+            device->GetTexture(0, &texture);
+            if (fitCards && texture && texture->GetType() == D3DRTYPE_TEXTURE) {
+                UINT width = 0, height = 0;
+                const auto alpha = trim::Alpha(static_cast<IDirect3DTexture9*>(texture), width, height);
+                if (!alpha.empty()) box = trim::BoxOf(alpha, width, height);
+            }
+            if (texture) texture->Release();
+            const auto mesh = trim::MeshOf(trim::Fit(cards, box));
+            const auto vertexSize = mesh.vertices.size() * sizeof(trim::Vertex);
+            const auto indexSize = mesh.indices.size() * sizeof mesh.indices[0];
+            if (mesh.indices.empty() || !shapeLayout_ ||
+                FAILED(device->CreateVertexBuffer(UINT(vertexSize), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
+                    &shape.vertices, nullptr)) ||
+                FAILED(device->CreateIndexBuffer(UINT(indexSize), D3DUSAGE_WRITEONLY, D3DFMT_INDEX16,
+                    D3DPOOL_MANAGED, &shape.indices, nullptr)) ||
+                !Store(shape.vertices, mesh.vertices.data(), vertexSize) ||
+                !Store(shape.indices, mesh.indices.data(), indexSize)) {
+                Log("%s: drawn as it is", type.parameters.model);
+                return;
+            }
+            shape.vertexCount = UINT(mesh.vertices.size());
+            shape.triangles = UINT(mesh.indices.size() / 3);
+            shape.half = simpleFar && mesh.half * 4 >= shape.triangles && mesh.half * 4 <= shape.triangles * 3 ? mesh.half : shape.triangles;
+            Log("%s: %u triangles, %u corners, far away %u; %.0f%% of the area kept", type.parameters.model,
+                shape.triangles, shape.vertexCount, shape.half, 100 * trim::Area(mesh) / trim::Area(trim::MeshOf(cards)));
+        }
+
         void DrawType(IDirect3DDevice9* device, Type& type, D3DPRIMITIVETYPE kind, INT base, UINT lowest,
             UINT vertices, UINT start, UINT count)
         {
@@ -407,38 +543,95 @@ namespace
                 auto* const newVertex = Changed(device, vertexShader);
                 auto* const newPixel = Changed(device, pixelShader);
                 const auto* const layout = LayoutOf(device, declaration);
-                if (newVertex && newPixel && layout) {
+                failed = failed || !newVertex || !newPixel || !layout;
+                if (!failed) {
                     float view[4][4];
                     device->GetVertexShaderConstantF(9, view[0], 4);
+                    if (!type.shape.tried && (fitCards || simpleFar)) {
+                        MakeShape(device, type, base, start, count);
+                    }
+                    const auto& shape = type.shape;
+                    const bool own = shape.triangles != 0;
+                    const UINT stream = own ? 1 : layout->stream;
+                    // The game may keep a stream of its own where ours goes.
+                    IDirect3DVertexBuffer9* gameSecond{};
+                    UINT secondOffset = 0, secondStride = 0;
+                    device->GetStreamSource(stream, &gameSecond, &secondOffset, &secondStride);
+                    IDirect3DVertexBuffer9* gameVertices{};
+                    IDirect3DIndexBuffer9* gameIndices{};
+                    UINT gameOffset = 0, gameStride = 0;
+                    if (own) {
+                        device->GetStreamSource(0, &gameVertices, &gameOffset, &gameStride);
+                        device->GetIndices(&gameIndices);
+                        device->SetStreamSource(0, shape.vertices, 0, sizeof(trim::Vertex));
+                        device->SetIndices(shape.indices);
+                    }
+                    float gameSize[4];
+                    device->GetVertexShaderConstantF(shader::kSize, gameSize, 1);
                     device->SetVertexShader(newVertex);
                     device->SetPixelShader(newPixel);
-                    device->SetVertexDeclaration(layout->declaration);
+                    device->SetVertexDeclaration(own ? shapeLayout_ : layout->declaration);
                     visible_.clear();
+                    Sides sides;
+                    SidesOf(view, sides);
                     for (auto& [key, block] : type.blocks) {
-                        if (Fill(device, block) && InView(block, view)) {
-                            // Depth of the middle: near blocks first, so that they hide pixels of far ones.
-                            float depth = view[3][3];
-                            for (int i = 0; i < 3; ++i) depth += view[3][i] * (block.low[i] + block.high[i]) / 2;
-                            visible_.push_back({ depth, &block });
+                        block.simple = std::max(std::abs(key.first - cellY_), std::abs(key.second - cellX_)) >= kSimpleRing;
+                        if (!Fill(device, block)) {
+                            continue;
                         }
+                        // Parts that follow each other in the buffer are drawn at once.
+                        Run run{ 0, &block, 0, 0 };
+                        const auto done = [&] {
+                            if (run.count != 0) visible_.push_back(run);
+                            run.count = 0;
+                        };
+                        for (const auto& part : block.parts) {
+                            if (part.hidden || !InView(part, sides)) {
+                                done();
+                                continue;
+                            }
+                            if (run.count == 0) {
+                                run.first = part.first;
+                                run.depth = view[3][3];
+                                for (int i = 0; i < 3; ++i) run.depth += view[3][i] * part.middle[i];
+                            }
+                            run.count += part.count;
+                        }
+                        done();
                     }
                     std::sort(visible_.begin(), visible_.end(),
-                        [](const auto& a, const auto& b) { return a.first < b.first; });
-                    for (const auto& [depth, shown] : visible_) {
-                        const Block& block = *shown;
-                        for (UINT i = 0; i < layout->stream; ++i) {
-                            device->SetStreamSourceFreq(i, D3DSTREAMSOURCE_INDEXEDDATA | block.count);
+                        [](const Run& a, const Run& b) { return a.depth < b.depth; });
+                    for (const auto& run : visible_) {
+                        const Block& block = *run.block;
+                        const bool half = own && block.simple && shape.half < shape.triangles;
+                        const float size[4] = { half ? kSimpleWidth : 1, half ? kSimpleWidth : 1, 1, 1 };
+                        device->SetVertexShaderConstantF(shader::kSize, size, 1);
+                        for (UINT i = 0; i < stream; ++i) {
+                            device->SetStreamSourceFreq(i, D3DSTREAMSOURCE_INDEXEDDATA | run.count);
                         }
-                        device->SetStreamSourceFreq(layout->stream, UINT(D3DSTREAMSOURCE_INSTANCEDATA) | 1u);
-                        device->SetStreamSource(layout->stream, block.buffer, 0, sizeof(Instance));
-                        gameDraw_(device, kind, base, lowest, vertices, start, count);
+                        device->SetStreamSourceFreq(stream, UINT(D3DSTREAMSOURCE_INSTANCEDATA) | 1u);
+                        device->SetStreamSource(stream, block.buffer, run.first * UINT(sizeof(Instance)), sizeof(Instance));
+                        if (own) {
+                            gameDraw_(device, D3DPT_TRIANGLELIST, 0, 0, shape.vertexCount, 0,
+                                half ? shape.half : shape.triangles);
+                        } else {
+                            gameDraw_(device, kind, base, lowest, vertices, start, count);
+                        }
                         ++draws;
-                        plants += block.count;
+                        plants += run.count;
                     }
-                    for (UINT i = 0; i <= layout->stream; ++i) {
+                    for (UINT i = 0; i <= stream; ++i) {
                         device->SetStreamSourceFreq(i, 1);
                     }
-                    device->SetStreamSource(layout->stream, nullptr, 0, 0);
+                    device->SetStreamSource(stream, gameSecond, secondOffset, secondStride);
+                    if (gameSecond) gameSecond->Release();
+                    if (own) {
+                        device->SetStreamSource(0, gameVertices, gameOffset, gameStride);
+                        device->SetIndices(gameIndices);
+                        if (gameVertices) gameVertices->Release();
+                        if (gameIndices) gameIndices->Release();
+                    }
+                    device->SetVertexShaderConstantF(shader::kSize, gameSize, 1);
                     device->SetVertexDeclaration(declaration);
                     device->SetVertexShader(vertexShader);
                     device->SetPixelShader(pixelShader);
@@ -450,9 +643,11 @@ namespace
         }
 
         State state_{ State::unknown };
+        int cellX_{}, cellY_{};  // where the camera is
+        IDirect3DVertexDeclaration9* shapeLayout_{};
         std::map<std::uint32_t, Type> types_;  // by FormID
         std::unordered_map<const Group*, Type*> bySample_;
-        std::vector<std::pair<float, Block*>> visible_;
+        std::vector<Run> visible_;
         std::unordered_map<IDirect3DVertexShader9*, IDirect3DVertexShader9*> vertexShaders_;
         std::unordered_map<IDirect3DPixelShader9*, IDirect3DPixelShader9*> pixelShaders_;
         std::unordered_map<IDirect3DVertexDeclaration9*, Layout> layouts_;

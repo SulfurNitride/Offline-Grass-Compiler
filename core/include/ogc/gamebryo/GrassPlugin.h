@@ -78,6 +78,9 @@ namespace
         void (*remove)(int cellX, int cellY);
         void (*forget)();
         void (*frame)(const Point& eye);
+        // Its groups of plants, for the hill check, until `use` returns false.
+        using Use = bool (*)(void* to, const float (*plants)[4], unsigned count, bool& hidden);
+        void (*groups)(Use use, void* to);
     };
     const OwnGrass* ownGrass;
 
@@ -435,6 +438,8 @@ namespace
             }
         }
 
+        void Restart() { Clear(); }  // adds all cells again
+
         float Distance() const { return (float(cells) + 0.5f) * 4096; }
         void SeeWaveOffset(float value) { waveOffset_ = value; }
 
@@ -700,15 +705,26 @@ namespace
             unsigned at = 0;
             const unsigned from = next_;
             bool done = true;
-            EachGroup([&](Group& group) {
+            const auto each = [&](const auto& look) {
                 if (at++ < from) {
                     return true;
                 }
-                Look(group);
+                look();
                 next_ = at;
                 done = Now() - start < budget;
                 return done;
-            });
+            };
+            if (ownGrass) {
+                // Not the game's groups: the plugin's samples are among them.
+                auto use = [&](const float (*plants)[4], unsigned count, bool& hidden) {
+                    return each([&] { hidden = !Visible(plants, count); });
+                };
+                ownGrass->groups([](void* to, const float (*plants)[4], unsigned count, bool& hidden) {
+                    return (*static_cast<decltype(use)*>(to))(plants, count, hidden);
+                }, &use);
+            } else {
+                EachGroup([&](Group& group) { return each([&] { Look(group); }); });
+            }
             if (done) {
                 next_ = 0;
                 std::swap(hiddenPlants, counting_[0]);
@@ -755,17 +771,23 @@ namespace
             }
         }
 
-        void Look(Group& group)
+        bool Visible(const float (*plants)[4], unsigned count)
         {
             bool visible = !on || underground_;
-            for (int i = 0; i < group.count && !visible; i += kEvery) {
-                visible = Sees(group.plants[i]);
+            for (unsigned i = 0; i < count && !visible; i += kEvery) {
+                visible = Sees(plants[i]);
             }
-            visible = visible || Sees(group.plants[group.count ? group.count - 1 : 0]);
+            visible = visible || Sees(plants[count ? count - 1 : 0]);
+            counting_[0] += visible ? 0u : count;
+            counting_[1] += count;
+            return visible;
+        }
+
+        void Look(Group& group)
+        {
+            const bool visible = Visible(group.plants, group.count);
             auto& flags = *reinterpret_cast<std::uint32_t*>(group.object + kFlags);
             flags = visible ? flags & ~kHidden : flags | kHidden;
-            counting_[0] += visible ? 0u : group.count;
-            counting_[1] += group.count;
             if (nearestFirst && visible && group.count) {
                 Sort(group);
             }
@@ -825,7 +847,7 @@ namespace
 
         static constexpr int kReach = 12, kSide = 2 * kReach + 1;  // cells
         static constexpr int kRest = 30;             // frames
-        static constexpr int kEvery = 4;             // look at every fourth plant
+        static constexpr unsigned kEvery = 4;             // look at every fourth plant
         static constexpr float kEyeMargin = 64;      // the player climbs and jumps
         static constexpr float kPlantMargin = 120;   // the plants' height and more
 

@@ -17,9 +17,12 @@ Fallout 4 keeps its plants on the graphics card. Oblivion sends each group of up
   the draw with its buffers, cell by cell, near ones first, leaving out cells that are out of view.
 - Instancing needs shader model 3. The compiled shader that is in use is changed to model 3, with the plant read from the buffer in place of
   `c20[a0]` (`ShaderModel3.h`). So no shader of our own, and light, fog, fade and wind stay the game's.
-- The hill check is off with it.
+- The hill check works on its cells too; cells with more than 256 plants of a type are split into 4 x 4 parts.
+- `FitCards=1`: a plant's cards are cut to where its texture shows something (`Trim.h`), read from the game's model and texture when first drawn.
+- `SimpleFarPlants=1`: from the second ring of cells on, about half of a plant's parts, 1.4 times as wide.
+- A shader or layout it does not understand gives the grass back to the game.
 
-## Results
+## Results, first version: no hill check, the game's models
 
 Ryzen 7 9800X3D, Radeon RX 9070 series, Proton with DXVK, OME list, HDR, density 2, cell -46 1. Median frame in ms, three views. One
 run each; three normal runs at 1280x720 gave 2.16 to 2.42 for the first view.
@@ -37,6 +40,37 @@ run each; three normal runs at 1280x720 gave 2.16 to 2.42 for the first view.
 - **Confirmed:** blocks of 4 x 4 cells are worse: 4.24 ms in place of 3.70 at 3840x2160. More plants out of view are drawn.
 - **Inference:** a slower processor gains more, also at higher resolutions. Not tested.
 
+## What grass costs the graphics card
+
+3840x2160, Gold Coast (cell -46 1), east, D3D9 timestamps around the plugin's draws and switches that are gone again. 2.9 ms in all.
+
+- **Confirmed:** the player's own cell costs 1.7 ms with 5 % of the plants, and next to nothing (0.03 ms) when its plants have no width: it is
+  pixels. The plants within 1,000 units, 1 % of all, are 1.0 ms of it.
+- **Confirmed:** cells three and more away cost 0.44 ms, of which 0.32 are corners. So thinning them more, beyond today's 4 / ring², cannot gain much.
+- **Confirmed:** no gain: plants sorted from near to far (0 to 0.2 ms, four directions), blending off. A pass for depth first adds 1.8 ms.
+- **Confirmed:** 14 to 47 % of a grass texture is not empty. Cards cut to one box: -0.5 ms. Cut to 4 or more strips: worse, up to 5.1 ms with 32,
+  as small triangles cost more than the pixels they save.
+- **Confirmed:** half of the cards from the second ring on: -0.3 ms.
+
+## Results, this version
+
+3840x2160, OME, 12 cells, four places, four directions. Median frame in ms; the release twice, this version once.
+
+| | released | this version |
+|---|---:|---:|
+| Gold Coast, 0 / 90 / 180 / 270 | 3.81 / 3.82 / 3.21 / 2.32 | 3.27 / 3.06 / 2.53 / 1.87 |
+| Great Forest | 3.16 / 2.69 / 2.60 / 2.77 | 3.08 / 2.53 / 2.39 / 2.82 |
+| West Weald | 2.23 / 2.25 / 3.02 / 2.59 | 2.13 / 2.12 / 2.87 / 2.40 |
+| Blackwood | 3.05 / 4.23 / 2.50 / 1.43 | 2.87 / 3.99 / 2.46 / 1.50 |
+
+- **Confirmed:** 14 to 21 % shorter frames in the Gold Coast. Elsewhere 2 to 7 % in most views, which is little more than two runs differ (up to
+  7 %), and two views are not faster.
+- **Confirmed:** without the hill check, instancing is slower than the release where hills hide much: Blackwood, west, 2.26 ms against 1.44. The
+  release hid 39 to 71 % of the plants in these runs.
+- The picture: no difference seen in two views at full size. Wind changes two normal pictures as much (9.9 of 255 on average) as this does
+  (10.0 with cut cards, 10.1 with fewer too), so numbers do not settle it.
+- One travel run (16 jumps) finished without a crash.
+
 ## Travel
 
 The game drops the grass of single cells too, and with them samples: a stale pointer, or a type that stays invisible. The plugin holds
@@ -47,6 +81,10 @@ interior and one to the Shivering Isles, finished without a crash; 26 samples we
 
 **Confirmed** at 1280x720, one run each: grass is drawn with its shaders both ways, and the pictures match. Median 2.98 / 2.71 / 2.56 ms the released way,
 2.83 / 2.54 / 2.49 instanced. A first run hung before its first frame; cause **unknown**, not repeated.
+
+At 3840x2160, one run each: released 8.63 / 7.58 / 7.54, this version 9.16 / 7.20 / 7.16. **No clear gain.** Its cards were not cut (100 % of the area
+kept). **Hypothesis:** ORC keeps textures where the plugin cannot read them. A run in which far grass was missing by mistake took
+6.01 / 5.77 / 5.56, so far grass costs 2 to 2.6 ms with ORC.
 
 ## Not covered
 

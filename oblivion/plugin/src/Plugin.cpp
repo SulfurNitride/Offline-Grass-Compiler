@@ -26,6 +26,7 @@ namespace
         [](int x, int y) { instancing.Remove(x, y); },
         [] { instancing.Forget(); },
         [](const Point& eye) { instancing.Frame(eye); },
+        [](OwnGrass::Use use, void* to) { instancing.EachPart(use, to); },
     };
 
     void __fastcall AroundFrame(void* game)
@@ -37,11 +38,15 @@ namespace
             if (camera) {
                 ownGrass->frame(*reinterpret_cast<const Point*>(camera + kWorldPosition));
             }
-            // The hill check would hide the samples, which are below the land.
-            culling.on = false;
         }
         gameFrame(game);
         OnFrame();
+        if (ownGrass && instancing.failed) {
+            Log("instancing does not work with these shaders: the game draws the grass");
+            farGrass.Restart();
+            instancing.Forget();
+            ownGrass = nullptr;
+        }
         if (ownGrass) {
             instancing.Restore();
         }
@@ -136,6 +141,8 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const ObseInterface*)
     ListDistantCells();
     if (GetPrivateProfileIntA("Experimental", "Instancing", 0, kSettingsFile) != 0) {
         ownGrass = &kInstanced;
+        instancing.fitCards = GetPrivateProfileIntA("Experimental", "FitCards", 1, kSettingsFile) != 0;
+        instancing.simpleFar = GetPrivateProfileIntA("Experimental", "SimpleFarPlants", 1, kSettingsFile) != 0;
     }
     gameFrame = reinterpret_cast<Frame>(frame);
     Redirect(kFrameCall, reinterpret_cast<std::uintptr_t>(&AroundFrame));

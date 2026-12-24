@@ -30,7 +30,7 @@
 Main thread, Blackwood: about 70 % sends draws (15 % of it all is grass, 12 % people and animals, 10 % shadows and lamps), 8 % finds what is in
 view, 7 % is people and AI.
 
-- **Inference:** in the Gold Coast grass costs pixels: the view gets slower without the trees that cover some of it.
+- **Confirmed:** in the Gold Coast grass costs pixels, most of them of plants near the eye ([measured](E-oblivion-instancing.md)).
 - **Inference:** the Shivering Isles' water costs so much because the scene is drawn again for its reflection. Not looked at.
 - **Confirmed:** every half second or so 3 to 5 frames take 4 to 5 ms longer, in most views. It is not the test runner: polling the game every 1.7 s
   in place of 0.5 s changed nothing. **Unknown:** the cause. Also seen with grass off.

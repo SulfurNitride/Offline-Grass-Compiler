@@ -18,6 +18,10 @@ namespace
         enum : unsigned { kDeclare = 0x1F, kSinCos = 0x25, kDefine = 0x51, kDefineInteger = 0x30, kDefineBool = 0x2F };
         constexpr unsigned long kEnd = 0xFFFF, kDeclareTwo = 0x0200001F, kRelative = 1 << 13;
         constexpr unsigned kPlants = 20;  // InstanceData, c20 on, in every grass shader
+        // Multiplies the model's points. The place of the last of the 228 plants, which come
+        // from the buffer now; Oblivion Reloaded uses those after it.
+        constexpr unsigned kSize = 247;
+        constexpr unsigned kSizeTemporary = 31;
         constexpr unsigned kUsagePosition = 0, kUsageTexture = 5, kUsageColor = 10;
 
         inline Register Of(unsigned long word)
@@ -84,8 +88,12 @@ namespace
         }
         const bool old = (game[0] >> 8 & 0xFF) < 3;
         unsigned plantInput = 0;
+        Register position{ kInput, ~0u };
         for (const auto& [word, words] : all) {
             if ((word & 0xFFFF) == kDeclare && Of(words[1]).first == kInput) {
+                if ((words[0] & 0xF001F) == kUsagePosition) {
+                    position.second = Of(words[1]).second;
+                }
                 plantInput = std::max(plantInput, Of(words[1]).second + 1);
             }
         }
@@ -109,6 +117,10 @@ namespace
                     value = With(value & ~kRelative, kInput, plantInput);
                     ++i;
                     reads = true;
+                } else if (i != 0 && from == position) {
+                    value = With(value, 0, kSizeTemporary);
+                } else if (i != 0 && from == Register{ kConstant, kSize }) {
+                    return {};
                 } else if (old && i == 0 && from.first >= kPosition && from.first <= kOutput) {
                     const auto number = outputs.try_emplace(from, unsigned(outputs.size())).first->second;
                     value = With(value, kOutput, number);
@@ -120,9 +132,12 @@ namespace
             }
             body.push_back(std::move(changed));
         }
-        if (!reads) {
+        if (!reads || position.second == ~0u) {
             return {};
         }
+        // mul r31, position, c249
+        body.insert(body.begin(), { 0x02000005, { With(0x000F0000, 0, kSizeTemporary),
+            With(0x00E40000, kInput, position.second), With(0x00E40000, kConstant, kSize) } });
         head.push_back({ kDeclareTwo, { 0x80000000ul | kUsageTexture | usageIndex << 16, With(0x000F0000, kInput, plantInput) } });
         for (const auto& [from, number] : outputs) {
             const unsigned usage = from.first == kPosition ? kUsagePosition :

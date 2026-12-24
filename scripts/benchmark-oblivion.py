@@ -41,6 +41,8 @@ PREPARE = "cmd tgm\ncmd tcl\ncmd tm\ncmd set gamehour to 12\ncmd set timescale t
 def survey(args) -> str:
     steps, first = START, True
     for name, place in PLACES.items():
+        if args.places and name not in args.places.split(","):
+            continue
         steps += f"cmd cow {place}\nms {args.load}\n" + (PREPARE if first else "")
         first = False
         for angle in (0, 90, 180, 270):
@@ -99,6 +101,7 @@ def main() -> int:
     parser.add_argument("mode", choices=("survey", "split"))
     parser.add_argument("out", type=Path)
     parser.add_argument("--view", default="Tamriel -46 1 90", help="split: worldspace, cell and direction")
+    parser.add_argument("--places", help="survey: only these, with commas between")
     parser.add_argument("--time", type=int, default=2500, help="ms to measure each")
     parser.add_argument("--load", type=int, default=7000, help="ms to wait in a new place")
     argv = sys.argv[1:]

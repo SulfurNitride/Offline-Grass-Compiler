@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-24 - Oblivion's instanced grass: fewer pixels
+
+- Still a test, off by default. With `Instancing=1`, plants' cards are cut to the part of the texture that shows something (`FitCards`), plants two cells
+  away and more have half of their cards (`SimpleFarPlants`), and the hill check works. Gold Coast at 4K: 14 to 21 % shorter frames than the
+  release; elsewhere little; no clear gain with ORC. [Results](experiments/E-oblivion-instancing.md).
+- If a mod's shader is not understood, the game draws the grass; before, far grass was missing.
+- `scripts/benchmark-oblivion.py survey --places` measures only some places.
+
 ## 2026-12-24 - A benchmark for Oblivion
 
 - `scripts/benchmark-oblivion.py` and `scripts/oblivion-profile.py` show what limits the frame rate in a view, and which functions of the game
