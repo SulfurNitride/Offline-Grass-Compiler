@@ -39,6 +39,20 @@ Ryzen 9800X3D, RX 9070 series, uncapped, hidden screen, nine views, cache of den
   drew them, 61 ms to read textures. Now a buffer is filled as its plants are added. Longest frame of a flight over a forest: 39 ms, with
   and without instancing.
 
+## Blinking
+
+The user saw grass vanish and come back while moving (2026-12-24). The tests above looked at still pictures and frame times only.
+
+- **Confirmed:** when the player has moved some way, the game's `UpdateGrass` gives all grass its real bounds again. The samples lie far below
+  the world and were then left out, and with them all plants of the plugin, for that frame. The plugin now widens their bounds again right
+  after `UpdateGrass`.
+
+| Moving frames without any grass | before | after |
+|---|---:|---:|
+| New Vegas, moved in small steps | 27 of 240 | 0 of 240 |
+| New Vegas, the player runs | 56 of 1,511 | 0 of 1,491 |
+| Oblivion, moved in small steps | 26 of 240 | 0 of 240 |
+
 ## What will close it
 
 A decision on the default, and whether far grass is then still thinned. Not tried in the game on Windows.

@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-24 - Instanced grass no longer blinks while the player moves
+
+- Every 30 frames or so of walking, all instanced grass was missing for one frame, in New Vegas and in Oblivion 1.0.1. Seen by the user in New
+  Vegas. [Cause](experiments/E-fnv-instancing.md#blinking).
+
 ## 2026-12-24 - Oblivion: a crash while loading, fixed
 
 - The game could free a loading task twice and crash, most often in travel between far places and with distant files installed. The fault is the

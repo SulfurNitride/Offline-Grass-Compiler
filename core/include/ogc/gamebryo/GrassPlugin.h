@@ -895,6 +895,9 @@ namespace
         const float range = std::max(end - start, 1.0f);
         second = kSecondFadeIsEnd ? start + range : range;
         gameUpdateGrass[Call](camera, direction, angle);
+        if (ownGrass) {
+            ownGrass->frame(camera);  // the update gave its samples their real bounds, out of view
+        }
         start = startBefore;
         second = secondBefore;
         skip = skipBefore;

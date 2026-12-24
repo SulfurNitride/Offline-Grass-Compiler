@@ -8,6 +8,9 @@
 Fallout 4 keeps its plants on the graphics card. Oblivion sends each group of up to 228 again as shader constants
 ([why](../research/grass-drawing-cost.md)). Is distant grass cheaper if Oblivion does it the Fallout 4 way?
 
+**1.0.1 blinks:** all instanced grass is missing for one frame in about 30 while the player walks. Fixed on 2026-12-24
+([cause](E-fnv-instancing.md#blinking)), not released yet.
+
 ## How it works
 
 `[Performance] Instancing=1` in `GrassCacheOB.ini`; code in
