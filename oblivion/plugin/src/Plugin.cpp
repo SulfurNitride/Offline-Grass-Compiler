@@ -7,6 +7,8 @@
 
 #include "ogc/gamebryo/GrassPlugin.h"
 
+#include "Instancing.h"
+
 #include <cctype>
 #include <string>
 #include <unordered_set>
@@ -16,10 +18,41 @@ namespace
     using Frame = void(__thiscall*)(void* game);
     Frame gameFrame;
 
-    void __fastcall AfterFrame(void* game)
+    Instancing instancing;
+    constexpr OwnGrass kInstanced{
+        [](int x, int y, const GrassParameters& parameters, const Point* points, const float* lights, std::size_t count) {
+            return instancing.Add(x, y, parameters, points, lights, count);
+        },
+        [](int x, int y) { instancing.Remove(x, y); },
+        [] { instancing.Forget(); },
+        [](const Point& eye) { instancing.Frame(eye); },
+    };
+
+    void __fastcall AroundFrame(void* game)
     {
+        static unsigned frames;
+        if (ownGrass) {
+            const char* scene = *kSceneGraph;
+            const char* camera = scene ? *reinterpret_cast<char* const*>(scene + kCamera) : nullptr;
+            if (camera) {
+                ownGrass->frame(*reinterpret_cast<const Point*>(camera + kWorldPosition));
+            }
+            // The hill check would hide the samples, which are below the land.
+            culling.on = false;
+        }
         gameFrame(game);
         OnFrame();
+        if (ownGrass) {
+            instancing.Restore();
+        }
+        if (ownGrass && ++frames % 1200 == 0) {
+            Log("instanced: %llu draws and %llu plants a frame", instancing.draws / 1200, instancing.plants / 1200);
+            Log("a frame: %llu grass groups prepared, %llu draws by the game, %llu samples; %zu samples made, %llu dropped by the game",
+                instancing.prepared / 1200, instancing.gameDraws / 1200, instancing.matched / 1200, instancing.Samples(),
+                instancing.dropped);
+            instancing.draws = instancing.plants = 0;
+            instancing.prepared = instancing.gameDraws = instancing.matched = 0;
+        }
     }
 
     // The game's trees end at 15 cells, which leaves the hills behind them bare. The
@@ -101,7 +134,10 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const ObseInterface*)
     }
     ExtendTrees();
     ListDistantCells();
+    if (GetPrivateProfileIntA("Experimental", "Instancing", 0, kSettingsFile) != 0) {
+        ownGrass = &kInstanced;
+    }
     gameFrame = reinterpret_cast<Frame>(frame);
-    Redirect(kFrameCall, reinterpret_cast<std::uintptr_t>(&AfterFrame));
+    Redirect(kFrameCall, reinterpret_cast<std::uintptr_t>(&AroundFrame));
     return true;
 }

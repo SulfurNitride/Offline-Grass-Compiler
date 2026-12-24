@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-24 - Oblivion: a test of instanced grass
+
+- `[Experimental] Instancing=1` keeps the plugin's plants on the graphics card, as Fallout 4 does. Off by default. It takes off about 60 % of
+  what distant grass costs the processor, and gains nothing where the graphics card is the limit.
+  [Results](experiments/E-oblivion-instancing.md).
+- Corrected: [the comparison with Fallout 4](research/grass-drawing-cost.md) blamed the processor alone.
+
 ## 2026-12-24 - Oblivion: no more sorting of plants, and Heart of the Dead's archive
 
 - The plugin no longer sorts plants by distance (`NearestFirst`): a player saw tufts flicker with it and not without. We could not

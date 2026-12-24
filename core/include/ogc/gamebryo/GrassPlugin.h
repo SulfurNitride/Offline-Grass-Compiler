@@ -69,6 +69,18 @@ namespace
     constexpr std::size_t kFormId = 0x0C;  // in every form
     constexpr std::size_t kCellsKept = 64;  // read from the file and kept
 
+    // An engine may draw the plugin's grass itself. `add` returns false to leave plants to
+    // the game.
+    struct OwnGrass
+    {
+        bool (*add)(int cellX, int cellY, const GrassParameters& parameters, const Point* points,
+            const float* lights, std::size_t count);
+        void (*remove)(int cellX, int cellY);
+        void (*forget)();
+        void (*frame)(const Point& eye);
+    };
+    const OwnGrass* ownGrass;
+
     FILE* logFile;
     CreateGrass gameCreateGrass;
 
@@ -402,7 +414,7 @@ namespace
                         }
                         // Also what the game made there.
                         if (!joins) {
-                            reinterpret_cast<RemoveFromCell>(kRemoveFromCell)(key.second, key.first);
+                            RemoveCell(key);
                         }
                         shown_[key] = share;
                         ++totals.farCells;
@@ -459,9 +471,17 @@ namespace
             return !thin || ring <= full ? kAll : kAll * full * full / (ring * ring);
         }
 
+        static void RemoveCell(const Key& key)
+        {
+            reinterpret_cast<RemoveFromCell>(kRemoveFromCell)(key.second, key.first);
+            if (ownGrass) {
+                ownGrass->remove(key.second, key.first);
+            }
+        }
+
         Shown::iterator Remove(Shown::iterator it)
         {
-            reinterpret_cast<RemoveFromCell>(kRemoveFromCell)(it->first.second, it->first.first);
+            RemoveCell(it->first);
             adding_ = adding_ && it->first != cell_;
             return shown_.erase(it);
         }
@@ -480,6 +500,9 @@ namespace
             if (empty || node_ != *kGrassNode) {
                 shown_.clear();
                 adding_ = false;
+                if (ownGrass) {
+                    ownGrass->forget();
+                }
             }
             node_ = *kGrassNode;
         }
@@ -592,9 +615,12 @@ namespace
                 return true;
             }
             waited_ = 0;
-            reinterpret_cast<AddGrass>(kAddGrass)(seed, cell_.second, cell_.first, *kGrassNode,
-                &parameters, points_[grass_].data() + first_, lights_[grass_].data() + first_,
-                std::uint32_t(count));
+            const auto* const points = points_[grass_].data() + first_;
+            const auto* const lights = lights_[grass_].data() + first_;
+            if (!ownGrass || !ownGrass->add(cell_.second, cell_.first, parameters, points, lights, count)) {
+                reinterpret_cast<AddGrass>(kAddGrass)(seed, cell_.second, cell_.first, *kGrassNode,
+                    &parameters, points, lights, std::uint32_t(count));
+            }
             first_ += count;
             unsettled_ = true;
             totals.farPlants += count;

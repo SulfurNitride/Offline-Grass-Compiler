@@ -26,12 +26,11 @@ Fallout 4's plants were counted in files made again for the two places; at densi
 
 - **Confirmed:** the table, from the code. At density 2 Oblivion has 3,300 to 4,700 groups within 12 cells: 12 to 17 MB of
   constants a frame if all were in view. Fallout 4 has 9,900 to 13,900 groups, so it is not that it draws fewer.
-- **Inference:** the cost for a group on the processor makes most of the difference. Not profiled.
+- **Confirmed for Oblivion** ([measured](../experiments/E-oblivion-instancing.md)): the processor is the limit at 1280x720, the graphics card
+  at 3840x2160. So the way of drawing explains only part of the cost; at high resolutions it is pixels and vertices.
+- **Unknown:** whether the graphics card was idle enough in Fallout 4 to hide the cost of its grass there. The frame time alone does not say.
 - **Unknown:** how much is overdraw. Fallout 4's grass is sparser near the player.
 
 ## What Oblivion could do
 
-Direct3D 9 has instancing too (`SetStreamSourceFreq`, shader model 3). The plugin could keep distant grass in buffers of its own and
-draw it itself, a few large draws for each grass type. The game's grass shaders are model 2, so it needs its own pair, with the
-game's light, fog, fade and wind. Shader replacers such as Oblivion Reloaded would not change that grass. First step: profile
-one view, to see whether the processor is the limit.
+Direct3D 9 has instancing too. A prototype [works](../experiments/E-oblivion-instancing.md): it saves processor time, not graphics card time.
