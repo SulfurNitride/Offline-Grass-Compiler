@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-24 - Skyrim 1.2.4
+
+- The release with the worldspace chooser below.
+
 ## 2026-12-23 - Skyrim: choose the worldspaces
 
 - The Mod Organizer window follows NGIO's `Only-pregenerate-world-spaces` and `Skip-pregenerate-world-spaces`. **This changes the default
