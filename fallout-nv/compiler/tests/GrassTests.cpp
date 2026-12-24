@@ -271,6 +271,35 @@ namespace
         };
         Check(IsCrossed({ picture(100, 0), picture(0, 100) }), "crossed pictures are a tree");
         Check(!IsCrossed({ picture(100, 0), picture(100, 0) }), "a fence is not");
+        // A leaf 100 wide and 200 high, that looks along y and leans a little.
+        ModelShape leaf;
+        leaf.texture = wall.texture;
+        leaf.bothSides = true;
+        for (const auto& [u, v] : { std::pair{ 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } }) {
+            auto& corner = leaf.vertices.emplace_back();
+            corner.position = { u * 100 - 50, v * 20, v * 200 };
+            corner.uv = { u, v };
+            corner.normal = { 0, 1, 0 };
+            corner.tangent = { 0, 0, 1 };
+            corner.bitangent = { 1, 0, 0 };
+            corner.color = { 255, 255, 255 };
+        }
+        leaf.triangles = { { 0, 1, 2 }, { 0, 2, 3 } };
+        const auto photo = PictureOfTree({ leaf }, skins, 64);
+        Check(photo && photo->picture.width == 128 && photo->picture.height == 64, "a tree becomes two pictures");
+        if (photo) {
+            const auto pixel = [&](int x, int y) { return &photo->picture.pixels[std::size_t(y * 128 + x) * 4]; };
+            Check(pixel(16, 32)[3] == 255 && std::abs(pixel(16, 32)[0] - 100) < 5, "with its colour");
+            Check(pixel(50, 32)[3] == 0 && pixel(50, 32)[0] == pixel(16, 32)[0], "and holes where nothing is");
+            Check(IsCrossed({ photo->shape }), "they stand across each other");
+            for (const auto& t : photo->shape.triangles) {
+                const auto &a = photo->shape.vertices[t[0]], &b = photo->shape.vertices[t[1]], &c = photo->shape.vertices[t[2]];
+                std::array<float, 3> e{}, f{};
+                for (std::size_t i = 0; i < 3; ++i) e[i] = b.position[i] - a.position[i], f[i] = c.position[i] - a.position[i];
+                const float x = e[1] * f[2] - e[2] * f[1], y = e[2] * f[0] - e[0] * f[2];
+                Check(x * a.normal[0] + y * a.normal[1] >= 0, "and look where their normals do");
+            }
+        }
         ModelShape crown;
         crown.alpha = crown.tested = true;
         crown.texture = "leaf.dds";

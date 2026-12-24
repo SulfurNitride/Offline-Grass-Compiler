@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-24 - New Vegas: far trees have the colour of the real ones
+
+- The crossed pictures of far trees are painted from the real trees, from two sides, in place of those of a LOD pack.
+  [How](experiments/E-fnv-object-lod.md#far-trees).
+
 ## 2026-12-24 - Oblivion 1.0.1
 
 - Instanced grass is on by default (`[Performance] Instancing=1`, before `[Experimental]`), decided by the user. With distant grass no longer

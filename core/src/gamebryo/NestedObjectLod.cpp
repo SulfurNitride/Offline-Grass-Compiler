@@ -37,6 +37,7 @@ namespace ogc::gamebryo
         constexpr float kLandmark = 1000.0f;
         // Trees that are crossed pictures cost next to nothing, and a bare hill shows.
         constexpr float kFarTree = 300.0f;
+        constexpr int kTreePicture = 128;  // pixels: enough where a large tree is a picture, and for a small one near
         // In the near range a tree has branches: triangles for each unit of its size, of the crown.
         constexpr float kCrown = 0.3f;
         constexpr std::size_t kTrunk = 64;     // triangles it may always have
@@ -1205,8 +1206,16 @@ namespace ogc::gamebryo
                             auto real = ReadModelShapes(game, near.bytes, true);
                             PaintAnew(model, path, real, biggest.at(path), skins);
                             const float size = SizeOf(model.shapes) * biggest.at(path);
-                            if (size >= kFarTree && IsPlant(path) && IsCrossed(model.shapes)) {
-                                std::erase_if(real, [](const ModelShape& shape) { return shape.texture.empty() || shape.decal; });
+                            if (!IsPlant(path) || !IsCrossed(model.shapes)) return;
+                            std::erase_if(real, [](const ModelShape& shape) { return shape.texture.empty() || shape.decal; });
+                            for (auto& shape : real) AddDirections(shape);
+                            if (auto picture = PictureOfTree(real, skins, kTreePicture)) {
+                                picture->shape.texture = picture->shape.normals = kPainted + path;
+                                model.shapes = { std::move(picture->shape) };
+                                model.painted = std::move(picture->picture);
+                                model.paintedBumps = std::move(picture->bumps);
+                            }
+                            if (size >= kFarTree) {
                                 model.tree = MakeTree(real, size, kTrunkError / std::max(biggest.at(path), 0.1f), assets, model.notes);
                             }
                         } catch (const std::runtime_error&) {

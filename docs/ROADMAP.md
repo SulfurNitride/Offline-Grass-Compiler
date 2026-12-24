@@ -78,7 +78,7 @@ The goal: everything xLODGen does for New Vegas, and better. Objects may need th
 7. Objects without a `_lod.nif`: we make the model. **Done**, with plain colours instead of textures
 8. Trees and their atlas. **Done.** They need a plugin that marks them; ours could do that in game
 9. Settings, the Mod Organizer window, a warning without LOD Fixes. **Done.** Left: smaller, 3.9 GB for all maps is a lot
-10. Trees with branches, and further away. **Done.** Left: the far range's crossed pictures painted from the real trees
+10. Trees with branches, and further away. **Done.**
 11. **Later:** windmills that turn and signs that shine from afar. We make no `.esp`, and the game's own way needs one:
     [what is known](experiments/E-fnv-object-lod.md#things-that-move-or-shine). Without one, our game plugin would have to do it
 

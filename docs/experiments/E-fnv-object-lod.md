@@ -135,12 +135,16 @@ It takes 235 MB on disk (1,335 before). Flying at Jacobstown's forest at 4K with
 each, both the same), and the game commits some 50 MB more.
 
 **Approximations:** a crown that needs leaves more than twice as large gets thinner, as the cedars do. Only paths with "tree", "plant" or "bush" count, for some
-ruined walls and pillars are crossed pictures too. The far range still has the old pictures, with their old colour.
+ruined walls and pillars are crossed pictures too.
 
 ## Far trees
 
 Objects under 1,000 units are left out of the far range. Trees whose distant model is a few crossed pictures are kept from 300 units:
 they have 8 triangles each, and add 17 MB to 275. **Confirmed** in game 38,000 units from Jacobstown, whose hills were half bare.
+
+Their pictures are ours: the real tree seen along two axes, 128 pixels each, with its colours, bumps, and as alpha the part of each pixel that it covers.
+They cross where the model has its own middle, where the trunk is. **Confirmed** in game 22,000 and 34,000 units away: the far trees have the colour of the
+near ones, where those of the LOD pack were yellower. The files got 23 MB smaller.
 
 ## Glow
 

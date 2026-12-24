@@ -47,4 +47,8 @@ namespace ogc::gamebryo
     // Nothing when `far` has too many separate faces, or nothing of `real` is near them.
     std::optional<Baked> BakeModel(const std::vector<ModelShape>& far, const std::vector<char>& holes,
         const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest);
+
+    // A tree as two upright pictures which stand across each other where its trunk is, each of
+    // at most `side` pixels. The colours and the holes are those of the real one.
+    std::optional<Baked> PictureOfTree(const std::vector<ModelShape>& real, Skins& skins, int side);
 }

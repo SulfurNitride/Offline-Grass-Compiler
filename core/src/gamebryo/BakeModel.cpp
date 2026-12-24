@@ -665,4 +665,111 @@ namespace ogc::gamebryo
         out.shape.vertices = std::move(vertices);
         return out;
     }
+
+    std::optional<Baked> PictureOfTree(const std::vector<ModelShape>& real, Skins& skins, int side)
+    {
+        const RealModel surface(real, skins);
+        if (surface.empty()) return std::nullopt;
+        Vec low{ 1e30f, 1e30f, 1e30f }, high{ -1e30f, -1e30f, -1e30f };
+        for (const auto& shape : real) {
+            for (const auto& t : shape.triangles) {
+                for (const auto index : t) {
+                    for (std::size_t i = 0; i < 3; ++i) {
+                        const float value = shape.vertices[index].position[i];
+                        if (!std::isfinite(value)) return std::nullopt;
+                        low[i] = std::min(low[i], value);
+                        high[i] = std::max(high[i], value);
+                    }
+                }
+            }
+        }
+        const Vec box = Minus(high, low);
+        const float units = std::max({ box[0], box[1], box[2] }) / float(side - 2 * kSpace);
+        if (!(units > 0)) return std::nullopt;
+
+        Baked out;
+        out.picture = { side * 2, side, std::vector<std::uint8_t>(std::size_t(side) * std::size_t(side) * 8) };
+        out.bumps = out.picture;
+        std::array<double, 4> mean{};
+        double shines = 0;
+        constexpr int kLooks = 4;  // each way, for a pixel
+        for (std::size_t view = 0; view < 2; ++view) {
+            const std::size_t along = view, across = 1 - view;
+            Vec normal{}, right{};
+            normal[across] = 1;
+            right[along] = 1;
+            const Vec up{ 0, 0, 1 }, back = Minus({}, normal);
+            for (int y = 0; y < side; ++y) {
+                for (int x = 0; x < side; ++x) {
+                    std::array<float, 3> sum{};
+                    Vec facing{};
+                    float shine = 0;
+                    int found = 0;
+                    for (int look = 0; look < kLooks * kLooks; ++look) {
+                        Vec p{};
+                        p[along] = low[along] + (float(x - kSpace) + (float(look % kLooks) + 0.5f) / kLooks) * units;
+                        p[2] = low[2] + (float(y - kSpace) + (float(look / kLooks) + 0.5f) / kLooks) * units;
+                        p[across] = high[across] + 1;
+                        const auto hit = surface.Ray(p, back, box[across] + 2);
+                        if (!hit.triangle) continue;
+                        const auto color = RealModel::ColorAt(hit, units / 2);
+                        const auto [way, shining] = RealModel::WayAt(hit, units, normal);
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            sum[c] += color[c];
+                            facing[c] += way[c];
+                        }
+                        shine += shining;
+                        ++found;
+                    }
+                    if (found == 0) continue;
+                    const auto at = (std::size_t(y) * std::size_t(side) * 2 + view * std::size_t(side) + std::size_t(x)) * 4;
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        out.picture.pixels[at + c] = std::uint8_t(std::clamp(sum[c] / float(found) + 0.5f, 0.0f, 255.0f));
+                        mean[c] += sum[c];
+                    }
+                    mean[3] += found;
+                    shines += shine;
+                    out.picture.pixels[at + 3] = std::uint8_t(found * 255 / (kLooks * kLooks));
+                    Vec bump{ Dot(facing, right), Dot(facing, up), Dot(facing, normal) };
+                    bump[2] = std::max(bump[2], std::max(std::hypot(bump[0], bump[1]) * kSteepest, 1e-3f));
+                    const float length = std::sqrt(Dot(bump, bump));
+                    for (std::size_t c = 0; c < 3; ++c) out.bumps.pixels[at + c] = std::uint8_t(std::clamp((bump[c] / length + 1) * 127.5f + 0.5f, 0.0f, 255.0f));
+                    out.bumps.pixels[at + 3] = std::uint8_t(std::clamp(shine / float(found) + 0.5f, 0.0f, 255.0f));
+                }
+            }
+            // Its trunk stands at the model's own middle.
+            const float middle = std::clamp(0.0f, low[across], high[across]);
+            const auto first = std::uint32_t(out.shape.vertices.size());
+            for (const auto& [u, v] : { std::pair{ 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } }) {
+                auto& corner = out.shape.vertices.emplace_back();
+                corner.position[along] = low[along] + box[along] * u;
+                corner.position[across] = middle;
+                corner.position[2] = low[2] + box[2] * v;
+                corner.normal = normal;
+                corner.tangent = up;
+                corner.bitangent = right;
+                corner.color = { 255, 255, 255 };
+                corner.uv = { (float(view) * float(side) + kSpace + box[along] / units * u - 0.5f) / float(side * 2 - 1),
+                    (kSpace + box[2] / units * v - 0.5f) / float(side - 1) };
+            }
+            if (view == 0) {
+                out.shape.triangles.push_back({ first, first + 2, first + 1 });
+                out.shape.triangles.push_back({ first, first + 3, first + 2 });
+            } else {
+                out.shape.triangles.push_back({ first, first + 1, first + 2 });
+                out.shape.triangles.push_back({ first, first + 2, first + 3 });
+            }
+        }
+        if (!(mean[3] > 0)) return std::nullopt;
+        // The mean where nothing is: smaller levels mix it in.
+        for (std::size_t i = 0; i < out.picture.pixels.size(); i += 4) {
+            if (out.picture.pixels[i + 3] != 0) continue;
+            for (std::size_t c = 0; c < 3; ++c) out.picture.pixels[i + c] = std::uint8_t(mean[c] / mean[3]);
+            out.bumps.pixels[i] = out.bumps.pixels[i + 1] = 128;
+            out.bumps.pixels[i + 2] = 255;
+            out.bumps.pixels[i + 3] = std::uint8_t(shines / mean[3]);
+        }
+        out.shape.alpha = out.shape.tested = out.shape.bothSides = true;
+        return out;
+    }
 }
