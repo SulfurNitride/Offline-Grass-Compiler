@@ -406,21 +406,27 @@ namespace ogc::gamebryo
                 }
             }
         }
+        const auto waterColor = [&](std::uint32_t id, int sky) -> std::optional<std::array<std::uint8_t, 3>> {
+            const auto type = byId.find(id);
+            const auto water = type == byId.end() || type->second.record->type != Tag("WATR") ? std::nullopt : fields(type->second);
+            if (!water) return std::nullopt;
+            // Its colour where deep with some of where it is shallow and of the sky, as measured
+            // at the ponds of Quarry Junction. A lake is mostly seen as the game's distant water,
+            // which has more of the sky: measured at Spring Mountain Ranch.
+            constexpr std::array<int, 3> kSky{ 128, 160, 176 };
+            std::array<std::uint8_t, 3> color{};
+            for (std::size_t c = 0; c < 3; ++c) {
+                color[c] = std::uint8_t((water->Value<std::uint8_t>(Tag("DNAM"), 40 + c).value_or(0) +
+                    water->Value<std::uint8_t>(Tag("DNAM"), 44 + c).value_or(0) * (7 - sky) + kSky[c] * sky) / 8);
+            }
+            return color;
+        };
         if (game.landLod == LandLod::nested) {
             for (const auto& winner : byType[Tag("PWAT")]) {
                 const auto data = fields(winner);
-                const auto type = data ? byId.find(resolve(winner.resolved->pluginIndex, data->Value<std::uint32_t>(Tag("DNAM"), 4).value_or(0))) : byId.end();
-                const auto water = type == byId.end() || type->second.record->type != Tag("WATR") ? std::nullopt : fields(type->second);
-                if (!water) continue;
-                // Its colour where deep with some of where it is shallow and of the sky, as measured
-                // at the ponds of Quarry Junction.
-                constexpr std::array<int, 3> kSky{ 128, 160, 176 };
-                std::array<std::uint8_t, 3> color{};
-                for (std::size_t c = 0; c < 3; ++c) {
-                    color[c] = std::uint8_t((water->Value<std::uint8_t>(Tag("DNAM"), 40 + c).value_or(0) +
-                        water->Value<std::uint8_t>(Tag("DNAM"), 44 + c).value_or(0) * 6 + kSky[c]) / 8);
-                }
-                common.waterColors[winner.id] = color;
+                const auto color = data ?
+                    waterColor(resolve(winner.resolved->pluginIndex, data->Value<std::uint32_t>(Tag("DNAM"), 4).value_or(0)), 1) : std::nullopt;
+                if (color) common.waterColors[winner.id] = *color;
             }
         }
         if (game.landLod == LandLod::one) {
@@ -563,6 +569,12 @@ namespace ogc::gamebryo
                 if (cellData->Value<std::uint8_t>(Tag("DATA")).value_or(0) & 2) {
                     const auto own = cellData->Value<float>(Tag("XCLW")).value_or(none);
                     land.water = own < game.rules.worldWaterFrom ? own : space.water;
+                    if (own < game.rules.worldWaterFrom && game.landLod == LandLod::nested) {
+                        constexpr std::uint32_t kDefaultWater = 0x18;  // the game's, where a cell names none
+                        const auto type = cellData->Value<std::uint32_t>(Tag("XCWT"));
+                        const auto color = waterColor(type ? resolve(cell->second.resolved->pluginIndex, *type) : kDefaultWater, 2);
+                        if (color) world.lakeColors[{ *y, *x }] = *color;
+                    }
                 }
                 world.lands.insert_or_assign({ *y, *x }, std::move(land));
             }

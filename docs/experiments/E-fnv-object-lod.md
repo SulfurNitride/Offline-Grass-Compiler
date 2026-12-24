@@ -152,6 +152,9 @@ So the Strip's things are half as wide as real ones. Its casinos and the monorai
 - Things of 300 units and more, pavements from 100 (they had holes otherwise).
 - Nothing over the Mojave's navigation meshes: where one can walk it would be a thing without collision. Of what is partly over them that part is cut
   off; what is mostly over them goes. **Confirmed:** the camp's runway had been drawn twice outside its wall, which gave patches.
+- Not what the Mojave has in another variant within half its size: `BoxcarWall03B` of the city stood 316 units from the Mojave's `BoxcarWall01`.
+  City things never go, so it was blurry beside the real one.
+- Of the Strip and Freeside, nothing but pavements within 800 units of ground where one can walk: the Mojave's own walls are there.
 - What the Mojave has itself stays, and the city's copy goes. Before, the camp's control tower replaced the Mojave's, 720 units away, and left a gap in
   the wall. What is high up in such a copy goes too, or it hangs in the air.
 
@@ -166,7 +169,12 @@ Cost, measured in a flight from Novac to Vegas at 4K: 7.80 ms a frame, before 7.
 
 The game's own land files, which we keep, hold the water of cells, raised lakes too. Placed water is not in them. We add its real shape in one colour: 6 parts the
 water's deep colour, 1 part its shallow one, 1 part sky. **Inference** from one comparison: Quarry Junction's ponds then look like the real ones by day. At
-night, or for other water, it can differ. It does not mirror or move.
+night, or for other water, it can differ. It does not mirror or move. No part of it is left out for being in the ground: its corners often are.
+
+**Confirmed** in game: the game loses the distant water of a small lake when one moves away from it and its land changes to the next level, at 15,000 to
+19,000 units, with its own files too. After a teleport to the same place it is there. **Unknown:** why. So lakes of up to 16 cells with a height of their own
+(XCLW) also get a flat surface 32 units under the game's, in the colour of their water type with 2 parts of 8 of sky. It is seen only where the game's
+is lost: at Spring Mountain Ranch 129, 123, 87 beside 125, 127, 101. Lake Mead does not get one (412 cells; not tried whether it is lost).
 
 ## The change to the real object
 

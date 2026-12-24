@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-23 - New Vegas: lakes stay, and no distant walls beside real ones
+
+- Fixed: small lakes above the world's water, such as the one at Spring Mountain Ranch, disappeared when one moved away. The game loses them, with its
+  own files too; ours now have water under them. [How](experiments/E-fnv-object-lod.md#water).
+- Fixed: a pond whose corners are in the ground around it was left out.
+- Fixed: a blurry wall stood beside the real one near Camp McCarran: the inside of the city has another variant of it.
+- Freeside's houses no longer stand in or outside its walls.
+
 ## 2026-12-23 - New Vegas: bumps on distant objects
 
 - Painted distant models keep the bumps and the shine of the real ones. Shine shows only with `bUseSpecular = 1` in `LOD Fixes.ini`.

@@ -390,6 +390,17 @@ namespace
     }
 
     // A city with coordinates of its own is shown at its place in the worldspace; ponds are shown.
+    std::array<float, 3> LowestOf(const std::string& file)
+    {
+        std::array<float, 3> low{ 1e9f, 1e9f, 1e9f };
+        for (const auto& shape : ReadModelShapes(NewVegas(), std::as_bytes(std::span(file)))) {
+            for (const auto& vertex : shape.vertices) {
+                for (std::size_t i = 0; i < 3; ++i) low[i] = std::min(low[i], vertex.position[i]);
+            }
+        }
+        return low;
+    }
+
     void TestCityLod()
     {
         const auto bytes = [](const std::string& text) {
@@ -409,7 +420,7 @@ namespace
         Check(bool(source), "test files");
         if (!source) return;
 
-        const auto build = [&](int common, bool walkable = false, const std::string& name = "City") {
+        const auto build = [&](int common, bool walkable = false, const std::string& name = "City", const std::string& variant = {}, bool lake = false) {
             World world;
             world.name = "Test";
             for (int y = -4; y < 4; ++y) {
@@ -437,6 +448,13 @@ namespace
             place(city, "tent.nif", 51000, -89000, 1500);
             place(city, "tent.nif", 1000, 1000, 5700);  // only the Strip is known without common things
             world.cityNames[0x99] = name;
+            if (!variant.empty()) place(world.objects, variant, 1100, 1000, 2700);
+            if (lake) {
+                auto& land = world.lands[{ 0, 0 }];
+                land.heights[16 * 33 + 16] = 100;
+                land.water = 900;
+                world.lakeColors[{ 0, 0 }] = { 40, 50, 20 };
+            }
             if (walkable) world.walkable.push_back({ { { 0, 0 }, { 4000, 0 }, { 0, 4000 } } });
             auto& pond = place(world.objects, "pond.nif", 2000, 3000, 7000);
             pond.baseType = 0x54415750;  // PWAT
@@ -459,6 +477,9 @@ namespace
         Check(build(5).first == 1, "a city of which the place is not known is left out");
         Check(build(5, false, "TheStripWorldNew").first == 2, "the Strip is made to fit its gap");
         Check(build(12, true).first == 1, "nothing of a city where one can walk outside it");
+        Check(build(12, false, "City", "tent02b.nif").first == 1, "not where the worldspace has another variant of it");
+        Check(build(12, false, "City", {}, true).first == 3, "a small lake has water of its own");
+        Check(LowestOf(build(0, false, "City", {}, true).second)[2] == 868, "just under the game's, also where its corners are in the ground");
         const auto [merged, tile] = build(12);
         Check(merged == 2, "a city's tent and a pond are seen from afar");
         if (merged != 2) return;
@@ -466,12 +487,7 @@ namespace
         std::string head(9, '\0');
         head[0] = 17;
         Check(tile.find(head) != std::string::npos, "a city's things have a part of their own");
-        std::array<float, 3> low{ 1e9f, 1e9f, 1e9f };
-        for (const auto& shape : ReadModelShapes(NewVegas(), std::as_bytes(std::span(tile)))) {
-            for (const auto& vertex : shape.vertices) {
-                for (std::size_t i = 0; i < 3; ++i) low[i] = std::min(low[i], vertex.position[i]);
-            }
-        }
+        const auto low = LowestOf(tile);
         // The tent: at 1000, 1000, 2800, and down to 512 below.
         Check(std::abs(low[0] - 1000) < 2 && std::abs(low[1] - 1000) < 2 && std::abs(low[2] - 2288) < 2, "a city's things are at their place");
     }

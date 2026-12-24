@@ -25,6 +25,8 @@ The game's and xLODGen's block files, xEdit `53bfa88`, LOD Fixes `ac3c3b6` and 1
 - **Confirmed** in game: ours load and stand where the game's do.
 - **Confirmed** by 119 shapes of real models: the first direction in a NIF ("tangent") is the way v grows, the second ("bitangent") the
   way u grows. **Confirmed** in game with domes painted on all walls: distant objects use normal maps, with these directions.
+- **Confirmed** in game, with the game's own land files and with ours: moving away from the lake at Spring Mountain Ranch, its distant water
+  is gone when its land changes to the next level (between 15,000 and 19,000 units). After a teleport to the same place it is there. **Unknown:** why.
 - **Confirmed** (LOD Fixes `ac3c3b6`): the alpha of a distant normal map counts only with `bUseSpecular = 1`.
 - **Confirmed:** `architecture\strip\imposter` holds stand-ins that lie over the real walls and bridges. They must
   not get a distant model.

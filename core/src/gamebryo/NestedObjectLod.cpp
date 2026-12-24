@@ -31,6 +31,7 @@ namespace ogc::gamebryo
         constexpr float kHigh = 1000.0f;          // units above the ground, for the top of a tower
         constexpr float kPavement = 100.0f;       // and of its pavements, which have holes otherwise
         constexpr float kMoved = 1000.0f;         // units a city may have a thing elsewhere than the worldspace
+        constexpr float kRim = 800.0f;            // units from walkable ground that a squeezed city keeps free: its walls are there
         // Objects of this size are also shown in the far range, the High files, which begin
         // some 30,000 units away: there it is still 40 pixels wide on a 1440p screen.
         constexpr float kLandmark = 1000.0f;
@@ -47,6 +48,11 @@ namespace ogc::gamebryo
         constexpr double kFewHoles = 0.03, kMostHoles = 0.5;  // fences and masts keep their own
         constexpr char kPainted[] = "?painted\\";
         constexpr char kWater[] = "?water\\";     // RRGGBB\\path: a model of placed water
+        constexpr char kCellWater[] = "?cell";    // as that path: a square of a cell
+        // The game loses the distant water of a lake when its land changes to the next level of
+        // detail. Under small lakes we put water of our own: this far, and up to so many cells.
+        constexpr float kUnderLake = 32.0f;
+        constexpr std::size_t kSmallLake = 16;
         constexpr char kWhite[] = "?white";       // of models with coloured vertices
 
         // A texture as a shape uses it. Whether one can see through it is up to the shape:
@@ -643,6 +649,42 @@ namespace ogc::gamebryo
             return out;
         }
 
+        // The cells of lakes with a height of their own that are not big, and that height.
+        std::map<CellCoordinates, float> SmallLakes(const World& world)
+        {
+            const auto wet = [&](const CellCoordinates& cell) {
+                const auto land = world.lands.find(cell);
+                return world.lakeColors.contains(cell) && land != world.lands.end() &&
+                    *std::min_element(land->second.heights.begin(), land->second.heights.end()) < land->second.water;
+            };
+            std::map<CellCoordinates, float> out;
+            std::set<CellCoordinates> known;
+            for (const auto& [start, color] : world.lakeColors) {
+                if (!wet(start) || !known.insert(start).second) continue;
+                const float height = world.lands.at(start).water;
+                std::vector<CellCoordinates> lake{ start };
+                for (std::size_t i = 0; i < lake.size(); ++i) {
+                    const auto [y, x] = lake[i];
+                    for (const auto& next : { CellCoordinates{ y, x + 1 }, { y, x - 1 }, { y + 1, x }, { y - 1, x } }) {
+                        if (wet(next) && world.lands.at(next).water == height && known.insert(next).second) lake.push_back(next);
+                    }
+                }
+                if (lake.size() > kSmallLake) continue;
+                for (const auto& cell : lake) out[cell] = height;
+            }
+            return out;
+        }
+
+        // Of boxcarwall01 and boxcarwall03b: boxcarwall.
+        std::string Family(const std::string& path)
+        {
+            auto name = PlainName(path);
+            const auto digit = name.find_last_of("0123456789");
+            if (digit == std::string::npos || name.size() - digit > 3) return name;
+            const auto start = name.find_last_not_of("0123456789", digit);
+            return start == std::string::npos ? name : name.substr(0, start + 1);
+        }
+
         // Where one can walk, in squares.
         class Walkable
         {
@@ -678,6 +720,16 @@ namespace ogc::gamebryo
                 const int sx = int(std::floor(x / kSquare)), sy = int(std::floor(y / kSquare));
                 const auto found = squares_.find({ sx >> 6, sy >> 6 });
                 return found != squares_.end() && found->second.test(std::size_t((sy & 63) * 64 + (sx & 63)));
+            }
+
+            [[nodiscard]] bool Near(float x, float y, float reach) const
+            {
+                for (float dy = -reach; dy <= reach; dy += kSquare) {
+                    for (float dx = -reach; dx <= reach; dx += kSquare) {
+                        if (dx * dx + dy * dy <= reach * reach && At(x + dx, y + dy)) return true;
+                    }
+                }
+                return false;
             }
 
         private:
@@ -940,10 +992,24 @@ namespace ogc::gamebryo
             if (object.baseType == Tag("PWAT")) addWater(seen.objects, object);
             else if (always(object) && object.baseType != Tag("DOOR")) seen.objects.push_back(object);
         }
+        for (const auto& [cell, height] : SmallLakes(world)) {
+            const auto& color = world.lakeColors.at(cell);
+            Object lake;
+            lake.baseType = Tag("PWAT");
+            char text[7];
+            std::snprintf(text, sizeof text, "%02x%02x%02x", color[0], color[1], color[2]);
+            lake.model = std::string(kWater) + text + "\\" + kCellWater;
+            lake.position = { float(cell.second) * kCell, float(cell.first) * kCell, height - kUnderLake };
+            seen.objects.push_back(std::move(lake));
+        }
         std::set<std::string> ofCities;
         const Walkable walkable(world.walkable);
         std::map<std::string, std::vector<const Object*>> byName;
-        for (const auto& object : world.objects) byName[PlainName(object.model)].push_back(&object);
+        std::map<std::string, std::vector<const Object*>> byFamily;
+        for (const auto& object : world.objects) {
+            byName[PlainName(object.model)].push_back(&object);
+            if (!object.parented) byFamily[Family(object.model)].push_back(&object);
+        }
         // The same thing, moved a little: up close it is where the worldspace has it.
         const auto known = [&](const Object& object) {
             const auto same = byName.find(PlainName(object.model));
@@ -1003,10 +1069,19 @@ namespace ogc::gamebryo
             auto& model = list[i]->second;
             try {
                 if (path.starts_with(kWater)) {
-                    const auto water = ogc::ResolveGrassModelAsset(path.substr(sizeof kWater - 1 + 7), assets);
-                    if (!water) return;
+                    const auto file = path.substr(sizeof kWater - 1 + 7);
+                    if (file == kCellWater) {
+                        auto& shape = model.shapes.emplace_back();
+                        for (const auto& [x, y] : { std::pair{ 0.0f, 0.0f }, { kCell, 0.0f }, { kCell, kCell }, { 0.0f, kCell } }) {
+                            shape.vertices.emplace_back().position = { x, y, 0 };
+                        }
+                        shape.triangles = { { 0, 1, 2 }, { 0, 2, 3 } };
+                    } else {
+                        const auto water = ogc::ResolveGrassModelAsset(file, assets);
+                        if (!water) return;
+                        model.shapes = ReadModelShapes(game, water.bytes, true);
+                    }
                     model.made = true;
-                    model.shapes = ReadModelShapes(game, water.bytes, true);
                     const auto rgb = std::stoul(path.substr(sizeof kWater - 1, 6), nullptr, 16);
                     for (auto& shape : model.shapes) {
                         const auto geometry = std::move(shape);
@@ -1155,6 +1230,15 @@ namespace ogc::gamebryo
             const auto& model = models.at(object->model);
             if (model.shapes.empty() || (model.made && sizes.at(object->model) * object->scale < (inCity ? smallest(*object) : kSmallest))) continue;
             if (inCity && MostlyWalkable(model.shapes, *object, walkable)) continue;
+            if (inCity && !IsFlat(model.shapes)) {
+                // Its wall can be another variant of the one the worldspace has there.
+                const auto same = byFamily.find(Family(object->model));
+                const float reach = sizes.at(object->model) * object->scale / 2;
+                if (same != byFamily.end() && std::any_of(same->second.begin(), same->second.end(), [&](const Object* other) {
+                        return std::hypot(other->position[0] - object->position[0], other->position[1] - object->position[1]) < reach;
+                    })) continue;
+                if (object->squeeze != std::array<float, 3>{ 1, 1, 1 } && walkable.Near(object->position[0], object->position[1], kRim)) continue;
+            }
             const int x = int(std::floor(object->position[0] / kCell)) - west;
             const int y = int(std::floor(object->position[1] / kCell)) - south;
             if (x < 0 || y < 0) continue;
@@ -1239,7 +1323,8 @@ namespace ogc::gamebryo
                             vertex.uv[0] = (float(r.x) + 0.5f + std::clamp(vertex.uv[0], 0.0f, 1.0f) * float(r.width - 1)) / float(atlas.width);
                             vertex.uv[1] = (float(r.y) + 0.5f + std::clamp(vertex.uv[1], 0.0f, 1.0f) * float(r.height - 1)) / float(atlas.height);
                         }
-                        DropBuried(part, world, corner, true);
+                        // A pond's corners are in the ground around it.
+                        if (!object->model.starts_with(kWater)) DropBuried(part, world, corner, true);
                         if (cell == kTile * kTile) DropWalkable(part, walkable, corner);
                         if (part.bothSides) {
                             const auto count = std::uint32_t(part.vertices.size());
