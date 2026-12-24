@@ -506,7 +506,7 @@ namespace
             device->GetTexture(0, &texture);
             if (fitCards && texture && texture->GetType() == D3DRTYPE_TEXTURE) {
                 UINT width = 0, height = 0;
-                const auto alpha = trim::Alpha(static_cast<IDirect3DTexture9*>(texture), width, height);
+                const auto alpha = trim::Alpha(device, static_cast<IDirect3DTexture9*>(texture), width, height);
                 if (!alpha.empty()) box = trim::BoxOf(alpha, width, height);
             }
             if (texture) texture->Release();

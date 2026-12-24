@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-24 - Oblivion's instanced grass with Oblivion Reloaded
+
+- Plants' cards are now cut with Oblivion Reloaded Combined too: its textures can only be read through the graphics card. Gold Coast at 4K: 9 %
+  shorter frames than the release. [Results](experiments/E-oblivion-instancing.md).
+- Measured what limits the game with it: the graphics card, first of all shadows. [Results](experiments/E-oblivion-frame-time.md).
+
 ## 2026-12-24 - Oblivion: people's faces
 
 - Found: the game sends every face to the graphics card again at each draw. Sending it only when it has

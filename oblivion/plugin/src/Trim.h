@@ -26,13 +26,46 @@ namespace trim
         float low[2]{ 0, 0 }, high[2]{ 1, 1 };  // in texture coordinates
     };
 
+    // The same for a texture that only the graphics card can read, as all are with
+    // Oblivion Reloaded: the card copies it into a picture first.
+    inline std::vector<std::uint8_t> CopiedAlpha(IDirect3DDevice9* device, IDirect3DTexture9* texture, UINT width,
+        UINT height)
+    {
+        std::vector<std::uint8_t> alpha;
+        IDirect3DSurface9 *from{}, *target{}, *copy{};
+        D3DLOCKED_RECT data{};
+        if (SUCCEEDED(texture->GetSurfaceLevel(0, &from)) &&
+            SUCCEEDED(device->CreateRenderTarget(width, height, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &target, nullptr)) &&
+            SUCCEEDED(device->CreateOffscreenPlainSurface(width, height, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &copy, nullptr)) &&
+            SUCCEEDED(device->StretchRect(from, nullptr, target, nullptr, D3DTEXF_NONE)) &&
+            SUCCEEDED(device->GetRenderTargetData(target, copy)) &&
+            SUCCEEDED(copy->LockRect(&data, nullptr, D3DLOCK_READONLY))) {
+            alpha.resize(std::size_t(width) * height);
+            for (std::size_t i = 0; i < alpha.size(); ++i) {
+                alpha[i] = static_cast<const std::uint8_t*>(data.pBits)[i / width * std::size_t(data.Pitch) + i % width * 4 + 3];
+            }
+            copy->UnlockRect();
+        }
+        for (auto* surface : { from, target, copy }) {
+            if (surface) surface->Release();
+        }
+        return alpha;
+    }
+
     // The alpha of the texture's largest level; empty if it cannot be read.
-    inline std::vector<std::uint8_t> Alpha(IDirect3DTexture9* texture, UINT& width, UINT& height)
+    inline std::vector<std::uint8_t> Alpha(IDirect3DDevice9* device, IDirect3DTexture9* texture, UINT& width, UINT& height)
     {
         D3DSURFACE_DESC of{};
         D3DLOCKED_RECT data{};
-        if (FAILED(texture->GetLevelDesc(0, &of)) || of.Pool == D3DPOOL_DEFAULT ||
-            (of.Format != D3DFMT_DXT1 && of.Format != D3DFMT_DXT3 && of.Format != D3DFMT_DXT5 &&
+        if (FAILED(texture->GetLevelDesc(0, &of))) {
+            return {};
+        }
+        if (of.Pool == D3DPOOL_DEFAULT) {
+            width = of.Width;
+            height = of.Height;
+            return CopiedAlpha(device, texture, width, height);
+        }
+        if ((of.Format != D3DFMT_DXT1 && of.Format != D3DFMT_DXT3 && of.Format != D3DFMT_DXT5 &&
                 of.Format != D3DFMT_A8R8G8B8) ||
             FAILED(texture->LockRect(0, &data, nullptr, D3DLOCK_READONLY))) {
             return {};

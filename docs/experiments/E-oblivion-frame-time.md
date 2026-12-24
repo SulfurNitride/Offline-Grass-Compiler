@@ -37,9 +37,28 @@ view, 7 % is people and AI.
 
 - **Confirmed:** in Blackwood 0.78 ms of 4.2 go to sending people's faces again and again ([fix](E-oblivion-faces.md)).
 
+### With Oblivion Reloaded Combined 3.1.5F
+
+Same settings, instanced grass, `FPSCap=0`, eight views in the Gold Coast and Blackwood. The graphics card is busy 100 % of the time in all of them;
+the main thread 31 to 64 %. Mean frame 7.6 ms (two runs). One run with each part off:
+
+| Off | saves, ms | range |
+|---|---:|---|
+| `Shadows` | 2.3 | 0.8 to 3.5 |
+| `Terrain` | 1.2 | 0.2 to 2.0 |
+| `AmbientOcclusion` | 1.0 | 0.8 to 1.2 |
+| `SMAA` and `DistantBlur` | 0.7 | 0.4 to 1.1 |
+| `Grass` (its shader) | none (0.3 slower) | |
+
+- **Confirmed:** with ORC the limit is the graphics card, and shadows are the largest part measured.
+- Shadow maps of 1500 and 2048 in place of 3000 and 4096 save 0.7 ms (one run, with some slow frames). **Inference:** most of the shadows' cost
+  is not in the size of the maps.
+- The parts may overlap: the terrain shader also draws shadows. Do not add them up.
+- `SkipAllEffects=1` changed nothing. **Unknown** why; it is no measure of all effects.
+
 ## Not covered
 
-Fights and crowds, cities other than Anvil, interiors, ORC at 4K, the graphics card's time for each kind of drawing, travel.
+Fights and crowds, cities other than Anvil, interiors, the graphics card's time for each kind of drawing, travel.
 
 ## What will close it
 

@@ -79,12 +79,21 @@ interior and one to the Shivering Isles, finished without a crash; 26 samples we
 
 ## Oblivion Reloaded Combined 3.1.5F
 
-**Confirmed** at 1280x720, one run each: grass is drawn with its shaders both ways, and the pictures match. Median 2.98 / 2.71 / 2.56 ms the released way,
-2.83 / 2.54 / 2.49 instanced. A first run hung before its first frame; cause **unknown**, not repeated.
+Its default settings, except `FPSCap=0`: as delivered it caps the game at 60 frames a second. 3840x2160, eight views in two places, mean of two
+runs each.
 
-At 3840x2160, one run each: released 8.63 / 7.58 / 7.54, this version 9.16 / 7.20 / 7.16. **No clear gain.** Its cards were not cut (100 % of the area
-kept). **Hypothesis:** ORC keeps textures where the plugin cannot read them. A run in which far grass was missing by mistake took
-6.01 / 5.77 / 5.56, so far grass costs 2 to 2.6 ms with ORC.
+| Mean frame in ms | release | new |
+|---|---:|---:|
+| Gold Coast | 8.26 | 7.55 |
+| Blackwood | 7.91 | 7.67 |
+
+- **Confirmed:** the cards were not cut at first, because the grass textures are in D3DPOOL_DEFAULT with ORC and cannot be locked (0x8876086C).
+  The graphics card now copies such a texture into a picture that can be read. 71 to 98 % of the area of the cards logged is kept.
+- Gold Coast is 9 % shorter. Blackwood's 3 % is hardly more than two runs differ there (up to 6 %).
+- One view compared in pictures: no difference seen.
+- One early run at 1280x720 hung before its first frame; cause **unknown**, not seen again.
+- What limits the frame with ORC: [frame time](E-oblivion-frame-time.md).
+- In an earlier version far grass was missing by mistake; that run showed that far grass costs 2 to 2.6 ms with ORC.
 
 ## Not covered
 
