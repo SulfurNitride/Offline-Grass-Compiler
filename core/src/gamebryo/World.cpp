@@ -301,7 +301,10 @@ namespace ogc::gamebryo
             for (const auto& winner : byType[Tag("WRLD")]) {
                 const auto data = fields(winner);
                 const auto parent = data ? resolve(winner.resolved->pluginIndex, data->Value<std::uint32_t>(Tag("WNAM")).value_or(0)) : 0;
-                if (parent != 0 && parent != winner.id && wanted.contains(parent)) cityOf[winner.id] = parent;
+                if (parent != 0 && parent != winner.id && wanted.contains(parent)) {
+                    cityOf[winner.id] = parent;
+                    common.cityNames[winner.id] = data->Text(Tag("EDID"));
+                }
             }
             for (const auto& [id, land] : cityOf) wanted.insert(id);
         }
@@ -591,6 +594,26 @@ namespace ogc::gamebryo
                 (inCity ? world.cities[reference.world] : world.objects).push_back({ id, base->second.record->type, model->second,
                     place.position, place.rotationRadians, reference.record.declaredScale, reference.base,
                     reference.distant, reference.important, reference.parent != 0, reference.mastered });
+            }
+            const bool withCities = game.landLod == LandLod::nested && std::any_of(cityOf.begin(), cityOf.end(),
+                [&](const auto& city) { return city.second == space.formId; });
+            for (const auto& winner : withCities ? byType[Tag("NAVM")] : std::vector<Winner>{}) {
+                if (worldOf(winner) != space.formId) continue;
+                const auto data = fields(winner);
+                const auto points = data ? data->Find(Tag("NVVX")) : std::nullopt;
+                const auto triangles = data ? data->Find(Tag("NVTR")) : std::nullopt;
+                if (!points || !triangles) continue;
+                for (std::size_t at = 0; at + 16 <= triangles->size(); at += 16) {
+                    std::array<std::array<float, 2>, 3> triangle{};
+                    bool good = true;
+                    for (std::size_t k = 0; k < 3; ++k) {
+                        std::uint16_t point;
+                        std::memcpy(&point, triangles->data() + at + k * 2, sizeof point);
+                        good &= (std::size_t(point) + 1) * 12 <= points->size();
+                        if (good) std::memcpy(triangle[k].data(), points->data() + std::size_t(point) * 12, 8);
+                    }
+                    if (good) world.walkable.push_back(triangle);
+                }
             }
             use(std::move(world));
         }

@@ -46,11 +46,16 @@ namespace ogc::gamebryo
 
     // What to show from afar: the objects of a worldspace and those of its cities (true),
     // without what would be there twice. No shapes, or size 0, for what is not shown.
+    // What the worldspace has stays, also where a city has more: up close it is seen again.
+    // `smallest`: how big an object of a city has to be.
     std::vector<std::pair<const Object*, bool>> ObjectsWithCities(const World& world,
         const std::function<const std::vector<ModelShape>*(const Object&)>& shapesOf,
-        const std::function<float(const Object&)>& sizeOf);
+        const std::function<float(const Object&)>& sizeOf, const std::function<float(const Object&)>& smallest);
 
     float SizeOf(const std::vector<ModelShape>& shapes);
+
+    // A pavement or a street: only its top is seen.
+    bool IsFlat(const std::vector<ModelShape>& shapes);
 
     // Leaves out what is under the land, which is half of most rocks, and under water.
     void DropBuried(ModelShape& shape, const World& world, const std::array<float, 3>& origin, bool anyWater = false);

@@ -19,6 +19,9 @@ The game's and xLODGen's block files, xEdit `53bfa88`, LOD Fixes `ac3c3b6` and 1
 - **Confirmed** with the plugins' bounds: the game ignores the place and turn of a model's outermost node.
 - **Confirmed** by matching objects: where Camp McCarran's inside, the Fort and Boulder City lie in the Mojave. **Refuted:** that the
   map offset (ONAM) says it, and that the Strip has the layout of its stand-ins.
+- **Confirmed** (code of 1.4.0.525, LOD Fixes `ac3c3b6`, in game): a 17th segment is never shown or hidden after loading, which sets each
+  to hidden at `0x00A874BF`. **Confirmed** by its gates: Freeside is 0.6 times its size in the Mojave. **Inference** from the casinos: the
+  Strip is about 0.51 times as wide and 1.06 times as long.
 - **Confirmed** in game: ours load and stand where the game's do.
 - **Confirmed:** `architecture\strip\imposter` holds stand-ins that lie over the real walls and bridges. They must
   not get a distant model.

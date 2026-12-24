@@ -55,6 +55,7 @@ namespace ogc::gamebryo
         bool important{};  // Fallout: "high priority LOD"
         bool parented{};   // has an enable parent: it can come and go
         bool mastered{};   // the plugin that last changed it has masters
+        std::array<float, 3> squeeze{ 1, 1, 1 };  // east, north and up, after all else
     };
 
     struct DistantTree
@@ -90,6 +91,9 @@ namespace ogc::gamebryo
         // The objects of the worldspaces that are a part of this one, by FormID: its cities.
         // Oblivion's are on its land; Fallout's have places of their own.
         std::map<std::uint32_t, std::vector<Object>> cities;
+        std::map<std::uint32_t, std::string> cityNames;  // editor ids
+        // Fallout, with cities: the triangles of the navigation meshes, where one can walk.
+        std::vector<std::array<std::array<float, 2>, 3>> walkable;
         std::map<std::string, std::size_t> notes;  // what was skipped, and why
     };
 

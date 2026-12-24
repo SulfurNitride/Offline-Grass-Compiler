@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-23 - New Vegas: the Strip, Freeside and Crimson Caravan from outside
+
+- The insides of the Strip, Freeside and Crimson Caravan are seen from the Mojave, and those of all cities no longer go when one comes near. The Strip
+  and Freeside are squeezed into their gaps. This needs the new `GrassCacheFNV.dll`. [How](experiments/E-fnv-object-lod.md#cities).
+- Fixed: a gap in Camp McCarran's wall at the control tower, and patches on the runway beside the camp.
+
 ## 2026-12-23 - New Vegas: distant models closer to the real shape
 
 - The models we make are simplified with [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT, now in `third_party/`) instead of our own
@@ -10,7 +16,7 @@
 - Fixed: Camp McCarran's walls were gone from afar, and a casino in Primm was see-through. Painting cut holes where it found nothing
   real, and it read models with a turn that the game ignores. [Both rules](experiments/E-fnv-object-lod.md#painted-anew).
 - New from afar: placed ponds, objects from 400 units (before: 1,000), and what is inside Camp McCarran, the Fort and Boulder City.
-  [The Strip and Freeside cannot be done this way](experiments/E-fnv-object-lod.md#cities).
+  Not yet the Strip and Freeside.
 
 ## 2026-12-23 - New Vegas: distant objects look like the real ones
 

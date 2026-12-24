@@ -337,7 +337,7 @@ namespace
         std::string settings;
         const auto add = [&](auto value) { settings.append(reinterpret_cast<const char*>(&value), sizeof value); };
         for (const int value : { 4, 4, 16 }) add(value);
-        for (const int value : { -4, -4, 3, 3 }) add(std::int16_t(value));
+        for (const int value : { -8, -8, 31, 31 }) add(std::int16_t(value));
         add(4);
         const auto source = ogc::CreateInMemoryAssetSource("test", {
             { "lodsettings/test.dlodsettings", bytes(settings) },
@@ -347,7 +347,7 @@ namespace
         Check(bool(source), "test files");
         if (!source) return;
 
-        const auto build = [&](int common) {
+        const auto build = [&](int common, bool walkable = false, const std::string& name = "City") {
             World world;
             world.name = "Test";
             for (int y = -4; y < 4; ++y) {
@@ -372,7 +372,10 @@ namespace
                 place(city, "thing" + std::to_string(i) + ".nif", x + 50000, y - 90000, 700);
             }
             for (int i = 0; i < 60; ++i) place(city, "crate.nif", 50000 + float(i) * 40, -89000, 700);
-            place(city, "tent.nif", 51000, -89000, 5700);
+            place(city, "tent.nif", 51000, -89000, 1500);
+            place(city, "tent.nif", 1000, 1000, 5700);  // only the Strip is known without common things
+            world.cityNames[0x99] = name;
+            if (walkable) world.walkable.push_back({ { { 0, 0 }, { 4000, 0 }, { 0, 4000 } } });
             auto& pond = place(world.objects, "pond.nif", 2000, 3000, 7000);
             pond.baseType = 0x54415750;  // PWAT
             pond.base = 0x77;
@@ -392,17 +395,23 @@ namespace
             return std::pair(count.merged, tile);
         };
         Check(build(5).first == 1, "a city of which the place is not known is left out");
+        Check(build(5, false, "TheStripWorldNew").first == 2, "the Strip is made to fit its gap");
+        Check(build(12, true).first == 1, "nothing of a city where one can walk outside it");
         const auto [merged, tile] = build(12);
         Check(merged == 2, "a city's tent and a pond are seen from afar");
         if (merged != 2) return;
+        // A 17th part, which starts where the first 16 end.
+        std::string head(9, '\0');
+        head[0] = 17;
+        Check(tile.find(head) != std::string::npos, "a city's things have a part of their own");
         std::array<float, 3> low{ 1e9f, 1e9f, 1e9f };
         for (const auto& shape : ReadModelShapes(NewVegas(), std::as_bytes(std::span(tile)))) {
             for (const auto& vertex : shape.vertices) {
                 for (std::size_t i = 0; i < 3; ++i) low[i] = std::min(low[i], vertex.position[i]);
             }
         }
-        // The tent: at 1000, 1000, 7000, and down to 512 below.
-        Check(std::abs(low[0] - 1000) < 2 && std::abs(low[1] - 1000) < 2 && std::abs(low[2] - 6488) < 2, "a city's things are at their place");
+        // The tent: at 1000, 1000, 2800, and down to 512 below.
+        Check(std::abs(low[0] - 1000) < 2 && std::abs(low[1] - 1000) < 2 && std::abs(low[2] - 2288) < 2, "a city's things are at their place");
     }
 
     void TestTreeLod()

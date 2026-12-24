@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <bitset>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -27,6 +28,9 @@ namespace ogc::gamebryo
         constexpr int kTile = 4;                  // cells
         constexpr float kSmallest = 400.0f;       // units; smaller objects need a model of their own
         constexpr float kCitySmallest = 300.0f;   // the same in a city
+        constexpr float kHigh = 1000.0f;          // units above the ground, for the top of a tower
+        constexpr float kPavement = 100.0f;       // and of its pavements, which have holes otherwise
+        constexpr float kMoved = 1000.0f;         // units a city may have a thing elsewhere than the worldspace
         // Objects of this size are also shown in the far range, the High files, which begin
         // some 30,000 units away: there it is still 40 pixels wide on a 1440p screen.
         constexpr float kLandmark = 1000.0f;
@@ -253,7 +257,7 @@ namespace ogc::gamebryo
         {
             std::vector<ShapeVertex> vertices;
             std::vector<std::array<std::uint16_t, 3>> triangles;
-            std::array<std::uint32_t, kTile * kTile + 1> segments{};  // where each begins
+            std::array<std::uint32_t, kTile * kTile + 2> segments{};  // where each begins
             std::size_t atlas{};
         };
 
@@ -299,8 +303,10 @@ namespace ogc::gamebryo
                 Add(node, std::uint32_t(0));  // materials
                 Add(node, std::uint32_t(0));
                 Add(node, std::uint8_t(0));
-                Add(node, std::uint32_t(kTile * kTile));
-                for (std::size_t s = 0; s < kTile * kTile; ++s) {
+                // The game shows and hides 16. One more stays as our plugin loads it: shown.
+                const std::size_t segments = kTile * kTile + (shape.segments[kTile * kTile + 1] > shape.segments[kTile * kTile]);
+                Add(node, std::uint32_t(segments));
+                for (std::size_t s = 0; s < segments; ++s) {
                     Add(node, std::uint8_t(0));
                     Add(node, shape.segments[s] * 3);
                     Add(node, shape.segments[s + 1] - shape.segments[s]);
@@ -410,6 +416,7 @@ namespace ogc::gamebryo
         {
             std::vector<ModelShape> shapes;
             bool made{};  // by us, from the model seen from near
+            bool pavement{};
             std::optional<Picture> painted;  // for the shape with the texture kPainted + path
             std::string error;
             std::map<std::string, std::size_t> notes;
@@ -539,7 +546,8 @@ namespace ogc::gamebryo
             constexpr std::size_t kFewestInCell = 5, kFewestInPiece = 60;
             constexpr std::size_t kCommon = 30;      // more of one name say little
             constexpr std::size_t kFewestNames = 8;  // the right places have 11 and more, wrong ones up to 3
-            constexpr double kNear = 64;
+            constexpr std::size_t kFewestNearby = 5;
+            constexpr double kNear = 64, kDrift = 4000;
             constexpr float kCell = 4096;
             using Cell = std::pair<int, int>;
             std::map<Cell, std::vector<const Object*>> cells;
@@ -572,38 +580,236 @@ namespace ogc::gamebryo
                     std::set<std::string> names;
                     std::vector<Way> ways;
                 };
-                std::map<Spot, Votes> votes;  // each spot twice as wide as they are apart
-                for (const auto* own : piece) {
-                    const auto name = PlainName(own->model);
-                    const auto same = byName.find(name);
-                    if (same == byName.end() || same->second.size() > kCommon) continue;
-                    for (const auto* other : same->second) {
-                        if (std::abs(std::remainder(double(own->angles[2]) - other->angles[2], 6.283185307179586)) > 0.03) continue;
-                        Way way{};
-                        for (std::size_t i = 0; i < 3; ++i) way[i] = double(other->position[i]) - own->position[i];
-                        for (int k = 0; k < 8; ++k) {
-                            Spot spot{};
-                            for (std::size_t i = 0; i < 3; ++i) spot[i] = int(std::floor(way[i] / kNear)) - (k >> i & 1);
-                            auto& vote = votes[spot];
-                            vote.names.insert(name);
-                            vote.ways.push_back(way);
+                // The way most of these have to their likes, if need be only one much like another.
+                const auto elect = [&](const std::vector<const Object*>& voters, const Way* like) {
+                    std::map<Spot, Votes> votes;  // each spot twice as wide as they are apart
+                    for (const auto* own : voters) {
+                        const auto name = PlainName(own->model);
+                        const auto same = byName.find(name);
+                        if (same == byName.end() || same->second.size() > kCommon) continue;
+                        for (const auto* other : same->second) {
+                            if (std::abs(std::remainder(double(own->angles[2]) - other->angles[2], 6.283185307179586)) > 0.03) continue;
+                            Way way{};
+                            bool alike = true;
+                            for (std::size_t i = 0; i < 3; ++i) {
+                                way[i] = double(other->position[i]) - own->position[i];
+                                alike &= !like || std::abs(way[i] - (*like)[i]) < kDrift;
+                            }
+                            if (!alike) continue;
+                            for (int k = 0; k < 8; ++k) {
+                                Spot spot{};
+                                for (std::size_t i = 0; i < 3; ++i) spot[i] = int(std::floor(way[i] / kNear)) - (k >> i & 1);
+                                auto& vote = votes[spot];
+                                vote.names.insert(name);
+                                vote.ways.push_back(way);
+                            }
+                        }
+                    }
+                    Votes best;
+                    for (auto& [spot, vote] : votes) {
+                        if (std::pair(vote.names.size(), vote.ways.size()) > std::pair(best.names.size(), best.ways.size())) best = std::move(vote);
+                    }
+                    Way middle{};  // for each axis the one in the middle
+                    for (std::size_t i = 0; i < 3 && !best.ways.empty(); ++i) {
+                        std::sort(best.ways.begin(), best.ways.end(), [&](const Way& a, const Way& b) { return a[i] < b[i]; });
+                        middle[i] = best.ways[best.ways.size() / 2][i];
+                    }
+                    return std::pair(best.names.size(), middle);
+                };
+                const auto [names, whole] = elect(piece, nullptr);
+                if (names < kFewestNames) continue;
+                // Places beside each other in the city are up to 2,000 units closer or farther
+                // in the worldspace: each cell votes again, with those around it.
+                std::map<Cell, std::vector<const Object*>> parts;
+                for (const auto* object : piece) {
+                    parts[{ int(std::floor(object->position[0] / kCell)), int(std::floor(object->position[1] / kCell)) }].push_back(object);
+                }
+                for (const auto& [at, own] : parts) {
+                    std::vector<const Object*> around;
+                    for (int i = 0; i < 9; ++i) {
+                        const auto beside = parts.find({ at.first + i % 3 - 1, at.second + i / 3 - 1 });
+                        if (beside != parts.end()) around.insert(around.end(), beside->second.begin(), beside->second.end());
+                    }
+                    const auto [some, near] = elect(around, &whole);
+                    const auto& way = some >= kFewestNearby ? near : whole;
+                    for (const auto* object : own) {
+                        out.push_back(*object);
+                        for (std::size_t i = 0; i < 3; ++i) out.back().position[i] += float(way[i]);
+                    }
+                }
+            }
+            return out;
+        }
+
+        // Where one can walk, in squares.
+        class Walkable
+        {
+        public:
+            explicit Walkable(const std::vector<std::array<std::array<float, 2>, 3>>& triangles)
+            {
+                for (const auto& t : triangles) {
+                    std::array<int, 2> low{}, high{};
+                    bool good = true;
+                    for (std::size_t i = 0; i < 2; ++i) {
+                        const float least = std::min({ t[0][i], t[1][i], t[2][i] }), most = std::max({ t[0][i], t[1][i], t[2][i] });
+                        good &= least > -1e6f && most < 1e6f;
+                        if (!good) break;
+                        low[i] = int(std::floor(least / kSquare));
+                        high[i] = int(std::floor(most / kSquare));
+                    }
+                    if (!good) continue;
+                    const auto side = [](const auto& a, const auto& b, float x, float y) {
+                        return (double(b[0]) - a[0]) * (double(y) - a[1]) - (double(b[1]) - a[1]) * (double(x) - a[0]);
+                    };
+                    for (int y = low[1]; y <= high[1]; ++y) {
+                        for (int x = low[0]; x <= high[0]; ++x) {
+                            const float px = (float(x) + 0.5f) * kSquare, py = (float(y) + 0.5f) * kSquare;
+                            const double a = side(t[0], t[1], px, py), b = side(t[1], t[2], px, py), c = side(t[2], t[0], px, py);
+                            if ((a < 0 || b < 0 || c < 0) && (a > 0 || b > 0 || c > 0)) continue;
+                            squares_[{ x >> 6, y >> 6 }].set(std::size_t((y & 63) * 64 + (x & 63)));
                         }
                     }
                 }
-                Votes* best = nullptr;
-                for (auto& [spot, vote] : votes) {
-                    if (!best || std::pair(vote.names.size(), vote.ways.size()) > std::pair(best->names.size(), best->ways.size())) best = &vote;
-                }
-                if (!best || best->names.size() < kFewestNames) continue;
-                std::array<float, 3> offset{};  // for each axis the one in the middle
+            }
+            [[nodiscard]] bool At(float x, float y) const
+            {
+                const int sx = int(std::floor(x / kSquare)), sy = int(std::floor(y / kSquare));
+                const auto found = squares_.find({ sx >> 6, sy >> 6 });
+                return found != squares_.end() && found->second.test(std::size_t((sy & 63) * 64 + (sx & 63)));
+            }
+
+        private:
+            static constexpr float kSquare = 64;
+            std::map<std::pair<int, int>, std::bitset<64 * 64>> squares_;
+        };
+
+        // Whether most of an object hangs over ground where one can walk.
+        bool MostlyWalkable(const std::vector<ModelShape>& shapes, const Object& object, const Walkable& walkable)
+        {
+            const auto rotation = ogc::NgioReferenceRotation(object.angles);
+            const auto place = [&](const std::array<float, 3>& v) {
+                std::array<float, 3> out{};
                 for (std::size_t i = 0; i < 3; ++i) {
-                    std::sort(best->ways.begin(), best->ways.end(), [&](const Way& a, const Way& b) { return a[i] < b[i]; });
-                    offset[i] = float(best->ways[best->ways.size() / 2][i]);
+                    out[i] = (rotation[i][0] * v[0] + rotation[i][1] * v[1] + rotation[i][2] * v[2]) * object.scale * object.squeeze[i] +
+                        object.position[i];
                 }
-                for (const auto* object : piece) {
-                    out.push_back(*object);
-                    for (std::size_t i = 0; i < 3; ++i) out.back().position[i] += offset[i];
+                return out;
+            };
+            double all = 0, over = 0;
+            for (const auto& shape : shapes) {
+                for (const auto& t : shape.triangles) {
+                    const auto a = place(shape.vertices[t[0]].position), b = place(shape.vertices[t[1]].position), c = place(shape.vertices[t[2]].position);
+                    const std::array<double, 3> u{ b[0] - a[0], b[1] - a[1], b[2] - a[2] }, v{ c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+                    const double x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0];
+                    const double area = std::sqrt(x * x + y * y + z * z);
+                    constexpr int kSteps = 6;  // each of the points a little inside
+                    for (int i = 0; i < kSteps; ++i) {
+                        for (int j = 0; j < kSteps - i; ++j) {
+                            const double p = (i + 1.0 / 3) / kSteps, q = (j + 1.0 / 3) / kSteps;
+                            all += area;
+                            if (walkable.At(float(a[0] + u[0] * p + v[0] * q), float(a[1] + u[1] * p + v[1] * q))) over += area;
+                        }
+                    }
                 }
+            }
+            return over * 2 > all;
+        }
+
+        // Cuts off what of a city's thing hangs over ground where one can walk.
+        void DropWalkable(ModelShape& shape, const Walkable& walkable, const std::array<float, 3>& corner)
+        {
+            constexpr float kPiece = 256;
+            const auto over = [&](const std::array<float, 3>& p) { return walkable.At(p[0] + corner[0], p[1] + corner[1]); };
+            // Only what is partly over it is cut into pieces.
+            const bool touches = std::any_of(shape.triangles.begin(), shape.triangles.end(), [&](const auto& t) {
+                const auto &a = shape.vertices[t[0]].position, &b = shape.vertices[t[1]].position, &c = shape.vertices[t[2]].position;
+                for (int u = 0; u <= 8; ++u) {
+                    for (int v = 0; v <= 8 - u; ++v) {
+                        std::array<float, 3> p{};
+                        for (std::size_t i = 0; i < 2; ++i) p[i] = a[i] + (b[i] - a[i]) * float(u) / 8 + (c[i] - a[i]) * float(v) / 8;
+                        if (over(p)) return true;
+                    }
+                }
+                return false;
+            });
+            if (!touches) return;
+            auto open = std::move(shape.triangles);
+            shape.triangles.clear();
+            std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> middles;
+            while (!open.empty()) {
+                const auto t = open.back();
+                open.pop_back();
+                std::size_t longest = 0;
+                float most = -1;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const auto &a = shape.vertices[t[k]].position, &b = shape.vertices[t[(k + 1) % 3]].position;
+                    const float length = std::hypot(a[0] - b[0], a[1] - b[1]);
+                    if (length > most) {
+                        most = length;
+                        longest = k;
+                    }
+                }
+                if (most > kPiece) {
+                    const auto a = t[longest], b = t[(longest + 1) % 3], c = t[(longest + 2) % 3];
+                    const auto [found, added] = middles.try_emplace({ std::min(a, b), std::max(a, b) }, std::uint32_t(shape.vertices.size()));
+                    if (added) {
+                        ShapeVertex middle;
+                        const auto &p = shape.vertices[a], &q = shape.vertices[b];
+                        const auto half = [](const auto& one, const auto& other, auto& out) {
+                            for (std::size_t i = 0; i < out.size(); ++i) out[i] = (one[i] + other[i]) / 2;
+                        };
+                        half(p.position, q.position, middle.position);
+                        half(p.normal, q.normal, middle.normal);
+                        half(p.tangent, q.tangent, middle.tangent);
+                        half(p.bitangent, q.bitangent, middle.bitangent);
+                        half(p.uv, q.uv, middle.uv);
+                        half(p.color, q.color, middle.color);
+                        shape.vertices.push_back(middle);
+                    }
+                    open.push_back({ a, found->second, c });
+                    open.push_back({ found->second, b, c });
+                    continue;
+                }
+                std::array<float, 3> centre{};
+                for (const auto k : t) {
+                    for (std::size_t i = 0; i < 2; ++i) centre[i] += shape.vertices[k].position[i] / 3;
+                }
+                if (!over(centre)) shape.triangles.push_back(t);
+            }
+        }
+
+        // The Strip and Freeside are bigger than the gaps the game leaves for them in the
+        // Mojave. This makes them fit: from the gates of Freeside, and the casinos' stand-ins.
+        // An approximation. Without the casinos, whose stand-ins stay.
+        std::optional<std::vector<Object>> SqueezedCity(const std::string& name, const std::vector<Object>& city)
+        {
+            struct Place
+            {
+                std::array<float, 3> squeeze, offset;
+                std::array<float, 4> gap;  // west, south, east, north
+            };
+            constexpr Place strip{ { 0.512f, 1.063f, 1 }, { -20656, 90045, 3360 }, { -26600, 80000, -15200, 103000 } };
+            constexpr Place freeside{ { 0.5967f, 0.5967f, 0.5967f }, { -15175, 107309, 3765 }, { -22000, 99500, -8000, 113000 } };
+            const auto lower = [&] {
+                std::string out = name;
+                for (auto& c : out) c = c >= 'A' && c <= 'Z' ? char(c + 32) : c;
+                return out;
+            }();
+            const Place* place = lower == "thestripworldnew" ? &strip : lower.starts_with("freeside") ? &freeside : nullptr;
+            if (!place) return std::nullopt;
+            std::vector<Object> out;
+            for (auto object : city) {
+                bool standIn = false;
+                for (const char* part : { "lucky38", "lucky_38", "thetops", "topswindow", "gamorrah", "gomorrah", "ultralux", "_wl.", "-wl.", "\\nv_mr", "monorail",
+                         "freesidesign" }) {
+                    standIn |= object.model.find(part) != std::string::npos;
+                }
+                if (standIn) continue;
+                for (std::size_t i = 0; i < 3; ++i) object.position[i] = object.position[i] * place->squeeze[i] + place->offset[i];
+                object.squeeze = place->squeeze;
+                const auto& gap = place->gap;
+                if (object.position[0] < gap[0] || object.position[1] < gap[1] || object.position[0] > gap[2] || object.position[1] > gap[3]) continue;
+                out.push_back(std::move(object));
             }
             return out;
         }
@@ -733,9 +939,41 @@ namespace ogc::gamebryo
             else if (always(object) && object.baseType != Tag("DOOR")) seen.objects.push_back(object);
         }
         std::set<std::string> ofCities;
+        const Walkable walkable(world.walkable);
+        std::map<std::string, std::vector<const Object*>> byName;
+        for (const auto& object : world.objects) byName[PlainName(object.model)].push_back(&object);
+        // The same thing, moved a little: up close it is where the worldspace has it.
+        const auto known = [&](const Object& object) {
+            const auto same = byName.find(PlainName(object.model));
+            // Of a tower there is one; of pavements there are many side by side.
+            const float reach = same != byName.end() && same->second.size() <= 3 ? kMoved : 64.0f;
+            return same != byName.end() && std::any_of(same->second.begin(), same->second.end(), [&](const Object* other) {
+                return std::hypot(other->position[0] - object.position[0], other->position[1] - object.position[1]) < reach;
+            });
+        };
+        std::set<std::tuple<std::string, int, int, int>> taken;  // Freeside is several worldspaces with the same streets
         for (const auto& [id, city] : world.cities) {
-            auto& own = seen.cities[id];
-            for (auto& object : CityInPlace(world.objects, city)) {
+            auto& own = seen.cities[0];
+            const auto name = world.cityNames.find(id);
+            auto placed = SqueezedCity(name == world.cityNames.end() ? std::string{} : name->second, city);
+            if (!placed) placed = CityInPlace(world.objects, city);
+            std::vector<char> twice;
+            std::vector<const Object*> left;
+            for (const auto& object : *placed) {
+                twice.push_back(known(object));
+                if (twice.back()) left.push_back(&object);
+            }
+            for (std::size_t i = 0; i < placed->size(); ++i) {
+                auto& object = (*placed)[i];
+                // What is up in a tower that is not shown here would hang in the air.
+                const bool hangs = std::any_of(left.begin(), left.end(), [&](const Object* tower) {
+                    return object.position[2] - tower->position[2] > kHigh &&
+                        std::hypot(object.position[0] - tower->position[0], object.position[1] - tower->position[1]) < kMoved;
+                });
+                if (hangs) continue;
+                const auto near = [&](std::size_t i) { return int(std::floor(object.position[i] / 16)); };
+                if (walkable.At(object.position[0], object.position[1]) || twice[i] ||
+                    !taken.emplace(object.model, near(0), near(1), near(2)).second) continue;
                 if (object.baseType == Tag("PWAT")) {
                     addWater(seen.objects, object);
                 } else if (always(object)) {
@@ -806,7 +1044,10 @@ namespace ogc::gamebryo
                 auto shapes = ReadModelShapes(game, near.bytes, true);
                 std::erase_if(shapes, [](const ModelShape& shape) { return shape.texture.empty() || shape.decal; });
                 const float size = SizeOf(shapes);
-                if (size * biggest.at(path) < (ofCities.contains(path) ? kCitySmallest : kSmallest)) return;
+                const bool ofCity = ofCities.contains(path);
+                model.pavement = ofCity && IsFlat(shapes) &&
+                    std::none_of(shapes.begin(), shapes.end(), [](const ModelShape& shape) { return shape.blended || shape.tested; });
+                if (size * biggest.at(path) < (model.pavement ? kPavement : ofCity ? kCitySmallest : kSmallest)) return;
                 const auto real = shapes;
                 PaintModel(shapes, assets, model.notes);
                 model.made = true;
@@ -896,21 +1137,24 @@ namespace ogc::gamebryo
         // Which object belongs to which tile, and to which cell in it.
         struct Tile
         {
-            std::array<std::vector<const Object*>, kTile * kTile> cells;
+            std::array<std::vector<const Object*>, kTile * kTile + 1> cells;  // and what always stays
         };
         std::map<std::tuple<int, int, bool>, Tile> tiles;
+        const auto smallest = [&](const Object& object) { return models.at(object.model).pavement ? kPavement : kCitySmallest; };
         const auto shown = ObjectsWithCities(seen, [&](const Object& object) { return &models.at(object.model).shapes; },
             [&](const Object& object) {
                 const float size = sizes.at(object.model) * object.scale;
                 return models.at(object.model).made && size < kSmallest ? 0.0f : size;
-            });
+            }, smallest);
         for (const auto& [object, inCity] : shown) {
             const auto& model = models.at(object->model);
-            if (model.shapes.empty() || (model.made && sizes.at(object->model) * object->scale < (inCity ? kCitySmallest : kSmallest))) continue;
+            if (model.shapes.empty() || (model.made && sizes.at(object->model) * object->scale < (inCity ? smallest(*object) : kSmallest))) continue;
+            if (inCity && MostlyWalkable(model.shapes, *object, walkable)) continue;
             const int x = int(std::floor(object->position[0] / kCell)) - west;
             const int y = int(std::floor(object->position[1] / kCell)) - south;
             if (x < 0 || y < 0) continue;
-            const auto cell = std::size_t(y % kTile + x % kTile * kTile);
+            // What a city has would go when one comes near, for the worldspace itself has nothing there.
+            const auto cell = inCity ? std::size_t(kTile * kTile) : std::size_t(y % kTile + x % kTile * kTile);
             for (const bool high : { false, true }) {
                 if (high && !object->important && sizes.at(object->model) * object->scale < kLandmark) continue;
                 tiles[{ y / kTile, x / kTile, high }].cells[cell].push_back(object);
@@ -956,7 +1200,7 @@ namespace ogc::gamebryo
             std::vector<Shape> shapes(atlases.size());
             std::vector<std::size_t> open(atlases.size());  // the shape each atlas is filling
             for (std::size_t a = 0; a < atlases.size(); ++a) shapes[a].atlas = open[a] = a;
-            for (std::size_t cell = 0; cell < kTile * kTile; ++cell) {
+            for (std::size_t cell = 0; cell <= kTile * kTile; ++cell) {
                 for (auto& shape : shapes) shape.segments[cell] = std::uint32_t(shape.triangles.size());
                 for (const auto* object : jobs[i]->second.cells[cell]) {
                     const auto rotation = ogc::NgioReferenceRotation(object->angles);
@@ -973,9 +1217,17 @@ namespace ogc::gamebryo
                         for (auto& vertex : part.vertices) {
                             vertex.position = turn(vertex.position);
                             for (std::size_t c = 0; c < 3; ++c) {
-                                vertex.position[c] = vertex.position[c] * object->scale + object->position[c] - corner[c];
+                                vertex.position[c] = vertex.position[c] * object->scale * object->squeeze[c] + object->position[c] - corner[c];
                             }
                             vertex.normal = turn(vertex.normal);
+                            if (object->squeeze != std::array<float, 3>{ 1, 1, 1 }) {
+                                float length = 0;
+                                for (std::size_t c = 0; c < 3; ++c) {
+                                    vertex.normal[c] /= object->squeeze[c];
+                                    length += vertex.normal[c] * vertex.normal[c];
+                                }
+                                for (auto& value : vertex.normal) value /= std::max(std::sqrt(length), 1e-6f);
+                            }
                             vertex.tangent = turn(vertex.tangent);
                             vertex.bitangent = turn(vertex.bitangent);
                             // Half a pixel from the edge: beside it is another texture.
@@ -983,6 +1235,7 @@ namespace ogc::gamebryo
                             vertex.uv[1] = (float(r.y) + 0.5f + std::clamp(vertex.uv[1], 0.0f, 1.0f) * float(r.height - 1)) / float(atlas.height);
                         }
                         DropBuried(part, world, corner, true);
+                        if (cell == kTile * kTile) DropWalkable(part, walkable, corner);
                         if (part.bothSides) {
                             const auto count = std::uint32_t(part.vertices.size());
                             for (std::uint32_t v = 0; v < count; ++v) {
@@ -1017,13 +1270,13 @@ namespace ogc::gamebryo
                     }
                 }
             }
-            for (auto& shape : shapes) shape.segments[kTile * kTile] = std::uint32_t(shape.triangles.size());
+            for (auto& shape : shapes) shape.segments[kTile * kTile + 1] = std::uint32_t(shape.triangles.size());
             std::erase_if(shapes, [](const Shape& shape) { return shape.triangles.empty(); });
             if (shapes.empty()) {
                 shapes.emplace_back();
                 shapes[0].vertices.assign(3, {});
                 shapes[0].triangles = { { 0, 1, 2 } };
-                shapes[0].segments[kTile * kTile] = 1;
+                shapes[0].segments[kTile * kTile] = shapes[0].segments[kTile * kTile + 1] = 1;
             }
             pieces[i] = shapes.size();
             write(folder / nameOf(tx, ty, high), BlockNif(shapes, textures, corner));

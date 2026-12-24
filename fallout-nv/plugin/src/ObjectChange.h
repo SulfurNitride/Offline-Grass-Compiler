@@ -46,5 +46,18 @@ namespace
         static constexpr char kAttached = 6;
     };
 
+    // A file of distant objects has a part for each of its 16 cells, all hidden when it is
+    // loaded; the game then shows those of cells not loaded. Our files have a 17th part, for
+    // the inside of cities, which the game never touches: this has it loaded as shown.
+    bool ShowInsideOfCities()
+    {
+        constexpr std::uintptr_t kHidden = 0x00A874BF;  // in BSSegmentedTriShape's loading
+        constexpr unsigned char kCode[] = { 0xC6, 0x44, 0x28, 0x08, 0x00 };  // mov byte [eax+ebp+8], 0
+        if (std::memcmp(reinterpret_cast<const void*>(kHidden), kCode, sizeof kCode) != 0) return false;
+        const unsigned char shown = 1;
+        Write(kHidden + 4, &shown, 1);
+        return true;
+    }
+
     ObjectChange objectChange;
 }

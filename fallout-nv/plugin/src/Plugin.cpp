@@ -30,6 +30,7 @@ extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NvseInterface* nvse)
 {
     logFile = std::fopen("Data\\NVSE\\Plugins\\GrassCacheFNV.log", "w");
     objectChange.on = GetPrivateProfileIntA("DistantObjects", "ChangeAtOnce", 1, kSettingsFile) != 0;
+    if (!ShowInsideOfCities()) Log("the inside of cities will not be seen from afar: another plugin changed the game there");
     auto* messaging = static_cast<NvseMessaging*>(nvse->QueryInterface(kMessagingInterface));
     return messaging && messaging->RegisterListener(nvse->GetPluginHandle(), "NVSE", OnMessage);
 }

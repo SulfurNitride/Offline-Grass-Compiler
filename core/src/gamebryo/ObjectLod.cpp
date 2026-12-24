@@ -405,23 +405,6 @@ namespace ogc::gamebryo
         };
         using CellList = std::map<std::uint32_t, std::vector<Entry>>;
 
-        // A pavement or a street: only its top is seen.
-        bool IsFlat(const std::vector<ModelShape>& shapes)
-        {
-            std::array<float, 3> low, high;
-            low.fill(std::numeric_limits<float>::max());
-            high.fill(std::numeric_limits<float>::lowest());
-            for (const auto& shape : shapes) {
-                for (const auto& vertex : shape.vertices) {
-                    for (std::size_t i = 0; i < 3; ++i) {
-                        low[i] = std::min(low[i], vertex.position[i]);
-                        high[i] = std::max(high[i], vertex.position[i]);
-                    }
-                }
-            }
-            return (high[2] - low[2]) * 5 < std::max(high[0] - low[0], high[1] - low[1]);
-        }
-
         // Of a city: not triggers, effects or what only the editor shows.
         bool IsOfCity(const Object& object)
         {
@@ -442,7 +425,12 @@ namespace ogc::gamebryo
                 const Transform place{ ogc::NgioReferenceRotation(object.angles), object.position, object.scale };
                 for (const auto& shape : shapes) {
                     std::vector<std::array<float, 3>> points;
-                    for (const auto& vertex : shape.vertices) points.push_back(place(vertex.position));
+                    for (const auto& vertex : shape.vertices) {
+                        auto& point = points.emplace_back(place(vertex.position));
+                        for (std::size_t i = 0; i < 3; ++i) {
+                            if (object.squeeze[i] != 1) point[i] = object.position[i] + (point[i] - object.position[i]) * object.squeeze[i];
+                        }
+                    }
                     for (const auto& t : shape.triangles) {
                         const auto &a = points[t[0]], &b = points[t[1]], &c = points[t[2]];
                         float longest = 0;
@@ -467,15 +455,16 @@ namespace ogc::gamebryo
             {
                 Each(shapes, object, [&](const std::array<int, 3>& box) { boxes_.insert(box); });
             }
-            // Whether other surfaces are at, or right beside, most of its own.
-            [[nodiscard]] bool Cover(const std::vector<ModelShape>& shapes, const Object& object) const
+            // Whether other surfaces are at, or right beside, most of its own. `above`: beside
+            // counts only above and below, for pavements that lie next to each other.
+            [[nodiscard]] bool Cover(const std::vector<ModelShape>& shapes, const Object& object, bool above = false) const
             {
                 std::unordered_set<std::array<int, 3>, Hash> own;
                 Each(shapes, object, [&](const std::array<int, 3>& box) { own.insert(box); });
                 std::size_t covered = 0;
                 for (const auto& box : own) {
                     bool near = false;
-                    for (int i = 0; i < 27 && !near; ++i) {
+                    for (int i = above ? 4 : 0; i < 27 && !near; i += above ? 9 : 1) {
                         near = boxes_.contains({ box[0] + i % 3 - 1, box[1] + i / 3 % 3 - 1, box[2] + i / 9 - 1 });
                     }
                     covered += near;
@@ -498,8 +487,9 @@ namespace ogc::gamebryo
         // What to show from afar: the objects of a worldspace and those of its
         // cities (true), without what would be there twice. `sizeOf` is 0 for what is
         // not shown.
-        template <class Shapes, class Shown>
-        std::vector<std::pair<const Object*, bool>> WithCities(const World& world, const Shapes& shapesOf, const Shown& sizeOf)
+        template <class Shapes, class Shown, class Smallest>
+        std::vector<std::pair<const Object*, bool>> WithCities(const World& world, const Shapes& shapesOf, const Shown& sizeOf,
+            const Smallest& smallest, bool cityWins)
         {
             const auto tree = [](const Object& object) { return object.baseType == Tag("TREE"); };
             // Several versions of a city, for a quest: the first.
@@ -514,7 +504,7 @@ namespace ogc::gamebryo
                     if (!tree(object) && !IsOfCity(object)) continue;
                     own.push_back(&object);
                     const auto* shapes = shapesOf(object);
-                    if (!shapes || SizeOf(*shapes) * object.scale < kCitySmallest) continue;
+                    if (!shapes || SizeOf(*shapes) * object.scale < smallest(object)) continue;
                     const auto near = [&](std::size_t i) { return int(std::floor(object.position[i] / 16)); };
                     places.emplace(object.model, near(0), near(1), near(2));
                 }
@@ -544,7 +534,7 @@ namespace ogc::gamebryo
             const auto tile = [&](float value) { return int(std::floor(value / kTile)); };
             std::map<std::pair<int, int>, std::vector<std::size_t>> at;
             for (std::size_t i = 0; i < city.size(); ++i) {
-                if (sizes[i] >= kCitySmallest) at[{ tile(city[i]->position[0]), tile(city[i]->position[1]) }].push_back(i);
+                if (sizes[i] >= smallest(*city[i])) at[{ tile(city[i]->position[0]), tile(city[i]->position[1]) }].push_back(i);
             }
             std::vector<std::pair<const Object*, bool>> shown;
             Boxes boxes;
@@ -565,7 +555,7 @@ namespace ogc::gamebryo
                                 city[k]->model.ends_with(file)) twice.insert(k);
                         }
                         // A plain house in the place of a real one: no city has it itself.
-                        if (!object.distant || size >= kOwnMesh || cityModels.contains(object.model)) continue;
+                        if (!cityWins || !object.distant || size >= kOwnMesh || cityModels.contains(object.model)) continue;
                         for (const auto k : there->second) {
                             const float x = city[k]->position[0] - object.position[0], y = city[k]->position[1] - object.position[1];
                             replaced |= x * x + y * y < size * size / 4 && sizes[k] > size / 2 && sizes[k] < size * 2;
@@ -579,9 +569,9 @@ namespace ogc::gamebryo
             for (const auto i : order) {
                 const auto& object = *city[i];
                 if (!tree(object)) {
-                    if (sizes[i] < kCitySmallest || twice.contains(i)) continue;
+                    if (sizes[i] < smallest(object) || twice.contains(i)) continue;
                     const auto& shapes = *shapesOf(object);
-                    if (boxes.Cover(shapes, object)) continue;
+                    if (boxes.Cover(shapes, object, !cityWins && IsFlat(shapes))) continue;
                     if (sizes[i] >= kSmallest) boxes.Add(shapes, object);
                 }
                 shown.emplace_back(&object, true);
@@ -616,6 +606,22 @@ namespace ogc::gamebryo
         }
 
         float ScaleOf(float scale) { return std::floor(scale * 100 + 0.5f) + 0.97f; }
+    }
+
+    bool IsFlat(const std::vector<ModelShape>& shapes)
+    {
+        std::array<float, 3> low, high;
+        low.fill(std::numeric_limits<float>::max());
+        high.fill(std::numeric_limits<float>::lowest());
+        for (const auto& shape : shapes) {
+            for (const auto& vertex : shape.vertices) {
+                for (std::size_t i = 0; i < 3; ++i) {
+                    low[i] = std::min(low[i], vertex.position[i]);
+                    high[i] = std::max(high[i], vertex.position[i]);
+                }
+            }
+        }
+        return (high[2] - low[2]) * 5 < std::max(high[0] - low[0], high[1] - low[1]);
     }
 
     float SizeOf(const std::vector<ModelShape>& shapes)
@@ -680,9 +686,9 @@ namespace ogc::gamebryo
 
     std::vector<std::pair<const Object*, bool>> ObjectsWithCities(const World& world,
         const std::function<const std::vector<ModelShape>*(const Object&)>& shapesOf,
-        const std::function<float(const Object&)>& sizeOf)
+        const std::function<float(const Object&)>& sizeOf, const std::function<float(const Object&)>& smallest)
     {
-        return WithCities(world, shapesOf, sizeOf);
+        return WithCities(world, shapesOf, sizeOf, smallest, false);
     }
 
     std::vector<ModelShape> ReadModelShapes(const Game& game, std::span<const std::byte> nif, bool asPlaced)
@@ -1051,7 +1057,7 @@ namespace ogc::gamebryo
             if (model == models.end()) return 0.0f;
             const float size = model->second.size * object.scale;
             return size >= kSmallest || (object.distant && model->second.far) ? size : 0.0f;
-        });
+        }, [](const Object&) { return kCitySmallest; }, true);
 
         // Colours, only of what will be merged.
         std::map<std::string, float> biggest;

@@ -116,11 +116,33 @@ piece of a city, and take the shift that most different names agree on (`CityInP
 **Confirmed** for the "Extended" load order: right places share 11 to 84 names, wrong ones at most 3; we ask for 8. `WastelandNVmini` has four
 pieces from different places, one of them the inside of Camp McCarran.
 
-- **Shown now:** Camp McCarran, the Fort, Boulder City. Things of 300 units and more, without what the Mojave shows already (Oblivion's rule).
-  Seen in game at the right place. They go when their cells load, since the game has nothing there itself.
-- **Not shown:** the Strip and Freeside. No shift has more than 2 names for either. The Strip has another layout than its stand-ins in the Mojave: Gomorrah,
-  The Tops and the Lucky 38 would each need another shift, up to 6,400 units apart. Freeside's scale on the map is 0.7. **Inference:** it is
-  built bigger than its gap in the Mojave. The game's own stand-ins stay.
+Neighbours in one piece can be 2,000 units closer or farther in the Mojave (Crimson Caravan against Camp McCarran), so each cell votes again with
+those around it.
+
+**The Strip and Freeside do not fit** (Confirmed: at most 2 common names): they are built bigger than their gaps. `SqueezedCity` has two fixed rules
+for them, found from landmarks. They are an approximation, and knowledge of this game, not of a load order:
+
+| Worldspace | East | North | Up | From |
+|---|---|---|---|---|
+| `Freeside*` | 0.5967 x - 15,175 | 0.5967 y + 107,309 | 0.5967 z + 3,765 | its two outer gates, in both worlds; its gate to the Strip then lands at the Strip's end |
+| `TheStripWorldNew` | 0.512 x - 20,656 | 1.063 y + 90,045 | z + 3,360 | its casinos against their stand-ins |
+
+So the Strip's things are half as wide as real ones. Its casinos and the monorail are left out: the Mojave's stand-ins stay.
+
+**What is shown of a city:**
+
+- Things of 300 units and more, pavements from 100 (they had holes otherwise).
+- Nothing over the Mojave's navigation meshes: where one can walk it would be a thing without collision. Of what is partly over them that part is cut
+  off; what is mostly over them goes. **Confirmed:** the camp's runway had been drawn twice outside its wall, which gave patches.
+- What the Mojave has itself stays, and the city's copy goes. Before, the camp's control tower replaced the Mojave's, 720 units away, and left a gap in
+  the wall. What is high up in such a copy goes too, or it hangs in the air.
+
+**It stays when one comes near.** The game hides each of a file's 16 parts when its cell is loaded, but the Mojave has nothing there to take its place.
+City things are in a 17th part of the shape. **Confirmed** (code of 1.4.0.525 and in game): the game and LOD Fixes `ac3c3b6` only touch the first 16, and
+loading marks every part as hidden (`0x00A874BF`). `GrassCacheFNV.dll` changes that byte to shown; the first 16 are set right afterwards. Without our
+plugin the insides of cities are never seen. A plain shape instead does not work: LOD Fixes gives a shader to segmented shapes only.
+
+Cost, measured in a flight from Novac to Vegas at 4K: 7.80 ms a frame, before 7.73 and 7.77; no more memory.
 
 ## Water
 
