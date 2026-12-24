@@ -90,4 +90,6 @@ To read or change the code, start with
 [GPL-3.0](LICENSE). The MO2 plugin bundles
 [bsa-ba2-tool](https://github.com/SulfurNitride/Rust-BSA-BA2-Handler) (MIT)
 for BSA packing. The compiler contains the simplifier of
-[meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT).
+[meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT), and the New
+Vegas one also the texture encoder [rgbcx](https://github.com/richgel999/bc7enc_rdo)
+(MIT or public domain).

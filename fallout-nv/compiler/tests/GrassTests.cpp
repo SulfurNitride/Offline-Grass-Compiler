@@ -1,4 +1,6 @@
 // Placement rules and the cache file, on a small made-up world.
+#include "../../../core/src/gamebryo/BakeModel.h"
+
 #include "ogc/gamebryo/CacheWriter.h"
 #include "ogc/gamebryo/LandLod.h"
 #include "ogc/gamebryo/LandTexture.h"
@@ -212,6 +214,66 @@ namespace
         add(file, 1);
         add(file, 0);
         return file;
+    }
+
+    void TestPaintedBumps()
+    {
+        const auto bytes = [](const std::string& text) {
+            const auto view = std::as_bytes(std::span(text));
+            return std::vector<std::byte>(view.begin(), view.end());
+        };
+        const auto plain = [](std::array<std::uint8_t, 4> color) {
+            Picture picture{ 64, 64, {} };
+            for (int i = 0; i < 64 * 64; ++i) picture.pixels.insert(picture.pixels.end(), color.begin(), color.end());
+            return picture;
+        };
+        // Bumps that look to where u and v grow: here to the right and down.
+        const std::vector<ogc::AssetSourcePtr> assets{ ogc::CreateInMemoryAssetSource("test", {
+            { "textures/wall.dds", bytes(EncodeDds(plain({ 100, 100, 100, 255 }), true, 1)) },
+            { "textures/wall_n.dds", bytes(EncodeDds(plain({ 189, 204, 208, 96 }), true, 1, true)) } }).source };
+        ModelShape wall;
+        const std::array<std::array<float, 4>, 4> corners{ { { 0, 0, 0, 1 }, { 512, 0, 1, 1 }, { 512, 512, 1, 0 }, { 0, 512, 0, 0 } } };
+        for (const auto& [x, z, u, v] : corners) {
+            auto& vertex = wall.vertices.emplace_back();
+            vertex.position = { x, 0, z };
+            vertex.uv = { u, v };
+            vertex.normal = { 0, -1, 0 };
+            vertex.tangent = { 0, 0, -1 };
+            vertex.bitangent = { 1, 0, 0 };
+        }
+        wall.triangles = { { 0, 1, 2 }, { 0, 2, 3 } };
+        wall.texture = "textures\\wall.dds";
+        wall.normals = "textures\\wall_n.dds";
+        wall.shiny = true;
+        Skins skins(assets);
+        const auto baked = BakeModel({ wall }, { 0 }, { wall }, skins, 8, 512);
+        Check(baked.has_value(), "a wall is painted");
+        if (!baked) return;
+        const auto& bumps = baked->bumps;
+        for (const auto& vertex : baked->shape.vertices) {
+            const auto at = (std::size_t(vertex.uv[1] * float(bumps.height - 1)) * std::size_t(bumps.width) +
+                std::size_t(vertex.uv[0] * float(bumps.width - 1))) * 4;
+            const auto part = [&](std::size_t c) { return float(bumps.pixels[at + c]) / 127.5f - 1; };
+            std::array<float, 3> way{};
+            for (std::size_t i = 0; i < 3; ++i) way[i] = part(0) * vertex.bitangent[i] + part(1) * vertex.tangent[i] + part(2) * vertex.normal[i];
+            Check(std::abs(way[0] - 0.48f) < 0.05f && std::abs(way[1] + 0.63f) < 0.05f && std::abs(way[2] + 0.6f) < 0.05f,
+                "painted bumps look the same way as the real ones");
+            Check(std::abs(int(bumps.pixels[at + 3]) - 96) < 4, "and shine as much");
+        }
+
+        // Half look sideways and shine, half look up and do not: alpha does not weigh.
+        Picture half{ 4, 4, std::vector<std::uint8_t>(4 * 4 * 4, 128) };
+        for (std::size_t i = 0; i < half.pixels.size(); i += 4) {
+            const bool sideways = i / 4 % 2 == 0;
+            half.pixels[i + (sideways ? 0 : 2)] = 255;
+            half.pixels[i + 3] = sideways ? 255 : 0;
+        }
+        const auto file = EncodeDds(half, true, 1, true);
+        const auto* end = reinterpret_cast<const std::uint8_t*>(file.data()) + file.size() - 8;
+        const int red = end[1] >> 3, blue = end[0] & 31;  // of 31
+        Check(std::abs(red - 26) < 2 && std::abs(blue - 26) < 2, "smaller levels of bumps are the middle, with length 1");
+        const auto black = DecodeDds(bytes(EncodeDds(plain({ 0, 0, 0, 255 }), false, 1)));
+        Check(black && black->pixels[3] == 255, "black is not transparent");
     }
 
     void TestObjectLod()
@@ -599,6 +661,7 @@ namespace
 int main()
 {
     TestLandLod();
+    TestPaintedBumps();
     TestObjectLod();
     TestCityLod();
     TestTreeLod();

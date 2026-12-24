@@ -204,7 +204,9 @@ namespace ogc::gamebryo
                 } else if (block->type == "BSShaderPPLightingProperty") {
                     in.Named();
                     in.Skip(2 + 4);
-                    shape.decal = (in.Read<std::uint32_t>() & 0x0C000000u) != 0;
+                    const auto shader = in.Read<std::uint32_t>();
+                    shape.decal = (shader & 0x0C000000u) != 0;
+                    shape.shiny = (shader & 1u) != 0;
                     in.Skip(4 + 4 + 4);
                     const auto set = directory_.Block(in.Read<std::uint32_t>());
                     if (!set || set->type != "BSShaderTextureSet") return;

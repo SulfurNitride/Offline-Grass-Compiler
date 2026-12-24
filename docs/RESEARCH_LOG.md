@@ -23,6 +23,9 @@ The game's and xLODGen's block files, xEdit `53bfa88`, LOD Fixes `ac3c3b6` and 1
   to hidden at `0x00A874BF`. **Confirmed** by its gates: Freeside is 0.6 times its size in the Mojave. **Inference** from the casinos: the
   Strip is about 0.51 times as wide and 1.06 times as long.
 - **Confirmed** in game: ours load and stand where the game's do.
+- **Confirmed** by 119 shapes of real models: the first direction in a NIF ("tangent") is the way v grows, the second ("bitangent") the
+  way u grows. **Confirmed** in game with domes painted on all walls: distant objects use normal maps, with these directions.
+- **Confirmed** (LOD Fixes `ac3c3b6`): the alpha of a distant normal map counts only with `bUseSpecular = 1`.
 - **Confirmed:** `architecture\strip\imposter` holds stand-ins that lie over the real walls and bridges. They must
   not get a distant model.
 - **Confirmed:** the flag for vertex colours (0x20 of the second shader flags) is off in all 2,586 shapes looked at,

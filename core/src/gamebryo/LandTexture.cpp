@@ -3,9 +3,12 @@
 #include "ogc/gamebryo/LandLod.h"
 #include "ogc/gamebryo/Objects.h"
 
+#include <rgbcx.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 #include <set>
 #include <stdexcept>
 
@@ -44,110 +47,22 @@ namespace ogc::gamebryo
             return colors;
         }
 
-        // One 4 x 4 block of opaque DXT1.
-        std::array<std::uint8_t, 8> EncodeBlock(const std::array<Color, 16>& pixels)
-        {
-            Color mean{};
-            for (const auto& pixel : pixels) {
-                for (std::size_t c = 0; c < 3; ++c) mean[c] += pixel[c] / 16;
-            }
-            float spread[3][3]{};
-            for (const auto& pixel : pixels) {
-                for (std::size_t i = 0; i < 3; ++i) {
-                    for (std::size_t j = 0; j < 3; ++j) spread[i][j] += (pixel[i] - mean[i]) * (pixel[j] - mean[j]);
-                }
-            }
-            // The direction in which the colours differ most. It starts as that of the
-            // channel that differs most: any fixed one could be at right angles to it.
-            std::size_t most = 0;
-            for (std::size_t c = 1; c < 3; ++c) {
-                if (spread[c][c] > spread[most][most]) most = c;
-            }
-            Color axis{};
-            axis[most] = 1;
-            for (int step = 0; step < 6; ++step) {
-                Color next{};
-                for (std::size_t i = 0; i < 3; ++i) {
-                    for (std::size_t j = 0; j < 3; ++j) next[i] += spread[i][j] * axis[j];
-                }
-                const float size = std::max({ std::abs(next[0]), std::abs(next[1]), std::abs(next[2]) });
-                if (size < 1e-6f) break;
-                for (std::size_t i = 0; i < 3; ++i) axis[i] = next[i] / size;
-            }
-            const float length = axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2];
-            float low = 0, high = 0;
-            for (const auto& pixel : pixels) {
-                float along = 0;
-                for (std::size_t c = 0; c < 3; ++c) along += (pixel[c] - mean[c]) * axis[c] / length;
-                low = std::min(low, along);
-                high = std::max(high, along);
-            }
-            Color ends[2];
-            for (std::size_t c = 0; c < 3; ++c) {
-                ends[0][c] = mean[c] + axis[c] * high;
-                ends[1][c] = mean[c] + axis[c] * low;
-            }
+        using Block = std::array<std::uint8_t, 64>;  // 4 x 4 pixels
 
-            std::array<std::uint8_t, 8> best{};
-            float bestError = -1;
-            for (int round = 0; round < 3; ++round) {
-                unsigned codes[2];
-                for (int end = 0; end < 2; ++end) {
-                    const auto part = [&](std::size_t c, int most) {
-                        return unsigned(std::clamp(int(ends[end][c] * float(most) / 255.0f + 0.5f), 0, most));
-                    };
-                    codes[end] = part(0, 31) << 11 | part(1, 63) << 5 | part(2, 31);
-                }
-                if (codes[0] < codes[1]) std::swap(codes[0], codes[1]);
-                const auto colors = Palette(codes[0], codes[1], true);
-                std::uint32_t indices = 0;
-                float error = 0;
-                std::array<int, 16> chosen{};
-                for (std::size_t i = 0; i < 16; ++i) {
-                    float nearest = -1;
-                    // Equal ends mean the mode with three colours, whose last is black.
-                    for (int k = 0; k < (codes[0] == codes[1] ? 1 : 4); ++k) {
-                        float distance = 0;
-                        for (std::size_t c = 0; c < 3; ++c) {
-                            const float d = pixels[i][c] - float(colors[std::size_t(k)][c]);
-                            distance += d * d;
-                        }
-                        if (nearest < 0 || distance < nearest) {
-                            nearest = distance;
-                            chosen[i] = k;
-                        }
-                    }
-                    error += nearest;
-                    indices |= std::uint32_t(chosen[i]) << (2 * i);
-                }
-                if (bestError < 0 || error < bestError) {
-                    bestError = error;
-                    best = { std::uint8_t(codes[0]), std::uint8_t(codes[0] >> 8), std::uint8_t(codes[1]),
-                        std::uint8_t(codes[1] >> 8), std::uint8_t(indices), std::uint8_t(indices >> 8),
-                        std::uint8_t(indices >> 16), std::uint8_t(indices >> 24) };
-                }
-                // The ends that fit this choice best.
-                constexpr float share[4] = { 1, 0, 2.0f / 3, 1.0f / 3 };
-                float aa = 0, ab = 0, bb = 0;
-                Color ap{}, bp{};
-                for (std::size_t i = 0; i < 16; ++i) {
-                    const float a = share[chosen[i]], b = 1 - a;
-                    aa += a * a;
-                    ab += a * b;
-                    bb += b * b;
-                    for (std::size_t c = 0; c < 3; ++c) {
-                        ap[c] += a * pixels[i][c];
-                        bp[c] += b * pixels[i][c];
-                    }
-                }
-                const float determinant = aa * bb - ab * ab;
-                if (std::abs(determinant) < 1e-4f) break;
-                for (std::size_t c = 0; c < 3; ++c) {
-                    ends[0][c] = (ap[c] * bb - bp[c] * ab) / determinant;
-                    ends[1][c] = (bp[c] * aa - ap[c] * ab) / determinant;
-                }
-            }
-            return best;
+        constexpr std::uint32_t kEffort = 10;  // of 18; more takes 8 times as long for 0.1 dB
+
+        void PrepareEncoder()
+        {
+            static std::once_flag once;
+            std::call_once(once, [] { rgbcx::init(); });
+        }
+
+        // Opaque DXT1. Not the mode with three colours: its black is transparent.
+        std::array<std::uint8_t, 8> EncodeBlock(const Block& pixels)
+        {
+            std::array<std::uint8_t, 8> out;
+            rgbcx::encode_bc1(kEffort, out.data(), pixels.data(), false, false);
+            return out;
         }
 
         // A colour without its transparent parts, and how much is not transparent.
@@ -306,6 +221,7 @@ namespace ogc::gamebryo
         header[20] = 4;
         header[21] = 0x31545844;  // DXT1
         header[27] = 0x00401008;  // texture, with levels
+        PrepareEncoder();
         std::string file(reinterpret_cast<const char*>(header.data()), sizeof header);
         for (int size = side;; size /= 2) {
             const auto at = [&](int x, int y) -> const Color& {
@@ -313,8 +229,14 @@ namespace ogc::gamebryo
             };
             for (int y = 0; y < size; y += 4) {
                 for (int x = 0; x < size; x += 4) {
-                    std::array<Color, 16> block;
-                    for (int i = 0; i < 16; ++i) block[std::size_t(i)] = at(x + i % 4, y + i / 4);
+                    Block block;
+                    for (int i = 0; i < 16; ++i) {
+                        const auto& pixel = at(x + i % 4, y + i / 4);
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            block[std::size_t(i) * 4 + c] = std::uint8_t(std::clamp(pixel[c] + 0.5f, 0.0f, 255.0f));
+                        }
+                        block[std::size_t(i) * 4 + 3] = 255;
+                    }
                     const auto bytes = EncodeBlock(block);
                     file.append(reinterpret_cast<const char*>(bytes.data()), bytes.size());
                 }
@@ -362,7 +284,23 @@ namespace ogc::gamebryo
         return out;
     }
 
-    std::string EncodeDds(Picture picture, bool transparent, unsigned threads)
+    void MakeUnit(Picture& normals)
+    {
+        for (std::size_t i = 0; i < normals.pixels.size(); i += 4) {
+            auto* pixel = &normals.pixels[i];
+            std::array<float, 3> v{};
+            float length = 0;
+            for (std::size_t c = 0; c < 3; ++c) {
+                v[c] = float(pixel[c]) / 127.5f - 1;
+                length += v[c] * v[c];
+            }
+            length = std::sqrt(length);
+            if (length < 1e-3f) v = { 0, 0, length = 1 };
+            for (std::size_t c = 0; c < 3; ++c) pixel[c] = std::uint8_t(std::clamp((v[c] / length + 1) * 127.5f + 0.5f, 0.0f, 255.0f));
+        }
+    }
+
+    std::string EncodeDds(Picture picture, bool transparent, unsigned threads, bool normals)
     {
         const auto power = [](int side) { return side >= 4 && (side & (side - 1)) == 0; };
         if (!power(picture.width) || !power(picture.height)) throw std::runtime_error("bad size of a texture");
@@ -381,6 +319,7 @@ namespace ogc::gamebryo
         header[20] = 4;
         header[21] = transparent ? 0x35545844 : 0x31545844;  // DXT5, DXT1
         header[27] = 0x00401008;
+        PrepareEncoder();
         std::string file(reinterpret_cast<const char*>(header.data()), sizeof header);
         for (std::uint32_t level = 0; level < levels; ++level) {
             const int width = picture.width, height = picture.height;
@@ -392,31 +331,13 @@ namespace ogc::gamebryo
             file.resize(start + std::size_t(across) * std::size_t(down) * blockSize);
             Parallel(std::size_t(down), threads, [&](std::size_t row) {
                 for (int column = 0; column < across; ++column) {
-                    std::array<Color, 16> colors;
-                    std::array<int, 16> alpha;
-                    for (int i = 0; i < 16; ++i) {
-                        const auto* pixel = at(column * 4 + i % 4, int(row) * 4 + i / 4);
-                        colors[std::size_t(i)] = { float(pixel[0]), float(pixel[1]), float(pixel[2]) };
-                        alpha[std::size_t(i)] = pixel[3];
-                    }
+                    Block pixels;
+                    for (int i = 0; i < 16; ++i) std::memcpy(&pixels[std::size_t(i) * 4], at(column * 4 + i % 4, int(row) * 4 + i / 4), 4);
                     std::array<std::uint8_t, 16> block{};
-                    const int high = *std::max_element(alpha.begin(), alpha.end()), low = *std::min_element(alpha.begin(), alpha.end());
-                    block[0] = std::uint8_t(high);
-                    block[1] = std::uint8_t(low);
-                    std::uint64_t indices = 0;
-                    if (high > low) {
-                        for (std::size_t i = 0; i < 16; ++i) {
-                            // Steps from the low end; the codes are 1, 7, 6 ... 2, 0.
-                            const int step = ((alpha[i] - low) * 14 + (high - low)) / (2 * (high - low));
-                            const std::uint64_t code = step == 7 ? 0 : step == 0 ? 1 : std::uint64_t(8 - step);
-                            indices |= code << (3 * i);
-                        }
-                    }
-                    for (std::size_t i = 0; i < 6; ++i) block[2 + i] = std::uint8_t(indices >> (8 * i));
-                    const auto bytes = EncodeBlock(colors);
-                    std::copy(bytes.begin(), bytes.end(), block.begin() + 8);
+                    if (transparent) rgbcx::encode_bc3(kEffort, block.data(), pixels.data());
+                    const auto opaque = transparent ? std::array<std::uint8_t, 8>{} : EncodeBlock(pixels);
                     std::memcpy(file.data() + start + (row * std::size_t(across) + std::size_t(column)) * blockSize,
-                        block.data() + 16 - blockSize, blockSize);
+                        transparent ? block.data() : opaque.data(), blockSize);
                 }
             });
             if (level + 1 == levels) break;
@@ -436,13 +357,16 @@ namespace ogc::gamebryo
                         }
                         weight += pixel[3];
                     }
+                    const auto clear = weight;
+                    if (normals) weight = 0;  // the alpha is shine
                     auto* pixel = &half.pixels[(row * std::size_t(half.width) + std::size_t(x)) * 4];
                     for (std::size_t c = 0; c < 3; ++c) {
                         pixel[c] = std::uint8_t(weight > 0 ? (sum[c] + weight / 2) / weight : (plain[c] + 2) / 4);
                     }
-                    pixel[3] = std::uint8_t((weight + 2) / 4);
+                    pixel[3] = std::uint8_t((clear + 2) / 4);
                 }
             });
+            if (normals) MakeUnit(half);
             picture = std::move(half);
         }
         return file;

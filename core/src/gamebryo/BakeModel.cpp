@@ -14,6 +14,7 @@ namespace ogc::gamebryo
         constexpr int kLargestSkin = 256;
         constexpr std::size_t kMostCharts = 4000;
         constexpr float kDeep = 16.0f, kBeside = 4.0f;  // units
+        constexpr float kSteepest = 0.2f;  // up against sideways, of a painted normal
         constexpr int kSpace = 2;  // pixels around a chart
 
         Vec Minus(const Vec& a, const Vec& b) { return { a[0] - b[0], a[1] - b[1], a[2] - b[2] }; }
@@ -33,9 +34,10 @@ namespace ogc::gamebryo
                 Vec a, e, f, normal;  // a corner, two sides, length 1
                 std::array<std::array<float, 2>, 3> uv;
                 std::array<Color, 3> color;
-                const Skins::Levels* skin;
-                float unitsPerPixel;  // of the largest level
-                bool bothSides, holes;
+                std::array<std::array<Vec, 3>, 3> ways;  // of each corner: tangent, bitangent, normal
+                const Skins::Levels *skin, *bumps;       // the second may be null
+                float unitsPerPixel, unitsPerBump;       // of the largest levels
+                bool bothSides, holes, shiny;
             };
 
             struct Hit
@@ -50,6 +52,7 @@ namespace ogc::gamebryo
                     if (shape.texture.empty() || shape.decal) continue;
                     auto skin = skins.Get(shape.texture);
                     if (!skin) continue;
+                    auto bumps = shape.normals.empty() ? nullptr : skins.Get(shape.normals);
                     const auto& top = skin->levels.front();
                     for (const auto& t : shape.triangles) {
                         const auto &a = shape.vertices[t[0]], &b = shape.vertices[t[1]], &c = shape.vertices[t[2]];
@@ -66,15 +69,22 @@ namespace ogc::gamebryo
                         for (const auto& uv : out.uv) finite &= std::abs(uv[0]) < 1e4f && std::abs(uv[1]) < 1e4f;
                         if (!finite) continue;
                         out.color = { a.color, b.color, c.color };
-                        const float pixels = std::abs((b.uv[0] - a.uv[0]) * (c.uv[1] - a.uv[1]) - (b.uv[1] - a.uv[1]) * (c.uv[0] - a.uv[0])) *
-                            float(top.width) * float(top.height);
-                        out.unitsPerPixel = std::sqrt(area / std::max(pixels, 1e-3f));
+                        out.ways = { { { a.tangent, a.bitangent, a.normal }, { b.tangent, b.bitangent, b.normal }, { c.tangent, c.bitangent, c.normal } } };
+                        const float part = std::abs((b.uv[0] - a.uv[0]) * (c.uv[1] - a.uv[1]) - (b.uv[1] - a.uv[1]) * (c.uv[0] - a.uv[0]));
+                        const auto unitsOf = [&](const Picture& picture) {
+                            return std::sqrt(area / std::max(part * float(picture.width) * float(picture.height), 1e-3f));
+                        };
+                        out.unitsPerPixel = unitsOf(top);
                         out.skin = skin.get();
+                        out.bumps = bumps.get();
+                        out.unitsPerBump = bumps ? unitsOf(bumps->levels.front()) : 0;
+                        out.shiny = shape.shiny;
                         out.bothSides = shape.bothSides;
                         out.holes = shape.blended || shape.tested || (shape.alpha && skin->holes);
                         triangles_.push_back(out);
                     }
                     kept_.push_back(std::move(skin));
+                    if (bumps) kept_.push_back(std::move(bumps));
                 }
                 if (!triangles_.empty()) Build(0, triangles_.size());
             }
@@ -113,7 +123,7 @@ namespace ogc::gamebryo
                     if (v < -1e-4f || u + v > 1.0001f) return;
                     const float distance = Dot(t.f, q) / size;
                     if (distance < 0 || distance >= best.distance) return;
-                    if (t.holes && Look(t, u, v, 0)[3] < 128) return;
+                    if (t.holes && Look(t, *t.skin, u, v, 0)[3] < 128) return;
                     best = { &t, distance, u, v };
                 });
                 return best;
@@ -137,7 +147,7 @@ namespace ogc::gamebryo
                     // One that looks elsewhere counts as twice as far.
                     const float facing = t.bothSides ? std::abs(Dot(t.normal, normal)) : Dot(t.normal, normal);
                     const float d = Dot(to, to) * (facing > 0.3f ? 1.0f : 4.0f);
-                    if (d >= least || (t.holes && Look(t, u, v, 0)[3] < 128)) return;
+                    if (d >= least || (t.holes && Look(t, *t.skin, u, v, 0)[3] < 128)) return;
                     least = d;
                     best = { &t, std::sqrt(d), u, v };
                 });
@@ -148,9 +158,7 @@ namespace ogc::gamebryo
             static std::array<float, 3> ColorAt(const Hit& hit, float units)
             {
                 const auto& t = *hit.triangle;
-                std::size_t level = 0;
-                for (float size = t.unitsPerPixel * 1.5f; size < units && level + 1 < t.skin->levels.size(); size *= 2) ++level;
-                const auto look = Look(t, hit.u, hit.v, level);
+                const auto look = Look(t, *t.skin, hit.u, hit.v, LevelFor(*t.skin, t.unitsPerPixel, units));
                 std::array<float, 3> out{};
                 for (std::size_t c = 0; c < 3; ++c) {
                     const float light = t.color[0][c] * (1 - hit.u - hit.v) + t.color[1][c] * hit.u + t.color[2][c] * hit.v;
@@ -159,16 +167,50 @@ namespace ogc::gamebryo
                 return out;
             }
 
+            // The way it looks there with its bumps, on the side of `normal`, and its shine from 0 to 255.
+            static std::pair<Vec, float> WayAt(const Hit& hit, float units, const Vec& normal)
+            {
+                const auto& t = *hit.triangle;
+                std::array<Vec, 3> ways{};
+                for (std::size_t w = 0; w < 3; ++w) {
+                    for (std::size_t i = 0; i < 3; ++i) {
+                        ways[w][i] = t.ways[0][w][i] * (1 - hit.u - hit.v) + t.ways[1][w][i] * hit.u + t.ways[2][w][i] * hit.v;
+                    }
+                }
+                std::array<float, 3> bump{ 0, 0, 1 };
+                float shine = 0;
+                if (t.bumps) {
+                    const auto look = Look(t, *t.bumps, hit.u, hit.v, LevelFor(*t.bumps, t.unitsPerBump, units));
+                    for (std::size_t c = 0; c < 3; ++c) bump[c] = float(look[c]) / 127.5f - 1;
+                    if (t.shiny) shine = float(look[3]);
+                }
+                // The other side of a thin one shows the same bumps the other way.
+                if (t.bothSides && Dot(t.normal, normal) < 0) bump[2] = -bump[2];
+                Vec out{};
+                for (std::size_t i = 0; i < 3; ++i) out[i] = bump[0] * ways[1][i] + bump[1] * ways[0][i] + bump[2] * ways[2][i];
+                const float length = std::sqrt(Dot(out, out));
+                if (!(length > 1e-3f)) return { normal, shine };
+                for (auto& value : out) value /= length;
+                return { out, shine };
+            }
+
         private:
+            static std::size_t LevelFor(const Skins::Levels& skin, float unitsPerPixel, float units)
+            {
+                std::size_t level = 0;
+                for (float size = unitsPerPixel * 1.5f; size < units && level + 1 < skin.levels.size(); size *= 2) ++level;
+                return level;
+            }
+
             struct Box
             {
                 Vec low{ 1e30f, 1e30f, 1e30f }, high{ -1e30f, -1e30f, -1e30f };
                 std::uint32_t first{}, count{}, right{};  // count 0: the left one follows
             };
 
-            static std::array<std::uint8_t, 4> Look(const Triangle& t, float u, float v, std::size_t level)
+            static std::array<std::uint8_t, 4> Look(const Triangle& t, const Skins::Levels& skin, float u, float v, std::size_t level)
             {
-                const auto& picture = t.skin->levels[std::min(level, t.skin->levels.size() - 1)];
+                const auto& picture = skin.levels[std::min(level, skin.levels.size() - 1)];
                 std::array<int, 2> at{};
                 const std::array<int, 2> side{ picture.width, picture.height };
                 for (std::size_t i = 0; i < 2; ++i) {
@@ -431,17 +473,44 @@ namespace ogc::gamebryo
 
         Baked out;
         out.picture = { side, tall, std::vector<std::uint8_t>(std::size_t(side) * std::size_t(tall) * 4) };
+        out.bumps = out.picture;
         std::vector<std::uint8_t> alpha(std::size_t(side) * std::size_t(tall), 255);
         std::vector<float> miss(std::size_t(side) * std::size_t(tall), 1e30f);  // how far outside its face a pixel is
         std::size_t found = 0, asked = 0;
+        std::map<std::pair<decltype(Face::chart), Vec>, Vec> middles;  // of the faces of a chart that meet in a point
+        for (const auto& face : faces) {
+            for (const auto& corner : face.corner) {
+                auto& middle = middles[{ face.chart, corner.position }];
+                for (std::size_t i = 0; i < 3; ++i) middle[i] += face.normal[i];
+            }
+        }
         for (const auto& face : faces) {
             const auto& chart = charts[face.chart];
             std::array<std::array<float, 2>, 3> at{};  // in pixels
+            std::array<std::array<Vec, 3>, 3> frame{};  // tangent, bitangent, normal
             for (std::size_t k = 0; k < 3; ++k) {
                 at[k][0] = float(chart.x + kSpace) + 0.5f + (face.corner[k].position[chart.axes[0]] - chart.low[0]) / units;
                 at[k][1] = float(chart.y + kSpace) + 0.5f + (face.corner[k].position[chart.axes[1]] - chart.low[1]) / units;
                 auto vertex = face.corner[k];
                 vertex.color = { 255, 255, 255 };
+                // One normal around a sharp edge would leave too much to the bumps; one for each face would share no points.
+                const auto& middle = middles.at({ face.chart, vertex.position });
+                const float size = std::sqrt(Dot(middle, middle));
+                if (size > 1e-3f && !(Dot(vertex.normal, middle) > 0.8f * size)) {
+                    for (std::size_t i = 0; i < 3; ++i) vertex.normal[i] = middle[i] / size;
+                }
+                // In the picture u and v go along two of the axes.
+                const auto along = [&](std::size_t axis) {
+                    Vec way{};
+                    way[axis] = 1;
+                    way = Along(way, vertex.normal, -Dot(way, vertex.normal));
+                    const float length = std::sqrt(Dot(way, way));
+                    for (auto& value : way) value /= std::max(length, 1e-3f);
+                    return way;
+                };
+                vertex.bitangent = along(chart.axes[0]);
+                vertex.tangent = along(chart.axes[1]);
+                frame[k] = { vertex.tangent, vertex.bitangent, vertex.normal };
                 vertex.uv = { (at[k][0] - 0.5f) / float(side - 1), (at[k][1] - 0.5f) / float(tall - 1) };
                 out.shape.vertices.push_back(vertex);
             }
@@ -488,7 +557,15 @@ namespace ogc::gamebryo
                         if (face.holes) solid = float(pixel[3]);
                     }
                     // Four looks for each pixel.
+                    std::array<Vec, 3> ways{};  // here, as the game mixes them
+                    for (std::size_t w = 0; w < 3; ++w) {
+                        for (std::size_t i = 0; i < 3; ++i) {
+                            ways[w][i] = frame[0][w][i] * (1 - u - v) + frame[1][w][i] * u + frame[2][w][i] * v;
+                        }
+                    }
                     std::array<float, 3> sum{};
+                    Vec facing{};
+                    float shine = 0;
                     int looks = 0;
                     for (const float ox : { -0.25f, 0.25f }) {
                         for (const float oy : { -0.25f, 0.25f }) {
@@ -513,7 +590,12 @@ namespace ogc::gamebryo
                             }
                             if (!ours && !hit.triangle) continue;
                             const auto color = ours ? ownColor : RealModel::ColorAt(hit, units / 2);
-                            for (std::size_t c = 0; c < 3; ++c) sum[c] += color[c];
+                            const auto [way, shines] = ours ? std::pair(ways[2], 0.0f) : RealModel::WayAt(hit, units, face.normal);
+                            for (std::size_t c = 0; c < 3; ++c) {
+                                sum[c] += color[c];
+                                facing[c] += way[c];
+                            }
+                            shine += shines;
                             ++looks;
                         }
                     }
@@ -524,21 +606,37 @@ namespace ogc::gamebryo
                     auto* pixel = &out.picture.pixels[(std::size_t(y) * std::size_t(side) + std::size_t(x)) * 4];
                     for (std::size_t c = 0; c < 3; ++c) pixel[c] = std::uint8_t(std::clamp(sum[c] / float(looks) + 0.5f, 0.0f, 255.0f));
                     pixel[3] = 255;
+                    // What the game multiplies with its three ways to get this one.
+                    const Vec across = Cross(ways[0], ways[2]), up = Cross(ways[2], ways[1]), out3 = Cross(ways[1], ways[0]);
+                    const float whole = Dot(ways[1], across);
+                    Vec bump{ 0, 0, 1 };
+                    if (std::abs(whole) > 1e-3f) bump = { Dot(facing, across) / whole, Dot(facing, up) / whole, Dot(facing, out3) / whole };
+                    const float flat = std::hypot(bump[0], bump[1]);
+                    bump[2] = std::max(bump[2], std::max(flat * kSteepest, 1e-3f));
+                    const float length = std::sqrt(Dot(bump, bump));
+                    auto* into = &out.bumps.pixels[(std::size_t(y) * std::size_t(side) + std::size_t(x)) * 4];
+                    for (std::size_t c = 0; c < 3; ++c) into[c] = std::uint8_t(std::clamp((bump[c] / length + 1) * 127.5f + 0.5f, 0.0f, 255.0f));
+                    into[3] = std::uint8_t(std::clamp(shine / float(looks) + 0.5f, 0.0f, 255.0f));
                 }
             }
         }
         if (found * 4 < asked) return std::nullopt;
         // Where nothing was found, and between the faces: the mean, which smaller levels mix in.
         std::array<std::uint64_t, 4> mean{};
+        std::uint64_t shines = 0;
         for (std::size_t i = 0; i < out.picture.pixels.size(); i += 4) {
             if (out.picture.pixels[i + 3] == 0) continue;
             for (std::size_t c = 0; c < 3; ++c) mean[c] += out.picture.pixels[i + c];
             ++mean[3];
+            shines += out.bumps.pixels[i + 3];
         }
         for (std::size_t i = 0; i < out.picture.pixels.size(); i += 4) {
             if (out.picture.pixels[i + 3] != 0) continue;
             for (std::size_t c = 0; c < 3; ++c) out.picture.pixels[i + c] = std::uint8_t(mean[c] / std::max<std::uint64_t>(mean[3], 1));
             out.picture.pixels[i + 3] = 255;
+            out.bumps.pixels[i] = out.bumps.pixels[i + 1] = 128;
+            out.bumps.pixels[i + 2] = 255;
+            out.bumps.pixels[i + 3] = std::uint8_t(shines / std::max<std::uint64_t>(mean[3], 1));
         }
         for (std::size_t i = 0; i < alpha.size(); ++i) out.picture.pixels[i * 4 + 3] = alpha[i];
         // Corners that ended up the same are one again.

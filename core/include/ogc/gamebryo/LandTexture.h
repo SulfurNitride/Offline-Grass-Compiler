@@ -33,7 +33,11 @@ namespace ogc::gamebryo
 
     // A file with all smaller levels: DXT5 with transparency, or DXT1 without, half the
     // size. Both sides must be powers of two.
-    std::string EncodeDds(Picture picture, bool transparent, unsigned threads);
+    // `normals`: the smaller levels keep length 1, and alpha does not weigh.
+    std::string EncodeDds(Picture picture, bool transparent, unsigned threads, bool normals = false);
+
+    // Makes each of a picture of normals have length 1 again, as after Resized.
+    void MakeUnit(Picture& normals);
 
     // What the grass of one type looks like from afar.
     struct GrassLook

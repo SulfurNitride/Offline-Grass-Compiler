@@ -234,8 +234,8 @@ namespace ogc::gamebryo
                 const float u1 = b.uv[0] - a.uv[0], v1 = b.uv[1] - a.uv[1], u2 = c.uv[0] - a.uv[0], v2 = c.uv[1] - a.uv[1];
                 const float sign = u1 * v2 - u2 * v1 < 0 ? -1.0f : 1.0f;
                 for (std::size_t i = 0; i < 3; ++i) {
-                    tangent[i] = (e[i] * v2 - f[i] * v1) * sign;
-                    bitangent[i] = (f[i] * u1 - e[i] * u2) * sign;
+                    tangent[i] = (f[i] * u1 - e[i] * u2) * sign;
+                    bitangent[i] = (e[i] * v2 - f[i] * v1) * sign;
                 }
                 for (const auto index : t) {
                     auto& v = shape.vertices[index];
@@ -248,8 +248,8 @@ namespace ogc::gamebryo
             }
             for (auto& v : shape.vertices) {
                 unit(v.normal, { 0, 0, 1 });
-                unit(v.tangent, { 1, 0, 0 });
-                unit(v.bitangent, { 0, 1, 0 });
+                unit(v.tangent, { 0, 1, 0 });
+                unit(v.bitangent, { 1, 0, 0 });
             }
         }
 
@@ -417,7 +417,7 @@ namespace ogc::gamebryo
             std::vector<ModelShape> shapes;
             bool made{};  // by us, from the model seen from near
             bool pavement{};
-            std::optional<Picture> painted;  // for the shape with the texture kPainted + path
+            std::optional<Picture> painted, paintedBumps;  // for the shape with the texture kPainted + path
             std::string error;
             std::map<std::string, std::size_t> notes;
         };
@@ -472,8 +472,9 @@ namespace ogc::gamebryo
         }
 
         // Gives the solid shapes one new texture, with the look of the real model.
-        void PaintAnew(Model& model, const std::string& path, const std::vector<ModelShape>& real, float scale, Skins& skins)
+        void PaintAnew(Model& model, const std::string& path, std::vector<ModelShape> real, float scale, Skins& skins)
         {
+            for (auto& shape : real) AddDirections(shape);
             std::vector<ModelShape> ours, rest;
             std::vector<char> holes;  // of ours
             for (auto& shape : model.shapes) {
@@ -490,12 +491,13 @@ namespace ogc::gamebryo
             if (ours.empty()) return;
             auto baked = BakeModel(ours, holes, real, skins, kPaint / std::max(scale, 0.1f), kLargestPaint);
             if (!baked) return;
-            baked->shape.texture = kPainted + path;
+            baked->shape.texture = baked->shape.normals = kPainted + path;
             baked->shape.alpha = std::any_of(holes.begin(), holes.end(), [](char any) { return any != 0; });
             baked->shape.bothSides = std::any_of(ours.begin(), ours.end(), [](const ModelShape& shape) { return shape.bothSides; });
             rest.push_back(std::move(baked->shape));
             model.shapes = std::move(rest);
             model.painted = std::move(baked->picture);
+            model.paintedBumps = std::move(baked->bumps);
         }
 
         // What must not get a model from us: the game's crude stand-ins lie over the real
@@ -1090,8 +1092,11 @@ namespace ogc::gamebryo
             }
             if (!colors[i]) return;
             const int width = std::max(colors[i]->width / 2, 1), height = std::max(colors[i]->height / 2, 1);
-            if (const auto bump = read(names[i].second)) {
+            const auto bump = names[i].second.starts_with(kPainted) ?
+                std::move(models.at(names[i].second.substr(sizeof kPainted - 1)).paintedBumps) : read(names[i].second);
+            if (bump) {
                 bumps[i] = Resized(*bump, width, height);
+                MakeUnit(*bumps[i]);
             } else {
                 bumps[i] = Picture{ width, height, std::vector<std::uint8_t>(std::size_t(width) * std::size_t(height) * 4) };
                 for (std::size_t p = 0; p < bumps[i]->pixels.size(); p += 4) {
@@ -1303,7 +1308,7 @@ namespace ogc::gamebryo
                     }
                 });
                 write(pictures / (atlasNames[a] + (bump ? "_n.dds" : ".dds")),
-                    EncodeDds(std::move(picture), bump || atlas.transparent, threads));
+                    EncodeDds(std::move(picture), bump || atlas.transparent, threads, bump));
             }
         }
         return total;

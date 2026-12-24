@@ -84,6 +84,11 @@ endif()
 # Fallout 3 and New Vegas. A game adds its Game.h description and a main().
 find_package(Threads REQUIRED)
 # Not our code: without our warnings, but with the same strict arithmetic.
+add_library(offline_grass_rgbcx STATIC ../third_party/rgbcx/rgbcx.cpp)
+target_include_directories(offline_grass_rgbcx SYSTEM PUBLIC ../third_party/rgbcx)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(offline_grass_rgbcx PRIVATE -w -fno-fast-math -ffp-contract=off)
+endif()
 add_library(offline_grass_meshoptimizer STATIC
     ../third_party/meshoptimizer/simplifier.cpp
     ../third_party/meshoptimizer/allocator.cpp
@@ -108,7 +113,7 @@ add_library(
     src/gamebryo/World.cpp
 )
 add_library(OfflineGrass::Gamebryo ALIAS offline_grass_gamebryo)
-target_link_libraries(offline_grass_gamebryo PUBLIC OfflineGrass::Core Threads::Threads PRIVATE offline_grass_meshoptimizer)
+target_link_libraries(offline_grass_gamebryo PUBLIC OfflineGrass::Core Threads::Threads PRIVATE offline_grass_meshoptimizer offline_grass_rgbcx)
 if(NOT MSVC)
     target_compile_options(offline_grass_gamebryo PRIVATE -Wall -Wextra -Werror)
 endif()

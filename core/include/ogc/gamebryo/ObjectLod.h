@@ -25,7 +25,9 @@ namespace ogc::gamebryo
         std::array<float, 3> position{};
         std::array<float, 2> uv{};
         Color color{ 255, 255, 255 };
-        std::array<float, 3> normal{}, tangent{}, bitangent{};  // zero: the model has none
+        // Zero: the model has none. In the order of the file: `tangent` is the way in which v
+        // grows and `bitangent` that of u, in all of New Vegas' own models that were measured.
+        std::array<float, 3> normal{}, tangent{}, bitangent{};
     };
 
     // What is seen of a model, in its own space.
@@ -37,7 +39,7 @@ namespace ogc::gamebryo
         bool blended{};       // may be see-through
         bool tested{};        // has holes
         bool alpha{};         // has the setting for either, even if switched off
-        bool bothSides{}, decal{};  // Fallout only
+        bool bothSides{}, decal{}, shiny{};  // Fallout only
     };
 
     // Throws std::runtime_error when the model cannot be read. `asPlaced`: without the place

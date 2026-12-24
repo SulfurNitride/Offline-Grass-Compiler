@@ -94,8 +94,7 @@ So each distant model keeps its shape and gets a new texture, painted from the r
   by 90 degrees. The pack's `_lod.nif` do need theirs: 145 of 159 then fit the real model, 12 without.
 - 8 units to a pixel, at most 512 pixels, or 1,024 for the 49 models that would lose more than half of that.
 
-**Approximations:** shapes of which more than half is holes (fences, masts) keep the pack's texture and its colours. Painted models have no
-normal map. Shiny parts and decals are left out. The shape is still the pack's: a dome with open ribs stays closed.
+**Approximations:** shapes of which more than half is holes (fences, masts) keep the pack's texture and its colours. Shiny parts and decals are left out. The shape is still the pack's: a dome with open ribs stays closed.
 
 **Confirmed** in game: six places photographed with the old distant objects, the new ones, and the real ones at the same distance
 (`uGridsToLoad=11`). The first version painted a dark disc on Black Mountain's dishes, whose real bowl is 100 units before the pack's.
@@ -106,6 +105,25 @@ in the same session without them 7.50 and 7.40; the same memory. The build takes
 
 This replaces the first correction, one factor of brightness for each texture. It kept wrong hues, and made them brighter: **Inference:** that is why rail
 tracks looked orange.
+
+## Bumps
+
+A painted model also gets a normal map, painted from the real one's, at half the size, with the shine in its alpha. xLODGen does not do this.
+
+- **Confirmed** by 119 shapes of real models: a NIF's first direction ("tangent") is the way v grows, the second ("bitangent") the way u
+  grows (medians 1.00, 0 with the other). We had them the other way around for models that come without.
+- **Confirmed** in game, with domes painted on all walls: seen to the north, the domes are lit from the right at 8:00
+  and from the left at 17:00. With all normals turned 45 degrees up, a wall at noon gets brighter: 131.8, flat 117.5.
+- A warehouse's wall at noon: 115.4 with bumps, 117.5 without, 113.4 for the real one at the same distance.
+- **Confirmed** (LOD Fixes `ac3c3b6`): shine counts only with `bUseSpecular = 1` in `LOD Fixes.ini`.
+- The points where faces of one painted patch meet share one direction; the picture holds the rest. One for each face needed
+  25% more points: 270 MB more on disk, and about 55 MB more in game.
+- **Cost**, two flights each over the Mojave at 4K: 7.72 and 7.73 ms a frame, without bumps 7.72 and 7.72; at most 724 MB committed, both.
+
+**Approximations:** the pack's own pixels stay flat, without shine. 8 units to a pixel keep pillars and frames, not bricks.
+
+Textures are encoded with rgbcx (`b9438627eef73a1157e84201b6fa6eb2ffd6d9f0`), level 10: 38.13 dB. Our own encoder had 37.65, level 5 has 37.64,
+level 18 has 38.25 at an eighth of the speed of level 10. The Mojave's objects take 4 s longer.
 
 ## Cities
 

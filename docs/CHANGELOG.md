@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-23 - New Vegas: bumps on distant objects
+
+- Painted distant models keep the bumps and the shine of the real ones. Shine shows only with `bUseSpecular = 1` in `LOD Fixes.ini`.
+  [How](experiments/E-fnv-object-lod.md#bumps).
+- Fixed: models without directions of their own got them the wrong way around, so the sun lit their bumps from a wrong side.
+- Distant textures are encoded with [rgbcx](https://github.com/richgel999/bc7enc_rdo) (now in `third_party/`): 38.1 dB, before 37.7.
+  Smaller levels of a normal map no longer mix in its shine, and keep their strength.
+
 ## 2026-12-23 - New Vegas: the Strip, Freeside and Crimson Caravan from outside
 
 - The insides of the Strip, Freeside and Crimson Caravan are seen from the Mojave, and those of all cities no longer go when one comes near. The Strip
