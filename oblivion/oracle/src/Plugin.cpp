@@ -4,6 +4,7 @@
 #include "OracleEngine.h"
 
 #include "ogc/gamebryo/OraclePlugin.h"
+#include "Sampler.h"
 
 namespace
 {
@@ -18,7 +19,14 @@ namespace
         static const bool ready = HookGrass();
         gameFrame(game);
         if (ready) {
+            static std::string last = label;
             OnFrame();
+            if (label != last) {
+                last = label;
+                if (sampler::labels++ == 0) {
+                    sampler::Start(outFolder + "\\samples.bin");
+                }
+            }
         }
     }
 }

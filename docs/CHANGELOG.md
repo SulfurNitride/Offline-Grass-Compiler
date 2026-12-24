@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-24 - A benchmark for Oblivion
+
+- `scripts/benchmark-oblivion.py` and `scripts/oblivion-profile.py` show what limits the frame rate in a view, and which functions of the game
+  take the time. [Results](experiments/E-oblivion-frame-time.md).
+
 ## 2026-12-24 - Oblivion: a test of instanced grass
 
 - `[Experimental] Instancing=1` keeps the plugin's plants on the graphics card, as Fallout 4 does. Off by default. It takes off about 60 % of

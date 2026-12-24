@@ -43,9 +43,14 @@ The game drops the grass of single cells too, and with them samples: a stale poi
 a reference on each sample and makes dropped ones again. **Confirmed:** three runs of 16 jumps between far places, five of them by way of an
 interior and one to the Shivering Isles, finished without a crash; 26 samples were dropped and made again in each. The last views match a normal run.
 
+## Oblivion Reloaded Combined 3.1.5F
+
+**Confirmed** at 1280x720, one run each: grass is drawn with its shaders both ways, and the pictures match. Median 2.98 / 2.71 / 2.56 ms the released way,
+2.83 / 2.54 / 2.49 instanced. A first run hung before its first frame; cause **unknown**, not repeated.
+
 ## Not covered
 
-- Shader replacers (Oblivion Reloaded and its kin), see below; Windows without DXVK; other graphics cards; full screen and Alt+Tab.
+- Windows without DXVK; other graphics cards; full screen and Alt+Tab.
 - Plants that the game itself makes, where there is no cache, are drawn the old way.
 
 
