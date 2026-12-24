@@ -262,6 +262,21 @@ All five windmill models have an animation; there are 28 windmills in the Mojave
 **Hypothesis:** our game plugin could do it without an `.esp`, by marking references while the game loads, or by showing the real model itself.
 Closed by one windmill that turns, seen from beyond the loaded cells, and is not there twice from near.
 
+## Detail
+
+`--lod-detail` chooses how close our models are to the real ones (`DetailOf` in `NestedObjectLod.cpp`). **Confirmed** by measuring: files of the Mojave's objects,
+and two flights each at Jacobstown's forest at 4K, vsync off, which differ by at most 0.05 ms and some 20 MB.
+
+| | low | medium | high |
+|---|---:|---:|---:|
+| units our models may be off | 8 | 4 | 2 |
+| units to a painted pixel | 16 | 8 | 4 |
+| far range, objects from | 1,000 | 1,000 | 700 |
+| trees | crossed pictures | branches | twice the leaves |
+| on disk | 1,207 MB | 1,547 MB | 1,935 MB |
+| a frame, mean | 6.40 ms | 6.66 ms | 6.92 ms |
+| the game commits, at the end | 682 MB | 755 MB | 864 MB |
+
 ## Limits
 
 - Pieces that see-through textures make up by more than half are left out of our models: mesh fences, wires.

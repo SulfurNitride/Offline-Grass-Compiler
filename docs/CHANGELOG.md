@@ -1,7 +1,9 @@
 # Change log
 
-## 2026-12-24 - New Vegas: far trees have the colour of the real ones
+## 2026-12-24 - New Vegas: one detail setting, and far trees with the colour of the real ones
 
+- `--lod-detail` is for objects too: low is a fifth smaller and has flat trees, high has sharper walls and fuller trees. Medium is as before.
+  [Compared](experiments/E-fnv-object-lod.md#detail). In the Mod Organizer window it is now "Detail".
 - The crossed pictures of far trees are painted from the real trees, from two sides, in place of those of a LOD pack.
   [How](experiments/E-fnv-object-lod.md#far-trees).
 

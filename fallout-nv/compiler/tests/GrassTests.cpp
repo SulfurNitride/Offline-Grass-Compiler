@@ -314,7 +314,7 @@ namespace
             crown.triangles.push_back({ at, at + 2, at + 3 });
         }
         std::map<std::string, std::size_t> notes;
-        const auto tree = MakeTree({ crown }, 200, 4, {}, notes);
+        const auto tree = MakeTree({ crown }, 60, 4, {}, notes);
         Check(tree.size() == 1 && tree[0].triangles.size() == 60, "a tree keeps a share of its leaves");
         if (tree.size() == 1 && tree[0].vertices.size() == 120) {
             const auto& points = tree[0].vertices;
@@ -322,7 +322,7 @@ namespace
             Check(std::abs(points[1].position[0] - points[0].position[0] - 20 * std::sqrt(100 / 30.0f)) < 0.1f, "and larger ones");
         }
         crown.vertices[0].uv[0] = 5;
-        Check(MakeTree({ crown }, 200, 4, {}, notes).empty(), "leaves that repeat their texture are not cards");
+        Check(MakeTree({ crown }, 60, 4, {}, notes).empty(), "leaves that repeat their texture are not cards");
         auto lit = wall;
         lit.glow = wall.texture;
         lit.glows = { 0, 0.5f, 2 };
@@ -405,9 +405,9 @@ namespace
         place("big_imposter.nif", 100, 100, 5000).scale = 9;
 
         const auto folder = std::filesystem::temp_directory_path() / ("fnv-object-test-" + std::to_string(std::rand()));
-        const auto build = [&](const char* name, unsigned threads) {
+        const auto build = [&](const char* name, unsigned threads, LodDetail detail = LodDetail::medium) {
             std::map<std::string, std::size_t> notes;
-            const auto count = WriteNestedObjectLod(folder / name, NewVegas(), world, { source.source }, threads, notes);
+            const auto count = WriteNestedObjectLod(folder / name, NewVegas(), world, { source.source }, threads, notes, detail);
             Check(notes.empty(), "nothing to note about distant objects");
             std::map<std::string, std::string> files;
             for (const auto& entry : std::filesystem::recursive_directory_iterator(folder / name)) {
@@ -419,6 +419,7 @@ namespace
         };
         const auto [count, files] = build("one", 1);
         const auto many = build("many", 7).second;
+        Check(build("low", 1, LodDetail::low).second != files && build("high", 1, LodDetail::high).second != files, "detail changes distant objects");
         std::filesystem::remove_all(folder);
         Check(files == many, "distant objects do not depend on the number of threads");
         Check(count.merged == 4 && count.listed == 1, "which objects are seen from afar");

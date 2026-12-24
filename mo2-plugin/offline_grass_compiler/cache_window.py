@@ -50,7 +50,7 @@ class CacheGame:
     trees_as_objects: bool = False  # the game plugin can show them as far as objects
     offers_thinning: bool = False  # a choice in the window, off at first
     texture_sizes: tuple[int, ...] = ()  # of a tile of distant land, the usual one first
-    land_details: tuple[str, ...] = ()   # the compiler's names, the usual one first
+    details: tuple[str, ...] = ()   # the compiler's names, the usual one first
 
     @property
     def ini(self) -> str:
@@ -229,10 +229,10 @@ class CacheDialog(BuildWindow):
         self._textures.setToolTip("Of each tile of the land. Half the size takes a quarter of "
                                   "the disk space and video memory.")
         self._detail = QComboBox()
-        for detail in self.GAME.land_details:
+        for detail in self.GAME.details:
             self._detail.addItem(detail.capitalize(), detail)
-        self._detail.setToolTip("How closely the shape follows the real land. Lower is smaller "
-                                "and a little faster.")
+        self._detail.setToolTip("How close land and objects are to the real ones. Low is smaller "
+                                "and a little faster, with flat trees. High needs more memory.")
         self._rocks = QCheckBox("Objects")
         self._rocks.setToolTip("Rocks, buildings and cities, many of which the game leaves out.")
         self._trees = QCheckBox("Trees")
@@ -243,8 +243,8 @@ class CacheDialog(BuildWindow):
             form.addRow(choice)
         if self.GAME.texture_sizes:
             form.insertRow(1, "Land textures:", self._textures)
-        if self.GAME.land_details:
-            form.insertRow(1, "Land detail:", self._detail)
+        if self.GAME.details:
+            form.insertRow(1, "Detail:", self._detail)
         return box
 
     def _parts(self) -> dict[str, QCheckBox]:
@@ -270,7 +270,7 @@ class CacheDialog(BuildWindow):
                 *((("thin_with_distance", self._thin.isChecked()),) if game.offers_thinning else ()),
                 *(("distant_" + part, choice.isChecked()) for part, choice in self._parts().items()),
                 *((("distant_textures", self._textures.currentData()),) if game.texture_sizes else ()),
-                *((("distant_detail", self._detail.currentData()),) if game.land_details else ()),
+                *((("distant_detail", self._detail.currentData()),) if game.details else ()),
                 ("compiler_path", "" if compiler == default_compiler_path(self.GAME.program) else compiler)):
             self._organizer.setPluginSetting(self.PLUGIN, key, value)
 
@@ -346,7 +346,7 @@ class CacheDialog(BuildWindow):
                           "--lod", os.path.join(self._build_folder, "Distance")]
             if game.texture_sizes:
                 arguments += ["--lod-textures", str(self._textures.currentData())]
-            if game.land_details:
+            if game.details:
                 arguments += ["--lod-detail", self._detail.currentData()]
         self._log.clear()
         self._append(f"{gathered.plugins} plugins, {gathered.asset_sources} asset sources → "

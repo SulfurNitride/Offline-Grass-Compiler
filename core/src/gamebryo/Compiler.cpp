@@ -32,7 +32,7 @@ namespace
         "  --center X Y --radius N only cells this near\n"
         "  --lod DATA_FOLDER       also make what is seen in the distance (not Fallout 4)\n"
         "  --lod-parts LIST        of it: land,objects,trees (default: all)\n"
-        "  --lod-detail DETAIL     shape of distant land: high, medium or low (default medium; Fallout)\n"
+        "  --lod-detail DETAIL     distant land and objects: high, medium or low (default medium; Fallout)\n"
         "  --lod-textures SIZE     colours of distant land: 512, 1024 or 2048 pixels (default 1024; Fallout)\n"
         "  --keep-in-objects       do not check objects\n"
         "  --list-missing FILE     objects without collision, by model\n"
@@ -53,7 +53,7 @@ try {
     bool lodLand = true;
     ObjectLodParts lodParts;
     int lodTextures = 1024;
-    auto lodDetail = LandDetail::medium;
+    auto lodDetail = LodDetail::medium;
         std::vector<std::filesystem::path> plugins;
     std::vector<ogc::AssetSourcePtr> assets;
     // "skipped [FILE] WHAT: WHY": the Mod Organizer window reads these lines.
@@ -153,7 +153,7 @@ try {
             if (game.landLod != LandLod::nested || (detail != "high" && detail != "medium" && detail != "low")) {
                 throw Usage("--lod-detail: high, medium or low, for Fallout only");
             }
-            lodDetail = detail == "high" ? LandDetail::high : detail == "medium" ? LandDetail::medium : LandDetail::low;
+            lodDetail = detail == "high" ? LodDetail::high : detail == "medium" ? LodDetail::medium : LodDetail::low;
         } else if (name == "--loose") {
             const auto path = text();
             source(ogc::CreateLooseDirectoryAssetSource(path, path, game.landLod != LandLod::none), path);
@@ -307,7 +307,7 @@ try {
                 report("distant trees: " + std::to_string(trees));
             }
             if (game.landLod == LandLod::nested) {
-                const auto far = lodParts.objects ? WriteNestedObjectLod(lod, game, world, assets, threads, unread) : ObjectLodCount{};
+                const auto far = lodParts.objects ? WriteNestedObjectLod(lod, game, world, assets, threads, unread, lodDetail) : ObjectLodCount{};
                 if (lodParts.objects) report("distant objects: " + std::to_string(far.merged) + " in " + std::to_string(far.meshes) +
                     " files, " + std::to_string(far.listed) + " of them with a model we made");
             } else if (lodParts.objects || lodParts.trees) {

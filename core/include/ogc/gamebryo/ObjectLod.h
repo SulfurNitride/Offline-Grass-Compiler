@@ -3,6 +3,7 @@
 #pragma once
 
 #include "ogc/gamebryo/LandTexture.h"
+#include "ogc/gamebryo/LodDetail.h"
 
 #include <array>
 #include <cstddef>
@@ -137,17 +138,18 @@ namespace ogc::gamebryo
         const std::vector<ogc::AssetSourcePtr>& assets, ObjectLodParts parts, StandIns& standIns, std::size_t turn,
         unsigned threads, std::map<std::string, std::size_t>& notes);
 
-    // A tree for the near range, `size` units large. Its crown is loose cards: some of them stay,
-    // evenly from the whole of it, and are larger, to be as dense as all were. The trunk
+    // A tree for the near range. Its crown is loose cards: some of them stay, about `crown`
+    // triangles, evenly from the whole of it, and are larger, to be as dense as all were. The trunk
     // may be `error` units off. Nothing when a tree is made in another way.
-    std::vector<ModelShape> MakeTree(const std::vector<ModelShape>& real, float size, float error,
+    std::vector<ModelShape> MakeTree(const std::vector<ModelShape>& real, float crown, float error,
         const std::vector<ogc::AssetSourcePtr>& assets, std::map<std::string, std::size_t>& notes);
 
     // The same for Fallout 3 and New Vegas: one file for each four by four cells, and
     // one atlas for the worldspace. More than 65,535 points in a file need the plugin
     // LOD Fixes. In `merged` are the objects, in `listed` those without a model for afar.
     ObjectLodCount WriteNestedObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
-        const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads, std::map<std::string, std::size_t>& notes);
+        const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads, std::map<std::string, std::size_t>& notes,
+        LodDetail detail = LodDetail::medium);
 
     // Fallout's distant trees: pictures that turn to the viewer. All worldspaces share one
     // atlas, so all write the same; `once` lets only the first do it.

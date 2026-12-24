@@ -32,27 +32,42 @@ namespace ogc::gamebryo
         constexpr float kPavement = 100.0f;       // and of its pavements, which have holes otherwise
         constexpr float kMoved = 1000.0f;         // units a city may have a thing elsewhere than the worldspace
         constexpr float kRim = 800.0f;            // units from walkable ground that a squeezed city keeps free: its walls are there
-        // Objects of this size are also shown in the far range, the High files, which begin
-        // some 30,000 units away: there it is still 40 pixels wide on a 1440p screen.
-        constexpr float kLandmark = 1000.0f;
+        struct Detail
+        {
+            // Objects of this size are also shown in the far range, the High files, which begin
+            // some 30,000 units away: there 1,000 units are 40 pixels on a 1440p screen.
+            float landmark;
+            // Of a model we make: units it may be off. 4 are a pixel at 4K where distant objects begin.
+            float error;
+            // Of a model painted anew: units to a pixel, and the largest picture for one.
+            float paint;
+            int largestPaint;
+            // In the near range a tree has branches: triangles for each unit of its size, of the
+            // crown, and units the trunk may be off. 0: it stays crossed pictures.
+            float crown, trunk;
+            int largestTexture;
+            std::size_t mostSolid;  // atlases
+        };
+
+        constexpr Detail DetailOf(LodDetail detail)
+        {
+            switch (detail) {
+            case LodDetail::high: return { 700, 2, 4, 1024, 0.6f, 6, 1024, 4 };
+            case LodDetail::low: return { 1000, 8, 16, 256, 0, 12, 512, 1 };
+            default: return { 1000, 4, 8, 512, 0.3f, 12, 1024, 2 };
+            }
+        }
+
         // Trees that are crossed pictures cost next to nothing, and a bare hill shows.
         constexpr float kFarTree = 300.0f;
         constexpr int kTreePicture = 128;  // pixels: enough where a large tree is a picture, and for a small one near
-        // In the near range a tree has branches: triangles for each unit of its size, of the crown.
-        constexpr float kCrown = 0.3f;
-        constexpr std::size_t kTrunk = 64;     // triangles it may always have
-        constexpr float kTrunkError = 12.0f;   // units it may be off
+        constexpr std::size_t kTrunk = 64;     // triangles a trunk may always have
         constexpr float kLargerLeaves = 2.0f;  // at most
-        // Of a model we make: units it may be off, a pixel at 4K where distant objects begin,
-        // and triangles it may always have: thin things go first.
-        constexpr float kError = 4.0f;
+        // Triangles a model we make may always have: thin things go first.
         constexpr std::size_t kFewest = 256;
-        constexpr int kLargestTexture = 1024, kLargestAtlas = 8192, kOneAtlas = 4096;
-        constexpr std::size_t kMostSolid = 2, kMostClear = 1;       // atlases of that size
+        constexpr int kLargestAtlas = 8192, kOneAtlas = 4096;
+        constexpr std::size_t kMostClear = 1;     // atlases of that size
         constexpr std::size_t kMost = 65535;      // points, and triangles, of one shape
-        // Of a model painted anew: units to a pixel, and the largest picture for one.
-        constexpr float kPaint = 8.0f;
-        constexpr int kLargestPaint = 512;
         constexpr double kFewHoles = 0.03, kMostHoles = 0.5;  // fences and masts keep their own
         constexpr char kPainted[] = "?painted\\";
         constexpr char kWater[] = "?water\\";     // RRGGBB\\path: a model of placed water
@@ -487,7 +502,7 @@ namespace ogc::gamebryo
         }
 
         // Gives the solid shapes one new texture, with the look of the real model.
-        void PaintAnew(Model& model, const std::string& path, std::vector<ModelShape> real, float scale, Skins& skins)
+        void PaintAnew(Model& model, const std::string& path, std::vector<ModelShape> real, float scale, Skins& skins, const Detail& detail)
         {
             for (auto& shape : real) AddDirections(shape);
             std::vector<ModelShape> ours, rest;
@@ -504,7 +519,7 @@ namespace ogc::gamebryo
                 holes.push_back(clear > kFewHoles);
             }
             if (ours.empty()) return;
-            auto baked = BakeModel(ours, holes, real, skins, kPaint / std::max(scale, 0.1f), kLargestPaint);
+            auto baked = BakeModel(ours, holes, real, skins, detail.paint / std::max(scale, 0.1f), detail.largestPaint);
             if (!baked) return;
             baked->shape.texture = baked->shape.normals = kPainted + path;
             baked->shape.alpha = std::any_of(holes.begin(), holes.end(), [](char any) { return any != 0; });
@@ -970,7 +985,7 @@ namespace ogc::gamebryo
         }
     }
 
-    std::vector<ModelShape> MakeTree(const std::vector<ModelShape>& real, float size, float error,
+    std::vector<ModelShape> MakeTree(const std::vector<ModelShape>& real, float crown, float error,
         const std::vector<ogc::AssetSourcePtr>& assets, std::map<std::string, std::size_t>& notes)
     {
         std::vector<ModelShape> trunk, out;
@@ -980,7 +995,7 @@ namespace ogc::gamebryo
             else trunk.push_back(shape);
         }
         if (all == 0) return {};
-        const double share = std::min(double(size * kCrown) / double(all), 1.0);
+        const double share = std::min(double(crown) / double(all), 1.0);
         for (const auto& shape : real) {
             if (!shape.blended && !shape.tested) continue;
             std::map<std::array<float, 3>, std::uint32_t> places;
@@ -1058,8 +1073,9 @@ namespace ogc::gamebryo
     }
 
     ObjectLodCount WriteNestedObjectLod(const std::filesystem::path& data, const Game& game, const World& world,
-        const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads, std::map<std::string, std::size_t>& notes)
+        const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads, std::map<std::string, std::size_t>& notes, LodDetail lodDetail)
     {
+        const auto detail = DetailOf(lodDetail);
         ObjectLodCount total;
         const auto southWest = NestedLodCorner(world, assets);
         if (!southWest) {
@@ -1204,7 +1220,7 @@ namespace ogc::gamebryo
                     if (const auto near = ogc::ResolveGrassModelAsset(path, assets)) {
                         try {
                             auto real = ReadModelShapes(game, near.bytes, true);
-                            PaintAnew(model, path, real, biggest.at(path), skins);
+                            PaintAnew(model, path, real, biggest.at(path), skins, detail);
                             const float size = SizeOf(model.shapes) * biggest.at(path);
                             if (!IsPlant(path) || !IsCrossed(model.shapes)) return;
                             std::erase_if(real, [](const ModelShape& shape) { return shape.texture.empty() || shape.decal; });
@@ -1215,8 +1231,8 @@ namespace ogc::gamebryo
                                 model.painted = std::move(picture->picture);
                                 model.paintedBumps = std::move(picture->bumps);
                             }
-                            if (size >= kFarTree) {
-                                model.tree = MakeTree(real, size, kTrunkError / std::max(biggest.at(path), 0.1f), assets, model.notes);
+                            if (size >= kFarTree && detail.crown > 0) {
+                                model.tree = MakeTree(real, size * detail.crown, detail.trunk / std::max(biggest.at(path), 0.1f), assets, model.notes);
                             }
                         } catch (const std::runtime_error&) {
                             // Its model for afar can do without.
@@ -1237,8 +1253,8 @@ namespace ogc::gamebryo
                 const auto real = shapes;
                 PaintModel(shapes, assets, model.notes);
                 model.made = true;
-                model.shapes = Simplified(shapes, kError / std::max(biggest.at(path), 0.1f));
-                PaintAnew(model, path, real, biggest.at(path), skins);
+                model.shapes = Simplified(shapes, detail.error / std::max(biggest.at(path), 0.1f));
+                PaintAnew(model, path, real, biggest.at(path), skins, detail);
             } catch (const std::runtime_error& error) {
                 model.shapes.clear();
                 model.error = error.what();
@@ -1282,7 +1298,7 @@ namespace ogc::gamebryo
                 clearSkin[i] = names[i].first.second;
             } else if ((colors[i] = read(names[i].first.first))) {
                 clearSkin[i] = names[i].first.second || HasHoles(*colors[i]);
-                const auto side = [](int from) { return std::min(PowerOfTwo(from), kLargestTexture); };
+                const auto side = [&](int from) { return std::min(PowerOfTwo(from), detail.largestTexture); };
                 colors[i] = Resized(*colors[i], side(colors[i]->width), side(colors[i]->height));
                 for (std::size_t p = 3; !clearSkin[i] && p < colors[i]->pixels.size(); p += 4) colors[i]->pixels[p] = 255;
             }
@@ -1325,7 +1341,7 @@ namespace ogc::gamebryo
                 }
                 for (auto& atlas : packed) atlases.push_back(std::move(atlas));
             };
-            fit(solid, kMostSolid);
+            fit(solid, detail.mostSolid);
             fit(clear, kMostClear);
         }
         std::map<Skin, std::pair<std::size_t, Place>> places;
@@ -1365,7 +1381,7 @@ namespace ogc::gamebryo
             if (x < 0 || y < 0) continue;
             // What a city has would go when one comes near, for the worldspace itself has nothing there.
             const auto cell = inCity ? std::size_t(kTile * kTile) : std::size_t(y % kTile + x % kTile * kTile);
-            const float landmark = !inCity && IsCrossed(model.shapes) ? kFarTree : kLandmark;
+            const float landmark = !inCity && IsCrossed(model.shapes) ? kFarTree : detail.landmark;
             for (const bool high : { false, true }) {
                 if (high && !object->important && sizes.at(object->model) * object->scale < landmark) continue;
                 tiles[{ y / kTile, x / kTile, high }].cells[cell].push_back(object);

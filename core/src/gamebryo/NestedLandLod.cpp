@@ -213,7 +213,7 @@ namespace ogc::gamebryo
     std::size_t WriteNestedLandLod(const std::filesystem::path& data, const Game& game, const World& world,
         const std::vector<CellCoordinates>& cells, const std::vector<PlacedCell>& placed,
         const std::vector<ogc::AssetSourcePtr>& assets, unsigned threads,
-        std::map<std::string, std::size_t>& notes, int colorSide, LandDetail detail)
+        std::map<std::string, std::size_t>& notes, int colorSide, LodDetail detail)
     {
         std::vector<Tile> tiles;
         ForTiles(world, assets, [&](const Tile& tile) {
@@ -230,8 +230,8 @@ namespace ogc::gamebryo
             out.write(bytes.data(), std::streamsize(bytes.size()));
             if (!out.flush()) throw std::runtime_error("cannot write " + path.string());
         };
-        const std::size_t fewer = detail == LandDetail::high ? 1 : detail == LandDetail::medium ? 2 : 4;
-        const double rougher = detail == LandDetail::high ? 1.0 : detail == LandDetail::medium ? 1.5 : 2.0;
+        const std::size_t fewer = detail == LodDetail::high ? 1 : detail == LodDetail::medium ? 2 : 4;
+        const double rougher = detail == LodDetail::high ? 1.0 : detail == LodDetail::medium ? 1.5 : 2.0;
         const auto look = LoadLandLook(game, world, assets);
         for (const auto& [note, count] : look.notes) notes[note] += count;
         std::map<CellCoordinates, const PlacedCell*> plants;
