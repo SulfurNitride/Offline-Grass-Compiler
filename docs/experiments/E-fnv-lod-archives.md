@@ -29,6 +29,25 @@ Yes. `--lod-archive PATH` packs them into `PATH - Meshes.bsa` and `PATH - Textur
 
 So all grass to 12 cells costs 1.3 ms a frame on this way.
 
+## Textures need their path
+
+At first our archive of textures had no path before each file (flag 0x100), though the game's own and those of LOD packs have it. The picture was
+right and the flight above fast, but a run of 110 jumps across the Mojave (`cow`) stood still at every stop, for up to 18.7 s.
+
+**Confirmed** in the running game: it takes a texture's name from that path. Ours had an empty one, its table of loaded textures keeps only one
+texture for a name, and so ours were never found there. Every model loaded the sheet of buildings (45 MB) again.
+
+**Confirmed**, six jumps, one run each, the Mojave's files, all compressed:
+
+| | longest frame at each, s | loads of the sheet | unpacked |
+|---|---|---:|---:|
+| without the path | 3.5, 2.7, 1.8, 17.8, 2.1, 14.3 | 396 | 22.4 GB |
+| with it | 3.1, 2.4, 1.4, 1.9, 1.8, 1.8 | 7 | 4.3 GB |
+
+With the path, 110 jumps had no frame over 3.0 s, and half of them none over 2.0 s.
+
+Compression was not the cause: not compressing also made the jumps short, but only because each needless load was faster, and it took twice the space.
+
 ## How the game does it
 
 **Confirmed** in the running game's code:

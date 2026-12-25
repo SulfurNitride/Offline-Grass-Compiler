@@ -16,6 +16,10 @@
 - New: `--lod-archive PATH` packs the distant view into two archives, which the game plugin opens from `Data\Grass`. No `.esp`.
   The Mojave takes 1.1 GB in place of 2.7. The Mod Organizer window and the Vortex extension use it; a build removes the loose
   files of an earlier one. [Results](experiments/E-fnv-lod-archives.md).
+- Fixed before any release: our archives did not have each texture's path before it, as the game's own do. The game then loaded the same
+  45 MB texture about 66 times at a jump and stood still for up to 19 s. [Measured](experiments/E-fnv-lod-archives.md#textures-need-their-path).
+- New Vegas: the game plugin repairs a crash of the game itself while it loads many textures, as after a fast travel.
+  [Found](experiments/E-fnv-texture-list-crash.md).
 
 ## 2026-12-24 - Skyrim 1.2.5 and Oblivion 1.0.3
 

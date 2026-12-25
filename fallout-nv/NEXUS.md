@@ -21,6 +21,7 @@ Builds better grass for [b]your[/b] load order in seconds, without launching the
 [*][b]Distant grass:[/b] choose how far you see it, up to 20 cells. The default is 12, the game's own is 2.
 [*][b]Out of objects:[/b] keeps grass from growing through roads, rocks and buildings.
 [*][b]Fast:[/b] all maps, DLC included, took under 5 seconds on my PC.
+[*][b]Distant view (optional):[/b] builds distant land, buildings and trees (LOD) from your own mod list, so they match what you see up close.
 [*][b]No ESP:[/b] it does not use a plugin slot.
 [/list]
 
@@ -29,6 +30,7 @@ Builds better grass for [b]your[/b] load order in seconds, without launching the
 [*]Fallout: New Vegas 1.4.0.525 with the 4GB patch
 [*]xNVSE
 [*]Mod Organizer 2
+[*]Optional, for the distant view: LOD Fixes
 [/list]
 
 [size=4][b]How to use[/b][/size]
@@ -41,6 +43,11 @@ Builds better grass for [b]your[/b] load order in seconds, without launching the
 [b]Press Build again after changing mods that affect land, grass or objects.[/b]
 
 To uninstall, remove the mod it made and delete [b]offline_grass_compiler[/b] from MO2's plugins folder.
+
+[size=4][b]Distant view[/b][/size]
+It is off by default. Tick [b]Build the distant view[/b], pick a quality and press Build. It replaces LOD made with xLODGen or a ready-made LOD pack, so turn those off.
+For all maps of my large mod list it took 1.3 GB on Low, 2.1 GB on Medium and 2.8 GB on High.
+Distant trees show only if a mod in your list marks them as having LOD.
 
 [size=4][b]Performance[/b][/size]
 More grass costs more FPS, especially at 4K. If it runs slowly, tick [b]Fewer plants far away[/b] first, then lower the density or the distance.

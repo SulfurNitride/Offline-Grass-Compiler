@@ -77,6 +77,8 @@ int main()
             Check(std::string(reinterpret_cast<const char*>(read.bytes.data()), read.bytes.size()) == data, "same bytes");
         }
     }
+    Check(bytes.back()[13] == 1 && bytes.back().find("\x1Atextures\\landscape\\one.dds") != std::string::npos,
+        "a texture has its path before it");
     Check(found == files.size() - 2, "every other file in one archive");
     Check(fs::exists(root / "in" / "readme.txt") && !fs::exists(root / "in" / "Textures/landscape/one.dds"), "packed files are gone, others stay");
     Check(fs::exists(root / "in" / "Meshes/Landscape/LOD/World1/Kept.NIF") && !fs::exists(root / "in" / "Textures") &&

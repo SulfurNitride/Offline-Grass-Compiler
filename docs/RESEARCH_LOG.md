@@ -1,5 +1,12 @@
 # Research log
 
+## 2026-12-25 - New Vegas: textures without a name, and freed ones in a list
+
+- **Confirmed:** New Vegas takes the name of a texture in an archive from the path before its data. Without it, it loads the texture again for
+  each model. [Measured](experiments/E-fnv-lod-archives.md#textures-need-their-path).
+- **Confirmed:** the game leaves freed textures in a list and then crashes (0x00A61A74), also without our files.
+  [Found](experiments/E-fnv-texture-list-crash.md).
+
 ## 2026-12-25 - What building the distant view spends its time on
 
 `gprofng` on a Mojave build (16 threads, Ryzen 9800X3D). **Confirmed:** 14.3 threads busy on average, so more threads do not help.

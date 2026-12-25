@@ -106,7 +106,7 @@ installs it with the game plugin that shows it. The game needs xNVSE and the
 
 **Distant view (LOD)** is one switch, off by default, with a quality: Low, Medium (recommended) or High.
 It makes land, buildings, rocks and trees far away from your own mods, in archives beside the grass. For all maps of a large
-mod list: Low 1.3 GB, Medium 2.0 GB, High 2.8 GB.
+mod list: Low 1.3 GB, Medium 2.1 GB, High 2.8 GB.
 
 - It needs [LOD Fixes](https://github.com/WallSoGB/Fallout-LOD-Fixes) for buildings and rocks.
 - Trees: only those that a plugin marks "Has Tree LOD", as LOD packs do. In the profile's INI files,

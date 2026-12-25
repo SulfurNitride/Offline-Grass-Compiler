@@ -64,6 +64,9 @@ namespace ogc
         void Write(const fs::path& path, std::vector<File>& files, std::size_t& next, std::uint32_t version,
             std::uint32_t kind, unsigned threads, std::uint64_t most)
         {
+            // Textures have their path before them, as in the games' own archives. New Vegas
+            // knows a loaded texture by it: without, each model loads the same one again.
+            const bool named = kind == 2;
             // How many fit is known only once they are compressed, and the names come
             // before them: they go to a file of their own first.
             const auto part = fs::path(path).concat(".part");
@@ -80,7 +83,13 @@ namespace ogc
                     const auto work = [&] {
                         for (std::size_t i; (i = turn++) < count;) {
                             try {
-                                packed[i] = Compressed(Read(files[next + i].path));
+                                const auto& file = files[next + i];
+                                if (named) {
+                                    const auto name = file.folder + "\\" + file.name;
+                                    if (name.size() > 255) throw std::runtime_error("path too long for an archive: " + name);
+                                    packed[i] = char(name.size()) + name;
+                                }
+                                packed[i] += Compressed(Read(file.path));
                             } catch (const std::exception& error) {
                                 errors[i] = error.what();
                             }
@@ -118,7 +127,7 @@ namespace ogc
             std::string head("BSA\0", 4);
             Add(head, version);
             Add(head, 36);
-            Add(head, 0x87);  // names of folders and files, compressed, as the games' own
+            Add(head, named ? 0x187 : 0x87);  // names of folders and files, compressed, as the games' own
             Add(head, folders.size());
             Add(head, next - first);
             Add(head, folderNames);
