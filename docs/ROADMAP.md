@@ -63,6 +63,9 @@ The New Vegas compiler builds it already (21 maps). To do: the game plugin for
 FOSE (the addresses known are for 1.7.0.3, the Steam game is 1.7.0.4), and grass in `rockcanyon12` and `rockcanyon19`, two rocks without collision
 placed 66,996 times.
 
+Tale of Two Wastelands runs in New Vegas and works with its plugin already; what is left is in
+[E-ttw](experiments/E-ttw.md).
+
 ## New Vegas LOD
 
 The goal: everything xLODGen does for New Vegas, and better. Objects may need the plugin

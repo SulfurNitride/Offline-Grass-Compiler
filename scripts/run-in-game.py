@@ -39,6 +39,8 @@ GAMES = {
         inis=("fallout4.ini", "fallout4prefs.ini", "fallout4custom.ini"),
         off=("",), general={"sIntroSequence": "", "bAlwaysActive": "1"}),
 }
+# Tale of Two Wastelands runs in New Vegas; its list here names the game's start after itself.
+GAMES["TTW"] = GAMES["New Vegas"] | dict(executable="Begin Again", off=("ML Utilities Checker",))
 INI = {
     "General": {},
     "Display": {"bFull Screen": "0", "iSize W": "1280", "iSize H": "720", "iPresentInterval": "0"},
