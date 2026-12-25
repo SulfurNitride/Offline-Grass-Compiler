@@ -1,9 +1,11 @@
 # Change log
 
-## 2026-12-25 - New Vegas: distant land as bright as the ground, and files less than half the size
+## 2026-12-25 - New Vegas: brighter match and smaller files. Oblivion: better distant objects
 
 - The game brightens or darkens distant land by a noise texture that mods replace. We now read it and make up for it.
   [Measured](experiments/E-fnv-land-lod.md#as-bright-as-the-ground-near-the-player).
+- Oblivion: distant rocks and buildings keep their shape and smooth shading, made with meshoptimizer as in New Vegas, at the same
+  size. Not in a release yet. [Compared](experiments/E-oblivion-object-lod.md#with-meshoptimizer).
 - New: `--lod-archive PATH` packs the distant view into two archives, which the game plugin opens from `Data\Grass`. No `.esp`.
   The Mojave takes 1.1 GB in place of 2.7. The Mod Organizer window and the Vortex extension use it; a build removes the loose
   files of an earlier one. [Results](experiments/E-fnv-lod-archives.md).

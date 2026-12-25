@@ -71,6 +71,20 @@ namespace ogc::gamebryo
     void PaintModel(std::vector<ModelShape>& shapes, const std::vector<ogc::AssetSourcePtr>& assets,
         std::map<std::string, std::size_t>& notes);
 
+    // Three `indices` for each triangle left. `originals`: the points of the shapes at each
+    // position, one for each of their triangles. They live as long as the shapes.
+    struct Simplified
+    {
+        std::vector<std::array<float, 3>> positions;
+        std::vector<std::vector<const ShapeVertex*>> originals;
+        std::vector<unsigned> indices;
+    };
+
+    // Takes away triangles while the surface stays within `error` units, but none once only
+    // `fewest` are left. Points stay where they were. `dropSmall`: also separate pieces that
+    // are smaller than that. By meshoptimizer.
+    Simplified Simplify(const std::vector<ModelShape>& shapes, float error, std::size_t fewest, bool dropSmall);
+
     struct FarVertex
     {
         std::array<float, 3> position{}, normal{};
@@ -84,9 +98,9 @@ namespace ogc::gamebryo
         std::vector<std::array<std::uint16_t, 3>> triangles;
     };
 
-    // Joins what is nearer than `detail` units. Faces that look in different
-    // directions keep their own vertices, so edges stay sharp.
-    FarMesh SimplifyModel(const std::vector<ModelShape>& shapes, float detail);
+    // The model with fewer triangles, within `error` units of the real one. Its points keep their
+    // normals: what was smooth stays smooth, and edges sharp. Colours are the mean of those around.
+    FarMesh SimplifyModel(const std::vector<ModelShape>& shapes, float error);
 
     // One mesh with colours at its vertices and a grain as its texture, which is
     // the same for all: what has one texture takes one draw call.

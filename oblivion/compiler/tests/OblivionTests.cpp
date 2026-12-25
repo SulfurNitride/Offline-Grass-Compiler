@@ -254,9 +254,29 @@ namespace
 
         auto slab = box;
         for (auto& v : slab.vertices) v.position[2] *= 0.03f;
-        const auto thin = SimplifyModel({ slab }, 100);
-        Check(!thin.vertices.empty() && std::all_of(thin.vertices.begin(), thin.vertices.end(),
-            [](const auto& v) { return v.position[2] == 30; }), "a pavement keeps its top");
+        const auto thin = SimplifyModel({ slab }, 10);
+        Check(std::count_if(thin.vertices.begin(), thin.vertices.end(),
+            [](const auto& v) { return v.position[2] == 30 && v.normal[2] == 1; }) == 4, "a pavement keeps its top");
+
+        // A hill of 32 by 32 squares that the model shades smoothly.
+        ModelShape hill;
+        for (int y = 0; y <= 32; ++y) {
+            for (int x = 0; x <= 32; ++x) {
+                const float a = float(x - 16) / 16, b = float(y - 16) / 16, length = std::sqrt(a * a + b * b + 1);
+                hill.vertices.push_back({ { a * 1000, b * 1000, -500 * (a * a + b * b) }, {}, { float(x), float(y), 0 }, { a / length, b / length, 1 / length } });
+                if (x == 32 || y == 32) continue;
+                const auto i = std::uint32_t(y * 33 + x);
+                hill.triangles.push_back({ i, i + 1, i + 33 });
+                hill.triangles.push_back({ i + 1, i + 34, i + 33 });
+            }
+        }
+        const auto smooth = SimplifyModel({ hill }, 10);
+        bool same = true;
+        for (const auto& v : smooth.vertices) {
+            const auto& own = hill.vertices[std::size_t(std::lround(v.position[1] / 62.5f + 16) * 33 + std::lround(v.position[0] / 62.5f + 16))];
+            for (std::size_t i = 0; i < 3; ++i) same &= std::abs(v.normal[i] - own.normal[i]) < 1e-5f && std::abs(v.color[i] - own.color[i]) < 8 && v.position[i] == own.position[i];
+        }
+        Check(same && smooth.triangles.size() > 20 && smooth.triangles.size() < 400, "fewer triangles, whose corners are as in the model");
 
         const auto file = FarNif(mesh);
         const auto bytes = std::as_bytes(std::span(file));

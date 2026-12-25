@@ -72,8 +72,28 @@ units from where they grow (90% within -271 and +359); ours stand where they gro
 - Trees are lit by the parts of a unit in their position, which stand for the slope of the
   land. With the real slope trees on steep land were nearly black; we write level land.
 
-Approximations: rocks are simplified to boxes of a tenth of their size and at least 96 units,
-the rest to a 24th and at least 48. See-through parts are left out when most of the texture is empty.
+Approximations: since 2026-12-25 rocks may be a 67th of their size and at least 14 units off the real shape,
+the rest a 160th and at least 7, cities a 320th and at least 5. See-through parts are left out when most of the texture is empty.
+
+## With meshoptimizer
+
+Until 2026-12-25 points in boxes of 48 to 96 units were joined, and each point had a normal for the six ways its faces can look.
+Now both games use the same step (`Simplify.cpp`): triangles go while the surface stays within an error. Points keep the model's own
+normals; a colour is the mean of what was around, as before.
+
+**Confirmed** in game, Tamriel, both with 334 MB of land and object meshes:
+
+- Rocks are round and smoothly shaded as the real ones, where they had flat, hard faces. Ships keep masts and the lighthouse its gallery.
+- Mean difference from the real objects (loaded with `uGridsToLoad` 11), only where the models differ, of 255:
+
+  | | city | Bruma | Anvil, east | Anvil | hills |
+  |---|---:|---:|---:|---:|---:|
+  | boxes | 23.8 | 23.7 | 17.3 | 17.3 | 13.9 |
+  | meshoptimizer | 19.2 | 20.6 | 18.2 | 18.8 | 13.8 |
+
+  Anvil measures a little worse and looks better: the number sees shades, not shapes, and trees that differ between the runs count too.
+- Frame times, two runs each at 1920x1080 without a frame limit, before the colours were averaged, which changes no triangle: the same within
+  0.1 ms in four views, and 3.55 for 3.30 ms looking east from Anvil. **Unknown:** why there.
 
 ## Cities
 

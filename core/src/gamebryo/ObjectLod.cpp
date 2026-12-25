@@ -24,13 +24,13 @@ namespace ogc::gamebryo
         constexpr float kSmallest = 1000.0f;   // units across; smaller objects are left out
         constexpr float kCitySmallest = 300.0f;  // the same inside cities: pavements
         constexpr float kOwnMesh = 4000.0f;    // from here on an object keeps its textures
-        constexpr float kDetail = 96.0f;       // the nearest is 10,000 units away
+        constexpr float kError = 14.0f;        // units off the real shape. The nearest is 10,000 away
         constexpr float kGrain = 1024.0f;      // units along the grain's texture
         constexpr int kGrainSide = 256;
-        constexpr float kParts = 10.0f;        // or this part of the object, if more
-        constexpr float kFineDetail = 48.0f;   // the same for what is not a rock: roofs and
-        constexpr float kFineParts = 24.0f;    // towers lose their shape sooner
-        constexpr float kCityDetail = 32.0f, kCityParts = 48.0f;
+        constexpr float kParts = 67.0f;        // or this part of the object, if more
+        constexpr float kFineError = 7.0f;     // the same for what is not a rock: roofs and
+        constexpr float kFineParts = 160.0f;   // towers lose their shape sooner
+        constexpr float kCityError = 5.0f, kCityParts = 320.0f;
         constexpr float kLift = 24.0f;  // for pavements: from afar they flicker with the land
         constexpr float kBuried = 32.0f;       // so far below the land nothing shows
         constexpr float kTreeSize = 400.0f;    // the game leaves out shrubs, up to 350
@@ -733,95 +733,104 @@ namespace ogc::gamebryo
         return ShapeReader(blocks.directory, asPlaced).Read();
     }
 
-    FarMesh SimplifyModel(const std::vector<ModelShape>& shapes, float detail)
+    FarMesh SimplifyModel(const std::vector<ModelShape>& shapes, float error)
     {
-        using Box = std::array<int, 3>;
-        const auto boxOf = [&](const std::array<float, 3>& p) {
-            return Box{ int(std::floor(p[0] / detail)), int(std::floor(p[1] / detail)), int(std::floor(p[2] / detail)) };
-        };
-        std::array<float, 3> middle{};
-        std::size_t count = 0;
-        for (const auto& shape : shapes) {
-            for (const auto& vertex : shape.vertices) {
-                for (std::size_t i = 0; i < 3; ++i) middle[i] += vertex.position[i];
-                ++count;
+        const auto [positions, originals, indices] = Simplify(shapes, error, 0, true);
+        FarMesh mesh;
+        const auto sideOf = [](const std::array<float, 3>& face) {
+            std::size_t axis = 0;
+            for (std::size_t i = 1; i < 3; ++i) {
+                if (std::abs(face[i]) > std::abs(face[axis])) axis = i;
             }
-        }
-        for (auto& value : middle) value /= float(std::max<std::size_t>(count, 1));
-        // The outermost point stands for a box: the outline stays. Of a flat thing the
-        // highest, or its top would drop to its bottom.
-        const bool flat = IsFlat(shapes);
-        std::map<Box, std::pair<float, std::array<float, 3>>> points;
+            return axis * 2 + (face[axis] < 0);
+        };
+
+        // The colour of a point that is left is the mean of what was nearest to it and looked the
+        // same way, by area. One point alone can be on a dark spot of its texture.
+        struct Mean
+        {
+            Color sum{};
+            float area{};
+        };
+        std::vector<unsigned> left(indices);
+        std::sort(left.begin(), left.end());
+        left.erase(std::unique(left.begin(), left.end()), left.end());
+        std::vector<std::array<Mean, 6>> colors(positions.size());
+        std::map<std::array<float, 3>, unsigned> nearest;
         for (const auto& shape : shapes) {
             for (const auto& triangle : shape.triangles) {
+                if (left.empty()) break;
+                const auto face = Cross(shape.vertices[triangle[0]].position, shape.vertices[triangle[1]].position, shape.vertices[triangle[2]].position);
+                const float area = std::sqrt(face[0] * face[0] + face[1] * face[1] + face[2] * face[2]);
+                if (!(area > 0) || !std::isfinite(area)) continue;
                 for (const auto index : triangle) {
-                    const auto& p = shape.vertices[index].position;
-                    float far = 0;
-                    for (std::size_t i = 0; i < 3; ++i) far += (p[i] - middle[i]) * (p[i] - middle[i]);
-                    if (flat) far = p[2];
-                    const auto [found, added] = points.try_emplace(boxOf(p), far, p);
-                    if (!added && far > found->second.first) found->second = { far, p };
+                    const auto& vertex = shape.vertices[index];
+                    const auto [found, added] = nearest.try_emplace(vertex.position, left[0]);
+                    if (added) {
+                        float best = std::numeric_limits<float>::max();
+                        for (const auto other : left) {
+                            float far = 0;
+                            for (std::size_t i = 0; i < 3; ++i) far += (positions[other][i] - vertex.position[i]) * (positions[other][i] - vertex.position[i]);
+                            if (far < best) {
+                                best = far;
+                                found->second = other;
+                            }
+                        }
+                    }
+                    auto& mean = colors[found->second][sideOf(face)];
+                    for (std::size_t i = 0; i < 3; ++i) mean.sum[i] += vertex.color[i] * area;
+                    mean.area += area;
                 }
             }
         }
 
-        struct Sum
-        {
-            std::uint32_t index{};
-            float weight{};
-        };
-        std::map<std::pair<Box, int>, Sum> corners;
-        std::map<std::array<std::uint32_t, 3>, bool> seen;
-        FarMesh mesh;
-        std::vector<float> weights;
-        for (const auto& shape : shapes) {
-            for (const auto& triangle : shape.triangles) {
-                std::array<Box, 3> boxes;
-                std::array<std::array<float, 3>, 3> p;
-                for (std::size_t k = 0; k < 3; ++k) {
-                    boxes[k] = boxOf(shape.vertices[triangle[k]].position);
-                    p[k] = points.at(boxes[k]).second;
-                }
-                if (boxes[0] == boxes[1] || boxes[1] == boxes[2] || boxes[0] == boxes[2]) continue;
-                const auto normal = Cross(p[0], p[1], p[2]);
-                const float area = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
-                if (!(area > 1.0f)) continue;
-                std::size_t axis = 0;
-                for (std::size_t i = 1; i < 3; ++i) {
-                    if (std::abs(normal[i]) > std::abs(normal[axis])) axis = i;
-                }
-                const int side = int(axis) * 2 + (normal[axis] < 0);
-                std::array<std::uint32_t, 3> corner;
-                for (std::size_t k = 0; k < 3; ++k) {
-                    const auto [found, added] = corners.try_emplace({ boxes[k], side }, Sum{ std::uint32_t(mesh.vertices.size()), 0 });
-                    if (added) {
-                        const std::size_t u = axis == 0 ? 1 : 0, v = axis == 2 ? 1 : 2;
-                        mesh.vertices.push_back({ p[k], {}, {}, { p[k][u] / kGrain, p[k][v] / kGrain } });
-                        weights.push_back(0);
+        // A corner for each point of the model and way to look, as the grain needs it.
+        std::map<std::tuple<unsigned, const ShapeVertex*, std::size_t>, std::uint32_t> corners;
+        std::set<std::array<std::uint32_t, 3>> seen;
+        for (std::size_t t = 0; t < indices.size(); t += 3) {
+            const auto face = Cross(positions[indices[t]], positions[indices[t + 1]], positions[indices[t + 2]]);
+            const auto side = sideOf(face), axis = side / 2;
+            std::array<std::uint32_t, 3> corner{};
+            for (std::size_t k = 0; k < 3; ++k) {
+                const auto index = indices[t + k];
+                // Of the points the model has here, the one that looks most as the triangle does.
+                const ShapeVertex* original = nullptr;
+                float most = 0;
+                for (const auto* vertex : originals[index]) {
+                    const auto& n = vertex->normal;
+                    const float value = n[0] * face[0] + n[1] * face[1] + n[2] * face[2];
+                    if (!original || value > most) {
+                        original = vertex;
+                        most = value;
                     }
-                    corner[k] = found->second.index;
-                    auto& vertex = mesh.vertices[corner[k]];
-                    for (std::size_t i = 0; i < 3; ++i) {
-                        vertex.normal[i] += normal[i];
-                        vertex.color[i] += shape.vertices[triangle[k]].color[i] * area;
-                    }
-                    weights[corner[k]] += area;
                 }
-                auto key = corner;
-                std::rotate(key.begin(), std::min_element(key.begin(), key.end()), key.end());
-                if (!seen.try_emplace(key, true).second) continue;
-                if (mesh.vertices.size() > 65535) throw std::runtime_error("too many vertices");
-                mesh.triangles.push_back({ std::uint16_t(corner[0]), std::uint16_t(corner[1]), std::uint16_t(corner[2]) });
+                const auto [found, added] = corners.try_emplace({ index, original, side }, std::uint32_t(mesh.vertices.size()));
+                if (added) {
+                    const auto& p = positions[index];
+                    const std::size_t u = axis == 0 ? 1 : 0, v = axis == 2 ? 1 : 2;
+                    auto color = original->color;
+                    const auto& mean = colors[index][side];
+                    for (std::size_t i = 0; i < 3 && mean.area > 0; ++i) color[i] = mean.sum[i] / mean.area;
+                    mesh.vertices.push_back({ p, {}, color, { p[u] / kGrain, p[v] / kGrain } });
+                }
+                corner[k] = found->second;
+                auto& normal = mesh.vertices[corner[k]].normal;
+                if (most > 0) {
+                    normal = original->normal;
+                } else {  // the model has none that fits
+                    for (std::size_t i = 0; i < 3; ++i) normal[i] += face[i];
+                }
             }
+            auto key = corner;
+            std::rotate(key.begin(), std::min_element(key.begin(), key.end()), key.end());
+            if (!seen.insert(key).second) continue;
+            if (mesh.vertices.size() > 65535) throw std::runtime_error("too many vertices");
+            mesh.triangles.push_back({ std::uint16_t(corner[0]), std::uint16_t(corner[1]), std::uint16_t(corner[2]) });
         }
-        for (std::size_t v = 0; v < mesh.vertices.size(); ++v) {
-            auto& vertex = mesh.vertices[v];
-            const auto& n = vertex.normal;
+        for (auto& vertex : mesh.vertices) {
+            auto& n = vertex.normal;
             const float length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-            for (std::size_t i = 0; i < 3; ++i) {
-                vertex.normal[i] = length > 0 ? vertex.normal[i] / length : (i == 2 ? 1.0f : 0.0f);
-                vertex.color[i] /= weights[v];
-            }
+            for (std::size_t i = 0; i < 3; ++i) n[i] = length > 0 ? n[i] / length : (i == 2 ? 1.0f : 0.0f);
         }
         return mesh;
     }
@@ -1251,10 +1260,14 @@ namespace ogc::gamebryo
                 all = {};
                 for (const auto* object : *job.objects) {
                     Transform place{ ogc::NgioReferenceRotation(object->angles), {}, object->scale };
+                    const Transform turn{ place.rotation, {}, 1 };
                     for (std::size_t k = 0; k < 3; ++k) place.translation[k] = object->position[k] - origin[k];
                     auto shapes = models.at(object->model).shapes;
                     for (auto& shape : shapes) {
-                        for (auto& vertex : shape.vertices) vertex.position = place(vertex.position);
+                        for (auto& vertex : shape.vertices) {
+                            vertex.position = place(vertex.position);
+                            vertex.normal = turn(vertex.normal);
+                        }
                         DropBuried(shape, world, origin);
                     }
                     if (cityObjects.contains(object) && IsFlat(models.at(object->model).shapes)) {
@@ -1264,10 +1277,10 @@ namespace ogc::gamebryo
                     }
                     const float size = models.at(object->model).size * object->scale;
                     const bool rock = object->model.find("rocks\\") != std::string::npos;
-                    const float detail = rock ? std::max(kDetail, size / kParts) :
-                        cityObjects.contains(object) ? std::max(kCityDetail, size / kCityParts) :
-                        std::max(kFineDetail, size / kFineParts);
-                    const auto mesh = SimplifyModel(shapes, coarser * detail);
+                    const float error = rock ? std::max(kError, size / kParts) :
+                        cityObjects.contains(object) ? std::max(kCityError, size / kCityParts) :
+                        std::max(kFineError, size / kFineParts);
+                    const auto mesh = SimplifyModel(shapes, coarser * error);
                     const auto first = all.vertices.size();
                     if (first + mesh.vertices.size() > 65535 || all.triangles.size() + mesh.triangles.size() > 65535) {
                         return false;

@@ -6,7 +6,6 @@
 #include "ogc/collision/NgioCollisionWorld.h"
 #include "ogc/gamebryo/Objects.h"
 
-#include <meshoptimizer.h>
 
 #include <algorithm>
 #include <cmath>
@@ -896,42 +895,10 @@ namespace ogc::gamebryo
 
         // Our own model: fewer triangles, with the colours of its textures at the points. As
         // many go as leave it within `error` units of the real one, but not below kFewest.
-        std::vector<ModelShape> Simplified(const std::vector<ModelShape>& shapes, float error, std::size_t fewest = kFewest)
+        std::vector<ModelShape> SimplifiedModel(const std::vector<ModelShape>& shapes, float error, std::size_t fewest = kFewest)
         {
-            struct Point
-            {
-                std::array<float, 3> color{};
-                float count{};
-            };
-            // One point for all that are at one place, or each part would keep its own edges.
-            std::map<std::array<float, 3>, std::uint32_t> known;
-            std::vector<std::array<float, 3>> positions;
-            std::vector<Point> points;
-            std::vector<unsigned> indices;
-            for (const auto& shape : shapes) {
-                for (const auto& triangle : shape.triangles) {
-                    std::array<unsigned, 3> corner{};
-                    bool good = true;
-                    for (std::size_t k = 0; k < 3; ++k) {
-                        const auto& vertex = shape.vertices[triangle[k]];
-                        for (const float value : vertex.position) good &= std::isfinite(value);
-                        if (!good) break;
-                        const auto [found, added] = known.try_emplace(vertex.position, std::uint32_t(positions.size()));
-                        if (added) {
-                            positions.push_back(vertex.position);
-                            points.emplace_back();
-                        }
-                        corner[k] = found->second;
-                        for (std::size_t c = 0; c < 3; ++c) points[corner[k]].color[c] += vertex.color[c];
-                        points[corner[k]].count += 1;
-                    }
-                    if (!good || corner[0] == corner[1] || corner[1] == corner[2] || corner[0] == corner[2]) continue;
-                    indices.insert(indices.end(), corner.begin(), corner.end());
-                }
-            }
+            const auto [positions, originals, indices] = Simplify(shapes, error, fewest, false);
             if (indices.empty()) return {};
-            indices.resize(meshopt_simplify(indices.data(), indices.data(), indices.size(), positions[0].data(), positions.size(),
-                sizeof positions[0], std::min(fewest * 3, indices.size()), error, meshopt_SimplifyErrorAbsolute, nullptr));
 
             // A point has a normal for each of the six ways its triangles face: edges stay sharp.
             ModelShape out;
@@ -956,7 +923,11 @@ namespace ogc::gamebryo
                     if (added) {
                         ShapeVertex v;
                         v.position = positions[index];
-                        for (std::size_t i = 0; i < 3; ++i) v.color[i] = points[index].color[i] / points[index].count;
+                        v.color = {};
+                        for (const auto* original : originals[index]) {
+                            for (std::size_t i = 0; i < 3; ++i) v.color[i] += original->color[i];
+                        }
+                        for (auto& value : v.color) value /= float(originals[index].size());
                         v.uv = { 0.5f, 0.5f };
                         out.vertices.push_back(v);
                     }
@@ -1056,7 +1027,7 @@ namespace ogc::gamebryo
             if (!left.triangles.empty()) out.push_back(std::move(left));
         }
         PaintModel(trunk, assets, notes);
-        for (auto& shape : Simplified(trunk, error, kTrunk)) out.push_back(std::move(shape));
+        for (auto& shape : SimplifiedModel(trunk, error, kTrunk)) out.push_back(std::move(shape));
         return out;
     }
 
@@ -1253,7 +1224,7 @@ namespace ogc::gamebryo
                 const auto real = shapes;
                 PaintModel(shapes, assets, model.notes);
                 model.made = true;
-                model.shapes = Simplified(shapes, detail.error / std::max(biggest.at(path), 0.1f));
+                model.shapes = SimplifiedModel(shapes, detail.error / std::max(biggest.at(path), 0.1f));
                 PaintAnew(model, path, real, biggest.at(path), skins, detail);
             } catch (const std::runtime_error& error) {
                 model.shapes.clear();
