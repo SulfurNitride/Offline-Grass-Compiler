@@ -1,5 +1,17 @@
 # Research log
 
+## 2026-12-25: what New Vegas grass costs with multisampling, and a white patch in the free camera
+
+Black Mountain towards the Strip, 3840x2160, no frame cap, grass to 12 cells, medians, one run each.
+
+- **Confirmed:** density 4 costs 2.62 ms a frame with 8x multisampling, 0.45 ms with none, and 0.35 ms at 1280x720 with none. So here the time
+  goes to the graphics card's multisampling, not to the processor or the number of draws.
+- **Confirmed**, 8x: density 2 costs 0.93 ms, density 1 0.5 to 0.7 ms (other runs), density 4 with `ThinWithDistance=1` 0.55 ms.
+- **Confirmed:** in a play session with a 120 Hz frame cap, frames went from 8.3 to 16.7 ms at such a view, and back when grass was turned off.
+- **Confirmed:** with the free camera (`tfc`) far from the player, the loaded cells around the player are drawn in the fog's colour. The game does
+  this with neither our plugin nor our distant view. With the player at the camera the ground is complete.
+- **Unknown:** which part of drawing grass makes multisampling so dear, and whether it can be avoided without a change in the picture.
+
 ## 2026-12-25 - New Vegas: the noise over distant land, and its archives
 
 The running program 1.4.0.525 and `shaderpackage019.sdp`: [land](experiments/E-fnv-land-lod.md#as-bright-as-the-ground-near-the-player),
