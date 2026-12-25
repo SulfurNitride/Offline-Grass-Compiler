@@ -20,9 +20,14 @@ namespace ogc::gamebryo
 namespace
 {
     constexpr const char* kUsage =
-        " --out FOLDER [options] PLUGIN...\n"
+        " --out FOLDER [options] --game FOLDER\n"
+        "   or: --out FOLDER [options] PLUGIN...\n"
         "                          [--loose DATA_FOLDER | --bsa FILE]...\n"
         "  Plugins in load order; asset sources with the winning one first.\n"
+        "  --game FOLDER           the installed game: its active plugins, archives, files and [Grass] settings\n"
+        "  --plugins-txt FILE      with --game: the list of active plugins, when it is not found\n"
+        "  --ini-folder FOLDER     with --game: the folder of the game's INI files, when it is not found\n"
+        "  --help                  this text\n"
         "  --worldspace NAME       only this one, and --out names a file\n"
         "  --arguments FILE        more arguments, one per line\n"
         "  --density N             plants per area, 1 = as the game (default 1)\n"
@@ -42,11 +47,62 @@ namespace
     {
         using runtime_error::runtime_error;
     };
+
+    // What an installed game loads, in the order of the Mod Organizer window
+    // (mo2-plugin/offline_grass_compiler/cache_window.py).
+    std::vector<std::string> InstalledArguments(const Game& game, const InstalledGame& installed)
+    {
+        std::vector<std::string> arguments;
+        for (const auto& [option, key] : { std::pair{ "--texture-threshold", "fTexturePctThreshold" },
+                 std::pair{ "--grasses-per-texture", "iMaxGrassTypesPerTexure" },  // the game's spelling
+                 std::pair{ "--min-grass-size", "iMinGrassSize" } }) {
+            if (const auto value = installed.Setting("Grass", key); value && !value->empty()) {
+                arguments.insert(arguments.end(), { option, *value });
+            }
+        }
+        for (const auto& plugin : installed.plugins) arguments.push_back(plugin.string());
+        arguments.insert(arguments.end(), { "--loose", installed.data.string() });
+        // A plugin's archives start with its name, and a later plugin wins. The
+        // game's own come last.
+        std::vector<std::string> archives;
+        const auto add = [&](const std::string& start) {
+            for (const auto& [name, path] : installed.files) {
+                if (name.ends_with(".bsa") && !name.ends_with(" - invalidation.bsa") && name.starts_with(start) &&
+                    std::find(archives.begin(), archives.end(), path.string()) == archives.end()) {
+                    archives.push_back(path.string());
+                }
+            }
+        };
+        for (auto plugin = installed.plugins.rbegin(); plugin != installed.plugins.rend(); ++plugin) {
+            auto name = plugin->stem().string();
+            std::transform(name.begin(), name.end(), name.begin(),
+                [](char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; });
+            add(name);
+        }
+        add(game.archives);
+        add("update.bsa");
+        for (const auto& path : archives) arguments.insert(arguments.end(), { "--bsa", path });
+        for (const auto& note : installed.notes) std::puts(("note: " + note).c_str());
+        std::puts((std::to_string(installed.plugins.size()) + " plugins from " + installed.pluginsTxt.string() + ", " +
+            std::to_string(archives.size()) + " archives, " + installed.data.string()).c_str());
+        return arguments;
+    }
 }
 
 int RunCompiler(const Game& game, int argc, char** argv)
 try {
     std::vector<std::string> arguments(argv + 1, argv + argc);
+    if (std::find(arguments.begin(), arguments.end(), "--help") != arguments.end()) {
+        std::cout << "usage: " << game.program << kUsage;
+        return 0;
+    }
+    if (game.installed) {
+        if (const auto installed = TakeInstalledGame(*game.installed, arguments)) {
+            const auto more = InstalledArguments(game, *installed);
+            // First, so that what the user gives wins.
+            arguments.insert(arguments.begin(), more.begin(), more.end());
+        }
+    }
     Settings settings;
     settings.textureThreshold = game.textureThreshold;
     std::string worldspace, out, missing, lod;

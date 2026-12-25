@@ -7,6 +7,7 @@ add_library(
     src/records/BaseObjectRecords.cpp
     src/records/EnableStateGraph.cpp
     src/records/GrassRecords.cpp
+    src/records/InstalledGame.cpp
     src/records/LandscapeRecords.cpp
     src/records/LargeReferenceOccurrences.cpp
     src/records/LoadOrder.cpp
@@ -134,6 +135,7 @@ if(BUILD_TESTING)
     ogc_add_test(offline_nif_compressed_mesh_geometry_tests tests/nif/NifCompressedMeshGeometryTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_base_object_records_tests tests/records/BaseObjectRecordsTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_enable_state_graph_tests tests/records/EnableStateGraphTests.cpp OfflineGrass::Core)
+    ogc_add_test(offline_installed_game_tests tests/records/InstalledGameTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_large_reference_occurrences_tests tests/records/LargeReferenceOccurrencesTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_physical_reference_index_tests tests/records/PhysicalReferenceIndexTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_winning_record_index_tests tests/records/WinningRecordIndexTests.cpp OfflineGrass::Core)

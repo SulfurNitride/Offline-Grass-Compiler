@@ -148,7 +148,7 @@ namespace ogc
                 }
 
                 std::error_code statusError;
-                const auto status = std::filesystem::symlink_status(
+                const auto status = std::filesystem::status(
                     entry->second.filePath,
                     statusError);
                 if (statusError || !std::filesystem::is_regular_file(status)) {
@@ -385,16 +385,20 @@ namespace ogc
         while (iterator != end) {
             const auto entryPath = iterator->path();
             const auto relativePath = entryPath.lexically_relative(root);
-            const auto status = iterator->symlink_status(error);
+            auto status = iterator->symlink_status(error);
             if (error) {
                 return { {}, "failed to inspect loose asset entry" };
             }
+            // Vortex can put mods into Data as links to files. Links to folders
+            // are not followed: they can lead in circles.
             if (std::filesystem::is_symlink(status)) {
-                if (iterator->is_directory(error) && !error) {
+                status = iterator->status(error);
+                error.clear();
+                if (std::filesystem::is_directory(status)) {
                     iterator.disable_recursion_pending();
                 }
-                error.clear();
-            } else if (std::filesystem::is_regular_file(status) &&
+            }
+            if (std::filesystem::is_regular_file(status) &&
                        (IsBelow(relativePath, "meshes") ||
                         (textures && (IsBelow(relativePath, "textures") ||
                             IsBelow(relativePath, "distantlod") ||

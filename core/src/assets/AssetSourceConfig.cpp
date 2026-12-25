@@ -151,7 +151,7 @@ namespace ogc
                 }
             }
             else {
-                const auto status = std::filesystem::symlink_status(
+                const auto status = std::filesystem::status(
                     specification.path,
                     error);
                 if (error || !std::filesystem::is_regular_file(status)) {

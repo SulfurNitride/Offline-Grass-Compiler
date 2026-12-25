@@ -54,6 +54,7 @@ jobs:
         run: |
           ctest --test-dir build/ci -C Release --output-on-failure -j4
           python mo2-plugin/tests/test_log_text.py
+          OGC_BIN="$PWD/build/ci" node --test vortex-extension/tests/build.test.js
       - name: Collect
         run: |
           mkdir out
@@ -109,11 +110,13 @@ jobs:
       - name: Package
         run: |
           chmod +x in/compilers-linux/*
-          scripts/package-mo2-plugin.sh ${{ matrix.game }} "$PWD/in/compilers-linux" \
-            "$PWD/in/compilers-windows" "$PWD/in/game-plugin/${{ matrix.dll }}"
+          for kind in mo2-plugin vortex-extension; do
+            scripts/package-$kind.sh ${{ matrix.game }} "$PWD/in/compilers-linux" \
+              "$PWD/in/compilers-windows" "$PWD/in/game-plugin/${{ matrix.dll }}"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: mo2-${{ matrix.game }}
+          name: packages-${{ matrix.game }}
           path: dist/*.zip
           if-no-files-found: error
       - name: Draft release
@@ -136,8 +139,8 @@ jobs:
           esac
           # The compilers alone, for the command line.
           tar -czf "dist/OfflineGrassCompiler-$label-$version-linux-x64.tar.gz" \
-            -C "$PWD" LICENSE -C in/compilers-linux $programs
-          mkdir win && cp LICENSE win/
+            -C "$PWD" LICENSE -C "$PWD/docs" COMMAND_LINE.md -C "$PWD/in/compilers-linux" $programs
+          mkdir win && cp LICENSE docs/COMMAND_LINE.md win/
           for program in $programs; do cp "in/compilers-windows/$program.exe" win/; done
           (cd win && zip -q "../dist/OfflineGrassCompiler-$label-$version-windows-x64.zip" *)
           cd dist

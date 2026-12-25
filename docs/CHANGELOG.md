@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-24 - Vortex, and an easier command line
+
+- New: a [Vortex extension](../vortex-extension/README.md) for each game, asked for by users. It builds from the Mods page and installs the result
+  as a mod. In Vortex 2.12.0 on Linux its grass was byte for byte that of the command line; not tested on Windows.
+- New: `--game FOLDER` in all compilers reads an installed game: its active plugins in order, archives, loose files and INI files, on Windows
+  and in Proton. With mods in the Data folder it gave the same files as the Mod Organizer arguments on one list for each game.
+- New: [a guide to the command line](COMMAND_LINE.md), also in the downloads.
+- Fixed: loose files and archives that are symbolic links were skipped or refused. They are read now, as Vortex can deploy mods this way.
+
 ## 2026-12-24 - Oblivion 1.0.2
 
 - Releases all entries for Oblivion since 1.0.1: the crash while loading, the blinking grass and the garbled plants.

@@ -8,6 +8,8 @@ inline ogc::gamebryo::Game Oblivion()
 {
     ogc::gamebryo::Game game;
     game.program = "oblivion_grass_compiler";
+    game.installed = ogc::InstalledOblivion();
+    game.archives = "oblivion - ";
     game.extension = ".obgrass";
     game.magic = ogc::gamebryo::kOblivionMagic;
     game.rules.textureLayers = 8;

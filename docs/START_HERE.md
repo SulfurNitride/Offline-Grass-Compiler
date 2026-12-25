@@ -11,6 +11,7 @@ it is in the [README](../README.md); what works today is in
 | `core/` | What every game shares, C++20: plugins, settings, archives, models, collision. `gamebryo/` is the whole compiler for the games without grass files of their own; `Game.h` lists how they differ. |
 | `skyrim/` | Skyrim: `offline_compile_plan` writes `Grass/*.cgid`. In `oracle/`, an SKSE plugin and scripts that record what the real game does; the compiler does not need it. |
 | `mo2-plugin/` | The Mod Organizer 2 windows, one per game, that run a compiler and install the result. Python, PyQt6. |
+| `vortex-extension/` | The same for Vortex, smaller, in JavaScript. See its [README](../vortex-extension/README.md). |
 | `scripts/` | Builds, packaging, and the output lock. |
 | `fallout-nv/` | Fallout: New Vegas: compiler, game plugin and research plugin. See its [README](../fallout-nv/README.md). |
 | `oblivion/` | Oblivion: compiler, game plugin and research plugin. See its [README](../oblivion/README.md). |
@@ -18,7 +19,7 @@ it is in the [README](../README.md); what works today is in
 | `docs/` | See the [index](INDEX.md). |
 
 A new game gets its own folder beside `skyrim/`, a line in the top
-`CMakeLists.txt`, `scripts/version.sh`, `scripts/package-mo2-plugin.sh` and
+`CMakeLists.txt`, `scripts/version.sh`, `scripts/package-mo2-plugin.sh`, `scripts/package-vortex-extension.sh` and
 `.github/workflows/build.yml`. Move code into `core/` when a second game needs it.
 
 ## How a Skyrim build runs
@@ -75,6 +76,7 @@ decision, `E-…` an experiment. Decisions up to 0120 are in
 cmake -S . -B build/linux && cmake --build build/linux -j
 (cd build/linux && ctest -j8)
 python3 mo2-plugin/tests/test_log_text.py
+OGC_BIN=build/linux node --test vortex-extension/tests/build.test.js
 ```
 
 **The output lock** builds every mode on three load orders and compares
@@ -99,12 +101,13 @@ the command is in [its README](../mo2-plugin/README.md#test).
 
 **Release binaries** come from `scripts/build-compiler-linux.sh` (runs on older
 systems) and `scripts/build-compiler-windows.sh`; `scripts/package-mo2-plugin.sh`
-makes the zip. A local build is not fit for release.
+and `scripts/package-vortex-extension.sh` make the zips. A local build is not fit for release.
 
 ## Adding things
 
 - **An option:** `CompilePlanCli.{h,cpp}` (with its help text and test), then
-  the stage that uses it. The MO2 plugin's side is `runner.py`.
+  the stage that uses it. The MO2 plugin's side is `runner.py`, Vortex' is
+  `build.js`.
 - **A mode or a rule for objects:** `collision/`, and a row in
   `scripts/hash-lock.sh`.
 - **New engine behaviour:** measure it in the game first, with

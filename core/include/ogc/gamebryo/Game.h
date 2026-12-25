@@ -5,10 +5,12 @@
 #include "ogc/assets/AssetProvider.h"
 #include "ogc/collision/NgioCollisionWorld.h"
 #include "ogc/nif/NifBlockDirectory.h"
+#include "ogc/records/InstalledGame.h"
 #include "ogc/records/PluginScanner.h"
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -41,6 +43,8 @@ namespace ogc::gamebryo
     struct Game
     {
         std::string program;    // "fnv_grass_compiler"
+        std::optional<InstalledGameLayout> installed;  // for --game
+        std::string archives;   // how the names of the game's own archives start, in lower case
         std::string extension;  // of a cache file
         std::uint32_t magic{};  // of a cache file
         Rules rules;

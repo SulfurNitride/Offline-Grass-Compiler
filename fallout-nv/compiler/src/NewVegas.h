@@ -8,6 +8,8 @@ inline ogc::gamebryo::Game NewVegas()
 {
     ogc::gamebryo::Game game;
     game.program = "fnv_grass_compiler";
+    game.installed = ogc::InstalledNewVegas();
+    game.archives = "fallout - ";
     game.extension = ".fnvgrass";
     game.magic = ogc::gamebryo::kNewVegasMagic;
     // Static, animated static, trees, terrain, ground. Not: clutter and props

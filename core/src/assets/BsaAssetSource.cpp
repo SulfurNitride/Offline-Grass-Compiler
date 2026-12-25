@@ -406,7 +406,7 @@ namespace ogc
         }
 
         std::error_code statusError;
-        const auto status = std::filesystem::symlink_status(
+        const auto status = std::filesystem::status(
             archivePath,
             statusError);
         if (statusError || !std::filesystem::is_regular_file(status)) {

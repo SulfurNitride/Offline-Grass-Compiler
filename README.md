@@ -47,17 +47,20 @@ into a BSA with an empty ESL plugin (one archive instead of thousands of
 files; light plugins do not count toward the plugin limit). Packed caches
 need NGIO's *Only-load-from-cache* on. See [mo2-plugin](mo2-plugin/README.md).
 
+**Vortex:** drop `OfflineGrassCompiler-Skyrim-…-Vortex.zip` on Vortex' *Extensions*
+page and restart it, then press *Build grass* on the *Mods* page. There is one
+for each game. See [vortex-extension](vortex-extension/README.md).
+
 **Command line:**
 
 ```sh
-python3 scripts/mo2-compile-args.py "/path/to/MO2 instance" "Profile" > inputs.txt
-offline_compile_plan --mode object-aware --generate-grass /abs/path/Grass @inputs.txt
+offline_compile_plan --mode object-aware --ngio-extend-grass-count --game "/path/to/Skyrim Special Edition" --generate-grass /full/path/Grass
 ```
 
-Use `--mode engine-matching` for Match Vanilla, add `--ngio-grass-cliffs`
-for cliffs or `--improved` for Improved. `--only-worldspaces` and `--skip-worldspaces` choose what is built;
-`offline_compile_plan --list-worldspaces @inputs.txt` lists what there is. `offline_compile_plan --help` lists every option. In game, keep
-NGIO installed with *Use-grass-cache* on.
+**[The command line guide](docs/COMMAND_LINE.md)** has examples for Windows and Linux and
+for all three games, the options, and how to use it with Mod Organizer.
+
+In game, keep NGIO installed with *Use-grass-cache* on.
 
 ## Slow writing on Windows
 

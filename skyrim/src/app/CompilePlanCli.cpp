@@ -1,11 +1,15 @@
 #include "ogc/app/CompilePlanCli.h"
 
+#include "ogc/records/InstalledGame.h"
+
 #include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
+#include <set>
 #include <limits>
 #include <new>
 #include <string>
@@ -17,11 +21,18 @@ namespace ogc
     namespace
     {
         constexpr std::string_view kUsage =
-            "Usage: offline_compile_plan [OPTIONS] PLUGIN...\n"
+            "Usage: offline_compile_plan [OPTIONS] --game FOLDER\n"
+            "       offline_compile_plan [OPTIONS] PLUGIN...\n"
             "\n"
             "Options:\n"
             "  -h, --help                         Show this help and exit.\n"
             "      --version                      Show the compiler version and exit.\n"
+            "      --game FOLDER                   The installed game: use its active plugins,\n"
+            "                                      archives, loose files and INI files.\n"
+            "      --plugins-txt FILE              With --game: the game's plugins.txt, when it is\n"
+            "                                      not found.\n"
+            "      --ini-folder FOLDER             With --game: the folder with Skyrim.ini, when it\n"
+            "                                      is not found.\n"
             "      --mode engine-matching          Required (or object-aware). Reproduce the\n"
             "                                      stock engine's grass caches as NGIO's\n"
             "                                      PrecacheGrass sweep writes them.\n"
@@ -78,7 +89,7 @@ namespace ogc
             "                                      every stage and require identical bytes.\n"
             "      --generate-grass OUTPUT_GRASS_DIR\n"
             "                                      Required. Write the CGID files here.\n"
-            "      --asset-source SPEC              Required. loose=DIR or bsa=ARCHIVE source;\n"
+            "      --asset-source SPEC              Required without --game. loose=DIR or bsa=ARCHIVE source;\n"
             "                                      repeat in highest-to-lowest priority order.\n"
             "      --replace-existing              Permit replacement of exact planned leaves.\n"
             "      --ngio-extend-grass-count       Emulate NGIO Extend-grass-count=true: open a\n"
@@ -91,7 +102,8 @@ namespace ogc
             "                                      (engine key: iMaxGrassTypesPerTexure).\n"
             "      --texture-pct-threshold F       Override fTexturePctThreshold with finite float F.\n"
             "\n"
-            "Options must precede the explicit plugin load order (at least one plugin).\n"
+            "Options must precede the explicit plugin load order (at least one plugin,\n"
+            "without --game).\n"
             "All winning primary-LAND jobs that NGIO's schedule loads are built, in every\n"
             "worldspace unless --only-worldspaces or --skip-worldspaces is given.\n"
             "Successful help/version output is human-readable control\n"
@@ -107,6 +119,50 @@ namespace ogc
                 text.data(), text.data() + text.size(), value);
             return parsed.ec == std::errc{} &&
                 parsed.ptr == text.data() + text.size();
+        }
+
+        // An installed game's inputs, in the order of the Mod Organizer plugin
+        // (mo2-plugin/offline_grass_compiler/inputs.py).
+        std::vector<std::string> InstalledArguments(const InstalledGame& game)
+        {
+            std::vector<std::string> arguments;
+            arguments.insert(arguments.end(), { "--asset-source", "loose=" + game.data.string() });
+            std::set<std::filesystem::path> listed;
+            const auto archive = [&](const std::string& name) {
+                const auto* path = game.File(name);
+                if (path && listed.insert(*path).second) {
+                    arguments.insert(arguments.end(), { "--asset-source", "bsa=" + path->string() });
+                }
+            };
+            const auto stem = [](const std::string& plugin) {
+                return plugin.substr(0, plugin.rfind('.'));
+            };
+            for (auto plugin = game.order.rbegin(); plugin != game.order.rend(); ++plugin) {
+                archive(stem(*plugin) + ".bsa");
+                archive(stem(*plugin) + " - Textures.bsa");
+            }
+            std::vector<std::string> own;
+            for (const auto* key : { "sResourceArchiveList", "sResourceArchiveList2" }) {
+                const auto list = game.Setting("Archive", key).value_or("");
+                for (std::size_t at = 0; at < list.size();) {
+                    const auto end = std::min(list.find(',', at), list.size());
+                    const auto first = list.find_first_not_of(" \t", at);
+                    const auto last = list.find_last_not_of(" \t,", end);
+                    if (first < end) own.push_back(list.substr(first, last - first + 1));
+                    at = end + 1;
+                }
+            }
+            for (auto name = own.rbegin(); name != own.rend(); ++name) archive(*name);
+            for (const auto& ini : game.inis) {
+                arguments.insert(arguments.end(), { "--settings-ini", ini.string() });
+            }
+            for (const auto& plugin : game.order) {
+                if (const auto* ini = game.File(stem(plugin) + ".ini")) {
+                    arguments.insert(arguments.end(), { "--settings-ini", ini->string() });
+                }
+            }
+            for (const auto& plugin : game.plugins) arguments.push_back(plugin.string());
+            return arguments;
         }
 
         CompilePlanCliParseResult Failure(
@@ -550,11 +606,21 @@ namespace ogc
                     }
                 }
             }
+            const auto installed = TakeInstalledGame(InstalledSkyrim(), storage);
+            if (installed) {
+                const auto more = InstalledArguments(*installed);
+                storage.insert(storage.end(), more.begin(), more.end());
+                for (const auto& note : installed->notes) {
+                    std::cerr << "note: " << note << "\n";
+                }
+            }
             std::vector<std::string_view> arguments(
                 storage.begin(), storage.end());
             return ParseCompilePlanCliArguments(arguments);
         } catch (const std::bad_alloc&) {
             return AllocationFailure();
+        } catch (const std::exception& error) {  // of --game
+            return Invalid(0, error.what());
         }
     }
 

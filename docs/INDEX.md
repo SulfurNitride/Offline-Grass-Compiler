@@ -3,6 +3,7 @@
 | Read | For |
 |---|---|
 | [START_HERE](START_HERE.md) | how the code is laid out, building, testing |
+| [COMMAND_LINE](COMMAND_LINE.md) | using the compilers without a mod manager |
 | [STATUS](STATUS.md) | what works, what does not, open questions |
 | [ROADMAP](ROADMAP.md) | the next games and their steps |
 | [CHANGELOG](CHANGELOG.md) | what changed and when |
