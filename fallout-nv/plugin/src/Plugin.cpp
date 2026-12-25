@@ -7,6 +7,7 @@
 #include "ogc/gamebryo/Instancing.h"
 
 #include "DistantArchives.h"
+#include "DistantLoading.h"
 #include "ObjectChange.h"
 #include "TextureList.h"
 
@@ -42,6 +43,7 @@ extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NvseInterface* nvse)
     objectChange.on = GetPrivateProfileIntA("DistantObjects", "ChangeAtOnce", 1, kSettingsFile) != 0;
     ReadInstancingSettings(true, false, 2);
     if (!ShowInsideOfCities()) Log("the inside of cities will not be seen from afar: another plugin changed the game there");
+    if (!HoldDroppedTasks()) Log("the loading of distant land is left as it is: another plugin changed it");
     if (!RepairTextureList()) Log("the game's texture list is left as it is: another plugin changed it");
     auto* messaging = static_cast<NvseMessaging*>(nvse->QueryInterface(kMessagingInterface));
     return messaging && messaging->RegisterListener(nvse->GetPluginHandle(), "NVSE", OnMessage);

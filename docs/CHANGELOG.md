@@ -2,7 +2,9 @@
 
 ## 2026-12-25 - New Vegas 1.1.0
 
-- Releases all entries for New Vegas since 1.0.0: the distant view, distant grass drawn with instancing, and the repaired crash. Not in Vortex yet.
+- Releases all entries for New Vegas since 1.0.0: the distant view, distant grass drawn with instancing, and two repaired crashes. Not in Vortex yet.
+- Fixed before the release: the game crashed when the camera moved fast over our distant view. It used a loading task that a thread
+  had just freed; the plugin holds it. [Cause](experiments/E-fnv-block-crash.md).
 
 ## 2026-12-25 - New Vegas: brighter match and smaller files. Oblivion: better distant objects
 

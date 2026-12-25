@@ -10,6 +10,30 @@ namespace
 {
     NvseConsole* console;
 
+    // `fly X Y Z` moves the free camera (after `cmd tfc`), in units per second. A hidden
+    // game gets no key presses. docs/experiments/E-fnv-block-crash.md
+    float flying[3];
+
+    bool Fly(const Step& step)
+    {
+        if (step.verb != "fly") return false;
+        std::sscanf(step.text.c_str(), "%f %f %f", &flying[0], &flying[1], &flying[2]);
+        const auto* at = reinterpret_cast<const float*>(*kPlayer + kFreeCamera);
+        Log("%llu fly %s from %.0f %.0f %.0f", frame, step.text.c_str(), at[0], at[1], at[2]);
+        return true;
+    }
+
+    void MoveCamera()
+    {
+        static long long before;
+        const auto now = Now();
+        auto* at = reinterpret_cast<float*>(*kPlayer + kFreeCamera);
+        for (int i = 0; i < 3 && before != 0; ++i) {
+            at[i] += flying[i] * float(now - before) / 1e6f;
+        }
+        before = now;
+    }
+
     void OnMessage(NvseMessage* message)
     {
         static bool ready;
@@ -17,6 +41,7 @@ namespace
             ready = HookGrass();
         } else if (message->type == kMainGameLoop && ready) {
             OnFrame();
+            MoveCamera();
         }
     }
 }
@@ -35,6 +60,7 @@ extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NvseInterface* nvse)
         return false;
     }
     console = static_cast<NvseConsole*>(nvse->QueryInterface(kConsoleInterface));
+    gameStep = Fly;
     runCommand = [](const char* line) { return console->RunScriptLine(line, nullptr); };
     auto* messaging = static_cast<NvseMessaging*>(nvse->QueryInterface(kMessagingInterface));
     Log("loaded, %zu steps", steps.size());

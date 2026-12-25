@@ -1,5 +1,11 @@
 # Research log
 
+## 2026-12-25 - New Vegas frees a distant block's loading task while it drops it
+
+**Confirmed:** 0x0044AC40 waits for the thread that loads a distant block without holding the task; the thread's last release frees it, and
+the game goes on with it (0x0044AD6B, 0x0044DD9D). 11 of 11 runs of `dash.py` crashed, 0 of 3 with the task held.
+[Experiment](experiments/E-fnv-block-crash.md).
+
 ## 2026-12-25 - New Vegas: textures without a name, and freed ones in a list
 
 - **Confirmed:** New Vegas takes the name of a texture in an archive from the path before its data. Without it, it loads the texture again for
