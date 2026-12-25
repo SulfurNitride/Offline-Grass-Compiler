@@ -209,6 +209,9 @@ function compilerArguments(game, options, where, outputFolder, ngio) {
   const parts = chosenParts(options);
   if (parts.length > 0) {
     args.push('--lod-parts', parts.join(','), '--lod', path.join(outputFolder, 'Distance'));
+    if (game.distanceArchive !== undefined) {
+      args.push('--lod-archive', path.join(outputFolder, 'Grass', game.distanceArchive));
+    }
     if (game.textures !== undefined) {
       args.push('--lod-textures', String(options.textures));
     }

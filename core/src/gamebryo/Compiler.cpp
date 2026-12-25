@@ -1,4 +1,5 @@
 // The command line program of the compilers for games without grass files.
+#include "ogc/assets/BsaWriter.h"
 #include "ogc/gamebryo/CacheWriter.h"
 #include "ogc/gamebryo/LandLod.h"
 #include "ogc/gamebryo/ObjectLod.h"
@@ -36,6 +37,9 @@ namespace
         "  --min-grass-size N      iMinGrassSize (80)\n"
         "  --center X Y --radius N only cells this near\n"
         "  --lod DATA_FOLDER       also make what is seen in the distance (not Fallout 4)\n"
+        "  --lod-archive PATH      pack it into PATH - Meshes.bsa and PATH - Textures.bsa. The game plugin loads\n"
+        "                          them from Data\\Grass (New Vegas). What a --loose folder has too stays in the --lod\n"
+        "                          folder: loose files win over archives\n"
         "  --lod-parts LIST        of it: land,objects,trees (default: all)\n"
         "  --lod-detail DETAIL     distant land and objects: high, medium or low (default medium; Fallout)\n"
         "  --lod-textures SIZE     colours of distant land: 512, 1024 or 2048 pixels (default 1024; Fallout)\n"
@@ -105,13 +109,13 @@ try {
     }
     Settings settings;
     settings.textureThreshold = game.textureThreshold;
-    std::string worldspace, out, missing, lod;
+    std::string worldspace, out, missing, lod, lodArchive;
     bool lodLand = true;
     ObjectLodParts lodParts;
     int lodTextures = 1024;
     auto lodDetail = LodDetail::medium;
         std::vector<std::filesystem::path> plugins;
-    std::vector<ogc::AssetSourcePtr> assets;
+    std::vector<ogc::AssetSourcePtr> assets, loose;  // `loose` are some of `assets`
     // "skipped [FILE] WHAT: WHY": the Mod Organizer window reads these lines.
     const auto skipped = [](const std::string& file, const std::string& what, const std::string& why) {
         return "skipped [" + file + "] " + what + ": " + why;
@@ -181,6 +185,9 @@ try {
         } else if (name == "--lod") {
             if (game.landLod == LandLod::none) throw Usage("--lod is not for this game");
             lod = text();
+        } else if (name == "--lod-archive") {
+            if (game.landLod != LandLod::nested) throw Usage("--lod-archive is for Fallout only");
+            lodArchive = text();
         } else if (name == "--lod-parts") {
             const auto list = text();
             lodLand = false;
@@ -212,7 +219,9 @@ try {
             lodDetail = detail == "high" ? LodDetail::high : detail == "medium" ? LodDetail::medium : LodDetail::low;
         } else if (name == "--loose") {
             const auto path = text();
-            source(ogc::CreateLooseDirectoryAssetSource(path, path, game.landLod != LandLod::none), path);
+            const auto created = ogc::CreateLooseDirectoryAssetSource(path, path, game.landLod != LandLod::none);
+            if (created) loose.push_back(created.source);
+            source(created, path);
         } else if (name == "--bsa") {
             const auto path = text();
             source(game.openArchive(path, path, 256u * 1024u * 1024u, game.landLod != LandLod::none), path);
@@ -224,6 +233,13 @@ try {
     }
     if (out.empty() || plugins.empty()) {
         throw Usage("--out and plugins are required");
+    }
+    if (!lodArchive.empty() && lod.empty()) throw Usage("--lod-archive needs --lod");
+    for (const char* folder : { "Meshes", "Textures" }) {
+        // All in them is packed and deleted.
+        if (!lodArchive.empty() && std::filesystem::exists(std::filesystem::path(lod) / folder)) {
+            throw Usage("--lod-archive: the --lod folder already has " + std::string(folder) + ". Delete it or choose another folder");
+        }
     }
     if (!lod.empty() && radius >= 0) throw Usage("--lod needs every cell, not --radius");
 
@@ -425,6 +441,22 @@ try {
     }
     if (anyLand && game.landLod == LandLod::one) WriteLandNoise(lod);
     if (anyObjects) WriteObjectTextures(lod);
+    if (!lodArchive.empty()) {
+        std::filesystem::create_directories(lod);
+        std::size_t kept = 0;
+        const auto isLoose = [&](const std::string& name) {
+            const auto path = ogc::NormalizeDataVirtualPath(name);
+            const bool found = std::any_of(loose.begin(), loose.end(), [&](const auto& source) {
+                return source->Read(path.path).status != ogc::AssetReadStatus::notFound;
+            });
+            kept += found;
+            return found;
+        };
+        for (const auto& path : ogc::PackBsa(lod, lodArchive, 104, threads, isLoose)) {
+            std::puts((stamp() + "wrote " + path.string() + ", " + std::to_string(std::filesystem::file_size(path)) + " bytes").c_str());
+        }
+        if (kept > 0) std::puts((stamp() + std::to_string(kept) + " distant files not packed: other mods have them as loose files, which win").c_str());
+    }
     if (!missing.empty()) {
         std::ofstream list(missing);
         for (const auto& [model, count] : allMissing) list << count << "\t" << model << "\n";

@@ -32,6 +32,7 @@ module.exports = {
       '[TerrainManager] of the game\'s INI files, and are made only for trees that a plugin marks "Has Tree LOD", ' +
       'as LOD packs do.' },
     details: ['medium', 'high', 'low'],
+    distanceArchive: 'Distance',
     textures: [1024, 512, 2048],
   },
   oblivion: {

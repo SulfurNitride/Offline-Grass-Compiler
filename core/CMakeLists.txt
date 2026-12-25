@@ -22,6 +22,7 @@ add_library(
     src/assets/AssetSourceConfig.cpp
     src/assets/Ba2AssetSource.cpp
     src/assets/BsaAssetSource.cpp
+    src/assets/BsaWriter.cpp
     src/nif/CollisionGeometry.cpp
     src/nif/NifBlockDirectory.cpp
     src/nif/NifCompressedMeshData.cpp
@@ -126,6 +127,7 @@ ogc_add_program(offline_visual_shape_report tools/VisualShapeReport.cpp OfflineG
 if(BUILD_TESTING)
     ogc_add_test(offline_asset_source_config_tests tests/assets/AssetSourceConfigTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_ba2_asset_source_tests tests/assets/Ba2AssetSourceTests.cpp OfflineGrass::Core)
+    ogc_add_test(offline_bsa_writer_tests tests/assets/BsaWriterTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_havok_packfile_tests tests/collision/HavokPackfileTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_ngio_collision_world_tests tests/collision/NgioCollisionWorldTests.cpp OfflineGrass::Core)
     ogc_add_test(offline_ngio_form_list_tests tests/collision/NgioFormListTests.cpp OfflineGrass::Core)

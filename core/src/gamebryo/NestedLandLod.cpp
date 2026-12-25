@@ -135,6 +135,25 @@ namespace ogc::gamebryo
             return data;
         }
 
+        // The game multiplies distant land by 0.55 + 0.8 * the red of a noise, which mods
+        // replace. The ground near the player has none (E-fnv-land-lod.md).
+        float NoiseOnLand(const std::vector<ogc::AssetSourcePtr>& assets, std::map<std::string, std::size_t>& notes)
+        {
+            constexpr float kGames = 1.079f;  // with the file of the base game
+            const auto path = ogc::NormalizeDataVirtualPath("textures\\effects\\noisemap.dds");
+            for (const auto& source : assets) {
+                const auto file = source->Read(path.path);
+                if (file.status == ogc::AssetReadStatus::notFound) continue;
+                const auto picture = file ? DecodeDds(file.bytes) : std::nullopt;
+                if (!picture) break;
+                std::uint64_t sum = 0;
+                for (std::size_t i = 0; i < picture->pixels.size(); i += 4) sum += picture->pixels[i];
+                return float(0.55 + 0.8 * double(sum) / (255.0 * double(picture->pixels.size() / 4)));
+            }
+            ++notes["noise over distant land not read: textures\\effects\\noisemap.dds"];
+            return kGames;
+        }
+
         std::vector<Color> Mirrored(std::vector<Color> pixels, int side)
         {
             for (auto row = pixels.begin(); row != pixels.end(); row += side) std::reverse(row, row + side);
@@ -232,8 +251,9 @@ namespace ogc::gamebryo
         };
         const std::size_t fewer = detail == LodDetail::high ? 1 : detail == LodDetail::medium ? 2 : 4;
         const double rougher = detail == LodDetail::high ? 1.0 : detail == LodDetail::medium ? 1.5 : 2.0;
-        const auto look = LoadLandLook(game, world, assets);
+        auto look = LoadLandLook(game, world, assets);
         for (const auto& [note, count] : look.notes) notes[note] += count;
+        look.noise = NoiseOnLand(assets, notes);
         std::map<CellCoordinates, const PlacedCell*> plants;
         for (std::size_t i = 0; i < cells.size(); ++i) plants[cells[i]] = &placed[i];
         // The big ones first: none is left for one thread at the end.

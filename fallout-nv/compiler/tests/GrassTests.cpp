@@ -740,6 +740,19 @@ namespace
         const auto picture = DecodeDds(std::as_bytes(std::span(dds)));
         Check(picture && picture->width == 1024 && picture->pixels[0] > 50 && picture->pixels[1023 * 4] == 0,
             "the first column is the east");
+        // The game multiplies distant land by 0.55 + 0.8 * noise. White noise: 1.35, the game's own: 1.079.
+        const auto white = EncodeDds(Picture{ 4, 4, std::vector<std::uint8_t>(64, 255) }, false, 1);
+        const auto noise = ogc::CreateInMemoryAssetSource("noise", { { "textures\\effects\\noisemap.dds",
+            { std::as_bytes(std::span(white)).begin(), std::as_bytes(std::span(white)).end() } } });
+        const std::string warning = "noise over distant land not read: textures\\effects\\noisemap.dds";
+        const auto warned = notes[warning];
+        WriteLandLod(folder, NewVegas(), world, {}, {}, { noise.source, assets.source }, 2, notes);
+        std::ifstream again(folder / "Textures/landscape/LOD/Test/Diffuse/Test.n.Level4.X0.Y0.dds", std::ios::binary);
+        const std::string darker{ std::istreambuf_iterator<char>(again), {} };
+        again.close();
+        const auto under = DecodeDds(std::as_bytes(std::span(darker)));
+        Check(warned == 1 && notes[warning] == 1 && picture && under &&
+            std::abs(float(under->pixels[0]) * 1.35f - float(picture->pixels[0]) * 1.079f) < 10, "as bright as the ground under the player's own noise");
         Check(std::filesystem::exists(folder / "Meshes/landscape/LOD/Test/Test.Level4.X0.Y0.nif") &&
             std::filesystem::exists(folder / "Textures/landscape/LOD/Test/Normals/Test.n.Level4.X0.Y0.dds"), "its files");
         std::filesystem::remove_all(folder);

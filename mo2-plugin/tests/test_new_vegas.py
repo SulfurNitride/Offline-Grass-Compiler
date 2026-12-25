@@ -148,18 +148,25 @@ def main(argv):
     check(("Distant objects need" in again._notes.text()) != has_fixes, f"asks for LOD Fixes only without it (has it: {has_fixes})")
     trees_on = cache_window.distant_trees_on(game, organizer)
     check(("bUseDistantTrees=1" in again._notes.text()) != trees_on, f"names the settings of distant trees if they are off (on: {trees_on})")
-    window = build(land=True, rocks=True, trees=True, textures=512, detail="low")
-    log = window._log.toPlainText()
-    lod = out / "Meshes/landscape/LOD/WastelandNV"
-    check(not messages and "--lod-parts land,objects,trees" in log and "--lod-textures 512" in log and "--lod-detail low" in log and
-          (out / "Textures/landscape/LOD").is_dir() and len(os.listdir(out / "Textures")) == 1 and len(list((lod / "Blocks").glob("*.nif"))) > 100,
-          f"installs distant land and objects {messages}")
-    marked = any(int(n) for n in re.findall(r"distant trees: (\d+)", log))
-    check((lod / "Trees/TreeTypes.lst").is_file() == marked, f"trees if a plugin marks them (does: {marked})")
+    # An earlier version left loose files.
+    old = out / "Meshes/landscape/LOD/WastelandNV/Blocks/old.nif"
+    old.parent.mkdir(parents=True)
+    old.touch()
     check(cache_window.inputs.file_owners(organizer, "", *game.distant_files)[0] == "Ain't That a Blade in the Grass",
           "finds mods with distant objects")
+    window = build(land=True, rocks=True, trees=True, textures=512, detail="low")
+    log = window._log.toPlainText()
+    # The names of folders and files stand in the archives as plain text.
+    archives = [out / f"Grass/Distance - {kind}.bsa" for kind in ("Meshes", "Textures")]
+    meshes, textures = (path.read_bytes()[:4 << 20] if path.is_file() else b"" for path in archives)
+    check(not messages and "--lod-parts land,objects,trees" in log and "--lod-textures 512" in log and "--lod-detail low" in log and
+          rb"textures\landscape\lod\wastelandnv\diffuse" in textures and rb"meshes\landscape\lod\wastelandnv\blocks" in meshes and
+          meshes.count(b"wastelandnv.level4.high.") > 100 and not old.exists(),
+          f"installs distant land and objects in two archives, without the old files {messages}")
+    marked = any(int(n) for n in re.findall(r"distant trees: (\d+)", log))
+    check((b"treetypes.lst" in meshes) == marked, f"trees if a plugin marks them (does: {marked})")
     build(land=False, rocks=False, trees=False)
-    check(not (out / "Meshes").exists() and not (out / "Textures").exists(), "what is no longer chosen goes away")
+    check(not any(path.exists() for path in archives), "what is no longer chosen goes away")
 
     # A damaged plugin record or archive is left out and named; the rest is built.
     fake = scratch / "skips.sh"

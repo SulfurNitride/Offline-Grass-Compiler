@@ -160,9 +160,28 @@ Read on 2026-12-23:
 - The gap is in models, as in Fallout 4: without `_lod.nif` an object is not there. LOD mods are mostly such
   models. Our Oblivion generator makes them itself.
 
+## As bright as the ground near the player
+
+- **Confirmed** (`shaderpackage019.sdp`, disassembled): the shaders of distant land, `SLS2003.pso`, `SLS2006.pso` and `SLS2082.pso`,
+  multiply its colour by 0.55 + 0.8 times the red of `textures\effects\NoiseMap.dds`. The ground near the player has no such factor.
+  Its mean is 1.079 with the game's file and 0.982 with that of the mod "Special Series - LOD Noise Texture".
+- **Confirmed** (`SLS2080.vso`, c4 and c5): the game also lays the distant texture over the **loaded** ground, from 6,963 units on and
+  fully from 9,626. So a difference is seen close by, and more loaded cells (`uGridsToLoad`) do not show the real ground.
+- We now divide by the mean of the file in the load order. Without one that can be read we take the game's, and say so.
+- **Confirmed** in game, five places at noon. The same views were taken with distant textures and without them (a private copy of the
+  shader), and the ground's mean colour compared where only the texture differs. 1.00 is the same brightness:
+
+  | | Goodsprings | Primm | Novac | dry lake | north | furthest off |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Viva New Vegas, before | 0.96 | 1.01 | 1.04 | 1.07 | 1.01 | 7% |
+  | Viva New Vegas, now | 0.99 | 0.96 | 1.01 | 1.00 | 0.99 | 5% |
+  | Extended, its own LOD packs | 0.98 | 0.95 | 0.97 | 0.96 | 0.90 | 10% |
+  | Extended, now | 0.99 | 0.95 | 1.00 | 1.00 | 1.00 | 5% |
+
+  "Before" is a build of 2026-12-24. **Unknown:** other hours and weathers; both kinds of ground get the same light, so little should change.
+
 ## Not done
 
 - **Unknown:** how the change of level looks in motion (only still pictures were compared), distant grass on it, and how it is on a slow graphics card.
 - **Unknown:** Fallout 3 and Tale of Two Wastelands.
-- **Unknown:** how much the noise the game lays over distant land darkens it. We do not correct for it.
 - Objects and trees.

@@ -104,8 +104,8 @@ installs it with the game plugin that shows it. The game needs xNVSE and the
   other changes in that file stay.
 - **Keep grass out of objects**: roads, rocks, buildings.
 
-**Distant view** is optional, off by default and work in progress. All of it takes about 3.9 GB, or
-2.2 GB with land textures of 512:
+**Distant view** is optional, off by default and work in progress. All of it takes about 2.3 GB,
+packed in two archives beside the grass:
 
 - **Land**: closer to the real shape than the game's, with the pattern of the ground. Low detail saves space and a little time.
 - **Objects**: rocks and buildings, also those without a model for the distance. Needs
@@ -113,7 +113,7 @@ installs it with the game plugin that shows it. The game needs xNVSE and the
 - **Trees**: only those that a plugin marks "Has Tree LOD", as LOD packs do. In the profile's INI files,
   `[TerrainManager]` needs `bUseDistantTrees=1` and `fTreeLoadDistance`, 40000 for example.
 
-The window says what is missing. Every build replaces the `Grass`, `Meshes` and `Textures` folders of
+What another mod has as loose files stays loose here too, because the game prefers those to archives. The window says what is missing. Every build replaces the `Grass`, `Meshes` and `Textures` folders of
 the output mod: keep nothing else in them.
 
 Build again after changing mods that touch land, grass or objects. The

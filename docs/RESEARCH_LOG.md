@@ -1,5 +1,14 @@
 # Research log
 
+## 2026-12-25 - New Vegas: the noise over distant land, and its archives
+
+The running program 1.4.0.525 and `shaderpackage019.sdp`: [land](experiments/E-fnv-land-lod.md#as-bright-as-the-ground-near-the-player),
+[archives](experiments/E-fnv-lod-archives.md).
+
+- **Confirmed:** distant land is multiplied by 0.55 + 0.8 times a noise texture that mods replace.
+- **Confirmed:** `OpenArchive` (0x00AF4BE0) also opens archives without a plugin; the first archive in the list wins, and loose files win
+  over it in a game with mods.
+
 ## 2026-12-24 - Oblivion frees loading tasks twice
 
 Oblivion 1.2.0.416, the running game's reference counts recorded, tes4decomp-public `56de3ba`:

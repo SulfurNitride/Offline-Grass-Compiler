@@ -101,9 +101,12 @@ shown is `Cells` in the INI file, not an option of the compiler.
 | `--worldspace NAME` | only this one; `--out` then names a file, such as `WastelandNV.fnvgrass` |
 | `--lod FOLDER` | also make the distant land, objects and trees (work in progress) |
 | `--lod-parts LIST` | of those, only `land`, `objects` or `trees`, with commas |
+| `--lod-archive PATH` | New Vegas: pack them into `PATH - Meshes.bsa` and `PATH - Textures.bsa`, less than half the size |
 | `--lod-detail`, `--lod-textures` | New Vegas: `high`, `medium` or `low`; `512`, `1024` or `2048` |
 
-What `--lod` writes belongs in the same mod, beside `Grass`. What it needs is in the
+What `--lod` writes belongs in the same mod, beside `Grass`. The archives of `--lod-archive`
+go **into** `Grass`, where the game plugin finds them: `--lod C:\GrassOutput --lod-archive C:\GrassOutput\Grass\Distance`.
+Files that another mod has loose stay loose, because loose files win over archives. What it needs is in the
 pages for [New Vegas](https://github.com/SulfurNitride/Offline-Grass-Compiler/blob/main/fallout-nv/README.md) and [Oblivion](https://github.com/SulfurNitride/Offline-Grass-Compiler/blob/main/oblivion/README.md).
 
 ## When `--game` does not find everything

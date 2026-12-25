@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-25 - New Vegas: distant land as bright as the ground, and files less than half the size
+
+- The game brightens or darkens distant land by a noise texture that mods replace. We now read it and make up for it.
+  [Measured](experiments/E-fnv-land-lod.md#as-bright-as-the-ground-near-the-player).
+- New: `--lod-archive PATH` packs the distant view into two archives, which the game plugin opens from `Data\Grass`. No `.esp`.
+  The Mojave takes 1.1 GB in place of 2.7. The Mod Organizer window and the Vortex extension use it; a build removes the loose
+  files of an earlier one. [Results](experiments/E-fnv-lod-archives.md).
+
 ## 2026-12-24 - Skyrim 1.2.5 and Oblivion 1.0.3
 
 - Release the Vortex extension and `--game` below. The grass itself is as in 1.2.4 and 1.0.2.

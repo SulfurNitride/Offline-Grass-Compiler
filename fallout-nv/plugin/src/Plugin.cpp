@@ -6,12 +6,14 @@
 #include "ogc/gamebryo/GrassPlugin.h"
 #include "ogc/gamebryo/Instancing.h"
 
+#include "DistantArchives.h"
 #include "ObjectChange.h"
 
 namespace
 {
     void OnMessage(NvseMessage* message)
     {
+        if (message->type == kDeferredInit) OpenDistantArchives();
         if (message->type == kMainGameLoop) {
             // Between two frames: after the last one and before the next.
             {

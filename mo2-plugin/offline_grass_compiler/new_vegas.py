@@ -31,6 +31,7 @@ NEW_VEGAS = CacheGame(
     texture_sizes=(1024, 512, 2048),
     details=("medium", "high", "low"),
     offers_thinning=True,
+    distance_archive="Distance",
 )
 
 

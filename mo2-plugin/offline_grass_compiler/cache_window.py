@@ -49,6 +49,7 @@ class CacheGame:
     tree_inis: tuple[str, ...] = ()
     trees_as_objects: bool = False  # the game plugin can show them as far as objects
     offers_thinning: bool = False  # a choice in the window, off at first
+    distance_archive: str = ""     # the game plugin opens archives of this name beside the grass
     texture_sizes: tuple[int, ...] = ()  # of a tile of distant land, the usual one first
     details: tuple[str, ...] = ()   # the compiler's names, the usual one first
 
@@ -344,6 +345,8 @@ class CacheDialog(BuildWindow):
         if self._built_parts:
             arguments += ["--lod-parts", ",".join(self._built_parts),
                           "--lod", os.path.join(self._build_folder, "Distance")]
+            if game.distance_archive:
+                arguments += ["--lod-archive", os.path.join(self._build_folder, "Grass", game.distance_archive)]
             if game.texture_sizes:
                 arguments += ["--lod-textures", str(self._textures.currentData())]
             if game.details:
