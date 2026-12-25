@@ -67,7 +67,8 @@ function cacheWindow(options) {
     text: 'Builds grass for the active profile without starting the game, with the plugin that shows it.\n\n' +
       `Density: 1 is as much grass as the game has, ${GAME.density} is recommended.\n` +
       `Distant grass: how many cells away grass is shown; the game's own reach is ${GAME.reach}.\n` +
-      'The distant view is optional and work in progress.',
+      (GAME.details === undefined ? 'The distant view is optional and work in progress.' :
+        'The distant view: land, buildings, rocks and trees far away, made from your mods.'),
     input: [
       input('density', 'Density (1 to 10)', options.density, 'number'),
       input('cells', `Distant grass, in cells (${GAME.reach} to 20)`, options.cells, 'number'),
@@ -75,17 +76,18 @@ function cacheWindow(options) {
     checkboxes: [
       box('checkObjects', 'Keep grass out of roads, rocks, buildings and other objects', options.checkObjects),
       box('thin', 'Fewer plants far away (more FPS)', options.thin),
-      box('land', 'Distant view: land', options.land),
-      box('objects', 'Distant view: objects', options.objects),
-      box('trees', 'Distant view: trees', options.trees),
+      // One switch where the game has qualities to choose from.
+      ...(GAME.details !== undefined ? [box('land', 'Build the distant view (LOD)', options.land)] : [
+        box('land', 'Distant view: land', options.land),
+        box('objects', 'Distant view: objects', options.objects),
+        box('trees', 'Distant view: trees', options.trees),
+      ]),
     ],
     options: { order: ['text', 'input', 'checkboxes', 'choices'], wrap: true },
   };
   if (GAME.details !== undefined) {
-    content.input.push(input('textures', `Distant view: size of land textures (${GAME.textures.join(', ')})`,
-      options.textures, 'number'));
     content.choices = GAME.details.map((detail) =>
-      box(detail, `Distant view: ${detail} detail`, options.detail === detail));
+      box(detail, `Distant view: ${detail} quality`, options.detail === detail));
   }
   return content;
 }
@@ -101,14 +103,14 @@ function readWindow(result) {
       skip: (result.skip ?? '').trim(),
     };
   }
-  const { checkObjects, thin, land, objects, trees } = result;
+  const { checkObjects, thin, land } = result;
+  const { objects, trees } = GAME.details === undefined ? result : { objects: land, trees: land };
   return {
     checkObjects, thin, land, objects, trees,
     density: build.clampNumber(result.density, 1, 10, GAME.density),
     cells: build.clampNumber(result.cells, GAME.reach, 20, 12),
     ...(GAME.details === undefined ? {} : {
       detail: GAME.details.find((detail) => result[detail]) ?? GAME.details[0],
-      textures: GAME.textures.includes(Number(result.textures)) ? Number(result.textures) : GAME.textures[0],
     }),
   };
 }

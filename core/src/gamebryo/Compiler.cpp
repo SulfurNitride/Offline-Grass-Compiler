@@ -42,7 +42,7 @@ namespace
         "                          folder: loose files win over archives\n"
         "  --lod-parts LIST        of it: land,objects,trees (default: all)\n"
         "  --lod-detail DETAIL     distant land and objects: high, medium or low (default medium; Fallout)\n"
-        "  --lod-textures SIZE     colours of distant land: 512, 1024 or 2048 pixels (default 1024; Fallout)\n"
+        "  --lod-textures SIZE     colours of distant land: 512, 1024 or 2048 pixels (default 1024, low detail 512; Fallout)\n"
         "  --keep-in-objects       do not check objects\n"
         "  --list-missing FILE     objects without collision, by model\n"
         "  --threads N\n";
@@ -112,7 +112,7 @@ try {
     std::string worldspace, out, missing, lod, lodArchive;
     bool lodLand = true;
     ObjectLodParts lodParts;
-    int lodTextures = 1024;
+    int lodTextures = 0;  // 0: as the detail has it
     auto lodDetail = LodDetail::medium;
         std::vector<std::filesystem::path> plugins;
     std::vector<ogc::AssetSourcePtr> assets, loose;  // `loose` are some of `assets`
@@ -367,7 +367,8 @@ try {
         if (!lod.empty() && world.ownLand && HasLandLod(game, world, assets)) {
             std::map<std::string, std::size_t> unread;
             if (lodLand) {
-                const auto count = WriteLandLod(lod, game, world, cells, placed, assets, threads, unread, lodTextures, lodDetail);
+                const auto count = WriteLandLod(lod, game, world, cells, placed, assets, threads, unread,
+                    lodTextures != 0 ? lodTextures : lodDetail == LodDetail::low ? 512 : 1024, lodDetail);
                 {
                     const std::scoped_lock hold(lock);
                     anyLand = true;

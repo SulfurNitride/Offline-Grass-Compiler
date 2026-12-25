@@ -137,18 +137,12 @@ namespace ogc::gamebryo
             }
 
             // The nearest surface that looks about the same way, else the nearest of all.
-            Hit Near(const Vec& p, const Vec& normal, float within) const
+            // `guess`, any triangle of this model, only makes it faster.
+            Hit Near(const Vec& p, const Vec& normal, float within, const Triangle* guess) const
             {
                 Hit best;
                 float least = within * within;
-                Walk([&](const Box& box) {
-                    float d = 0;
-                    for (std::size_t i = 0; i < 3; ++i) {
-                        const float out = std::max({ box.low[i] - p[i], p[i] - box.high[i], 0.0f });
-                        d += out * out;
-                    }
-                    return d < least;
-                }, [&](const Triangle& t) {
+                const auto look = [&](const Triangle& t) {
                     const auto [u, v] = Closest(t, p);
                     const Vec to = Minus(Along(Along(t.a, t.e, u), t.f, v), p);
                     // One that looks elsewhere counts as twice as far.
@@ -157,7 +151,22 @@ namespace ogc::gamebryo
                     if (d >= least || (t.holes && Look(t, *t.skin, u, v, 0)[3] < 128)) return;
                     least = d;
                     best = { &t, std::sqrt(d), u, v };
-                });
+                };
+                if (guess) {
+                    look(*guess);
+                    // As if not seen yet: of those as near, the first one found counts. A little
+                    // more, because the distance to a box is rounded too.
+                    if (best.triangle) least = std::min(least * 1.001f + 0.01f, within * within);
+                    best = {};
+                }
+                Walk([&](const Box& box) {
+                    float d = 0;
+                    for (std::size_t i = 0; i < 3; ++i) {
+                        const float out = std::max({ box.low[i] - p[i], p[i] - box.high[i], 0.0f });
+                        d += out * out;
+                    }
+                    return d < least;
+                }, look);
                 return best;
             }
 
@@ -394,6 +403,7 @@ namespace ogc::gamebryo
         const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest)
     {
         const RealModel surface(real, skins);
+        decltype(RealModel::Hit::triangle) nearLast{};  // what the pixel before was nearest to
         if (surface.empty()) return std::nullopt;
 
         using Point = std::array<std::int64_t, 3>;
@@ -594,7 +604,8 @@ namespace ogc::gamebryo
                             bool ours = false;
                             if (behind > kDeep) {
                                 // Nothing, or only what is further in: the real one may have a hole here.
-                                const auto near = surface.Near(p, face.normal, std::max(before * 2, size / 4));
+                                const auto near = surface.Near(p, face.normal, std::max(before * 2, size / 4), nearLast);
+                                if (near.triangle) nearLast = near.triangle;
                                 const float beside = near.triangle ? near.distance : 1e30f;
                                 if (!hit.triangle && beside > kBeside) ours = true;
                                 else if (near.triangle && beside < behind && Dot(near.triangle->normal, face.normal) > 0.8f) hit = near;

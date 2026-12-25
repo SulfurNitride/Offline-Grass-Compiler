@@ -70,7 +70,7 @@ test('New Vegas and Oblivion command lines', () => {
   assert.strictEqual(line('fallout-nv', {}), `--game /g ${out} --density 4`);
   assert.strictEqual(line('fallout-nv', { land: true, trees: true, checkObjects: false }), `--game /g ${out} --density 4 ` +
     `--keep-in-objects --lod-parts land,trees --lod ${path.join('/out', 'Distance')} ` +
-    `--lod-archive ${path.join('/out', 'Grass', 'Distance')} --lod-textures 1024 --lod-detail medium`);
+    `--lod-archive ${path.join('/out', 'Grass', 'Distance')} --lod-detail medium`);
   assert.strictEqual(line('oblivion', { objects: true }),
     `--game /g ${out} --density 2 --lod-parts objects --lod ${path.join('/out', 'Distance')}`);
 });

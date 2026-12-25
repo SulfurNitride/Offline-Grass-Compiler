@@ -6,6 +6,10 @@
   [Measured](experiments/E-fnv-land-lod.md#as-bright-as-the-ground-near-the-player).
 - Oblivion: distant rocks and buildings keep their shape and smooth shading, made with meshoptimizer as in New Vegas, at the same
   size. Not in a release yet. [Compared](experiments/E-oblivion-object-lod.md#with-meshoptimizer).
+- New Vegas: the distant view is one switch and a quality (Low, Medium, High) in the Mod Organizer window and in Vortex, off by default. Low has
+  smaller land textures (`--lod-textures` 512). The command line can still choose the parts.
+- Building the distant view of the Mojave takes 55 s in place of 99, with the same bytes; Oblivion's shares some of it. Painting the land
+  and finding the nearest surface did the same work many times. [Profile](RESEARCH_LOG.md).
 - New Vegas: grass more than two cells away is drawn without MSAA (`SmoothCells`): up to 1.2 ms a frame less at 4K with 8x.
   [Measured](experiments/E-fnv-instancing.md#multisampling).
 - `scripts/run-in-game.py` runs Tale of Two Wastelands. Our grass and distant view load in it; not offered yet. [So far](experiments/E-ttw.md).

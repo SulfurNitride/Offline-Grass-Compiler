@@ -102,7 +102,7 @@ shown is `Cells` in the INI file, not an option of the compiler.
 | `--lod FOLDER` | also make the distant land, objects and trees (work in progress) |
 | `--lod-parts LIST` | of those, only `land`, `objects` or `trees`, with commas |
 | `--lod-archive PATH` | New Vegas: pack them into `PATH - Meshes.bsa` and `PATH - Textures.bsa`, less than half the size |
-| `--lod-detail`, `--lod-textures` | New Vegas: `high`, `medium` or `low`; `512`, `1024` or `2048` |
+| `--lod-detail`, `--lod-textures` | New Vegas: `high`, `medium` or `low`; `512`, `1024` or `2048`, by itself 1024 and with low detail 512 |
 
 What `--lod` writes belongs in the same mod, beside `Grass`. The archives of `--lod-archive`
 go **into** `Grass`, where the game plugin finds them: `--lod C:\GrassOutput --lod-archive C:\GrassOutput\Grass\Distance`.

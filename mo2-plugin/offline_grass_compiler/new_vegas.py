@@ -28,7 +28,6 @@ NEW_VEGAS = CacheGame(
     fixes=("LOD Fixes and Improvements - NVSE", "nvse/plugins/lod fixes.dll"),
     tree_settings="TerrainManager",
     tree_inis=("Fallout.ini", "FalloutPrefs.ini", "FalloutCustom.ini"),
-    texture_sizes=(1024, 512, 2048),
     details=("medium", "high", "low"),
     offers_thinning=True,
     distance_archive="Distance",

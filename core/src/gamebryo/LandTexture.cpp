@@ -491,12 +491,26 @@ namespace ogc::gamebryo
                 if (!land) continue;
                 // The colour of the ground at every land point of every quadrant.
                 std::array<std::array<Color, kSide * kSide>, 4> ground;
+                // There too: how much of it is the base and each layer, for the patterns.
+                constexpr std::size_t kTextures = kLayers + 1;
+                std::array<std::array<std::array<float, kTextures>, kSide * kSide>, 4> shares;
+                std::array<std::array<const std::vector<Color>*, kTextures>, 4> patterns;
                 for (std::size_t quadrant = 0; quadrant < 4; ++quadrant) {
+                    for (std::size_t layer = 0; layer < kTextures; ++layer) {
+                        patterns[quadrant][layer] = patternOf(layer == 0 ? land->base[quadrant] : land->layer[quadrant][layer - 1]);
+                    }
                     for (std::size_t point = 0; point < kSide * kSide; ++point) {
                         const auto& opacity = land->opacity[quadrant][point];
-                        float base = 1;
-                        for (const float value : opacity) base -= value;
+                        float base = 1, positive = 0;
+                        for (const float value : opacity) {
+                            base -= value;
+                            positive += std::max(value, 0.0f);
+                        }
                         base = std::max(base, 0.0f);
+                        for (std::size_t layer = 0; layer < kTextures; ++layer) {
+                            shares[quadrant][point][layer] =
+                                (layer == 0 ? base : std::max(opacity[layer - 1], 0.0f)) / (base + positive);
+                        }
                         float total = base;
                         Color sum = textureColor(land->base[quadrant]);
                         for (auto& c : sum) c *= base;
@@ -530,20 +544,15 @@ namespace ogc::gamebryo
                         if (repeat < 2) continue;
                         // The pattern of every texture there, as strong as the texture is.
                         const auto spot = std::size_t(py % repeat * repeat + px % repeat);
-                        for (std::size_t layer = 0; layer <= land->layer[quadrant].size(); ++layer) {
-                            const auto* pattern = patternOf(layer == 0 ? land->base[quadrant] : land->layer[quadrant][layer - 1]);
-                            if (!pattern) continue;
+                        const std::array<const float*, 4> corners{ shares[quadrant][point].data(), shares[quadrant][point + 1].data(),
+                            shares[quadrant][point + kSide].data(), shares[quadrant][point + kSide + 1].data() };
+                        for (std::size_t layer = 0; layer < kTextures; ++layer) {
+                            const auto* pattern = patterns[quadrant][layer];
+                            if (!pattern || std::all_of(corners.begin(), corners.end(), [&](const float* s) { return s[layer] == 0; })) continue;
                             Color strength{};
                             for (int corner = 0; corner < 4; ++corner) {
                                 const int column = left % 16 + (corner & 1), row = low % 16 + (corner >> 1);
-                                const auto& opacity = land->opacity[quadrant][std::size_t(row * kSide + column)];
-                                float base = 1, total = 0;
-                                for (const float value : opacity) {
-                                    base -= value;
-                                    total += std::max(value, 0.0f);
-                                }
-                                base = std::max(base, 0.0f);
-                                const float part = (layer == 0 ? base : std::max(opacity[layer - 1], 0.0f)) / (base + total) *
+                                const float part = corners[std::size_t(corner)][layer] *
                                     (corner & 1 ? fx : 1 - fx) * (corner >> 1 ? fy : 1 - fy);
                                 const auto vertex = std::size_t(((low / 16) * 16 + row) * (2 * kSide - 1) + (left / 16) * 16 + column) * 3;
                                 for (std::size_t c = 0; c < 3; ++c) strength[c] += part * float(land->colors[vertex + c]) / 255.0f;

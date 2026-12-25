@@ -127,7 +127,7 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const ObseInterface*)
     FixLoadingCrash();
     ExtendTrees();
     ListDistantCells();
-    ReadInstancingSettings(true, true);
+    ReadInstancingSettings(true, true, 99);
     gameFrame = reinterpret_cast<Frame>(frame);
     Redirect(kFrameCall, reinterpret_cast<std::uintptr_t>(&AroundFrame));
     return true;

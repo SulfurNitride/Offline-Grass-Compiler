@@ -716,7 +716,7 @@ namespace
         [](OwnGrass::Use use, void* to) { instancing.EachPart(use, to); },
     };
 
-    void ReadInstancingSettings(bool byDefault, bool fitCards)
+    void ReadInstancingSettings(bool byDefault, bool fitCards, int smoothCells)
     {
         const auto isOn = [](const char* key, bool otherwise) {
             return GetPrivateProfileIntA("Performance", key, otherwise, kSettingsFile) != 0;
@@ -725,7 +725,7 @@ namespace
             ownGrass = &kInstanced;
             instancing.fitCards = isOn("FitCards", fitCards);
             instancing.simpleFar = isOn("SimpleFarPlants", true);
-            instancing.smoothCells = int(GetPrivateProfileIntA("Performance", "SmoothCells", 99, kSettingsFile));
+            instancing.smoothCells = int(GetPrivateProfileIntA("Performance", "SmoothCells", smoothCells, kSettingsFile));
         }
     }
 

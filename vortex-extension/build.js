@@ -157,7 +157,7 @@ function withDefaults(game, saved, ngio) {
   return {
     density: game.density, cells: 12, checkObjects: true, thin: false,
     land: false, objects: false, trees: false,
-    detail: game.details?.[0], textures: game.textures?.[0],
+    detail: game.details?.[0],
     ...saved,
   };
 }
@@ -211,9 +211,6 @@ function compilerArguments(game, options, where, outputFolder, ngio) {
     args.push('--lod-parts', parts.join(','), '--lod', path.join(outputFolder, 'Distance'));
     if (game.distanceArchive !== undefined) {
       args.push('--lod-archive', path.join(outputFolder, 'Grass', game.distanceArchive));
-    }
-    if (game.textures !== undefined) {
-      args.push('--lod-textures', String(options.textures));
     }
     if (game.details !== undefined) {
       args.push('--lod-detail', options.detail);

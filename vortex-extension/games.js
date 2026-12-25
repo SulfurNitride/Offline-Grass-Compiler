@@ -33,7 +33,6 @@ module.exports = {
       'as LOD packs do.' },
     details: ['medium', 'high', 'low'],
     distanceArchive: 'Distance',
-    textures: [1024, 512, 2048],
   },
   oblivion: {
     vortexId: 'oblivion',

@@ -1,5 +1,26 @@
 # Research log
 
+## 2026-12-25 - What building the distant view spends its time on
+
+`gprofng` on a Mojave build (16 threads, Ryzen 9800X3D). **Confirmed:** 14.3 threads busy on average, so more threads do not help.
+
+| Seconds of processor time | before | after |
+|---|---:|---:|
+| all | 1,338 | 705 |
+| painting the land (`LandColors`) | 456 | 47 |
+| compressing textures (`encode_bc1` and what it calls) | 328 | 344 |
+| nearest surface of the real model (`Near`) | 284 | in the next |
+| painting our models (`BakeModel`) | 141 | 181 |
+| simplifying the land | 41 | 40 |
+
+- The time on the clock went from 98.8 to 55.3 s. Mojave: the same bytes on Linux and Windows. Oblivion's Tamriel: the same bytes as before.
+- Painting added up all eight texture layers at four corners for each pixel, also those that are not there. Now once for each land point.
+- The search for the nearest surface starts at what the pixel before was nearest to. Its limit needs a margin: without one, rounding lost the
+  right triangle in 0.3 % of the blocks.
+- **Confirmed:** the inner loop of the compressor (`bc1_find_sels4_fasterr`) by hand with SSE2 gives nothing (34.2 and 34.2 s, land only, two
+  runs each): the compiler does it already. Left as it was.
+- Left: compressing is half of the time. Less effort would be faster but changes the pictures (10 of 18 now).
+
 ## 2026-12-25: what New Vegas grass costs with multisampling, and a white patch in the free camera
 
 Black Mountain towards the Strip, 3840x2160, no frame cap, grass to 12 cells, medians, one run each.

@@ -104,14 +104,14 @@ installs it with the game plugin that shows it. The game needs xNVSE and the
   other changes in that file stay.
 - **Keep grass out of objects**: roads, rocks, buildings.
 
-**Distant view** is optional, off by default and work in progress. All of it takes about 2.3 GB,
-packed in two archives beside the grass:
+**Distant view (LOD)** is one switch, off by default, with a quality: Low, Medium (recommended) or High.
+It makes land, buildings, rocks and trees far away from your own mods, in archives beside the grass. For all maps of a large
+mod list: Low 1.3 GB, Medium 2.0 GB, High 2.8 GB.
 
-- **Land**: closer to the real shape than the game's, with the pattern of the ground. Low detail saves space and a little time.
-- **Objects**: rocks and buildings, also those without a model for the distance. Needs
-  [LOD Fixes](https://github.com/WallSoGB/Fallout-LOD-Fixes).
-- **Trees**: only those that a plugin marks "Has Tree LOD", as LOD packs do. In the profile's INI files,
+- It needs [LOD Fixes](https://github.com/WallSoGB/Fallout-LOD-Fixes) for buildings and rocks.
+- Trees: only those that a plugin marks "Has Tree LOD", as LOD packs do. In the profile's INI files,
   `[TerrainManager]` needs `bUseDistantTrees=1` and `fTreeLoadDistance`, 40000 for example.
+- Only some of the parts, or other sizes of the land's textures: [on the command line](../docs/COMMAND_LINE.md).
 
 What another mod has as loose files stays loose here too, because the game prefers those to archives. The window says what is missing. Every build replaces the `Grass`, `Meshes` and `Textures` folders of
 the output mod: keep nothing else in them.

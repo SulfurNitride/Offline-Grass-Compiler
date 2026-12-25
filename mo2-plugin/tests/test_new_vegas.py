@@ -75,7 +75,7 @@ def main(argv):
         window = new_vegas.NewVegasDialog(organizer)
         for field, value in values.items():
             widget = getattr(window, "_" + field)
-            if field in ("textures", "detail"):
+            if field == "detail":
                 widget.setCurrentIndex(widget.findData(value))
             else:
                 (widget.setChecked if isinstance(value, bool) else widget.setValue)(value)
@@ -129,7 +129,7 @@ def main(argv):
     text = ini.read_text()
     check("ThinWithDistance=0" in text and "Instancing=1" in text, "distant grass is not thinned by default")
     check(not messages and "StartFadePercent=75" in text and "\nCells=9\n" in text and
-          text.count("Cells=") == 1, "a rebuild keeps the player's ini changes and sets the distance")
+          text.count("\nCells=") == 1, "a rebuild keeps the player's ini changes and sets the distance")
     check(not mock.same_tree(direct, out / "Grass"), "density and object check change the output")
     again = new_vegas.NewVegasDialog(organizer)
     check((again._density.value(), again._distant.value(), again._objects.isChecked()) == (1, 9, False),
@@ -154,18 +154,18 @@ def main(argv):
     old.touch()
     check(cache_window.inputs.file_owners(organizer, "", *game.distant_files)[0] == "Ain't That a Blade in the Grass",
           "finds mods with distant objects")
-    window = build(land=True, rocks=True, trees=True, textures=512, detail="low")
+    window = build(land=True, detail="low")
     log = window._log.toPlainText()
     # The names of folders and files stand in the archives as plain text.
     archives = [out / f"Grass/Distance - {kind}.bsa" for kind in ("Meshes", "Textures")]
     meshes, textures = (path.read_bytes()[:4 << 20] if path.is_file() else b"" for path in archives)
-    check(not messages and "--lod-parts land,objects,trees" in log and "--lod-textures 512" in log and "--lod-detail low" in log and
+    check(not messages and "--lod-parts land,objects,trees" in log and "--lod-detail low" in log and
           rb"textures\landscape\lod\wastelandnv\diffuse" in textures and rb"meshes\landscape\lod\wastelandnv\blocks" in meshes and
           meshes.count(b"wastelandnv.level4.high.") > 100 and not old.exists(),
           f"installs distant land and objects in two archives, without the old files {messages}")
     marked = any(int(n) for n in re.findall(r"distant trees: (\d+)", log))
     check((b"treetypes.lst" in meshes) == marked, f"trees if a plugin marks them (does: {marked})")
-    build(land=False, rocks=False, trees=False)
+    build(land=False)
     check(not any(path.exists() for path in archives), "what is no longer chosen goes away")
 
     # A damaged plugin record or archive is left out and named; the rest is built.
