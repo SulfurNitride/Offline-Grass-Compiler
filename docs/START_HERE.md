@@ -120,7 +120,7 @@ Windows. A tag makes a draft release for one game, with only that game's files:
 
 | Tag | Game | Version in |
 |---|---|---|
-| `skyrim-v1.2.4` | Skyrim | `skyrim/CMakeLists.txt` |
+| `skyrim-v1.2.5` | Skyrim | `skyrim/CMakeLists.txt` |
 | `fnv-v1.0.0` | New Vegas | `fallout-nv/compiler/CMakeLists.txt` |
 
 The tag must repeat the version there; the Mod Organizer tool shows its own copy,

@@ -42,7 +42,7 @@ class OfflineGrassCompilerTool(mobase.IPluginTool):
                 "(Match Vanilla or Match NGIO) and installs them as a mod.")
 
     def version(self) -> mobase.VersionInfo:
-        return mobase.VersionInfo(1, 2, 4, 0, mobase.ReleaseType.BETA)
+        return mobase.VersionInfo(1, 2, 5, 0, mobase.ReleaseType.BETA)
 
     def requirements(self):
         return [mobase.PluginRequirementFactory.gameDependency("Skyrim Special Edition")]
@@ -122,7 +122,7 @@ class OblivionGrassTool(OfflineGrassCompilerTool):
                 "Installs it as a mod.")
 
     def version(self) -> mobase.VersionInfo:
-        return mobase.VersionInfo(1, 0, 2, 0, mobase.ReleaseType.BETA)
+        return mobase.VersionInfo(1, 0, 3, 0, mobase.ReleaseType.BETA)
 
     def requirements(self):
         return [mobase.PluginRequirementFactory.gameDependency("Oblivion")]

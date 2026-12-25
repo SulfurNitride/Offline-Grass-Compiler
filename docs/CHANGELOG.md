@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-24 - Skyrim 1.2.5 and Oblivion 1.0.3
+
+- Release the Vortex extension and `--game` below. The grass itself is as in 1.2.4 and 1.0.2.
+
 ## 2026-12-24 - Vortex, and an easier command line
 
 - New: a [Vortex extension](../vortex-extension/README.md) for each game, asked for by users. It builds from the Mods page and installs the result

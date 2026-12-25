@@ -1,6 +1,6 @@
 # Skyrim Special Edition: Grass/*.cgid as the game or NGIO writes them.
 # The version is the one of the release tag skyrim-vVERSION.
-project(OfflineGrassSkyrim VERSION 1.2.4 LANGUAGES CXX)
+project(OfflineGrassSkyrim VERSION 1.2.5 LANGUAGES CXX)
 
 add_library(
     offline_grass_skyrim

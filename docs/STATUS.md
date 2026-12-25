@@ -1,6 +1,6 @@
 # Status
 
-2026-12-24, version 1.2.4.
+2026-12-24, version 1.2.5.
 
 ## What works
 
