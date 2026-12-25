@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-25 - New Vegas 1.1.0
+
+- Releases all entries for New Vegas since 1.0.0: the distant view, distant grass drawn with instancing, and the repaired crash. Not in Vortex yet.
+
 ## 2026-12-25 - New Vegas: brighter match and smaller files. Oblivion: better distant objects
 
 - The game brightens or darkens distant land by a noise texture that mods replace. We now read it and make up for it.

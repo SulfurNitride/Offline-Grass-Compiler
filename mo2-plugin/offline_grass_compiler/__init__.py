@@ -86,7 +86,7 @@ class NewVegasGrassTool(OfflineGrassCompilerTool):
                 "Installs it as a mod.")
 
     def version(self) -> mobase.VersionInfo:
-        return mobase.VersionInfo(1, 0, 0, 0, mobase.ReleaseType.BETA)
+        return mobase.VersionInfo(1, 1, 0, 0, mobase.ReleaseType.BETA)
 
     def requirements(self):
         return [mobase.PluginRequirementFactory.gameDependency("New Vegas")]

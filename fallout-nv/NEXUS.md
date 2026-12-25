@@ -47,13 +47,15 @@ To uninstall, remove the mod it made and delete [b]offline_grass_compiler[/b] fr
 [size=4][b]Distant view[/b][/size]
 It is off by default. Tick [b]Build the distant view[/b], pick a quality and press Build. It replaces LOD made with xLODGen or a ready-made LOD pack, so turn those off.
 For all maps of my large mod list it took 1.3 GB on Low, 2.1 GB on Medium and 2.8 GB on High.
-Distant trees show only if a mod in your list marks them as having LOD.
+Distant trees show only if a mod in your list marks them as having LOD. Keep that mod on, and set [b]bUseDistantTrees=1[/b] and [b]fTreeLoadDistance=40000[/b] under [b][nobbc][TerrainManager][/nobbc][/b] in your INI files. The tool tells you if they are missing.
+
+[b]Updating from 1.0.0?[/b] Unzip over the old one and press Build again.
 
 [size=4][b]Performance[/b][/size]
 More grass costs more FPS, especially at 4K. If it runs slowly, tick [b]Fewer plants far away[/b] first, then lower the density or the distance.
 If grass is missing or looks wrong, set [b]Instancing=0[/b] in Data\NVSE\Plugins\GrassCacheFNV.ini and please report it.
 
-[size=4][b]First release: expect bugs[/b][/size]
+[size=4][b]What was tested[/b][/size]
 This was tested on [b]Linux[/b] with the [b]Viva New Vegas[/b] modlist. The Windows version passes its automatic tests on Windows, but nobody has used it in Mod Organizer or in the game there yet, so reports are very welcome.
 
 If something goes wrong, press [b]Copy log[/b] in the tool and post it here with your modlist. For problems in game, please add [b]GrassCacheFNV.log[/b] from NVSE\Plugins in your MO2 Overwrite folder.
