@@ -247,6 +247,38 @@ Triangles go as long as the model stays within 4 units of the real one, about a 
 - **Confirmed** in game: the scaffolds at REPCONN and on Hoover Dam now look like the real ones. 5 threads, all threads and Windows give the same bytes.
 - **Cost:** flights at 4K take 7.77 and 7.73 ms (median), before 7.71 and 7.69; 20 to 30 MB more memory; 10% bigger meshes.
 
+## Against the LOD packs of a mod list
+
+2026-12-25, the list Viva New Vegas Extended: its own pregenerated packs for objects and land, against our build from the same mods, with
+the same grass. "Real" is the game with `uGridsToLoad` 9.
+
+**Confirmed**, five views at noon. Mean difference from the real objects, of 255, counted only where those were loaded and one of the two
+looked different from them:
+
+| | Goodsprings | Novac | Vegas from the south | the Strip | Primm |
+|---|---:|---:|---:|---:|---:|
+| the packs | 9.2 | 11.1 | 14.4 | 12.9 | 15.7 |
+| ours | 8.2 | 12.5 | 9.3 | 8.0 | 10.7 |
+
+At Novac this is 0.3% of the picture, elsewhere 6 to 11%. With the packs the ground between the casinos of the Strip is bare; ours has its
+streets, signs and houses.
+
+**Confirmed**, the price: the flight from Novac to New Vegas at 4K, two runs each, takes 7.75 and 7.78 ms a frame with the packs, 8.19 and
+8.05 with ours. The game commits 621 to 640 MB with the packs, 775 to 786 with ours.
+
+**Confirmed**, what costs what: the same flight without the packs, one run each, each part alone over the game's own distant files.
+
+| | ms a frame | memory at the end |
+|---|---:|---:|
+| the game's own | 5.75 | 490 MB |
+| our land | 5.88 | 493 MB |
+| our trees | 5.79 | 490 MB |
+| our objects | 6.64 | 723 MB |
+| all three | 6.79 | 749 MB |
+| all three, and grass at density 4 to 12 cells | 8.21 | 776 MB |
+
+So objects are where memory can be saved, and grass where time can. No frame was over 33 ms, and the game did not crash in some 30 such flights.
+
 ## Things that move or shine
 
 **Status:** not started, on the [roadmap](../ROADMAP.md#new-vegas-lod). We make no `.esp`.
