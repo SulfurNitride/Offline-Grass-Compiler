@@ -10,7 +10,7 @@ Black Mountain towards the Strip, 3840x2160, no frame cap, grass to 12 cells, me
 - **Confirmed:** in a play session with a 120 Hz frame cap, frames went from 8.3 to 16.7 ms at such a view, and back when grass was turned off.
 - **Confirmed:** with the free camera (`tfc`) far from the player, the loaded cells around the player are drawn in the fog's colour. The game does
   this with neither our plugin nor our distant view. With the player at the camera the ground is complete.
-- **Unknown:** which part of drawing grass makes multisampling so dear, and whether it can be avoided without a change in the picture.
+- Followed up the same day: [far grass without multisampling](experiments/E-fnv-instancing.md#multisampling).
 
 ## 2026-12-25 - New Vegas: the noise over distant land, and its archives
 

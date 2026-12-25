@@ -26,6 +26,7 @@ namespace
     {
     public:
         bool fitCards = true, simpleFar = true;
+        int smoothCells = 99;  // grass farther away is drawn without multisampling
         bool failed{};  // a shader or layout it cannot use: the game has to draw the grass
 
         bool Ready()
@@ -174,7 +175,7 @@ namespace
             UINT capacity{};
             std::vector<Part> parts;
             bool changed{};
-            bool simple{};  // far enough for fewer cards
+            int ring{};  // cells from the camera's
         };
         struct Run  // plants to draw at once
         {
@@ -609,6 +610,8 @@ namespace
                         device->GetRenderState(D3DRS_CULLMODE, &gameCull);
                         device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
                     }
+                    DWORD gameSmooth = TRUE;
+                    device->GetRenderState(D3DRS_MULTISAMPLEANTIALIAS, &gameSmooth);
                     float gameSize[4];
                     device->GetVertexShaderConstantF(shader::kSize, gameSize, 1);
                     device->SetVertexShader(newVertex);
@@ -618,7 +621,7 @@ namespace
                     Sides sides;
                     SidesOf(view, sides);
                     for (auto& [key, block] : type.blocks) {
-                        block.simple = std::max(std::abs(key.first - cellY_), std::abs(key.second - cellX_)) >= kSimpleRing;
+                        block.ring = std::max(std::abs(key.first - cellY_), std::abs(key.second - cellX_));
                         if (!Fill(device, block)) {
                             continue;
                         }
@@ -646,7 +649,8 @@ namespace
                         [](const Run& a, const Run& b) { return a.depth < b.depth; });
                     for (const auto& run : visible_) {
                         const Block& block = *run.block;
-                        const bool half = own && block.simple && shape.half < shape.triangles;
+                        const bool half = own && block.ring >= kSimpleRing && shape.half < shape.triangles;
+                        device->SetRenderState(D3DRS_MULTISAMPLEANTIALIAS, block.ring > smoothCells ? FALSE : gameSmooth);
                         const float size[4] = { half ? kSimpleWidth : 1, half ? kSimpleWidth : 1, 1, 1 };
                         device->SetVertexShaderConstantF(shader::kSize, size, 1);
                         for (UINT i = 0; i < stream; ++i) {
@@ -675,6 +679,7 @@ namespace
                         if (gameIndices) gameIndices->Release();
                     }
                     if (own && shape.bothSides) device->SetRenderState(D3DRS_CULLMODE, gameCull);
+                    device->SetRenderState(D3DRS_MULTISAMPLEANTIALIAS, gameSmooth);
                     device->SetVertexShaderConstantF(shader::kSize, gameSize, 1);
                     device->SetVertexDeclaration(declaration);
                     device->SetVertexShader(vertexShader);
@@ -720,6 +725,7 @@ namespace
             ownGrass = &kInstanced;
             instancing.fitCards = isOn("FitCards", fitCards);
             instancing.simpleFar = isOn("SimpleFarPlants", true);
+            instancing.smoothCells = int(GetPrivateProfileIntA("Performance", "SmoothCells", 99, kSettingsFile));
         }
     }
 

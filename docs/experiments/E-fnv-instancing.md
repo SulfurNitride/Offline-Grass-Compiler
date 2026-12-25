@@ -49,6 +49,23 @@ After the fix below, 4K, two runs each, frames a second from the mean frame. Run
 | **all, instanced (default now)** | 142 | 118 | 102 |
 | all, drawn by the game | 134 | 108 | 75 |
 
+### Multisampling
+
+`SmoothCells=2` (2026-12-25): grass more than two cells away is drawn with `D3DRS_MULTISAMPLEANTIALIAS` off. 3840x2160, density 4, uncapped,
+one run each, milliseconds, median frame; `99` is all grass with multisampling, as before.
+
+| View | 8x, 99 | 8x, 2 | 4x, 99 | 4x, 2 | 2x, 99 | 2x, 2 |
+|---|---:|---:|---:|---:|---:|---:|
+| Black Mountain to the Strip | 10.19 | 8.94 | | | | |
+| hill, 120 degrees | 10.52 | 10.23 | 5.67 | 5.56 | 3.82 | 3.74 |
+| hill, 240 degrees | 7.51 | 7.11 | 3.90 | 3.72 | 2.67 | 2.55 |
+| plain, 200 degrees | 11.06 | 10.97 | 6.56 | 6.55 | 4.53 | 4.52 |
+
+- **Confirmed:** at Black Mountain grass costs 2.7 ms at 8x, 1.6 with the setting, and 0.2 without grass beyond two cells.
+- **Confirmed:** no difference seen in still pictures, and the user saw no shimmer in play (2x, DXVK).
+- **Confirmed:** plants with a quarter of their parts beyond five cells saved 0 to 0.3 ms more. Left out.
+- **Unknown:** whether drivers on Windows follow the state. If not, nothing changes. Not set in Oblivion.
+
 ## Blinking
 
 The user saw grass vanish and come back while moving (2026-12-24). The tests above looked at still pictures and frame times only.

@@ -6,7 +6,8 @@
   [Measured](experiments/E-fnv-land-lod.md#as-bright-as-the-ground-near-the-player).
 - Oblivion: distant rocks and buildings keep their shape and smooth shading, made with meshoptimizer as in New Vegas, at the same
   size. Not in a release yet. [Compared](experiments/E-oblivion-object-lod.md#with-meshoptimizer).
-- Measured: with 8x multisampling at 4K, New Vegas grass costs six times what it costs without. See the research log.
+- New Vegas: grass more than two cells away is drawn without MSAA (`SmoothCells`): up to 1.2 ms a frame less at 4K with 8x.
+  [Measured](experiments/E-fnv-instancing.md#multisampling).
 - `scripts/run-in-game.py` runs Tale of Two Wastelands. Our grass and distant view load in it; not offered yet. [So far](experiments/E-ttw.md).
 - New: `--lod-archive PATH` packs the distant view into two archives, which the game plugin opens from `Data\Grass`. No `.esp`.
   The Mojave takes 1.1 GB in place of 2.7. The Mod Organizer window and the Vortex extension use it; a build removes the loose
