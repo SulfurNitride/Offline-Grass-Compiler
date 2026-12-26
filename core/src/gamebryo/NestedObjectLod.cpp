@@ -38,12 +38,18 @@ namespace ogc::gamebryo
             float landmark;
             // Of a model we make: units it may be off. 4 are a pixel at 4K where distant objects begin.
             float error;
+            // The same in the far range, where 12 are a pixel at 4K.
+            float farError;
             // Of a model painted anew: units to a pixel, and the largest picture for one.
             float paint;
             int largestPaint;
             // In the near range a tree has branches: triangles for each unit of its size, of the
             // crown, and units the trunk may be off. 0: it stays crossed pictures.
             float crown, trunk;
+            std::size_t mostBranches;  // triangles of branches in one file; its largest trees have them
+            // Points loaded at once. The game has 4 GB of addresses, where Direct3D keeps all meshes, 72
+            // bytes a point, and crashes when they are full: docs/experiments/E-ttw.md.
+            std::size_t mostPoints;
             int largestTexture;
             std::size_t mostSolid;  // atlases
         };
@@ -51,9 +57,9 @@ namespace ogc::gamebryo
         constexpr Detail DetailOf(LodDetail detail)
         {
             switch (detail) {
-            case LodDetail::high: return { 700, 2, 4, 1024, 0.6f, 6, 1024, 4 };
-            case LodDetail::low: return { 1000, 8, 16, 256, 0, 12, 512, 1 };
-            default: return { 1000, 4, 8, 512, 0.3f, 12, 1024, 2 };
+            case LodDetail::high: return { 700, 2, 12, 4, 1024, 0.6f, 6, 40'000, 8'000'000, 1024, 4 };
+            case LodDetail::low: return { 1000, 8, 32, 16, 256, 0, 12, 0, 6'000'000, 512, 1 };
+            default: return { 1000, 4, 16, 8, 512, 0.3f, 12, 20'000, 7'000'000, 1024, 2 };
             }
         }
 
@@ -64,6 +70,11 @@ namespace ogc::gamebryo
         constexpr float kLargerLeaves = 2.0f;  // at most
         // Triangles a model we make may always have: thin things go first.
         constexpr std::size_t kFewest = 256;
+        constexpr std::size_t kFewestFar = 64;
+        constexpr int kNearTiles = 2, kFarTiles = 7;  // loaded around the player, near and far range
+        constexpr int kMostSteps = 24;
+        constexpr std::size_t kMostOfModel = 150'000;  // triangles of all copies of a model we make, on one map
+        constexpr float kPlainFar = 2500.0f;  // units: larger ones keep their painted texture there, some 100 pixels high
         constexpr int kLargestAtlas = 8192, kOneAtlas = 4096;
         constexpr std::size_t kMostClear = 1;     // atlases of that size
         constexpr std::size_t kMost = 65535;      // points, and triangles, of one shape
@@ -444,6 +455,7 @@ namespace ogc::gamebryo
         {
             std::vector<ModelShape> shapes;
             std::vector<ModelShape> tree;  // a tree with branches, for the near range
+            std::vector<ModelShape> far;   // coarser, with coloured points; none: as near
             bool made{};  // by us, from the model seen from near
             bool pavement{};
             std::optional<Picture> painted, paintedBumps;  // for the shape with the texture kPainted + path
@@ -895,9 +907,10 @@ namespace ogc::gamebryo
 
         // Our own model: fewer triangles, with the colours of its textures at the points. As
         // many go as leave it within `error` units of the real one, but not below kFewest.
-        std::vector<ModelShape> SimplifiedModel(const std::vector<ModelShape>& shapes, float error, std::size_t fewest = kFewest)
+        std::vector<ModelShape> SimplifiedModel(const std::vector<ModelShape>& shapes, float error, std::size_t fewest = kFewest,
+            bool dropSmall = false)
         {
-            const auto [positions, originals, indices] = Simplify(shapes, error, fewest, false);
+            const auto [positions, originals, indices] = Simplify(shapes, error, fewest, dropSmall);
             if (indices.empty()) return {};
 
             // A point has a normal for each of the six ways its triangles face: edges stay sharp.
@@ -1133,8 +1146,10 @@ namespace ogc::gamebryo
             }
         }
         std::map<std::string, float> biggest;
+        std::map<std::string, std::size_t> placed;
         const auto measure = [&](const std::vector<Object>& objects) {
             for (const auto& object : objects) {
+                ++placed[object.model];
                 auto& scale = biggest[object.model];
                 scale = std::max(scale, object.scale);
             }
@@ -1224,8 +1239,17 @@ namespace ogc::gamebryo
                 const auto real = shapes;
                 PaintModel(shapes, assets, model.notes);
                 model.made = true;
-                model.shapes = SimplifiedModel(shapes, detail.error / std::max(biggest.at(path), 0.1f));
+                const float scale = std::max(biggest.at(path), 0.1f);
+                model.shapes = SimplifiedModel(shapes, detail.error / scale);
+                // Rubble that lies about a thousand times is coarser, but not more than from far.
+                for (float error = detail.error * 1.5f; error <= detail.farError && size * scale < kPlainFar && !model.shapes.empty() &&
+                     model.shapes[0].triangles.size() * placed.at(path) > kMostOfModel; error *= 1.5f) {
+                    auto coarser = SimplifiedModel(shapes, error / scale, kFewestFar, true);
+                    if (coarser.empty()) break;
+                    model.shapes = std::move(coarser);
+                }
                 PaintAnew(model, path, real, biggest.at(path), skins, detail);
+                if (size * scale < kPlainFar) model.far = SimplifiedModel(shapes, detail.farError / scale, kFewestFar, true);
             } catch (const std::runtime_error& error) {
                 model.shapes.clear();
                 model.error = error.what();
@@ -1334,6 +1358,14 @@ namespace ogc::gamebryo
                 const float size = sizes.at(object.model) * object.scale;
                 return models.at(object.model).made && size < kSmallest ? 0.0f : size;
             }, smallest);
+        struct Choice
+        {
+            const Object* object;
+            std::pair<int, int> tile;
+            std::size_t cell;
+            float size, landmark;
+        };
+        std::vector<Choice> choices;
         for (const auto& [object, inCity] : shown) {
             const auto& model = models.at(object->model);
             if (model.shapes.empty() || (model.made && sizes.at(object->model) * object->scale < (inCity ? smallest(*object) : kSmallest))) continue;
@@ -1352,13 +1384,70 @@ namespace ogc::gamebryo
             if (x < 0 || y < 0) continue;
             // What a city has would go when one comes near, for the worldspace itself has nothing there.
             const auto cell = inCity ? std::size_t(kTile * kTile) : std::size_t(y % kTile + x % kTile * kTile);
-            const float landmark = !inCity && IsCrossed(model.shapes) ? kFarTree : detail.landmark;
-            for (const bool high : { false, true }) {
-                if (high && !object->important && sizes.at(object->model) * object->scale < landmark) continue;
-                tiles[{ y / kTile, x / kTile, high }].cells[cell].push_back(object);
-            }
+            choices.push_back({ object, { y / kTile, x / kTile }, cell, sizes.at(object->model) * object->scale,
+                !inCity && IsCrossed(model.shapes) ? kFarTree : detail.landmark });
             ++total.merged;
             total.listed += model.made;
+        }
+
+        // Which trees of a tile have branches, and what is shown from far: less of both where a
+        // map has so much that the game could not hold it.
+        std::set<const Object*> branched;
+        float landmarks = 1;
+        const auto far = [&](const Choice& choice) {
+            // What a mod has a model for stays: other tools show it too.
+            const float least = models.at(choice.object->model).made ? choice.landmark * landmarks : choice.landmark;
+            return choice.object->important || choice.size >= least;
+        };
+        const auto points = [](const std::vector<ModelShape>& shapes) {
+            std::size_t count = 0;
+            for (const auto& shape : shapes) count += shape.vertices.size() * (shape.bothSides ? 2 : 1);
+            return count;
+        };
+        std::map<std::pair<int, int>, std::vector<const Choice*>> trees;
+        for (const auto& choice : choices) {
+            if (!models.at(choice.object->model).tree.empty() && choice.size >= kFarTree) trees[choice.tile].push_back(&choice);
+        }
+        for (auto& [tile, list] : trees) {
+            std::stable_sort(list.begin(), list.end(), [](const Choice* a, const Choice* b) { return a->size > b->size; });
+        }
+        std::size_t branches = detail.mostBranches;
+        for (int step = 0;; ++step) {
+            branched.clear();
+            for (const auto& [tile, list] : trees) {
+                std::size_t all = 0;
+                for (const auto* choice : list) {
+                    for (const auto& shape : models.at(choice->object->model).tree) all += shape.triangles.size() * (shape.bothSides ? 2 : 1);
+                    if (all > branches) break;
+                    branched.insert(choice->object);
+                }
+            }
+            std::map<std::pair<int, int>, std::array<std::size_t, 2>> loads;
+            for (const auto& choice : choices) {
+                const auto& model = models.at(choice.object->model);
+                auto& load = loads[choice.tile];
+                load[0] += points(branched.contains(choice.object) ? model.tree : model.shapes);
+                if (far(choice)) load[1] += points(model.far.empty() ? model.shapes : model.far);
+            }
+            std::size_t most = 0;
+            for (const auto& [at, own] : loads) {
+                std::size_t here = 0;
+                for (const auto& [tile, load] : loads) {
+                    const int away = std::max(std::abs(tile.first - at.first), std::abs(tile.second - at.second));
+                    if (away <= kFarTiles) here += load[away > kNearTiles];
+                }
+                most = std::max(most, here);
+            }
+            if (most <= detail.mostPoints || step == kMostSteps) {
+                if (step > 0) ++notes["map with less in the distance, to fit into the game's memory"];
+                break;
+            }
+            branches = branches / 2;
+            landmarks *= 1.1f;
+        }
+        for (const auto& choice : choices) {
+            tiles[{ choice.tile.first, choice.tile.second, false }].cells[choice.cell].push_back(choice.object);
+            if (far(choice)) tiles[{ choice.tile.first, choice.tile.second, true }].cells[choice.cell].push_back(choice.object);
         }
 
         const auto folder = data / "Meshes" / "landscape" / "LOD" / world.name / "Blocks";
@@ -1408,8 +1497,7 @@ namespace ogc::gamebryo
                         return out;
                     };
                     const auto& model = models.at(object->model);
-                    const bool branches = !high && !model.tree.empty() && sizes.at(object->model) * object->scale >= kFarTree;
-                    for (auto part : branches ? model.tree : model.shapes) {
+                    for (auto part : !high && branched.contains(object) ? model.tree : high && !model.far.empty() ? model.far : model.shapes) {
                         const auto place = places.find(skinOf(part));
                         if (place == places.end()) continue;
                         const auto& [number, r] = place->second;

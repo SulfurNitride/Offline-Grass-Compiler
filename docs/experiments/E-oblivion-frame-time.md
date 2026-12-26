@@ -6,7 +6,7 @@
 ## Method
 
 - `scripts/benchmark-oblivion.py survey`: eleven places, four directions. `split`: one view, with one part of the game off at a time.
-- `scripts/oblivion-profile.py`: names what the main thread did, from some 500 samples a second (`oblivion/oracle/src/Sampler.h`) and
+- `scripts/oblivion-profile.py`: names what the main thread did, from some 500 samples a second (`core/include/ogc/gamebryo/Sampler.h`) and
   the names of `tes4decomp-public` 56de3ba. Each sample counts once, in the first group on its stack.
 - OME list, 3840x2160, HDR, noon, nobody fighting, grass 12 cells at density 2, no ORC. Ryzen 7 9800X3D, Radeon RX 9070 series, Proton with
   DXVK. One run each.

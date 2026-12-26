@@ -5,6 +5,7 @@
 #include "OracleEngine.h"
 
 #include "ogc/gamebryo/OraclePlugin.h"
+#include "ogc/gamebryo/Sampler.h"
 
 namespace
 {
@@ -41,6 +42,14 @@ namespace
             ready = HookGrass();
         } else if (message->type == kMainGameLoop && ready) {
             OnFrame();
+            sampler::frame = std::uint32_t(frame);
+            static std::string last = label;
+            if (label != last) {
+                last = label;
+                if (sampler::labels++ == 0) {
+                    sampler::Start(outFolder, 0x00FDF000, true);
+                }
+            }
             MoveCamera();
         }
     }

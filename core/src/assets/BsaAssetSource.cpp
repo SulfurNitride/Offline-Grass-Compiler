@@ -447,10 +447,12 @@ namespace ogc
             !ReadLittle<std::uint32_t>(*header, 28, fileNameBytes)) {
             return CreateFailure("BSA header is truncated");
         }
-        if (version != expectedVersion) {
+        // New Vegas also opens v103 and takes the names before the data as not there (0x00AF81EE).
+        const bool olderFallout = expectedVersion == kFalloutBsaVersion && version == kOblivionBsaVersion;
+        if (version != expectedVersion && !olderFallout) {
             return CreateFailure(
                 expectedVersion == kSseBsaVersion ? "BSA version is not Skyrim SE v105" :
-                expectedVersion == kFalloutBsaVersion ? "BSA version is not Fallout's v104" :
+                expectedVersion == kFalloutBsaVersion ? "BSA version is not Fallout's v103 or v104" :
                                                         "BSA version is not Oblivion's v103");
         }
         if ((archiveFlags & (kHasFolderNames | kHasFileNames)) !=

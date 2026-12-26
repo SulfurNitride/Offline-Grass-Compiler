@@ -238,7 +238,7 @@ def main() -> int:
     had = set(overwrite.rglob("*"))
     documents = Kept(args.documents / game["documents"])
     source = Kept(args.instance / "profiles" / args.source)
-    root = Kept(game_folder)
+    root = Kept(game_folder, 64 << 20)  # with the game itself: a manager that is stopped leaves a mod's there
     in_place = InPlace(args.instance / "mods", args.instance / "overwrite")
     # The manager may leave links to the real profile here: nothing may write through them.
     for path, content in documents.files.items():
@@ -335,7 +335,7 @@ def main() -> int:
             os.kill(pid, signal.SIGKILL)
         if manager:
             try:
-                manager.wait(30)
+                manager.wait(90)  # it puts the game's folder back
             except subprocess.TimeoutExpired:
                 os.killpg(manager.pid, signal.SIGTERM)
                 manager.wait(20)

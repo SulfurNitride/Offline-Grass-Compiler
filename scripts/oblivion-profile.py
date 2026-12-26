@@ -70,10 +70,10 @@ def main() -> None:
 
     labels = [line.split(" label ")[1].split(",")[0] for line in (out / "oracle.log").read_text().splitlines() if " label " in line]
     per = collections.defaultdict(list)
-    size = 4 * (2 + CALLERS)
+    size = 4 * (3 + CALLERS)
     data = (out / "samples.bin").read_bytes()
     for i in range(0, len(data) - size + 1, size):
-        label, at, *callers = struct.unpack_from(f"<{2 + CALLERS}I", data, i)
+        label, _, at, *callers = struct.unpack_from(f"<{3 + CALLERS}I", data, i)
         chain, current = [function(at)], function(at)
         for back in callers:
             if back == 0:

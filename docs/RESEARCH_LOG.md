@@ -1,5 +1,11 @@
 # Research log
 
+## 2026-12-26 - Tale of Two Wastelands: memory, stutter and frame time
+
+- **Confirmed:** Direct3D's copies of the distant meshes filled the game's 4 GB of addresses; `CreateVertexBuffer` failed and the game crashed at 0x00E8C00D.
+- **Confirmed:** the quarter-second stops when flying fast are the game waiting for the player's cell (0x00943964), also without our files.
+- **Confirmed:** at 4K far grass costs up to 3.1 ms a frame. [All of it](experiments/E-ttw.md).
+
 ## 2026-12-25 - New Vegas frees a distant block's loading task while it drops it
 
 **Confirmed:** 0x0044AC40 waits for the thread that loads a distant block without holding the task; the thread's last release frees it, and

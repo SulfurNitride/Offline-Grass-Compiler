@@ -80,6 +80,24 @@ int main()
     Check(bytes.back()[13] == 1 && bytes.back().find("\x1Atextures\\landscape\\one.dds") != std::string::npos,
         "a texture has its path before it");
     Check(found == files.size() - 2, "every other file in one archive");
+
+    // An archive of version 103: New Vegas reads it and ignores the flag for names before the data.
+    auto older = bytes.front();
+    older[4] = 103;
+    older[13] = char(older[13] | 1);
+    const auto olderPath = root / "Older.bsa";
+    std::ofstream(olderPath, std::ios::binary) << older;
+    const auto olderSource = CreateFalloutBsaAssetSource("older", olderPath, 1 << 20, true);
+    Check(bool(olderSource), "version 103 is readable");
+    std::size_t inOlder = 0;
+    for (const auto& [name, data] : files) {
+        if (!olderSource) break;
+        const auto read = olderSource.source->Read(NormalizeDataVirtualPath(name).path);
+        if (!read) continue;
+        ++inOlder;
+        Check(std::string(reinterpret_cast<const char*>(read.bytes.data()), read.bytes.size()) == data, "same bytes, version 103");
+    }
+    Check(inOlder > 0, "files in the archive of version 103");
     Check(fs::exists(root / "in" / "readme.txt") && !fs::exists(root / "in" / "Textures/landscape/one.dds"), "packed files are gone, others stay");
     Check(fs::exists(root / "in" / "Meshes/Landscape/LOD/World1/Kept.NIF") && !fs::exists(root / "in" / "Textures") &&
         !fs::exists(root / "in" / "Meshes/Landscape/LOD/World2"), "and so do those to keep; empty folders go");

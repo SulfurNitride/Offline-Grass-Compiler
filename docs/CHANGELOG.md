@@ -1,8 +1,18 @@
 # Change log
 
+## Unreleased
+
+- Fixed for New Vegas: the distant view of a crowded land, such as Fallout 3's in Tale of Two Wastelands, filled the game's memory and
+  crashed it. Far objects are coarser, and each map has a limit. [Measured](experiments/E-ttw.md#too-many-points).
+- The Mod Organizer tool also shows for its game "TTW". Tested with a real mod list, not in Mod Organizer itself yet.
+- Fixed for New Vegas: archives of the older version 103, which the game reads, were skipped as damaged.
+- New: `scripts/new-vegas-profile.py` names what New Vegas' main thread did in long frames. The recorder of both games shares the sampler,
+  which follows the stack's frames in New Vegas. [What Tale of Two Wastelands spends its time on](experiments/E-ttw.md#stutter-and-frame-time).
+- `scripts/run-in-game.py` puts large files of the game's folder back too, when the manager was stopped before it could.
+
 ## 2026-12-25 - New Vegas 1.1.0
 
-- Releases all entries for New Vegas since 1.0.0: the distant view, distant grass drawn with instancing, and two repaired crashes. Not in Vortex yet.
+- Releases all entries for New Vegas since 1.0.0: the distant view, distant grass drawn with instancing, and two repaired crashes. The Vortex zip was added the same day; its distant view is not tested in Vortex.
 - Fixed before the release: the game crashed when the camera moved fast over our distant view. It used a loading task that a thread
   had just freed; the plugin holds it. [Cause](experiments/E-fnv-block-crash.md).
 

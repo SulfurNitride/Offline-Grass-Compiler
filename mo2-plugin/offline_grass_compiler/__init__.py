@@ -89,7 +89,8 @@ class NewVegasGrassTool(OfflineGrassCompilerTool):
         return mobase.VersionInfo(1, 1, 0, 0, mobase.ReleaseType.BETA)
 
     def requirements(self):
-        return [mobase.PluginRequirementFactory.gameDependency("New Vegas")]
+        # Mod Organizer has Tale of Two Wastelands as a game of its own.
+        return [mobase.PluginRequirementFactory.gameDependency(["New Vegas", "TTW"])]
 
     def settings(self) -> list[mobase.PluginSetting]:
         return [

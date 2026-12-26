@@ -4,7 +4,7 @@
 #include "OracleEngine.h"
 
 #include "ogc/gamebryo/OraclePlugin.h"
-#include "Sampler.h"
+#include "ogc/gamebryo/Sampler.h"
 #include "Census.h"
 
 namespace
@@ -23,10 +23,11 @@ namespace
         if (ready) {
             static std::string last = label;
             OnFrame();
+            sampler::frame = std::uint32_t(frame);
             if (label != last) {
                 last = label;
                 if (sampler::labels++ == 0) {
-                    sampler::Start(outFolder + "\\samples.bin");
+                    sampler::Start(outFolder, 0x00A28000, false);
                 }
             }
         }
