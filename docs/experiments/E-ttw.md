@@ -45,7 +45,7 @@ far. What a mod has a model for always stays.
 | High before | 1,919 MB | crashed | crashed |
 
 One run each, with our grass to 12 cells. In still pictures High looks as before, and nothing was found that the packs show and ours do not, but for
-the trains, which we leave out as they move.
+the trains, which we leave out as they move. What [both lacked](E-fnv-object-lod.md#models-that-lack-parts) is there now.
 
 Not a test: moving the *player* 36,000 units a second over the land crashes this list without any of our files.
 

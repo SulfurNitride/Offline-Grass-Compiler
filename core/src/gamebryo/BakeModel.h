@@ -48,6 +48,10 @@ namespace ogc::gamebryo
     std::optional<Baked> BakeModel(const std::vector<ModelShape>& far, const std::vector<char>& holes,
         const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest);
 
+    // How much of what one sees of `real` from around it and above, 0 to 1, has nothing of `far`
+    // within `near` units.
+    double Lacking(const std::vector<ModelShape>& far, const std::vector<ModelShape>& real, Skins& skins, float near);
+
     // A tree as two upright pictures which stand across each other where its trunk is, each of
     // at most `side` pixels. The colours and the holes are those of the real one.
     std::optional<Baked> PictureOfTree(const std::vector<ModelShape>& real, Skins& skins, int side);

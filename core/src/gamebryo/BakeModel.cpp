@@ -47,11 +47,14 @@ namespace ogc::gamebryo
                 float distance{}, u{}, v{};
             };
 
-            RealModel(const std::vector<ModelShape>& shapes, Skins& skins)
+            // `all`: also decals, and shapes whose texture is missing as solid ones, to ask where they are.
+            RealModel(const std::vector<ModelShape>& shapes, Skins& skins, bool all = false)
             {
+                static const auto plain = std::make_shared<const Skins::Levels>(Skins::Levels{ { Picture{ 1, 1, { 255, 255, 255, 255 } } }, false });
                 for (const auto& shape : shapes) {
-                    if (shape.texture.empty() || shape.decal) continue;
+                    if (shape.texture.empty() || (shape.decal && !all)) continue;
                     auto skin = skins.Get(shape.texture);
+                    if (!skin && all) skin = plain;
                     if (!skin) continue;
                     auto bumps = shape.normals.empty() ? nullptr : skins.Get(shape.normals);
                     const bool lit = std::any_of(shape.glows.begin(), shape.glows.end(), [](float value) { return value > 0; });
@@ -384,7 +387,7 @@ namespace ogc::gamebryo
             auto picture = asset ? DecodeDds(asset.bytes) : std::nullopt;
             if (!picture || picture->width < 1 || picture->height < 1) return;
             auto out = std::make_shared<Levels>();
-            out->levels.push_back(Resized(*picture, std::min(picture->width, kLargestSkin), std::min(picture->height, kLargestSkin)));
+            out->levels.push_back(ResizedWithHoles(*picture, std::min(picture->width, kLargestSkin), std::min(picture->height, kLargestSkin)));
             std::size_t holes = 0;
             const auto& top = out->levels.front();
             for (std::size_t i = 3; i < top.pixels.size(); i += 4) holes += top.pixels[i] < 128;
@@ -397,6 +400,48 @@ namespace ogc::gamebryo
             entry->levels = std::move(out);
         });
         return entry->levels;
+    }
+
+    double Lacking(const std::vector<ModelShape>& far, const std::vector<ModelShape>& real, Skins& skins, float near)
+    {
+        const RealModel surface(real, skins), ours(far, skins, true);
+        if (surface.empty()) return 0;
+        Vec low{ 1e30f, 1e30f, 1e30f }, high{ -1e30f, -1e30f, -1e30f };
+        for (const auto& shape : real) {
+            for (const auto& vertex : shape.vertices) {
+                for (std::size_t i = 0; i < 3; ++i) {
+                    low[i] = std::min(low[i], vertex.position[i]);
+                    high[i] = std::max(high[i], vertex.position[i]);
+                }
+            }
+        }
+        const Vec box = Minus(high, low), middle = Along(low, box, 0.5f);
+        const float radius = std::sqrt(Dot(box, box)) / 2;
+        if (!(radius > 0) || !std::isfinite(radius)) return 0;
+        constexpr int kSide = 48;  // looks across each view
+        std::size_t seen = 0, lost = 0;
+        for (const auto& [x, y] : { std::pair{ 2, 0 }, { 0, 2 }, { -2, 0 }, { 0, -2 }, { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } }) {
+            for (const float up : { 0.15f, 0.6f }) {
+                const float flat = std::sqrt(float(x * x + y * y)), all = std::sqrt(1 + up * up);
+                const Vec way{ -float(x) / flat / all, -float(y) / flat / all, -up / all };
+                const Vec right{ -float(y) / flat, float(x) / flat, 0 };
+                const Vec above = Cross(right, way);
+                for (int i = 0; i < kSide * kSide; ++i) {
+                    const float a = (float(i % kSide) + 0.5f) / kSide * 2 - 1, b = (float(i / kSide) + 0.5f) / kSide * 2 - 1;
+                    const Vec from = Along(Along(Along(middle, way, -radius), right, a * radius), above, b * radius);
+                    const auto hit = surface.Ray(from, way, radius * 2);
+                    if (!hit.triangle) continue;
+                    ++seen;
+                    if (ours.empty()) {
+                        ++lost;
+                        continue;
+                    }
+                    const auto own = ours.Ray(from, way, hit.distance + near);
+                    if (!own.triangle && !ours.Near(Along(from, way, hit.distance), hit.triangle->normal, near, nullptr).triangle) ++lost;
+                }
+            }
+        }
+        return seen > 0 ? double(lost) / double(seen) : 0;
     }
 
     std::optional<Baked> BakeModel(const std::vector<ModelShape>& far, const std::vector<char>& holes,

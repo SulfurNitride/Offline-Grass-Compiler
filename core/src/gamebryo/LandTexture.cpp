@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <mutex>
 #include <set>
 #include <stdexcept>
@@ -284,6 +285,65 @@ namespace ogc::gamebryo
         return out;
     }
 
+    namespace
+    {
+        constexpr int kLeastShown = 129;  // LOD Fixes shows alpha above 128
+
+        // The game shows a pixel or not. Halved, thin bars mix with the holes between them, and a mast
+        // or a fence would vanish from afar: of each part as much stays shown as in the full picture.
+        // `solid`: how much of each pixel that is there.
+        void KeepShown(Picture& picture, const std::vector<float>& solid, unsigned threads)
+        {
+            constexpr int kPart = 8;    // pixels
+            constexpr int kClear = 16;  // from the limit, for the encoder moves values a little
+            Parallel(std::size_t((picture.height + kPart - 1) / kPart), threads, [&](std::size_t row) {
+                const int top = int(row) * kPart, bottom = std::min(top + kPart, picture.height);
+                for (int left = 0; left < picture.width; left += kPart) {
+                    const int right = std::min(left + kPart, picture.width);
+                    // Of equal ones, as of a fence's wires, a fixed pattern, not all or none.
+                    std::array<int, std::size_t(kPart) * kPart> all{};
+                    std::size_t count = 0;
+                    float sum = 0;
+                    const auto each = [&](const auto& visit) {
+                        for (int y = top; y < bottom; ++y) {
+                            for (int x = left; x < right; ++x) {
+                                const auto i = std::size_t(y) * std::size_t(picture.width) + std::size_t(x);
+                                int order = 0;
+                                for (int bit = 0; bit < 3; ++bit) order = order * 4 + ((x ^ y) >> bit & 1) * 2 + (y >> bit & 1);
+                                visit(i, int(picture.pixels[i * 4 + 3]) * 64 + order);
+                            }
+                        }
+                    };
+                    each([&](std::size_t i, int rank) {
+                        all[count++] = rank;
+                        sum += solid[i];
+                    });
+                    const auto due = std::size_t(sum + 0.5f);
+                    if (due >= count) continue;
+                    std::sort(all.begin(), all.begin() + std::ptrdiff_t(count), std::greater<>());
+                    const int last = due == 0 ? 256 * 64 : all[due - 1];
+                    each([&](std::size_t i, int rank) {
+                        auto& alpha = picture.pixels[i * 4 + 3];
+                        alpha = std::uint8_t(rank >= last && alpha > 0 ? std::max(int(alpha), kLeastShown + kClear) : std::min(int(alpha), kLeastShown - kClear));
+                    });
+                }
+            });
+        }
+    }
+
+    Picture ResizedWithHoles(const Picture& from, int width, int height)
+    {
+        auto out = Resized(from, width, height);
+        if (out.pixels.size() >= from.pixels.size()) return out;
+        auto shown = from;
+        for (std::size_t i = 3; i < shown.pixels.size(); i += 4) shown.pixels[i] = shown.pixels[i] >= kLeastShown ? 255 : 0;
+        shown = Resized(shown, width, height);
+        std::vector<float> solid(shown.pixels.size() / 4);
+        for (std::size_t i = 0; i < solid.size(); ++i) solid[i] = float(shown.pixels[i * 4 + 3]) / 255;
+        KeepShown(out, solid, 1);
+        return out;
+    }
+
     void MakeUnit(Picture& normals)
     {
         for (std::size_t i = 0; i < normals.pixels.size(); i += 4) {
@@ -321,8 +381,20 @@ namespace ogc::gamebryo
         header[27] = 0x00401008;
         PrepareEncoder();
         std::string file(reinterpret_cast<const char*>(header.data()), sizeof header);
+        const bool holes = transparent && !normals;
+        std::vector<float> solid;
+        if (holes) {
+            solid.resize(picture.pixels.size() / 4);
+            for (std::size_t i = 0; i < solid.size(); ++i) solid[i] = picture.pixels[i * 4 + 3] >= kLeastShown ? 1.0f : 0.0f;
+        }
         for (std::uint32_t level = 0; level < levels; ++level) {
             const int width = picture.width, height = picture.height;
+            Picture shown;  // the smaller ones are halved from what it is without this
+            if (holes && level > 0) KeepShown(shown = picture, solid, threads);
+            const auto& written = holes && level > 0 ? shown : picture;
+            const auto look = [&](int x, int y) {
+                return &written.pixels[(std::size_t(std::min(y, height - 1)) * std::size_t(width) + std::size_t(std::min(x, width - 1))) * 4];
+            };
             const auto at = [&](int x, int y) {
                 return &picture.pixels[(std::size_t(std::min(y, height - 1)) * std::size_t(width) + std::size_t(std::min(x, width - 1))) * 4];
             };
@@ -332,7 +404,7 @@ namespace ogc::gamebryo
             Parallel(std::size_t(down), threads, [&](std::size_t row) {
                 for (int column = 0; column < across; ++column) {
                     Block pixels;
-                    for (int i = 0; i < 16; ++i) std::memcpy(&pixels[std::size_t(i) * 4], at(column * 4 + i % 4, int(row) * 4 + i / 4), 4);
+                    for (int i = 0; i < 16; ++i) std::memcpy(&pixels[std::size_t(i) * 4], look(column * 4 + i % 4, int(row) * 4 + i / 4), 4);
                     std::array<std::uint8_t, 16> block{};
                     if (transparent) rgbcx::encode_bc3(kEffort, block.data(), pixels.data());
                     const auto opaque = transparent ? std::array<std::uint8_t, 8>{} : EncodeBlock(pixels);
@@ -343,6 +415,7 @@ namespace ogc::gamebryo
             if (level + 1 == levels) break;
             Picture half{ std::max(width / 2, 1), std::max(height / 2, 1), {} };
             half.pixels.resize(std::size_t(half.width) * std::size_t(half.height) * 4);
+            std::vector<float> less(holes ? half.pixels.size() / 4 : 0);
             Parallel(std::size_t(half.height), threads, [&](std::size_t row) {
                 const int y = int(row);
                 for (int x = 0; x < half.width; ++x) {
@@ -364,10 +437,17 @@ namespace ogc::gamebryo
                         pixel[c] = std::uint8_t(weight > 0 ? (sum[c] + weight / 2) / weight : (plain[c] + 2) / 4);
                     }
                     pixel[3] = std::uint8_t((clear + 2) / 4);
+                    if (!holes) continue;
+                    const auto from = [&](int i, int j) {
+                        return solid[std::size_t(std::min(j, height - 1)) * std::size_t(width) + std::size_t(std::min(i, width - 1))];
+                    };
+                    less[row * std::size_t(half.width) + std::size_t(x)] =
+                        (from(2 * x, 2 * y) + from(2 * x + 1, 2 * y) + from(2 * x, 2 * y + 1) + from(2 * x + 1, 2 * y + 1)) / 4;
                 }
             });
             if (normals) MakeUnit(half);
             picture = std::move(half);
+            solid = std::move(less);
         }
         return file;
     }

@@ -100,6 +100,13 @@ xLODGen's files, xEdit `53bfa88`, the game's code, and an atlas painted magenta 
 - **Confirmed** in game: the first byte of a tree's FormID is 1 when the plugin that last changed the reference has
   masters. **Refuted:** that the plugin which has it first decides.
 
+## 2026-12-26 - Distant models that lack parts
+
+- **Confirmed:** 43 of the 744 models mods made for afar in a Tale of Two Wastelands list lack 15 % or more of what one sees of the real one.
+- **Confirmed** (LOD Fixes `ac3c3b6`, `main.cpp:52-53`): distant objects show pixels with an alpha above 128.
+
+[How it was measured](experiments/E-fnv-object-lod.md#models-that-lack-parts).
+
 ## 2026-12-23 - New Vegas' distant objects
 
 The game's and xLODGen's block files, xEdit `53bfa88`, LOD Fixes `ac3c3b6` and 1,296 `_lod.nif` models:

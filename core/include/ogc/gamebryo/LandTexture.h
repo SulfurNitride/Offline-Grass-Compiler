@@ -30,6 +30,8 @@ namespace ogc::gamebryo
     std::string EncodeDds(std::vector<Color> pixels, int side);
 
     Picture Resized(const Picture& from, int width, int height);
+    // The same, where as much of the picture stays above the game's alpha test as before.
+    Picture ResizedWithHoles(const Picture& from, int width, int height);
 
     // A file with all smaller levels: DXT5 with transparency, or DXT1 without, half the
     // size. Both sides must be powers of two.

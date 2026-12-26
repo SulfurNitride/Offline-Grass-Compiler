@@ -9,6 +9,10 @@
   default stays off. [Measured](experiments/E-fnv-instancing.md#thinning-without-steps).
 - Fixed: Mod Organizer was not told of that setting of the New Vegas window.
 - The Mod Organizer tool also shows for its game "TTW". Tested with a real mod list, not in Mod Organizer itself yet.
+- New Vegas' distant view shows what was missing: where a mod's model for afar lacks 15 % or more of what one sees of the real one, we make one
+  from the real one. In the `Wasteland` of Tale of Two Wastelands that is 41 models, such as the Citadel's roofs, a train station's hall and a
+  wing of Tenpenny Tower. [How](experiments/E-fnv-object-lod.md#models-that-lack-parts).
+- Fixed for New Vegas: masts, fences and other thin things with holes in their texture faded away with distance.
 - Fixed for New Vegas: archives of the older version 103, which the game reads, were skipped as damaged.
 - New: `scripts/new-vegas-profile.py` names what New Vegas' main thread did in long frames. The recorder of both games shares the sampler,
   which follows the stack's frames in New Vegas. [What Tale of Two Wastelands spends its time on](experiments/E-ttw.md#stutter-and-frame-time).

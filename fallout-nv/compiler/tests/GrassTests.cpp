@@ -345,6 +345,28 @@ namespace
         Check(std::abs(red - 26) < 2 && std::abs(blue - 26) < 2, "smaller levels of bumps are the middle, with length 1");
         const auto black = DecodeDds(bytes(EncodeDds(plain({ 0, 0, 0, 255 }), false, 1)));
         Check(black && black->pixels[3] == 255, "black is not transparent");
+
+        // A mast of thin bars, beside a wall: an eighth of its pixels, at any size.
+        Picture bars{ 256, 256, std::vector<std::uint8_t>(256 * 256 * 4, 255) };
+        for (std::size_t i = 0; i < 256 * 256; ++i) if (i % 256 < 128 && i % 8 != 0) bars.pixels[i * 4 + 3] = 0;
+        const auto shown = [](const Picture& picture, int left, int right) {
+            int count = 0;
+            for (int y = 0; y < picture.height; ++y) {
+                for (int x = left; x < right; ++x) count += picture.pixels[std::size_t(y * picture.width + x) * 4 + 3] > 128;
+            }
+            return double(count) / ((right - left) * picture.height);
+        };
+        const auto level = [&] {  // of 64 pixels, as a file of its own
+            auto whole = EncodeDds(bars, true, 2);
+            whole[12] = whole[16] = 64;
+            whole[13] = whole[17] = 0;
+            return DecodeDds(bytes(whole.erase(128, 256 * 256 + 128 * 128)));
+        }();
+        for (const auto& picture : { *level, ResizedWithHoles(bars, 64, 64) }) {
+            Check(picture.width == 64 && std::abs(shown(picture, 0, 32) - 0.125) < 0.02, "thin bars show in a smaller picture");
+            Check(shown(picture, 32, 64) == 1, "and what is solid stays so");
+        }
+        Check(shown(Resized(bars, 64, 64), 0, 32) == 0, "which halving alone loses");
     }
 
     void TestObjectLod()

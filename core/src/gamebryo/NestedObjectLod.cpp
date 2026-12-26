@@ -78,6 +78,9 @@ namespace ogc::gamebryo
         constexpr int kLargestAtlas = 8192, kOneAtlas = 4096;
         constexpr std::size_t kMostClear = 1;     // atlases of that size
         constexpr std::size_t kMost = 65535;      // points, and triangles, of one shape
+        // A model for afar lacks what it has nothing within so many units of, or this part of its size.
+        constexpr float kBesideReal = 150.0f, kPartOfReal = 0.04f;
+        constexpr double kMostLacking = 0.15;  // of what one sees; more: we make one
         constexpr double kFewHoles = 0.03, kMostHoles = 0.5;  // fences and masts keep their own
         constexpr char kPainted[] = "?painted\\";
         constexpr char kWater[] = "?water\\";     // RRGGBB\\path: a model of placed water
@@ -959,6 +962,39 @@ namespace ogc::gamebryo
             return { std::move(out) };
         }
 
+        std::vector<ModelShape> SimplifiedForMany(const std::vector<ModelShape>& shapes, float scale, std::size_t copies, const Detail& detail)
+        {
+            auto out = SimplifiedModel(shapes, detail.error / scale);
+            // Rubble that lies about a thousand times is coarser, but not more than from far.
+            for (float error = detail.error * 1.5f; error <= detail.farError && SizeOf(shapes) * scale < kPlainFar && !out.empty() &&
+                 out[0].triangles.size() * copies > kMostOfModel; error *= 1.5f) {
+                auto coarser = SimplifiedModel(shapes, error / scale, kFewestFar, true);
+                if (coarser.empty()) break;
+                out = std::move(coarser);
+            }
+            return out;
+        }
+
+        // Some models for afar lack a wing or the roofs of the real one: then ours is better, if it has more.
+        void MakeWhole(Model& model, const std::vector<ModelShape>& real, float scale, std::size_t copies, Skins& skins,
+            const std::vector<ogc::AssetSourcePtr>& assets, const Detail& detail)
+        {
+            scale = std::max(scale, 0.1f);
+            auto shapes = real;
+            std::erase_if(shapes, [](const ModelShape& shape) { return shape.texture.empty() || shape.decal; });
+            const float size = SizeOf(shapes);
+            if (size * scale < kSmallest) return;
+            const float near = std::max(kBesideReal / scale, size * kPartOfReal);
+            const double lacking = Lacking(model.shapes, shapes, skins, near);
+            if (lacking < kMostLacking) return;
+            PaintModel(shapes, assets, model.notes);
+            auto own = SimplifiedForMany(shapes, scale, copies, detail);
+            const double less = own.empty() ? 1.0 : Lacking(own, real, skins, near);
+            if (less > lacking / 2) return;
+            model.shapes = std::move(own);
+            if (size * scale < kPlainFar) model.far = SimplifiedModel(shapes, detail.farError / scale, kFewestFar, true);
+        }
+
         // Ruined walls and pillars can be crossed pictures too. Paths have small letters.
         bool IsPlant(const std::string& path)
         {
@@ -1206,6 +1242,7 @@ namespace ogc::gamebryo
                     if (const auto near = ogc::ResolveGrassModelAsset(path, assets)) {
                         try {
                             auto real = ReadModelShapes(game, near.bytes, true);
+                            if (!IsPlant(path) && !NotSolid(path)) MakeWhole(model, real, biggest.at(path), placed.at(path), skins, assets, detail);
                             PaintAnew(model, path, real, biggest.at(path), skins, detail);
                             const float size = SizeOf(model.shapes) * biggest.at(path);
                             if (!IsPlant(path) || !IsCrossed(model.shapes)) return;
@@ -1240,14 +1277,7 @@ namespace ogc::gamebryo
                 PaintModel(shapes, assets, model.notes);
                 model.made = true;
                 const float scale = std::max(biggest.at(path), 0.1f);
-                model.shapes = SimplifiedModel(shapes, detail.error / scale);
-                // Rubble that lies about a thousand times is coarser, but not more than from far.
-                for (float error = detail.error * 1.5f; error <= detail.farError && size * scale < kPlainFar && !model.shapes.empty() &&
-                     model.shapes[0].triangles.size() * placed.at(path) > kMostOfModel; error *= 1.5f) {
-                    auto coarser = SimplifiedModel(shapes, error / scale, kFewestFar, true);
-                    if (coarser.empty()) break;
-                    model.shapes = std::move(coarser);
-                }
+                model.shapes = SimplifiedForMany(shapes, scale, placed.at(path), detail);
                 PaintAnew(model, path, real, biggest.at(path), skins, detail);
                 if (size * scale < kPlainFar) model.far = SimplifiedModel(shapes, detail.farError / scale, kFewestFar, true);
             } catch (const std::runtime_error& error) {
@@ -1294,7 +1324,7 @@ namespace ogc::gamebryo
             } else if ((colors[i] = read(names[i].first.first))) {
                 clearSkin[i] = names[i].first.second || HasHoles(*colors[i]);
                 const auto side = [&](int from) { return std::min(PowerOfTwo(from), detail.largestTexture); };
-                colors[i] = Resized(*colors[i], side(colors[i]->width), side(colors[i]->height));
+                colors[i] = (clearSkin[i] ? ResizedWithHoles : Resized)(*colors[i], side(colors[i]->width), side(colors[i]->height));
                 for (std::size_t p = 3; !clearSkin[i] && p < colors[i]->pixels.size(); p += 4) colors[i]->pixels[p] = 255;
             }
             if (!colors[i]) return;
@@ -1585,7 +1615,7 @@ namespace ogc::gamebryo
                     const auto place = atlas.places.find(names[i].first);
                     if (place == atlas.places.end()) return;
                     const auto& r = place->second;
-                    const auto own = Resized(bump ? *bumps[i] : *colors[i], std::max(r.width / part, 1), std::max(r.height / part, 1));
+                    const auto own = (!bump && clearSkin[i] ? ResizedWithHoles : Resized)(bump ? *bumps[i] : *colors[i], std::max(r.width / part, 1), std::max(r.height / part, 1));
                     for (int y = 0; y < own.height; ++y) {
                         std::memcpy(&picture.pixels[(std::size_t(r.y / part + y) * std::size_t(picture.width) + std::size_t(r.x / part)) * 4],
                             &own.pixels[std::size_t(y) * std::size_t(own.width) * 4], std::size_t(own.width) * 4);

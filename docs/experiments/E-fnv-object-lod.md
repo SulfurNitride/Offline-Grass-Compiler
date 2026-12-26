@@ -106,6 +106,29 @@ in the same session without them 7.50 and 7.40; the same memory. The build takes
 This replaces the first correction, one factor of brightness for each texture. It kept wrong hues, and made them brighter: **Inference:** that is why rail
 tracks looked orange.
 
+## Holes from afar
+
+**Confirmed** (LOD Fixes `ac3c3b6`, `main.cpp:52-53`): a pixel shows if its alpha is above 128. Averaged into smaller levels, thin bars mix with the
+holes between them, and all of them fall under that. A test has bars on an eighth of a picture: at a quarter of the size, none was left. Now each
+8x8 pixels of every level, and of every texture we make smaller, show as many as the full picture has there; of equally faint ones, a fixed pattern.
+
+## Models that lack parts
+
+Measured in the `Wasteland` of a Tale of Two Wastelands list, 2026-12-26: 306,316 objects.
+
+- **Confirmed:** no large object is left out by mistake. Of 600 units or more, these are: things that move, glow or are smoke; wires, fences and
+  signs of see-through textures; doors; 127 with an enable parent, such as Megaton's gate, which can be gone after its quest; and one
+  memorial whose model we cannot read.
+- **Confirmed:** 43 of 744 models that mods made for afar lack 15 % or more of what one sees of the real one: from 8 sides and 2 heights, 48x48
+  looks each, with nothing within 150 units, or 4 % of its size. A train station lacks 80 %, the entrance of Tenpenny Tower 68 %, the Citadel's
+  broken corner 38 %.
+
+For those we make one from the real model, and keep it if it lacks less than half as much: 41 of the 43. The other two are the backdrop's crude houses.
+In game, four places looked like the loaded ones after that, but for the crane's cables. Highest use of memory, on one flight: High 808 MB as
+before, Medium 712 MB (744 before, with more branches on trees). Frame at 4K, four views: within 0.1 ms, one run each.
+
+**Approximation:** ours lack pieces that are more than half see-through, as [below](#limits).
+
 ## Bumps
 
 A painted model also gets a normal map, painted from the real one's, at half the size, with the shine in its alpha. xLODGen does not do this.
