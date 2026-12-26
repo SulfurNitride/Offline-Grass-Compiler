@@ -64,7 +64,7 @@ If something goes wrong, press [b]Copy log[/b] in the tool and post it here with
 [list]
 [*]Grass can still grow through some shrubs and objects that have no collision.
 [*]Very distant grass can float or sink slightly.
-[*]Tale of Two Wastelands is not supported yet.
+[*]Tale of Two Wastelands works, but was only tested with one mod list. It needs LOD Fixes for the distant view, and 3.6 GB for all maps on Medium.
 [/list]
 
 [size=4][b]Credits[/b][/size]
