@@ -48,7 +48,9 @@ class CacheGame:
     tree_settings: str = ""        # the INI section with the game's switches for distant trees
     tree_inis: tuple[str, ...] = ()
     trees_as_objects: bool = False  # the game plugin can show them as far as objects
-    offers_thinning: bool = False  # a choice in the window, off at first
+    offers_thinning: bool = False  # a choice in the window
+    thinning: str = "thin_with_distance"  # its setting
+    thins: bool = False  # at first
     distance_archive: str = ""     # the game plugin opens archives of this name beside the grass
     details: tuple[str, ...] = ()  # one switch and these qualities, the usual one first; else a switch for each part
 
@@ -168,7 +170,8 @@ class CacheDialog(BuildWindow):
         form.addRow(f"Density ({game.density}× recommended):", self._density)
         form.addRow("Distant grass:", self._distant)
         self._thin = QCheckBox("Fewer plants far away (more FPS)")
-        self._thin.setToolTip("The farther away, the thinner the grass. For slower computers.")
+        self._thin.setToolTip("The farther away, the fewer plants are drawn. In New Vegas those that stay "
+                              "are wider, so that it hardly shows.")
         if game.offers_thinning:
             form.addRow(self._thin)
         form.addRow(self._objects)
@@ -203,7 +206,7 @@ class CacheDialog(BuildWindow):
         self._density.setValue(self._number_setting("density", game.density))
         self._distant.setValue(self._number_setting("distant_cells", 12))
         self._objects.setChecked(self._flag_setting("check_objects", True))
-        self._thin.setChecked(self._flag_setting("thin_with_distance", False))
+        self._thin.setChecked(self._flag_setting(game.thinning, game.thins))
         for part, choice in self._parts().items():
             choice.setChecked(self._flag_setting("distant_" + part, False))
         self._detail.setCurrentIndex(max(0, self._detail.findData(
@@ -267,7 +270,7 @@ class CacheDialog(BuildWindow):
                 ("density", self._density.value()), ("distant_cells", self._distant.value()),
                 ("check_objects", self._objects.isChecked()), ("enable_mod", self._enable.isChecked()),
                 ("output_mod", self._mod_name.text().strip()),
-                *((("thin_with_distance", self._thin.isChecked()),) if game.offers_thinning else ()),
+                *(((game.thinning, self._thin.isChecked()),) if game.offers_thinning else ()),
                 *(("distant_" + part, choice.isChecked()) for part, choice in self._parts().items()),
                 *((("distant_detail", self._detail.currentData()),) if game.details else ()),
                 ("compiler_path", "" if compiler == default_compiler_path(self.GAME.program) else compiler)):

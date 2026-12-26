@@ -66,6 +66,28 @@ one run each, milliseconds, median frame; `99` is all grass with multisampling, 
 - **Confirmed:** plants with a quarter of their parts beyond five cells saved 0 to 0.3 ms more. Left out.
 - **Unknown:** whether drivers on Windows follow the state. If not, nothing changes. Not set in Oblivion.
 
+### Thinning without steps
+
+2026-12-26. Before, `ThinWithDistance` left out plants by the cell, 4 / ring² of them, which changed at once for a whole cell. With instancing all
+plants are now in the buffers, in a fixed random order within each part. A draw takes the first (10,240 / distance)² of them, 1 / sqrt(share) times
+as wide, 2 at most. From the fourth ring on a cell has 2 x 2 parts in place of 4 x 4, as each thinned part is a draw of its own.
+
+Tale of Two Wastelands, 3840x2160, 4x multisampling, median ms, one run each:
+
+| | hill | hill, 330 | low | north | wood | woods | fast flight, median and 99 % |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| all plants | 6.75 | 6.11 | 7.82 | 5.93 | 6.26 | 9.08 | 7.1, 10.8 |
+| thinned | 6.33 | 5.86 | 6.77 | 5.65 | 5.66 | 6.72 | 6.3, 8.7 |
+
+- **Confirmed:** four views of the Mojave change by 0.1 ms at most.
+- **Confirmed:** in still pictures of both games, also twice as large, all, thinned and the old way are hard to tell apart. In `woods` the far ground is
+  2 % brighter thinned.
+- Draws a frame: up to 900 with all plants, 2,600 thinned (5,000 before the larger parts). **Unknown:** what that costs a slow processor.
+- **Unknown:** how it looks in motion to a player.
+- Oblivion, Gold Coast, 1920x1080, one run each, not the same weather: 3.3 to 3.4 ms with all plants, 3.5 to 3.7 thinned. No gain there; off by default.
+- Once or twice in 40 s of fast flight, one buffer takes 5 to 18 ms to lock, thinned or not. **Refuted:** that a lock waits for the drawing of
+  the same buffer, or for a new one (buffers used again changed nothing). **Hypothesis:** another thread holds the device.
+
 ## Blinking
 
 The user saw grass vanish and come back while moving (2026-12-24). The tests above looked at still pictures and frame times only.

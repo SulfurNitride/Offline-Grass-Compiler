@@ -127,13 +127,15 @@ def main(argv):
     ini.write_text(ini.read_text().replace("StartFadePercent=60", "StartFadePercent=75"))
     build(density=1, distant=9, objects=False)
     text = ini.read_text()
-    check("ThinWithDistance=0" in text and "Instancing=1" in text, "distant grass is not thinned by default")
+    check("ThinWithDistance=1" in text and "Instancing=1" in text, "distant grass is thinned by default")
     check(not messages and "StartFadePercent=75" in text and "\nCells=9\n" in text and
           text.count("\nCells=") == 1, "a rebuild keeps the player's ini changes and sets the distance")
     check(not mock.same_tree(direct, out / "Grass"), "density and object check change the output")
     again = new_vegas.NewVegasDialog(organizer)
     check((again._density.value(), again._distant.value(), again._objects.isChecked()) == (1, 9, False),
           "settings are remembered")
+    declared = {t.name(): {s.key for s in t.settings()} for t in tools}[new_vegas.NewVegasDialog.PLUGIN]
+    check(set(organizer.settings) <= declared, f"Mod Organizer knows all settings: {set(organizer.settings) - declared}")
 
     # The distant view, which is off until chosen.
     check(not again._chosen_parts() and not (out / "Meshes").exists() and "--lod" not in window._log.toPlainText(),

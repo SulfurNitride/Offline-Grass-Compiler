@@ -473,11 +473,12 @@ namespace
         }
 
         // How many of 256 plants to show: the same number for the same area on
-        // screen from the first ring outside the game's square on.
+        // screen from the first ring outside the game's square on. Instancing has them all, and
+        // thins them as it draws.
         int Share(int ring) const
         {
             const int full = kGameRing + 1;
-            return !thin || ring <= full ? kAll : kAll * full * full / (ring * ring);
+            return !thin || ownGrass || ring <= full ? kAll : kAll * full * full / (ring * ring);
         }
 
         static void RemoveCell(const Key& key)

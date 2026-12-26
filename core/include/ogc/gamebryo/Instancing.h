@@ -26,6 +26,7 @@ namespace
     {
     public:
         bool fitCards = true, simpleFar = true;
+        bool thin{};             // fewer and wider plants the farther away, without steps
         int smoothCells = 99;  // grass farther away is drawn without multisampling
         bool failed{};  // a shader or layout it cannot use: the game has to draw the grass
 
@@ -65,6 +66,8 @@ namespace
             }
             block.changed = true;
             if (last) {
+                block.ring = RingOf({ cellY, cellX });
+                block.large = thin && block.ring >= kLargeRing;
                 Fill(device_, block);  // now, within the time for adding: many at once would stop the game
             }
             return true;
@@ -125,6 +128,8 @@ namespace
         // Keeps the samples in view.
         void Frame(const Point& eye)
         {
+            eye_ = eye;
+            resized_ = 0;
             cellX_ = CellOf(eye.x);
             cellY_ = CellOf(eye.y);
             for (auto& [form, type] : types_) {
@@ -175,6 +180,7 @@ namespace
             UINT capacity{};
             std::vector<Part> parts;
             bool changed{};
+            bool large{};  // in 2 x 2 parts, not 4 x 4: each thinned part is a draw
             int ring{};  // cells from the camera's
         };
         struct Run  // plants to draw at once
@@ -182,6 +188,7 @@ namespace
             float depth;
             const Block* block;
             UINT first, count;
+            float width;
         };
         struct Shape  // the model, fitted
         {
@@ -213,6 +220,9 @@ namespace
         // From the second ring of cells on, half of the cards do, 1.4 times as wide.
         static constexpr int kSimpleRing = 2;
         static constexpr float kSimpleWidth = 1.4f;
+        static constexpr int kLargeRing = 4, kResized = 2;
+        static constexpr float kThinFrom = 10240;  // units
+        static constexpr float kWidest = 2;        // times, of the plants that stay
         static constexpr std::size_t kWhole = 256;  // plants: more of them are drawn in parts
 
         using Prepare = void(__thiscall*)(void* shader, void* geometry, const char* property);
@@ -355,13 +365,31 @@ namespace
             if (count == 0) {
                 return false;
             }
-            // A cell with many plants in 4 x 4 parts, each together in the buffer.
+            // A cell with many plants in parts, each together in the buffer. Within a part
+            // the plants have a random order that stays: the first ones stand all over it.
+            const float side = block.large ? 2048.0f : 1024.0f;
             const auto square = [&](const Instance& plant) {
-                const auto at = [](float x) { return int(std::floor(x / 1024)) & 3; };
+                const auto at = [&](float x) { return int(std::floor(x / side)) & 3; };
                 return count > kWhole ? at(plant.y) * 4 + at(plant.x) : 0;
             };
-            std::stable_sort(block.added.begin(), block.added.end(),
-                [&](const Instance& a, const Instance& b) { return square(a) < square(b); });
+            const auto rank = [](const Instance& plant) {
+                std::uint32_t bits[2];
+                std::memcpy(bits, &plant, sizeof bits);
+                const auto mixed = (bits[0] * 2654435761u ^ bits[1]) * 2246822519u;
+                return (mixed ^ mixed >> 15) * 3266489917u;
+            };
+            struct Place
+            {
+                std::uint64_t key;
+                Instance plant;
+            };
+            static std::vector<Place> order;
+            order.clear();
+            for (const auto& plant : block.added) {
+                order.push_back({ std::uint64_t(square(plant)) << 32 | (thin ? rank(plant) : 0), plant });
+            }
+            std::stable_sort(order.begin(), order.end(), [](const Place& a, const Place& b) { return a.key < b.key; });
+            for (std::size_t i = 0; i < count; ++i) block.added[i] = order[i].plant;
             for (std::size_t from = 0, to; from < count; from = to) {
                 float low[3] = { 1e30f, 1e30f, 1e30f }, high[3] = { -1e30f, -1e30f, -1e30f };
                 for (to = from; to < count && square(block.added[to]) == square(block.added[from]); ++to) {
@@ -424,6 +452,22 @@ namespace
                 }
             }
             return true;
+        }
+
+        int RingOf(const Key& key) const
+        {
+            return std::max(std::abs(key.first - cellY_), std::abs(key.second - cellX_));
+        }
+
+        // How much of a part is drawn: all of it up to kThinFrom, then the same number of
+        // plants for the same area on screen.
+        float ShareOf(const Part& part) const
+        {
+            if (!thin) {
+                return 1;
+            }
+            const float x = part.middle[0] - eye_.x, y = part.middle[1] - eye_.y;
+            return std::min(1.0f, kThinFrom * kThinFrom / std::max(x * x + y * y, 1.0f));
         }
 
         struct Layout
@@ -621,12 +665,19 @@ namespace
                     Sides sides;
                     SidesOf(view, sides);
                     for (auto& [key, block] : type.blocks) {
-                        block.ring = std::max(std::abs(key.first - cellY_), std::abs(key.second - cellX_));
+                        block.ring = RingOf(key);
+                        // Not all at once after a step into another cell; either size of parts will do meanwhile.
+                        const bool large = thin && (block.ring >= kLargeRing || (block.large && block.ring == kLargeRing - 1));
+                        if (large != block.large && resized_ < kResized) {
+                            block.large = large;
+                            block.changed = true;
+                            ++resized_;
+                        }
                         if (!Fill(device, block)) {
                             continue;
                         }
                         // Parts that follow each other in the buffer are drawn at once.
-                        Run run{ 0, &block, 0, 0 };
+                        Run run{ 0, &block, 0, 0, 1 };
                         const auto done = [&] {
                             if (run.count != 0) visible_.push_back(run);
                             run.count = 0;
@@ -636,10 +687,21 @@ namespace
                                 done();
                                 continue;
                             }
+                            if (run.count != 0 && ShareOf(part) < 1) {
+                                done();
+                            }
                             if (run.count == 0) {
                                 run.first = part.first;
                                 run.depth = view[3][3];
                                 for (int i = 0; i < 3; ++i) run.depth += view[3][i] * part.middle[i];
+                            }
+                            const float share = ShareOf(part);
+                            if (share < 1) {
+                                run.count += std::max(1u, UINT(float(part.count) * share));
+                                run.width = std::min(kWidest, 1 / std::sqrt(share));
+                                done();
+                                run.width = 1;
+                                continue;
                             }
                             run.count += part.count;
                         }
@@ -651,7 +713,8 @@ namespace
                         const Block& block = *run.block;
                         const bool half = own && block.ring >= kSimpleRing && shape.half < shape.triangles;
                         device->SetRenderState(D3DRS_MULTISAMPLEANTIALIAS, block.ring > smoothCells ? FALSE : gameSmooth);
-                        const float size[4] = { half ? kSimpleWidth : 1, half ? kSimpleWidth : 1, 1, 1 };
+                        const float width = run.width * (half ? kSimpleWidth : 1);
+                        const float size[4] = { width, width, 1, 1 };
                         device->SetVertexShaderConstantF(shader::kSize, size, 1);
                         for (UINT i = 0; i < stream; ++i) {
                             device->SetStreamSourceFreq(i, D3DSTREAMSOURCE_INDEXEDDATA | run.count);
@@ -694,6 +757,8 @@ namespace
         State state_{ State::unknown };
         IDirect3DDevice9* device_{};
         D3DPOOL pool_{ D3DPOOL_MANAGED };
+        Point eye_{};
+        int resized_{};  // blocks, in this frame
         int cellX_{}, cellY_{};  // where the camera is
         IDirect3DVertexDeclaration9* shapeLayout_{};
         std::map<std::uint32_t, Type> types_;  // by FormID
@@ -723,6 +788,7 @@ namespace
         };
         if (isOn("Instancing", byDefault)) {
             ownGrass = &kInstanced;
+            instancing.thin = GetPrivateProfileIntA("DistantGrass", "ThinWithDistance", kThinByDefault, kSettingsFile) != 0;
             instancing.fitCards = isOn("FitCards", fitCards);
             instancing.simpleFar = isOn("SimpleFarPlants", true);
             instancing.smoothCells = int(GetPrivateProfileIntA("Performance", "SmoothCells", smoothCells, kSettingsFile));

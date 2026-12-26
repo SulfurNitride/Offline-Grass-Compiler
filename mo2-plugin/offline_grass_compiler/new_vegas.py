@@ -30,6 +30,8 @@ NEW_VEGAS = CacheGame(
     tree_inis=("Fallout.ini", "FalloutPrefs.ini", "FalloutCustom.ini"),
     details=("medium", "high", "low"),
     offers_thinning=True,
+    thinning="fewer_far_plants",  # another name than in 1.1.0, where it was off at first
+    thins=True,
     distance_archive="Distance",
 )
 

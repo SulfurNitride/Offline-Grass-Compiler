@@ -97,6 +97,7 @@ class NewVegasGrassTool(OfflineGrassCompilerTool):
             mobase.PluginSetting("density", "Grass density, 1 = as the game", 4),
             mobase.PluginSetting("check_objects", "Keep grass out of objects", True),
             mobase.PluginSetting("distant_cells", "Distant grass, in cells (2 or less: off)", 12),
+            mobase.PluginSetting("fewer_far_plants", "Fewer plants far away", True),
             mobase.PluginSetting("distant_land", "Build the distant view; the window sets all three parts", False),
             mobase.PluginSetting("distant_detail", "Quality of the distant view: high, medium or low", "medium"),
             mobase.PluginSetting("distant_objects", "Part of the distant view", False),

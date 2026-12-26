@@ -4,6 +4,10 @@
 
 - Fixed for New Vegas: the distant view of a crowded land, such as Fallout 3's in Tale of Two Wastelands, filled the game's memory and
   crashed it. Far objects are coarser, and each map has a limit. [Measured](experiments/E-ttw.md#too-many-points).
+- Far grass in New Vegas is thinned without steps and is now so by default: fewer plants the farther away, and wider ones. At 4K 0.1 to 2.4 ms a
+  frame less in Tale of Two Wastelands, next to nothing in the Mojave. Off with "Fewer plants far away" or `ThinWithDistance=0`; Oblivion's
+  default stays off. [Measured](experiments/E-fnv-instancing.md#thinning-without-steps).
+- Fixed: Mod Organizer was not told of that setting of the New Vegas window.
 - The Mod Organizer tool also shows for its game "TTW". Tested with a real mod list, not in Mod Organizer itself yet.
 - Fixed for New Vegas: archives of the older version 103, which the game reads, were skipped as damaged.
 - New: `scripts/new-vegas-profile.py` names what New Vegas' main thread did in long frames. The recorder of both games shares the sampler,

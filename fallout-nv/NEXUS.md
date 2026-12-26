@@ -52,7 +52,7 @@ Distant trees show only if a mod in your list marks them as having LOD. Keep tha
 [b]Updating from 1.0.0?[/b] Unzip over the old one and press Build again.
 
 [size=4][b]Performance[/b][/size]
-More grass costs more FPS, especially at 4K. If it runs slowly, tick [b]Fewer plants far away[/b] first, then lower the density or the distance.
+More grass costs more FPS, especially at 4K. Far away, fewer and wider plants are drawn, which hardly shows ([b]Fewer plants far away[/b]). If it still runs slowly, lower the density or the distance.
 If grass is missing or looks wrong, set [b]Instancing=0[/b] in Data\NVSE\Plugins\GrassCacheFNV.ini and please report it.
 
 [size=4][b]What was tested[/b][/size]
