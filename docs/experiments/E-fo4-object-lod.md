@@ -41,8 +41,8 @@ differed by up to 0.7 between runs, so smaller differences say little:
 | Coast | 5.63 | 6.06 |
 | Far Harbor, the town | 5.88 | 5.78 to 5.89 |
 | Far Harbor, north | 4.31 | 5.21 to 5.89 |
-| Nuka-World, before the trees' pictures | 6.85 | 5.71 |
-| Nuka-World, west, before the trees' pictures | 4.66 | 5.08 |
+| Nuka-World | 6.85 | 5.65 |
+| Nuka-World, west | 4.66 | 5.04 |
 
 Before the trees had their own models ours took as long as the packs.
 
@@ -60,7 +60,8 @@ High needs some 10 GB of memory to build. The Windows program wrote the same byt
 ## Open
 
 - The time a frame more than the packs: 0.2 to 0.4 ms in the Commonwealth, about 1 ms in Far Harbor's north.
-- Nuka-World with the pictures of trees was built, but not looked at in the game.
+- Nuka-World: the giant blue bottles are darker than in the packs, and some signs are paler. Which is closer to the real ones was not checked.
+- Not played with yet, and the window was tested outside Mod Organizer only.
 - One billboard in the Glowing Sea shows only part of its picture.
 - Whether the points of a shape may have colours: used where a model cannot be painted. **Unknown.**
 - Half floats place the texture to 4 pixels in an atlas of 8,192.
