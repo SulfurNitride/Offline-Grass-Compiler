@@ -44,6 +44,7 @@ namespace ogc::gamebryo
         bool tested{};        // has holes
         bool alpha{};         // has the setting for either, even if switched off
         bool bothSides{}, decal{}, shiny{};  // Fallout only
+        bool ownBacks{};      // has faces for its back, though it has holes
         bool poster{};        // Fallout 4: solid, but lies flat on something else
     };
 

@@ -283,8 +283,19 @@ namespace
             if (a.position[0] > 50) widest = std::max(widest, std::abs(a.position[0] - b.position[0]));
         }
         Check(inside, "bark that repeats is stretched");
-        Check(widest > 120 && widest < 135, "the cards that are left are larger");
+        Check(widest > 135 && widest < 148, "the cards that are left are larger");
         Check(gamebryo::lod::ThinnedTree({ tree }, 8, 5, 10).empty(), "none of a tree with too many cards");
+
+        // Lines one pixel wide, an eighth of a picture: as many are left, and none is faint.
+        gamebryo::Picture lines{ 256, 256, std::vector<std::uint8_t>(256 * 256 * 4, 255) };
+        for (std::size_t i = 0; i < 256 * 256; ++i) if (i % 8 != 0) lines.pixels[i * 4 + 3] = 0;
+        const auto small = gamebryo::ResizedSharply(lines, 64, 64);
+        std::size_t solid = 0, faint = 0;
+        for (std::size_t i = 3; i < small.pixels.size(); i += 4) {
+            solid += small.pixels[i] == 255;
+            faint += small.pixels[i] != 255 && small.pixels[i] != 0;
+        }
+        Check(solid == 64 * 64 / 8 && faint == 0, "thin lines stay solid in a smaller picture");
 
         // One card of ten triangles, bent by a twentieth of its size.
         gamebryo::ModelShape twig;

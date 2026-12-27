@@ -335,7 +335,7 @@ namespace ogc::gamebryo::lod
     std::vector<ModelShape> ThinnedTree(std::vector<ModelShape> real, std::size_t trunk, std::size_t crown, float error)
     {
         constexpr std::size_t kCard = 12;  // triangles at most
-        constexpr float kLargest = 1.3f;
+        constexpr float kLargest = 1.6f;
         constexpr std::size_t kTooMany = 14;  // times the triangles wanted of the cards
         constexpr float kBent = 0.15f;        // how far a card may be flattened, of its size
         using Triangles = std::vector<std::array<std::uint32_t, 3>>;
@@ -346,6 +346,7 @@ namespace ogc::gamebryo::lod
         };
         std::vector<Parts> parts;
         std::size_t barks = 0, cards = 0;
+        double whole = 0, flat = 0;  // the area of the cards, and once they are flattened
         for (auto& shape : real) {
             for (const auto& vertex : shape.vertices) {
                 for (const float value : vertex.position) if (!std::isfinite(value)) return {};
@@ -364,6 +365,19 @@ namespace ogc::gamebryo::lod
                 return i;
             };
             for (const auto& t : shape.triangles) for (const auto k : { t[1], t[2] }) parent[root(at[k])] = root(at[t[0]]);
+            const auto area = [&](const Triangles& triangles) {
+                double sum = 0;
+                for (const auto& t : triangles) {
+                    const auto &a = shape.vertices[t[0]].position, &b = shape.vertices[t[1]].position, &c = shape.vertices[t[2]].position;
+                    std::array<double, 3> across{};
+                    for (std::size_t i = 0; i < 3; ++i) {
+                        const std::size_t j = (i + 1) % 3, k = (i + 2) % 3;
+                        across[i] = double(b[j] - a[j]) * double(c[k] - a[k]) - double(b[k] - a[k]) * double(c[j] - a[j]);
+                    }
+                    sum += std::sqrt(across[0] * across[0] + across[1] * across[1] + across[2] * across[2]) / 2;
+                }
+                return sum;
+            };
             std::map<std::uint32_t, Triangles> pieces;
             for (const auto& t : shape.triangles) pieces[root(at[t[0]])].push_back(t);
             auto& own = parts.emplace_back();
@@ -384,6 +398,7 @@ namespace ogc::gamebryo::lod
                     barks += piece.size();
                     own.bark.insert(own.bark.end(), piece.begin(), piece.end());
                 } else {
+                    whole += area(piece);
                     // A twig is often a bent card of some ten triangles. Two show the same from afar.
                     if (piece.size() > 2) {
                         std::vector<unsigned> indices;
@@ -404,6 +419,7 @@ namespace ogc::gamebryo::lod
                             for (std::size_t i = 0; i + 2 < fewer.size(); i += 3) piece.push_back({ fewer[i], fewer[i + 1], fewer[i + 2] });
                         }
                     }
+                    flat += area(piece);
                     cards += piece.size();
                     own.cards.push_back(std::move(piece));
                 }
@@ -411,7 +427,8 @@ namespace ogc::gamebryo::lod
         }
         if (cards > crown * kTooMany) return {};
         const double share = cards > 0 ? std::clamp(double(crown) / double(cards), 0.5, 1.0) : 1;
-        const float larger = std::min(float(1 / std::sqrt(share)), kLargest);
+        // As much of the twigs as before.
+        const float larger = flat > 0 ? std::clamp(float(std::sqrt(whole / (flat * share))), 1.0f, kLargest) : 1.0f;
         std::vector<ModelShape> out;
         for (std::size_t s = 0; s < real.size(); ++s) {
             const auto& shape = real[s];

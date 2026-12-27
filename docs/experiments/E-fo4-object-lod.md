@@ -17,8 +17,13 @@ threads): 2.3 GB, before compression. Maps without a `lodsettings` file have no 
 - **What has none** gets one from a size on: fewer triangles, and a painted texture with normals and shine. **An approximation.** Fewer
   triangles the more copies there are.
 - Parts that are 35 % holes or more, such as lattices and lamps, keep their own faces. What counts is the part of the texture they use.
-- **Trees** at level 4 are the real ones with fewer triangles: some 24 for the trunk, and at least half of the cards with twigs, each made
-  flat and up to 1.3 times as large. The game's own have 20 to 50 and look like clumps. Bark that repeats is stretched to be there once.
+- **Trees** at level 4 are the real ones with fewer triangles: up to 40 for the trunk, and at least half of the cards with twigs, each made
+  flat, and larger so that they have the area of the real ones, 1.6 times at most. The game's own have 20 to 50 and look like clumps. Bark that repeats is stretched to be there once.
+- Holes in smaller textures are all or nothing (`ResizedSharply`). **Confirmed** by calculation: the game mixes neighbouring pixels
+  before it tests alpha, so a line one pixel wide with alpha 144 between zeros was a quarter as wide, and a dot next to nothing. New Vegas
+  still has the older way.
+- **Confirmed**, seen in the game: from the same distance, 8,500 units, Far Harbor's real bare pines (`TreeBeachPine`) look like ours. The
+  packs' have far more and thicker branches. The real trees are what we follow.
 - Groups of shrubs with very many twigs, and all trees at levels 8 and 16 are two crossed pictures of the real one. Their
   normals point up as well as out, and they are a quarter more see-through: without that they were dark and too dense. **Chosen by eye.**
 - Man-made things without a model for afar are shown at level 8 from 450 units, with some 40 triangles and a small picture. Rocks and
@@ -36,15 +41,18 @@ differed by up to 0.7 between runs, so smaller differences say little:
 
 | Place | Packs | Ours |
 |---|---|---|
-| Boston from Diamond City | 4.72 | 5.03 |
-| Sanctuary, south-east | 6.42 | 6.78 |
-| Concord, south | 6.81 | 7.33 |
-| Glowing Sea | 4.94 | 5.17 |
-| Coast | 5.63 | 6.10 |
-| Far Harbor, the town | 5.88 | 6.23 |
-| Far Harbor, north | 4.31 | 5.93 |
-| Nuka-World, before cars at level 8 | 6.85 | 5.65 |
-| Nuka-World, west, the same | 4.66 | 5.04 |
+| Boston from Diamond City | 4.72 | 5.04 |
+| Sanctuary, south-east | 6.42 | 6.77 |
+| Concord, south | 6.81 | 7.45 |
+| Glowing Sea | 4.94 | 5.18 |
+| Coast | 5.63 | 6.04 |
+| Far Harbor, the town | 5.87 | 6.16 |
+| Far Harbor, north | 5.56 | 5.70 |
+| Nuka-World | 6.85 | 5.76 |
+| Nuka-World, west | 4.66 | 5.13 |
+
+Far Harbor's two were taken in one session. An earlier run of the packs had 4.31 ms in its north, two later ones 5.53 and 5.56: that
+one was the exception. At 1080p ours took 2.51 ms there and the packs 2.31.
 
 Before the trees had their own models ours took as long as the packs.
 
@@ -62,11 +70,12 @@ High needs some 10 GB of memory to build. The Windows program wrote the same byt
 
 ## Open
 
-- The time a frame more than the packs: 0.2 to 0.5 ms in the Commonwealth, 1 to 1.6 ms in Far Harbor's north.
+- The time a frame more than the packs: 0.2 to 0.6 ms in the Commonwealth, 0.1 to 0.3 ms in Far Harbor.
 - Nuka-World: the giant blue bottles are darker than in the packs, and some signs are paler. Which is closer to the real ones was not checked.
 - Not played with yet, and the window was tested outside Mod Organizer only.
-- Far Harbor's bare white trees (`TreeBeachPine`) show too few of their thin branches. The packs show them whiter and thicker than they
-  are up close.
+- Light from behind: 0 in the materials of these pines and of most dead trees, so we write 0 for all. A few shrubs have more.
+- Objects that move with another (`XATR`) and are always shown whole are the Prydwen and a UFO. **Confirmed:** neither is in our files, as
+  both are disabled at the start of a game. A mod could enable such a thing.
 - One billboard in the Glowing Sea shows only part of its picture.
 - Whether the points of a shape may have colours: used where a model cannot be painted. **Unknown.**
 - Half floats place the texture to 4 pixels in an atlas of 8,192.

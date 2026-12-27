@@ -349,8 +349,9 @@ namespace ogc::gamebryo
 
         // The game shows a pixel or not. Halved, thin bars mix with the holes between them, and a mast
         // or a fence would vanish from afar: of each part as much stays shown as in the full picture.
-        // `solid`: how much of each pixel that is there.
-        void KeepShown(Picture& picture, const std::vector<float>& solid, unsigned threads)
+        // `solid`: how much of each pixel that is there. `sharp`: alpha is all or nothing. The game mixes
+        // neighbours before it looks at the limit, and a line of 144 between zeros is a quarter as wide.
+        void KeepShown(Picture& picture, const std::vector<float>& solid, unsigned threads, bool sharp)
         {
             constexpr int kPart = 8;    // pixels
             constexpr int kClear = 16;  // from the limit, for the encoder moves values a little
@@ -382,25 +383,34 @@ namespace ogc::gamebryo
                     const int last = due == 0 ? 256 * 64 : all[due - 1];
                     each([&](std::size_t i, int rank) {
                         auto& alpha = picture.pixels[i * 4 + 3];
-                        alpha = std::uint8_t(rank >= last && alpha > 0 ? std::max(int(alpha), kLeastShown + kClear) : std::min(int(alpha), kLeastShown - kClear));
+                        const bool there = rank >= last && alpha > 0;
+                        if (sharp) alpha = there ? 255 : 0;
+                        else alpha = std::uint8_t(there ? std::max(int(alpha), kLeastShown + kClear) : std::min(int(alpha), kLeastShown - kClear));
                     });
                 }
             });
         }
     }
 
-    Picture ResizedWithHoles(const Picture& from, int width, int height)
+    namespace
     {
-        auto out = Resized(from, width, height);
-        if (out.pixels.size() >= from.pixels.size()) return out;
-        auto shown = from;
-        for (std::size_t i = 3; i < shown.pixels.size(); i += 4) shown.pixels[i] = shown.pixels[i] >= kLeastShown ? 255 : 0;
-        shown = Resized(shown, width, height);
-        std::vector<float> solid(shown.pixels.size() / 4);
-        for (std::size_t i = 0; i < solid.size(); ++i) solid[i] = float(shown.pixels[i * 4 + 3]) / 255;
-        KeepShown(out, solid, 1);
-        return out;
+        Picture Shrunk(const Picture& from, int width, int height, bool sharp)
+        {
+            auto out = Resized(from, width, height);
+            if (out.pixels.size() >= from.pixels.size()) return out;
+            auto shown = from;
+            for (std::size_t i = 3; i < shown.pixels.size(); i += 4) shown.pixels[i] = shown.pixels[i] >= kLeastShown ? 255 : 0;
+            shown = Resized(shown, width, height);
+            std::vector<float> solid(shown.pixels.size() / 4);
+            for (std::size_t i = 0; i < solid.size(); ++i) solid[i] = float(shown.pixels[i * 4 + 3]) / 255;
+            KeepShown(out, solid, 1, sharp);
+            return out;
+        }
     }
+
+    Picture ResizedWithHoles(const Picture& from, int width, int height) { return Shrunk(from, width, height, false); }
+
+    Picture ResizedSharply(const Picture& from, int width, int height) { return Shrunk(from, width, height, true); }
 
     void MakeUnit(Picture& normals)
     {
@@ -418,7 +428,7 @@ namespace ogc::gamebryo
         }
     }
 
-    std::string EncodeDds(Picture picture, bool transparent, unsigned threads, bool normals, bool twoChannels)
+    std::string EncodeDds(Picture picture, bool transparent, unsigned threads, bool normals, bool twoChannels, bool sharp)
     {
         const bool wide = transparent || twoChannels;
         const auto power = [](int side) { return side >= 4 && (side & (side - 1)) == 0; };
@@ -453,7 +463,7 @@ namespace ogc::gamebryo
         for (std::uint32_t level = 0; level < levels; ++level) {
             const int width = picture.width, height = picture.height;
             Picture shown;  // the smaller ones are halved from what it is without this
-            if (holes && level > 0) KeepShown(shown = picture, solid, threads);
+            if (holes && level > 0) KeepShown(shown = picture, solid, threads, sharp);
             const auto& written = holes && level > 0 ? shown : picture;
             const auto look = [&](int x, int y) {
                 return &written.pixels[(std::size_t(std::min(y, height - 1)) * std::size_t(width) + std::size_t(std::min(x, width - 1))) * 4];

@@ -46,7 +46,7 @@ namespace ogc::fallout4
             switch (detail) {
             case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 6 }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120 };
             case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1 }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0 };
-            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 3 }, { 400, 1800, 4000, 8000 }, 50'000, 450, 24, 50 };
+            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 3 }, { 400, 1800, 4000, 8000 }, 50'000, 450, 40, 50 };
             }
         }
 
@@ -56,7 +56,7 @@ namespace ogc::fallout4
         // The same of smaller things at level 8, which are some 20 to 70 pixels wide there.
         constexpr std::size_t kSmallThing = 40;
         constexpr float kMostOffSmall = 0.1f, kPaintSmall = 3;
-        constexpr float kMostOff = 0.04f, kMostOffWide = 0.12f, kMostOffBark = 0.3f;
+        constexpr float kMostOff = 0.04f, kMostOffWide = 0.12f, kMostOffBark = 0.15f;
         // Plants the game never shows from afar are shown from this size, in units, at each level.
         constexpr std::array<float, kLevels> kSmallestPlant{ 800, 1000, 2200, 1e9f };
         constexpr int kTreePicture = 128, kNearTreePicture = 512;  // pixels a side; the near one at level 4
@@ -477,6 +477,7 @@ namespace ogc::fallout4
                 shape.vertices.clear();
                 shape.triangles.clear();
                 shape.bothSides = false;
+                shape.ownBacks = true;
                 constexpr float kOut = 0.6f, kUp = 0.8f;
                 for (const auto& triangle : old.triangles) {
                     const auto &a = old.vertices[triangle[0]].position, &b = old.vertices[triangle[1]].position, &c = old.vertices[triangle[2]].position;
@@ -546,7 +547,7 @@ namespace ogc::fallout4
                     } else if ((own.color = read(skin.first))) {
                         own.holes = skin.second;
                         const auto side = [&](int from) { return std::min(PowerOfTwo(from), own.holes && skin.first.find("lod") == std::string::npos && !IsPlant(skin.first) ? kLargestLattice : quality_.detail.largestTexture); };
-                        own.color = (own.holes ? ResizedWithHoles : Resized)(*own.color, side(own.color->width), side(own.color->height));
+                        own.color = (own.holes ? ResizedSharply : Resized)(*own.color, side(own.color->width), side(own.color->height));
                     }
                     if (!own.color) return;
                     if (!own.holes) for (std::size_t p = 3; p < own.color->pixels.size(); p += 4) own.color->pixels[p] = 255;
@@ -599,7 +600,7 @@ namespace ogc::fallout4
                             if (place == atlas.places.end()) return;
                             const auto& r = place->second;
                             const auto& from = kind == 0 ? pictures[i].color : kind == 1 ? pictures[i].normals : pictures[i].gloss;
-                            const auto own = (kind == 0 && atlas.transparent ? ResizedWithHoles : Resized)(
+                            const auto own = (kind == 0 && atlas.transparent ? ResizedSharply : Resized)(
                                 *from, std::max(r.width / part, 1), std::max(r.height / part, 1));
                             for (int y = 0; y < own.height; ++y) {
                                 std::memcpy(&whole.pixels[(std::size_t(r.y / part + y) * std::size_t(whole.width) + std::size_t(r.x / part)) * 4],
@@ -608,7 +609,7 @@ namespace ogc::fallout4
                         });
                         const auto name = world_.name + ".Distant" + std::to_string(a) + (kind == 0 ? "" : kind == 1 ? "_n" : "_s") + ".dds";
                         files[kind] = "Data\\Textures\\Terrain\\" + world_.name + "\\Objects\\" + name;
-                        Write(folder / name, EncodeDds(std::move(whole), kind == 0 && atlas.transparent, threads_, kind == 1, kind > 0));
+                        Write(folder / name, EncodeDds(std::move(whole), kind == 0 && atlas.transparent, threads_, kind == 1, kind > 0, true));
                     }
                 }
             }
@@ -688,12 +689,13 @@ namespace ogc::fallout4
                         }
                         DropBuried(part, world_, corner);
                         const bool holes = holes_[number], colored = part.texture == kWhite;
-                        auto& list = shapes[{ object->toggle, number, part.bothSides || holes, colored }];
+                        const bool bothSides = part.bothSides || (holes && !part.ownBacks);
+                        auto& list = shapes[{ object->toggle, number, bothSides, colored }];
                         const auto open = [&]() -> TileShape& {
                             auto& shape = list.emplace_back();
                             shape.textures = atlasNames_[number];
                             shape.holes = holes;
-                            shape.bothSides = part.bothSides || holes;
+                            shape.bothSides = bothSides;
                             shape.colored = colored;
                             shape.toggle = object->toggle;
                             return shape;

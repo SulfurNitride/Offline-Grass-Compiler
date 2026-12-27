@@ -9,6 +9,8 @@
   are found. [Measured](experiments/E-fo4-object-lod.md#measured).
 - Cars, signs, pavement and other man-made things of 450 units or more no longer vanish some 8 cells away: each has a model of some 40
   triangles there. Near conifers have real branches again; pictures of them looked like dark cut-outs up close.
+- Fallout 4's distant trees are closer to the real ones: thin twigs keep their width in smaller textures, near trees as much surface of twigs
+  as the real ones and thicker trunks, and pictures of trees are no longer drawn twice, dark on one side. No slower.
 - Its Low quality shows trees as pictures at all distances, in place of the game's own clumps, with a fifth fewer triangles.
 - New: a Mod Organizer window for it, `scripts/package-mo2-plugin.sh fallout4`, and `scripts/mo2_inputs.py` reads Fallout 4 profiles. The
   Windows program writes the same bytes. The window shares more code with those of New Vegas and Oblivion, which work as before.

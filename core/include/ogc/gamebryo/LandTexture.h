@@ -32,12 +32,16 @@ namespace ogc::gamebryo
     Picture Resized(const Picture& from, int width, int height);
     // The same, where as much of the picture stays above the game's alpha test as before.
     Picture ResizedWithHoles(const Picture& from, int width, int height);
+    // And what stays is solid and the rest gone, so that thin lines keep their width.
+    Picture ResizedSharply(const Picture& from, int width, int height);
 
     // A file with all smaller levels: DXT5 with transparency, or DXT1 without, half the
     // size. Both sides must be powers of two.
     // `normals`: the smaller levels keep length 1, and alpha does not weigh.
     // `twoChannels`: only red and green, each as good as DXT5's alpha (BC5, for Fallout 4).
-    std::string EncodeDds(Picture picture, bool transparent, unsigned threads, bool normals = false, bool twoChannels = false);
+    // `sharp`: of the smaller levels, as in ResizedSharply.
+    std::string EncodeDds(Picture picture, bool transparent, unsigned threads, bool normals = false, bool twoChannels = false,
+        bool sharp = false);
 
     // Makes each of a picture of normals have length 1 again, as after Resized.
     void MakeUnit(Picture& normals);
