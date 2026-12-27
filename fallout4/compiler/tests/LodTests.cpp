@@ -310,6 +310,40 @@ namespace
         const auto flat = gamebryo::lod::ThinnedTree({ twig }, 8, 20, 10);
         Check(flat.size() == 1 && flat[0].triangles.size() >= 1 && flat[0].triangles.size() <= 4, "a bent card is made flat");
     }
+
+    // A model for afar is painted anew when its colours are not those of the real one.
+    void TestUnlike()
+    {
+        std::vector<MemoryAssetEntry> files;
+        const auto add = [&](const char* name, std::uint8_t light) {
+            const auto file = gamebryo::EncodeDds(gamebryo::Picture{ 16, 16, std::vector<std::uint8_t>(16 * 16 * 4, light) }, false, 1);
+            files.push_back({ name, { Bytes(file).begin(), Bytes(file).end() } });
+        };
+        add("textures/light.dds", 200);
+        add("textures/dark.dds", 150);
+        const auto made = CreateInMemoryAssetSource("test", std::move(files));
+        const std::vector<AssetSourcePtr> assets{ made.source };
+        gamebryo::ModelShape square;
+        for (const auto& [x, y] : { std::pair{ 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } }) {
+            auto& vertex = square.vertices.emplace_back();
+            vertex.position = { x * 1000, y * 1000, 0 };
+            vertex.uv = { x, y };
+            vertex.normal = { 0, 0, 1 };
+        }
+        square.triangles = { { 0, 1, 2 }, { 0, 2, 3 } };
+        square.texture = "light.dds";
+        auto dark = square;
+        dark.texture = "dark.dds";
+        gamebryo::Skins skins(assets);
+        gamebryo::lod::Model model;
+        model.shapes = { square };
+        gamebryo::lod::Detail detail{};
+        detail.paint = 16;
+        detail.largestPaint = 256;
+        const auto same = gamebryo::lod::Unlike(model, { square }, 1, skins, detail), other = gamebryo::lod::Unlike(model, { dark }, 1, skins, detail);
+        Check(same && *same < 3, "a model for afar with the real colours");
+        Check(other && *other > 40 && *other < 60, "one that is lighter than the real one");
+    }
 }
 
 int main()
@@ -319,5 +353,6 @@ int main()
     TestTile();
     TestLand();
     TestTree();
+    TestUnlike();
     return failures != 0;
 }

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <stdexcept>
 
 namespace ogc::fallout4
@@ -151,6 +152,10 @@ namespace ogc::fallout4
                     out.effect = true;
                     return out;
                 }
+                out.usesPalette = (first & 0x10u) != 0;
+                out.smoothness = block.At<float>(at + 60);
+                out.shineScale = block.At<float>(at + 76);
+                out.paletteRow = block.At<float>(at + 92);
                 const auto set = Blocks().Block(block.At<std::uint32_t>(at + 24));
                 if (!set || set->type != "BSShaderTextureSet") return out;
                 const Block list(set->bytes);
@@ -168,6 +173,7 @@ namespace ogc::fallout4
                     if (const auto folder = path.rfind("textures\\"); folder != std::string::npos) path.erase(0, folder + 9);
                     if (i == 0) out.color = path;
                     if (i == 1) out.normals = path;
+                    if (i == 3) out.palette = path;
                     if (i == 7) out.shine = path;
                 }
                 return out;
@@ -271,7 +277,8 @@ namespace ogc::fallout4
             const auto small = [&](std::size_t at) { return float(block.At<std::uint8_t>(at)) / 127.5f - 1; };
             // The colour of a point is wind in a tree, and moves the row in a palette.
             const bool colored = (flags & 0x20) != 0 && !look.tree, directed = (flags & 0x18) == 0x18;
-            double red = 0;
+            const bool rows = look.usesPalette && colored;
+            std::vector<float> reds(rows ? points : 0);
             shape.vertices.resize(points);
             for (std::size_t i = 0; i < points; ++i) {
                 const auto at = first + i * stride;
@@ -292,14 +299,12 @@ namespace ogc::fallout4
                 }
                 if (colored) {
                     for (std::size_t c = 0; c < 3; ++c) vertex.color[c] = float(block.At<std::uint8_t>(at + offset(24) + c));
-                    red += vertex.color[0];
+                    if (rows) {
+                        reds[i] = vertex.color[0];
+                        vertex.color = { 255, 255, 255 };
+                    }
                 }
             }
-            if (look.usesPalette && colored) {
-                look.paletteRow -= 1 - float(red / double(points) / 255);
-                for (auto& vertex : shape.vertices) vertex.color = { 255, 255, 255 };
-            }
-            shape.texture = ColorLook(look);
             const auto start = first + points * stride;
             for (std::uint32_t t = 0; t < triangles; ++t) {
                 std::array<std::uint32_t, 3> corner{};
@@ -309,7 +314,37 @@ namespace ogc::fallout4
                 }
                 shape.triangles.push_back(corner);
             }
-            out.push_back(std::move(shape));
+            if (!rows) {
+                shape.texture = ColorLook(look);
+                out.push_back(std::move(shape));
+                return;
+            }
+            // Parts of one shape may have other rows, such as the stripes of a roof: each is a shape here.
+            constexpr float kRows = 32;
+            std::map<int, std::vector<std::array<std::uint32_t, 3>>> parts;
+            for (const auto& corner : shape.triangles) {
+                parts[int((reds[corner[0]] + reds[corner[1]] + reds[corner[2]]) / 3 / 255 * kRows + 0.5f)].push_back(corner);
+            }
+            for (auto& [number, corners] : parts) {
+                auto part = shape;
+                part.vertices.clear();
+                part.triangles.clear();
+                std::map<std::uint32_t, std::uint32_t> kept;
+                double red = 0;
+                for (auto corner : corners) {
+                    for (auto& index : corner) {
+                        red += reds[index];
+                        const auto [found, added] = kept.try_emplace(index, std::uint32_t(part.vertices.size()));
+                        if (added) part.vertices.push_back(shape.vertices[index]);
+                        index = found->second;
+                    }
+                    part.triangles.push_back(corner);
+                }
+                auto own = look;
+                own.paletteRow -= 1 - float(red / double(corners.size() * 3) / 255);
+                part.texture = ColorLook(own);
+                out.push_back(std::move(part));
+            }
         };
 
         const std::function<void(std::uint32_t, const Way&, bool)> visit = [&](std::uint32_t index, const Way& outer, bool root) {

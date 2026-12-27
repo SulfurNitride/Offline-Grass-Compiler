@@ -558,6 +558,14 @@ namespace ogc::gamebryo
         std::vector<std::uint8_t> alpha(std::size_t(side) * std::size_t(tall), 255);
         std::vector<float> miss(std::size_t(side) * std::size_t(tall), 1e30f);  // how far outside its face a pixel is
         std::size_t found = 0, asked = 0;
+        struct Patch
+        {
+            std::array<double, 3> before{}, after{};
+            std::size_t pixels{};
+        };
+        constexpr int kPatch = 8;  // pixels a side: finer detail need not agree
+        const auto patchesAcross = std::size_t((side + kPatch - 1) / kPatch);
+        std::vector<Patch> patches(patchesAcross * std::size_t((tall + kPatch - 1) / kPatch));
         std::map<std::pair<decltype(Face::chart), Vec>, Vec> middles;  // of the faces of a chart that meet in a point
         for (const auto& face : faces) {
             for (const auto& corner : face.corner) {
@@ -693,6 +701,14 @@ namespace ogc::gamebryo
                     auto* pixel = &out.picture.pixels[(std::size_t(y) * std::size_t(side) + std::size_t(x)) * 4];
                     for (std::size_t c = 0; c < 3; ++c) pixel[c] = std::uint8_t(std::clamp(sum[c] / float(looks) + 0.5f, 0.0f, 255.0f));
                     pixel[3] = 255;
+                    if (outside == 0 && solid >= 128) {
+                        auto& patch = patches[std::size_t(y / kPatch) * patchesAcross + std::size_t(x / kPatch)];
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            patch.before[c] += ownColor[c];
+                            patch.after[c] += sum[c] / float(looks);
+                        }
+                        ++patch.pixels;
+                    }
                     // What the game multiplies with its three ways to get this one.
                     const Vec across = Cross(ways[0], ways[2]), up = Cross(ways[2], ways[1]), out3 = Cross(ways[1], ways[0]);
                     const float whole = Dot(ways[1], across);
@@ -711,6 +727,12 @@ namespace ogc::gamebryo
             }
         }
         if (found * 4 < asked) return std::nullopt;
+        std::size_t compared = 0;
+        for (const auto& patch : patches) {
+            for (std::size_t c = 0; c < 3; ++c) out.unlike += std::abs(patch.before[c] - patch.after[c]) / 3;
+            compared += patch.pixels;
+        }
+        out.unlike /= double(std::max<std::size_t>(compared, 1));
         // Where nothing was found, and between the faces: the mean, which smaller levels mix in.
         std::array<std::uint64_t, 4> mean{};
         std::uint64_t shines = 0;

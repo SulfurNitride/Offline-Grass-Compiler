@@ -109,6 +109,10 @@ namespace ogc::gamebryo::lod
     // Gives the solid shapes one new texture, with the look of the real model.
     void PaintAnew(Model& model, const std::string& path, std::vector<ModelShape> real, float scale, Skins& skins, const Detail& detail);
 
+    // How far the colours of the solid shapes are from those of the real model: Baked::unlike.
+    // Nothing when they cannot be painted.
+    std::optional<double> Unlike(const Model& model, const std::vector<ModelShape>& real, float scale, Skins& skins, const Detail& detail);
+
     // Our own model: fewer triangles, with the colours of its textures at the points. As
     // many go as leave it within `error` units of the real one, but not below kFewest.
     std::vector<ModelShape> SimplifiedModel(const std::vector<ModelShape>& shapes, float error, std::size_t fewest = kFewest,

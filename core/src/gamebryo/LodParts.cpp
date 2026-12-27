@@ -238,24 +238,42 @@ namespace ogc::gamebryo::lod
         return all > 0 ? clear / all : 0;
     }
 
-    void PaintAnew(Model& model, const std::string& path, std::vector<ModelShape> real, float scale, Skins& skins, const Detail& detail)
+    // What PaintAnew paints, and what keeps its texture.
+    struct Repainted
     {
-        for (auto& shape : real) AddDirections(shape);
         std::vector<ModelShape> ours, rest;
         std::vector<char> holes;  // of ours
+        std::optional<Baked> baked;
+    };
+
+    static Repainted Repaint(const Model& model, std::vector<ModelShape> real, float scale, Skins& skins, const Detail& detail)
+    {
+        for (auto& shape : real) AddDirections(shape);
+        Repainted out;
         for (auto& shape : model.shapes) {
             const auto skin = skins.Get(shape.texture);
             double clear = 0;
             if (skin && (shape.alpha ? skin->holes : HasHoles(skin->levels.front()))) clear = ClearPart(shape, skin->levels.front());
             if (clear > kMostHoles) {
-                rest.push_back(shape);
+                out.rest.push_back(shape);
                 continue;
             }
-            ours.push_back(shape);
-            holes.push_back(clear > kFewHoles);
+            out.ours.push_back(shape);
+            out.holes.push_back(clear > kFewHoles);
         }
-        if (ours.empty()) return;
-        auto baked = BakeModel(ours, holes, real, skins, detail.paint / std::max(scale, 0.1f), detail.largestPaint);
+        if (!out.ours.empty()) out.baked = BakeModel(out.ours, out.holes, real, skins, detail.paint / std::max(scale, 0.1f), detail.largestPaint);
+        return out;
+    }
+
+    std::optional<double> Unlike(const Model& model, const std::vector<ModelShape>& real, float scale, Skins& skins, const Detail& detail)
+    {
+        const auto painted = Repaint(model, real, scale, skins, detail).baked;
+        return painted ? std::optional(painted->unlike) : std::nullopt;
+    }
+
+    void PaintAnew(Model& model, const std::string& path, std::vector<ModelShape> real, float scale, Skins& skins, const Detail& detail)
+    {
+        auto [ours, rest, holes, baked] = Repaint(model, std::move(real), scale, skins, detail);
         if (!baked) return;
         baked->shape.texture = baked->shape.normals = kPainted + path;
         baked->shape.alpha = std::any_of(holes.begin(), holes.end(), [](char any) { return any != 0; });

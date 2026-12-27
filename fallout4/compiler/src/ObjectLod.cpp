@@ -13,7 +13,9 @@
 #include <memory>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 #include <tuple>
+#include <unordered_map>
 
 namespace ogc::fallout4
 {
@@ -26,7 +28,7 @@ namespace ogc::fallout4
 
         constexpr float kCell = 4096;
         constexpr std::size_t kLevels = 4;
-        constexpr int kLargestAtlas = 8192;
+        constexpr int kLargestAtlas = 16384;
         constexpr std::size_t kMost = 65535;  // points of one shape
 
         struct Quality
@@ -37,6 +39,7 @@ namespace ogc::fallout4
             std::size_t mostOfModel;  // triangles of all copies of a model we make, on one map
             float smallestMade;  // the same at level 8 for cars, signs and the like, which stand out from the land
             std::size_t trunk, crown;  // of a tree at level 4; 0: pictures of it
+            std::size_t atlas;  // pixels
         };
 
         // A pixel at 4K is some 4 units where distant objects begin, 26 where tiles of 8 cells do, and
@@ -44,9 +47,9 @@ namespace ogc::fallout4
         Quality QualityOf(LodDetail detail)
         {
             switch (detail) {
-            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 6 }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120 };
-            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1 }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0 };
-            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 3 }, { 400, 1800, 4000, 8000 }, 50'000, 450, 40, 50 };
+            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 1 }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120, 1u << 28 };
+            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1 }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0, 1u << 26 };
+            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 1 }, { 400, 1800, 4000, 8000 }, 50'000, 450, 40, 50, 1u << 27 };
             }
         }
 
@@ -62,6 +65,8 @@ namespace ogc::fallout4
         constexpr int kTreePicture = 128, kNearTreePicture = 512;  // pixels a side; the near one at level 4
         constexpr double kMostlyHoles = 0.35;       // from here on a part is a lattice
         constexpr std::size_t kMostLatticed = 160;  // triangles of a part that is mostly holes
+        constexpr float kPaintFiner = 0.5f;
+        constexpr double kMostUnlike = 12;          // of 255: from here on a model for afar is painted anew
         constexpr int kLargestLattice = 256;        // pixels
 
         // The middle one of its three sides.
@@ -197,7 +202,7 @@ namespace ogc::fallout4
         struct Source
         {
             std::string normals, gloss;
-            const Model* painted{};
+            Model* painted{};  // its pictures are taken from it
         };
 
         class Builder
@@ -384,7 +389,15 @@ namespace ogc::fallout4
                         if (solid && level == 0) MakeWhole(model, real, scale, look.copies, skins_, assets_, detail);
                         model.made = model.shapes.size() == 1 && model.shapes[0].texture == kWhite && given != kWhite;
                         if (model.made) for (auto& shape : Latticed(real, scale)) model.shapes.push_back(std::move(shape));
-                        if (model.made && !real.empty() && !IsPlant(key.real)) PaintAnew(model, Name(key, found->second), real, scale, skins_, detail);
+                        if (solid) {
+                            // The game's own texture for afar is sharper, but often of another colour than the real thing.
+                            const auto unlike = model.made ? std::nullopt : Unlike(model, real, scale, skins_, detail);
+                            if (unlike) {  // it is seen beside those that are as sharp as the game's
+                                detail.paint *= kPaintFiner;
+                                detail.largestPaint = int(float(detail.largestPaint) / kPaintFiner);
+                            }
+                            if (model.made || (unlike && *unlike > kMostUnlike)) PaintAnew(model, Name(key, found->second), real, scale, skins_, detail);
+                        }
                         look.models.push_back(std::move(model));
                     }
                     look.of[level] = found->second;
@@ -508,14 +521,52 @@ namespace ogc::fallout4
 
             static Skin SkinOf(const ModelShape& shape) { return { shape.texture, shape.alpha }; }
 
+            // All in one atlas. What does not fit loses detail where one sees the least of it for its pixels.
+            Atlas Fitted(std::vector<std::pair<Skin, Place>> list, const std::map<Skin, double>& weights)
+            {
+                constexpr int kSmallest = 16;
+                std::set<std::pair<double, std::size_t>> least;
+                double pixels = 0;
+                const auto area = [&](std::size_t i) { return double(list[i].second.width) * list[i].second.height; };
+                const auto add = [&](std::size_t i) {
+                    if (std::min(list[i].second.width, list[i].second.height) > kSmallest) least.insert({ weights.at(list[i].first) / area(i), i });
+                };
+                for (std::size_t i = 0; i < list.size(); ++i) {
+                    pixels += area(i);
+                    if (list[i].first.first != kWhite) add(i);
+                }
+                for (double room = double(quality_.atlas);; room *= 0.98) {
+                    while (pixels > room && !least.empty()) {
+                        const auto i = least.begin()->second;
+                        least.erase(least.begin());
+                        pixels -= area(i);
+                        list[i].second.width /= 2;
+                        list[i].second.height /= 2;
+                        pixels += area(i);
+                        add(i);
+                        ++notes_["textures of distant objects made smaller, to fit their atlas"];
+                    }
+                    auto packed = Packed(list, kLargestAtlas, 1, true);
+                    if (packed.empty() && !list.empty() && least.empty()) throw std::runtime_error("too many textures of distant objects");
+                    if (list.empty()) return {};
+                    if (!packed.empty() && std::size_t(packed[0].width) * std::size_t(packed[0].height) <= quality_.atlas) return std::move(packed[0]);
+                    if (least.empty()) return std::move(packed[0]);
+                }
+            }
+
             void WriteAtlases(const std::filesystem::path& folder, LodCount& count)
             {
                 std::map<Skin, Source> sources;
-                for (const auto& [key, look] : looks_) {
-                    for (const auto& model : look.models) {
+                std::map<Skin, double> weights;  // how much of it one sees, roughly
+                for (auto& [key, look] : looks_) {
+                    for (std::size_t number = 0; number < look.models.size(); ++number) {
+                        auto& model = look.models[number];
+                        const auto nearest = std::find(look.of.begin(), look.of.end(), int(number)) - look.of.begin();
+                        const double size = double(look.size) * look.largest / double(1 << nearest);
                         for (const auto& shape : model.shapes) {
                             if (shape.texture == kWhite) continue;
                             sources.try_emplace(SkinOf(shape), Source{ shape.normals, shape.gloss, shape.texture.starts_with(kPainted) ? &model : nullptr });
+                            weights[SkinOf(shape)] += size * size * std::sqrt(double(look.copies));
                         }
                     }
                 }
@@ -525,6 +576,14 @@ namespace ogc::fallout4
                 {
                     std::optional<Picture> color, normals, gloss;
                     bool holes{};
+
+                    bool operator==(const Pictures& other) const
+                    {
+                        const auto same = [](const std::optional<Picture>& a, const std::optional<Picture>& b) {
+                            return a.has_value() == b.has_value() && (!a || (a->width == b->width && a->height == b->height && a->pixels == b->pixels));
+                        };
+                        return holes == other.holes && same(color, other.color) && same(normals, other.normals) && same(gloss, other.gloss);
+                    }
                 };
                 std::vector<Pictures> pictures(names.size());
                 const auto read = [&](const std::string& path) -> std::optional<Picture> {
@@ -542,7 +601,7 @@ namespace ogc::fallout4
                     if (skin.first == kWhite) {
                         own.color = plain(32, 32, { 255, 255, 255, 255 });
                     } else if (source.painted) {
-                        own.color = source.painted->painted;
+                        own.color = std::move(source.painted->painted);
                         own.holes = skin.second;
                     } else if ((own.color = read(skin.first))) {
                         own.holes = skin.second;
@@ -552,66 +611,71 @@ namespace ogc::fallout4
                     if (!own.color) return;
                     if (!own.holes) for (std::size_t p = 3; p < own.color->pixels.size(); p += 4) own.color->pixels[p] = 255;
                     const int width = std::max(own.color->width / 2, 1), height = std::max(own.color->height / 2, 1);
-                    auto normals = source.painted ? source.painted->paintedBumps : read(source.normals);
-                    auto gloss = source.painted ? source.painted->paintedGloss : read(source.gloss);
+                    auto normals = source.painted ? std::move(source.painted->paintedBumps) : read(source.normals);
+                    auto gloss = source.painted ? std::move(source.painted->paintedGloss) : read(source.gloss);
                     own.normals = normals ? Resized(*normals, width, height) : plain(width, height, { 128, 128, 255, 255 });
                     if (normals) MakeUnit(*own.normals);
                     own.gloss = gloss ? Resized(*gloss, width, height) : plain(width, height, { 0, 0, 0, 255 });
                     for (std::size_t p = 3; p < own.gloss->pixels.size(); p += 4) own.gloss->pixels[p] = own.normals->pixels[p] = 255;
                 });
-                std::vector<std::pair<Skin, Place>> solid, clear;
+                // Recoloured objects often look the same, as the colour is of a part they do not have.
+                std::vector<std::size_t> hashes(names.size());
+                Parallel(names.size(), threads_, [&](std::size_t i) {
+                    for (const auto* picture : { &pictures[i].color, &pictures[i].normals, &pictures[i].gloss }) {
+                        if (!*picture) continue;
+                        const auto& pixels = (*picture)->pixels;
+                        hashes[i] = hashes[i] * 31 + std::hash<std::string_view>{}({ reinterpret_cast<const char*>(pixels.data()), pixels.size() });
+                    }
+                });
+                std::unordered_map<std::size_t, std::vector<std::size_t>> alike;  // by hash
+                std::vector<std::pair<Skin, Skin>> copies;                        // and what it is a copy of
+                std::vector<std::pair<Skin, Place>> list;
                 for (std::size_t i = 0; i < names.size(); ++i) {
                     if (!pictures[i].color) {
                         ++notes_["texture not read: " + names[i].first.first];
                         continue;
                     }
+                    auto& others = alike[hashes[i]];
+                    const auto same = std::find_if(others.begin(), others.end(), [&](std::size_t other) { return pictures[i] == pictures[other]; });
+                    if (same != others.end()) {
+                        copies.push_back({ names[i].first, names[*same].first });
+                        weights[names[*same].first] += weights[names[i].first];
+                        pictures[i] = {};
+                        continue;
+                    }
+                    others.push_back(i);
                     const auto& color = *pictures[i].color;
                     count.pixels += double(color.width) * color.height;
-                    (pictures[i].holes ? clear : solid).push_back({ names[i].first, { 0, 0, color.width, color.height } });
+                    list.push_back({ names[i].first, { 0, 0, color.width, color.height } });
                 }
-                std::vector<Atlas> atlases;
-                const auto fit = [&](std::vector<std::pair<Skin, Place>>& list, std::size_t most, bool holes) {
-                    auto packed = Packed(list, kLargestAtlas, most, holes);
-                    while (packed.empty() && !list.empty()) {
-                        ++notes_["textures of distant objects made smaller, to fit their atlases"];
-                        for (auto& [skin, place] : list) {
-                            place.width = std::max(place.width / 2, std::min(place.width, 16));
-                            place.height = std::max(place.height / 2, std::min(place.height, 16));
+                const auto atlas = Fitted(std::move(list), weights);
+                if (atlas.places.empty()) return;
+                size_ = { atlas.width, atlas.height };
+                places_ = atlas.places;
+                for (std::size_t kind = 0; kind < 3; ++kind) {
+                    const int part = kind == 0 ? 1 : 2;
+                    Picture whole = plain(atlas.width / part, atlas.height / part, kind == 0 ? std::array<std::uint8_t, 4>{} :
+                        kind == 1 ? std::array<std::uint8_t, 4>{ 128, 128, 255, 255 } : std::array<std::uint8_t, 4>{ 0, 0, 0, 255 });
+                    Parallel(names.size(), threads_, [&](std::size_t i) {
+                        const auto place = atlas.places.find(names[i].first);
+                        if (place == atlas.places.end()) return;
+                        const auto& r = place->second;
+                        auto& from = kind == 0 ? pictures[i].color : kind == 1 ? pictures[i].normals : pictures[i].gloss;
+                        const auto own = (kind == 0 && pictures[i].holes ? ResizedSharply : Resized)(
+                            *from, std::max(r.width / part, 1), std::max(r.height / part, 1));
+                        for (int y = 0; y < own.height; ++y) {
+                            std::memcpy(&whole.pixels[(std::size_t(r.y / part + y) * std::size_t(whole.width) + std::size_t(r.x / part)) * 4],
+                                &own.pixels[std::size_t(y) * std::size_t(own.width) * 4], std::size_t(own.width) * 4);
                         }
-                        packed = Packed(list, kLargestAtlas, most, holes);
-                    }
-                    for (auto& atlas : packed) atlases.push_back(std::move(atlas));
-                };
-                fit(solid, quality_.detail.mostSolid, false);
-                fit(clear, 1, true);
-                for (std::size_t a = 0; a < atlases.size(); ++a) {
-                    const auto& atlas = atlases[a];
-                    holes_.push_back(atlas.transparent);
-                    sizes_.push_back({ atlas.width, atlas.height });
-                    for (const auto& [skin, place] : atlas.places) places_[skin] = { a, place };
-                    auto& files = atlasNames_.emplace_back();
-                    for (std::size_t kind = 0; kind < 3; ++kind) {
-                        const int part = kind == 0 ? 1 : 2;
-                        Picture whole = plain(atlas.width / part, atlas.height / part,
-                            kind == 0 ? std::array<std::uint8_t, 4>{ 0, 0, 0, std::uint8_t(atlas.transparent ? 0 : 255) } :
-                            kind == 1 ? std::array<std::uint8_t, 4>{ 128, 128, 255, 255 } : std::array<std::uint8_t, 4>{ 0, 0, 0, 255 });
-                        Parallel(names.size(), threads_, [&](std::size_t i) {
-                            const auto place = atlas.places.find(names[i].first);
-                            if (place == atlas.places.end()) return;
-                            const auto& r = place->second;
-                            const auto& from = kind == 0 ? pictures[i].color : kind == 1 ? pictures[i].normals : pictures[i].gloss;
-                            const auto own = (kind == 0 && atlas.transparent ? ResizedSharply : Resized)(
-                                *from, std::max(r.width / part, 1), std::max(r.height / part, 1));
-                            for (int y = 0; y < own.height; ++y) {
-                                std::memcpy(&whole.pixels[(std::size_t(r.y / part + y) * std::size_t(whole.width) + std::size_t(r.x / part)) * 4],
-                                    &own.pixels[std::size_t(y) * std::size_t(own.width) * 4], std::size_t(own.width) * 4);
-                            }
-                        });
-                        const auto name = world_.name + ".Distant" + std::to_string(a) + (kind == 0 ? "" : kind == 1 ? "_n" : "_s") + ".dds";
-                        files[kind] = "Data\\Textures\\Terrain\\" + world_.name + "\\Objects\\" + name;
-                        Write(folder / name, EncodeDds(std::move(whole), kind == 0 && atlas.transparent, threads_, kind == 1, kind > 0, true));
-                    }
+                        from.reset();
+                    });
+                    // The game loads the one with this name whole. Others it loads in an eighth of their size, and may
+                    // leave them so: docs/experiments/E-fo4-object-lod.md, "One atlas".
+                    const auto name = world_.name + ".Objects" + (kind == 0 ? "" : kind == 1 ? "_n" : "_s") + ".dds";
+                    atlasNames_[kind] = "Data\\Textures\\Terrain\\" + world_.name + "\\Objects\\" + name;
+                    Write(folder / name, EncodeDds(std::move(whole), kind == 0, threads_, kind == 1, kind > 0, true));
                 }
+                for (const auto& [copy, first] : copies) places_[copy] = places_.at(first);
             }
 
             void WriteTiles(const std::filesystem::path& folder, const std::array<int, 2>& corner, const std::vector<int>& area, LodCount& count)
@@ -662,7 +726,7 @@ namespace ogc::fallout4
             std::vector<TileShape> ShapesOf(const std::vector<std::pair<std::size_t, const Placement*>>& objects, std::size_t level, int west, int south) const
             {
                 const Vec corner{ float(west) * kCell, float(south) * kCell, 0 };
-                using Key = std::tuple<std::uint32_t, std::size_t, bool, bool>;  // toggle, atlas, both sides, coloured
+                using Key = std::tuple<std::uint32_t, bool, bool, bool>;  // toggle, holes, both sides, coloured
                 std::map<Key, std::vector<TileShape>> shapes;  // the last of each is being filled
                 std::size_t cell = 0;
                 const auto start = [&](std::size_t next) {
@@ -676,7 +740,11 @@ namespace ogc::fallout4
                     for (auto part : look.models[std::size_t(look.of[level])].shapes) {
                         const auto place = places_.find(SkinOf(part));
                         if (place == places_.end()) continue;
-                        const auto& [number, r] = place->second;
+                        const auto& r = place->second;
+                        // The texture repeats: near 0, on either side of it, half floats are finer.
+                        const auto along = [](int from, int side, float at, int all) {
+                            return (float(from) + 0.5f + std::clamp(at, 0.0f, 1.0f) * float(side - 1)) / float(all) - (from * 2 >= all ? 1.0f : 0.0f);
+                        };
                         for (auto& vertex : part.vertices) {
                             vertex.position = Turned(object->turn, vertex.position);
                             for (std::size_t c = 0; c < 3; ++c) vertex.position[c] = vertex.position[c] * object->scale + object->position[c] - corner[c];
@@ -684,16 +752,15 @@ namespace ogc::fallout4
                             vertex.tangent = Turned(object->turn, vertex.tangent);
                             vertex.bitangent = Turned(object->turn, vertex.bitangent);
                             // Half a pixel from the edge: beside it is another texture.
-                            vertex.uv[0] = (float(r.x) + 0.5f + std::clamp(vertex.uv[0], 0.0f, 1.0f) * float(r.width - 1)) / float(sizes_[number][0]);
-                            vertex.uv[1] = (float(r.y) + 0.5f + std::clamp(vertex.uv[1], 0.0f, 1.0f) * float(r.height - 1)) / float(sizes_[number][1]);
+                            vertex.uv = { along(r.x, r.width, vertex.uv[0], size_[0]), along(r.y, r.height, vertex.uv[1], size_[1]) };
                         }
                         DropBuried(part, world_, corner);
-                        const bool holes = holes_[number], colored = part.texture == kWhite;
+                        const bool holes = part.alpha, colored = part.texture == kWhite;
                         const bool bothSides = part.bothSides || (holes && !part.ownBacks);
-                        auto& list = shapes[{ object->toggle, number, bothSides, colored }];
+                        auto& list = shapes[{ object->toggle, holes, bothSides, colored }];
                         const auto open = [&]() -> TileShape& {
                             auto& shape = list.emplace_back();
-                            shape.textures = atlasNames_[number];
+                            shape.textures = atlasNames_;
                             shape.holes = holes;
                             shape.bothSides = bothSides;
                             shape.colored = colored;
@@ -739,10 +806,9 @@ namespace ogc::fallout4
             std::map<std::string, std::size_t>& notes_;
             std::map<LookKey, Look> looks_;
             std::vector<Placement> placements_;
-            std::map<Skin, std::pair<std::size_t, Place>> places_;
-            std::vector<char> holes_;
-            std::vector<std::array<int, 2>> sizes_;
-            std::vector<std::array<std::string, 3>> atlasNames_;
+            std::map<Skin, Place> places_;
+            std::array<int, 2> size_{};  // of the atlas
+            std::array<std::string, 3> atlasNames_;
         };
     }
 

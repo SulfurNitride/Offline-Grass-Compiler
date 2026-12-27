@@ -11,6 +11,10 @@
   triangles there. Near conifers have real branches again; pictures of them looked like dark cut-outs up close.
 - Fallout 4's distant trees are closer to the real ones: thin twigs keep their width in smaller textures, near trees as much surface of twigs
   as the real ones and thicker trunks, and pictures of trees are no longer drawn twice, dark on one side. No slower.
+- Fallout 4's distant objects have the colours of the real ones. The game's own textures for afar often differ from them, such as a grey building that
+  is striped red: where they do, the texture is painted anew from the real object. Paints of several colours in one model are read right.
+- They no longer stay blurred: all textures of distant objects are in one atlas with the name the game knows. Others it may leave at an eighth of
+  their size. [Why](experiments/E-fo4-object-lod.md#one-atlas).
 - Its Low quality shows trees as pictures at all distances, in place of the game's own clumps, with a fifth fewer triangles.
 - New: a Mod Organizer window for it, `scripts/package-mo2-plugin.sh fallout4`, and `scripts/mo2_inputs.py` reads Fallout 4 profiles. The
   Windows program writes the same bytes. The window shares more code with those of New Vegas and Oblivion, which work as before.

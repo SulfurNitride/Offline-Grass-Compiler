@@ -201,7 +201,8 @@ namespace ogc::fallout4
             for (int i = 0; i < 3; ++i) Put(look, 0.0f);
             Put(look, 1.0f);
             Put(look, nothing);  // its material
-            for (const float value : { 0.0f, 1.0f, 0.0f }) Put(look, value);
+            Put(look, 3u);  // the texture repeats both ways
+            for (const float value : { 1.0f, 0.0f }) Put(look, value);
             for (int i = 0; i < 5; ++i) Put(look, 1.0f);
             Put(look, 0.0f);
             Put(look, 0x7F7FFFFFu);
