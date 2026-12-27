@@ -35,6 +35,10 @@ namespace ogc::fallout4
     // The materials it names, by path.
     [[nodiscard]] std::set<std::string> MaterialsOf(std::span<const std::byte> nif);
 
+    // The material that stands for `path`, and the row of its palette if the swap has one. The game's plugins name some that do
+    // not exist, for thousands of objects: those stay as they are.
+    std::string SwappedMaterial(const std::string& path, const Swaps& swaps, Materials& materials, std::optional<float>& row);
+
     // Throws std::runtime_error when the model cannot be read. Without what is hidden, and
     // without effects one looks through.
     // `asPlaced`: without the place and turn of the outermost node, which the game replaces.

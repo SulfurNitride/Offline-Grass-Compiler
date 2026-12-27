@@ -14,17 +14,23 @@ The game shows them. `fo4_grass_compiler --lod` writes all four levels of the Co
 threads): 2.5 GB, before compression. Maps without a `lodsettings` file have no distant view and are skipped. The formats are in [fo4-lod](../research/fo4-lod.md).
 
 - **What has a model for afar** uses it, with the texture it has. Where it lacks 15 % or more of what one sees of the real one, we make one.
+  The same where it covers what is open in the real one, such as a ruin that is whole from afar: 15 % from 1,000 units, 3 % from 2,500. If fewer triangles
+  would still cover it, or it is large and rare, it is the real one itself, up to 6,000 triangles.
+- **Materials** that a swap names and that do not exist change nothing. The game's `TempArtSwap` (`0007E24B`) turns everything into `test\TempArtShader01.bgsm`, which no
+  archive has, and 3,529 objects have it. We left out those it was on: a restaurant had no roof. How many could be seen from afar was not counted. **Confirmed** in game that the real ones look as without it. Another
+  swap, for cliffs in Far Harbor, names `lod\rockslab*lod.bgsm` for a path without a star; that it changes nothing either is a **hypothesis**.
+- A material says below which alpha there is a hole. With a palette we took 128 for all of them, so there were too many holes.
 - **What has none** gets one from a size on: fewer triangles, and a painted texture with normals and shine. **An approximation.** Fewer
   triangles the more copies there are.
 - Parts that are 35 % holes or more, such as lattices, and what glows by itself, keep their own faces. What counts is the part of the texture they use.
-- **Trees** at level 4 are the real ones with fewer triangles: up to 40 for the trunk, and at least half of the cards with twigs, each made
+- **Trees** at level 4 are the real ones with fewer triangles: some 24 for the trunk, and at least a third of the cards with twigs (High: 80, and half), each made
   flat, and larger so that they have the area of the real ones, 1.6 times at most. The game's own have 20 to 50 and look like clumps. Bark that repeats is stretched to be there once.
 - Holes in smaller textures are all or nothing (`ResizedSharply`). **Confirmed** by calculation: the game mixes neighbouring pixels
   before it tests alpha, so a line one pixel wide with alpha 144 between zeros was a quarter as wide, and a dot next to nothing. New Vegas
   still has the older way.
 - **Confirmed**, seen in the game: from the same distance, 8,500 units, Far Harbor's real bare pines (`TreeBeachPine`) look like ours. The
   packs' have far more and thicker branches. The real trees are what we follow.
-- Groups of shrubs with very many twigs, and all trees at levels 8 and 16 are two crossed pictures of the real one. Their
+- Bushes, and all trees at levels 8 and 16, are two crossed pictures of the real one. Their
   normals point up as well as out, and they are a quarter more see-through: without that they were dark and too dense. **Chosen by eye.**
 - Man-made things without a model for afar are shown at level 8 from 450 units, with some 40 triangles and a small picture. Rocks and
   rubble, which look like the land, are shown from 1,800. They are told apart **by the folder or name** of their model.
@@ -82,24 +88,28 @@ tables are there only where there are layers, and the plugins go before the last
 
 ## Measured
 
-Milliseconds a frame at 4K, same places, 2026-12-27. Without packs is the game with its own distant view. One run each. The same files
-differed by up to 0.7 between runs, so smaller differences say little:
+Milliseconds a frame at 4K, same places, 2026-12-27. Without packs is the game with its own distant view. The same files
+differ by up to 0.7 between times of the day, but by some 0.05 when runs follow each other, so packs and ours have to be measured in turn
+(`none` was measured earlier the same day):
 
 | Place | Without packs | Packs | Ours |
 |---|---|---|---|
-| Boston from Diamond City | 4.35 | 4.78 | 5.13 |
-| Sanctuary, south-east | 6.22 | 6.48 | 6.91 |
-| Concord, south | 6.58 | 6.92 | 7.48 |
-| Glowing Sea | 4.81 | 5.01 | 5.26 |
-| Coast | 5.39 | 5.84 | 6.17 |
-| Far Harbor, the town | 5.57 | 6.12 | 6.60 |
-| Far Harbor, north | 5.10 | 4.78 | 5.05 |
-| Nuka-World | 5.26 | 5.55 | 6.00 |
-| Nuka-World, west | 4.57 | 4.85 | 5.21 |
+| Boston from Diamond City | 4.35 | 4.81 | 5.17 |
+| Sanctuary, south-east | 6.22 | 6.50 | 6.88 |
+| Concord, south | 6.58 | 6.97 | 7.38 |
+| Glowing Sea | 4.81 | 4.98 | 5.26 |
+| Coast | 5.39 | 5.86 | 6.13 |
+| Far Harbor, the town | 5.57 | 6.15 | 6.29 |
+| Far Harbor, north | 5.10 | 4.65 | 5.21 |
+| Nuka-World | 5.26 | 5.52 | 5.95 |
+| Nuka-World, west | 4.57 | 4.88 | 5.21 |
 
 Building the Commonwealth takes 80 s with 16 threads, Far Harbor and Nuka-World some 30 s each. Far Harbor's north varies most: 4.31 to 5.62 ms with the packs, 5.05 to 6.11 with ours. At 1080p ours took 2.51 ms there and the packs 2.31.
 
-Before the trees had their own models ours took as long as the packs.
+Measured in turn, three times each at the first four places, ours was 0.24 to 0.52 ms slower than the packs in every round. At level 4 the
+Commonwealth had 30.8 million triangles, the packs 7.2, the game 3.7: half of ours were plants (194,000 of them), a third rocks and rubble, most of which
+neither the packs nor the game show. Left out, plants save 0.10 to 0.37 ms and rocks 0 to 0.12, so triangles are not all of it; our land takes some 0.07
+more than the packs'. With bushes as pictures and trees with a third less it is 27 million and 0.1 ms less. **Unknown:** what the rest of the difference is.
 
 The three qualities, for the Commonwealth, before compression, measured before small things were shown
 at level 8 (Medium is 2.5 GB with them). Trees at Low are pictures at every level:
@@ -115,7 +125,8 @@ The Windows program wrote the same bytes as the Linux one for a part of the Comm
 
 ## Open
 
-- The time a frame more than the packs: 0.3 to 0.6 ms.
+- The time a frame more than the packs: 0.1 to 0.6 ms.
+- Ponds are partly dry from afar, in ours and in the packs.
 - High and Low have not been measured since there is one atlas.
 - What is mirrored is only a mean colour: it does not move with the view.
 - Not played with yet, and the window was tested outside Mod Organizer only.

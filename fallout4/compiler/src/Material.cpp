@@ -106,11 +106,14 @@ namespace ogc::fallout4
                 auto picture = load(parts[4]);
                 if (!picture) return result;
                 const int first = std::stoi(parts[2]);
-                if (parts[1] == kHoles) {
+                const auto cut = [&](int limit) {
                     for (std::size_t i = 3; i < picture->pixels.size(); i += 4) {
                         auto& alpha = picture->pixels[i];
-                        alpha = std::uint8_t(alpha < first ? alpha * 127 / first : 128 + (alpha - first) * 127 / std::max(255 - first, 1));
+                        alpha = std::uint8_t(alpha < limit ? alpha * 127 / limit : 128 + (alpha - limit) * 127 / std::max(255 - limit, 1));
                     }
+                };
+                if (parts[1] == kHoles) {
+                    cut(first);
                 } else if (parts[1] == kMirror) {
                     for (std::size_t i = 0; i < picture->pixels.size(); i += 4) {
                         picture->pixels[i + 1] = picture->pixels[i + 2] = picture->pixels[i];
@@ -125,6 +128,7 @@ namespace ogc::fallout4
                         const auto column = std::size_t(picture->pixels[i + 1]) * std::size_t(palette->width - 1) / 255;
                         std::memcpy(&picture->pixels[i], &palette->pixels[(row + column) * 4], 3);
                     }
+                    if (const int limit = std::stoi(parts[2].substr(parts[2].find(',') + 1)); limit != 128) cut(limit);
                 } else {
                     const int second = std::stoi(parts[3]);
                     for (std::size_t i = 0; i < picture->pixels.size(); i += 4) {
@@ -221,11 +225,14 @@ namespace ogc::fallout4
 
     std::string ColorLook(const Material& material)
     {
+        // Our atlases have holes below 128, a material where it wants.
+        const bool other = material.tested && material.limit != 128 && material.limit != 0;
+        const auto limit = std::to_string(other ? int(material.limit) : 128);
         if (!material.usesPalette || material.palette.empty()) {
-            if (!material.tested || material.limit == 128 || material.limit == 0) return material.color;
-            return std::string(kHoles) + "\\" + std::to_string(material.limit) + "\\-\\" + Flat(material.color);
+            return other ? std::string(kHoles) + "\\" + limit + "\\-\\" + Flat(material.color) : material.color;
         }
-        return std::string(kPalette) + "\\" + std::to_string(Byte(material.paletteRow)) + "\\" + Flat(material.palette) + "\\" + Flat(material.color);
+        return std::string(kPalette) + "\\" + std::to_string(Byte(material.paletteRow)) + "," + limit + "\\" + Flat(material.palette) + "\\" +
+            Flat(material.color);
     }
 
     std::string ShineLook(const Material& material)

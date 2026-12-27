@@ -218,6 +218,17 @@ namespace ogc::fallout4
         return out;
     }
 
+    std::string SwappedMaterial(const std::string& path, const Swaps& swaps, Materials& materials, std::optional<float>& row)
+    {
+        for (const auto& swap : swaps) {
+            const auto to = path.empty() ? std::nullopt : Swapped(MaterialPath(swap.from), MaterialPath(swap.to), path);
+            if (!to || (!to->empty() && !materials.Get(*to))) continue;
+            if (swap.palette) row = swap.palette;
+            return to->empty() ? path : *to;
+        }
+        return path;
+    }
+
     std::vector<gamebryo::ModelShape> ReadLodShapes(std::span<const std::byte> nif, Materials& materials, const Swaps& swaps,
         std::optional<float> palette, bool asPlaced)
     {
@@ -237,13 +248,7 @@ namespace ogc::fallout4
 
             auto path = model.MaterialOf(*shader);
             auto row = palette;
-            for (const auto& swap : swaps) {
-                const auto to = path.empty() ? std::nullopt : Swapped(MaterialPath(swap.from), MaterialPath(swap.to), path);
-                if (!to) continue;
-                if (!to->empty()) path = *to;
-                if (swap.palette) row = swap.palette;
-                break;
-            }
+            path = SwappedMaterial(path, swaps, materials, row);
             const auto* file = path.empty() ? nullptr : materials.Get(path);
             auto look = file ? *file : model.OwnMaterial(*shader);
             if (row) look.paletteRow = *row;

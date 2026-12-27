@@ -39,6 +39,7 @@ namespace ogc::fallout4
             std::size_t mostOfModel;  // triangles of all copies of a model we make, on one map
             float smallestMade;  // the same at level 8 for cars, signs and the like, which stand out from the land
             std::size_t trunk, crown;  // of a tree at level 4; 0: pictures of it
+            double fewestTwigs;        // the part of its twigs that stays; they get larger
             std::size_t atlas;  // pixels
         };
 
@@ -50,9 +51,9 @@ namespace ogc::fallout4
         Quality QualityOf(LodDetail detail)
         {
             switch (detail) {
-            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 1, kReach }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120, 1u << 28 };
-            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1, kReach }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0, 1u << 26 };
-            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 1, kReach }, { 400, 1800, 4000, 8000 }, 50'000, 450, 40, 50, 1u << 27 };
+            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 1, kReach }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120, 0.5, 1u << 28 };
+            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1, kReach }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0, 0.5, 1u << 26 };
+            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 1, kReach }, { 400, 1800, 4000, 8000 }, 50'000, 450, 24, 30, 0.35, 1u << 27 };
             }
         }
 
@@ -69,6 +70,13 @@ namespace ogc::fallout4
         constexpr double kMostlyHoles = 0.35;       // from here on a part is a lattice
         constexpr std::size_t kMostLatticed = 160;  // triangles of a part that is mostly holes
         constexpr std::size_t kMostLit = 1000;      // the same of lamps: a texture of one that repeats is cut up
+        // A model for afar may cover this part of what one sees where the real one is open, such as a ruin
+        // that is whole from afar. Looked at from this size on; near is this part of the size.
+        // Holes in large things are seen from farther.
+        constexpr double kMostCovered = 0.15, kMostCoveredLarge = 0.03;
+        constexpr float kLargeCovering = 2500;
+        constexpr float kSmallestCovering = 1000, kPartOfCovered = 0.01f;
+        constexpr std::size_t kMostItself = 6000;  // triangles of a real one that is shown as it is
         constexpr float kPaintFiner = 0.5f;
         constexpr double kMostUnlike = 12;          // of 255: from here on a model for afar is painted anew
         constexpr int kLargestLattice = 256;        // pixels
@@ -120,6 +128,8 @@ namespace ogc::fallout4
             }
             return false;
         }
+
+        bool IsBush(const std::string& path) { return path.find("\\plants\\") != std::string::npos; }
 
         // Rocks and rubble look like the land around them.
         bool IsOfLand(const std::string& path)
@@ -388,7 +398,10 @@ namespace ogc::fallout4
                     };
                     if (shown(0)) {
                         Model model;
-                        if (quality_.crown > 0) model.shapes = ThinnedTree(bare, quality_.trunk, quality_.crown, WidthOf(bare) * kMostOffBark);
+                        // Bushes are a tangle of cards: a picture of them looks the same, with a thirtieth of the triangles.
+                        if (quality_.crown > 0 && !IsBush(key.real)) {
+                            model.shapes = ThinnedTree(bare, quality_.trunk, quality_.crown, WidthOf(bare) * kMostOffBark, quality_.fewestTwigs);
+                        }
                         for (auto& shape : model.shapes) for (auto& vertex : shape.vertices) vertex.color = { 255, 255, 255 };
                         if (model.shapes.empty()) picture(0, kNearTreePicture);
                         else add(0, std::move(model));
@@ -412,7 +425,14 @@ namespace ogc::fallout4
                         }
                         detail.error = std::min(detail.error, detail.farError);
                         const auto given = model.shapes.size() == 1 ? model.shapes[0].texture : std::string{};
-                        if (solid && level == 0) MakeWhole(model, real, scale, look.copies, skins_, assets_, detail);
+                        if (solid && level == 0) {
+                            MakeWhole(model, real, scale, look.copies, skins_, assets_, detail);
+                            if (MakeOpen(model, real, scale, look.copies)) {
+                                look.of[level] = found->second;
+                                look.models.push_back(std::move(model));
+                                continue;
+                            }
+                        }
                         model.made = model.shapes.size() == 1 && model.shapes[0].texture == kWhite && given != kWhite;
                         if (model.made) for (auto& shape : Latticed(real, scale)) model.shapes.push_back(std::move(shape));
                         if (solid) {
@@ -464,6 +484,46 @@ namespace ogc::fallout4
                     look.of[level] = int(look.models.size());
                     look.models.push_back(std::move(model));
                 }
+            }
+
+            // Another model if this one covers what is open in the real one. True if it is the real one itself, which needs no paint.
+            bool MakeOpen(Model& model, const std::vector<ModelShape>& real, float scale, std::size_t copies)
+            {
+                auto shapes = real;
+                std::erase_if(shapes, [](const ModelShape& shape) { return shape.decal || shape.poster || shape.texture.empty(); });
+                const float size = SizeOf(shapes), near = size * kPartOfCovered;
+                if (size * scale < kSmallestCovering) return false;
+                const double covered = Lacking(shapes, model.shapes, skins_, near);
+                if (covered < (size * scale >= kLargeCovering ? kMostCoveredLarge : kMostCovered)) return false;
+                const auto better = [&](const std::vector<ModelShape>& own) {
+                    return !own.empty() && Lacking(shapes, own, skins_, near) < covered / 2 && Lacking(own, shapes, skins_, near) < kMostLacking;
+                };
+                const auto itself = [&] {
+                    auto own = shapes;
+                    std::size_t triangles = 0;
+                    for (auto& shape : own) {
+                        CutRepeats(shape);
+                        triangles += shape.triangles.size();
+                        for (auto& vertex : shape.vertices) vertex.color = { 255, 255, 255 };
+                    }
+                    if (triangles > kMostItself || triangles * copies > quality_.mostOfModel || !better(own)) return false;
+                    model.shapes = std::move(own);
+                    model.made = true;
+                    return true;
+                };
+                const bool large = size * scale >= kLargeCovering;
+                if (large && itself()) return true;
+                auto solid = shapes;
+                std::erase_if(solid, [&](const ModelShape& shape) { return MostlyHoles(shape); });
+                PaintModel(solid, assets_, model.notes);
+                auto own = Simpler(solid, scale, copies, quality_);
+                auto whole = own;
+                for (auto& shape : Latticed(real, scale)) whole.push_back(std::move(shape));
+                if (!own.empty() && better(whole)) {
+                    model.shapes = std::move(own);
+                    return false;
+                }
+                return !large && itself();
             }
 
             // A few triangles with a small picture; none for what is mostly holes.

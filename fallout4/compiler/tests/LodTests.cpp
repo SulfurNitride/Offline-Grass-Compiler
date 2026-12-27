@@ -152,6 +152,11 @@ namespace
         material.paletteRow = 0;
         colors = look(fallout4::ColorLook(material));
         Check(colors && colors->pixels[0] == 1, "another row of it");
+        auto thin = material;
+        thin.tested = true;
+        thin.limit = 255;
+        colors = look(fallout4::ColorLook(thin));
+        Check(colors && colors->pixels[3] == 128, "a palette with another limit for holes");
         const auto shine = look(fallout4::ShineLook(material));
         Check(shine && shine->pixels[0] == 100 && shine->pixels[1] == 75, "shine as the material scales it");
         auto gold = material;
@@ -213,6 +218,22 @@ namespace
         std::string parts;
         for (const std::uint32_t number : { 1u, 16u, 16u, 0u, 1u, 0xFFFFFFFFu, 0u, 0u, 0u }) Put(parts, number);
         Check(file.find(parts) != std::string::npos, "the triangles of each cell");
+    }
+
+    void TestSwaps()
+    {
+        const auto file = MaterialFile(2, 1);
+        std::vector<MemoryAssetEntry> files;
+        files.push_back({ "materials/new/wall.bgsm", { Bytes(file).begin(), Bytes(file).end() } });
+        const auto made = CreateInMemoryAssetSource("test", std::move(files));
+        const std::vector<AssetSourcePtr> assets{ made.source };
+        fallout4::Materials materials(assets);
+        std::optional<float> row;
+        const auto swapped = [&](const std::string& from, const std::string& to) {
+            return fallout4::SwappedMaterial("old\\wall.bgsm", { { from, to, 0.25f } }, materials, row);
+        };
+        Check(swapped("*", "test\\TempArtShader01.bgsm") == "old\\wall.bgsm" && !row, "a material that does not exist changes nothing");
+        Check(swapped("old\\*.bgsm", "new\\*.bgsm") == "new\\wall.bgsm" && row == 0.25f, "one that exists does");
     }
 
     // A file with these blocks, in the game's format.
@@ -377,6 +398,7 @@ int main()
     TestMaterial();
     TestLooks();
     TestTile();
+    TestSwaps();
     TestLand();
     TestTree();
     TestUnlike();

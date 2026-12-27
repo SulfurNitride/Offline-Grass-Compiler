@@ -350,7 +350,7 @@ namespace ogc::gamebryo::lod
         return out;
     }
 
-    std::vector<ModelShape> ThinnedTree(std::vector<ModelShape> real, std::size_t trunk, std::size_t crown, float error)
+    std::vector<ModelShape> ThinnedTree(std::vector<ModelShape> real, std::size_t trunk, std::size_t crown, float error, double fewest)
     {
         constexpr std::size_t kCard = 12;  // triangles at most
         constexpr float kLargest = 1.6f;
@@ -444,7 +444,7 @@ namespace ogc::gamebryo::lod
             }
         }
         if (cards > crown * kTooMany) return {};
-        const double share = cards > 0 ? std::clamp(double(crown) / double(cards), 0.5, 1.0) : 1;
+        const double share = cards > 0 ? std::clamp(double(crown) / double(cards), fewest, 1.0) : 1;
         // As much of the twigs as before.
         const float larger = flat > 0 ? std::clamp(float(std::sqrt(whole / (flat * share))), 1.0f, kLargest) : 1.0f;
         std::vector<ModelShape> out;

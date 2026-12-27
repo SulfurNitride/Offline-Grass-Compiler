@@ -122,10 +122,10 @@ namespace ogc::gamebryo::lod
     std::vector<ModelShape> SimplifiedForMany(const std::vector<ModelShape>& shapes, float scale, std::size_t copies, const Detail& detail);
 
     // A tree with the textures it has: `trunk` triangles or some more for its trunk and branches, off by at
-    // most `error` units. Of its loose cards, made flat, evenly some: `crown` triangles, but no less than half.
+    // most `error` units. Of its loose cards, made flat, evenly some: `crown` triangles, but no less than the part `fewest`.
     // They are larger, to be as dense as all were. Nothing when all are more than 14 times `crown`, as
     // of groups of shrubs: then PictureOfTree shows more for less.
-    std::vector<ModelShape> ThinnedTree(std::vector<ModelShape> real, std::size_t trunk, std::size_t crown, float error);
+    std::vector<ModelShape> ThinnedTree(std::vector<ModelShape> real, std::size_t trunk, std::size_t crown, float error, double fewest = 0.5);
 
     // Some models for afar lack a wing or the roofs of the real one: then ours is better, if it has more.
     void MakeWhole(Model& model, const std::vector<ModelShape>& real, float scale, std::size_t copies, Skins& skins,
