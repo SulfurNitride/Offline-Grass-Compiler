@@ -4,6 +4,9 @@
 
 - New for Fallout 4, in work: `fo4_grass_compiler --lod` makes the distant objects, trees and land of a map from the game's own files. It needs
   no mod's models and no `.esp`. [How it compares](experiments/E-fo4-object-lod.md).
+- Fallout 4's distant view: far trees are pictures of the real ones, also on hills where the game shows none; near ones keep more twigs, so
+  that Far Harbor's conifers are no longer bare. Kelp is left out. Maps without a distant view are skipped, and textures with `#` in their name
+  are found. [Measured](experiments/E-fo4-object-lod.md#measured).
 - The parts of New Vegas' distant objects that Fallout 4 also uses moved to `LodParts`; New Vegas' output is the same. Textures of
   Fallout 4 (BC4, BC5, BC7, and archives of textures) are read, with [bcdec](../third_party/bcdec).
 - Fixed for New Vegas: the distant view of a crowded land, such as Fallout 3's in Tale of Two Wastelands, filled the game's memory and

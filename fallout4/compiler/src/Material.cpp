@@ -60,7 +60,7 @@ namespace ogc::fallout4
 
         std::string Flat(std::string path)
         {
-            std::replace(path.begin(), path.end(), '\\', '#');
+            std::replace(path.begin(), path.end(), '\\', '|');
             return path;
         }
 
@@ -96,7 +96,7 @@ namespace ogc::fallout4
                 std::vector<std::string> parts(1);
                 for (const char c : path) {
                     if (c == '/') parts.emplace_back();
-                    else parts.back() += c == '#' && parts.size() > 2 ? '\\' : c;
+                    else parts.back() += c == '|' && parts.size() > 2 ? '\\' : c;
                 }
                 if (parts.size() != 5 || (parts[1] != kPalette && parts[1] != kShine && parts[1] != kHoles)) return result;
                 const auto load = [&](const std::string& name) {

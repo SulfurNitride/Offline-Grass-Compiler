@@ -45,17 +45,17 @@ namespace ogc::fallout4
             switch (detail) {
             case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 6 }, { 250, 1200, 3000, 6000 }, 120'000, 80, 120 };
             case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1 }, { 700, 2500, 6000, 12000 }, 20'000, 0, 0 };
-            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 3 }, { 400, 1800, 4000, 8000 }, 50'000, 40, 60 };
+            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 3 }, { 400, 1800, 4000, 8000 }, 50'000, 24, 50 };
             }
         }
 
-        // Larger models of the game's keep their own textures, which many share and which are finer
-        // than one picture for all of it would be. Units.
         // Of a model we make: triangles it may always have, and how much it may be off: a part of its
         // size, and of its width, or a trunk becomes a spike.
         constexpr std::size_t kFewestOwn = 24;
         constexpr float kMostOff = 0.04f, kMostOffWide = 0.12f, kMostOffBark = 0.3f;
-        constexpr float kSmallestPlant = 800;  // units, of those the game never shows from afar
+        // Plants the game never shows from afar are shown from this size, in units, at each level.
+        constexpr std::array<float, kLevels> kSmallestPlant{ 800, 1000, 2200, 1e9f };
+        constexpr int kTreePicture = 128;           // pixels a side
         constexpr double kMostlyHoles = 0.35;       // from here on a part is a lattice
         constexpr std::size_t kMostLatticed = 160;  // triangles of a part that is mostly holes
         constexpr int kLargestLattice = 256;        // pixels
@@ -102,7 +102,7 @@ namespace ogc::fallout4
             for (const char* start : { "effects\\", "markers\\", "sky\\", "water\\", "actors\\", "interface\\" }) {
                 if (path.starts_with(start)) return true;
             }
-            for (const char* part : { "\\effects\\", "\\fx", "marker", "lightbeam", "godray", "fogplane" }) {
+            for (const char* part : { "\\effects\\", "\\fx", "marker", "lightbeam", "godray", "fogplane", "\\kelp" }) {
                 if (path.find(part) != std::string::npos) return true;
             }
             return false;
@@ -310,18 +310,40 @@ namespace ogc::fallout4
                 const bool solid = !real.empty() && !NotSolid(key.real) && !IsPlant(key.real);
                 std::map<std::string, int> known;
                 // A tree near enough to see its branches.
-                for (std::size_t level = 0; level < 2 && quality_.crown > 0; ++level) {
-                    if (real.empty() || !IsPlant(key.real) || NotSolid(key.real)) break;
-                    if (key.far[level].empty() && (level > 0 || look.size * scale < kSmallestPlant)) continue;
+                if (quality_.crown > 0 && !real.empty() && IsPlant(key.real) && !NotSolid(key.real)) {
                     auto bare = real;
                     std::erase_if(bare, [](const ModelShape& shape) { return shape.decal || shape.poster || shape.texture.empty(); });
-                    Model model;
-                    model.shapes = ThinnedTree(bare, quality_.trunk >> level, quality_.crown >> level, WidthOf(bare) * kMostOffBark);
-                    model.made = true;
-                    for (auto& shape : model.shapes) for (auto& vertex : shape.vertices) vertex.color = { 255, 255, 255 };
-                    if (model.shapes.empty()) break;
-                    look.of[level] = int(look.models.size());
-                    look.models.push_back(std::move(model));
+                    const auto shown = [&](std::size_t level) { return !key.far[level].empty() || look.size * scale >= kSmallestPlant[level]; };
+                    const auto add = [&](std::size_t level, Model model) {
+                        model.made = true;
+                        look.of[level] = int(look.models.size());
+                        look.models.push_back(std::move(model));
+                    };
+                    const auto picture = [&](std::size_t level, int side) {
+                        auto drawn = PictureOfTree(bare, skins_, side);
+                        if (!drawn) return;
+                        LightFromAbove(drawn->shape);
+                        // One looks through two pictures: each has less of the twigs' edges.
+                        for (std::size_t i = 3; i < drawn->picture.pixels.size(); i += 4) {
+                            drawn->picture.pixels[i] = std::uint8_t(drawn->picture.pixels[i] * 3 / 4);
+                        }
+                        Model model;
+                        drawn->shape.texture = drawn->shape.normals = kPainted + Name(key, int(look.models.size()));
+                        model.shapes = { std::move(drawn->shape) };
+                        model.painted = std::move(drawn->picture);
+                        model.paintedBumps = std::move(drawn->bumps);
+                        add(level, std::move(model));
+                    };
+                    if (shown(0)) {
+                        Model model;
+                        model.shapes = ThinnedTree(bare, quality_.trunk, quality_.crown, WidthOf(bare) * kMostOffBark);
+                        for (auto& shape : model.shapes) for (auto& vertex : shape.vertices) vertex.color = { 255, 255, 255 };
+                        if (model.shapes.empty()) picture(0, kTreePicture * 2);
+                        else add(0, std::move(model));
+                    }
+                    // Farther away it is less than 100 pixels high: two pictures of it do.
+                    if (shown(1)) picture(1, kTreePicture);
+                    if (shown(2)) look.of[2] = look.of[1];
                 }
                 for (std::size_t level = 0; level < kLevels; ++level) {
                     const auto& path = key.far[level];
@@ -395,6 +417,35 @@ namespace ogc::fallout4
                     if (one[0].triangles.size() <= kMostLatticed) out.push_back(std::move(one[0]));
                 }
                 return out;
+            }
+
+            // Upright pictures have faces for each side, with normals that point up as well: twigs
+            // get light from above. Faces seen from both sides would be dark on one.
+            static void LightFromAbove(ModelShape& shape)
+            {
+                const auto old = shape;
+                shape.vertices.clear();
+                shape.triangles.clear();
+                shape.bothSides = false;
+                constexpr float kOut = 0.6f, kUp = 0.8f;
+                for (const auto& triangle : old.triangles) {
+                    const auto &a = old.vertices[triangle[0]].position, &b = old.vertices[triangle[1]].position, &c = old.vertices[triangle[2]].position;
+                    // Upright: only two parts of the normal are not 0.
+                    const float x = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+                    const float y = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+                    const float length = std::max(std::hypot(x, y), 1e-6f);
+                    for (const float side : { 1.0f, -1.0f }) {
+                        const auto first = std::uint32_t(shape.vertices.size());
+                        for (const auto i : triangle) {
+                            auto vertex = old.vertices[i];
+                            vertex.normal = { x / length * side * kOut, y / length * side * kOut, kUp };
+                            vertex.tangent = { -x / length * side * kUp, -y / length * side * kUp, kOut };
+                            shape.vertices.push_back(vertex);
+                        }
+                        if (side > 0) shape.triangles.push_back({ first, first + 1, first + 2 });
+                        else shape.triangles.push_back({ first, first + 2, first + 1 });
+                    }
+                }
             }
 
             static std::string Name(const LookKey& key, int number)
@@ -527,7 +578,7 @@ namespace ogc::fallout4
                         if (look.of[level] < 0 || object.hidden[level]) continue;
                         // Without a model for this level only what is large enough where it stands.
                         if (object.look->first.far[level].empty() && look.size * object.scale <
-                            (IsPlant(object.look->first.real) ? std::max(quality_.smallest[level], kSmallestPlant) : quality_.smallest[level])) continue;
+                            (IsPlant(object.look->first.real) ? kSmallestPlant : quality_.smallest)[level]) continue;
                         const int side = 4 << level;
                         const auto start = [&](int cell, int from) { return from + int(std::floor(float(cell - from) / float(side))) * side; };
                         const int west = start(x, corner[0]), south = start(y, corner[1]);

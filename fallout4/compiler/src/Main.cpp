@@ -213,6 +213,10 @@ namespace
 
         void BuildLod(gamebryo::World& world)
         {
+            // Maps without this file have no distant view.
+            const auto settings = NormalizeDataVirtualPath("lodsettings\\" + world.name + ".lod");
+            if (std::none_of(options_.assets.begin(), options_.assets.end(),
+                    [&](const auto& source) { return bool(source->Read(settings.path)); })) return;
             Report(world.name + ": " + std::to_string(world.objects.size()) + " objects");
             std::vector<int> area;
             if (options_.radius >= 0) {

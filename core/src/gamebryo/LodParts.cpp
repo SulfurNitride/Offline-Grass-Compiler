@@ -336,6 +336,7 @@ namespace ogc::gamebryo::lod
     {
         constexpr std::size_t kCard = 12;  // triangles at most
         constexpr float kLargest = 1.3f;
+        constexpr float kBent = 0.15f;        // how far a card may be flattened, of its size
         using Triangles = std::vector<std::array<std::uint32_t, 3>>;
         struct Parts
         {
@@ -382,12 +383,33 @@ namespace ogc::gamebryo::lod
                     barks += piece.size();
                     own.bark.insert(own.bark.end(), piece.begin(), piece.end());
                 } else {
+                    // A twig is often a bent card of some ten triangles. Two show the same from afar.
+                    if (piece.size() > 2) {
+                        std::vector<unsigned> indices;
+                        for (const auto& t : piece) indices.insert(indices.end(), t.begin(), t.end());
+                        std::array<float, 3> low = shape.vertices[indices[0]].position, high = low;
+                        for (const auto i : indices) {
+                            for (std::size_t c = 0; c < 3; ++c) {
+                                low[c] = std::min(low[c], shape.vertices[i].position[c]);
+                                high[c] = std::max(high[c], shape.vertices[i].position[c]);
+                            }
+                        }
+                        const float size = std::max({ high[0] - low[0], high[1] - low[1], high[2] - low[2] });
+                        std::vector<unsigned> fewer(indices.size());
+                        fewer.resize(meshopt_simplify(fewer.data(), indices.data(), indices.size(), shape.vertices[0].position.data(),
+                            shape.vertices.size(), sizeof(ShapeVertex), 6, size * kBent, meshopt_SimplifyErrorAbsolute | meshopt_SimplifySparse));
+                        if (!fewer.empty()) {
+                            piece.clear();
+                            for (std::size_t i = 0; i + 2 < fewer.size(); i += 3) piece.push_back({ fewer[i], fewer[i + 1], fewer[i + 2] });
+                        }
+                    }
                     cards += piece.size();
                     own.cards.push_back(std::move(piece));
                 }
             }
         }
-        const double share = cards > 0 ? std::min(double(crown) / double(cards), 1.0) : 1;
+        if (cards > crown * 4) return {};
+        const double share = cards > 0 ? std::clamp(double(crown) / double(cards), 0.5, 1.0) : 1;
         const float larger = std::min(float(1 / std::sqrt(share)), kLargest);
         std::vector<ModelShape> out;
         for (std::size_t s = 0; s < real.size(); ++s) {

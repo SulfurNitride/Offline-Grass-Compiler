@@ -273,7 +273,7 @@ namespace
             tree.triangles.push_back({ a, c, d });
         }
         const auto thin = gamebryo::lod::ThinnedTree({ tree }, 8, 20, 10);
-        Check(thin.size() == 1 && thin[0].triangles.size() >= 22 && thin[0].triangles.size() <= 32, "a tree with fewer triangles");
+        Check(thin.size() == 1 && thin[0].triangles.size() >= 42 && thin[0].triangles.size() <= 52, "a tree with fewer triangles, and half its cards");
         if (thin.size() != 1) return;
         bool inside = true;
         float widest = 0;
@@ -284,6 +284,20 @@ namespace
         }
         Check(inside, "bark that repeats is stretched");
         Check(widest > 120 && widest < 135, "the cards that are left are larger");
+        Check(gamebryo::lod::ThinnedTree({ tree }, 8, 19, 10).empty(), "none of a tree with too many cards");
+
+        // One card of ten triangles, bent by a twentieth of its size.
+        gamebryo::ModelShape twig;
+        for (int i = 0; i <= 5; ++i) {
+            for (int side = 0; side < 2; ++side) {
+                auto& vertex = twig.vertices.emplace_back();
+                vertex.position = { float(i) * 20, i % 5 == 0 ? 0.0f : 5.0f, float(side) * 100 };
+                vertex.uv = { float(i) / 5, float(side) };
+            }
+        }
+        for (std::uint32_t i = 0; i < 10; ++i) twig.triangles.push_back({ i, i + 1 + i % 2, i + 2 - i % 2 });
+        const auto flat = gamebryo::lod::ThinnedTree({ twig }, 8, 20, 10);
+        Check(flat.size() == 1 && flat[0].triangles.size() >= 1 && flat[0].triangles.size() <= 4, "a bent card is made flat");
     }
 }
 
