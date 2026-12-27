@@ -56,7 +56,7 @@ namespace ogc::fallout4
             std::size_t at_{};
         };
 
-        constexpr char kPalette[] = "ogc#palette", kShine[] = "ogc#shine", kHoles[] = "ogc#holes";
+        constexpr char kPalette[] = "ogc#palette", kShine[] = "ogc#shine", kHoles[] = "ogc#holes", kMirror[] = "ogc#mirror";
 
         std::string Flat(std::string path)
         {
@@ -98,7 +98,7 @@ namespace ogc::fallout4
                     if (c == '/') parts.emplace_back();
                     else parts.back() += c == '|' && parts.size() > 2 ? '\\' : c;
                 }
-                if (parts.size() != 5 || (parts[1] != kPalette && parts[1] != kShine && parts[1] != kHoles)) return result;
+                if (parts.size() != 5 || (parts[1] != kPalette && parts[1] != kShine && parts[1] != kHoles && parts[1] != kMirror)) return result;
                 const auto load = [&](const std::string& name) {
                     const auto file = ResolveTextureAsset(name, assets_);
                     return file ? gamebryo::DecodeDds(file.bytes) : std::nullopt;
@@ -110,6 +110,11 @@ namespace ogc::fallout4
                     for (std::size_t i = 3; i < picture->pixels.size(); i += 4) {
                         auto& alpha = picture->pixels[i];
                         alpha = std::uint8_t(alpha < first ? alpha * 127 / first : 128 + (alpha - first) * 127 / std::max(255 - first, 1));
+                    }
+                } else if (parts[1] == kMirror) {
+                    for (std::size_t i = 0; i < picture->pixels.size(); i += 4) {
+                        picture->pixels[i + 1] = picture->pixels[i + 2] = picture->pixels[i];
+                        picture->pixels[i + 3] = 255;
                     }
                 } else if (parts[1] == kPalette) {
                     const auto palette = load(parts[3]);
@@ -159,7 +164,10 @@ namespace ogc::fallout4
         in.Skip(4);  // depth, reflections
         out.decal = in.Flag();
         out.bothSides = in.Flag();
-        in.Skip(4 + 4 + 5);  // decals that stay, refraction, what it mirrors
+        in.Skip(4 + 4);  // decals that stay, refraction
+        const bool mirrors = in.Flag();
+        out.mirrorScale = in.Get<float>();
+        if (!mirrors || !std::isfinite(out.mirrorScale)) out.mirrorScale = 0;
         out.usesPalette = in.Flag();
         out.color = in.Path();
         if (out.effect) {
@@ -171,7 +179,7 @@ namespace ogc::fallout4
         out.normals = in.Path();
         out.shine = in.Path();
         out.palette = in.Path();
-        in.Path();  // what it mirrors
+        out.mirror = in.Path();
         out.glow = in.Path();
         for (int i = 0; i < 3; ++i) in.Path();
         in.Skip(1 + 1 + 4 + 4 + 1 + 4);  // light at the rim and from behind
@@ -190,7 +198,10 @@ namespace ogc::fallout4
         in.Skip(8);
         const bool glowMap = in.Flag();
         // Without a picture of what glows, all of it does, in its own colours.
-        if (!glowMap || out.glow.empty()) out.glow = out.color;
+        if (!glowMap || out.glow.empty()) {
+            out.glow = out.color;
+            out.lit = std::any_of(out.glows.begin(), out.glows.end(), [](float value) { return value >= 1; });
+        }
         in.Skip(3 + 12);
         out.tree = in.Flag();
         in.Skip(3 + 20);
@@ -222,6 +233,34 @@ namespace ogc::fallout4
         if (material.shine.empty()) return {};
         return std::string(kShine) + "\\" + std::to_string(Byte(material.shineScale)) + "\\" + std::to_string(Byte(material.smoothness)) + "\\" +
             Flat(material.shine);
+    }
+
+    void AddMirrored(Material& material, const std::vector<AssetSourcePtr>& assets)
+    {
+        if (material.mirror.empty() || !(material.mirrorScale > 0) || material.shine.empty()) return;
+        if (std::any_of(material.glows.begin(), material.glows.end(), [](float value) { return value > 0; })) return;
+        const auto file = ResolveTextureAsset(material.mirror, assets);
+        constexpr std::size_t kHeader = 148, kFaces = 6;
+        if (!file || file.bytes.size() <= kHeader) return;
+        const auto size = (file.bytes.size() - kHeader) / kFaces;
+        std::array<double, 3> sum{};
+        double pixels = 0;
+        for (std::size_t face = 0; face < kFaces; ++face) {
+            std::vector<std::byte> one(file.bytes.begin(), file.bytes.begin() + kHeader);
+            const auto first = file.bytes.begin() + std::ptrdiff_t(kHeader + face * size);
+            one.insert(one.end(), first, first + std::ptrdiff_t(size));
+            const auto picture = gamebryo::DecodeDds(one);
+            if (!picture) return;
+            for (std::size_t i = 0; i < picture->pixels.size(); i += 4) {
+                for (std::size_t c = 0; c < 3; ++c) sum[c] += double(picture->pixels[i + c]) * picture->pixels[i + c];
+            }
+            pixels += double(picture->pixels.size() / 4);
+        }
+        for (std::size_t c = 0; c < 3; ++c) {
+            material.glows[c] = std::clamp(float(sum[c] / pixels / (255.0 * 255)) * material.mirrorScale, 0.0f, 8.0f);
+        }
+        material.mirrors = true;
+        material.glow = std::string(kMirror) + "\\0\\-\\" + Flat(material.shine);
     }
 
     std::vector<AssetSourcePtr> AddLooks(const std::vector<AssetSourcePtr>& assets)

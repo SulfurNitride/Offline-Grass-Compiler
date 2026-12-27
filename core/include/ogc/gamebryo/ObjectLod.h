@@ -39,6 +39,8 @@ namespace ogc::gamebryo
         std::string texture, normals;  // as the model names them; normals only in Fallout
         std::string glow;              // Fallout: what it adds to the light, times the next
         std::array<float, 3> glows{};
+        bool lit{};                    // Fallout 4: all of it glows, by day as well
+        bool mirrors{};                // Fallout 4: the glow is what it mirrors, as light: the squares of colours add up
         std::string gloss;             // Fallout 4: red is how much it shines, green how smooth it is
         bool blended{};       // may be see-through
         bool tested{};        // has holes

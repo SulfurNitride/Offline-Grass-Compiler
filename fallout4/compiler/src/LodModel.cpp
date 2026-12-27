@@ -193,7 +193,10 @@ namespace ogc::fallout4
         }
         std::optional<Material> material;
         try {
-            if (const auto file = ResolveDataAsset("materials\\" + path, assets_)) material = ReadMaterial(file.bytes);
+            if (const auto file = ResolveDataAsset("materials\\" + path, assets_)) {
+                material = ReadMaterial(file.bytes);
+                AddMirrored(*material, assets_);
+            }
         } catch (const std::runtime_error&) {
         }
         const std::scoped_lock hold(lock_);
@@ -273,6 +276,8 @@ namespace ogc::fallout4
             shape.gloss = ShineLook(look);
             shape.glow = look.glow;
             shape.glows = look.glows;
+            shape.mirrors = look.mirrors;
+            shape.lit = look.lit;
             const auto half = [&](std::size_t at) { return DecodeBinary16(block.At<std::uint16_t>(at)); };
             const auto small = [&](std::size_t at) { return float(block.At<std::uint8_t>(at)) / 127.5f - 1; };
             // The colour of a point is wind in a tree, and moves the row in a palette.

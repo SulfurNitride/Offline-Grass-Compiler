@@ -654,7 +654,7 @@ namespace ogc::gamebryo
                         patterns[quadrant][layer] = patternOf(layer == 0 ? land->base[quadrant] : land->layer[quadrant][layer - 1]);
                     }
                     for (std::size_t point = 0; point < kSide * kSide; ++point) {
-                        const auto& opacity = land->opacity[quadrant][point];
+                        const auto& opacity = land->OpacityAt(quadrant, point);
                         float base = 1, positive = 0;
                         for (const float value : opacity) {
                             base -= value;

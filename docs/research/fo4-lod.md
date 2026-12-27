@@ -31,7 +31,9 @@
 - Segments of triangles: at level 4 16, one a cell, number `4x + y` from the tile's corner, of (first index, triangles, `0xFFFFFFFF`, 0). At
   other levels one. The game hides those of loaded cells.
 - BSLightingShaderProperty with flags `0x80400001` and `0x5`, `0x15` when seen from both sides. No material file. Its texture set has ten
-  paths: 0 colours, 1 normals, 7 shine. The game gives a worldspace one atlas, but **each shape can name its own**.
+  paths: 0 colours, 1 normals, 7 shine. The game gives a worldspace one atlas, but **each shape can name its own**. Those
+  with other names are streamed and can stay blurred: [One atlas](../experiments/E-fo4-object-lod.md#one-atlas). The four numbers after the texture set are a
+  light of its own, red, green, blue and strength: 0 0 0 1 in the game's files, but it works.
 - `NiIntegerExtraData` named `ToggleRefID` on a shape: it is there while that reference is enabled.
 
 ## Land (`.btr`)

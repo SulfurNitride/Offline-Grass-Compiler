@@ -24,6 +24,7 @@ namespace ogc::fallout4
         // hides the cells it has loaded. West to east, and in each from the south.
         std::array<std::uint32_t, 17> cells{};
         std::array<std::string, 3> textures;  // colours, normals, shine; from the Data folder
+        std::array<float, 3> light{};  // of its own, times its colours
         bool holes{}, bothSides{};
         bool colored{};                       // the points have colours
         std::uint32_t toggle{};               // there only while this reference is enabled

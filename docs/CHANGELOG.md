@@ -15,6 +15,10 @@
   is striped red: where they do, the texture is painted anew from the real object. Paints of several colours in one model are read right.
 - They no longer stay blurred: all textures of distant objects are in one atlas with the name the game knows. Others it may leave at an eighth of
   their size. [Why](experiments/E-fo4-object-lod.md#one-atlas).
+- Making Fallout 4's distant view needs half the memory: 5.3 GB for the Commonwealth, 10.3 before. The output is the same.
+  [Where it went](experiments/E-fo4-object-lod.md#memory).
+- Lamps such as Diamond City's stadium lights glow in Fallout 4's distance, in the shade too. What mirrors has its colour: the State House's
+  dome is gold. The rims of round towers are no longer black.
 - Its Low quality shows trees as pictures at all distances, in place of the game's own clumps, with a fifth fewer triangles.
 - New: a Mod Organizer window for it, `scripts/package-mo2-plugin.sh fallout4`, and `scripts/mo2_inputs.py` reads Fallout 4 profiles. The
   Windows program writes the same bytes. The window shares more code with those of New Vegas and Oblivion, which work as before.

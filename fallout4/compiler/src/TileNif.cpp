@@ -198,7 +198,7 @@ namespace ogc::fallout4
             Put(look, 0x5u | (shape.bothSides ? 0x10u : 0u) | (shape.colored ? 0x20u : 0u));
             for (const float value : { 0.0f, 0.0f, 1.0f, 1.0f }) Put(look, value);
             Put(look, textures);
-            for (int i = 0; i < 3; ++i) Put(look, 0.0f);
+            for (const float value : shape.light) Put(look, value);
             Put(look, 1.0f);
             Put(look, nothing);  // its material
             Put(look, 3u);  // the texture repeats both ways

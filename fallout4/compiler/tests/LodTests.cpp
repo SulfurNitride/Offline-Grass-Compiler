@@ -34,7 +34,7 @@ namespace
 
     std::span<const std::byte> Bytes(const std::string& text) { return std::as_bytes(std::span(text)); }
 
-    std::string MaterialFile(std::uint32_t version, float row)
+    std::string MaterialFile(std::uint32_t version, float row, bool lamp = false)
     {
         std::string out = "BGSM";
         const auto flags = [&](std::initializer_list<int> list) { for (const int flag : list) Put(out, std::uint8_t(flag)); };
@@ -63,8 +63,9 @@ namespace
         floats({ 1, 1, 1, 0.5f, 0.75f });
         floats({ 5, -1, -1, -1, -1, -1, -1 });
         path("");
-        flags({ 0, 0 });
-        floats({ 1 });
+        flags({ 0, lamp });
+        if (lamp) floats({ 1, 0.5f, 0 });
+        floats({ lamp ? 6.0f : 1.0f });
         flags({ 0, 0, 0, 0, 0, 0, 0, 0 });
         flags({ 0, 0, 0, 0 });
         floats({ 0, 0, 0 });
@@ -104,6 +105,8 @@ namespace
         Check(material.tested && material.bothSides && !material.decal && !material.effect && !material.blended && !material.tree, "its settings");
         Check(material.usesPalette && material.paletteRow == 1 && material.uvOffset[0] == 0.25f && material.uvScale[0] == 2, "its numbers");
         Check(material.shineScale == 0.5f && material.smoothness == 0.75f && material.glows == std::array<float, 3>{}, "its shine");
+        const auto lamp = fallout4::ReadMaterial(Bytes(MaterialFile(2, 1, true)));
+        Check(lamp.lit && lamp.glows == std::array<float, 3>{ 6, 3, 0 } && !material.lit, "a lamp glows, other things do not");
         for (std::size_t size = 0; size + 1 < file.size(); size += 7) {
             bool refused = false;
             try {
@@ -127,6 +130,16 @@ namespace
         add("textures/props/barrel_d.dds", Picture(2, 1, { 9, 0, 9, 255, 9, 255, 9, 0 }));
         add("textures/props/barrel_s.dds", Picture(1, 1, { 200, 100, 50, 255 }));
         add("textures/props/colors.dds", Picture(2, 2, { 1, 1, 1, 255, 2, 2, 2, 255, 10, 20, 30, 255, 40, 50, 60, 255 }));
+        std::string cube(148, '\0');  // six faces of a pixel: half of them red 100, half of them red 200
+        const auto put = [&](std::size_t at, std::uint32_t value) { std::memcpy(cube.data() + at, &value, 4); };
+        put(0, 0x20534444);
+        put(12, 1);
+        put(16, 1);
+        put(80, 4);
+        put(84, 0x30315844);
+        put(128, 28);
+        for (int face = 0; face < 6; ++face) cube += { char(face % 2 ? 200 : 100), 0, 0, 0 };
+        add("textures/cube.dds", cube);
         const auto made = CreateInMemoryAssetSource("test", std::move(files));
         const auto assets = fallout4::AddLooks({ made.source });
         const auto look = [&](const std::string& path) {
@@ -141,6 +154,15 @@ namespace
         Check(colors && colors->pixels[0] == 1, "another row of it");
         const auto shine = look(fallout4::ShineLook(material));
         Check(shine && shine->pixels[0] == 100 && shine->pixels[1] == 75, "shine as the material scales it");
+        auto gold = material;
+        gold.mirror = "cube.dds";
+        fallout4::AddMirrored(gold, assets);
+        Check(!gold.mirrors, "a mirror that is switched off");
+        gold.mirrorScale = 2;
+        fallout4::AddMirrored(gold, assets);
+        const auto where = look(gold.glow);
+        Check(gold.mirrors && std::abs(gold.glows[0] - 2 * 25000.0f / 65025) < 1e-4f && gold.glows[1] == 0, "the mean light of what it mirrors");
+        Check(where && where->pixels == std::vector<std::uint8_t>{ 200, 200, 200, 255 }, "it mirrors where it shines");
         material.usesPalette = false;
         Check(fallout4::ColorLook(material) == material.color, "without a palette it is the texture");
         material.limit = 64;
@@ -167,6 +189,7 @@ namespace
         auto other = plain;
         other.holes = other.bothSides = other.colored = true;
         other.toggle = 0x1234;
+        other.light = { 6, 3, 0.125f };
         other.vertices[0].color = { 255, 128, 0 };
         const auto file = fallout4::TileNif({ plain, other }, 4, { -8192, 4096 });
 
@@ -183,6 +206,9 @@ namespace
         Check(a.texture == "terrain\\a.dds" && a.normals == "terrain\\a_n.dds" && !a.alpha && !a.bothSides, "textures of a tile");
         Check(shapes[1].tested && shapes[1].bothSides && shapes[1].vertices[0].color[1] == 128, "holes and colours");
         Check(file.find("ToggleRefID") != std::string::npos, "what comes and goes with a reference");
+        std::string light;
+        for (const float number : { 6.0f, 3.0f, 0.125f, 1.0f }) Put(light, number);
+        Check(file.find(light) != std::string::npos, "a lamp's own light");
         // After the triangle: the number of triangles, twice 16, and the first cell.
         std::string parts;
         for (const std::uint32_t number : { 1u, 16u, 16u, 0u, 1u, 0xFFFFFFFFu, 0u, 0u, 0u }) Put(parts, number);

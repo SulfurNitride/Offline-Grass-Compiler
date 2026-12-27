@@ -261,7 +261,7 @@ namespace ogc::gamebryo::lod
             out.ours.push_back(shape);
             out.holes.push_back(clear > kFewHoles);
         }
-        if (!out.ours.empty()) out.baked = BakeModel(out.ours, out.holes, real, skins, detail.paint / std::max(scale, 0.1f), detail.largestPaint);
+        if (!out.ours.empty()) out.baked = BakeModel(out.ours, out.holes, real, skins, detail.paint / std::max(scale, 0.1f), detail.largestPaint, detail.reach);
         return out;
     }
 

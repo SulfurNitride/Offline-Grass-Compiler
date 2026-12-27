@@ -46,6 +46,7 @@ namespace ogc::gamebryo::lod
         std::size_t mostPoints;
         int largestTexture;
         std::size_t mostSolid;  // atlases
+        float reach{ 16 };      // painting looks for the real surface this part of the model's size away
     };
 
     constexpr Detail DetailOf(LodDetail detail)

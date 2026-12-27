@@ -31,11 +31,18 @@ namespace ogc::gamebryo
         std::array<std::uint8_t, ogc::kLandscapeVertexCount * 3> colors{};
         std::array<std::uint32_t, 4> base{};                         // LTEX per quadrant
         std::array<std::array<std::uint32_t, kLayers>, 4> layer{};   // LTEX per layer
-        std::vector<std::array<std::array<float, kLayers>, kSide * kSide>> opacity{ 4 };  // per quadrant
+        // Of each quadrant, by point; empty: no layers there, as in most of the Commonwealth's 36,864 cells.
+        std::array<std::vector<std::array<float, kLayers>>, 4> opacity;
         std::shared_ptr<const ogc::LandscapeRecord> record;  // its FormIDs are those of the running game
         float water{};
         std::uint8_t hiddenQuadrants{};  // CELL XCLC, as bits: no land is drawn there
         std::string plugin;  // that last changed the land
+
+        const std::array<float, kLayers>& OpacityAt(std::size_t quadrant, std::size_t point) const
+        {
+            static constexpr std::array<float, kLayers> none{};
+            return opacity[quadrant].empty() ? none : opacity[quadrant][point];
+        }
     };
 
     struct Grass

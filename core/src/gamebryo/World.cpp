@@ -1,4 +1,5 @@
 #include "ogc/gamebryo/World.h"
+#include "ogc/gamebryo/Objects.h"
 
 #include "ogc/gamebryo/CacheFormat.h"
 
@@ -133,8 +134,10 @@ namespace ogc::gamebryo
                 }
                 const auto index = std::size_t(number);
                 land.layer[layer.quadrant][index] = texture;
+                auto& points = land.opacity[layer.quadrant];
+                if (points.empty()) points.resize(kSide * kSide);
                 for (const auto& alpha : layer.alpha) {
-                    land.opacity[layer.quadrant][alpha.position][index] = alpha.opacity;
+                    points[alpha.position][index] = alpha.opacity;
                 }
             }
         }
@@ -166,7 +169,7 @@ namespace ogc::gamebryo
         }
         const auto resolver = ogc::FormIdResolver::Create(headers);
         if (!resolver) Fail(resolver.error);
-        const auto winners = ogc::ResolveWinningRecords(headers, indexes);
+        auto winners = ogc::ResolveWinningRecords(headers, indexes);
         if (!winners) Fail(winners.error);
 
         World common;  // what every worldspace shares
@@ -550,7 +553,16 @@ namespace ogc::gamebryo
             if (const auto city = cityOf.find(of); city != cityOf.end()) referencesOf[city->second].push_back(&entry);
         }
 
-        for (const auto& [name, space] : spaces) {
+        std::vector<const std::pair<const std::string, Space>*> order;
+        for (const auto& entry : spaces) order.push_back(&entry);
+        // The largest needs the most memory: last, when the plugins are no longer needed.
+        if (game.rules.distantModels) {
+            std::stable_sort(order.begin(), order.end(), [&](const auto* a, const auto* b) {
+                return referencesOf[a->second.formId].size() < referencesOf[b->second.formId].size();
+            });
+        }
+        for (const auto* which : order) {
+            const auto& [name, space] = *which;
             World world = common;
             world.formId = space.formId;
             world.name = name;
@@ -621,7 +633,6 @@ namespace ogc::gamebryo
                 if (game.rules.keepLandRecord) {
                     for (auto& layer : record.value.layers) layer.textureFormId = running(layer.textureFormId);
                     record.value.formId = winner.id;
-                    land.opacity = {};
                     land.record = std::make_shared<const ogc::LandscapeRecord>(std::move(record.value));
                 } else {
                     FillTextures(land, record.value, game.rules, running, world.notes);
@@ -713,6 +724,19 @@ namespace ogc::gamebryo
                     }
                     if (good) world.walkable.push_back(triangle);
                 }
+            }
+            if (which == order.back()) {
+                files = {};
+                indexes = {};
+                winners.value = {};
+                byType = {};
+                byId = {};
+                references = {};
+                referencesOf = {};
+                landsOf = {};
+                cellsOf = {};
+                common = {};
+                ReturnMemory();
             }
             use(std::move(world));
         }

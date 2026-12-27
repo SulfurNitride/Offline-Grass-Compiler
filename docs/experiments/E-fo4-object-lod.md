@@ -16,7 +16,7 @@ threads): 2.5 GB, before compression. Maps without a `lodsettings` file have no 
 - **What has a model for afar** uses it, with the texture it has. Where it lacks 15 % or more of what one sees of the real one, we make one.
 - **What has none** gets one from a size on: fewer triangles, and a painted texture with normals and shine. **An approximation.** Fewer
   triangles the more copies there are.
-- Parts that are 35 % holes or more, such as lattices and lamps, keep their own faces. What counts is the part of the texture they use.
+- Parts that are 35 % holes or more, such as lattices, and what glows by itself, keep their own faces. What counts is the part of the texture they use.
 - **Trees** at level 4 are the real ones with fewer triangles: up to 40 for the trunk, and at least half of the cards with twigs, each made
   flat, and larger so that they have the area of the real ones, 1.6 times at most. The game's own have 20 to 50 and look like clumps. Bark that repeats is stretched to be there once.
 - Holes in smaller textures are all or nothing (`ResizedSharply`). **Confirmed** by calculation: the game mixes neighbouring pixels
@@ -60,26 +60,44 @@ one for afar: blue 99 124 136 and 88 109 120, silver 137 132 130 and 103 107 109
 - Models without a material file can have a palette too: shader flag `0x10`, the fourth texture, and the row 92 bytes after the flags. It was not read.
 - **Confirmed** in game, beside the real ones: Nuka-World's red rocks and striped building, and by the same views the mountain's snow.
 
+- What a material mirrors is part of its colour: the State House's dome is dark paint that mirrors bronze, and came out black. We add the mean of
+  the mirrored picture times its strength, where it shines. **Confirmed** beside the real dome, the mean of the same 70 by 60 pixels: real
+  143 137 122, ours 145 139 128, the packs 202 189 156. Light adds up as the squares of the colours; added as they are, the dome was 189 173 134
+  and walls that mirror weakly were pale.
+- Painting looks for the real surface up to a tenth of the model's size away. The rims of the round towers are 59 units outside the game's
+  model for afar; at a sixteenth, 45 units, they kept its black texture. New Vegas has the sixteenth still.
+
+## Lamps
+
+The lights of Diamond City were lit when the sun was on them and dark else. **Confirmed** by the material: they glow by themselves, white times 6. **Confirmed**
+in game: a tile's shader property may have a light of its own (the four numbers after the texture set), and the game shows it by day. Neither the game's
+tiles nor the packs' for the Commonwealth's level 4 use it. Now what glows as a whole, without a picture of where, has it, if we make the model. Not done: what glows in
+parts, and the game's own models for afar. Lamps also have a lit sheet and a dark one in the same place, seen from one side each, so models we make keep the sides of the real one.
+
+## Memory
+
+The Commonwealth took 10.3 GB with 16 threads, of which 3.7 GB were painted pictures, 1.5 GB textures that were kept, 1.4 GB empty tables of the layers of land
+and 1.5 GB the plugins. Now 5.3 GB, with the same bytes written in the same time: normals and shine are halved at once, 512 MB of textures are kept, the
+tables are there only where there are layers, and the plugins go before the last and largest map. Far Harbor 3.1 GB, Nuka-World 3.4 GB, all maps in one run 5.3 GB, the Commonwealth at High 8.0 GB.
+
 ## Measured
 
-
-Milliseconds a frame at 4K, same places as with the packs. One run each. The same files
+Milliseconds a frame at 4K, same places, 2026-12-27. Without packs is the game with its own distant view. One run each. The same files
 differed by up to 0.7 between runs, so smaller differences say little:
 
-| Place | Packs | Ours |
-|---|---|---|
-| Boston from Diamond City | 4.81 | 5.10 |
-| Sanctuary, south-east | 6.46 | 6.80 |
-| Concord, south | 6.91 | 7.30 |
-| Glowing Sea | 4.93 | 5.21 |
-| Coast | 5.82 | 6.17 |
-| Far Harbor, the town | 6.08 | 6.43 |
-| Far Harbor, north | 5.62 | 5.92 |
-| Nuka-World | 5.56 | 5.93 |
-| Nuka-World, west | 4.82 | 5.13 |
+| Place | Without packs | Packs | Ours |
+|---|---|---|---|
+| Boston from Diamond City | 4.35 | 4.78 | 5.13 |
+| Sanctuary, south-east | 6.22 | 6.48 | 6.91 |
+| Concord, south | 6.58 | 6.92 | 7.48 |
+| Glowing Sea | 4.81 | 5.01 | 5.26 |
+| Coast | 5.39 | 5.84 | 6.17 |
+| Far Harbor, the town | 5.57 | 6.12 | 6.60 |
+| Far Harbor, north | 5.10 | 4.78 | 5.05 |
+| Nuka-World | 5.26 | 5.55 | 6.00 |
+| Nuka-World, west | 4.57 | 4.85 | 5.21 |
 
-Building the Commonwealth takes 80 s and 10.5 GB of memory with 16 threads, Far Harbor and Nuka-World some 30 s each. An earlier run of the packs had 4.31 ms in its north, two later ones 5.53 and 5.56: that
-one was the exception. At 1080p ours took 2.51 ms there and the packs 2.31.
+Building the Commonwealth takes 80 s with 16 threads, Far Harbor and Nuka-World some 30 s each. Far Harbor's north varies most: 4.31 to 5.62 ms with the packs, 5.05 to 6.11 with ours. At 1080p ours took 2.51 ms there and the packs 2.31.
 
 Before the trees had their own models ours took as long as the packs.
 
@@ -92,15 +110,14 @@ at level 8 (Medium is 2.5 GB with them). Trees at Low are pictures at every leve
 | Medium | 2.3 GB | 27 million | 6.71 ms | 7.19 ms |
 | High | 5.0 GB | 49 million | 7.09 ms | 7.75 ms |
 
-High needs some 10 GB of memory to build. The Windows program wrote the same bytes as the Linux one for a part of the Commonwealth
+The Windows program wrote the same bytes as the Linux one for a part of the Commonwealth
 (41 files, under Wine).
 
 ## Open
 
-- The time a frame more than the packs: 0.3 to 0.4 ms.
-- A bank of lights on Diamond City is dark in ours and lit in the packs.
+- The time a frame more than the packs: 0.3 to 0.6 ms.
 - High and Low have not been measured since there is one atlas.
-- Reflections of the sky are left out: shiny things may be duller than up close.
+- What is mirrored is only a mean colour: it does not move with the view.
 - Not played with yet, and the window was tested outside Mod Organizer only.
 - Light from behind: 0 in the materials of these pines and of most dead trees, so we write 0 for all. A few shrubs have more.
 - Objects that move with another (`XATR`) and are always shown whole are the Prydwen and a UFO. **Confirmed:** neither is in our files, as

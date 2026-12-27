@@ -819,6 +819,7 @@ int main()
     Check(GrassOfChunk(world, land, 0, 0, {}).size() == 3, "three grasses per texture");
     // A layer that hides the base texture at one of the nine vertices.
     land.layer[0][0] = 2;
+    land.opacity[0].resize(kSide * kSide);
     land.opacity[0][1 * kSide + 1][0] = 1.0f;
     const auto mixed = GrassOfChunk(world, land, 0, 0, {});
     Check(mixed.size() == 4 && mixed[0].density[0] == 0 && mixed[0].density[4] > 0.29f &&

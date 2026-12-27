@@ -12,6 +12,7 @@ namespace ogc::gamebryo
         using Vec = std::array<float, 3>;
 
         constexpr int kLargestSkin = 256;
+        constexpr std::size_t kMostKept = std::size_t(512) << 20;  // bytes of textures
         constexpr std::size_t kMostCharts = 4000;
         constexpr float kDeep = 16.0f, kBeside = 4.0f;  // units
         constexpr float kSteepest = 0.2f;  // up against sideways, of a painted normal
@@ -38,7 +39,7 @@ namespace ogc::gamebryo
                 const Skins::Levels *skin, *bumps, *glow, *gloss;  // the last three may be null
                 float unitsPerPixel, unitsPerBump, unitsPerGlow, unitsPerGloss;  // of the largest levels
                 std::array<float, 3> glows;
-                bool bothSides, holes, shiny;
+                bool bothSides, holes, shiny, mirrors;
             };
 
             struct Hit
@@ -90,6 +91,7 @@ namespace ogc::gamebryo
                         out.gloss = gloss.get();
                         out.unitsPerGloss = gloss ? unitsOf(gloss->levels.front()) : 0;
                         out.glows = shape.glows;
+                        out.mirrors = shape.mirrors;
                         out.shiny = shape.shiny;
                         out.bothSides = shape.bothSides;
                         out.holes = shape.blended || shape.tested || (shape.alpha && skin->holes);
@@ -190,7 +192,10 @@ namespace ogc::gamebryo
                 if (t.glow) {
                     // Letters that shine have another colour than the paint under them.
                     const auto shine = Look(t, *t.glow, hit.u, hit.v, LevelFor(*t.glow, t.unitsPerGlow, units));
-                    for (std::size_t c = 0; c < 3; ++c) out[c] = std::min(out[c] + float(shine[c]) * t.glows[c], 255.0f);
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        out[c] = std::min(t.mirrors ? std::sqrt(out[c] * out[c] + float(shine[c]) * 255 * t.glows[c]) :
+                            out[c] + float(shine[c]) * t.glows[c], 255.0f);
+                    }
                 }
                 return out;
             }
@@ -393,8 +398,10 @@ namespace ogc::gamebryo
             const std::scoped_lock hold(lock_);
             auto& found = entries_[path];
             if (!found) found = std::make_shared<Entry>();
+            found->used = ++calls_;
             entry = found;
         }
+        bool added = false;
         std::call_once(entry->once, [&] {
             const auto asset = ogc::ResolveTextureAsset(path, assets_);
             auto picture = asset ? DecodeDds(asset.bytes) : std::nullopt;
@@ -411,8 +418,33 @@ namespace ogc::gamebryo
                 out->levels.push_back(std::move(next));
             }
             entry->levels = std::move(out);
+            added = true;
         });
-        return entry->levels;
+        const auto levels = entry->levels;
+        if (!added) return levels;
+        // What was not needed for the longest time goes. It can be read again.
+        const std::scoped_lock hold(lock_);
+        for (const auto& level : levels->levels) entry->bytes += level.pixels.size();
+        const auto own = entries_.find(path);
+        if (own == entries_.end() || own->second != entry) return levels;
+        bytes_ += entry->bytes;
+        if (bytes_ <= kMostKept) return levels;
+        std::vector<std::map<std::string, std::shared_ptr<Entry>>::iterator> oldest;
+        for (auto at = entries_.begin(); at != entries_.end(); ++at) if (at->second->bytes > 0) oldest.push_back(at);
+        std::sort(oldest.begin(), oldest.end(), [](const auto& a, const auto& b) { return a->second->used < b->second->used; });
+        for (const auto& at : oldest) {
+            if (bytes_ <= kMostKept / 4 * 3) break;
+            bytes_ -= at->second->bytes;
+            entries_.erase(at);
+        }
+        return levels;
+    }
+
+    void Skins::Clear()
+    {
+        const std::scoped_lock hold(lock_);
+        entries_.clear();
+        bytes_ = 0;
     }
 
     double Lacking(const std::vector<ModelShape>& far, const std::vector<ModelShape>& real, Skins& skins, float near)
@@ -458,7 +490,7 @@ namespace ogc::gamebryo
     }
 
     std::optional<Baked> BakeModel(const std::vector<ModelShape>& far, const std::vector<char>& holes,
-        const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest)
+        const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest, float reach)
     {
         const RealModel surface(real, skins);
         decltype(RealModel::Hit::triangle) nearLast{};  // what the pixel before was nearest to
@@ -549,7 +581,7 @@ namespace ogc::gamebryo
             }
         }
         const Vec box = Minus(high, low);
-        const float size = std::sqrt(Dot(box, box)), before = std::clamp(size / 16, 8.0f, 150.0f);
+        const float size = std::sqrt(Dot(box, box)), before = std::clamp(size / reach, 8.0f, 150.0f);
 
         Baked out;
         out.picture = { side, tall, std::vector<std::uint8_t>(std::size_t(side) * std::size_t(tall) * 4) };

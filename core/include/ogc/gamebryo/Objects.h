@@ -27,6 +27,9 @@ namespace ogc::gamebryo
     void Parallel(std::size_t count, unsigned threads,
         const std::function<void(std::size_t)>& work);
 
+    // Gives freed memory back to the system: glibc keeps it for the thread that had it.
+    void ReturnMemory();
+
     // The object this place is inside of: a roof above, and walls in at least
     // seven of eight directions, so a doorway does not matter. Grass in the
     // middle of a building or a hollow rock touches nothing. One object must do it alone: together, the objects

@@ -23,15 +23,20 @@ namespace ogc::gamebryo
         // Null when it cannot be read.
         std::shared_ptr<const Levels> Get(const std::string& path);
 
+        // When no more are needed.
+        void Clear();
+
     private:
         struct Entry
         {
             std::once_flag once;
             std::shared_ptr<const Levels> levels;
+            std::size_t bytes{}, used{};  // and when: the number of the call
         };
         const std::vector<ogc::AssetSourcePtr>& assets_;
         std::mutex lock_;
         std::map<std::string, std::shared_ptr<Entry>> entries_;
+        std::size_t bytes_{}, calls_{};
     };
 
     struct Baked
@@ -46,9 +51,10 @@ namespace ogc::gamebryo
     // Where the real one has nothing, the texture of `far` stays. Shapes with `holes` keep
     // theirs. The picture is at most `largest` wide, or twice
     // that if it would lose more than half the detail.
+    // The real surface may be 1/`reach` of the size of `far` away.
     // Nothing when `far` has too many separate faces, or nothing of `real` is near them.
     std::optional<Baked> BakeModel(const std::vector<ModelShape>& far, const std::vector<char>& holes,
-        const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest);
+        const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest, float reach = 16);
 
     // How much of what one sees of `real` from around it and above, 0 to 1, has nothing of `far`
     // within `near` units.

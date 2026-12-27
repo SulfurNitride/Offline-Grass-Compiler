@@ -178,18 +178,17 @@ namespace ogc::gamebryo
                 result.push_back(entry);
             }
         };
-        const auto& opacity = land.opacity[quad];
         std::array<float, 9> cover{};
         for (std::size_t i = 0; i < 9; ++i) {
             float covered = 0;
-            for (const auto value : opacity[vertex[i]]) covered += value;
+            for (const auto value : land.OpacityAt(quad, vertex[i])) covered += value;
             cover[i] = 1.0f - covered;
         }
         add(land.base[quad], cover);
         for (std::size_t layer = 0; layer < kLayers; ++layer) {
             bool any = false;
             for (std::size_t i = 0; i < 9; ++i) {
-                cover[i] = opacity[vertex[i]][layer];
+                cover[i] = land.OpacityAt(quad, vertex[i])[layer];
                 any |= cover[i] > 0.1f;
             }
             if (any) add(land.layer[quad][layer], cover);

@@ -42,14 +42,17 @@ namespace ogc::fallout4
             std::size_t atlas;  // pixels
         };
 
+        // Rims of the round towers are up to 60 units outside the game's model for afar, which is 700 large.
+        constexpr float kReach = 10;
+
         // A pixel at 4K is some 4 units where distant objects begin, 26 where tiles of 8 cells do, and
         // 48 where those of 16 do, with the game's farthest settings.
         Quality QualityOf(LodDetail detail)
         {
             switch (detail) {
-            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 1 }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120, 1u << 28 };
-            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1 }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0, 1u << 26 };
-            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 1 }, { 400, 1800, 4000, 8000 }, 50'000, 450, 40, 50, 1u << 27 };
+            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 1, kReach }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120, 1u << 28 };
+            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1, kReach }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0, 1u << 26 };
+            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 1, kReach }, { 400, 1800, 4000, 8000 }, 50'000, 450, 40, 50, 1u << 27 };
             }
         }
 
@@ -65,6 +68,7 @@ namespace ogc::fallout4
         constexpr int kTreePicture = 128, kNearTreePicture = 512;  // pixels a side; the near one at level 4
         constexpr double kMostlyHoles = 0.35;       // from here on a part is a lattice
         constexpr std::size_t kMostLatticed = 160;  // triangles of a part that is mostly holes
+        constexpr std::size_t kMostLit = 1000;      // the same of lamps: a texture of one that repeats is cut up
         constexpr float kPaintFiner = 0.5f;
         constexpr double kMostUnlike = 12;          // of 255: from here on a model for afar is painted anew
         constexpr int kLargestLattice = 256;        // pixels
@@ -223,6 +227,10 @@ namespace ogc::fallout4
                 Parallel(list.size(), threads_, [&](std::size_t i) {
                     try {
                         Prepare(list[i]->first, list[i]->second);
+                        for (auto& model : list[i]->second.models) {
+                            if (!IsPlant(list[i]->first.real)) KeepSides(model);
+                            HalveSides(model);
+                        }
                     } catch (const std::runtime_error& error) {
                         list[i]->second.error = error.what();
                         list[i]->second.models.clear();
@@ -241,6 +249,8 @@ namespace ogc::fallout4
                 for (const auto& path : materials_.Missing()) ++notes_["material not read: " + path];
                 const auto folder = data / "Textures" / "Terrain" / world_.name / "Objects";
                 std::filesystem::create_directories(folder);
+                skins_.Clear();
+                ReturnMemory();
                 WriteAtlases(folder, count);
                 WriteTiles(data / "Meshes" / "Terrain" / world_.name / "Objects", corner, area, count);
                 return count;
@@ -251,6 +261,22 @@ namespace ogc::fallout4
             {
                 const auto found = records_.swaps.find(id);
                 return found == records_.swaps.end() ? nullptr : &found->second;
+            }
+
+            // Lamps have a lit sheet and a dark one in the same place, each seen from its own side.
+            // Only of what is made from the real one: the game's models for afar count on both sides.
+            static void KeepSides(Model& model)
+            {
+                if (!model.made) return;
+                for (auto& shape : model.shapes) shape.ownBacks |= shape.alpha && !shape.bothSides;
+            }
+
+            // The atlases of normals and shine have half the size: there is no use in keeping more.
+            static void HalveSides(Model& model)
+            {
+                if (!model.painted) return;
+                const int width = std::max(model.painted->width / 2, 1), height = std::max(model.painted->height / 2, 1);
+                for (auto* side : { &model.paintedBumps, &model.paintedGloss }) if (*side) *side = Resized(**side, width, height);
             }
 
             void Collect(const std::vector<int>& area)
@@ -424,13 +450,17 @@ namespace ogc::fallout4
                     if (level > 0) break;
                     Model model;
                     auto shapes = real;  // what lies flat on something is only painted
-                    std::erase_if(shapes, [&](const ModelShape& shape) { return shape.decal || shape.poster || MostlyHoles(shape); });
+                    auto lamps = Lamps(real, scale);
+                    std::erase_if(shapes, [&](const ModelShape& shape) {
+                        return shape.decal || shape.poster || MostlyHoles(shape) || (shape.lit && !lamps.empty());
+                    });
                     PaintModel(shapes, assets_, model.notes);
                     model.shapes = Simpler(shapes, scale, look.copies, quality_);
                     model.made = true;
                     for (auto& shape : Latticed(real, scale)) model.shapes.push_back(std::move(shape));
-                    if (model.shapes.empty()) break;
-                    PaintAnew(model, Name(key, int(look.models.size())), real, scale, skins_, quality_.detail);
+                    if (model.shapes.empty() && lamps.empty()) break;
+                    if (!model.shapes.empty()) PaintAnew(model, Name(key, int(look.models.size())), real, scale, skins_, quality_.detail);
+                    for (auto& shape : lamps) model.shapes.push_back(std::move(shape));
                     look.of[level] = int(look.models.size());
                     look.models.push_back(std::move(model));
                 }
@@ -478,6 +508,22 @@ namespace ogc::fallout4
                     CutRepeats(one[0]);
                     for (auto& vertex : one[0].vertices) vertex.color = { 255, 255, 255 };
                     if (one[0].triangles.size() <= kMostLatticed) out.push_back(std::move(one[0]));
+                }
+                return out;
+            }
+
+            // What shines by itself keeps its own faces and texture as well: painted, it would be dark in the shade.
+            // None when there is something it cannot be done for.
+            std::vector<ModelShape> Lamps(const std::vector<ModelShape>& real, float scale)
+            {
+                std::vector<ModelShape> out;
+                for (const auto& shape : real) {
+                    if (!shape.lit || shape.decal || shape.poster || shape.texture.empty()) continue;
+                    auto& own = out.emplace_back(shape);
+                    if (SizeOf({ own }) * scale < quality_.smallest[0]) return {};
+                    CutRepeats(own);
+                    if (own.triangles.size() > kMostLit) return {};
+                    for (auto& vertex : own.vertices) vertex.color = { 255, 255, 255 };
                 }
                 return out;
             }
@@ -726,7 +772,7 @@ namespace ogc::fallout4
             std::vector<TileShape> ShapesOf(const std::vector<std::pair<std::size_t, const Placement*>>& objects, std::size_t level, int west, int south) const
             {
                 const Vec corner{ float(west) * kCell, float(south) * kCell, 0 };
-                using Key = std::tuple<std::uint32_t, bool, bool, bool>;  // toggle, holes, both sides, coloured
+                using Key = std::tuple<std::uint32_t, bool, bool, bool, Vec>;  // toggle, holes, both sides, coloured, own light
                 std::map<Key, std::vector<TileShape>> shapes;  // the last of each is being filled
                 std::size_t cell = 0;
                 const auto start = [&](std::size_t next) {
@@ -757,11 +803,13 @@ namespace ogc::fallout4
                         DropBuried(part, world_, corner);
                         const bool holes = part.alpha, colored = part.texture == kWhite;
                         const bool bothSides = part.bothSides || (holes && !part.ownBacks);
-                        auto& list = shapes[{ object->toggle, holes, bothSides, colored }];
+                        const Vec light = part.lit ? part.glows : Vec{};
+                        auto& list = shapes[{ object->toggle, holes, bothSides, colored, light }];
                         const auto open = [&]() -> TileShape& {
                             auto& shape = list.emplace_back();
                             shape.textures = atlasNames_;
                             shape.holes = holes;
+                            shape.light = light;
                             shape.bothSides = bothSides;
                             shape.colored = colored;
                             shape.toggle = object->toggle;

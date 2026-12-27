@@ -11,6 +11,10 @@
 #include <set>
 #include <thread>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 namespace ogc::gamebryo
 {
     void Parallel(std::size_t count, unsigned threads,
@@ -35,6 +39,13 @@ namespace ogc::gamebryo
         run();
         for (auto& thread : pool) thread.join();
         if (error) std::rethrow_exception(error);
+    }
+
+    void ReturnMemory()
+    {
+#ifdef __GLIBC__
+        malloc_trim(0);
+#endif
     }
 
     ObjectWorld LoadObjects(const Game& game, const World& world,
