@@ -173,10 +173,10 @@ def _ranked(skipped: dict[str, int]) -> str:
 
 
 def skipped_records_warning(skipped: dict[str, int], built: bool) -> str:
-    """The same for New Vegas; `skipped` is the number of damaged things in
+    """The same for the other games; `skipped` is the number of damaged things in
     each plugin or archive."""
     outcome = ("Everything else was built." if built else
-               "No grass was left to build, so nothing was changed in the output mod.")
+               "Nothing was left to build, so nothing was changed in the output mod.")
     return ("Some data in these files is damaged or could not be read, and was skipped. "
             f"{outcome}\n\n{_ranked(skipped)}\n\n"
             "Please report this so it can be fixed: press Copy log and paste it on the "

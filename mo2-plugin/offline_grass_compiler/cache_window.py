@@ -52,6 +52,7 @@ class CacheGame:
     thinning: str = "thin_with_distance"  # its setting
     thins: bool = False  # at first
     distance_archive: str = ""     # the game plugin opens archives of this name beside the grass
+    archive: str = ".bsa"
     details: tuple[str, ...] = ()  # one switch and these qualities, the usual one first; else a switch for each part
 
     @property
@@ -59,16 +60,17 @@ class CacheGame:
         return self.dll.removesuffix(".dll") + ".ini"
 
 
-def gather_inputs(game: CacheGame, organizer: mobase.IOrganizer, output_mod: str) -> inputs.CompileInputs:
+def gather_inputs(game, organizer: mobase.IOrganizer, output_mod: str) -> inputs.CompileInputs:
     """The same list as scripts/mo2_inputs.py, but from Mod Organizer's own
     view of the profile: plugins in load order, then loose folders and
-    archives, the winning one first."""
+    archives, the winning one first. `game` has `archive`, `archives` and
+    `asset_folders`, as CacheGame."""
     out = inputs.CompileInputs()
     roots = [r for r in inputs.data_roots(organizer, output_mod) if r and os.path.isdir(r)]
     files: dict[str, str] = {}  # lower-case name -> the file that wins
     for root in roots:
         for name in sorted(os.listdir(root)):
-            if name.lower().endswith((".esm", ".esp", ".bsa")):
+            if name.lower().endswith((".esm", ".esp", ".esl", game.archive)):
                 files.setdefault(name.lower(), os.path.join(root, name))
     order = inputs.active_plugins(organizer)
     out.errors += [f"Active plugin not found: {n}" for n in order if n.lower() not in files]
@@ -79,21 +81,22 @@ def gather_inputs(game: CacheGame, organizer: mobase.IOrganizer, output_mod: str
     for root in roots:
         if any(inputs._has_child_dir(root, name) for name in game.asset_folders):
             args += ["--loose", os.path.normpath(root)]
-    archives = {name: path for name, path in sorted(files.items()) if name.endswith(".bsa")}
+    archives = {name: path for name, path in sorted(files.items()) if name.endswith(game.archive)}
     # A plugin's archives start with its name, and a later plugin wins. The
-    # game's own come last.
+    # game's own come last. Fallout 4 wants " - " after the name.
+    end = " - " if game.archive == ".ba2" else ""
     wanted = [path for plugin in reversed(order) for name, path in archives.items()
-              if name.startswith(plugin.rsplit(".", 1)[0].lower())]
+              if name.startswith(plugin.rsplit(".", 1)[0].lower() + end)]
     wanted += [path for name, path in archives.items()
                if name.startswith(game.archives)]
     for path in dict.fromkeys(wanted):
         # Mod Organizer's stand-in, with one nameless file.
         if not path.lower().endswith(" - invalidation.bsa"):
-            args += ["--bsa", path]
+            args += ["--" + game.archive[1:], path]
 
     out.arguments = args
     out.plugins = len(order)
-    out.asset_sources = args.count("--loose") + args.count("--bsa")
+    out.asset_sources = args.count("--loose") + args.count("--" + game.archive[1:])
     if out.asset_sources == 0:
         out.errors.append("No meshes folders or archives found.")
     return out
@@ -145,7 +148,99 @@ def ini_with(text: str, section: str, key: str, value: int) -> str:
     return changed if count else f"{text.rstrip()}\n\n[{section}]\n{key}={value}\n"
 
 
-class CacheDialog(BuildWindow):
+class ResultWindow(BuildWindow):
+    """What the windows of all games but Skyrim share. A subclass has
+    _install(), _done() and the fields _boxes, NOTHING and KEPT."""
+
+    NOTHING = "No grass was found in this load order."
+    KEPT = "The grass of an earlier build was not changed."
+
+    def _output_box_in(self, layout) -> QGroupBox:
+        box = QGroupBox("Output")
+        output = QFormLayout(box)
+        self._mod_name = QLineEdit()
+        self._mod_name.textChanged.connect(self._refresh_notes)
+        self._compiler = QLineEdit()
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(self._browse_compiler)
+        row = QHBoxLayout()
+        row.addWidget(self._compiler)
+        row.addWidget(browse)
+        self._enable = QCheckBox("Enable the mod and give it top priority when finished")
+        output.addRow("Output mod:", self._mod_name)
+        output.addRow("Compiler:", row)
+        output.addRow(self._enable)
+        layout.addWidget(box)
+
+        self._notes = QLabel()
+        self._notes.setWordWrap(True)
+        self._notes.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self._notes)
+        return box
+
+    def _show_notes(self, notes: list[str]) -> None:
+        self._notes.setText("\n".join("⚠ " + n for n in notes))
+        self._notes.setVisible(bool(notes))
+
+    def _set_running(self, running: bool) -> None:
+        for widget in (*self._boxes, self._build, self._close):
+            widget.setEnabled(not running)
+        self._cancel.setEnabled(running)
+        self._progress.setRange(0, 0 if running else 100)  # busy while it runs
+
+    def _on_finished(self, result: RunResult) -> None:
+        self._set_running(False)
+        self._progress.setValue(0)
+        if result.ok and result.files == 0:
+            result.ok = False
+            result.errors.append(self.NOTHING)
+        if result.ok:
+            try:
+                self._install()
+            except OSError as error:
+                result.ok = False
+                result.errors.append(f"Could not install the result: {error}")
+        if not result.ok:
+            self._cleanup_failed()
+            self._stage.setText("Cancelled." if result.cancelled else "Failed.")
+            if not result.cancelled:
+                reason = "\n".join(result.errors) or f"exit code {result.exit_code}"
+                self._append("Error: " + reason)
+                QMessageBox.warning(self, self.PLUGIN, log_text.skipped_records_warning(
+                    result.skipped, built=False) if result.skipped and result.exit_code == 0
+                    and result.files == 0 else "The build failed:\n" + reason +
+                    "\n\n" + self.KEPT)
+            return
+        self._progress.setValue(100)
+        left_out = "; some data was skipped, see the log" if result.skipped else ""
+        self._stage.setText(
+            f"Done: {self._done(result)} in {result.seconds:.1f} s{left_out}.")
+        self._append(self._stage.text())
+        if result.skipped:
+            QMessageBox.warning(self, self.PLUGIN,
+                                log_text.skipped_records_warning(result.skipped, built=True))
+
+    def _swap_distant_folders(self, source: str) -> None:
+        """What the compiler made for the distance, in place of an earlier build's."""
+        for folder in DISTANT_FOLDERS:
+            old = os.path.join(self._target_folder, folder)
+            new = os.path.join(source, folder)
+            shutil.rmtree(old, ignore_errors=True)
+            if os.path.isdir(new):
+                os.replace(new, old)
+
+    def _finish_install(self) -> None:
+        shutil.rmtree(self._build_folder, ignore_errors=True)
+        self._enabled_output = set()
+        mod = self._organizer.modList().getMod(self._target_name)
+        if mod is not None:
+            self._organizer.modDataChanged(mod)
+        self._organizer.refresh()
+        if self._enable.isChecked():
+            self._enable_output(self._target_name, [])
+
+
+class CacheDialog(ResultWindow):
     GAME: CacheGame  # a subclass sets it, and PLUGIN
 
     def __init__(self, organizer: mobase.IOrganizer, parent: QWidget | None = None):
@@ -179,29 +274,10 @@ class CacheDialog(BuildWindow):
         self._distance = self._distance_box()
         layout.addWidget(self._distance)
 
-        self._output_box = QGroupBox("Output")
-        output = QFormLayout(self._output_box)
-        self._mod_name = QLineEdit()
-        self._mod_name.textChanged.connect(self._refresh_notes)
-        self._compiler = QLineEdit()
-        browse = QPushButton("Browse…")
-        browse.clicked.connect(self._browse_compiler)
-        row = QHBoxLayout()
-        row.addWidget(self._compiler)
-        row.addWidget(browse)
-        self._enable = QCheckBox("Enable the mod and give it top priority when finished")
-        output.addRow("Output mod:", self._mod_name)
-        output.addRow("Compiler:", row)
-        output.addRow(self._enable)
-        layout.addWidget(self._output_box)
-
-        self._notes = QLabel()
-        self._notes.setWordWrap(True)
-        self._notes.setTextFormat(Qt.TextFormat.PlainText)
-        layout.addWidget(self._notes)
+        output = self._output_box_in(layout)
         self._add_progress(outer)
         self._add_buttons(outer)
-        self._grass_box = box
+        self._boxes = (box, self._distance, output)
 
         self._density.setValue(self._number_setting("density", game.density))
         self._distant.setValue(self._number_setting("distant_cells", 12))
@@ -310,14 +386,7 @@ class CacheDialog(BuildWindow):
         if owners:
             notes.append("These also have distant objects, which can mix with the new ones; "
                          "disable them: " + ", ".join(owners) + ".")
-        self._notes.setText("\n".join("⚠ " + n for n in notes))
-        self._notes.setVisible(bool(notes))
-
-    def _set_running(self, running: bool) -> None:
-        for widget in (self._grass_box, self._distance, self._output_box, self._build, self._close):
-            widget.setEnabled(not running)
-        self._cancel.setEnabled(running)
-        self._progress.setRange(0, 0 if running else 100)  # busy while it runs
+        self._show_notes(notes)
 
     # Build --------------------------------------------------------------
     def start(self) -> None:
@@ -359,37 +428,8 @@ class CacheDialog(BuildWindow):
                             else "Growing grass…")
         self._runner.start(compiler, arguments + ["--arguments", arguments_file])
 
-    def _on_finished(self, result: RunResult) -> None:
-        self._set_running(False)
-        self._progress.setValue(0)
-        if result.ok and result.files == 0:
-            result.ok = False
-            result.errors.append("No grass was found in this load order.")
-        if result.ok:
-            try:
-                self._install()
-            except OSError as error:
-                result.ok = False
-                result.errors.append(f"Could not install the result: {error}")
-        if not result.ok:
-            self._cleanup_failed()
-            self._stage.setText("Cancelled." if result.cancelled else "Failed.")
-            if not result.cancelled:
-                reason = "\n".join(result.errors) or f"exit code {result.exit_code}"
-                self._append("Error: " + reason)
-                QMessageBox.warning(self, self.PLUGIN, log_text.skipped_records_warning(
-                    result.skipped, built=False) if result.skipped and result.exit_code == 0
-                    and result.files == 0 else "The build failed:\n" + reason +
-                    "\n\nThe grass of an earlier build was not changed.")
-            return
-        self._progress.setValue(100)
-        left_out = "; some data was skipped, see the log" if result.skipped else ""
-        self._stage.setText(
-            f"Done: grass for {result.files} maps in {result.seconds:.1f} s{left_out}.")
-        self._append(self._stage.text())
-        if result.skipped:
-            QMessageBox.warning(self, self.PLUGIN,
-                                log_text.skipped_records_warning(result.skipped, built=True))
+    def _done(self, result: RunResult) -> str:
+        return f"grass for {result.files} maps"
 
     def _install(self) -> None:
         """Swaps the new Grass folder in and puts the game plugin beside it."""
@@ -414,18 +454,5 @@ class CacheDialog(BuildWindow):
         grass = os.path.join(self._target_folder, "Grass")
         shutil.rmtree(grass, ignore_errors=True)
         os.replace(os.path.join(self._build_folder, "Grass"), grass)
-        for folder in DISTANT_FOLDERS:
-            old = os.path.join(self._target_folder, folder)
-            new = os.path.join(self._build_folder, "Distance", folder)
-            shutil.rmtree(old, ignore_errors=True)
-            if os.path.isdir(new):
-                os.replace(new, old)
-        shutil.rmtree(self._build_folder, ignore_errors=True)
-
-        self._enabled_output = set()
-        mod = self._organizer.modList().getMod(self._target_name)
-        if mod is not None:
-            self._organizer.modDataChanged(mod)
-        self._organizer.refresh()
-        if self._enable.isChecked():
-            self._enable_output(self._target_name, [])
+        self._swap_distant_folders(os.path.join(self._build_folder, "Distance"))
+        self._finish_install()

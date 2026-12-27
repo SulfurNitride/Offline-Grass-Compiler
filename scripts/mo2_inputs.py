@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the game loads in a Mod Organizer 2 profile, as arguments for the
-New Vegas and Oblivion grass compilers: plugins in load order, then loose folders and BSAs,
-the winning one first.
+New Vegas, Oblivion and Fallout 4 compilers: plugins in load order, then loose folders and
+archives, the winning one first.
 
     mo2_inputs.py --instance DIR --profile NAME [--plugins-only]
 
@@ -32,6 +32,16 @@ def data_folders(instance, profile):
     return [folder for folder in folders if folder.is_dir()]
 
 
+def always_active(folders):
+    """Fallout 4 loads these when they are there, and plugins.txt leaves them out."""
+    names = ["Fallout4.esm", "DLCRobot.esm", "DLCworkshop01.esm", "DLCCoast.esm", "DLCworkshop02.esm",
+             "DLCworkshop03.esm", "DLCNukaWorld.esm"]
+    creations = folders[-1].parent / "Fallout4.ccc"
+    if creations.is_file():
+        names += creations.read_text(encoding="utf-8-sig").split("\n")
+    return [name.strip() for name in names if name.strip()]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--instance", type=Path, required=True)
@@ -40,15 +50,19 @@ def main():
     args = parser.parse_args()
     profile = args.instance / "profiles" / args.profile
     folders = data_folders(args.instance, profile)
+    fallout4 = any(path.name.lower() == "fallout4.esm" for path in folders[-1].iterdir())
+    extension = ".ba2" if fallout4 else ".bsa"
     files = {}  # lower-case name -> the file that wins
     for folder in folders:
         for path in folder.iterdir():
-            if path.suffix.lower() in (".esm", ".esp", ".bsa"):
+            if path.suffix.lower() in (".esm", ".esp", ".esl", extension):
                 files.setdefault(path.name.lower(), path)
 
     active = [line.strip().lstrip("*") for line in
               (profile / "plugins.txt").read_text(encoding="utf-8-sig").splitlines()
-              if line.strip() and not line.startswith("#")]
+              if line.strip() and not line.startswith("#") and (line.startswith("*") or not fallout4)]
+    if fallout4:
+        active += [name for name in always_active(folders) if name.lower() in files]
     order = [line.strip() for line in
              (profile / "loadorder.txt").read_text(encoding="utf-8-sig").splitlines()
              if line.strip() and not line.startswith("#")]
@@ -62,7 +76,7 @@ def main():
         return
 
     # Distant land is made from textures, too, and Oblivion's objects from its own lists.
-    wanted = {"meshes", "textures", "distantlod", "lodsettings"}
+    wanted = {"meshes", "textures", "lodsettings", "materials" if fallout4 else "distantlod"}
     for folder in folders:
         if any(child.name.lower() in wanted for child in folder.iterdir()):
             print("--loose\n" + str(folder))
@@ -70,15 +84,15 @@ def main():
     # own (SArchiveList) come last.
     archives = []
     for name in reversed(plugins):
-        stem = Path(name).stem.lower()
+        stem = Path(name).stem.lower() + (" - " if fallout4 else "")
         archives += [path for key, path in sorted(files.items())
-                     if key.endswith(".bsa") and key.startswith(stem)]
+                     if key.endswith(extension) and key.startswith(stem)]
     archives += [path for key, path in sorted(files.items())
-                 if key.startswith(("fallout - ", "oblivion - ")) or key == "update.bsa"]
+                 if key.startswith(("fallout - ", "oblivion - ", "fallout4 - ")) or key == "update.bsa"]
     for path in dict.fromkeys(archives):
         if path.name.lower().endswith(" - invalidation.bsa"):
             continue  # MO2's stand-in with one nameless file
-        print("--bsa\n" + str(path))
+        print(f"--{extension[1:]}\n{path}")
 
 
 if __name__ == "__main__":

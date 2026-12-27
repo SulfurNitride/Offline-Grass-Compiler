@@ -10,8 +10,8 @@ Can we make Fallout 4's distant objects, trees and land ourselves, as good as th
 
 ## Answer so far
 
-The game shows them. `fo4_grass_compiler --lod` writes all four levels of the Commonwealth, objects, trees and land, in 54 s (2026-12-26, 14
-threads): 2.6 GB, before compression. Maps without a `lodsettings` file have no distant view and are skipped. The formats are in [fo4-lod](../research/fo4-lod.md).
+The game shows them. `fo4_grass_compiler --lod` writes all four levels of the Commonwealth, objects, trees and land, in some 55 s (2026-12-26, 14
+threads): 2.3 GB, before compression. Maps without a `lodsettings` file have no distant view and are skipped. The formats are in [fo4-lod](../research/fo4-lod.md).
 
 - **What has a model for afar** uses it, with the texture it has. Where it lacks 15 % or more of what one sees of the real one, we make one.
 - **What has none** gets one from a size on: fewer triangles, and a painted texture with normals and shine. **An approximation.** Fewer
@@ -45,6 +45,17 @@ differed by up to 0.7 between runs, so smaller differences say little:
 | Nuka-World, west, before the trees' pictures | 4.66 | 5.08 |
 
 Before the trees had their own models ours took as long as the packs.
+
+The three qualities, for the Commonwealth, before compression (2026-12-26). Trees at Low are pictures at every level:
+
+| Quality | Size | Triangles at level 4 | Sanctuary | Concord, south |
+|---|---|---|---|---|
+| Low | 0.8 GB | 6.1 million | 6.37 ms | 6.82 ms |
+| Medium | 2.3 GB | 27 million | 6.71 ms | 7.19 ms |
+| High | 5.0 GB | 49 million | 7.09 ms | 7.75 ms |
+
+High needs some 10 GB of memory to build. The Windows program wrote the same bytes as the Linux one for a part of the Commonwealth
+(41 files, under Wine).
 
 ## Open
 

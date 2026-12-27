@@ -13,6 +13,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QWidget
 
 from .dialog import PLUGIN_NAME, CompilerDialog
+from .fallout4 import Fallout4Dialog
 from .new_vegas import NewVegasDialog
 from .oblivion import OblivionDialog
 from .runner import default_compiler_path
@@ -147,11 +148,43 @@ class OblivionGrassTool(OfflineGrassCompilerTool):
         OblivionDialog(self._organizer, self._parent).exec()
 
 
+class Fallout4Tool(OfflineGrassCompilerTool):
+    """The distant view of Fallout 4."""
+
+    def name(self) -> str:
+        return Fallout4Dialog.PLUGIN
+
+    def description(self) -> str:
+        return ("Builds the distant view of Fallout 4 without launching the game: land, objects and "
+                "trees far away, made from the mods of the profile. Installs it as a mod.")
+
+    def version(self) -> mobase.VersionInfo:
+        return mobase.VersionInfo(0, 1, 0, 0, mobase.ReleaseType.BETA)
+
+    def requirements(self):
+        return [mobase.PluginRequirementFactory.gameDependency("Fallout 4")]
+
+    def settings(self) -> list[mobase.PluginSetting]:
+        return [
+            mobase.PluginSetting("distant_detail", "Quality of the distant view: high, medium or low", "medium"),
+            mobase.PluginSetting("enable_mod", "Enable the output mod when finished", True),
+            mobase.PluginSetting("output_mod", "Output mod name", Fallout4Dialog.GAME.mod_name),
+            mobase.PluginSetting("compiler_path", "fo4_grass_compiler path (empty: bundled)", ""),
+        ]
+
+    def tooltip(self) -> str:
+        return "Build the distant view for this profile and install it as a mod"
+
+    def display(self) -> None:
+        Fallout4Dialog(self._organizer, self._parent).exec()
+
+
 def createPlugins() -> list[mobase.IPlugin]:
     """The tools whose compiler is here: each game has its own package, and
     several can share this folder. All of them if there is no compiler."""
     tools = {default_compiler_path(): OfflineGrassCompilerTool,
              default_compiler_path(NewVegasDialog.GAME.program): NewVegasGrassTool,
-             default_compiler_path(OblivionDialog.GAME.program): OblivionGrassTool}
+             default_compiler_path(OblivionDialog.GAME.program): OblivionGrassTool,
+             default_compiler_path(Fallout4Dialog.GAME.program): Fallout4Tool}
     found = [tool for path, tool in tools.items() if os.path.isfile(path)]
     return [tool() for tool in found or tools.values()]

@@ -93,7 +93,7 @@ def main(argv):
         return window
 
     tools = offline_grass_compiler.createPlugins()
-    check(len({t.name() for t in tools}) == 3, f"three tools: {[t.name() for t in tools]}")
+    check(len({t.name() for t in tools}) == 4, f"four tools: {[t.name() for t in tools]}")
 
     paths = offline_grass_compiler.default_compiler_path
     offline_grass_compiler.default_compiler_path = lambda program="skyrim": (

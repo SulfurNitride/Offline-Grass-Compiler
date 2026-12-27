@@ -2,13 +2,14 @@
 
 A Tools-menu plugin that builds Skyrim SE grass caches for the active profile
 and installs them as a mod. When Mod Organizer manages Fallout: New Vegas, the
-tool is the [New Vegas one](#fallout-new-vegas) instead, and for Oblivion [its own](#oblivion). It works in MO2 on Windows and in Linux builds of
+tool is the [New Vegas one](#fallout-new-vegas) instead, for Oblivion [its own](#oblivion), and for
+Fallout 4 [one for the distant view](#fallout-4). It works in MO2 on Windows and in Linux builds of
 MO2 that load Python plugins (for example Fluorine).
 
 ## Install
 
 Build the package with `scripts/package-mo2-plugin.sh`, then unzip
-your game's zip (`OfflineGrassCompiler-Skyrim-…`, `-FalloutNV-…` or `-Oblivion-…`) into MO2's `plugins` folder, so that
+your game's zip (`OfflineGrassCompiler-Skyrim-…`, `-FalloutNV-…`, `-Oblivion-…` or `-Fallout4-…`) into MO2's `plugins` folder, so that
 `plugins/offline_grass_compiler/__init__.py` exists. Restart MO2.
 
 ## Use
@@ -136,10 +137,18 @@ Without Land, some objects and trees float or sink. What is not chosen stays the
 build replaces the `Grass`, `DistantLOD`, `Meshes` and `Textures` folders of the output mod: keep
 nothing else in them.
 
+## Fallout 4
+
+*Tools > Offline Grass Compiler (Fallout 4)*, in work and not released: builds the distant land,
+objects and trees of all maps from the profile's mods, and installs them as the mod “Another
+Settlement Needs Your Sod”. It needs no plugin and no LOD mod; the window names those that are on.
+Medium takes about 2.3 GB for the Commonwealth. Every build replaces the `Meshes` and `Textures`
+folders of the output mod. Grass is not in this window yet.
+
 ## Code and tests
 
 `window.py` is what the windows share, `dialog.py` the Skyrim window, `cache_window.py` the one
-for New Vegas and Oblivion, whose differences are in `new_vegas.py` and `oblivion.py`. `worldspaces.py` is Skyrim's worldspace chooser. `runner.py` builds the
+for New Vegas and Oblivion, whose differences are in `new_vegas.py` and `oblivion.py`; `fallout4.py` has Fallout 4's. `worldspaces.py` is Skyrim's worldspace chooser. `runner.py` builds the
 command line and runs the compiler, `log_text.py` words the log, `inputs.py`
 reads the profile and NGIO's settings, and `bsa_pack.py` packs the archive.
 
@@ -157,4 +166,4 @@ $FB/python/bin/python3.12 mo2-plugin/tests/test_plugin.py \
 ```
 
 `tests/test_new_vegas.py` does the same for a New Vegas instance, `tests/test_oblivion.py`
-for an Oblivion one.
+for an Oblivion one and `tests/test_fallout4.py` for a Fallout 4 one.

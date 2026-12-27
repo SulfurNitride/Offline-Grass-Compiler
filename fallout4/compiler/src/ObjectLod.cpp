@@ -35,7 +35,7 @@ namespace ogc::fallout4
             // Units: what has no model for afar is shown in tiles of 4, 8, 16 and 32 cells from this size.
             std::array<float, kLevels> smallest;
             std::size_t mostOfModel;  // triangles of all copies of a model we make, on one map
-            std::size_t trunk, crown;  // of a tree at level 4; 0: it is as the game has it
+            std::size_t trunk, crown;  // of a tree at level 4; 0: pictures of it
         };
 
         // A pixel at 4K is some 4 units where distant objects begin, 26 where tiles of 8 cells do, and
@@ -310,7 +310,7 @@ namespace ogc::fallout4
                 const bool solid = !real.empty() && !NotSolid(key.real) && !IsPlant(key.real);
                 std::map<std::string, int> known;
                 // A tree near enough to see its branches.
-                if (quality_.crown > 0 && !real.empty() && IsPlant(key.real) && !NotSolid(key.real)) {
+                if (!real.empty() && IsPlant(key.real) && !NotSolid(key.real)) {
                     auto bare = real;
                     std::erase_if(bare, [](const ModelShape& shape) { return shape.decal || shape.poster || shape.texture.empty(); });
                     const auto shown = [&](std::size_t level) { return !key.far[level].empty() || look.size * scale >= kSmallestPlant[level]; };
@@ -336,7 +336,7 @@ namespace ogc::fallout4
                     };
                     if (shown(0)) {
                         Model model;
-                        model.shapes = ThinnedTree(bare, quality_.trunk, quality_.crown, WidthOf(bare) * kMostOffBark);
+                        if (quality_.crown > 0) model.shapes = ThinnedTree(bare, quality_.trunk, quality_.crown, WidthOf(bare) * kMostOffBark);
                         for (auto& shape : model.shapes) for (auto& vertex : shape.vertices) vertex.color = { 255, 255, 255 };
                         if (model.shapes.empty()) picture(0, kTreePicture * 2);
                         else add(0, std::move(model));
