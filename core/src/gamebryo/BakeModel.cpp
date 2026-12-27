@@ -1,4 +1,4 @@
-#include "BakeModel.h"
+#include "ogc/gamebryo/BakeModel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -35,8 +35,8 @@ namespace ogc::gamebryo
                 std::array<std::array<float, 2>, 3> uv;
                 std::array<Color, 3> color;
                 std::array<std::array<Vec, 3>, 3> ways;  // of each corner: tangent, bitangent, normal
-                const Skins::Levels *skin, *bumps, *glow;  // the last two may be null
-                float unitsPerPixel, unitsPerBump, unitsPerGlow;  // of the largest levels
+                const Skins::Levels *skin, *bumps, *glow, *gloss;  // the last three may be null
+                float unitsPerPixel, unitsPerBump, unitsPerGlow, unitsPerGloss;  // of the largest levels
                 std::array<float, 3> glows;
                 bool bothSides, holes, shiny;
             };
@@ -59,6 +59,7 @@ namespace ogc::gamebryo
                     auto bumps = shape.normals.empty() ? nullptr : skins.Get(shape.normals);
                     const bool lit = std::any_of(shape.glows.begin(), shape.glows.end(), [](float value) { return value > 0; });
                     auto glow = shape.glow.empty() || !lit ? nullptr : skins.Get(shape.glow);
+                    auto gloss = shape.gloss.empty() ? nullptr : skins.Get(shape.gloss);
                     const auto& top = skin->levels.front();
                     for (const auto& t : shape.triangles) {
                         const auto &a = shape.vertices[t[0]], &b = shape.vertices[t[1]], &c = shape.vertices[t[2]];
@@ -86,6 +87,8 @@ namespace ogc::gamebryo
                         out.unitsPerBump = bumps ? unitsOf(bumps->levels.front()) : 0;
                         out.glow = glow.get();
                         out.unitsPerGlow = glow ? unitsOf(glow->levels.front()) : 0;
+                        out.gloss = gloss.get();
+                        out.unitsPerGloss = gloss ? unitsOf(gloss->levels.front()) : 0;
                         out.glows = shape.glows;
                         out.shiny = shape.shiny;
                         out.bothSides = shape.bothSides;
@@ -95,6 +98,7 @@ namespace ogc::gamebryo
                     kept_.push_back(std::move(skin));
                     if (bumps) kept_.push_back(std::move(bumps));
                     if (glow) kept_.push_back(std::move(glow));
+                    if (gloss) kept_.push_back(std::move(gloss));
                 }
                 if (!triangles_.empty()) Build(0, triangles_.size());
             }
@@ -189,6 +193,15 @@ namespace ogc::gamebryo
                     for (std::size_t c = 0; c < 3; ++c) out[c] = std::min(out[c] + float(shine[c]) * t.glows[c], 255.0f);
                 }
                 return out;
+            }
+
+            // How much it shines there and how smooth it is.
+            static std::array<float, 2> GlossAt(const Hit& hit, float units)
+            {
+                const auto& t = *hit.triangle;
+                if (!t.gloss) return {};
+                const auto look = Look(t, *t.gloss, hit.u, hit.v, LevelFor(*t.gloss, t.unitsPerGloss, units));
+                return { float(look[0]), float(look[1]) };
             }
 
             // The way it looks there with its bumps, on the side of `normal`, and its shine from 0 to 255.
@@ -541,6 +554,7 @@ namespace ogc::gamebryo
         Baked out;
         out.picture = { side, tall, std::vector<std::uint8_t>(std::size_t(side) * std::size_t(tall) * 4) };
         out.bumps = out.picture;
+        if (std::any_of(real.begin(), real.end(), [](const ModelShape& shape) { return !shape.gloss.empty(); })) out.gloss = out.picture;
         std::vector<std::uint8_t> alpha(std::size_t(side) * std::size_t(tall), 255);
         std::vector<float> miss(std::size_t(side) * std::size_t(tall), 1e30f);  // how far outside its face a pixel is
         std::size_t found = 0, asked = 0;
@@ -632,6 +646,7 @@ namespace ogc::gamebryo
                     }
                     std::array<float, 3> sum{};
                     Vec facing{};
+                    std::array<float, 2> glossy{};
                     float shine = 0;
                     int looks = 0;
                     for (const float ox : { -0.25f, 0.25f }) {
@@ -664,6 +679,10 @@ namespace ogc::gamebryo
                                 facing[c] += way[c];
                             }
                             shine += shines;
+                            if (!out.gloss.pixels.empty() && !ours) {
+                                const auto here = RealModel::GlossAt(hit, units);
+                                for (std::size_t c = 0; c < 2; ++c) glossy[c] += here[c];
+                            }
                             ++looks;
                         }
                     }
@@ -685,6 +704,9 @@ namespace ogc::gamebryo
                     auto* into = &out.bumps.pixels[(std::size_t(y) * std::size_t(side) + std::size_t(x)) * 4];
                     for (std::size_t c = 0; c < 3; ++c) into[c] = std::uint8_t(std::clamp((bump[c] / length + 1) * 127.5f + 0.5f, 0.0f, 255.0f));
                     into[3] = std::uint8_t(std::clamp(shine / float(looks) + 0.5f, 0.0f, 255.0f));
+                    if (out.gloss.pixels.empty()) continue;
+                    auto* smooth = &out.gloss.pixels[(std::size_t(y) * std::size_t(side) + std::size_t(x)) * 4];
+                    for (std::size_t c = 0; c < 2; ++c) smooth[c] = std::uint8_t(std::clamp(glossy[c] / float(looks) + 0.5f, 0.0f, 255.0f));
                 }
             }
         }

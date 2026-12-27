@@ -22,6 +22,7 @@ Reference, in [research/](research/):
 - New Vegas' [distant land](experiments/E-fnv-land-lod.md), [objects](experiments/E-fnv-object-lod.md) and [trees](experiments/E-fnv-tree-lod.md), beside xLODGen's
 - [Fallout 4 placement](research/fo4-grass-placement.md)
 - [Fallout 4 collision](research/fo4-collision.md)
+- [Fallout 4's distant view](research/fo4-lod.md), and [how ours compares](experiments/E-fo4-object-lod.md)
 - [The compiler's event stream](research/cli-event-schema.md)
 - The engine's placement in Skyrim 1.6.1170: [the candidate function](research/grass-function-1.6.1170.md),
   [the grid](research/grass-grid-layout-1.6.1170.md),

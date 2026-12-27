@@ -1,0 +1,233 @@
+#include "ogc/fallout4/Material.h"
+
+#include "ogc/gamebryo/LandTexture.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <stdexcept>
+
+namespace ogc::fallout4
+{
+    namespace
+    {
+        class Reader
+        {
+        public:
+            explicit Reader(std::span<const std::byte> bytes) : bytes_(bytes) {}
+
+            template <class T>
+            T Get()
+            {
+                T value;
+                Need(sizeof value);
+                std::memcpy(&value, bytes_.data() + at_, sizeof value);
+                at_ += sizeof value;
+                return value;
+            }
+
+            bool Flag() { return Get<std::uint8_t>() != 0; }
+
+            void Skip(std::size_t count)
+            {
+                Need(count);
+                at_ += count;
+            }
+
+            std::string Path()
+            {
+                const auto size = Get<std::uint32_t>();
+                Need(size);
+                std::string text(reinterpret_cast<const char*>(bytes_.data()) + at_, size);
+                at_ += size;
+                text.resize(std::min(text.find('\0'), text.size()));
+                for (auto& c : text) c = c == '/' ? '\\' : c >= 'A' && c <= 'Z' ? char(c + 32) : c;
+                return text;
+            }
+
+        private:
+            void Need(std::size_t count) const
+            {
+                if (count > bytes_.size() - at_) throw std::runtime_error("the material is cut off");
+            }
+
+            std::span<const std::byte> bytes_;
+            std::size_t at_{};
+        };
+
+        constexpr char kPalette[] = "ogc#palette", kShine[] = "ogc#shine", kHoles[] = "ogc#holes";
+
+        std::string Flat(std::string path)
+        {
+            std::replace(path.begin(), path.end(), '\\', '#');
+            return path;
+        }
+
+        int Byte(float value) { return int(std::clamp(value, 0.0f, 1.0f) * 255 + 0.5f); }
+
+        // An uncompressed file.
+        std::vector<std::byte> Dds(const gamebryo::Picture& picture)
+        {
+            std::array<std::uint32_t, 32> header{ 0x20534444, 124, 0x100F, std::uint32_t(picture.height), std::uint32_t(picture.width) };
+            header[19] = 32;
+            header[20] = 0x41;
+            header[22] = 32;
+            header[23] = 0xFF;
+            header[24] = 0xFF00;
+            header[25] = 0xFF0000;
+            header[26] = 0xFF000000;
+            header[27] = 0x1000;
+            std::vector<std::byte> file(sizeof header + picture.pixels.size());
+            std::memcpy(file.data(), header.data(), sizeof header);
+            std::memcpy(file.data() + sizeof header, picture.pixels.data(), picture.pixels.size());
+            return file;
+        }
+
+        class Looks final : public AssetSource
+        {
+        public:
+            explicit Looks(std::vector<AssetSourcePtr> assets) : assets_(std::move(assets)) {}
+
+            AssetReadResult Read(std::string_view path) const override
+            {
+                AssetReadResult result;
+                result.virtualPath = path;
+                std::vector<std::string> parts(1);
+                for (const char c : path) {
+                    if (c == '/') parts.emplace_back();
+                    else parts.back() += c == '#' && parts.size() > 2 ? '\\' : c;
+                }
+                if (parts.size() != 5 || (parts[1] != kPalette && parts[1] != kShine && parts[1] != kHoles)) return result;
+                const auto load = [&](const std::string& name) {
+                    const auto file = ResolveTextureAsset(name, assets_);
+                    return file ? gamebryo::DecodeDds(file.bytes) : std::nullopt;
+                };
+                auto picture = load(parts[4]);
+                if (!picture) return result;
+                const int first = std::stoi(parts[2]);
+                if (parts[1] == kHoles) {
+                    for (std::size_t i = 3; i < picture->pixels.size(); i += 4) {
+                        auto& alpha = picture->pixels[i];
+                        alpha = std::uint8_t(alpha < first ? alpha * 127 / first : 128 + (alpha - first) * 127 / std::max(255 - first, 1));
+                    }
+                } else if (parts[1] == kPalette) {
+                    const auto palette = load(parts[3]);
+                    if (!palette) return result;
+                    // In the game's shader the green part says how far along, and the setting which row.
+                    const auto row = std::size_t(first * (palette->height - 1) / 255) * std::size_t(palette->width);
+                    for (std::size_t i = 0; i < picture->pixels.size(); i += 4) {
+                        const auto column = std::size_t(picture->pixels[i + 1]) * std::size_t(palette->width - 1) / 255;
+                        std::memcpy(&picture->pixels[i], &palette->pixels[(row + column) * 4], 3);
+                    }
+                } else {
+                    const int second = std::stoi(parts[3]);
+                    for (std::size_t i = 0; i < picture->pixels.size(); i += 4) {
+                        picture->pixels[i] = std::uint8_t((picture->pixels[i] * first + 127) / 255);
+                        picture->pixels[i + 1] = std::uint8_t((picture->pixels[i + 1] * second + 127) / 255);
+                        picture->pixels[i + 2] = 0;
+                    }
+                }
+                result.status = AssetReadStatus::found;
+                result.bytes = Dds(*picture);
+                return result;
+            }
+
+        private:
+            std::vector<AssetSourcePtr> assets_;
+        };
+    }
+
+    Material ReadMaterial(std::span<const std::byte> file)
+    {
+        Reader in(file);
+        Material out;
+        const auto kind = in.Get<std::uint32_t>();
+        constexpr std::uint32_t bgsm = 0x4D534742, bgem = 0x4D454742;
+        if (kind != bgsm && kind != bgem) throw std::runtime_error("not a binary material");
+        out.effect = kind == bgem;
+        const auto version = in.Get<std::uint32_t>();
+        if (version < 1 || version > 2) throw std::runtime_error("material of version " + std::to_string(version));
+        in.Skip(4);  // whether it repeats
+        for (auto& value : out.uvOffset) value = in.Get<float>();
+        for (auto& value : out.uvScale) value = in.Get<float>();
+        in.Skip(4);  // alpha
+        out.blended = in.Flag();
+        in.Skip(8);  // how it is blended
+        out.limit = in.Get<std::uint8_t>();
+        out.tested = in.Flag();
+        in.Skip(4);  // depth, reflections
+        out.decal = in.Flag();
+        out.bothSides = in.Flag();
+        in.Skip(4 + 4 + 5);  // decals that stay, refraction, what it mirrors
+        out.usesPalette = in.Flag();
+        out.color = in.Path();
+        if (out.effect) {
+            out.palette = in.Path();
+            in.Path();  // what it mirrors
+            out.normals = in.Path();
+            return out;
+        }
+        out.normals = in.Path();
+        out.shine = in.Path();
+        out.palette = in.Path();
+        in.Path();  // what it mirrors
+        out.glow = in.Path();
+        for (int i = 0; i < 3; ++i) in.Path();
+        in.Skip(1 + 1 + 4 + 4 + 1 + 4);  // light at the rim and from behind
+        const bool shines = in.Flag();
+        in.Skip(12);
+        out.shineScale = shines ? in.Get<float>() : (in.Skip(4), 0.0f);
+        out.smoothness = in.Get<float>();
+        in.Skip(4 + 24);
+        in.Path();  // the material it is made from
+        in.Skip(1);
+        if (in.Flag()) {
+            for (auto& value : out.glows) value = in.Get<float>();
+        }
+        const auto strength = in.Get<float>();
+        for (auto& value : out.glows) value = std::isfinite(value * strength) ? std::clamp(value * strength, 0.0f, 8.0f) : 0.0f;
+        in.Skip(8);
+        const bool glowMap = in.Flag();
+        // Without a picture of what glows, all of it does, in its own colours.
+        if (!glowMap || out.glow.empty()) out.glow = out.color;
+        in.Skip(3 + 12);
+        out.tree = in.Flag();
+        in.Skip(3 + 20);
+        out.paletteRow = in.Get<float>();
+        return out;
+    }
+
+    std::string MaterialPath(std::string name)
+    {
+        for (auto& c : name) c = c == '/' ? '\\' : c >= 'A' && c <= 'Z' ? char(c + 32) : c;
+        const std::string folder = "materials\\";
+        const auto at = name.rfind("\\" + folder);
+        if (at != std::string::npos) name.erase(0, at + 1);
+        if (name.starts_with(folder)) name.erase(0, folder.size());
+        return name;
+    }
+
+    std::string ColorLook(const Material& material)
+    {
+        if (!material.usesPalette || material.palette.empty()) {
+            if (!material.tested || material.limit == 128 || material.limit == 0) return material.color;
+            return std::string(kHoles) + "\\" + std::to_string(material.limit) + "\\-\\" + Flat(material.color);
+        }
+        return std::string(kPalette) + "\\" + std::to_string(Byte(material.paletteRow)) + "\\" + Flat(material.palette) + "\\" + Flat(material.color);
+    }
+
+    std::string ShineLook(const Material& material)
+    {
+        if (material.shine.empty()) return {};
+        return std::string(kShine) + "\\" + std::to_string(Byte(material.shineScale)) + "\\" + std::to_string(Byte(material.smoothness)) + "\\" +
+            Flat(material.shine);
+    }
+
+    std::vector<AssetSourcePtr> AddLooks(const std::vector<AssetSourcePtr>& assets)
+    {
+        auto all = assets;
+        all.push_back(std::make_shared<Looks>(assets));
+        return all;
+    }
+}

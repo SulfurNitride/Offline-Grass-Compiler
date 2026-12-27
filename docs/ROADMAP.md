@@ -41,8 +41,8 @@ The engine has a reader for grass files, off by default.
 6. **Done:** no grass in [what players build](research/fo4-settlements.md), in the same plugin.
    Tried once in the workshop. To do: a longer try, objects of the game that a player scraps or
    moves, and whether to clear the grass clumps that are objects in precombined meshes.
-7. **Distant land and objects:** a [first look](research/fo4-lod.md) says many big objects have no
-   distant model. Next: time xLODGen and compare pictures.
+7. **Distant land, objects and trees:** the game shows ours in the Commonwealth
+   ([test](experiments/E-fo4-object-lod.md)). Next: the other maps, the three qualities, the window.
 
 A [decompilation of 1.10.163](https://github.com/momusdigital/f4_decomp/tree/ac7151ed0bb37ac342190af869627c2e9fe00e5a)
 is out since 2026-12-23; its authors say nearly all functions match. Its grass code has names: `BGSGrassManager`

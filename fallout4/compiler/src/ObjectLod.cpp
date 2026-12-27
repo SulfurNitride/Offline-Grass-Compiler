@@ -1,0 +1,652 @@
+#include "ogc/fallout4/ObjectLod.h"
+
+#include "ogc/collision/NgioCollisionWorld.h"
+#include "ogc/fallout4/LodModel.h"
+#include "ogc/gamebryo/LodParts.h"
+#include "ogc/gamebryo/Placement.h"
+#include "ogc/gamebryo/Objects.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <memory>
+#include <set>
+#include <stdexcept>
+#include <tuple>
+
+namespace ogc::fallout4
+{
+    namespace
+    {
+        using namespace gamebryo;
+        using namespace gamebryo::lod;
+        using Vec = std::array<float, 3>;
+        using Turn = std::array<Vec, 3>;
+
+        constexpr float kCell = 4096;
+        constexpr std::size_t kLevels = 4;
+        constexpr int kLargestAtlas = 8192;
+        constexpr std::size_t kMost = 65535;  // points of one shape
+
+        struct Quality
+        {
+            Detail detail;
+            // Units: what has no model for afar is shown in tiles of 4, 8, 16 and 32 cells from this size.
+            std::array<float, kLevels> smallest;
+            std::size_t mostOfModel;  // triangles of all copies of a model we make, on one map
+            std::size_t trunk, crown;  // of a tree at level 4; 0: it is as the game has it
+        };
+
+        // A pixel at 4K is some 4 units where distant objects begin, 26 where tiles of 8 cells do, and
+        // 48 where those of 16 do, with the game's farthest settings.
+        Quality QualityOf(LodDetail detail)
+        {
+            switch (detail) {
+            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 6 }, { 250, 1200, 3000, 6000 }, 120'000, 80, 120 };
+            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1 }, { 700, 2500, 6000, 12000 }, 20'000, 0, 0 };
+            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 3 }, { 400, 1800, 4000, 8000 }, 50'000, 40, 60 };
+            }
+        }
+
+        // Larger models of the game's keep their own textures, which many share and which are finer
+        // than one picture for all of it would be. Units.
+        // Of a model we make: triangles it may always have, and how much it may be off: a part of its
+        // size, and of its width, or a trunk becomes a spike.
+        constexpr std::size_t kFewestOwn = 24;
+        constexpr float kMostOff = 0.04f, kMostOffWide = 0.12f, kMostOffBark = 0.3f;
+        constexpr float kSmallestPlant = 800;  // units, of those the game never shows from afar
+        constexpr double kMostlyHoles = 0.35;       // from here on a part is a lattice
+        constexpr std::size_t kMostLatticed = 160;  // triangles of a part that is mostly holes
+        constexpr int kLargestLattice = 256;        // pixels
+
+        // The middle one of its three sides.
+        float WidthOf(const std::vector<ModelShape>& shapes)
+        {
+            Vec low{ 1e30f, 1e30f, 1e30f }, high{ -1e30f, -1e30f, -1e30f };
+            for (const auto& shape : shapes) {
+                for (const auto& vertex : shape.vertices) {
+                    for (std::size_t i = 0; i < 3; ++i) {
+                        low[i] = std::min(low[i], vertex.position[i]);
+                        high[i] = std::max(high[i], vertex.position[i]);
+                    }
+                }
+            }
+            Vec sides{ high[0] - low[0], high[1] - low[1], high[2] - low[2] };
+            std::sort(sides.begin(), sides.end());
+            return std::max(sides[1], 0.0f);
+        }
+
+        // Fewer triangles, and fewer still for what there is a lot of. `shapes` have their colours.
+        std::vector<ModelShape> Simpler(const std::vector<ModelShape>& shapes, float scale, std::size_t copies, const Quality& quality)
+        {
+            const float most = std::min(SizeOf(shapes) * kMostOff, WidthOf(shapes) * kMostOffWide) * scale;
+            std::vector<ModelShape> out;
+            for (float error = std::min(quality.detail.error, std::max(most, 1.0f));; error *= 1.5f) {
+                auto next = SimplifiedModel(shapes, error / scale, kFewestOwn, true);
+                if (next.empty()) return out;
+                out = std::move(next);
+                if (out[0].triangles.size() * copies <= quality.mostOfModel || error * 1.5f > most) return out;
+            }
+        }
+
+        constexpr std::uint32_t Tag(const char (&t)[5])
+        {
+            return std::uint32_t(std::uint8_t(t[0])) | std::uint32_t(std::uint8_t(t[1])) << 8 |
+                std::uint32_t(std::uint8_t(t[2])) << 16 | std::uint32_t(std::uint8_t(t[3])) << 24;
+        }
+
+        // Light, smoke, water and what hangs in the air.
+        bool NotSolid(const std::string& path)
+        {
+            for (const char* start : { "effects\\", "markers\\", "sky\\", "water\\", "actors\\", "interface\\" }) {
+                if (path.starts_with(start)) return true;
+            }
+            for (const char* part : { "\\effects\\", "\\fx", "marker", "lightbeam", "godray", "fogplane" }) {
+                if (path.find(part) != std::string::npos) return true;
+            }
+            return false;
+        }
+
+        // How a base object looks where it stands: what models it has, and in what materials.
+        struct LookKey
+        {
+            std::string real;
+            std::array<std::string, kLevels> far;
+            std::uint32_t materials{};
+            float palette{ -1 };
+            auto operator<=>(const LookKey&) const = default;
+        };
+
+        struct Look
+        {
+            float largest{};       // scale
+            std::size_t copies{};
+            float size{};          // of the real one
+            std::vector<Model> models;                  // each other than the others
+            std::array<int, kLevels> of{ -1, -1, -1, -1 };  // which of them a level shows
+            std::string error;
+        };
+
+        struct Placement
+        {
+            const std::pair<const LookKey, Look>* look{};
+            Vec position{};
+            Turn turn{};
+            float scale{};
+            std::uint32_t toggle{};
+            std::array<bool, kLevels> hidden{};  // a model for a whole group stands there
+        };
+
+        Vec Turned(const Turn& turn, const Vec& v)
+        {
+            Vec out{};
+            for (std::size_t r = 0; r < 3; ++r) out[r] = turn[r][0] * v[0] + turn[r][1] * v[1] + turn[r][2] * v[2];
+            return out;
+        }
+
+        Turn Joined(const Turn& outer, const Turn& inner)
+        {
+            Turn out{};
+            for (std::size_t r = 0; r < 3; ++r) {
+                for (std::size_t c = 0; c < 3; ++c) {
+                    for (std::size_t k = 0; k < 3; ++k) out[r][c] += outer[r][k] * inner[k][c];
+                }
+            }
+            return out;
+        }
+
+        std::string Lower(std::string text)
+        {
+            for (auto& c : text) c = c >= 'A' && c <= 'Z' ? char(c + 32) : c;
+            return text;
+        }
+
+        void Write(const std::filesystem::path& path, const std::string& bytes)
+        {
+            std::ofstream out(path, std::ios::binary);
+            out.write(bytes.data(), std::streamsize(bytes.size()));
+            if (!out.flush()) throw std::runtime_error("cannot write " + path.string());
+        }
+
+        // The south-west cell of the tiles.
+        std::array<int, 2> CornerOf(const World& world, const std::vector<AssetSourcePtr>& assets)
+        {
+            if (const auto file = ResolveDataAsset("lodsettings\\" + Lower(world.name) + ".lod", assets); file && file.bytes.size() >= 4) {
+                std::array<std::int16_t, 2> corner;
+                std::memcpy(corner.data(), file.bytes.data(), sizeof corner);
+                return { corner[0], corner[1] };
+            }
+            return { -96, -96 };
+        }
+
+        // What a texture of the atlases is made of.
+        struct Source
+        {
+            std::string normals, gloss;
+            const Model* painted{};
+        };
+
+        class Builder
+        {
+        public:
+            Builder(const World& world, const std::vector<AssetSourcePtr>& plain, LodDetail detail, unsigned threads,
+                std::map<std::string, std::size_t>& notes) :
+                world_(world), records_(*world.distant), assets_(AddLooks(plain)), materials_(assets_), skins_(assets_),
+                quality_(QualityOf(detail)), threads_(threads), notes_(notes)
+            {}
+
+            LodCount Build(const std::filesystem::path& data, const std::vector<int>& area)
+            {
+                const auto corner = CornerOf(world_, assets_);
+                Collect(area);
+                std::vector<std::pair<const LookKey, Look>*> list;
+                for (auto& look : looks_) list.push_back(&look);
+                Parallel(list.size(), threads_, [&](std::size_t i) {
+                    try {
+                        Prepare(list[i]->first, list[i]->second);
+                    } catch (const std::runtime_error& error) {
+                        list[i]->second.error = error.what();
+                        list[i]->second.models.clear();
+                        list[i]->second.of.fill(-1);
+                    }
+                });
+                LodCount count;
+                for (const auto& [key, look] : looks_) {
+                    if (!look.error.empty()) ++notes_["object with a model not read: " + look.error];
+                    for (const auto& model : look.models) {
+                        for (const auto& [note, times] : model.notes) notes_[note] += times;
+                        count.made += model.made;
+                    }
+                    count.models += look.models.size();
+                }
+                for (const auto& path : materials_.Missing()) ++notes_["material not read: " + path];
+                const auto folder = data / "Textures" / "Terrain" / world_.name / "Objects";
+                std::filesystem::create_directories(folder);
+                WriteAtlases(folder, count);
+                WriteTiles(data / "Meshes" / "Terrain" / world_.name / "Objects", corner, area, count);
+                return count;
+            }
+
+        private:
+            const Swaps* SwapsOf(std::uint32_t id) const
+            {
+                const auto found = records_.swaps.find(id);
+                return found == records_.swaps.end() ? nullptr : &found->second;
+            }
+
+            void Collect(const std::vector<int>& area)
+            {
+                for (const auto& object : world_.objects) {
+                    if (!area.empty()) {
+                        const int x = int(std::floor(object.position[0] / kCell)), y = int(std::floor(object.position[1] / kCell));
+                        constexpr int kLargestTile = 32;
+                        if (x < area[0] - kLargestTile || y < area[1] - kLargestTile || x > area[2] + kLargestTile || y > area[3] + kLargestTile) continue;
+                    }
+                    const auto base = records_.bases.find(object.base);
+                    if (base == records_.bases.end() || (base->second.marker && !base->second.distant)) continue;
+                    std::array<bool, kLevels> hidden{};
+                    if (const auto group = records_.bases.find(object.group); object.group != 0 && group != records_.bases.end()) {
+                        for (std::size_t i = 0; i < kLevels; ++i) hidden[i] = !group->second.models[i].empty();
+                    }
+                    const auto turn = NgioReferenceRotation(object.angles);
+                    if (base->second.type != Tag("SCOL")) {
+                        Add(base->second, object.materials, object.position, turn, object.scale, object.toggle, hidden);
+                        continue;
+                    }
+                    for (const auto& part : base->second.parts) {
+                        const auto own = records_.bases.find(part.base);
+                        if (own == records_.bases.end() || (own->second.marker && !own->second.distant)) continue;
+                        for (const auto& place : part.places) {
+                            Vec position = Turned(turn, { place[0], place[1], place[2] });
+                            for (std::size_t i = 0; i < 3; ++i) position[i] = position[i] * object.scale + object.position[i];
+                            Add(own->second, object.materials, position, Joined(turn, NgioReferenceRotation({ place[3], place[4], place[5] })),
+                                object.scale * place[6], object.toggle, hidden);
+                        }
+                    }
+                }
+            }
+
+            void Add(const DistantBase& base, std::uint32_t materials, const Vec& position, const Turn& turn, float scale,
+                std::uint32_t toggle, const std::array<bool, kLevels>& hidden)
+            {
+                LookKey key;
+                // A marker stands for a group of objects from level 8 on. Up close they are there themselves.
+                if (!base.marker) key.real = base.model;
+                if (base.distant) key.far = base.models;
+                const bool listed = std::any_of(key.far.begin(), key.far.end(), [](const auto& path) { return !path.empty(); });
+                if (!listed && (key.real.empty() || NotSolid(key.real) || (IsPlant(key.real) && quality_.crown == 0))) return;
+                key.materials = materials != 0 ? materials : base.materials;
+                if (!SwapsOf(key.materials)) key.materials = 0;
+                key.palette = base.palette.value_or(-1.0f);
+                auto& look = *looks_.try_emplace(key).first;
+                look.second.largest = std::max(look.second.largest, scale);
+                ++look.second.copies;
+                placements_.push_back({ &look, position, turn, scale, toggle, hidden });
+            }
+
+            std::vector<ModelShape> Read(const std::string& path, const LookKey& key, bool asPlaced)
+            {
+                const auto file = ResolveGrassModelAsset(path, assets_);
+                if (!file) throw std::runtime_error(file.status == AssetReadStatus::notFound ? "file not found: " + path : file.error);
+                const auto* swaps = SwapsOf(key.materials);
+                auto shapes = ReadLodShapes(file.bytes, materials_, swaps ? *swaps : Swaps{},
+                    key.palette >= 0 ? std::optional(key.palette) : std::nullopt, asPlaced);
+                for (auto& shape : shapes) AddDirections(shape);
+                return shapes;
+            }
+
+            void Prepare(const LookKey& key, Look& look)
+            {
+                const float scale = std::max(look.largest, 0.1f);
+                std::vector<ModelShape> real;
+                std::string error;
+                try {
+                    if (!key.real.empty()) real = Read(key.real, key, true);
+                } catch (const std::runtime_error& problem) {
+                    error = problem.what();
+                }
+                look.size = SizeOf(real);
+                const bool solid = !real.empty() && !NotSolid(key.real) && !IsPlant(key.real);
+                std::map<std::string, int> known;
+                // A tree near enough to see its branches.
+                for (std::size_t level = 0; level < 2 && quality_.crown > 0; ++level) {
+                    if (real.empty() || !IsPlant(key.real) || NotSolid(key.real)) break;
+                    if (key.far[level].empty() && (level > 0 || look.size * scale < kSmallestPlant)) continue;
+                    auto bare = real;
+                    std::erase_if(bare, [](const ModelShape& shape) { return shape.decal || shape.poster || shape.texture.empty(); });
+                    Model model;
+                    model.shapes = ThinnedTree(bare, quality_.trunk >> level, quality_.crown >> level, WidthOf(bare) * kMostOffBark);
+                    model.made = true;
+                    for (auto& shape : model.shapes) for (auto& vertex : shape.vertices) vertex.color = { 255, 255, 255 };
+                    if (model.shapes.empty()) break;
+                    look.of[level] = int(look.models.size());
+                    look.models.push_back(std::move(model));
+                }
+                for (std::size_t level = 0; level < kLevels; ++level) {
+                    const auto& path = key.far[level];
+                    if (path.empty() || look.of[level] >= 0) continue;
+                    const auto [found, added] = known.try_emplace(path, int(look.models.size()));
+                    if (added) {
+                        Model model;
+                        model.shapes = Read(path, key, true);
+                        for (auto& shape : model.shapes) CutRepeats(shape);
+                        auto detail = quality_.detail;
+                        for (std::size_t i = 0; i < level; ++i) {  // it is seen from farther away
+                            detail.paint *= 2;
+                            detail.error *= 4;
+                        }
+                        detail.error = std::min(detail.error, detail.farError);
+                        const auto given = model.shapes.size() == 1 ? model.shapes[0].texture : std::string{};
+                        if (solid && level == 0) MakeWhole(model, real, scale, look.copies, skins_, assets_, detail);
+                        model.made = model.shapes.size() == 1 && model.shapes[0].texture == kWhite && given != kWhite;
+                        if (model.made) for (auto& shape : Latticed(real, scale)) model.shapes.push_back(std::move(shape));
+                        if (model.made && !real.empty() && !IsPlant(key.real)) PaintAnew(model, Name(key, found->second), real, scale, skins_, detail);
+                        look.models.push_back(std::move(model));
+                    }
+                    look.of[level] = found->second;
+                }
+                look.size = std::max(look.size, look.models.empty() ? 0.0f : SizeOf(look.models[0].shapes));
+                if (!solid) {
+                    if (look.models.empty() && !error.empty()) throw std::runtime_error(error);
+                    return;
+                }
+                for (std::size_t level = 0; level < kLevels; ++level) {
+                    if (look.of[level] >= 0 || look.size * scale < quality_.smallest[level]) continue;
+                    // The one for nearer does, if there is one.
+                    if (level > 0 && look.of[level - 1] >= 0) {
+                        look.of[level] = look.of[level - 1];
+                        continue;
+                    }
+                    if (level > 0) break;
+                    Model model;
+                    auto shapes = real;  // what lies flat on something is only painted
+                    std::erase_if(shapes, [&](const ModelShape& shape) { return shape.decal || shape.poster || MostlyHoles(shape); });
+                    PaintModel(shapes, assets_, model.notes);
+                    model.shapes = Simpler(shapes, scale, look.copies, quality_);
+                    model.made = true;
+                    for (auto& shape : Latticed(real, scale)) model.shapes.push_back(std::move(shape));
+                    if (model.shapes.empty()) break;
+                    PaintAnew(model, Name(key, int(look.models.size())), real, scale, skins_, quality_.detail);
+                    look.of[level] = int(look.models.size());
+                    look.models.push_back(std::move(model));
+                }
+            }
+
+            // Not of the whole texture: a frame often shares it with solid things.
+            bool MostlyHoles(const ModelShape& shape)
+            {
+                if (!shape.tested || shape.decal || shape.poster || shape.texture.empty()) return false;
+                const auto skin = skins_.Get(shape.texture);
+                return skin && ClearPart(shape, skin->levels.front()) > kMostlyHoles;
+            }
+
+            // Lattices, fences and lamps: what is mostly holes keeps its own faces and texture.
+            std::vector<ModelShape> Latticed(const std::vector<ModelShape>& real, float scale)
+            {
+                std::vector<ModelShape> out;
+                for (const auto& shape : real) {
+                    if (!shape.tested || shape.decal || shape.poster || shape.texture.empty()) continue;
+                    std::vector<ModelShape> one{ shape };
+                    if (SizeOf(one) * scale < quality_.smallest[0]) continue;
+                    if (!MostlyHoles(shape)) continue;  // part of the rest
+                    CutRepeats(one[0]);
+                    for (auto& vertex : one[0].vertices) vertex.color = { 255, 255, 255 };
+                    if (one[0].triangles.size() <= kMostLatticed) out.push_back(std::move(one[0]));
+                }
+                return out;
+            }
+
+            static std::string Name(const LookKey& key, int number)
+            {
+                std::string name = key.real;
+                for (const auto& path : key.far) name += "|" + path;
+                return name + "|" + std::to_string(key.materials) + "|" + std::to_string(key.palette) + "|" + std::to_string(number);
+            }
+
+            static Skin SkinOf(const ModelShape& shape) { return { shape.texture, shape.alpha }; }
+
+            void WriteAtlases(const std::filesystem::path& folder, LodCount& count)
+            {
+                std::map<Skin, Source> sources;
+                for (const auto& [key, look] : looks_) {
+                    for (const auto& model : look.models) {
+                        for (const auto& shape : model.shapes) {
+                            if (shape.texture == kWhite) continue;
+                            sources.try_emplace(SkinOf(shape), Source{ shape.normals, shape.gloss, shape.texture.starts_with(kPainted) ? &model : nullptr });
+                        }
+                    }
+                }
+                sources[{ kWhite, false }];
+                std::vector<std::pair<Skin, Source>> names(sources.begin(), sources.end());
+                struct Pictures
+                {
+                    std::optional<Picture> color, normals, gloss;
+                    bool holes{};
+                };
+                std::vector<Pictures> pictures(names.size());
+                const auto read = [&](const std::string& path) -> std::optional<Picture> {
+                    const auto asset = path.empty() ? AssetReadResult{} : ResolveTextureAsset(path, assets_);
+                    return asset ? DecodeDds(asset.bytes) : std::nullopt;
+                };
+                const auto plain = [](int width, int height, std::array<std::uint8_t, 4> color) {
+                    Picture out{ width, height, std::vector<std::uint8_t>(std::size_t(width) * std::size_t(height) * 4) };
+                    for (std::size_t i = 0; i < out.pixels.size(); ++i) out.pixels[i] = color[i % 4];
+                    return out;
+                };
+                Parallel(names.size(), threads_, [&](std::size_t i) {
+                    const auto& [skin, source] = names[i];
+                    auto& own = pictures[i];
+                    if (skin.first == kWhite) {
+                        own.color = plain(32, 32, { 255, 255, 255, 255 });
+                    } else if (source.painted) {
+                        own.color = source.painted->painted;
+                        own.holes = skin.second;
+                    } else if ((own.color = read(skin.first))) {
+                        own.holes = skin.second;
+                        const auto side = [&](int from) { return std::min(PowerOfTwo(from), own.holes && skin.first.find("lod") == std::string::npos && !IsPlant(skin.first) ? kLargestLattice : quality_.detail.largestTexture); };
+                        own.color = (own.holes ? ResizedWithHoles : Resized)(*own.color, side(own.color->width), side(own.color->height));
+                    }
+                    if (!own.color) return;
+                    if (!own.holes) for (std::size_t p = 3; p < own.color->pixels.size(); p += 4) own.color->pixels[p] = 255;
+                    const int width = std::max(own.color->width / 2, 1), height = std::max(own.color->height / 2, 1);
+                    auto normals = source.painted ? source.painted->paintedBumps : read(source.normals);
+                    auto gloss = source.painted ? source.painted->paintedGloss : read(source.gloss);
+                    own.normals = normals ? Resized(*normals, width, height) : plain(width, height, { 128, 128, 255, 255 });
+                    if (normals) MakeUnit(*own.normals);
+                    own.gloss = gloss ? Resized(*gloss, width, height) : plain(width, height, { 0, 0, 0, 255 });
+                    for (std::size_t p = 3; p < own.gloss->pixels.size(); p += 4) own.gloss->pixels[p] = own.normals->pixels[p] = 255;
+                });
+                std::vector<std::pair<Skin, Place>> solid, clear;
+                for (std::size_t i = 0; i < names.size(); ++i) {
+                    if (!pictures[i].color) {
+                        ++notes_["texture not read: " + names[i].first.first];
+                        continue;
+                    }
+                    const auto& color = *pictures[i].color;
+                    count.pixels += double(color.width) * color.height;
+                    (pictures[i].holes ? clear : solid).push_back({ names[i].first, { 0, 0, color.width, color.height } });
+                }
+                std::vector<Atlas> atlases;
+                const auto fit = [&](std::vector<std::pair<Skin, Place>>& list, std::size_t most, bool holes) {
+                    auto packed = Packed(list, kLargestAtlas, most, holes);
+                    while (packed.empty() && !list.empty()) {
+                        ++notes_["textures of distant objects made smaller, to fit their atlases"];
+                        for (auto& [skin, place] : list) {
+                            place.width = std::max(place.width / 2, std::min(place.width, 16));
+                            place.height = std::max(place.height / 2, std::min(place.height, 16));
+                        }
+                        packed = Packed(list, kLargestAtlas, most, holes);
+                    }
+                    for (auto& atlas : packed) atlases.push_back(std::move(atlas));
+                };
+                fit(solid, quality_.detail.mostSolid, false);
+                fit(clear, 1, true);
+                for (std::size_t a = 0; a < atlases.size(); ++a) {
+                    const auto& atlas = atlases[a];
+                    holes_.push_back(atlas.transparent);
+                    sizes_.push_back({ atlas.width, atlas.height });
+                    for (const auto& [skin, place] : atlas.places) places_[skin] = { a, place };
+                    auto& files = atlasNames_.emplace_back();
+                    for (std::size_t kind = 0; kind < 3; ++kind) {
+                        const int part = kind == 0 ? 1 : 2;
+                        Picture whole = plain(atlas.width / part, atlas.height / part,
+                            kind == 0 ? std::array<std::uint8_t, 4>{ 0, 0, 0, std::uint8_t(atlas.transparent ? 0 : 255) } :
+                            kind == 1 ? std::array<std::uint8_t, 4>{ 128, 128, 255, 255 } : std::array<std::uint8_t, 4>{ 0, 0, 0, 255 });
+                        Parallel(names.size(), threads_, [&](std::size_t i) {
+                            const auto place = atlas.places.find(names[i].first);
+                            if (place == atlas.places.end()) return;
+                            const auto& r = place->second;
+                            const auto& from = kind == 0 ? pictures[i].color : kind == 1 ? pictures[i].normals : pictures[i].gloss;
+                            const auto own = (kind == 0 && atlas.transparent ? ResizedWithHoles : Resized)(
+                                *from, std::max(r.width / part, 1), std::max(r.height / part, 1));
+                            for (int y = 0; y < own.height; ++y) {
+                                std::memcpy(&whole.pixels[(std::size_t(r.y / part + y) * std::size_t(whole.width) + std::size_t(r.x / part)) * 4],
+                                    &own.pixels[std::size_t(y) * std::size_t(own.width) * 4], std::size_t(own.width) * 4);
+                            }
+                        });
+                        const auto name = world_.name + ".Distant" + std::to_string(a) + (kind == 0 ? "" : kind == 1 ? "_n" : "_s") + ".dds";
+                        files[kind] = "Data\\Textures\\Terrain\\" + world_.name + "\\Objects\\" + name;
+                        Write(folder / name, EncodeDds(std::move(whole), kind == 0 && atlas.transparent, threads_, kind == 1, kind > 0));
+                    }
+                }
+            }
+
+            void WriteTiles(const std::filesystem::path& folder, const std::array<int, 2>& corner, const std::vector<int>& area, LodCount& count)
+            {
+                std::filesystem::create_directories(folder);
+                struct Tile
+                {
+                    std::vector<std::pair<std::size_t, const Placement*>> objects;  // and the cell of each
+                };
+                std::map<std::tuple<std::size_t, int, int>, Tile> tiles;  // level, x, y
+                for (const auto& object : placements_) {
+                    const auto& look = object.look->second;
+                    const int x = int(std::floor(object.position[0] / kCell)), y = int(std::floor(object.position[1] / kCell));
+                    for (std::size_t level = 0; level < kLevels; ++level) {
+                        if (look.of[level] < 0 || object.hidden[level]) continue;
+                        // Without a model for this level only what is large enough where it stands.
+                        if (object.look->first.far[level].empty() && look.size * object.scale <
+                            (IsPlant(object.look->first.real) ? std::max(quality_.smallest[level], kSmallestPlant) : quality_.smallest[level])) continue;
+                        const int side = 4 << level;
+                        const auto start = [&](int cell, int from) { return from + int(std::floor(float(cell - from) / float(side))) * side; };
+                        const int west = start(x, corner[0]), south = start(y, corner[1]);
+                        if (!area.empty() && (west > area[2] || south > area[3] || west + side <= area[0] || south + side <= area[1])) continue;
+                        tiles[{ level, west, south }].objects.push_back({ level == 0 ? std::size_t((x - west) * 4 + y - south) : 0, &object });
+                        ++count.objects[level];
+                    }
+                }
+                std::vector<std::pair<const std::tuple<std::size_t, int, int>, Tile>*> jobs;
+                for (auto& tile : tiles) jobs.push_back(&tile);
+                std::vector<std::size_t> triangles(jobs.size());
+                Parallel(jobs.size(), threads_, [&](std::size_t i) {
+                    const auto [level, west, south] = jobs[i]->first;
+                    auto& objects = jobs[i]->second.objects;
+                    std::stable_sort(objects.begin(), objects.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+                    const auto shapes = ShapesOf(objects, level, west, south);
+                    if (shapes.empty()) return;
+                    for (const auto& shape : shapes) triangles[i] += shape.triangles.size();
+                    const int side = 4 << level;
+                    Write(folder / (world_.name + "." + std::to_string(side) + "." + std::to_string(west) + "." + std::to_string(south) + ".bto"),
+                        TileNif(shapes, side, { float(west) * kCell, float(south) * kCell }));
+                });
+                for (std::size_t i = 0; i < jobs.size(); ++i) {
+                    const auto level = std::get<0>(jobs[i]->first);
+                    count.triangles[level] += triangles[i];
+                    count.files[level] += triangles[i] > 0;
+                }
+            }
+
+            std::vector<TileShape> ShapesOf(const std::vector<std::pair<std::size_t, const Placement*>>& objects, std::size_t level, int west, int south) const
+            {
+                const Vec corner{ float(west) * kCell, float(south) * kCell, 0 };
+                using Key = std::tuple<std::uint32_t, std::size_t, bool, bool>;  // toggle, atlas, both sides, coloured
+                std::map<Key, std::vector<TileShape>> shapes;  // the last of each is being filled
+                std::size_t cell = 0;
+                const auto start = [&](std::size_t next) {
+                    for (; cell < next; ++cell) {
+                        for (auto& [key, list] : shapes) for (auto& shape : list) shape.cells[cell + 1] = std::uint32_t(shape.triangles.size());
+                    }
+                };
+                for (const auto& [own, object] : objects) {
+                    start(own);
+                    const auto& look = object->look->second;
+                    for (auto part : look.models[std::size_t(look.of[level])].shapes) {
+                        const auto place = places_.find(SkinOf(part));
+                        if (place == places_.end()) continue;
+                        const auto& [number, r] = place->second;
+                        for (auto& vertex : part.vertices) {
+                            vertex.position = Turned(object->turn, vertex.position);
+                            for (std::size_t c = 0; c < 3; ++c) vertex.position[c] = vertex.position[c] * object->scale + object->position[c] - corner[c];
+                            vertex.normal = Turned(object->turn, vertex.normal);
+                            vertex.tangent = Turned(object->turn, vertex.tangent);
+                            vertex.bitangent = Turned(object->turn, vertex.bitangent);
+                            // Half a pixel from the edge: beside it is another texture.
+                            vertex.uv[0] = (float(r.x) + 0.5f + std::clamp(vertex.uv[0], 0.0f, 1.0f) * float(r.width - 1)) / float(sizes_[number][0]);
+                            vertex.uv[1] = (float(r.y) + 0.5f + std::clamp(vertex.uv[1], 0.0f, 1.0f) * float(r.height - 1)) / float(sizes_[number][1]);
+                        }
+                        DropBuried(part, world_, corner);
+                        const bool holes = holes_[number], colored = part.texture == kWhite;
+                        auto& list = shapes[{ object->toggle, number, part.bothSides || holes, colored }];
+                        const auto open = [&]() -> TileShape& {
+                            auto& shape = list.emplace_back();
+                            shape.textures = atlasNames_[number];
+                            shape.holes = holes;
+                            shape.bothSides = part.bothSides || holes;
+                            shape.colored = colored;
+                            shape.toggle = object->toggle;
+                            return shape;
+                        };
+                        if (list.empty()) open();
+                        std::vector<std::int64_t> index(part.vertices.size(), -1);
+                        for (const auto& triangle : part.triangles) {
+                            if (list.back().vertices.size() + 3 > kMost) {
+                                open();
+                                std::fill(index.begin(), index.end(), -1);
+                            }
+                            auto& shape = list.back();
+                            std::array<std::uint16_t, 3> out;
+                            for (std::size_t k = 0; k < 3; ++k) {
+                                auto& at = index[triangle[k]];
+                                if (at < 0) {
+                                    at = std::int64_t(shape.vertices.size());
+                                    shape.vertices.push_back(part.vertices[triangle[k]]);
+                                }
+                                out[k] = std::uint16_t(at);
+                            }
+                            shape.triangles.push_back(out);
+                        }
+                    }
+                }
+                start(16);
+                std::vector<TileShape> out;
+                for (auto& [key, list] : shapes) {
+                    for (auto& shape : list) if (!shape.triangles.empty()) out.push_back(std::move(shape));
+                }
+                return out;
+            }
+
+            const World& world_;
+            const DistantRecords& records_;
+            const std::vector<AssetSourcePtr> assets_;
+            Materials materials_;
+            Skins skins_;
+            Quality quality_;
+            unsigned threads_;
+            std::map<std::string, std::size_t>& notes_;
+            std::map<LookKey, Look> looks_;
+            std::vector<Placement> placements_;
+            std::map<Skin, std::pair<std::size_t, Place>> places_;
+            std::vector<char> holes_;
+            std::vector<std::array<int, 2>> sizes_;
+            std::vector<std::array<std::string, 3>> atlasNames_;
+        };
+    }
+
+    LodCount WriteObjectLod(const std::filesystem::path& data, const World& world, const std::vector<AssetSourcePtr>& assets,
+        LodDetail detail, const std::vector<int>& area, unsigned threads, std::map<std::string, std::size_t>& notes)
+    {
+        if (!world.distant) throw std::runtime_error("the worldspace was read without its distant models");
+        return Builder(world, assets, detail, threads, notes).Build(data, area);
+    }
+}

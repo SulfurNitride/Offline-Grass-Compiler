@@ -28,6 +28,7 @@ namespace ogc::gamebryo
         bool landOfParent{};             // a worldspace with a parent has the parent's land
         bool keepLandRecord{};           // Land::record instead of Land::opacity
         bool settlements{};              // players build items: World::buildables
+        bool distantModels{};            // World::distant, for Fallout 4
         bool armorModelIsForm{};         // the MODL of an ARMO is a FormID, not a path
         float worldWaterFrom{ 3.4028235e38f };  // a cell's water height from here on: the world's
     };

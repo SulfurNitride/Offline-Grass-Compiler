@@ -39,10 +39,12 @@ namespace ogc::gamebryo
         std::string texture, normals;  // as the model names them; normals only in Fallout
         std::string glow;              // Fallout: what it adds to the light, times the next
         std::array<float, 3> glows{};
+        std::string gloss;             // Fallout 4: red is how much it shines, green how smooth it is
         bool blended{};       // may be see-through
         bool tested{};        // has holes
         bool alpha{};         // has the setting for either, even if switched off
         bool bothSides{}, decal{}, shiny{};  // Fallout only
+        bool poster{};        // Fallout 4: solid, but lies flat on something else
     };
 
     // Throws std::runtime_error when the model cannot be read. `asPlaced`: without the place

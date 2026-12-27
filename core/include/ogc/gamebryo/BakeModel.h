@@ -39,6 +39,7 @@ namespace ogc::gamebryo
         ModelShape shape;  // all of `far`, with its place in the pictures
         Picture picture;
         Picture bumps;     // the way the real surface looks, and in alpha how it shines
+        Picture gloss;     // Fallout 4: ModelShape::gloss of the real one. Else empty
     };
 
     // Where the real one has nothing, the texture of `far` stays. Shapes with `holes` keep

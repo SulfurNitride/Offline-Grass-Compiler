@@ -1,6 +1,8 @@
 // Writes the grass files of Fallout 4, one for each cell.
 #include "ogc/fallout4/Fallout4.h"
 #include "ogc/fallout4/GrassFile.h"
+#include "ogc/fallout4/LandLod.h"
+#include "ogc/fallout4/ObjectLod.h"
 #include "ogc/fallout4/Settlement.h"
 #include "ogc/gamebryo/Objects.h"
 
@@ -31,6 +33,8 @@ namespace
         "  --center X Y --radius N only cells this near\n"
         "  --keep-in-objects       do not check objects\n"
         "  --list-missing FILE     objects without collision, by model\n"
+        "  --lod                   the distant view in place of the grass, below DATA_FOLDER\n"
+        "  --lod-detail DETAIL     high, medium or low (default medium)\n"
         "  --threads N\n";
 
     struct Usage : std::runtime_error
@@ -46,7 +50,8 @@ namespace
         std::vector<std::filesystem::path> plugins;
         std::vector<AssetSourcePtr> assets;
         int centerX{}, centerY{}, radius{ -1 };
-        bool checkObjects{ true };
+        bool checkObjects{ true }, lod{};
+        gamebryo::LodDetail detail{ gamebryo::LodDetail::medium };
         unsigned threads{ std::max(1u, std::thread::hardware_concurrency()) };
     };
 
@@ -60,6 +65,8 @@ namespace
     Options Parse(std::vector<std::string> arguments, const gamebryo::Game& game)
     {
         Options options;
+        // The files of the assets are listed as they are named: this has to be known before.
+        const bool lod = std::find(arguments.begin(), arguments.end(), "--lod") != arguments.end();
         for (std::size_t i = 0; i < arguments.size(); ++i) {
             const auto name = arguments[i];
             const auto text = [&]() -> const std::string& {
@@ -109,16 +116,22 @@ namespace
                 options.radius = int(number(0, 1000));
             } else if (name == "--threads") {
                 options.threads = unsigned(number(1, 1024));
+            } else if (name == "--lod") {
+                options.lod = true;
+            } else if (name == "--lod-detail") {
+                const auto value = text();
+                if (value != "high" && value != "medium" && value != "low") throw Usage(name + ": bad value " + value);
+                options.detail = value == "high" ? gamebryo::LodDetail::high : value == "low" ? gamebryo::LodDetail::low : gamebryo::LodDetail::medium;
             } else if (name == "--keep-in-objects") {
                 options.checkObjects = false;
             } else if (name == "--list-missing") {
                 options.missing = text();
             } else if (name == "--loose") {
                 const auto path = text();
-                source(path, CreateLooseDirectoryAssetSource(path, path));
+                source(path, CreateLooseDirectoryAssetSource(path, path, lod));
             } else if (name == "--ba2") {
                 const auto path = text();
-                source(path, game.openArchive(path, path, 256u * 1024u * 1024u, false));
+                source(path, game.openArchive(path, path, 256u * 1024u * 1024u, lod));
             } else if (name.starts_with("--")) {
                 throw Usage("unknown option " + name);
             } else {
@@ -196,6 +209,31 @@ namespace
             files_ += files;
             Report(std::to_string(plants) + " plants in " + std::to_string(files) + " files; left out: " +
                 std::to_string(blocked) + " in objects, " + std::to_string(dropped) + " over the game's limit");
+        }
+
+        void BuildLod(gamebryo::World& world)
+        {
+            Report(world.name + ": " + std::to_string(world.objects.size()) + " objects");
+            std::vector<int> area;
+            if (options_.radius >= 0) {
+                area = { options_.centerX - options_.radius, options_.centerY - options_.radius,
+                    options_.centerX + options_.radius, options_.centerY + options_.radius };
+            }
+            std::map<std::string, std::size_t> notes;
+            const auto count = fallout4::WriteObjectLod(options_.out, world, options_.assets, options_.detail, area, options_.threads, notes);
+            Notes(notes);
+            Report(std::to_string(count.models) + " distant models, " + std::to_string(count.made) + " of them our own; " +
+                std::to_string(int(count.pixels / 1e6)) + " million pixels");
+            for (std::size_t i = 0; i < count.files.size(); ++i) {
+                Report("tiles of " + std::to_string(4 << i) + " cells: " + std::to_string(count.files[i]) + " files, " +
+                    std::to_string(count.objects[i]) + " objects, " + std::to_string(count.triangles[i]) + " triangles");
+                files_ += count.files[i];
+            }
+            notes.clear();
+            const auto land = fallout4::WriteLandLod(options_.out, game_, world, options_.assets, options_.detail, area, options_.threads, notes);
+            Notes(notes);
+            if (land > 0) Report("tiles of land: " + std::to_string(land));
+            files_ += land * 3;
         }
 
         void Finish()
@@ -312,12 +350,15 @@ namespace
 
 int main(int argc, char** argv)
 try {
-    const auto game = fallout4::Fallout4();
+    auto game = fallout4::Fallout4();
     const auto options = Parse({ argv + 1, argv + argc }, game);
-    std::filesystem::create_directories(options.out / "Grass");
+    game.rules.distantModels = options.lod;
+    game.rules.keepLandRecord = !options.lod;
+    std::filesystem::create_directories(options.lod ? options.out : options.out / "Grass");
     Compiler compiler(game, options);
     gamebryo::LoadWorlds(game, options.plugins, options.worldspace, [&](gamebryo::World world) {
-        if (!world.lands.empty()) compiler.Build(world);
+        if (options.lod) compiler.BuildLod(world);
+        else if (!world.lands.empty()) compiler.Build(world);
     }, Skip);
     compiler.Finish();
     return 0;

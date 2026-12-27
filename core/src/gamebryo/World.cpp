@@ -95,9 +95,20 @@ namespace ogc::gamebryo
             std::string Text(std::uint32_t type) const
             {
                 const auto data = Find(type);
-                if (!data) return {};
-                std::string text(reinterpret_cast<const char*>(data->data()), data->size());
+                return data ? Text(*data) : std::string{};
+            }
+
+            static std::string Text(std::span<const std::byte> data)
+            {
+                std::string text(reinterpret_cast<const char*>(data.data()), data.size());
                 return text.substr(0, text.find('\0'));
+            }
+
+            // Every subrecord in order: its type and its data.
+            template <class Visit>
+            void Each(const Visit& visit) const
+            {
+                for (const auto& field : fields_) visit(field.type, Payload().subspan(field.dataOffset, field.dataSize));
             }
 
         private:
@@ -274,10 +285,12 @@ namespace ogc::gamebryo
                 common.texturePaths[winner.id] = "landscape\\" + texture.value.texture;
             } else if (const auto set = byId.find(resolve(winner.resolved->pluginIndex,
                            data->Value<std::uint32_t>(Tag("TNAM")).value_or(0)));
-                game.landLod == LandLod::nested && set != byId.end() && set->second.record->type == Tag("TXST")) {
-                // Since Fallout 3 it names a set of textures.
+                (game.landLod == LandLod::nested || game.rules.distantModels) && set != byId.end() &&
+                set->second.record->type == Tag("TXST")) {
+                // Since Fallout 3 it names a set of textures. In Fallout 4 that can name a material.
                 if (const auto textures = fields(set->second)) {
-                    common.texturePaths[winner.id] = Lower(textures->Text(Tag("TX00")));
+                    const auto material = game.rules.distantModels ? textures->Text(Tag("MNAM")) : std::string{};
+                    common.texturePaths[winner.id] = Lower(material.empty() ? textures->Text(Tag("TX00")) : material);
                 }
             }
             auto& list = common.textureGrasses[winner.id];
@@ -337,6 +350,58 @@ namespace ogc::gamebryo
                 }
             }
         }
+        std::uint32_t groupKeyword = 0;
+        if (game.rules.distantModels) {
+            auto distant = std::make_shared<DistantRecords>();
+            const auto value = [](std::span<const std::byte> data, std::size_t offset, auto& into) {
+                if (data.size() < offset + sizeof into) return false;
+                std::memcpy(&into, data.data() + offset, sizeof into);
+                return true;
+            };
+            for (const auto type : { Tag("STAT"), Tag("SCOL"), Tag("MSTT"), Tag("ACTI"), Tag("TREE"), Tag("FLOR"), Tag("FURN"), Tag("DOOR"), Tag("CONT") }) {
+                for (const auto& winner : byType[type]) {
+                    const auto data = fields(winner);
+                    if (!data) continue;
+                    const auto plugin = winner.resolved->pluginIndex;
+                    DistantBase base;
+                    base.type = type;
+                    base.name = data->Text(Tag("EDID"));
+                    base.model = Lower(data->Text(Tag("MODL")));
+                    base.materials = resolve(plugin, data->Value<std::uint32_t>(Tag("MODS")).value_or(0));
+                    base.palette = data->Value<float>(Tag("MODC"));
+                    base.distant = (winner.record->flags & 0x8000u) != 0;
+                    base.marker = (winner.record->flags & 0x800004u) != 0;
+                    constexpr std::size_t kPath = 260;
+                    if (const auto list = data->Find(Tag("MNAM")); list && list->size() >= kPath * base.models.size()) {
+                        for (std::size_t i = 0; i < base.models.size(); ++i) base.models[i] = Lower(Fields::Text(list->subspan(i * kPath, kPath)));
+                    }
+                    data->Each([&](std::uint32_t field, std::span<const std::byte> bytes) {
+                        if (type != Tag("SCOL")) return;
+                        std::uint32_t id = 0;
+                        if (field == Tag("ONAM") && value(bytes, 0, id)) base.parts.push_back({ resolve(plugin, id), {} });
+                        if (field != Tag("DATA") || base.parts.empty()) return;
+                        for (std::size_t at = 0; at + 28 <= bytes.size(); at += 28) value(bytes, at, base.parts.back().places.emplace_back());
+                    });
+                    distant->bases.emplace(winner.id, std::move(base));
+                }
+            }
+            for (const auto& winner : byType[Tag("MSWP")]) {
+                const auto data = fields(winner);
+                if (!data) continue;
+                auto& list = distant->swaps[winner.id];
+                data->Each([&](std::uint32_t field, std::span<const std::byte> bytes) {
+                    if (field == Tag("BNAM")) list.push_back({ Lower(Fields::Text(bytes)), {}, {} });
+                    if (list.empty()) return;
+                    if (field == Tag("SNAM")) list.back().to = Lower(Fields::Text(bytes));
+                    if (float row = 0; field == Tag("CNAM") && value(bytes, 0, row)) list.back().palette = row;
+                });
+            }
+            for (const auto& winner : byType[Tag("KYWD")]) {
+                const auto data = fields(winner);
+                if (data && data->Text(Tag("EDID")) == "MultirefLOD") groupKeyword = winner.id;
+            }
+            common.distant = std::move(distant);
+        }
         const auto worldOf = [&](const Winner& winner) {
             return resolve(winner.resolved->pluginIndex, winner.record->worldspaceFormId);
         };
@@ -349,6 +414,8 @@ namespace ogc::gamebryo
             bool opposite;
             std::uint32_t world;  // 0: not an object in a worldspace
             bool distant, important, mastered;
+            bool toggles;  // the distant models of what it is the enable parent of
+            std::uint32_t materials, group;
         };
         constexpr std::uint32_t visibleWhenDistant = 0x8000, highPriority = 0x10000;
         std::map<std::uint32_t, Reference> references;
@@ -361,7 +428,16 @@ namespace ogc::gamebryo
                 Reference reference{ {}, 0, resolve(plugin, data->Value<std::uint32_t>(Tag("XESP")).value_or(0)),
                     (data->Value<std::uint8_t>(Tag("XESP"), 4).value_or(0) & 1) != 0, 0,
                     (winner.record->flags & visibleWhenDistant) != 0, (winner.record->flags & highPriority) != 0,
-                    !headers[plugin].masters.empty() };
+                    !headers[plugin].masters.empty(), (winner.record->flags & 0x100u) != 0,
+                    game.rules.distantModels ? resolve(plugin, data->Value<std::uint32_t>(Tag("XMSP")).value_or(0)) : 0, 0 };
+                if (groupKeyword != 0) {
+                    data->Each([&](std::uint32_t field, std::span<const std::byte> bytes) {
+                        std::array<std::uint32_t, 2> link{};  // keyword and reference
+                        if (field != Tag("XLKR") || bytes.size() < sizeof link) return;
+                        std::memcpy(link.data(), bytes.data(), sizeof link);
+                        if (resolve(plugin, link[0]) == groupKeyword) reference.group = resolve(plugin, link[1]);
+                    });
+                }
                 if (reference.distant) distantBases.insert(resolve(plugin, data->Value<std::uint32_t>(Tag("NAME")).value_or(0)));
                 reference.record.initiallyDisabled = (winner.record->flags & 0x800u) != 0;
                 if (type == Tag("REFR") && wanted.contains(worldOf(winner))) {
@@ -589,7 +665,12 @@ namespace ogc::gamebryo
                     if (!inCity) ++world.notes["reference without a base object"];
                     continue;
                 }
-                if (!enabled(id)) {
+                std::uint32_t toggle = 0;
+                if (game.rules.distantModels && !reference.opposite && base->second.record->type != Tag("LIGH")) {
+                    const auto parent = references.find(reference.parent);
+                    if (parent != references.end() && parent->second.toggles) toggle = reference.parent;
+                }
+                if (toggle == 0 && !enabled(id)) {
                     if (!inCity) ++world.notes["reference disabled at the start"];
                     continue;
                 }
@@ -606,6 +687,12 @@ namespace ogc::gamebryo
                 (inCity ? world.cities[reference.world] : world.objects).push_back({ id, base->second.record->type, model->second,
                     place.position, place.rotationRadians, reference.record.declaredScale, reference.base,
                     reference.distant, reference.important, reference.parent != 0, reference.mastered });
+                auto& object = (inCity ? world.cities[reference.world] : world.objects).back();
+                object.materials = reference.materials;
+                object.toggle = toggle;
+                if (const auto group = references.find(reference.group); reference.group != 0 && group != references.end()) {
+                    object.group = group->second.base;
+                }
             }
             const bool withCities = game.landLod == LandLod::nested && std::any_of(cityOf.begin(), cityOf.end(),
                 [&](const auto& city) { return city.second == space.formId; });

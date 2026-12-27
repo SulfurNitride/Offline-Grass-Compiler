@@ -2,6 +2,7 @@
 #pragma once
 
 #include "ogc/gamebryo/Game.h"
+#include "ogc/gamebryo/World.h"
 #include "ogc/records/WorldspaceRecords.h"
 
 namespace ogc::fallout4
@@ -13,6 +14,9 @@ namespace ogc::fallout4
         game.extension = ".gid";
         game.textureThreshold = 0.005F;
         game.rules.keepLandRecord = true;
+        game.rules.textureLayers = gamebryo::kLayers;
+        game.defaultLandTexture = "landscape\\ground\\commonwealthdefault01_d.dds";  // sDefaultLandDiffuseTexture
+        game.landTextureRepeat = 4096.0f / 12;  // measured in tiles xLODGen made
         game.rules.settlements = true;
         game.rules.armorModelIsForm = true;
         game.rules.worldWaterFrom = kCellWaterDefaultThreshold;

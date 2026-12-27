@@ -189,17 +189,24 @@ namespace ogc::gamebryo
         bounds[2] = (bottom + top) / 2;
         bounds[5] = (top - bottom) / 2;
 
+        const auto box6 = std::string(reinterpret_cast<const char*>(bounds.data()), sizeof bounds);
+        return WithBlocks(nif, directory, { { land, Geometry(mesh, width, std::int32_t(heights), low, high) },
+            { heights, Heights(mesh) }, { box, box6 } });
+    }
+
+    std::string WithBlocks(std::span<const std::byte> nif, const ogc::NifBlockDirectory& directory,
+        const std::map<std::size_t, std::string>& others)
+    {
+        const auto count = directory.Blocks().size();
         const auto text = [&](std::size_t from, std::size_t to) {
             return std::string(reinterpret_cast<const char*>(nif.data()) + from, to - from);
         };
         std::vector<std::string> blocks;
         for (std::size_t i = 0; i < count; ++i) {
             const auto block = *directory.Block(i);
-            blocks.push_back(text(block.dataOffset, block.dataOffset + block.bytes.size()));
+            const auto other = others.find(i);
+            blocks.push_back(other != others.end() ? other->second : text(block.dataOffset, block.dataOffset + block.bytes.size()));
         }
-        blocks[land] = Geometry(mesh, width, std::int32_t(heights), low, high);
-        blocks[heights] = Heights(mesh);
-        blocks[box].assign(reinterpret_cast<const char*>(bounds.data()), sizeof bounds);
 
         // The sizes stand before the strings and the groups; the blocks are next.
         const std::size_t first = directory.Block(0)->dataOffset;

@@ -1,5 +1,5 @@
 // Placement rules and the cache file, on a small made-up world.
-#include "../../../core/src/gamebryo/BakeModel.h"
+#include "ogc/gamebryo/BakeModel.h"
 
 #include "ogc/gamebryo/CacheWriter.h"
 #include "ogc/gamebryo/LandLod.h"
@@ -345,6 +345,28 @@ namespace
         Check(std::abs(red - 26) < 2 && std::abs(blue - 26) < 2, "smaller levels of bumps are the middle, with length 1");
         const auto black = DecodeDds(bytes(EncodeDds(plain({ 0, 0, 0, 255 }), false, 1)));
         Check(black && black->pixels[3] == 255, "black is not transparent");
+
+        // Fallout 4 has files with the format as a number.
+        const auto numbered = [&](std::uint32_t format, const std::array<std::uint8_t, 16>& block) {
+            std::string whole(148, '\0');
+            const auto put = [&](std::size_t at, std::uint32_t value) { std::memcpy(whole.data() + at, &value, 4); };
+            put(0, 0x20534444);
+            put(4, 124);
+            put(12, 4);
+            put(16, 4);
+            put(28, 1);
+            put(80, 4);
+            put(84, 0x30315844);
+            put(128, format);
+            whole.append(reinterpret_cast<const char*>(block.data()), block.size());
+            return DecodeDds(bytes(whole));
+        };
+        // Mode 6: red, blue and alpha have all bits, green only the last.
+        const auto seven = numbered(98, { 0xC0, 0xFF, 0x1F, 0, 0xF8, 0xFF, 0xFF, 0xFF, 1 });
+        Check(seven && seven->pixels[0] == 255 && seven->pixels[1] == 1 && seven->pixels[2] == 255 && seven->pixels[3] == 255, "BC7");
+        const auto five = numbered(83, { 204, 204, 0, 0, 0, 0, 0, 0, 128, 128 });
+        Check(five && five->pixels[0] == 204 && five->pixels[1] == 128 && std::abs(five->pixels[2] - 229) < 3, "BC5, with the third way made up");
+        Check(!numbered(2, {}), "a format we do not know is refused");
 
         // A mast of thin bars, beside a wall: an eighth of its pixels, at any size.
         Picture bars{ 256, 256, std::vector<std::uint8_t>(256 * 256 * 4, 255) };

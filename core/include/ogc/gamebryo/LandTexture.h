@@ -36,7 +36,8 @@ namespace ogc::gamebryo
     // A file with all smaller levels: DXT5 with transparency, or DXT1 without, half the
     // size. Both sides must be powers of two.
     // `normals`: the smaller levels keep length 1, and alpha does not weigh.
-    std::string EncodeDds(Picture picture, bool transparent, unsigned threads, bool normals = false);
+    // `twoChannels`: only red and green, each as good as DXT5's alpha (BC5, for Fallout 4).
+    std::string EncodeDds(Picture picture, bool transparent, unsigned threads, bool normals = false, bool twoChannels = false);
 
     // Makes each of a picture of normals have length 1 again, as after Resized.
     void MakeUnit(Picture& normals);

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New for Fallout 4, in work: `fo4_grass_compiler --lod` makes the distant objects, trees and land of a map from the game's own files. It needs
+  no mod's models and no `.esp`. [How it compares](experiments/E-fo4-object-lod.md).
+- The parts of New Vegas' distant objects that Fallout 4 also uses moved to `LodParts`; New Vegas' output is the same. Textures of
+  Fallout 4 (BC4, BC5, BC7, and archives of textures) are read, with [bcdec](../third_party/bcdec).
 - Fixed for New Vegas: the distant view of a crowded land, such as Fallout 3's in Tale of Two Wastelands, filled the game's memory and
   crashed it. Far objects are coarser, and each map has a limit. [Measured](experiments/E-ttw.md#too-many-points).
 - Far grass in New Vegas is thinned without steps and is now so by default: fewer plants the farther away, and wider ones. At 4K 0.1 to 2.4 ms a

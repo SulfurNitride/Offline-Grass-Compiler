@@ -8,6 +8,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
@@ -51,6 +53,10 @@ namespace ogc::gamebryo
     // Fallout 3 and New Vegas: the file with other land in it, `width` units along.
     // Throws std::runtime_error if it is not a mesh of distant land.
     std::string ReplaceLand(std::span<const std::byte> nif, const LodMesh& mesh, float width);
+
+    // Any NIF since Fallout 3 with other contents in some of its blocks.
+    std::string WithBlocks(std::span<const std::byte> nif, const ogc::NifBlockDirectory& directory,
+        const std::map<std::size_t, std::string>& others);
 
     // Whether the game has distant land for this worldspace.
     bool HasLandLod(const Game& game, const World& world, const std::vector<ogc::AssetSourcePtr>& assets);

@@ -1,12 +1,14 @@
-// Fallout 4's archives (BA2) with files as they are, "GNRL". The ones with
-// textures, "DX10", are not read.
+// Fallout 4's archives (BA2): with files as they are, "GNRL", and with textures in
+// pieces, "DX10".
 #include "ogc/assets/AssetProvider.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <span>
 #include <utility>
 
 #include <zlib.h>
@@ -21,12 +23,20 @@ namespace ogc
         constexpr std::size_t kEntrySize = 36;
         constexpr std::uint32_t kMaximumFiles = 1u << 22;
         constexpr std::uint64_t kMaximumNameBytes = 256u * 1024u * 1024u;
+        constexpr std::size_t kTextureSize = 24, kPieceSize = 24;  // of DX10
+        constexpr int kLargestTexture = 1024;
 
-        struct Entry
+        struct Piece
         {
             std::uint64_t offset{};
             std::uint32_t packed{};  // 0: not compressed
             std::uint32_t size{};
+        };
+
+        struct Entry
+        {
+            std::vector<Piece> pieces;
+            std::vector<std::byte> header;  // of a texture
             std::string sourcePath;
         };
 
@@ -46,6 +56,27 @@ namespace ogc
             stream.seekg(static_cast<std::streamoff>(offset));
             stream.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
             return bool(stream);
+        }
+
+        // A DDS file's header, with the format as its DXGI number.
+        std::vector<std::byte> TextureHeader(std::uint32_t width, std::uint32_t height, std::uint32_t levels, std::uint32_t format)
+        {
+            std::array<std::uint32_t, 37> header{};
+            header[0] = 0x20534444;  // "DDS "
+            header[1] = 124;
+            header[2] = 0x00021007;  // caps, height, width, format, levels
+            header[3] = height;
+            header[4] = width;
+            header[7] = levels;
+            header[19] = 32;
+            header[20] = 4;
+            header[21] = 0x30315844;  // "DX10"
+            header[27] = 0x00401008;
+            header[32] = format;
+            header[33] = 3;  // two dimensions
+            header[35] = 1;
+            const auto bytes = std::as_bytes(std::span(header));
+            return { bytes.begin(), bytes.end() };
         }
 
         class Ba2AssetSource final : public AssetSource
@@ -73,20 +104,29 @@ namespace ogc
                     return failure("BA2 changed after its list was read");
                 }
                 std::ifstream stream(path_, std::ios::binary);
-                std::vector<std::byte> bytes;
-                if (!stream || !ReadRange(stream, entry.offset,
-                        entry.packed != 0 ? entry.packed : entry.size, bytes)) {
-                    return failure("cannot read the file in the BA2");
-                }
-                if (entry.packed != 0) {
-                    std::vector<std::byte> decoded(entry.size);
-                    auto actual = static_cast<uLongf>(entry.size);
-                    if (uncompress(reinterpret_cast<Bytef*>(decoded.data()), &actual,
-                            reinterpret_cast<const Bytef*>(bytes.data()),
-                            static_cast<uLong>(bytes.size())) != Z_OK || actual != entry.size) {
+                if (!stream) return failure("cannot open the BA2");
+                auto bytes = entry.header;
+                for (const auto& piece : entry.pieces) {
+                    std::vector<std::byte> stored;
+                    if (!ReadRange(stream, piece.offset, piece.packed != 0 ? piece.packed : piece.size, stored)) {
+                        return failure("cannot read the file in the BA2");
+                    }
+                    if (piece.packed == 0 && bytes.empty()) {
+                        bytes = std::move(stored);
+                        continue;
+                    }
+                    const auto start = bytes.size();
+                    bytes.resize(start + piece.size);
+                    if (piece.packed == 0) {
+                        std::copy(stored.begin(), stored.end(), bytes.begin() + std::ptrdiff_t(start));
+                        continue;
+                    }
+                    auto actual = static_cast<uLongf>(piece.size);
+                    if (uncompress(reinterpret_cast<Bytef*>(bytes.data() + start), &actual,
+                            reinterpret_cast<const Bytef*>(stored.data()),
+                            static_cast<uLong>(stored.size())) != Z_OK || actual != piece.size) {
                         return failure("BA2 zlib stream is damaged or has the wrong size");
                     }
-                    bytes = std::move(decoded);
                 }
                 return { AssetReadStatus::found, key, std::move(bytes),
                     { AssetSourceKind::bsaArchive, name_,
@@ -102,7 +142,7 @@ namespace ogc
     }
 
     AssetSourceCreateResult CreateBa2AssetSource(std::string sourceName,
-        const std::filesystem::path& archivePath, std::size_t maximumAssetBytes, bool)
+        const std::filesystem::path& archivePath, std::size_t maximumAssetBytes, bool textures)
     {
         const auto failure = [](std::string error) {
             return AssetSourceCreateResult{ {}, std::move(error) };
@@ -121,50 +161,92 @@ namespace ogc
         if (version != 1 && version != 7 && version != 8) {
             return failure("BA2 version " + std::to_string(version) + " is not supported");
         }
-        std::map<std::string, Entry> entries;
         const bool general = std::memcmp(bytes.data() + 8, "GNRL", 4) == 0;
         if (!general && std::memcmp(bytes.data() + 8, "DX10", 4) != 0) {
             return failure("BA2 of an unknown type");
         }
-        if (general) {
-            const auto count = Load<std::uint32_t>(bytes, 12);
-            const auto names = Load<std::uint64_t>(bytes, 16);
-            if (count > kMaximumFiles || names > size || size - names > kMaximumNameBytes ||
-                names < kHeaderSize + std::uint64_t(count) * kEntrySize) {
-                return failure("BA2 list lies outside the file");
-            }
-            std::vector<std::byte> list, text;
-            if (!ReadRange(stream, kHeaderSize, count * kEntrySize, list) ||
-                !ReadRange(stream, names, std::size_t(size - names), text)) {
-                return failure("cannot read the list of the BA2");
-            }
-            std::size_t cursor = 0;
-            for (std::size_t i = 0; i < count; ++i) {
-                if (text.size() - cursor < 2) return failure("BA2 names are cut off");
-                const std::size_t length = Load<std::uint16_t>(text, cursor);
-                cursor += 2;
-                if (text.size() - cursor < length) return failure("BA2 names are cut off");
-                const std::string path(reinterpret_cast<const char*>(text.data()) + cursor, length);
-                cursor += length;
-                const auto separator = path.find_first_of("/\\");
-                if (separator != 6 || !std::equal(path.begin(), path.begin() + 6, "meshes",
-                        [](char a, char b) { return (a >= 'A' && a <= 'Z' ? char(a + 32) : a) == b; })) {
-                    continue;
+        std::map<std::string, Entry> entries;
+        if (!general && !textures) {
+            return { std::make_shared<Ba2AssetSource>(std::move(sourceName), archivePath, size, std::move(entries)), {} };
+        }
+        const auto count = Load<std::uint32_t>(bytes, 12);
+        const auto names = Load<std::uint64_t>(bytes, 16);
+        const std::uint64_t least = general ? kEntrySize : kTextureSize;
+        if (count > kMaximumFiles || names > size || size - names > kMaximumNameBytes ||
+            names < kHeaderSize + std::uint64_t(count) * least) {
+            return failure("BA2 list lies outside the file");
+        }
+        std::vector<std::byte> list, text;
+        if (!ReadRange(stream, names, std::size_t(size - names), text)) return failure("cannot read the list of the BA2");
+        // The list of textures has no size of its own: each says how many pieces follow.
+        stream.seekg(std::streamoff(kHeaderSize));
+        const auto more = [&](std::size_t length) {
+            const auto start = list.size();
+            list.resize(start + length);
+            stream.read(reinterpret_cast<char*>(list.data() + start), std::streamsize(length));
+            return bool(stream);
+        };
+        if (general && !more(count * kEntrySize)) return failure("cannot read the list of the BA2");
+        std::size_t cursor = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            const std::size_t at = general ? i * kEntrySize : 0;
+            if (!general) {
+                list.clear();
+                if (!more(kTextureSize) || !more(Load<std::uint8_t>(list, 13) * kPieceSize)) {
+                    return failure("cannot read the list of the BA2");
                 }
-                const auto normalized = NormalizeDataVirtualPath(path);
-                if (!normalized) {
-                    return failure("bad path in the BA2 '" + path + "': " + normalized.error);
+            }
+            if (text.size() - cursor < 2) return failure("BA2 names are cut off");
+            const std::size_t length = Load<std::uint16_t>(text, cursor);
+            cursor += 2;
+            if (text.size() - cursor < length) return failure("BA2 names are cut off");
+            const std::string path(reinterpret_cast<const char*>(text.data()) + cursor, length);
+            cursor += length;
+            std::string folder = path.substr(0, path.find_first_of("/\\"));
+            for (char& c : folder) c = c >= 'A' && c <= 'Z' ? char(c + 32) : c;
+            if (folder.size() == path.size() || (folder != "meshes" &&
+                    !(textures && (folder == "textures" || folder == "materials" || folder == "lodsettings")))) {
+                continue;
+            }
+            const auto normalized = NormalizeDataVirtualPath(path);
+            if (!normalized) {
+                return failure("bad path in the BA2 '" + path + "': " + normalized.error);
+            }
+            Entry entry;
+            entry.sourcePath = path;
+            if (general) {
+                entry.pieces.push_back({ Load<std::uint64_t>(list, at + 16), Load<std::uint32_t>(list, at + 24),
+                    Load<std::uint32_t>(list, at + 28) });
+            } else {
+                const std::size_t pieces = Load<std::uint8_t>(list, 13);
+                std::uint32_t height = Load<std::uint16_t>(list, 16), width = Load<std::uint16_t>(list, 18);
+                std::uint32_t levels = Load<std::uint8_t>(list, 20);
+                for (std::size_t p = 0; p < pieces; ++p) {
+                    const auto piece = kTextureSize + p * kPieceSize;
+                    const std::uint32_t first = Load<std::uint16_t>(list, piece + 16), last = Load<std::uint16_t>(list, piece + 18);
+                    if (entry.pieces.empty() && p + 1 < pieces && last >= first && last - first + 1 < levels &&
+                        std::max(width, height) > std::uint32_t(kLargestTexture)) {
+                        for (auto level = first; level <= last; ++level) {
+                            width = std::max(width / 2, 1u);
+                            height = std::max(height / 2, 1u);
+                            --levels;
+                        }
+                        continue;
+                    }
+                    entry.pieces.push_back({ Load<std::uint64_t>(list, piece), Load<std::uint32_t>(list, piece + 8),
+                        Load<std::uint32_t>(list, piece + 12) });
                 }
-                const std::size_t at = i * kEntrySize;
-                Entry entry{ Load<std::uint64_t>(list, at + 16), Load<std::uint32_t>(list, at + 24),
-                    Load<std::uint32_t>(list, at + 28), path };
-                const std::uint64_t stored = entry.packed != 0 ? entry.packed : entry.size;
-                if (entry.offset > size || stored > size - entry.offset ||
-                    entry.size > maximumAssetBytes) {
+                entry.header = TextureHeader(width, height, levels, Load<std::uint8_t>(list, 21));
+            }
+            std::uint64_t whole = 0;
+            for (const auto& piece : entry.pieces) {
+                const std::uint64_t stored = piece.packed != 0 ? piece.packed : piece.size;
+                whole += piece.size;
+                if (piece.offset > size || stored > size - piece.offset || whole > maximumAssetBytes) {
                     return failure("a file in the BA2 lies outside it or is too large: " + path);
                 }
-                entries.emplace(normalized.path, std::move(entry));
             }
+            entries.emplace(normalized.path, std::move(entry));
         }
         return { std::make_shared<Ba2AssetSource>(
                      std::move(sourceName), archivePath, size, std::move(entries)), {} };

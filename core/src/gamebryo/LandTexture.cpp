@@ -3,6 +3,9 @@
 #include "ogc/gamebryo/LandLod.h"
 #include "ogc/gamebryo/Objects.h"
 
+#define BCDEC_IMPLEMENTATION
+#define BCDEC_STATIC
+#include <bcdec.h>
 #include <rgbcx.h>
 
 #include <algorithm>
@@ -147,14 +150,69 @@ namespace ogc::gamebryo
         }
     }
 
+    namespace
+    {
+        // The formats of Fallout 4, by DXGI number, in 4 x 4 blocks. Nothing for others.
+        std::optional<Picture> DecodeBlocks(std::span<const std::byte> data, std::uint32_t width, std::uint32_t height, std::uint32_t format)
+        {
+            const bool one = format == 80, two = format == 83, seven = format == 98 || format == 99;
+            const std::size_t size = one ? 8 : 16, across = (width + 3) / 4, down = (height + 3) / 4;
+            if ((!one && !two && !seven) || data.size() < across * down * size) return std::nullopt;
+            Picture picture{ int(width), int(height), std::vector<std::uint8_t>(std::size_t(width) * height * 4) };
+            for (std::size_t block = 0; block < across * down; ++block) {
+                Block pixels{};
+                const auto* from = data.data() + block * size;
+                if (one) rgbcx::unpack_bc4(from, pixels.data());
+                if (two) rgbcx::unpack_bc5(from, pixels.data());
+                if (seven) bcdec_bc7(from, pixels.data(), 16);
+                for (std::size_t i = 0; i < 16; ++i) {
+                    const std::size_t x = block % across * 4 + i % 4, y = block / across * 4 + i / 4;
+                    if (x >= width || y >= height) continue;
+                    auto* pixel = &pixels[i * 4];
+                    if (one) pixel[1] = pixel[2] = pixel[0];
+                    if (two) {
+                        // The third part of a normal. In other pictures nobody reads it.
+                        const float a = float(pixel[0]) / 127.5f - 1, b = float(pixel[1]) / 127.5f - 1;
+                        pixel[2] = std::uint8_t(std::sqrt(std::max(1 - a * a - b * b, 0.0f)) * 127.5f + 127.5f);
+                    }
+                    if (!seven) pixel[3] = 255;
+                    std::memcpy(&picture.pixels[(y * width + x) * 4], pixel, 4);
+                }
+            }
+            return picture;
+        }
+    }
+
     std::optional<Picture> DecodeDds(std::span<const std::byte> file)
     {
         if (file.size() < 128 || std::memcmp(file.data(), "DDS ", 4) != 0) return std::nullopt;
         const auto height = U32(file, 12), width = U32(file, 16);
-        const auto flags = U32(file, 80), code = U32(file, 84), bits = U32(file, 88);
+        auto flags = U32(file, 80), code = U32(file, 84), bits = U32(file, 88);
         if (width == 0 || height == 0 || width > 16384 || height > 16384) return std::nullopt;
+        std::array<std::uint32_t, 4> masks{ U32(file, 92), U32(file, 96), U32(file, 100), U32(file, 104) };
+        std::size_t start = 128;
+        constexpr std::uint32_t ati2 = 0x32495441, bc5 = 0x55354342, ati1 = 0x31495441, bc4 = 0x55344342, dx10 = 0x30315844;
+        if ((flags & 4) && (code == ati2 || code == bc5)) return DecodeBlocks(file.subspan(start), width, height, 83);
+        if ((flags & 4) && (code == ati1 || code == bc4)) return DecodeBlocks(file.subspan(start), width, height, 80);
+        if ((flags & 4) && code == dx10) {
+            start = 148;
+            if (file.size() < start) return std::nullopt;
+            const auto format = U32(file, 128);
+            if (format == 71 || format == 72) code = 0x31545844;
+            else if (format == 74 || format == 75) code = 0x33545844;
+            else if (format == 77 || format == 78) code = 0x35545844;
+            else if (format == 28 || format == 29 || format == 87 || format == 91 || format == 61) {
+                flags = format == 61 ? 0x40 : 0x41;
+                bits = format == 61 ? 8 : 32;
+                masks = { 0xFF, 0xFF00, 0xFF0000, 0xFF000000 };
+                if (format == 87 || format == 91) std::swap(masks[0], masks[2]);
+                if (format == 61) masks = { 0xFF, 0xFF, 0xFF, 0 };
+            } else {
+                return DecodeBlocks(file.subspan(start), width, height, format);
+            }
+        }
         Picture picture{ int(width), int(height), std::vector<std::uint8_t>(std::size_t(width) * height * 4) };
-        const auto data = file.subspan(128);
+        const auto data = file.subspan(start);
         const auto put = [&](std::size_t x, std::size_t y, std::size_t channel, int value) {
             picture.pixels[(y * width + x) * 4 + channel] = std::uint8_t(value);
         };
@@ -191,9 +249,9 @@ namespace ogc::gamebryo
             return picture;
         }
         const std::size_t size = bits / 8;
-        if (!(flags & 0x40) || (size != 3 && size != 4) || data.size() < std::size_t(width) * height * size) return std::nullopt;
+        if (!(flags & 0x40) || (size != 1 && size != 3 && size != 4) || data.size() < std::size_t(width) * height * size) return std::nullopt;
         for (std::size_t c = 0; c < 4; ++c) {
-            const auto mask = U32(file, 92 + 4 * c);
+            const auto mask = masks[c];
             const std::size_t byte = mask == 0xFF ? 0 : mask == 0xFF00 ? 1 : mask == 0xFF0000 ? 2 : 3;
             const bool there = c < 3 || ((flags & 1) && size == 4);
             if (there && byte >= size) return std::nullopt;
@@ -360,8 +418,9 @@ namespace ogc::gamebryo
         }
     }
 
-    std::string EncodeDds(Picture picture, bool transparent, unsigned threads, bool normals)
+    std::string EncodeDds(Picture picture, bool transparent, unsigned threads, bool normals, bool twoChannels)
     {
+        const bool wide = transparent || twoChannels;
         const auto power = [](int side) { return side >= 4 && (side & (side - 1)) == 0; };
         if (!power(picture.width) || !power(picture.height)) throw std::runtime_error("bad size of a texture");
         std::uint32_t levels = 1;
@@ -372,15 +431,19 @@ namespace ogc::gamebryo
         header[2] = 0x000A1007;
         header[3] = std::uint32_t(picture.height);
         header[4] = std::uint32_t(picture.width);
-        const std::size_t blockSize = transparent ? 16 : 8;
-        header[5] = header[3] * header[4] / (transparent ? 1 : 2);
+        const std::size_t blockSize = wide ? 16 : 8;
+        header[5] = header[3] * header[4] / (wide ? 1 : 2);
         header[7] = levels;
         header[19] = 32;
         header[20] = 4;
-        header[21] = transparent ? 0x35545844 : 0x31545844;  // DXT5, DXT1
+        header[21] = twoChannels ? 0x30315844 : transparent ? 0x35545844 : 0x31545844;  // DX10, DXT5, DXT1
         header[27] = 0x00401008;
         PrepareEncoder();
         std::string file(reinterpret_cast<const char*>(header.data()), sizeof header);
+        if (twoChannels) {
+            const std::array<std::uint32_t, 5> more{ 83, 3, 0, 1, 0 };  // BC5, two dimensions, one picture
+            file.append(reinterpret_cast<const char*>(more.data()), sizeof more);
+        }
         const bool holes = transparent && !normals;
         std::vector<float> solid;
         if (holes) {
@@ -406,10 +469,11 @@ namespace ogc::gamebryo
                     Block pixels;
                     for (int i = 0; i < 16; ++i) std::memcpy(&pixels[std::size_t(i) * 4], look(column * 4 + i % 4, int(row) * 4 + i / 4), 4);
                     std::array<std::uint8_t, 16> block{};
-                    if (transparent) rgbcx::encode_bc3(kEffort, block.data(), pixels.data());
-                    const auto opaque = transparent ? std::array<std::uint8_t, 8>{} : EncodeBlock(pixels);
+                    if (twoChannels) rgbcx::encode_bc5(block.data(), pixels.data());
+                    else if (transparent) rgbcx::encode_bc3(kEffort, block.data(), pixels.data());
+                    const auto opaque = wide ? std::array<std::uint8_t, 8>{} : EncodeBlock(pixels);
                     std::memcpy(file.data() + start + (row * std::size_t(across) + std::size_t(column)) * blockSize,
-                        transparent ? block.data() : opaque.data(), blockSize);
+                        wide ? block.data() : opaque.data(), blockSize);
                 }
             });
             if (level + 1 == levels) break;
@@ -623,7 +687,9 @@ namespace ogc::gamebryo
                         }
                         if (repeat < 2) continue;
                         // The pattern of every texture there, as strong as the texture is.
-                        const auto spot = std::size_t(py % repeat * repeat + px % repeat);
+                        const int squares = 64 >> fineness;
+                        const auto along = [&](int pixel) { return int((float(pixel) + 0.5f) * step / look.repeat * float(squares)) % squares; };
+                        const auto spot = std::size_t(along(py) * squares + along(px));
                         const std::array<const float*, 4> corners{ shares[quadrant][point].data(), shares[quadrant][point + 1].data(),
                             shares[quadrant][point + kSide].data(), shares[quadrant][point + kSide + 1].data() };
                         for (std::size_t layer = 0; layer < kTextures; ++layer) {

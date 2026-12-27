@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -56,6 +57,40 @@ namespace ogc::gamebryo
         bool parented{};   // has an enable parent: it can come and go
         bool mastered{};   // the plugin that last changed it has masters
         std::array<float, 3> squeeze{ 1, 1, 1 };  // east, north and up, after all else
+        // With Rules::distantModels:
+        std::uint32_t materials{};  // the swapped materials it names itself, in DistantRecords::swaps
+        std::uint32_t toggle{};     // its distant model is there only while this reference is enabled
+        std::uint32_t group{};      // base object that stands for a group it is in, from afar
+    };
+
+    // Fallout 4: what a base object says about how it looks, and how it looks from afar.
+    struct DistantBase
+    {
+        struct Part  // of merged objects (SCOL)
+        {
+            std::uint32_t base{};
+            std::vector<std::array<float, 7>> places;  // position, rotation in radians, scale
+        };
+        std::uint32_t type{};
+        std::string name;                   // editor id
+        std::string model;
+        std::array<std::string, 4> models;  // for tiles of 4, 8, 16 and 32 cells
+        std::uint32_t materials{};
+        std::optional<float> palette;       // which row of a palette of colours
+        bool distant{}, marker{};
+        std::vector<Part> parts;
+    };
+
+    struct MaterialSwap
+    {
+        std::string from, to;
+        std::optional<float> palette;
+    };
+
+    struct DistantRecords
+    {
+        std::map<std::uint32_t, DistantBase> bases;
+        std::map<std::uint32_t, std::vector<MaterialSwap>> swaps;
     };
 
     struct DistantTree
@@ -85,6 +120,7 @@ namespace ogc::gamebryo
         // and their models: one each. Distant meshes can use them.
         std::vector<std::pair<std::uint32_t, std::string>> standIns;
         std::map<std::uint32_t, std::string> buildables;  // what players can build, and its model
+        std::shared_ptr<const DistantRecords> distant;  // Rules::distantModels
         // Fallout: the colours of placed water (PWAT), by FormID.
         std::map<std::uint32_t, std::array<std::uint8_t, 3>> waterColors;
         // Fallout: those of cells whose water has a height of its own.

@@ -95,7 +95,7 @@ namespace ogc
         std::string_view texturePath);
 
     // Of a file named from the Data folder: a texture, a list of distant objects
-    // (`distantlod`, `lodsettings`), or else a model.
+    // (`distantlod`, `lodsettings`), a material (`materials`), or else a model.
     [[nodiscard]] VirtualAssetPathResult NormalizeDataVirtualPath(
         std::string_view path);
 
@@ -104,7 +104,7 @@ namespace ogc
         std::vector<MemoryAssetEntry> entries);
 
     // The loose root is a Data-style directory. Only files below its direct
-    // `meshes` child, and with `textures` that child, `distantlod` and `lodsettings` too, are indexed. Directory symlinks and file symlinks are not
+    // `meshes` child, and with `textures` that child, `distantlod`, `lodsettings` and `materials` too, are indexed. Directory symlinks and file symlinks are not
     // followed. Callers should keep the selected root stable while it is used.
     [[nodiscard]] AssetSourceCreateResult CreateLooseDirectoryAssetSource(
         std::string sourceName,
@@ -132,8 +132,9 @@ namespace ogc
         const std::filesystem::path& archivePath,
         std::size_t maximumAssetBytes = 256u * 1024u * 1024u,
         bool textures = false);
-    // Fallout 4's BA2, versions 1, 7 and 8: the meshes. An archive with textures
-    // opens and is empty; `textures` has no effect.
+    // Fallout 4's BA2, versions 1, 7 and 8: the meshes. With `textures` also those, as DDS
+    // files whose levels start at 1024 pixels, for that is all the distance needs, and
+    // `lodsettings` and `materials`. Without, an archive with textures opens and is empty.
     [[nodiscard]] AssetSourceCreateResult CreateBa2AssetSource(
         std::string sourceName,
         const std::filesystem::path& archivePath,

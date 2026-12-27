@@ -106,6 +106,7 @@ add_library(
     src/gamebryo/LandLod.cpp
     src/gamebryo/NestedLandLod.cpp
     src/gamebryo/BakeModel.cpp
+    src/gamebryo/LodParts.cpp
     src/gamebryo/NestedObjectLod.cpp
     src/gamebryo/NestedTreeLod.cpp
     src/gamebryo/LandTexture.cpp
@@ -117,6 +118,7 @@ add_library(
 )
 add_library(OfflineGrass::Gamebryo ALIAS offline_grass_gamebryo)
 target_link_libraries(offline_grass_gamebryo PUBLIC OfflineGrass::Core Threads::Threads PRIVATE offline_grass_meshoptimizer offline_grass_rgbcx)
+target_include_directories(offline_grass_gamebryo SYSTEM PRIVATE ../third_party/bcdec)
 if(NOT MSVC)
     target_compile_options(offline_grass_gamebryo PRIVATE -Wall -Wextra -Werror)
 endif()
