@@ -336,6 +336,7 @@ namespace ogc::gamebryo::lod
     {
         constexpr std::size_t kCard = 12;  // triangles at most
         constexpr float kLargest = 1.3f;
+        constexpr std::size_t kTooMany = 14;  // times the triangles wanted of the cards
         constexpr float kBent = 0.15f;        // how far a card may be flattened, of its size
         using Triangles = std::vector<std::array<std::uint32_t, 3>>;
         struct Parts
@@ -408,7 +409,7 @@ namespace ogc::gamebryo::lod
                 }
             }
         }
-        if (cards > crown * 4) return {};
+        if (cards > crown * kTooMany) return {};
         const double share = cards > 0 ? std::clamp(double(crown) / double(cards), 0.5, 1.0) : 1;
         const float larger = std::min(float(1 / std::sqrt(share)), kLargest);
         std::vector<ModelShape> out;

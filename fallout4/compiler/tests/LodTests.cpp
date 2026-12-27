@@ -284,7 +284,7 @@ namespace
         }
         Check(inside, "bark that repeats is stretched");
         Check(widest > 120 && widest < 135, "the cards that are left are larger");
-        Check(gamebryo::lod::ThinnedTree({ tree }, 8, 19, 10).empty(), "none of a tree with too many cards");
+        Check(gamebryo::lod::ThinnedTree({ tree }, 8, 5, 10).empty(), "none of a tree with too many cards");
 
         // One card of ten triangles, bent by a twentieth of its size.
         gamebryo::ModelShape twig;

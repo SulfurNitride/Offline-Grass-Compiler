@@ -118,8 +118,8 @@ namespace ogc::gamebryo::lod
 
     // A tree with the textures it has: `trunk` triangles or some more for its trunk and branches, off by at
     // most `error` units. Of its loose cards, made flat, evenly some: `crown` triangles, but no less than half.
-    // They are larger, to be as dense as all were. Nothing when half would be more than twice `crown`:
-    // then PictureOfTree shows more for less.
+    // They are larger, to be as dense as all were. Nothing when all are more than 14 times `crown`, as
+    // of groups of shrubs: then PictureOfTree shows more for less.
     std::vector<ModelShape> ThinnedTree(std::vector<ModelShape> real, std::size_t trunk, std::size_t crown, float error);
 
     // Some models for afar lack a wing or the roofs of the real one: then ours is better, if it has more.

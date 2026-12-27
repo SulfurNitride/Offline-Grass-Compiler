@@ -35,6 +35,7 @@ namespace ogc::fallout4
             // Units: what has no model for afar is shown in tiles of 4, 8, 16 and 32 cells from this size.
             std::array<float, kLevels> smallest;
             std::size_t mostOfModel;  // triangles of all copies of a model we make, on one map
+            float smallestMade;  // the same at level 8 for cars, signs and the like, which stand out from the land
             std::size_t trunk, crown;  // of a tree at level 4; 0: pictures of it
         };
 
@@ -43,19 +44,22 @@ namespace ogc::fallout4
         Quality QualityOf(LodDetail detail)
         {
             switch (detail) {
-            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 6 }, { 250, 1200, 3000, 6000 }, 120'000, 80, 120 };
-            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1 }, { 700, 2500, 6000, 12000 }, 20'000, 0, 0 };
-            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 3 }, { 400, 1800, 4000, 8000 }, 50'000, 24, 50 };
+            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 6 }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120 };
+            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1 }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0 };
+            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 3 }, { 400, 1800, 4000, 8000 }, 50'000, 450, 24, 50 };
             }
         }
 
         // Of a model we make: triangles it may always have, and how much it may be off: a part of its
         // size, and of its width, or a trunk becomes a spike.
         constexpr std::size_t kFewestOwn = 24;
+        // The same of smaller things at level 8, which are some 20 to 70 pixels wide there.
+        constexpr std::size_t kSmallThing = 40;
+        constexpr float kMostOffSmall = 0.1f, kPaintSmall = 3;
         constexpr float kMostOff = 0.04f, kMostOffWide = 0.12f, kMostOffBark = 0.3f;
         // Plants the game never shows from afar are shown from this size, in units, at each level.
         constexpr std::array<float, kLevels> kSmallestPlant{ 800, 1000, 2200, 1e9f };
-        constexpr int kTreePicture = 128;           // pixels a side
+        constexpr int kTreePicture = 128, kNearTreePicture = 512;  // pixels a side; the near one at level 4
         constexpr double kMostlyHoles = 0.35;       // from here on a part is a lattice
         constexpr std::size_t kMostLatticed = 160;  // triangles of a part that is mostly holes
         constexpr int kLargestLattice = 256;        // pixels
@@ -103,6 +107,15 @@ namespace ogc::fallout4
                 if (path.starts_with(start)) return true;
             }
             for (const char* part : { "\\effects\\", "\\fx", "marker", "lightbeam", "godray", "fogplane", "\\kelp" }) {
+                if (path.find(part) != std::string::npos) return true;
+            }
+            return false;
+        }
+
+        // Rocks and rubble look like the land around them.
+        bool IsOfLand(const std::string& path)
+        {
+            for (const char* part : { "\\rocks\\", "\\forest\\", "mound", "cliff", "rubble" }) {
                 if (path.find(part) != std::string::npos) return true;
             }
             return false;
@@ -285,6 +298,13 @@ namespace ogc::fallout4
                 placements_.push_back({ &look, position, turn, scale, toggle, hidden });
             }
 
+            // Units: from this size on something without a model for this level is shown.
+            float SmallestShown(const std::string& path, std::size_t level) const
+            {
+                if (IsPlant(path)) return kSmallestPlant[level];
+                return level == 1 && !IsOfLand(path) ? quality_.smallestMade : quality_.smallest[level];
+            }
+
             std::vector<ModelShape> Read(const std::string& path, const LookKey& key, bool asPlaced)
             {
                 const auto file = ResolveGrassModelAsset(path, assets_);
@@ -324,7 +344,8 @@ namespace ogc::fallout4
                         if (!drawn) return;
                         LightFromAbove(drawn->shape);
                         // One looks through two pictures: each has less of the twigs' edges.
-                        for (std::size_t i = 3; i < drawn->picture.pixels.size(); i += 4) {
+                        // Up close the edges are sharp, and thin twigs would go.
+                        for (std::size_t i = 3; level > 0 && i < drawn->picture.pixels.size(); i += 4) {
                             drawn->picture.pixels[i] = std::uint8_t(drawn->picture.pixels[i] * 3 / 4);
                         }
                         Model model;
@@ -338,7 +359,7 @@ namespace ogc::fallout4
                         Model model;
                         if (quality_.crown > 0) model.shapes = ThinnedTree(bare, quality_.trunk, quality_.crown, WidthOf(bare) * kMostOffBark);
                         for (auto& shape : model.shapes) for (auto& vertex : shape.vertices) vertex.color = { 255, 255, 255 };
-                        if (model.shapes.empty()) picture(0, kTreePicture * 2);
+                        if (model.shapes.empty()) picture(0, kNearTreePicture);
                         else add(0, std::move(model));
                     }
                     // Farther away it is less than 100 pixels high: two pictures of it do.
@@ -374,7 +395,14 @@ namespace ogc::fallout4
                     return;
                 }
                 for (std::size_t level = 0; level < kLevels; ++level) {
-                    if (look.of[level] >= 0 || look.size * scale < quality_.smallest[level]) continue;
+                    if (look.of[level] >= 0 || look.size * scale < SmallestShown(key.real, level)) continue;
+                    if (level == 1 && look.of[0] >= 0 && look.size * scale < quality_.smallest[1]) {
+                        if (auto small = SmallThing(key, real, scale, int(look.models.size()))) {
+                            look.of[1] = int(look.models.size());
+                            look.models.push_back(std::move(*small));
+                            continue;
+                        }
+                    }
                     // The one for nearer does, if there is one.
                     if (level > 0 && look.of[level - 1] >= 0) {
                         look.of[level] = look.of[level - 1];
@@ -393,6 +421,28 @@ namespace ogc::fallout4
                     look.of[level] = int(look.models.size());
                     look.models.push_back(std::move(model));
                 }
+            }
+
+            // A few triangles with a small picture; none for what is mostly holes.
+            std::optional<Model> SmallThing(const LookKey& key, const std::vector<ModelShape>& real, float scale, int number)
+            {
+                auto shapes = real;
+                std::erase_if(shapes, [&](const ModelShape& shape) { return shape.decal || shape.poster || MostlyHoles(shape); });
+                Model model;
+                PaintModel(shapes, assets_, model.notes);
+                const float most = SizeOf(shapes) * kMostOffSmall;
+                for (float error = most / 8; error <= most; error *= 1.5f) {
+                    auto next = SimplifiedModel(shapes, error, kFewestOwn, true);
+                    if (next.empty()) break;
+                    model.shapes = std::move(next);
+                    if (model.shapes[0].triangles.size() <= kSmallThing) break;
+                }
+                if (model.shapes.empty()) return std::nullopt;
+                model.made = true;
+                auto detail = quality_.detail;
+                detail.paint *= kPaintSmall;
+                PaintAnew(model, Name(key, number), real, scale, skins_, detail);
+                return model;
             }
 
             // Not of the whole texture: a frame often shares it with solid things.
@@ -578,7 +628,7 @@ namespace ogc::fallout4
                         if (look.of[level] < 0 || object.hidden[level]) continue;
                         // Without a model for this level only what is large enough where it stands.
                         if (object.look->first.far[level].empty() && look.size * object.scale <
-                            (IsPlant(object.look->first.real) ? kSmallestPlant : quality_.smallest)[level]) continue;
+                            SmallestShown(object.look->first.real, level)) continue;
                         const int side = 4 << level;
                         const auto start = [&](int cell, int from) { return from + int(std::floor(float(cell - from) / float(side))) * side; };
                         const int west = start(x, corner[0]), south = start(y, corner[1]);
