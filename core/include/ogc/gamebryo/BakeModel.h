@@ -54,7 +54,7 @@ namespace ogc::gamebryo
     // The real surface may be 1/`reach` of the size of `far` away.
     // Nothing when `far` has too many separate faces, or nothing of `real` is near them.
     std::optional<Baked> BakeModel(const std::vector<ModelShape>& far, const std::vector<char>& holes,
-        const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest, float reach = 16);
+        const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest, float reach = 16, bool fill = false);
 
     // How much of what one sees of `real` from around it and above, 0 to 1, has nothing of `far`
     // within `near` units.

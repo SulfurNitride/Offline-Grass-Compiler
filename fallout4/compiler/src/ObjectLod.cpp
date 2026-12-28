@@ -46,15 +46,17 @@ namespace ogc::fallout4
 
         // Rims of the round towers are up to 60 units outside the game's model for afar, which is 700 large.
         constexpr float kReach = 10;
+        // Units: a chimney is less than 150 from the flat card the game has for it.
+        constexpr float kBeside = 40;
 
         // A pixel at 4K is some 4 units where distant objects begin, 26 where tiles of 8 cells do, and
         // 48 where those of 16 do, with the game's farthest settings.
         Quality QualityOf(LodDetail detail)
         {
             switch (detail) {
-            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 1, kReach }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120, 0.5, 1u << 28 };
-            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1, kReach }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0, 0.5, 1u << 26 };
-            default: return { { 0, 6, 24, 16, 512, 0, 0, 0, 0, 1024, 1, kReach }, { 400, 1800, 4000, 8000 }, 50'000, 450, 24, 30, 0.35, 1u << 27 };
+            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 1, kReach, kBeside, true }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120, 0.5, 1u << 28 };
+            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1, kReach, kBeside, true }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0, 0.5, 1u << 26 };
+            default: return { { 0, 6, 24, 16, 1024, 0, 0, 0, 0, 1024, 1, kReach, kBeside, true }, { 400, 1800, 4000, 8000 }, 50'000, 450, 24, 30, 0.35, 1u << 28 };
             }
         }
 
@@ -67,6 +69,8 @@ namespace ogc::fallout4
         constexpr float kMostOff = 0.04f, kMostOffWide = 0.12f, kMostOffBark = 0.15f;
         // Plants the game never shows from afar are shown from this size, in units, at each level.
         constexpr std::array<float, kLevels> kSmallestPlant{ 800, 1000, 2200, 1e9f };
+        constexpr float kLow = 1;  // of its width: lower plants are no pictures near by
+        constexpr float kSmallestPaving = 150;
         constexpr int kTreePicture = 128, kNearTreePicture = 512;  // pixels a side; the near one at level 4
         constexpr double kMostlyHoles = 0.35;       // from here on a part is a lattice
         constexpr std::size_t kMostLatticed = 160;  // triangles of a part that is mostly holes
@@ -131,6 +135,26 @@ namespace ogc::fallout4
         }
 
         bool IsBush(const std::string& path) { return path.find("\\plants\\") != std::string::npos; }
+
+        // Slabs, kerbs and paths: each is small, but they lie side by side and are seen as one.
+        bool IsPaving(const std::string& path)
+        {
+            for (const char* part : { "\\sidewalks\\", "\\roads\\", "\\rwpiecesw" }) {
+                if (path.find(part) != std::string::npos) return true;
+            }
+            return false;
+        }
+
+        // Two crossed pictures of a hedge are a cross, seen from above.
+        bool IsLow(const std::vector<ModelShape>& shapes)
+        {
+            Vec low{ 1e9f, 1e9f, 1e9f }, high{ -1e9f, -1e9f, -1e9f };
+            for (const auto& shape : shapes) for (const auto& vertex : shape.vertices) for (std::size_t c = 0; c < 3; ++c) {
+                low[c] = std::min(low[c], vertex.position[c]);
+                high[c] = std::max(high[c], vertex.position[c]);
+            }
+            return high[2] - low[2] < kLow * std::max(high[0] - low[0], high[1] - low[1]);
+        }
 
         // Rocks and rubble look like the land around them.
         bool IsOfLand(const std::string& path)
@@ -345,6 +369,7 @@ namespace ogc::fallout4
             float SmallestShown(const std::string& path, std::size_t level) const
             {
                 if (IsPlant(path)) return kSmallestPlant[level];
+                if (level < 2 && IsPaving(path)) return kSmallestPaving;
                 return level == 1 && !IsOfLand(path) ? quality_.smallestMade : quality_.smallest[level];
             }
 
@@ -401,8 +426,13 @@ namespace ogc::fallout4
                     if (shown(0)) {
                         Model model;
                         // Bushes are a tangle of cards: a picture of them looks the same, with a thirtieth of the triangles.
-                        if (quality_.crown > 0 && !IsBush(key.real)) {
+                        if (quality_.crown > 0 && (!IsBush(key.real) || IsLow(bare))) {
                             model.shapes = ThinnedTree(bare, quality_.trunk, quality_.crown, WidthOf(bare) * kMostOffBark, quality_.fewestTwigs);
+                        }
+                        // A dense hedge has more twigs than a tree may.
+                        for (const std::size_t more : { 3, 6 }) {  // times the twigs of a tree
+                            if (!model.shapes.empty() || quality_.crown == 0 || !IsLow(bare)) break;
+                            model.shapes = ThinnedTree(bare, quality_.trunk, quality_.crown * more, WidthOf(bare) * kMostOffBark, quality_.fewestTwigs / double(more));
                         }
                         for (auto& shape : model.shapes) for (auto& vertex : shape.vertices) vertex.color = { 255, 255, 255 };
                         if (model.shapes.empty()) picture(0, kNearTreePicture);
@@ -627,6 +657,22 @@ namespace ogc::fallout4
                 return name + "|" + std::to_string(key.materials) + "|" + std::to_string(key.palette) + "|" + std::to_string(number);
             }
 
+            // Square units that the whole texture covers on it.
+            static double SurfaceOf(const ModelShape& shape)
+            {
+                double surface = 0, texture = 0;
+                for (const auto& t : shape.triangles) {
+                    const auto &a = shape.vertices[t[0]], &b = shape.vertices[t[1]], &c = shape.vertices[t[2]];
+                    std::array<double, 3> e{}, f{};
+                    for (std::size_t i = 0; i < 3; ++i) e[i] = double(b.position[i]) - a.position[i], f[i] = double(c.position[i]) - a.position[i];
+                    const double x = e[1] * f[2] - e[2] * f[1], y = e[2] * f[0] - e[0] * f[2], z = e[0] * f[1] - e[1] * f[0];
+                    surface += std::sqrt(x * x + y * y + z * z) / 2;
+                    texture += std::abs((double(b.uv[0]) - a.uv[0]) * (double(c.uv[1]) - a.uv[1]) - (double(c.uv[0]) - a.uv[0]) * (double(b.uv[1]) - a.uv[1])) / 2;
+                }
+                constexpr double kLeast = 0.01;  // of the texture
+                return surface / std::max(texture, kLeast);
+            }
+
             static Skin SkinOf(const ModelShape& shape) { return { shape.texture, shape.alpha }; }
 
             // All in one atlas. What does not fit loses detail where one sees the least of it for its pixels.
@@ -670,11 +716,11 @@ namespace ogc::fallout4
                     for (std::size_t number = 0; number < look.models.size(); ++number) {
                         auto& model = look.models[number];
                         const auto nearest = std::find(look.of.begin(), look.of.end(), int(number)) - look.of.begin();
-                        const double size = double(look.size) * look.largest / double(1 << nearest);
+                        const double size = double(look.largest) / double(1 << nearest);
                         for (const auto& shape : model.shapes) {
                             if (shape.texture == kWhite) continue;
                             sources.try_emplace(SkinOf(shape), Source{ shape.normals, shape.gloss, shape.texture.starts_with(kPainted) ? &model : nullptr });
-                            weights[SkinOf(shape)] += size * size * std::sqrt(double(look.copies));
+                            weights[SkinOf(shape)] += SurfaceOf(shape) * size * size * std::sqrt(std::sqrt(double(look.copies)));
                         }
                     }
                 }

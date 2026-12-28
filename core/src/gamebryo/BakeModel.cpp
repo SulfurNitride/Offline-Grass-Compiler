@@ -15,6 +15,7 @@ namespace ogc::gamebryo
         constexpr std::size_t kMostKept = std::size_t(512) << 20;  // bytes of textures
         constexpr std::size_t kMostCharts = 4000;
         constexpr float kDeep = 16.0f, kBeside = 4.0f;  // units
+        constexpr float kFinest = 0.5f;    // of the units to a pixel asked for, where there is room
         constexpr float kSteepest = 0.2f;  // up against sideways, of a painted normal
         constexpr int kSpace = 2;  // pixels around a chart
 
@@ -490,7 +491,7 @@ namespace ogc::gamebryo
     }
 
     std::optional<Baked> BakeModel(const std::vector<ModelShape>& far, const std::vector<char>& holes,
-        const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest, float reach)
+        const std::vector<ModelShape>& real, Skins& skins, float unitsPerPixel, int largest, float reach, bool fill)
     {
         const RealModel surface(real, skins);
         decltype(RealModel::Hit::triangle) nearLast{};  // what the pixel before was nearest to
@@ -570,6 +571,16 @@ namespace ogc::gamebryo
         for (const auto& chart : charts) bottomRow = std::max(bottomRow, chart.y + chart.height);
         int tall = side;
         while (tall > 8 && tall / 2 >= bottomRow) tall /= 2;
+        // What is left of the picture is of use too.
+        while (fill && units > unitsPerPixel * kFinest) {
+            auto finer = charts;
+            if (!Arrange(finer, units * 0.95f, side)) break;
+            int bottom = 0;
+            for (const auto& chart : finer) bottom = std::max(bottom, chart.y + chart.height);
+            if (bottom > tall) break;
+            charts = std::move(finer);
+            units *= 0.95f;
+        }
 
         std::array<float, 3> low{ 1e30f, 1e30f, 1e30f }, high{ -1e30f, -1e30f, -1e30f };
         for (const auto& face : faces) {

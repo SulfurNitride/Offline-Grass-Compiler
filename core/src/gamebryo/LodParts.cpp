@@ -261,7 +261,7 @@ namespace ogc::gamebryo::lod
             out.ours.push_back(shape);
             out.holes.push_back(clear > kFewHoles);
         }
-        if (!out.ours.empty()) out.baked = BakeModel(out.ours, out.holes, real, skins, detail.paint / std::max(scale, 0.1f), detail.largestPaint, detail.reach);
+        if (!out.ours.empty()) out.baked = BakeModel(out.ours, out.holes, real, skins, detail.paint / std::max(scale, 0.1f), detail.largestPaint, detail.reach, detail.fillPaint);
         return out;
     }
 
@@ -509,7 +509,7 @@ namespace ogc::gamebryo::lod
         std::erase_if(shapes, [](const ModelShape& shape) { return shape.texture.empty() || shape.decal; });
         const float size = SizeOf(shapes);
         if (size * scale < kSmallest) return;
-        const float near = std::max(kBesideReal / scale, size * kPartOfReal);
+        const float near = std::max(detail.beside / scale, size * kPartOfReal);
         const double lacking = Lacking(model.shapes, shapes, skins, near);
         if (lacking < kMostLacking) return;
         PaintModel(shapes, assets, model.notes);

@@ -40,6 +40,9 @@ threads): 2.5 GB, before compression. Maps without a `lodsettings` file have no 
 - **Ponds.** The game's files for afar have the water of cells only. Ponds and creeks are squares and circles of water (`Water1024.nif`, `WaterCircle1024.nif`)
   placed at heights of their own, 305 pieces in the Commonwealth and 113 in Nuka-World: from afar they were dry, in the game and in the packs. We add
   them to the file of the land, cut at the borders of cells, and sink the land under them by 128 units as under other water. They have the colour of the map's distant water, not their own.
+- **Paving** (`sidewalks`, `roads`, `rwpiecesw…`) is shown from 150 units: each slab is small, but a courtyard of them is not.
+- **Chimneys.** The game's models for afar have flat cards for them. A real part counted as shown with anything within 150 units, so they stayed. Now it is 40.
+- Low, wide plants keep twigs near by: two crossed pictures of a hedge are a dark cross, seen from above. Pictures are for those higher than wide.
 - Left out: effects, kelp, markers and actors, known **by the folder or name** of their model.
 - No faces under the land.
 
@@ -51,8 +54,11 @@ after some 15 s. In another, where only the first atlas had the game's name, tha
 after 15 s. **Inference:** the others are streamed like any texture, from the level an eighth as large. With all in the one atlas everything
 was sharp after 1.5 s.
 
-- 8,192 by 8,192 pixels at Low, 16,384 by 8,192 at Medium and 16,384 by 16,384 at High; smaller when less is needed. DXT5, for some of it has holes.
-- What does not fit is halved, first what one sees least of for its pixels: size and number of copies count.
+- 8,192 by 8,192 pixels at Low, 16,384 by 16,384 at Medium and High; smaller when less is needed. DXT5, for some of it has holes.
+- What does not fit is halved, first what one sees least of for its pixels. That is the surface the texture is on, times the fourth root of the number of copies.
+  Until 2026-12-27 it was the size of the object squared times the square root of the copies, in half the atlas: the ruined houses of Sanctuary, of which there
+  are one or two each, had 128 by 64 pixels instead of 512 by 256, and were a blur.
+- A picture's side is a power of two. What is left of it makes the picture finer, up to twice. The largest is 1,024 at Medium, for the bridge at Sanctuary.
 - Equal pictures are there once. Places in the texture are from -0.5 to 0.5, where half floats are finer.
 
 Pictures of ours taken before 2026-12-27 may show this blur, and comparisons made with them are too hard on ours.
@@ -97,15 +103,15 @@ differ by up to 0.7 between times of the day, but by some 0.05 when runs follow 
 
 | Place | Without packs | Packs | Ours |
 |---|---|---|---|
-| Boston from Diamond City | 4.35 | 4.95 | 5.17 |
-| Sanctuary, south-east | 6.22 | 6.64 | 6.93 |
-| Concord, south | 6.58 | 7.15 | 7.46 |
-| Glowing Sea | 4.81 | 5.07 | 5.20 |
-| Coast | 5.39 | 5.99 | 6.05 |
-| Far Harbor, the town | 5.57 | 6.25 | 6.37 |
-| Far Harbor, north | 5.10 | 4.68 and 6.00 | 4.93 and 5.51 |
-| Nuka-World | 5.26 | 5.66 | 5.92 |
-| Nuka-World, west | 4.57 | 4.97 | 5.16 |
+| Boston from Diamond City | 4.35 | 4.82 | 5.24 |
+| Sanctuary, south-east | 6.22 | 6.52 | 6.86 |
+| Concord, south | 6.58 | 6.94 | 7.44 |
+| Glowing Sea | 4.81 | 4.97 | 5.11 |
+| Coast | 5.39 | 5.80 | 6.16 |
+| Far Harbor, the town | 5.57 | 6.17 | 6.26 |
+| Far Harbor, north | 5.10 | 5.14 | 5.03 and 5.72 |
+| Nuka-World | 5.26 | 5.57 | 5.89 |
+| Nuka-World, west | 4.57 | 4.87 | 5.21 |
 
 Building the Commonwealth takes 80 s with 16 threads, Far Harbor and Nuka-World some 30 s each. Far Harbor's north varies most: 4.31 to 5.62 ms with the packs, 5.05 to 6.11 with ours. At 1080p ours took 2.51 ms there and the packs 2.31.
 
@@ -118,7 +124,8 @@ Then with parts left out, the difference to the packs at the same four places wa
 objects. A graphics card keeps the last points it worked out. Our land made it work out 2.57 for each triangle, as its triangles were in the order they were
 made in; the game's land needs 0.66 and the packs' 2.18. In a better order (`OrderForDrawing`) it is 0.61, and the picture is the same: some 0.1 ms less.
 Objects went from 1.64 to 1.47 only: most of their points have a texture place or a normal of their own. Fewer triangles for land at levels 8 to 32, by
-twice the error, gave nothing more, so it stays as fine as it was. What is left is the objects: there are more of them.
+twice the error, gave nothing more, so it stays as fine as it was. What is left is the objects: there are more of them. Later the same day paving, real chimneys, twigs of hedges and
+the larger atlas took some 0.1 ms of that again, for 30.4 million triangles; the table has these.
 
 The three qualities, for the Commonwealth, before compression, measured before small things were shown
 at level 8 (Medium is 2.5 GB with them). Trees at Low are pictures at every level:
@@ -134,7 +141,7 @@ The Windows program wrote the same bytes as the Linux one for a part of the Comm
 
 ## Open
 
-- The time a frame more than the packs: 0.06 to 0.31 ms.
+- The time a frame more than the packs: 0.1 to 0.5 ms.
 - High and Low have not been measured since there is one atlas.
 - What is mirrored is only a mean colour: it does not move with the view.
 - Not played with yet, and the window was tested outside Mod Organizer only.
