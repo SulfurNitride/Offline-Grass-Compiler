@@ -1,12 +1,15 @@
 // The distant view: materials, and what is read of a model.
+#include "ogc/fallout4/DistantWater.h"
 #include "ogc/fallout4/LandLod.h"
 #include "ogc/fallout4/LodModel.h"
 #include "ogc/fallout4/Material.h"
 #include "ogc/fallout4/ObjectLod.h"
+#include "ogc/gamebryo/DrawOrder.h"
 #include "ogc/gamebryo/LandTexture.h"
 #include "ogc/gamebryo/LodParts.h"
 #include "ogc/grass/Half.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <iostream>
@@ -298,6 +301,82 @@ namespace
         Check(refused, "land of another layout is refused");
     }
 
+    void TestPonds()
+    {
+        // A square over the border of two cells, 400 up.
+        const std::vector<fallout4::PlacedWater> water{ { { 3584, 512, 400 }, { 4608, 512, 400 }, { 4608, 1536, 400 }, { 3584, 1536, 400 } } };
+        gamebryo::LodLand land;
+        land.cells = 4;
+        land.heights.assign(129 * 129, 300);
+        land.heights[8 * 129 + 30] = 500;  // an island
+        fallout4::SinkUnder(water, land, 0, 0);
+        Check(land.heights[8 * 129 + 29] == 172 && land.heights[8 * 129 + 30] == 500 && land.heights[8 * 129 + 20] == 300, "only the land under a pond sinks");
+
+        std::string root(72, '\0'), shape(100, '\0'), bound, box;
+        for (const auto number : { 0u, 2u, 1u }) Put(root, number);
+        Put(bound, 3u);
+        for (const float value : { 8192.0f, 8192.0f, 0.0f, 8192.0f, 8192.0f, 100.0f }) Put(box, value);
+        const auto file = Nif({ { "BSMultiBoundNode", root }, { "BSTriShape", shape }, { "BSMultiBound", bound }, { "BSMultiBoundAABB", box } });
+        Check(fallout4::AddWater(file, water, 40, 40, 4) == file, "a tile without ponds stays");
+        const auto one = fallout4::AddWater(file, water, 0, 0, 4), two = fallout4::AddWater(one, water, 0, 0, 4);
+        const auto first = DecodeFallout4NifBlockDirectory(Bytes(one)), second = DecodeFallout4NifBlockDirectory(Bytes(two));
+        Check(first && second, "tiles with ponds read back");
+        if (!first || !second) return;
+        const auto nodes = [](const NifBlockDirectory& directory) {
+            std::size_t count = 0;
+            for (std::size_t i = 0; i < directory.Blocks().size(); ++i) count += directory.Block(i)->type == "BSMultiBoundNode";
+            return count;
+        };
+        Check(first.directory.Blocks().size() == 9 && second.directory.Blocks().size() == 11 && nodes(second.directory) == 2, "all water is in one node");
+        float bounds[6];
+        std::memcpy(bounds, first.directory.Block(3)->bytes.data(), sizeof bounds);
+        Check(bounds[2] + bounds[5] == 400, "the box holds the pond");
+        const auto pond = first.directory.Block(5)->bytes;
+        std::uint32_t parts[8];
+        std::memcpy(parts, pond.data() + pond.size() - 16 * 16, 16);
+        std::memcpy(parts + 4, pond.data() + pond.size() - 16 * 12, 16);
+        Check(parts[1] == 2 && parts[4] == 6 && parts[5] == 2, "each cell has its part");
+    }
+
+    void TestOrder()
+    {
+        // A field of 20 by 20 squares, its triangles in a bad order, and a point too many.
+        std::vector<int> points;
+        std::vector<std::array<std::uint16_t, 3>> triangles;
+        for (int i = 0; i < 442; ++i) points.push_back(i);
+        for (int i = 0; i < 800; ++i) {
+            const int at = i * 367 % 800, corner = at / 2 % 20 + at / 40 * 21;
+            if (at % 2) triangles.push_back({ std::uint16_t(corner), std::uint16_t(corner + 1), std::uint16_t(corner + 22) });
+            else triangles.push_back({ std::uint16_t(corner), std::uint16_t(corner + 22), std::uint16_t(corner + 21) });
+        }
+        const auto same = [&] {
+            std::vector<std::array<int, 3>> out;
+            for (const auto& t : triangles) {
+                std::array<int, 3> corners{ points[t[0]], points[t[1]], points[t[2]] };
+                std::rotate(corners.begin(), std::min_element(corners.begin(), corners.end()), corners.end());
+                out.push_back(corners);
+            }
+            std::sort(out.begin(), out.end());
+            return out;
+        };
+        const auto worked = [&] {  // points a card with room for 16 works out
+            std::vector<int> kept;
+            std::size_t count = 0;
+            for (const auto& t : triangles) for (const int point : t) {
+                if (std::find(kept.begin(), kept.end(), point) != kept.end()) continue;
+                ++count;
+                kept.push_back(point);
+                if (kept.size() > 16) kept.erase(kept.begin());
+            }
+            return count;
+        };
+        const auto before = same();
+        const auto had = worked();
+        gamebryo::OrderForDrawing(points, triangles);
+        Check(points.size() == 441 && same() == before, "the same triangles, facing the same way");
+        Check(worked() * 2 < had && worked() < 800, "in an order that is drawn faster");
+    }
+
     void TestTree()
     {
         // A trunk of 32 triangles whose bark is there eight times, and 40 cards of two triangles.
@@ -399,6 +478,8 @@ int main()
     TestLooks();
     TestTile();
     TestSwaps();
+    TestPonds();
+    TestOrder();
     TestLand();
     TestTree();
     TestUnlike();

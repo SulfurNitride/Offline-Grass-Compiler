@@ -1,7 +1,9 @@
 // The game's own files are kept but for the land in them, as in New Vegas: they also hold the
 // distant water and name the textures.
+#include "ogc/fallout4/DistantWater.h"
 #include "ogc/fallout4/LandLod.h"
 #include "ogc/fallout4/Material.h"
+#include "ogc/gamebryo/DrawOrder.h"
 #include "ogc/gamebryo/LandTexture.h"
 #include "ogc/gamebryo/Objects.h"
 #include "ogc/grass/Half.h"
@@ -198,6 +200,7 @@ namespace ogc::fallout4
         ResolveMaterials(world, assets, notes);
         const auto look = LoadLandLook(game, world, assets);
         for (const auto& [note, times] : look.notes) notes[note] += times;
+        const auto water = WaterOf(world);
         // The big ones first: none is left for one thread at the end.
         std::reverse(tiles.begin(), tiles.end());
         std::mutex lock;
@@ -207,11 +210,13 @@ namespace ogc::fallout4
             const auto& tile = tiles[i];
             const auto& level = *tile.level;
             const auto old = ResolveGrassModelAsset(MeshPath(world, tile.name), assets);
-            const auto mesh = SimplifyLand(LandOfQuad(world, {}, {}, tile.x, tile.y, level.cells),
-                level.triangles / fewer, level.flatEnough * rougher);
+            auto land = LandOfQuad(world, {}, {}, tile.x, tile.y, level.cells);
+            SinkUnder(water, land, tile.x, tile.y);
+            auto mesh = SimplifyLand(land, level.triangles / fewer, level.flatEnough * rougher);
+            OrderForDrawing(mesh.vertices, mesh.triangles);
             std::string btr;
             try {
-                btr = ReplaceLand(old.bytes, mesh, level.cells);
+                btr = AddWater(ReplaceLand(old.bytes, mesh, level.cells), water, tile.x, tile.y, level.cells);
             } catch (const std::runtime_error& error) {
                 const std::scoped_lock hold(lock);
                 ++notes["distant land left as it is: " + tile.name + ": " + error.what()];

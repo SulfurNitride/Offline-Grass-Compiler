@@ -87,6 +87,8 @@ The goal: everything xLODGen does for New Vegas, and better. Objects may need th
 
 Each is compared with xLODGen in game. [Land](experiments/E-fnv-land-lod.md), [objects](experiments/E-fnv-object-lod.md) and [trees](experiments/E-fnv-tree-lod.md) so far.
 
+Its land and objects could be put in the order a graphics card draws fastest, as Fallout 4's are (`OrderForDrawing`): not measured there yet.
+
 ## Later
 
 LOD generation (Oblivion's [land](experiments/E-oblivion-land-lod.md) and [objects](experiments/E-oblivion-object-lod.md) are

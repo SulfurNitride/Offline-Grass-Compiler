@@ -22,6 +22,8 @@
 - Objects no longer miss in Fallout 4's distance because a plugin gives them a material that does not exist, as the game's own do for 3,529 of them, such
   as roofs in Nuka-World. Ruins, bottles and other things with holes are no longer closed from afar. Fences with recoloured paint have holes of the right size.
 - Fallout 4's distant bushes are pictures and trees have a third fewer triangles: 0.1 ms less a frame, and they look the same.
+- Ponds and creeks have water in Fallout 4's distance. The game and the ready-made packs show most of them dry.
+- Fallout 4's distant land and objects are in the order a graphics card draws fastest: 0.1 ms less a frame, the same picture.
 - Its Low quality shows trees as pictures at all distances, in place of the game's own clumps, with a fifth fewer triangles.
 - New: a Mod Organizer window for it, `scripts/package-mo2-plugin.sh fallout4`, and `scripts/mo2_inputs.py` reads Fallout 4 profiles. The
   Windows program writes the same bytes. The window shares more code with those of New Vegas and Oblivion, which work as before.

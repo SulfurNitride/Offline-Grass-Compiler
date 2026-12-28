@@ -94,6 +94,8 @@ endif()
 add_library(offline_grass_meshoptimizer STATIC
     ../third_party/meshoptimizer/simplifier.cpp
     ../third_party/meshoptimizer/allocator.cpp
+    ../third_party/meshoptimizer/vcacheoptimizer.cpp
+    ../third_party/meshoptimizer/vfetchoptimizer.cpp
 )
 target_include_directories(offline_grass_meshoptimizer SYSTEM PUBLIC ../third_party/meshoptimizer)
 if(NOT MSVC)

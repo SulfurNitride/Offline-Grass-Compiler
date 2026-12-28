@@ -37,7 +37,10 @@ threads): 2.5 GB, before compression. Maps without a `lodsettings` file have no 
 - Trees and bushes the game never shows from afar are shown from 800, 1,000 and 2,200 units at levels 4, 8 and 16.
 - **Land** is made as for New Vegas: simpler triangles from the land itself, its textures at 32 units a pixel, and its normals. The game's
   water stays. Grass is not painted on it yet.
-- Left out: effects, water, kelp, markers and actors, known **by the folder or name** of their model.
+- **Ponds.** The game's files for afar have the water of cells only. Ponds and creeks are squares and circles of water (`Water1024.nif`, `WaterCircle1024.nif`)
+  placed at heights of their own, 305 pieces in the Commonwealth and 113 in Nuka-World: from afar they were dry, in the game and in the packs. We add
+  them to the file of the land, cut at the borders of cells, and sink the land under them by 128 units as under other water. They have the colour of the map's distant water, not their own.
+- Left out: effects, kelp, markers and actors, known **by the folder or name** of their model.
 - No faces under the land.
 
 ## One atlas
@@ -90,26 +93,32 @@ tables are there only where there are layers, and the plugins go before the last
 
 Milliseconds a frame at 4K, same places, 2026-12-27. Without packs is the game with its own distant view. The same files
 differ by up to 0.7 between times of the day, but by some 0.05 when runs follow each other, so packs and ours have to be measured in turn
-(`none` was measured earlier the same day):
+(the first column is from earlier the same day and is some 0.15 too low beside the others). Means of two rounds; Far Harbor's north varies too much for one:
 
 | Place | Without packs | Packs | Ours |
 |---|---|---|---|
-| Boston from Diamond City | 4.35 | 4.81 | 5.17 |
-| Sanctuary, south-east | 6.22 | 6.50 | 6.88 |
-| Concord, south | 6.58 | 6.97 | 7.38 |
-| Glowing Sea | 4.81 | 4.98 | 5.26 |
-| Coast | 5.39 | 5.86 | 6.13 |
-| Far Harbor, the town | 5.57 | 6.15 | 6.29 |
-| Far Harbor, north | 5.10 | 4.65 | 5.21 |
-| Nuka-World | 5.26 | 5.52 | 5.95 |
-| Nuka-World, west | 4.57 | 4.88 | 5.21 |
+| Boston from Diamond City | 4.35 | 4.95 | 5.17 |
+| Sanctuary, south-east | 6.22 | 6.64 | 6.93 |
+| Concord, south | 6.58 | 7.15 | 7.46 |
+| Glowing Sea | 4.81 | 5.07 | 5.20 |
+| Coast | 5.39 | 5.99 | 6.05 |
+| Far Harbor, the town | 5.57 | 6.25 | 6.37 |
+| Far Harbor, north | 5.10 | 4.68 and 6.00 | 4.93 and 5.51 |
+| Nuka-World | 5.26 | 5.66 | 5.92 |
+| Nuka-World, west | 4.57 | 4.97 | 5.16 |
 
 Building the Commonwealth takes 80 s with 16 threads, Far Harbor and Nuka-World some 30 s each. Far Harbor's north varies most: 4.31 to 5.62 ms with the packs, 5.05 to 6.11 with ours. At 1080p ours took 2.51 ms there and the packs 2.31.
 
 Measured in turn, three times each at the first four places, ours was 0.24 to 0.52 ms slower than the packs in every round. At level 4 the
 Commonwealth had 30.8 million triangles, the packs 7.2, the game 3.7: half of ours were plants (194,000 of them), a third rocks and rubble, most of which
 neither the packs nor the game show. Left out, plants save 0.10 to 0.37 ms and rocks 0 to 0.12, so triangles are not all of it; our land takes some 0.07
-more than the packs'. With bushes as pictures and trees with a third less it is 27 million and 0.1 ms less. **Unknown:** what the rest of the difference is.
+more than the packs'. With bushes as pictures and trees with a third less it is 27 million and 0.1 ms less.
+
+Then with parts left out, the difference to the packs at the same four places was 0.15, 0.01, 0.17 and 0.19 ms for land alone and 0.16, 0.32, 0.25 and 0.07 for
+objects. A graphics card keeps the last points it worked out. Our land made it work out 2.57 for each triangle, as its triangles were in the order they were
+made in; the game's land needs 0.66 and the packs' 2.18. In a better order (`OrderForDrawing`) it is 0.61, and the picture is the same: some 0.1 ms less.
+Objects went from 1.64 to 1.47 only: most of their points have a texture place or a normal of their own. Fewer triangles for land at levels 8 to 32, by
+twice the error, gave nothing more, so it stays as fine as it was. What is left is the objects: there are more of them.
 
 The three qualities, for the Commonwealth, before compression, measured before small things were shown
 at level 8 (Medium is 2.5 GB with them). Trees at Low are pictures at every level:
@@ -125,8 +134,7 @@ The Windows program wrote the same bytes as the Linux one for a part of the Comm
 
 ## Open
 
-- The time a frame more than the packs: 0.1 to 0.6 ms.
-- Ponds are partly dry from afar, in ours and in the packs.
+- The time a frame more than the packs: 0.06 to 0.31 ms.
 - High and Low have not been measured since there is one atlas.
 - What is mirrored is only a mean colour: it does not move with the view.
 - Not played with yet, and the window was tested outside Mod Organizer only.

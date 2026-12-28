@@ -1,4 +1,5 @@
 // Fewer triangles, for the distant objects of all games.
+#include "ogc/gamebryo/DrawOrder.h"
 #include "ogc/gamebryo/ObjectLod.h"
 
 #include <meshoptimizer.h>
@@ -39,5 +40,19 @@ namespace ogc::gamebryo
         out.indices.resize(meshopt_simplify(out.indices.data(), out.indices.data(), out.indices.size(), out.positions[0].data(),
             out.positions.size(), sizeof out.positions[0], std::min(fewest * 3, out.indices.size()), error, options, nullptr));
         return out;
+    }
+}
+
+namespace ogc::gamebryo
+{
+    std::vector<std::uint32_t> DrawOrder(std::vector<std::uint32_t>& indices, std::size_t points)
+    {
+        std::vector<std::uint32_t> places(points, 0xFFFFFFFF);
+        if (indices.empty()) return places;
+        std::vector<std::uint32_t> ordered(indices.size());
+        meshopt_optimizeVertexCache(ordered.data(), indices.data(), indices.size(), points);
+        indices = std::move(ordered);
+        meshopt_optimizeVertexFetchRemap(places.data(), indices.data(), indices.size(), points);
+        return places;
     }
 }

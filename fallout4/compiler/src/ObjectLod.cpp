@@ -2,6 +2,7 @@
 
 #include "ogc/collision/NgioCollisionWorld.h"
 #include "ogc/fallout4/LodModel.h"
+#include "ogc/gamebryo/DrawOrder.h"
 #include "ogc/gamebryo/LodParts.h"
 #include "ogc/gamebryo/Placement.h"
 #include "ogc/gamebryo/Objects.h"
@@ -240,6 +241,7 @@ namespace ogc::fallout4
                         for (auto& model : list[i]->second.models) {
                             if (!IsPlant(list[i]->first.real)) KeepSides(model);
                             HalveSides(model);
+                            for (auto& shape : model.shapes) OrderForDrawing(shape.vertices, shape.triangles);
                         }
                     } catch (const std::runtime_error& error) {
                         list[i]->second.error = error.what();

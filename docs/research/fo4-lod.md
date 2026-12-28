@@ -40,7 +40,8 @@
 
 **Confirmed:** root BSMultiBoundNode `chunk`; a BSTriShape `Land`, its scale the level, with points of 12 bytes (layout `0x300000000203`: place and
 texture place) and no normals: those are in `_msn.dds`. Shader flags `0x80401000` and `0x3`. `WATER` is a node with squares of a
-BSEffectShaderProperty. A point's place in the texture is x / 4096 and 1 - y / 4096: north is at the top. The block ends after the
+BSEffectShaderProperty: a BSSubIndexTriShape with a part for each of the 16 cells at level 4 (**Confirmed** in 400 tiles: x * 4 + y), a BSTriShape at others, with places only
+(layout `0x100000000002`). It may have several shapes. A second `WATER` node made the water of the first white: **confirmed** in game. A point's place in the texture is x / 4096 and 1 - y / 4096: north is at the top. The block ends after the
 triangles: four more bytes, which Skyrim's have, crash the game. The root names the box around it all. In `_msn.dds` red is east, green is up and
 blue is north. The game's textures have 512 pixels a side at all levels. At level 4 a tile has some 2,080 triangles in the game and 29,256 in the pack.
 
