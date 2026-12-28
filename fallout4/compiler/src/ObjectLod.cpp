@@ -56,7 +56,7 @@ namespace ogc::fallout4
             switch (detail) {
             case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 1, kReach, kBeside, true }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120, 0.5, 1u << 28 };
             case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1, kReach, kBeside, true }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0, 0.5, 1u << 26 };
-            default: return { { 0, 6, 24, 16, 1024, 0, 0, 0, 0, 1024, 1, kReach, kBeside, true }, { 400, 1800, 4000, 8000 }, 50'000, 450, 24, 30, 0.35, 1u << 28 };
+            default: return { { 0, 6, 24, 16, 1024, 0, 0, 0, 0, 1024, 1, kReach, kBeside, true }, { 400, 1800, 4000, 8000 }, 50'000, 450, 45, 45, 0.5, 1u << 28 };
             }
         }
 
@@ -69,6 +69,8 @@ namespace ogc::fallout4
         constexpr float kMostOff = 0.04f, kMostOffWide = 0.12f, kMostOffBark = 0.15f;
         // Plants the game never shows from afar are shown from this size, in units, at each level.
         constexpr std::array<float, kLevels> kSmallestPlant{ 800, 1000, 2200, 1e9f };
+        // Vines hang on trees, which look bare without them.
+        constexpr std::array<float, kLevels> kSmallestVine{ 200, 400, 1e9f, 1e9f };
         constexpr float kLow = 1;  // of its width: lower plants are no pictures near by
         constexpr float kSmallestPaving = 150;
         constexpr int kTreePicture = 128, kNearTreePicture = 512;  // pixels a side; the near one at level 4
@@ -79,11 +81,11 @@ namespace ogc::fallout4
         // that is whole from afar. Looked at from this size on; near is this part of the size.
         // Holes in large things are seen from farther.
         constexpr double kMostCovered = 0.15, kMostCoveredLarge = 0.03;
-        constexpr float kLargeCovering = 2500;
-        constexpr float kSmallestCovering = 1000, kPartOfCovered = 0.01f;
+        constexpr float kLargeCovering = 1500;
+        constexpr float kSmallestCovering = 500, kPartOfCovered = 0.01f;
         constexpr std::size_t kMostItself = 6000;  // triangles of a real one that is shown as it is
         constexpr float kPaintFiner = 0.5f;
-        constexpr double kMostUnlike = 12;          // of 255: from here on a model for afar is painted anew
+        constexpr double kMostUnlike = 7;           // of 255: from here on a model for afar is painted anew
         constexpr int kLargestLattice = 256;        // pixels
 
         // The middle one of its three sides.
@@ -368,6 +370,7 @@ namespace ogc::fallout4
             // Units: from this size on something without a model for this level is shown.
             float SmallestShown(const std::string& path, std::size_t level) const
             {
+                if (path.find("vinehang") != std::string::npos) return kSmallestVine[level];
                 if (IsPlant(path)) return kSmallestPlant[level];
                 if (level < 2 && IsPaving(path)) return kSmallestPaving;
                 return level == 1 && !IsOfLand(path) ? quality_.smallestMade : quality_.smallest[level];
@@ -401,7 +404,7 @@ namespace ogc::fallout4
                 if (!real.empty() && IsPlant(key.real) && !NotSolid(key.real)) {
                     auto bare = real;
                     std::erase_if(bare, [](const ModelShape& shape) { return shape.decal || shape.poster || shape.texture.empty(); });
-                    const auto shown = [&](std::size_t level) { return !key.far[level].empty() || look.size * scale >= kSmallestPlant[level]; };
+                    const auto shown = [&](std::size_t level) { return !key.far[level].empty() || look.size * scale >= SmallestShown(key.real, level); };
                     const auto add = [&](std::size_t level, Model model) {
                         model.made = true;
                         look.of[level] = int(look.models.size());

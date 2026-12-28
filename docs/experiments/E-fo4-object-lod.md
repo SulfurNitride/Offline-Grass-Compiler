@@ -42,6 +42,10 @@ threads): 2.5 GB, before compression. Maps without a `lodsettings` file have no 
   them to the file of the land, cut at the borders of cells, and sink the land under them by 128 units as under other water. They have the colour of the map's distant water, not their own.
 - **Paving** (`sidewalks`, `roads`, `rwpiecesw…`) is shown from 150 units: each slab is small, but a courtyard of them is not.
 - **Chimneys.** The game's models for afar have flat cards for them. A real part counted as shown with anything within 150 units, so they stayed. Now it is 40.
+- **Vines** hang on trees as objects of their own, 243 to 607 units large, over 5,000 in the Commonwealth. Without them woods look bare: shown from 200 units, and from 400 at level 8.
+- A model for afar of the game is painted anew from a difference of 7 of 255 on, not 12: a skylight whose real panes are even had light and dark ones.
+- Pictures of the real objects, loaded with a larger grid, have the ground of the game's files for afar. A light patch near a ruined suburb is not in
+  them, but **confirmed** from close up: a playground of sand.
 - Low, wide plants keep twigs near by: two crossed pictures of a hedge are a dark cross, seen from above. Pictures are for those higher than wide.
 - Left out: effects, kelp, markers and actors, known **by the folder or name** of their model.
 - No faces under the land.
@@ -103,15 +107,15 @@ differ by up to 0.7 between times of the day, but by some 0.05 when runs follow 
 
 | Place | Without packs | Packs | Ours |
 |---|---|---|---|
-| Boston from Diamond City | 4.35 | 4.82 | 5.24 |
-| Sanctuary, south-east | 6.22 | 6.52 | 6.86 |
-| Concord, south | 6.58 | 6.94 | 7.44 |
-| Glowing Sea | 4.81 | 4.97 | 5.11 |
-| Coast | 5.39 | 5.80 | 6.16 |
-| Far Harbor, the town | 5.57 | 6.17 | 6.26 |
-| Far Harbor, north | 5.10 | 5.14 | 5.03 and 5.72 |
-| Nuka-World | 5.26 | 5.57 | 5.89 |
-| Nuka-World, west | 4.57 | 4.87 | 5.21 |
+| Boston from Diamond City | 4.35 | 4.81 | 5.33 |
+| Sanctuary, south-east | 6.22 | 6.51 | 7.02 |
+| Concord, south | 6.58 | 6.97 | 7.61 |
+| Glowing Sea | 4.81 | 4.96 | 5.12 |
+| Coast | 5.39 | 5.87 | 6.22 |
+| Far Harbor, the town | 5.57 | 6.16 | 6.54 |
+| Far Harbor, north | 5.10 | 4.64 and 5.57 | 5.89 and 6.08 |
+| Nuka-World | 5.26 | 5.57 | 6.02 |
+| Nuka-World, west | 4.57 | 4.85 | 5.28 |
 
 Building the Commonwealth takes 80 s with 16 threads, Far Harbor and Nuka-World some 30 s each. Far Harbor's north varies most: 4.31 to 5.62 ms with the packs, 5.05 to 6.11 with ours. At 1080p ours took 2.51 ms there and the packs 2.31.
 
@@ -125,7 +129,8 @@ objects. A graphics card keeps the last points it worked out. Our land made it w
 made in; the game's land needs 0.66 and the packs' 2.18. In a better order (`OrderForDrawing`) it is 0.61, and the picture is the same: some 0.1 ms less.
 Objects went from 1.64 to 1.47 only: most of their points have a texture place or a normal of their own. Fewer triangles for land at levels 8 to 32, by
 twice the error, gave nothing more, so it stays as fine as it was. What is left is the objects: there are more of them. Later the same day paving, real chimneys, twigs of hedges and
-the larger atlas took some 0.1 ms of that again, for 30.4 million triangles; the table has these.
+the larger atlas took some 0.1 ms of that again, for 30.4 million triangles.
+Vines and fuller trees took 0.1 to 0.15 ms more, for 35.1 million; the table has these.
 
 The three qualities, for the Commonwealth, before compression, measured before small things were shown
 at level 8 (Medium is 2.5 GB with them). Trees at Low are pictures at every level:
@@ -141,7 +146,9 @@ The Windows program wrote the same bytes as the Linux one for a part of the Comm
 
 ## Open
 
-- The time a frame more than the packs: 0.1 to 0.5 ms.
+- The time a frame more than the packs: 0.2 to 0.6 ms, and more in Far Harbor's north, where it varies.
+- Some thin trees have a yellow sliver: a few triangles are left of their bark, which has the wood inside in the same texture. **Inference.**
+- Trunks are thinner than the real ones.
 - High and Low have not been measured since there is one atlas.
 - What is mirrored is only a mean colour: it does not move with the view.
 - Not played with yet, and the window was tested outside Mod Organizer only.

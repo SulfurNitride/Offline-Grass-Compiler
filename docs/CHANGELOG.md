@@ -24,6 +24,8 @@
 - Fallout 4's distant bushes are pictures and trees have a third fewer triangles: 0.1 ms less a frame, and they look the same.
 - Fallout 4's distant houses and walls are as sharp as the real ones from there; many were blurred. Courtyards keep their paving, castles their
   chimneys, and hedges are no dark crosses from above. Its Medium quality needs more video memory for this, and some 0.1 ms a frame.
+- Fallout 4's distant woods are as dense as the real ones: vines hang on the trees, which keep more branches. Smaller objects have their
+  holes, such as the bottles of Nuka-World. Some 0.1 ms more a frame.
 - Ponds and creeks have water in Fallout 4's distance. The game and the ready-made packs show most of them dry.
 - Fallout 4's distant land and objects are in the order a graphics card draws fastest: 0.1 ms less a frame, the same picture.
 - Its Low quality shows trees as pictures at all distances, in place of the game's own clumps, with a fifth fewer triangles.
