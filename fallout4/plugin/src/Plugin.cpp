@@ -551,6 +551,18 @@ namespace
         return found;
     }
 
+    // The one place of a pattern: the end of what matched, or null. 1.10.163 came from another
+    // compiler than 1.10.980 and later, so most have a second pattern for it.
+    const Byte* After(std::initializer_list<int> pattern, std::initializer_list<int> older = {})
+    {
+        for (const auto& one : { pattern, older }) {
+            if (const auto found = Find(one); one.size() != 0 && found.size() == 1) {
+                return found[0] + one.size();
+            }
+        }
+        return nullptr;
+    }
+
     // What an instruction points to: its 4-byte offset counts from its end.
     Byte* Target(const Byte* offset, int after = 4)
     {
@@ -571,19 +583,35 @@ namespace
                 break;
             }
         }
-        const auto load = Find({ 0x44, 0x38, 0x2D, -1, -1, -1, -1, 0x74, -1, 0x49, 0x8B, 0xD7, 0x48, 0x8B, 0xCB, 0xE8,
-            -1, -1, -1, -1, 0x84, 0xC0, 0x75, -1, 0x49, 0x8B, 0xD7, 0x48, 0x8B, 0xCB, 0xE8 });
-        const auto detach = Find({ 0x83, 0x78, 0x10, 0x00, 0x74, -1, 0x48, 0x8B, 0x0D, -1, -1, -1, -1, 0x48, 0x8B, 0xD7,
+        // Each ends right before the 4-byte offset of its last instruction.
+        const auto* load = After({ 0x44, 0x38, 0x2D, -1, -1, -1, -1, 0x74, -1, 0x49, 0x8B, 0xD7, 0x48, 0x8B, 0xCB, 0xE8,
+            -1, -1, -1, -1, 0x84, 0xC0, 0x75, -1, 0x49, 0x8B, 0xD7, 0x48, 0x8B, 0xCB, 0xE8 },
+            { 0x44, 0x38, 0x35, -1, -1, -1, -1, 0x74, -1, 0x49, 0x8B, 0xD4, 0x48, 0x8B, 0xCB, 0xE8,
+            -1, -1, -1, -1, 0x84, 0xC0, 0x75, -1, 0x49, 0x8B, 0xD4, 0x48, 0x8B, 0xCB, 0xE8 });
+        const auto* detach = After({ 0x83, 0x78, 0x10, 0x00, 0x74, -1, 0x48, 0x8B, 0x0D, -1, -1, -1, -1, 0x48, 0x8B, 0xD7,
             0xE8 });
-        const auto cap = Find({ 0xF3, 0x0F, 0x58, 0x05, -1, -1, -1, -1, 0xF3, 0x0F, 0x11, 0x41, 0x58 });
-        const auto tail = Find({ 0x0F, 0x28, 0xD3, 0x0F, 0x57, 0xC9, 0xF3, 0x0F, 0x5D, 0x15, -1, -1, -1, -1, 0x0F, 0x57,
-            0xC0, 0xE9 });
-        const auto clear = Find({ 0x40, 0x53, 0x57, 0x41, 0x55, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x8B, 0x15, -1, -1, -1,
+        // The end of the fade is the sum of two settings. The older game loads the range first and adds the
+        // start; the newer one does it the other way round, and its pattern fits the older one too.
+        const auto older = Find({ 0xF3, 0x0F, 0x10, 0x05, -1, -1, -1, -1, 0x0F, 0x57, 0xC9, 0xF3, 0x0F, 0x58, 0x05,
+            -1, -1, -1, -1, 0xF3, 0x0F, 0x11, 0x41, 0x58 });
+        const auto range = older.size() == 1 ? older : Find({ 0xF3, 0x0F, 0x58, 0x05, -1, -1, -1, -1, 0xF3, 0x0F, 0x11, 0x41,
+            0x58 });
+        const auto* tail = After({ 0x0F, 0x28, 0xD3, 0x0F, 0x57, 0xC9, 0xF3, 0x0F, 0x5D, 0x15, -1, -1, -1, -1, 0x0F, 0x57,
+            0xC0, 0xE9 },
+            { 0x0F, 0x2F, 0xD3, 0x76, 0x03, 0x0F, 0x28, 0xD3, 0x0F, 0x57, 0xC9, 0x0F, 0x57, 0xC0, 0xE9 });
+        auto clear = Find({ 0x40, 0x53, 0x57, 0x41, 0x55, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x8B, 0x15, -1, -1, -1,
             -1, 0x4C, 0x8B, 0xF9, 0x65, 0x48, 0x8B, 0x04, 0x25, 0x58, 0, 0, 0, 0xB9, -1, -1, -1, -1, 0x4C, 0x8B, 0x2C, 0xD0 });
-        const auto plants = Find({ 0x44, 0x8B, 0x44, 0x24, 0x58, 0x48, 0x83, 0xC1, 0x08, 0x48, 0x8B, 0xD8, 0xE8 });
+        if (clear.empty()) {
+            clear = Find({ 0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83,
+                0xEC, 0x20, 0x8B, 0x15, -1, -1, -1, -1, 0x65, 0x48, 0x8B, 0x04, 0x25, 0x58, 0, 0, 0, 0x4C, 0x8B, 0xF1, 0x4C,
+                0x8B, 0x3C, 0xD0, 0xB9, -1, -1, -1, -1, 0x4C, 0x03, 0xF9, 0x41, 0x8B, 0x1F, 0x41, 0xC7, 0x07, 0x20, 0, 0, 0,
+                0x49, 0x8B, 0x4E, 0x60, 0xE8 });
+        }
+        const auto* plants = After({ 0x44, 0x8B, 0x44, 0x24, 0x58, 0x48, 0x83, 0xC1, 0x08, 0x48, 0x8B, 0xD8, 0xE8 },
+            { 0x44, 0x8B, 0x44, 0x24, 0x58, 0x48, 0x83, 0xC1, 0x08, 0x48, 0x8B, 0xD0, 0x48, 0x8B, 0xD8, 0xE8 });
         auto kind = Find({ 0x49, 0x8B, 0xCE, 0x48, 0x89, 0x44, 0x24, 0x20, 0xE8 });
-        if (load.size() == 1) {
-            const auto* start = Target(load[0] + 31);  // the reader has one of them
+        if (load) {
+            const auto* start = Target(load);  // the reader has one of them
             std::erase_if(kind, [&](const Byte* at) { return at < start || at >= start + 0x440; });
         }
         std::map<Byte*, int> votes;
@@ -592,24 +620,23 @@ namespace
             ++votes[Target(at + 3)];
         }
         const auto person = std::ranges::max_element(votes, {}, [](const auto& one) { return one.second; });
-        if (load.size() != 1 || detach.size() != 1 || cap.size() != 1 || tail.size() != 1 ||
-            clear.size() != 1 || plants.size() != 1 || kind.size() != 1 || votes.empty() ||
-            person->second < 2) {
-            Log("this version of the game is not known: %zu %zu %zu %zu %zu %zu %zu %zu", load.size(), detach.size(), cap.size(),
-                tail.size(), clear.size(), plants.size(), kind.size(), votes.size());
+        if (!load || !detach || range.size() != 1 || !tail || clear.size() != 1 || !plants || kind.size() != 1 ||
+            votes.empty() || person->second < 2) {
+            Log("this version of the game is not known: %d %d %zu %d %zu %d %zu %zu", load != nullptr, detach != nullptr,
+                range.size(), tail != nullptr, clear.size(), plants != nullptr, kind.size(), votes.size());
             return false;
         }
-        plantsCall = plants[0] + 12;
+        plantsCall = plants - 1;
         shapeCall = kind[0] + 8;
-        readBytes = reinterpret_cast<ReadBytes>(Target(plantsCall + 1));
+        readBytes = reinterpret_cast<ReadBytes>(Target(plants));
         makeShape = reinterpret_cast<MakeShape>(Target(shapeCall + 1));
-        manager = reinterpret_cast<Byte**>(Target(detach[0] + 9));
+        manager = reinterpret_cast<Byte**>(Target(detach - 8));
         clearShapes = reinterpret_cast<Clear>(const_cast<Byte*>(clear[0]));
-        allowLoad = Target(load[0] + 3);
-        readGrass = reinterpret_cast<Read>(Target(load[0] + 31));
-        removeGrass = reinterpret_cast<Remove>(Target(detach[0] + 17));
-        fadeRange = reinterpret_cast<const float*>(Target(cap[0] + 4));
-        setFade = reinterpret_cast<SetFade>(Target(tail[0] + 18));
+        allowLoad = Target(load - 28);
+        readGrass = reinterpret_cast<Read>(Target(load));
+        removeGrass = reinterpret_cast<Remove>(Target(detach));
+        fadeRange = reinterpret_cast<const float*>(Target(range[0] + 4));
+        setFade = reinterpret_cast<SetFade>(Target(tail));
         player = reinterpret_cast<Byte**>(person->first);
         return true;
     }
@@ -739,6 +766,12 @@ extern "C" __declspec(dllexport) bool F4SEPlugin_Load(const F4SEInterface* f4se)
     if (!tasks || !FindAddresses()) {
         return false;
     }
+    const auto* base = reinterpret_cast<const Byte*>(GetModuleHandleA(nullptr));
+    const auto from = [&](const void* at) { return unsigned(static_cast<const Byte*>(at) - base); };
+    Log("reader %X, remover %X, clear %X, fade %X, range %X, plants %X, shape %X, manager %X, player %X, switch %X",
+        from(reinterpret_cast<const void*>(readGrass)), from(reinterpret_cast<const void*>(removeGrass)),
+        from(reinterpret_cast<const void*>(clearShapes)), from(reinterpret_cast<const void*>(setFade)), from(fadeRange),
+        from(plantsCall), from(shapeCall), from(manager), from(player), from(allowLoad));
     const int reads = Redirect(reinterpret_cast<const void*>(readGrass), reinterpret_cast<const void*>(&OnRead));
     const int removes = Redirect(reinterpret_cast<const void*>(removeGrass), reinterpret_cast<const void*>(&OnRemove));
     ReadShapes();

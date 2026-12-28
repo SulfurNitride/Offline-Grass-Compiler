@@ -36,7 +36,7 @@ The engine has a reader for grass files, off by default.
 3. **Done:** the [collision](research/fo4-collision.md) reader and the object check, seen in game.
    They use the placed references; precombined meshes are not needed.
 4. **Done:** [distant grass](research/fo4-distant-grass.md), in a plugin that also turns the reader on.
-   To do: longer play, and the versions 1.10.163 and 1.10.984.
+   To do: longer play, and the version 1.10.984.
 5. The Mod Organizer window, the Windows build, release.
 6. **Done:** no grass in [what players build](research/fo4-settlements.md), in the same plugin.
    Tried once in the workshop. To do: a longer try, objects of the game that a player scraps or

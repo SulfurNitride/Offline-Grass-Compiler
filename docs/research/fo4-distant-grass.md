@@ -36,4 +36,22 @@ a save (in place and from far away) ran without a fault.
 ## Unknown
 
 - Hours of play.
-- 1.10.163 and 1.10.984. The plugin finds its addresses by byte patterns, and does nothing if one is missing.
+- 1.10.984. The plugin finds its addresses by byte patterns, and does nothing if one is missing.
+
+## Other versions
+
+**Confirmed** by disassembly of 1.10.163, whose `.text` is encrypted on disk: the same functions, with the cell, the
+grass manager, a cell's list of objects and extra data `0xA7` laid out as in 1.11.240.
+In game with a large mod list, 2026-12-28: distant grass around Sanctuary, 306 distant cells beside 25 loaded, the slowest 12.5 ms. Not longer than a few minutes yet.
+
+| | 1.10.163 | 1.11.240 |
+|---|---|---|
+| reader | `0x191160` | `0x33BBA0` |
+| remover | `0x1915B0` | `0x33BFE0` |
+| drops all shapes | `0x191B20` | `0x33C5B0` |
+| sets the fade | `0x2825830` | `0x21CD640` |
+| `fGrassFadeRange` | `0x36D8B50` | `0x2EDD180` |
+| `bAllowLoadGrass` | `0x36D8C28` | `0x2EDD258` |
+
+The older one loads `fGrassFadeRange` and adds `fGrassStartFadeDistance`, the newer one the other way round, so one pattern for both would
+take the wrong setting.

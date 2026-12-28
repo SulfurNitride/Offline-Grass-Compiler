@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fallout 4's grass plugin knows version 1.10.163, which came from another compiler and needed patterns of its own. Seen in game.
+  The log names the addresses found. [Addresses](research/fo4-distant-grass.md#other-versions).
 - New for Fallout 4, in work: `fo4_grass_compiler --lod` makes the distant objects, trees and land of a map from the game's own files. It needs
   no mod's models and no `.esp`. [How it compares](experiments/E-fo4-object-lod.md).
 - Fallout 4's distant view: far trees are pictures of the real ones, also on hills where the game shows none; near ones keep more twigs, so
