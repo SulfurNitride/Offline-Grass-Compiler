@@ -129,6 +129,10 @@ namespace ogc::gamebryo::lod
     // of groups of shrubs: then PictureOfTree shows more for less.
     std::vector<ModelShape> ThinnedTree(std::vector<ModelShape> real, std::size_t trunk, std::size_t crown, float error, double fewest = 0.5);
 
+    // The same shapes and textures with fewer triangles, down to `most` in all, where that leaves them within
+    // `error` units. Where a texture has a seam, the seam stays.
+    void Thin(std::vector<ModelShape>& shapes, std::size_t most, float error);
+
     // Some models for afar lack a wing or the roofs of the real one: then ours is better, if it has more.
     void MakeWhole(Model& model, const std::vector<ModelShape>& real, float scale, std::size_t copies, Skins& skins,
         const std::vector<ogc::AssetSourcePtr>& assets, const Detail& detail);

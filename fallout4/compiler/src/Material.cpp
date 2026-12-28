@@ -247,14 +247,16 @@ namespace ogc::fallout4
         if (material.mirror.empty() || !(material.mirrorScale > 0) || material.shine.empty()) return;
         if (std::any_of(material.glows.begin(), material.glows.end(), [](float value) { return value > 0; })) return;
         const auto file = ResolveTextureAsset(material.mirror, assets);
-        constexpr std::size_t kHeader = 148, kFaces = 6;
-        if (!file || file.bytes.size() <= kHeader) return;
-        const auto size = (file.bytes.size() - kHeader) / kFaces;
+        constexpr std::size_t kFaces = 6, kShortHeader = 128, kLongHeader = 148, kKind = 84;
+        if (!file || file.bytes.size() <= kLongHeader) return;
+        // Those from the game's archives have the longer header, the loose ones of mods often the shorter.
+        const auto header = std::memcmp(file.bytes.data() + kKind, "DX10", 4) == 0 ? kLongHeader : kShortHeader;
+        const auto size = (file.bytes.size() - header) / kFaces;
         std::array<double, 3> sum{};
         double pixels = 0;
         for (std::size_t face = 0; face < kFaces; ++face) {
-            std::vector<std::byte> one(file.bytes.begin(), file.bytes.begin() + kHeader);
-            const auto first = file.bytes.begin() + std::ptrdiff_t(kHeader + face * size);
+            std::vector<std::byte> one(file.bytes.begin(), file.bytes.begin() + std::ptrdiff_t(header));
+            const auto first = file.bytes.begin() + std::ptrdiff_t(header + face * size);
             one.insert(one.end(), first, first + std::ptrdiff_t(size));
             const auto picture = gamebryo::DecodeDds(one);
             if (!picture) return;

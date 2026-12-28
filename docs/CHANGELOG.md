@@ -28,6 +28,11 @@
   chimneys, and hedges are no dark crosses from above. Its Medium quality needs more video memory for this, and some 0.1 ms a frame.
 - Fallout 4's distant woods are as dense as the real ones: vines hang on the trees, which keep more branches. Smaller objects have their
   holes, such as the bottles of Nuka-World. Some 0.1 ms more a frame.
+- Fallout 4's distant view has under 10 million triangles near by on the Commonwealth, not 35: simpler models farther out, trunks of three
+  sides, thin poles as sticks, fewer small rocks. Frames are 0.1 to 0.5 ms shorter. Each model is compared with the real one, so that walls and fences do not get lost. [Measured](experiments/E-fo4-object-lod.md#fewer-triangles).
+- Fixed in Fallout 4's distance, seen with a large mod list: pale pink windows and blotchy panels where mods save textures in other ways, and
+  posters and murals that were missing.
+- Fallout 4's plugin for tests makes pictures and measures in version 1.10.163 too, and can press a key to close a message.
 - Ponds and creeks have water in Fallout 4's distance. The game and the ready-made packs show most of them dry.
 - Fallout 4's distant land and objects are in the order a graphics card draws fastest: 0.1 ms less a frame, the same picture.
 - Its Low quality shows trees as pictures at all distances, in place of the game's own clumps, with a fifth fewer triangles.

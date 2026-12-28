@@ -412,6 +412,16 @@ namespace ogc::gamebryo
 
     Picture ResizedSharply(const Picture& from, int width, int height) { return Shrunk(from, width, height, true); }
 
+    void FillBlue(Picture& normals)
+    {
+        for (std::size_t i = 0; i < normals.pixels.size(); i += 4) {
+            auto* pixel = &normals.pixels[i];
+            if (pixel[2] >= 64) continue;  // no bump points inwards
+            const float x = float(pixel[0]) / 127.5f - 1, y = float(pixel[1]) / 127.5f - 1;
+            pixel[2] = std::uint8_t((std::sqrt(std::max(1 - x * x - y * y, 0.0f)) + 1) * 127.5f + 0.5f);
+        }
+    }
+
     void MakeUnit(Picture& normals)
     {
         for (std::size_t i = 0; i < normals.pixels.size(); i += 4) {

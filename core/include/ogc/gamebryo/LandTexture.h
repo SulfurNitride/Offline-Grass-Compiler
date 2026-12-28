@@ -46,6 +46,9 @@ namespace ogc::gamebryo
     // Makes each of a picture of normals have length 1 again, as after Resized.
     void MakeUnit(Picture& normals);
 
+    // Some mods for Fallout 4 leave blue empty, as that game works it out of red and green.
+    void FillBlue(Picture& normals);
+
     // What the grass of one type looks like from afar.
     struct GrassLook
     {

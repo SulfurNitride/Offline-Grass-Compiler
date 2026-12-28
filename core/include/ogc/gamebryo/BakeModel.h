@@ -18,10 +18,11 @@ namespace ogc::gamebryo
             bool holes{};
         };
 
-        explicit Skins(const std::vector<ogc::AssetSourcePtr>& assets) : assets_(assets) {}
+        // `fillsBlue`: FillBlue for bumps, for Fallout 4.
+        explicit Skins(const std::vector<ogc::AssetSourcePtr>& assets, bool fillsBlue = false) : assets_(assets), fillsBlue_(fillsBlue) {}
 
         // Null when it cannot be read.
-        std::shared_ptr<const Levels> Get(const std::string& path);
+        std::shared_ptr<const Levels> Get(const std::string& path, bool bumps = false);
 
         // When no more are needed.
         void Clear();
@@ -34,6 +35,7 @@ namespace ogc::gamebryo
             std::size_t bytes{}, used{};  // and when: the number of the call
         };
         const std::vector<ogc::AssetSourcePtr>& assets_;
+        bool fillsBlue_;
         std::mutex lock_;
         std::map<std::string, std::shared_ptr<Entry>> entries_;
         std::size_t bytes_{}, calls_{};

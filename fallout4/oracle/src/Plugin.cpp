@@ -6,7 +6,8 @@
 // the function, given the same draws, must give the same bytes.
 //
 // It plays a script of console commands and waits, like the recorders of the
-// other games. Addresses are RVAs in Fallout4.exe 1.11.240 only.
+// other games. Addresses are RVAs in Fallout4.exe 1.11.240. In 1.10.163 it only plays
+// the script, for pictures and frame times, and records nothing.
 #include <Windows.h>
 #include <d3d11.h>
 
@@ -26,8 +27,10 @@ namespace
     constexpr std::uint32_t kPlaceCall = 0x33AC02, kPlace = 0x33C900;
     constexpr std::uint32_t kDrawCall = 0x33CC0A, kDraw = 0x165B460;
     constexpr std::uint32_t kShapeCallMake = 0x33A9CC, kShapeCallFile = 0x33BDE3, kShape = 0x33D510;
-    constexpr std::uint32_t kRunConsole = 0x1036250;
-    constexpr std::uint32_t kPlayer = 0x32DD370;
+    std::uint32_t runConsoleAt = 0x1036250, playerAt = 0x32DD370;
+    constexpr std::uint32_t kRunConsoleOlder = 0x125B4A0, kPlayerOlder = 0x5AA4388;  // 1.10.163
+    constexpr std::uint32_t kOlder = 0x010A0A30;
+    bool older;
     constexpr std::uint32_t kRandomTable = 0x339EC10, kCosineTable = 0x3448E90;
     constexpr char kScriptFile[] = "Data\\F4SE\\Plugins\\GrassOracleFO4.txt";
 
@@ -80,6 +83,8 @@ namespace
     ULONGLONG quietFor;               // "settle": wait until no grass was made or read for so long
     std::atomic<ULONGLONG> lastCall;
     std::string outFolder;
+    INPUT keyUp;
+    ULONGLONG keyUpAt;
     WNDPROC gameProcedure;
     constexpr UINT kTick = WM_APP + 0x3A7;
 
@@ -363,7 +368,7 @@ namespace
 
     void LogPlace(const char* what)
     {
-        const auto* player = Pointer(base + kPlayer, 0);
+        const auto* player = Pointer(base + playerAt, 0);
         float at[3]{};
         if (player) {
             std::memcpy(at, player + 0xD0, sizeof at);
@@ -376,7 +381,7 @@ namespace
     std::uint32_t LastMade()
     {
         std::uint32_t last = 0, count = 0;
-        if (const auto* cell = Pointer(Pointer(base + kPlayer, 0), 0xB8)) {
+        if (const auto* cell = Pointer(Pointer(base + playerAt, 0), 0xB8)) {
             std::memcpy(&count, cell + 0x80, 4);
             for (std::uint32_t i = 0; i < count; ++i) {
                 last = (std::max)(last, FormId(Pointer(Pointer(cell, 0x70), i * 8)));
@@ -393,7 +398,7 @@ namespace
             step.text.replace(at, 5, id);
         }
         if (step.verb == "cmd") {
-            At<RunConsole>(kRunConsole)(step.text.c_str());
+            At<RunConsole>(runConsoleAt)(step.text.c_str());
             LogPlace(("cmd " + step.text).c_str());
         } else if (step.verb == "ms") {
             waitUntil = GetTickCount64() + std::strtoull(step.text.c_str(), nullptr, 10);
@@ -401,7 +406,7 @@ namespace
             // Counts from the first grass after this step, so a load screen is waited for.
             lastCall = 0;
             quietFor = std::strtoull(step.text.c_str(), nullptr, 10);
-            waitUntil = GetTickCount64() + 60000;
+            waitUntil = GetTickCount64() + (older ? 20000 : 60000);  // nothing tells of grass there
         } else if (step.verb == "label") {
             LogPlace("");
             // The runner looks for "<number> label <name>," to take a picture.
@@ -432,6 +437,18 @@ namespace
                         box[2], box[4], box[5], box[6], size, group[0x50], group[0x51]);
                 }
             }
+        } else if (step.verb == "key") {
+            // By scan code, such as 28 for Enter: message boxes of mods pause the game.
+            INPUT press[2]{};
+            for (auto& one : press) {
+                one.type = INPUT_KEYBOARD;
+                one.ki.wScan = WORD(std::strtoul(step.text.c_str(), nullptr, 10));
+                one.ki.dwFlags = KEYEVENTF_SCANCODE;
+            }
+            press[1].ki.dwFlags |= KEYEVENTF_KEYUP;
+            SendInput(1, press, sizeof(INPUT));
+            keyUp = press[1];
+            keyUpAt = GetTickCount64() + 60;  // the game looks at keys once a frame
         } else if (step.verb == "tables") {
             Save("random-table.bin", kRandomTable, 512 * 4);
             Save("cosine-table.bin", kCosineTable, 512 * 4);
@@ -451,6 +468,10 @@ namespace
     LRESULT CALLBACK OnMessage(HWND window, UINT message, WPARAM w, LPARAM l)
     {
         if (message == kTick) {
+            if (keyUpAt != 0 && GetTickCount64() >= keyUpAt) {
+                SendInput(1, &keyUp, sizeof(INPUT));
+                keyUpAt = 0;
+            }
             const auto last = lastCall.load();
             if (quietFor != 0 && last != 0 && GetTickCount64() >= last + quietFor) {
                 waitUntil = 0;
@@ -532,11 +553,32 @@ extern "C" __declspec(dllexport) constinit VersionData F4SEPlugin_Version{
     1, 1, "GrassOracleFO4", "SulfurNitride", 0, 0, { 0x010B0F00 }, 0, 0, 0, {}
 };
 
-extern "C" __declspec(dllexport) bool F4SEPlugin_Load(const void*)
+// F4SE for 1.10.163 asks here instead.
+struct PluginInfo
+{
+    std::uint32_t infoVersion;
+    const char* name;
+    std::uint32_t version;
+};
+extern "C" __declspec(dllexport) bool F4SEPlugin_Query(const std::uint32_t* f4se, PluginInfo* info)
+{
+    *info = { 1, "GrassOracleFO4", 1 };
+    return f4se[1] == kOlder && f4se[3] == 0;  // the game's version, and not the editor
+}
+
+extern "C" __declspec(dllexport) bool F4SEPlugin_Load(const std::uint32_t* f4se)
 {
     base = reinterpret_cast<std::uint8_t*>(GetModuleHandleA(nullptr));
     if (!ReadScript()) {
         return false;
+    }
+    if (f4se[1] == kOlder) {
+        older = true;
+        runConsoleAt = kRunConsoleOlder;
+        playerAt = kPlayerOlder;
+        Log("ready 1, nothing recorded");
+        CloseHandle(CreateThread(nullptr, 0, &Watch, nullptr, 0, nullptr));
+        return true;
     }
     // The plugin of players may have this call already: then this one goes before it.
     std::int32_t offset;

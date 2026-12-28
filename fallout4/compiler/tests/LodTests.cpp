@@ -143,6 +143,18 @@ namespace
         put(128, 28);
         for (int face = 0; face < 6; ++face) cube += { char(face % 2 ? 200 : 100), 0, 0, 0 };
         add("textures/cube.dds", cube);
+        std::string old(128, '\0');  // the same as mods save it: a shorter header, and 32 bits a pixel by masks
+        const auto set = [&](std::size_t at, std::uint32_t value) { std::memcpy(old.data() + at, &value, 4); };
+        set(0, 0x20534444);
+        set(4, 124);
+        set(12, 1);
+        set(16, 1);
+        set(76, 32);
+        set(80, 0x41);
+        set(88, 32);
+        for (std::size_t c = 0; c < 4; ++c) set(92 + c * 4, 0xFFu << (c * 8));
+        for (int face = 0; face < 6; ++face) old += { char(face % 2 ? 200 : 100), 0, 0, 0 };
+        add("textures/old.dds", old);
         const auto made = CreateInMemoryAssetSource("test", std::move(files));
         const auto assets = fallout4::AddLooks({ made.source });
         const auto look = [&](const std::string& path) {
@@ -171,6 +183,11 @@ namespace
         const auto where = look(gold.glow);
         Check(gold.mirrors && std::abs(gold.glows[0] - 2 * 25000.0f / 65025) < 1e-4f && gold.glows[1] == 0, "the mean light of what it mirrors");
         Check(where && where->pixels == std::vector<std::uint8_t>{ 200, 200, 200, 255 }, "it mirrors where it shines");
+        auto silver = material;
+        silver.mirror = "old.dds";
+        silver.mirrorScale = 2;
+        fallout4::AddMirrored(silver, assets);
+        Check(silver.mirrors && silver.glows == gold.glows, "the same from a file with the older header");
         material.usesPalette = false;
         Check(fallout4::ColorLook(material) == material.color, "without a palette it is the texture");
         material.limit = 64;
@@ -437,6 +454,74 @@ namespace
         Check(flat.size() == 1 && flat[0].triangles.size() >= 1 && flat[0].triangles.size() <= 4, "a bent card is made flat");
     }
 
+    // A round trunk of eight sides that bends, with a stub: few triangles, but as thick and as high.
+    void TestTrunk()
+    {
+        gamebryo::ModelShape tree;
+        const auto tube = [&](float radius, float length, float bend, float aside) {
+            const auto start = std::uint32_t(tree.vertices.size());
+            constexpr std::uint32_t kSides = 8, kRings = 10;
+            for (std::uint32_t ring = 0; ring <= kRings; ++ring) {
+                const float part = float(ring) / float(kRings);
+                for (std::uint32_t k = 0; k <= kSides; ++k) {
+                    auto& vertex = tree.vertices.emplace_back();
+                    const float turn = float(k % kSides) / float(kSides) * 6.2831853f, wide = radius * (1 - part * 0.3f);
+                    vertex.position = { aside + bend * part * part + std::cos(turn) * wide, std::sin(turn) * wide, length * part };
+                    vertex.uv = { float(k) / float(kSides), part };
+                }
+            }
+            for (std::uint32_t ring = 0; ring < kRings; ++ring) for (std::uint32_t k = 0; k < kSides; ++k) {
+                const auto a = start + ring * (kSides + 1) + k;
+                tree.triangles.push_back({ a, a + 1, a + kSides + 2 });
+                tree.triangles.push_back({ a, a + kSides + 2, a + kSides + 1 });
+            }
+        };
+        tube(40, 1000, 200, 0);
+        const auto one = gamebryo::lod::ThinnedTree({ tree }, 12, 14, 10);
+        Check(one.size() == 1 && one[0].triangles.size() <= 12, "a trunk of three sides");
+        if (one.size() != 1) return;
+        float low = 1e9f, high = -1e9f, left = 1e9f, right = -1e9f;
+        for (const auto& vertex : one[0].vertices) {
+            low = std::min(low, vertex.position[2]);
+            high = std::max(high, vertex.position[2]);
+            if (vertex.position[2] > 300 && vertex.position[2] < 700) left = std::min(left, vertex.position[1]), right = std::max(right, vertex.position[1]);
+        }
+        Check(low < 20 && high > 900, "as high as the real one");
+        Check(right - left > 50 && right - left < 85, "and as thick halfway up, no spike");
+        tube(30, 990, 200, 5);
+        const auto inner = gamebryo::lod::ThinnedTree({ tree }, 12, 14, 10);
+        Check(inner.size() == 1 && inner[0].triangles.size() == one[0].triangles.size(), "wood inside the bark is left out");
+    }
+
+    // A flat sheet of many triangles needs few, and its texture stays where it is.
+    void TestThin()
+    {
+        gamebryo::ModelShape sheet;
+        for (int y = 0; y <= 10; ++y) for (int x = 0; x <= 10; ++x) {
+            auto& vertex = sheet.vertices.emplace_back();
+            vertex.position = { float(x) * 10, float(y) * 10, 0 };
+            vertex.uv = { float(x) / 10, float(y) / 10 };
+            vertex.normal = { 0, 0, 1 };
+        }
+        for (std::uint32_t y = 0; y < 10; ++y) for (std::uint32_t x = 0; x < 10; ++x) {
+            const auto a = y * 11 + x;
+            sheet.triangles.push_back({ a, a + 1, a + 12 });
+            sheet.triangles.push_back({ a, a + 12, a + 11 });
+        }
+        std::vector<gamebryo::ModelShape> shapes{ sheet };
+        gamebryo::lod::Thin(shapes, 10, 1);
+        Check(shapes.size() == 1 && shapes[0].triangles.size() <= 10, "a sheet with fewer triangles");
+        if (shapes.size() != 1) return;
+        float most = 0;
+        bool same = true;
+        for (const auto& t : shapes[0].triangles) for (const auto k : t) {
+            const auto& vertex = shapes[0].vertices[k];
+            most = std::max(most, vertex.position[0] + vertex.position[1]);
+            same &= std::abs(vertex.uv[0] * 100 - vertex.position[0]) < 0.01f && std::abs(vertex.uv[1] * 100 - vertex.position[1]) < 0.01f;
+        }
+        Check(most == 200 && same, "as large, with its texture in place");
+    }
+
     // A model for afar is painted anew when its colours are not those of the real one.
     void TestUnlike()
     {
@@ -482,6 +567,8 @@ int main()
     TestOrder();
     TestLand();
     TestTree();
+    TestTrunk();
+    TestThin();
     TestUnlike();
     return failures != 0;
 }

@@ -350,17 +350,238 @@ namespace ogc::gamebryo::lod
         return out;
     }
 
+    struct TrunkMade
+    {
+        ModelShape shape;                 // empty: it is no trunk
+        std::array<float, 3> low{}, high{};  // its ends
+        float radius{};                   // halfway up
+    };
+
+    // A trunk of three sides through the middles of the real one at a few heights, as thick as that, and up to two
+    // limbs. A simplifier makes spikes of it. Its texture is there once.
+    static TrunkMade Trunk(const ModelShape& shape, const std::vector<std::array<std::uint32_t, 3>>& piece, std::size_t rings, bool straight = false)
+    {
+        using Point = std::array<float, 3>;
+        constexpr float kLowest = 0.05f, kHighest = 0.95f, kSlim = 5, kRound = 0.3f, kLimb = 0.35f, kSlender = 0.6f, kFlare = 1.15f, kWidestFoot = 1.6f;
+        constexpr float kSides = 1.21f;  // three sides are as wide as a round trunk, seen from all around
+        constexpr std::size_t kMostLimbs = 2;
+        const auto less = [](const Point& a, const Point& b) { return Point{ a[0] - b[0], a[1] - b[1], a[2] - b[2] }; };
+        const auto dot = [](const Point& a, const Point& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+        const auto farthest = [&](const Point& from) {
+            Point best = from;
+            float most = 0;
+            for (const auto& t : piece) for (const auto k : t) {
+                const auto way = less(shape.vertices[k].position, from);
+                if (dot(way, way) > most) most = dot(way, way), best = shape.vertices[k].position;
+            }
+            return best;
+        };
+        auto from = farthest(shape.vertices[piece[0][0]].position), to = farthest(from);
+        if (from[2] > to[2]) std::swap(from, to);
+        auto along = less(to, from);
+        const float length = std::sqrt(dot(along, along));
+        if (!(length > 0)) return {};
+        for (auto& value : along) value /= length;
+        const auto height = [&](const Point& p) { return dot(less(p, from), along); };
+
+        struct Cut
+        {
+            Point middle{};
+            float radius{};
+        };
+        const auto cuts = [&](float part) {
+            const float at = part * length;
+            std::map<Point, std::uint32_t> known;
+            std::vector<std::uint32_t> parent;
+            const auto root = [&](std::uint32_t i) {
+                while (parent[i] != i) i = parent[i] = parent[parent[i]];
+                return i;
+            };
+            std::vector<std::array<Point, 2>> lines;
+            std::vector<std::uint32_t> group;
+            for (const auto& t : piece) {
+                std::array<Point, 2> line{};
+                std::size_t found = 0;
+                for (std::size_t k = 0; k < 3 && found < 2; ++k) {
+                    auto a = shape.vertices[t[k]].position, b = shape.vertices[t[(k + 1) % 3]].position;
+                    if (b < a) std::swap(a, b);  // the same point for the triangle beside it
+                    const float ha = height(a) - at, hb = height(b) - at;
+                    if ((ha < 0) == (hb < 0)) continue;
+                    for (std::size_t c = 0; c < 3; ++c) line[found][c] = a[c] + (b[c] - a[c]) * (ha / (ha - hb));
+                    ++found;
+                }
+                if (found < 2) continue;
+                std::array<std::uint32_t, 2> ends{};
+                for (std::size_t k = 0; k < 2; ++k) {
+                    const auto [place, added] = known.try_emplace(line[k], std::uint32_t(parent.size()));
+                    if (added) parent.push_back(place->second);
+                    ends[k] = place->second;
+                }
+                parent[root(ends[0])] = root(ends[1]);
+                lines.push_back(line);
+                group.push_back(ends[0]);
+            }
+            std::map<std::uint32_t, std::vector<std::size_t>> loops;
+            for (std::size_t i = 0; i < lines.size(); ++i) loops[root(group[i])].push_back(i);
+            std::vector<Cut> out;
+            for (const auto& [first, own] : loops) {
+                Cut cut;
+                float all = 0;
+                const auto each = [&](const auto& look) {
+                    for (const auto i : own) {
+                        const auto way = less(lines[i][1], lines[i][0]);
+                        Point middle{};
+                        for (std::size_t c = 0; c < 3; ++c) middle[c] = (lines[i][0][c] + lines[i][1][c]) / 2;
+                        look(middle, std::sqrt(dot(way, way)));
+                    }
+                };
+                each([&](const Point& p, float part) {
+                    for (std::size_t c = 0; c < 3; ++c) cut.middle[c] += p[c] * part;
+                    all += part;
+                });
+                if (!(all > 0)) continue;
+                for (auto& value : cut.middle) value /= all;
+                float least = 1e30f, most = 0;
+                each([&](const Point& p, float part) {
+                    const auto way = less(p, cut.middle);
+                    const float d = std::sqrt(dot(way, way));
+                    cut.radius += d * part / all;
+                    least = std::min(least, d);
+                    most = std::max(most, d);
+                });
+                if (cut.radius > 0 && least >= most * kRound) out.push_back(cut);
+            }
+            return out;
+        };
+        const auto nearest = [&](const std::vector<Cut>& list, const Point& p) {
+            std::size_t best = 0;
+            float most = 1e30f;
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                const auto way = less(list[i].middle, p);
+                if (dot(way, way) < most) most = dot(way, way), best = i;
+            }
+            return best;
+        };
+
+        std::vector<Cut> stem;
+        std::vector<Cut> others;
+        for (std::size_t i = 0; i < rings; ++i) {
+            auto list = cuts(kLowest + (kHighest - kLowest) * float(i) / float(rings - 1));
+            if (list.empty()) {  // broken off below its highest splinter
+                if (stem.size() < 2) return {};
+                break;
+            }
+            std::size_t own = 0;
+            if (stem.empty()) {
+                for (std::size_t k = 1; k < list.size(); ++k) if (list[k].radius > list[own].radius) own = k;
+            } else {
+                own = nearest(list, stem.back().middle);
+            }
+            stem.push_back(list[own]);
+            list.erase(list.begin() + std::ptrdiff_t(own));
+            others = std::move(list);
+        }
+        if (length < stem[stem.size() / 2].radius * 2 * kSlim) return {};
+        // Down to the ground.
+        for (std::size_t c = 0; c < 3; ++c) stem[0].middle[c] -= along[c] * height(stem[0].middle);
+        // Roots spread out in the lowest part only. Three sides would be a cone.
+        stem[0].radius = std::min(stem[0].radius * kFlare, stem[1].radius * kWidestFoot);
+
+        // Where its texture lies, and which way it runs up the trunk.
+        std::array<float, 2> low{ 1e30f, 1e30f }, high{ -1e30f, -1e30f }, with{};
+        for (const auto& t : piece) for (const auto k : t) {
+            const auto& vertex = shape.vertices[k];
+            for (std::size_t a = 0; a < 2; ++a) {
+                low[a] = std::min(low[a], vertex.uv[a]);
+                high[a] = std::max(high[a], vertex.uv[a]);
+            }
+        }
+        for (const auto& t : piece) for (const auto k : t) for (std::size_t a = 0; a < 2; ++a) {
+            const auto& vertex = shape.vertices[k];
+            if (high[a] > low[a]) with[a] += ((vertex.uv[a] - low[a]) / (high[a] - low[a]) - 0.5f) * (height(vertex.position) / length - 0.5f);
+        }
+        const std::size_t up = std::abs(with[1]) >= std::abs(with[0]) ? 1 : 0;
+
+        ModelShape out = shape;
+        out.vertices.clear();
+        out.triangles.clear();
+        Point side{};
+        std::size_t least = 0;
+        for (std::size_t c = 1; c < 3; ++c) if (std::abs(along[c]) < std::abs(along[least])) least = c;
+        side[least] = 1;
+        for (std::size_t c = 0; c < 3; ++c) side[c] -= along[least] * along[c];
+        const float size = std::sqrt(dot(side, side));
+        for (auto& value : side) value /= size;
+        const Point across{ along[1] * side[2] - along[2] * side[1], along[2] * side[0] - along[0] * side[2], along[0] * side[1] - along[1] * side[0] };
+        constexpr std::array<std::array<float, 2>, 4> kCorners{ { { 1, 0 }, { -0.5f, 0.8660254f }, { -0.5f, -0.8660254f }, { 1, 0 } } };
+        const auto tube = [&](const std::vector<Cut>& list) {
+            const auto start = std::uint32_t(out.vertices.size());
+            const bool pointed = list.back().radius < list[list.size() - 2].radius * kSlender;
+            for (const auto& ring : list) {
+                const float part = std::clamp(height(ring.middle) / length, 0.0f, 1.0f);
+                for (std::size_t k = 0; k < 4; ++k) {  // the first corner twice: the texture ends there
+                    ShapeVertex vertex;
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        vertex.normal[c] = side[c] * kCorners[k][0] + across[c] * kCorners[k][1];
+                        vertex.position[c] = ring.middle[c] + vertex.normal[c] * (pointed && &ring == &list.back() ? 0 : ring.radius * kSides);
+                    }
+                    vertex.uv[up] = low[up] + (high[up] - low[up]) * (with[up] >= 0 ? part : 1 - part);
+                    vertex.uv[1 - up] = low[1 - up] + (high[1 - up] - low[1 - up]) * float(k) / 3;
+                    out.vertices.push_back(vertex);
+                }
+            }
+            for (std::uint32_t ring = 0; ring + 1 < list.size(); ++ring) {
+                for (std::uint32_t k = 0; k < 3; ++k) {
+                    const auto a = start + ring * 4 + k;
+                    if (!pointed || ring + 2 < list.size()) out.triangles.push_back({ a, a + 1, a + 5 });
+                    else { out.triangles.push_back({ a, a + 1, a + 4 }); continue; }
+                    out.triangles.push_back({ a, a + 5, a + 4 });
+                }
+            }
+        };
+        const auto fork = stem[stem.size() / 2];
+        if (straight) stem.erase(stem.begin() + 1, stem.end() - 1);
+        tube(stem);
+        std::stable_sort(others.begin(), others.end(), [](const Cut& a, const Cut& b) { return a.radius > b.radius; });
+        for (std::size_t i = 0; i < std::min(others.size(), straight ? 0 : kMostLimbs); ++i) {
+            if (others[i].radius < fork.radius * kLimb) break;
+            tube({ { fork.middle, std::min(fork.radius, others[i].radius * 1.5f) }, others[i] });
+        }
+        AddDirections(out);
+        return { std::move(out), stem.front().middle, stem.back().middle, fork.radius };
+    }
+
+    // Split trees have their wood in a trunk of its own inside the bark, and some have two barks.
+    static bool Inside(const TrunkMade& one, const TrunkMade& other)
+    {
+        constexpr float kLonger = 1.25f;
+        std::array<float, 3> along{}, middle{};
+        float length = 0, own = 0, on = 0;
+        for (std::size_t c = 0; c < 3; ++c) {
+            along[c] = other.high[c] - other.low[c];
+            length += along[c] * along[c];
+            own += (one.high[c] - one.low[c]) * (one.high[c] - one.low[c]);
+            middle[c] = (one.low[c] + one.high[c]) / 2 - other.low[c];
+        }
+        if (!(length > 0) || own > length * kLonger * kLonger) return false;
+        for (std::size_t c = 0; c < 3; ++c) on += middle[c] * along[c] / length;
+        if (on < 0 || on > 1) return false;
+        float off = 0;
+        for (std::size_t c = 0; c < 3; ++c) off += (middle[c] - along[c] * on) * (middle[c] - along[c] * on);
+        return std::sqrt(off) < other.radius;
+    }
+
     std::vector<ModelShape> ThinnedTree(std::vector<ModelShape> real, std::size_t trunk, std::size_t crown, float error, double fewest)
     {
         constexpr std::size_t kCard = 12;  // triangles at most
-        constexpr float kLargest = 1.6f;
+        constexpr float kLargest = 2.2f;
         constexpr std::size_t kTooMany = 14;  // times the triangles wanted of the cards
+        constexpr float kShortTrunk = 0.35f;  // of the longest
         constexpr float kBent = 0.15f;        // how far a card may be flattened, of its size
         using Triangles = std::vector<std::array<std::uint32_t, 3>>;
         struct Parts
         {
-            Triangles bark;
-            std::vector<Triangles> cards;
+            std::vector<Triangles> bark, cards;
         };
         std::vector<Parts> parts;
         std::size_t barks = 0, cards = 0;
@@ -414,7 +635,7 @@ namespace ogc::gamebryo::lod
                         for (const auto i : points) shape.vertices[i].uv[axis] = (shape.vertices[i].uv[axis] - low) / std::max(high - low, 1.0f);
                     }
                     barks += piece.size();
-                    own.bark.insert(own.bark.end(), piece.begin(), piece.end());
+                    own.bark.push_back(piece);
                 } else {
                     whole += area(piece);
                     // A twig is often a bent card of some ten triangles. Two show the same from afar.
@@ -447,6 +668,36 @@ namespace ogc::gamebryo::lod
         const double share = cards > 0 ? std::clamp(double(crown) / double(cards), fewest, 1.0) : 1;
         // As much of the twigs as before.
         const float larger = flat > 0 ? std::clamp(float(std::sqrt(whole / (flat * share))), 1.0f, kLargest) : 1.0f;
+        const auto rings = std::clamp<std::size_t>(trunk / 6 + 1, 3, 8);
+        std::vector<std::vector<TrunkMade>> trunks(real.size());
+        std::vector<TrunkMade*> thickest;
+        for (std::size_t s = 0; s < real.size(); ++s) {
+            for (const auto& bark : parts[s].bark) trunks[s].push_back(Trunk(real[s], bark, rings));
+        }
+        for (auto& list : trunks) for (auto& one : list) if (!one.shape.triangles.empty()) thickest.push_back(&one);
+        std::stable_sort(thickest.begin(), thickest.end(), [](const TrunkMade* a, const TrunkMade* b) { return a->radius > b->radius; });
+        std::set<const TrunkMade*> hidden;
+        for (std::size_t i = 1; i < thickest.size(); ++i) {
+            for (std::size_t k = 0; k < i; ++k) if (!hidden.contains(thickest[k]) && Inside(*thickest[i], *thickest[k])) hidden.insert(thickest[i]);
+        }
+        // Splinters and stubs are no trunks of their own: dead trees have dozens.
+        const auto lengthOf = [](const TrunkMade& one) {
+            float sum = 0;
+            for (std::size_t c = 0; c < 3; ++c) sum += (one.high[c] - one.low[c]) * (one.high[c] - one.low[c]);
+            return std::sqrt(sum);
+        };
+        float longest = 0;
+        for (const auto* one : thickest) longest = std::max(longest, lengthOf(*one));
+        for (auto* one : thickest) if (lengthOf(*one) < longest * kShortTrunk) one->shape.triangles.clear(), one->shape.vertices.clear();
+        // Of several stems one is bent and has limbs, when there are few triangles.
+        if (rings == 3 && !thickest.empty()) {
+            for (std::size_t s = 0; s < real.size(); ++s) {
+                for (std::size_t i = 0; i < trunks[s].size(); ++i) {
+                    auto& one = trunks[s][i];
+                    if (&one != thickest[0] && !one.shape.triangles.empty() && !hidden.contains(&one)) one.shape = Trunk(real[s], parts[s].bark[i], rings, true).shape;
+                }
+            }
+        }
         std::vector<ModelShape> out;
         for (std::size_t s = 0; s < real.size(); ++s) {
             const auto& shape = real[s];
@@ -477,13 +728,23 @@ namespace ogc::gamebryo::lod
                     }
                 }
             };
-            if (const auto& bark = parts[s].bark; !bark.empty()) {
+            Triangles rest;  // roots, hedges and the like
+            for (std::size_t i = 0; i < trunks[s].size(); ++i) {
+                const auto &own = trunks[s][i].shape;
+                const auto& bark = parts[s].bark[i];
+                if (hidden.contains(&trunks[s][i])) continue;
+                const auto start = std::uint32_t(left.vertices.size());
+                left.vertices.insert(left.vertices.end(), own.vertices.begin(), own.vertices.end());
+                for (const auto& t : own.triangles) left.triangles.push_back({ t[0] + start, t[1] + start, t[2] + start });
+                if (own.triangles.empty()) rest.insert(rest.end(), bark.begin(), bark.end());
+            }
+            if (!rest.empty()) {
                 std::vector<unsigned> indices;
-                for (const auto& t : bark) indices.insert(indices.end(), t.begin(), t.end());
-                const auto most = std::max<std::size_t>(trunk * bark.size() / barks, 8);
+                for (const auto& t : rest) indices.insert(indices.end(), t.begin(), t.end());
+                const auto most = std::max<std::size_t>(trunk * rest.size() / barks, 8);
                 std::vector<unsigned> fewer(indices.size());
                 fewer.resize(meshopt_simplify(fewer.data(), indices.data(), indices.size(), shape.vertices[0].position.data(), shape.vertices.size(),
-                    sizeof(ShapeVertex), std::min(most * 3, indices.size()), error, meshopt_SimplifyErrorAbsolute));
+                    sizeof(ShapeVertex), std::min(most * 3, indices.size()), error, meshopt_SimplifyErrorAbsolute | meshopt_SimplifyPermissive));  // bark has seams all over
                 Triangles triangles;
                 for (std::size_t i = 0; i + 2 < fewer.size(); i += 3) triangles.push_back({ fewer[i], fewer[i + 1], fewer[i + 2] });
                 add(triangles, 1);
@@ -499,6 +760,59 @@ namespace ogc::gamebryo::lod
             if (!left.triangles.empty()) out.push_back(std::move(left));
         }
         return out;
+    }
+
+    void Thin(std::vector<ModelShape>& shapes, std::size_t most, float error)
+    {
+        constexpr float kSharp = 0.5f;  // cosine
+        std::size_t all = 0;
+        for (const auto& shape : shapes) all += shape.triangles.size();
+        if (all <= most) return;
+        for (auto& shape : shapes) {
+            std::vector<unsigned> indices, fewer;
+            bool finite = true;
+            for (const auto& vertex : shape.vertices) {
+                for (const float value : vertex.position) finite = finite && std::isfinite(value);
+                for (const float value : vertex.uv) finite = finite && std::isfinite(value);
+            }
+            if (!finite || shape.triangles.empty()) continue;
+            for (const auto& t : shape.triangles) indices.insert(indices.end(), t.begin(), t.end());
+            // Points that differ only in the way they face would each be a seam: joined, unless the edge is sharp.
+            std::vector<unsigned> first(shape.vertices.size());
+            std::map<std::array<float, 5>, std::vector<unsigned>> known;
+            for (std::size_t i = 0; i < first.size(); ++i) {
+                const auto& v = shape.vertices[i];
+                auto& same = known[{ v.position[0], v.position[1], v.position[2], v.uv[0], v.uv[1] }];
+                const auto found = std::find_if(same.begin(), same.end(), [&](unsigned other) {
+                    const auto& n = shape.vertices[other].normal;
+                    return n[0] * v.normal[0] + n[1] * v.normal[1] + n[2] * v.normal[2] > kSharp;
+                });
+                first[i] = found != same.end() ? *found : unsigned(i);
+                if (found == same.end()) same.push_back(unsigned(i));
+            }
+            for (auto& i : indices) i = first[i];
+            fewer.resize(indices.size());
+            const auto wanted = std::max<std::size_t>(most * shape.triangles.size() / all, 2) * 3;
+            fewer.resize(meshopt_simplify(fewer.data(), indices.data(), indices.size(), shape.vertices[0].position.data(), shape.vertices.size(),
+                sizeof(ShapeVertex), std::min(wanted, indices.size()), error, meshopt_SimplifyErrorAbsolute | meshopt_SimplifyPrune));
+            std::vector<std::int64_t> at(shape.vertices.size(), -1);
+            std::vector<ShapeVertex> vertices;
+            shape.triangles.clear();
+            for (std::size_t i = 0; i + 2 < fewer.size(); i += 3) {
+                std::array<std::uint32_t, 3> t{};
+                for (std::size_t k = 0; k < 3; ++k) {
+                    auto& to = at[fewer[i + k]];
+                    if (to < 0) {
+                        to = std::int64_t(vertices.size());
+                        vertices.push_back(shape.vertices[fewer[i + k]]);
+                    }
+                    t[k] = std::uint32_t(to);
+                }
+                shape.triangles.push_back(t);
+            }
+            shape.vertices = std::move(vertices);
+        }
+        std::erase_if(shapes, [](const ModelShape& shape) { return shape.triangles.empty(); });
     }
 
     void MakeWhole(Model& model, const std::vector<ModelShape>& real, float scale, std::size_t copies, Skins& skins,

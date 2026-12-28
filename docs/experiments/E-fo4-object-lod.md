@@ -23,8 +23,8 @@ threads): 2.5 GB, before compression. Maps without a `lodsettings` file have no 
 - **What has none** gets one from a size on: fewer triangles, and a painted texture with normals and shine. **An approximation.** Fewer
   triangles the more copies there are.
 - Parts that are 35 % holes or more, such as lattices, and what glows by itself, keep their own faces. What counts is the part of the texture they use.
-- **Trees** at level 4 are the real ones with fewer triangles: some 24 for the trunk, and at least a third of the cards with twigs (High: 80, and half), each made
-  flat, and larger so that they have the area of the real ones, 1.6 times at most. The game's own have 20 to 50 and look like clumps. Bark that repeats is stretched to be there once.
+- **Trees** at level 4 are the real ones with fewer triangles: a trunk of three sides, laid through cuts of the real one, and some 14 for twigs (High: 24 and 28), each card made
+  flat, and larger so that they have the area of the real ones, 2.2 times at most. The game's own have 20 to 50 and look like clumps. Bark that repeats is stretched to be there once.
 - Holes in smaller textures are all or nothing (`ResizedSharply`). **Confirmed** by calculation: the game mixes neighbouring pixels
   before it tests alpha, so a line one pixel wide with alpha 144 between zeros was a quarter as wide, and a dot next to nothing. New Vegas
   still has the older way.
@@ -144,12 +144,70 @@ at level 8 (Medium is 2.5 GB with them). Trees at Low are pictures at every leve
 The Windows program wrote the same bytes as the Linux one for a part of the Commonwealth
 (41 files, under Wine).
 
+## Fewer triangles
+
+2026-12-28. Level 4 of the Commonwealth had 35.1 million triangles, five times those of the packs. The aim is below 10 million. Medium quality now,
+with the same mods:
+
+| Level | Before | Now |
+|---|---|---|
+| 4 | 35.1 million | 9.9 million |
+| 8 | 7.1 million | 4.3 million |
+| 16 | 0.80 million | 0.30 million |
+| 32 | 0.07 million | 0.02 million |
+
+- **Trunks.** A simplifier with so few triangles makes spikes of trunks, seen in game. `Trunk` cuts the real one at three heights, takes the middle and
+  the thickness of each cut, and lays three sides through them. Split trees have their wood as a trunk inside the bark: it is left out,
+  and splinters get no trunk of their own.
+- **Twigs.** With 12 triangles instead of 14 for them, a few cards are enlarged so much that treetops become curls. 14 is the least that looked right.
+- **Thin poles**, spokes and rails become sticks of three sides. A simplifier drops them or needs many triangles.
+- **Farther out** each level has a simpler model of its own, off by at most 24, 26, 48 and 96 units: some pixels at 4K where the level begins.
+- **Rocks** at level 4 are shown from 900 units, single things from 450. Parts of buildings stay at 400: with 440 a round wall
+  made of pieces lost half of them.
+- **Dropped parts.** With few triangles a simplifier leaves out whole walls, and does so without an error that says it. `Lacking` compares each model with
+  the real one, and if more than 5 % is gone the step before is used, up to a price: 80 triangles, or more for what is rare. Without the
+  price cars took 0.7 million more, for their seats and floors.
+- **Raised roads** are no slabs: their folder is that of paving, which may be coarse, and they lost their fences and tore. They are told apart **by name**.
+
+Milliseconds a frame at 4K, measured in turn:
+
+| Place | Without packs | Packs | Ours before | Ours now |
+|---|---|---|---|---|
+| Boston from Diamond City | 4.25 | 4.74 | 5.27 | 4.83 |
+| Sanctuary, south-east | 6.14 | 6.42 | 6.94 | 6.46 |
+| Concord, south | 6.51 | 6.82 | 7.48 | 7.02 |
+| Glowing Sea | 4.76 | 4.91 | 5.06 | 4.93 |
+
+So a quarter of the triangles took 0.1 to 0.5 ms off, and the packs are still up to 0.2 ms ahead. Packs are means of four rounds, ours of one each;
+ours now is of a build with 9.88 million triangles, before the last repairs, and the final one has 9.86.
+
+With a much larger mod list, whose own distant view has 14.6 million triangles at level 4 and ours 11.4, there are more objects. Means of two rounds in turn, with a build that
+had 11.3 million:
+
+| Place | Without packs | The list's packs | Ours |
+|---|---|---|---|
+| Boston from Diamond City | 6.45 | 7.12 | 7.36 |
+| Sanctuary, south-east | 9.15 | 9.46 | 9.84 |
+| Concord, south | 8.91 | 9.62 | 9.88 |
+| Glowing Sea | 9.43 | 10.01 | 9.99 |
+
+So ours is slower there by 0.2 to 0.4 ms at three of four places, with fewer triangles: something else costs time. What it is, is **unknown**.
+
+## Textures of mods
+
+Found with a large mod list, where our windows were pale pink and panels blotchy:
+
+- Cube maps saved by mods often have the shorter header of 128 bytes. We read all with 148, so the faces were 20 bytes off. **Confirmed.**
+- Some bump maps leave blue empty, since the game works it out of red and green. We took it for bumps that point inwards. **Confirmed.**
+- A real model that is shown as itself lost its posters and murals, as they lie on the wall. They stay from 150 units on, raised by 4.
+
 ## Open
 
-- The time a frame more than the packs: 0.2 to 0.6 ms, and more in Far Harbor's north, where it varies.
+- The time a frame more than the packs: up to 0.2 ms at the four places measured last, not measured since in Far Harbor's north, where it varies.
 - Some thin trees have a yellow sliver: a few triangles are left of their bark, which has the wood inside in the same texture. **Inference.**
-- Trunks are thinner than the real ones.
-- High and Low have not been measured since there is one atlas.
+- Pillars under raised roads are spikes, and far rubble is whiter than the real one.
+- Windows of some towers in Boston are fainter than the real ones.
+- High and Low have not been measured since there is one atlas and fewer triangles.
 - What is mirrored is only a mean colour: it does not move with the view.
 - Not played with yet, and the window was tested outside Mod Organizer only.
 - Light from behind: 0 in the materials of these pines and of most dead trees, so we write 0 for all. A few shrubs have more.

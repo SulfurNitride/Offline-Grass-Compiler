@@ -41,6 +41,8 @@ namespace ogc::fallout4
             float smallestMade;  // the same at level 8 for cars, signs and the like, which stand out from the land
             std::size_t trunk, crown;  // of a tree at level 4; 0: pictures of it
             double fewestTwigs;        // the part of its twigs that stays; they get larger
+            float unitsOfTriangle;  // a model we make has a triangle for each so many units of its size
+            float smallestOfLand;   // rocks at level 4: there are very many
             std::size_t atlas;  // pixels
         };
 
@@ -54,9 +56,9 @@ namespace ogc::fallout4
         Quality QualityOf(LodDetail detail)
         {
             switch (detail) {
-            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 1, kReach, kBeside, true }, { 250, 1200, 3000, 6000 }, 120'000, 400, 80, 120, 0.5, 1u << 28 };
-            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1, kReach, kBeside, true }, { 700, 2500, 6000, 12000 }, 20'000, 1000, 0, 0, 0.5, 1u << 26 };
-            default: return { { 0, 6, 24, 16, 1024, 0, 0, 0, 0, 1024, 1, kReach, kBeside, true }, { 400, 1800, 4000, 8000 }, 50'000, 450, 45, 45, 0.5, 1u << 28 };
+            case LodDetail::high: return { { 0, 4, 24, 12, 512, 0, 0, 0, 0, 1024, 1, kReach, kBeside, true }, { 250, 1200, 3000, 6000 }, 20'000, 400, 24, 28, 0.2, 25, 400, 1u << 28 };
+            case LodDetail::low: return { { 0, 12, 40, 24, 256, 0, 0, 0, 0, 512, 1, kReach, kBeside, true }, { 700, 2500, 6000, 12000 }, 5'000, 1000, 0, 0, 0.5, 60, 1000, 1u << 26 };
+            default: return { { 0, 6, 24, 16, 1024, 0, 0, 0, 0, 1024, 1, kReach, kBeside, true }, { 400, 1800, 4000, 8000 }, 8'000, 450, 12, 14, 0.1, 64, 900, 1u << 28 };
             }
         }
 
@@ -66,7 +68,7 @@ namespace ogc::fallout4
         // The same of smaller things at level 8, which are some 20 to 70 pixels wide there.
         constexpr std::size_t kSmallThing = 40;
         constexpr float kMostOffSmall = 0.1f, kPaintSmall = 3;
-        constexpr float kMostOff = 0.04f, kMostOffWide = 0.12f, kMostOffBark = 0.15f;
+        constexpr float kMostOff = 0.08f, kMostOffWide = 0.25f, kMostOffBark = 0.15f;
         // Plants the game never shows from afar are shown from this size, in units, at each level.
         constexpr std::array<float, kLevels> kSmallestPlant{ 800, 1000, 2200, 1e9f };
         // Vines hang on trees, which look bare without them.
@@ -88,6 +90,24 @@ namespace ogc::fallout4
         constexpr double kMostUnlike = 7;           // of 255: from here on a model for afar is painted anew
         constexpr int kLargestLattice = 256;        // pixels
 
+        // At each level: triangles for each unit of size, from where on a model is made simpler, and how much it may
+        // be off, in units. The small ones are fine as they are: a sign lies a few units before its wall.
+        constexpr std::array<float, kLevels> kThin{ 0.2f, 0.05f, 0.02f, 0.01f }, kOffThin{ 24, 26, 48, 96 };
+        constexpr std::array<std::size_t, kLevels> kFewestThin{ 200, 60, 40, 24 };
+
+        // A rock may be off by more, nobody knows its shape. In units.
+        constexpr float kFarthestOff = 32, kUnitsOfTriangleLoose = 100, kThinLoose = 0.01f;
+        constexpr double kMostDropped = 0.05;  // of the surface one sees
+        constexpr std::size_t kMostToKeep = 80, kMostToKeepRare = 600, kMostToKeepAll = 1500;  // triangles of a model, of a rare one, and of all its copies
+        constexpr float kSingle = 1.125f;
+        constexpr std::size_t kFewestThinLoose = 60;
+
+        constexpr float kSmallestSign = 150, kSignHigher = 4;  // units
+
+        // What is a pole: in units, and how many times as long as thick.
+        constexpr float kShortestPole = 150, kThinnestPole = 3, kThickestPole = 40, kSlender = 10;
+        constexpr std::size_t kFewestOfPole = 6, kMostPoles = 40;
+
         // The middle one of its three sides.
         float WidthOf(const std::vector<ModelShape>& shapes)
         {
@@ -105,17 +125,172 @@ namespace ogc::fallout4
             return std::max(sides[1], 0.0f);
         }
 
-        // Fewer triangles, and fewer still for what there is a lot of. `shapes` have their colours.
-        std::vector<ModelShape> Simpler(const std::vector<ModelShape>& shapes, float scale, std::size_t copies, const Quality& quality)
+        // Poles, spokes and masts: thinner than what a model may be off, they would be gone. Each is taken out of `shapes`
+        // and becomes three long sides.
+        std::vector<ModelShape> Sticks(std::vector<ModelShape>& shapes, float scale)
         {
-            const float most = std::min(SizeOf(shapes) * kMostOff, WidthOf(shapes) * kMostOffWide) * scale;
-            std::vector<ModelShape> out;
-            for (float error = std::min(quality.detail.error, std::max(most, 1.0f));; error *= 1.5f) {
-                auto next = SimplifiedModel(shapes, error / scale, kFewestOwn, true);
-                if (next.empty()) return out;
-                out = std::move(next);
-                if (out[0].triangles.size() * copies <= quality.mostOfModel || error * 1.5f > most) return out;
+            struct Stick
+            {
+                Vec from, to, color;
+                float half;
+            };
+            std::vector<std::pair<float, Stick>> found;  // by length
+            struct Part
+            {
+                std::size_t shape;
+                std::vector<std::size_t> triangles;
+            };
+            std::vector<Part> taken;
+            for (std::size_t s = 0; s < shapes.size(); ++s) {
+                const auto& shape = shapes[s];
+                std::map<Vec, std::uint32_t> places;
+                std::vector<std::uint32_t> at, parent;
+                for (const auto& vertex : shape.vertices) {
+                    const auto [place, added] = places.try_emplace(vertex.position, std::uint32_t(parent.size()));
+                    if (added) parent.push_back(place->second);
+                    at.push_back(place->second);
+                }
+                const auto root = [&](std::uint32_t i) {
+                    while (parent[i] != i) i = parent[i] = parent[parent[i]];
+                    return i;
+                };
+                for (const auto& t : shape.triangles) for (const auto k : { t[1], t[2] }) parent[root(at[k])] = root(at[t[0]]);
+                std::map<std::uint32_t, std::vector<std::size_t>> parts;
+                for (std::size_t t = 0; t < shape.triangles.size(); ++t) parts[root(at[shape.triangles[t][0]])].push_back(t);
+                for (auto& [first, triangles] : parts) {
+                    if (triangles.size() < kFewestOfPole) continue;
+                    const auto each = [&](const auto& look) {
+                        for (const auto t : triangles) for (const auto k : shape.triangles[t]) look(shape.vertices[k]);
+                    };
+                    const auto farthest = [&](const Vec& from) {
+                        Vec best = from;
+                        float most = 0;
+                        each([&](const auto& vertex) {
+                            float d = 0;
+                            for (std::size_t c = 0; c < 3; ++c) d += (vertex.position[c] - from[c]) * (vertex.position[c] - from[c]);
+                            if (d > most) most = d, best = vertex.position;
+                        });
+                        return best;
+                    };
+                    Stick stick{};
+                    stick.from = farthest(shape.vertices[shape.triangles[triangles[0]][0]].position);
+                    stick.to = farthest(stick.from);
+                    Vec along{};
+                    float length = 0;
+                    for (std::size_t c = 0; c < 3; ++c) along[c] = stick.to[c] - stick.from[c], length += along[c] * along[c];
+                    length = std::sqrt(length);
+                    if (!(length * scale >= kShortestPole)) continue;
+                    for (auto& value : along) value /= length;
+                    // From corner to corner it is a little askew: the middle of what lies beside it is the pole.
+                    double count = 0;
+                    std::array<double, 3> middle{}, color{};
+                    each([&](const auto& vertex) {
+                        for (std::size_t c = 0; c < 3; ++c) middle[c] += vertex.position[c], color[c] += vertex.color[c];
+                        ++count;
+                    });
+                    float half = 0;
+                    each([&](const auto& vertex) {
+                        float on = 0, off = 0;
+                        for (std::size_t c = 0; c < 3; ++c) on += (vertex.position[c] - float(middle[c] / count)) * along[c];
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            const float d = vertex.position[c] - float(middle[c] / count) - along[c] * on;
+                            off += d * d;
+                        }
+                        half = std::max(half, std::sqrt(off));
+                    });
+                    if (half * 2 * kSlender > length || half * 2 * scale < kThinnestPole || half * 2 * scale > kThickestPole) continue;
+                    float ends[2]{};
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        ends[0] += (stick.from[c] - float(middle[c] / count)) * along[c];
+                        ends[1] += (stick.to[c] - float(middle[c] / count)) * along[c];
+                    }
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        stick.from[c] = float(middle[c] / count) + along[c] * ends[0];
+                        stick.to[c] = float(middle[c] / count) + along[c] * ends[1];
+                        stick.color[c] = float(color[c] / count);
+                    }
+                    stick.half = half;
+                    found.push_back({ length, stick });
+                    taken.push_back({ s, std::move(triangles) });
+                }
             }
+            if (found.empty()) return {};
+            std::vector<std::size_t> order(found.size());
+            for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+            std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return found[a].first > found[b].first; });
+            order.resize(std::min(order.size(), kMostPoles));
+            ModelShape out;
+            out.texture = kWhite;
+            std::vector<std::vector<char>> gone(shapes.size());
+            for (std::size_t s = 0; s < shapes.size(); ++s) gone[s].resize(shapes[s].triangles.size());
+            for (const auto i : order) {
+                for (const auto t : taken[i].triangles) gone[taken[i].shape][t] = 1;
+                const auto& stick = found[i].second;
+                Vec along{};
+                for (std::size_t c = 0; c < 3; ++c) along[c] = (stick.to[c] - stick.from[c]) / found[i].first;
+                std::size_t least = 0;
+                for (std::size_t c = 1; c < 3; ++c) if (std::abs(along[c]) < std::abs(along[least])) least = c;
+                Vec side{}, up{};
+                side[least] = 1;
+                for (std::size_t c = 0; c < 3; ++c) side[c] -= along[least] * along[c];
+                const float length = std::sqrt(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]);
+                for (auto& value : side) value /= length;
+                for (std::size_t c = 0; c < 3; ++c) up[c] = along[(c + 1) % 3] * side[(c + 2) % 3] - along[(c + 2) % 3] * side[(c + 1) % 3];
+                constexpr std::array<std::array<float, 2>, 3> kCorners{ { { 1, 0 }, { -0.5f, 0.8660254f }, { -0.5f, -0.8660254f } } };
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const auto &a = kCorners[k], &b = kCorners[(k + 1) % 3];
+                    const auto start = std::uint32_t(out.vertices.size());
+                    for (const auto& [corner, end] : { std::pair(&a, &stick.from), { &b, &stick.from }, { &b, &stick.to }, { &a, &stick.to } }) {
+                        gamebryo::ShapeVertex vertex;
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            vertex.position[c] = (*end)[c] + (side[c] * (*corner)[0] + up[c] * (*corner)[1]) * stick.half;
+                            vertex.normal[c] = side[c] * (a[0] + b[0]) + up[c] * (a[1] + b[1]);  // of length 1
+                        }
+                        vertex.color = stick.color;
+                        vertex.uv = { 0.5f, 0.5f };
+                        out.vertices.push_back(vertex);
+                    }
+                    out.triangles.push_back({ start, start + 1, start + 2 });
+                    out.triangles.push_back({ start, start + 2, start + 3 });
+                }
+            }
+            for (std::size_t s = 0; s < shapes.size(); ++s) {
+                std::size_t t = 0;
+                std::erase_if(shapes[s].triangles, [&](const auto&) { return gone[s][t++] != 0; });
+            }
+            std::erase_if(shapes, [](const ModelShape& shape) { return shape.triangles.empty(); });
+            AddDirections(out);
+            return { std::move(out) };
+        }
+
+        // Fewer triangles, and fewer still for what there is a lot of. `shapes` have their colours, `real` its textures.
+        std::vector<ModelShape> Simpler(std::vector<ModelShape> shapes, const std::vector<ModelShape>& real, float scale, std::size_t copies, bool loose,
+            const Quality& quality, gamebryo::Skins& skins)
+        {
+            float most = std::min(SizeOf(shapes) * kMostOff, WidthOf(shapes) * kMostOffWide) * scale;
+            if (!loose) most = std::min(most, kFarthestOff);
+            const auto wanted = std::max(kFewestOwn, std::size_t(SizeOf(shapes) * scale / (loose ? std::max(kUnitsOfTriangleLoose, quality.unitsOfTriangle) : quality.unitsOfTriangle)));
+            auto sticks = Sticks(shapes, scale);
+            std::vector<std::vector<ModelShape>> steps;
+            for (float error = std::min(quality.detail.error, std::max(most, 1.0f)); !shapes.empty(); error *= 1.5f) {
+                auto next = SimplifiedModel(shapes, error / scale, kFewestOwn, true);
+                if (next.empty()) break;
+                const auto left = next[0].triangles.size();
+                next.insert(next.end(), sticks.begin(), sticks.end());
+                steps.push_back(std::move(next));
+                if ((left * copies <= quality.mostOfModel && left <= wanted) || error * 1.5f > most) break;
+            }
+            if (steps.empty()) return sticks;
+            // A simplifier drops walls when it has too few triangles. Then the last step that has them is better.
+            if (!loose && steps.size() > 1) {
+                const float near = std::min(kFarthestOff / scale, SizeOf(real) * kMostOff);
+                const double least = Lacking(steps.front(), real, skins, near);
+                // Not at any price: a car has seats and a floor. What is rare may cost more.
+                const auto dear = std::max({ wanted * 2, kMostToKeep, std::min(kMostToKeepAll / std::max<std::size_t>(copies, 1), kMostToKeepRare) });
+                while (steps.size() > 1 && steps[steps.size() - 2][0].triangles.size() <= dear &&
+                       Lacking(steps.back(), real, skins, near) > least + kMostDropped) steps.pop_back();
+            }
+            return std::move(steps.back());
         }
 
         constexpr std::uint32_t Tag(const char (&t)[5])
@@ -165,6 +340,13 @@ namespace ogc::fallout4
                 if (path.find(part) != std::string::npos) return true;
             }
             return false;
+        }
+
+        // Nobody knows the shape of a heap either, and slabs are flat. Raised roads are not: they have railings.
+        bool IsLoose(const std::string& path)
+        {
+            const bool raised = path.find("overpass") != std::string::npos || path.find("bridge") != std::string::npos || path.find("raised") != std::string::npos;
+            return IsOfLand(path) || (IsPaving(path) && !raised) || path.find("pile") != std::string::npos;
         }
 
         // How a base object looks where it stands: what models it has, and in what materials.
@@ -251,7 +433,7 @@ namespace ogc::fallout4
         public:
             Builder(const World& world, const std::vector<AssetSourcePtr>& plain, LodDetail detail, unsigned threads,
                 std::map<std::string, std::size_t>& notes) :
-                world_(world), records_(*world.distant), assets_(AddLooks(plain)), materials_(assets_), skins_(assets_),
+                world_(world), records_(*world.distant), assets_(AddLooks(plain)), materials_(assets_), skins_(assets_, true),
                 quality_(QualityOf(detail)), threads_(threads), notes_(notes)
             {}
 
@@ -264,6 +446,7 @@ namespace ogc::fallout4
                 Parallel(list.size(), threads_, [&](std::size_t i) {
                     try {
                         Prepare(list[i]->first, list[i]->second);
+                        ThinForLevels(list[i]->second, IsLoose(list[i]->first.real));
                         for (auto& model : list[i]->second.models) {
                             if (!IsPlant(list[i]->first.real)) KeepSides(model);
                             HalveSides(model);
@@ -307,6 +490,33 @@ namespace ogc::fallout4
             {
                 if (!model.made) return;
                 for (auto& shape : model.shapes) shape.ownBacks |= shape.alpha && !shape.bothSides;
+            }
+
+            // Some mods have models for afar with thousands of triangles, and ours for near are shown farther away too.
+            // Pictures of trees are as simple as can be.
+            static void ThinForLevels(Look& look, bool loose)
+            {
+                const float scale = std::max(look.largest, 0.1f);
+                const auto given = look.models.size();
+                for (std::size_t level = 0; level < kLevels; ++level) {
+                    const int from = look.of[level];
+                    if (from < 0 || std::size_t(from) >= given) continue;
+                    const auto& model = look.models[std::size_t(from)];
+                    if (level == 0 && model.made) continue;  // it is as it should be there
+                    std::size_t triangles = 0;
+                    for (const auto& shape : model.shapes) triangles += shape.triangles.size();
+                    const bool fine = level > 0 || !loose;
+                    const auto most = std::max(fine ? kFewestThin[level] : kFewestThinLoose,
+                        std::size_t(SizeOf(model.shapes) * scale * (fine ? kThin[level] : kThinLoose)));
+                    if (triangles <= most) continue;
+                    Model thin;
+                    thin.shapes = model.shapes;
+                    thin.made = model.made;
+                    Thin(thin.shapes, most, kOffThin[level] / scale);
+                    if (thin.shapes.empty()) continue;
+                    look.of[level] = int(look.models.size());
+                    look.models.push_back(std::move(thin));
+                }
             }
 
             // The atlases of normals and shine have half the size: there is no use in keeping more.
@@ -373,6 +583,9 @@ namespace ogc::fallout4
                 if (path.find("vinehang") != std::string::npos) return kSmallestVine[level];
                 if (IsPlant(path)) return kSmallestPlant[level];
                 if (level < 2 && IsPaving(path)) return kSmallestPaving;
+                if (level == 0 && IsOfLand(path)) return quality_.smallestOfLand;
+                // A piece of a wall is small, but the wall is not.
+                if (level == 0 && !path.starts_with("architecture\\") && !path.starts_with("interiors\\")) return quality_.smallest[0] * kSingle;
                 return level == 1 && !IsOfLand(path) ? quality_.smallestMade : quality_.smallest[level];
             }
 
@@ -462,7 +675,7 @@ namespace ogc::fallout4
                         const auto given = model.shapes.size() == 1 ? model.shapes[0].texture : std::string{};
                         if (solid && level == 0) {
                             MakeWhole(model, real, scale, look.copies, skins_, assets_, detail);
-                            if (MakeOpen(model, real, scale, look.copies)) {
+                            if (MakeOpen(model, real, scale, look.copies, IsLoose(key.real))) {
                                 look.of[level] = found->second;
                                 look.models.push_back(std::move(model));
                                 continue;
@@ -509,8 +722,9 @@ namespace ogc::fallout4
                     std::erase_if(shapes, [&](const ModelShape& shape) {
                         return shape.decal || shape.poster || MostlyHoles(shape) || (shape.lit && !lamps.empty());
                     });
+                    const auto solidOnes = shapes;
                     PaintModel(shapes, assets_, model.notes);
-                    model.shapes = Simpler(shapes, scale, look.copies, quality_);
+                    model.shapes = Simpler(shapes, solidOnes, scale, look.copies, IsLoose(key.real), quality_, skins_);
                     model.made = true;
                     for (auto& shape : Latticed(real, scale)) model.shapes.push_back(std::move(shape));
                     if (model.shapes.empty() && lamps.empty()) break;
@@ -522,7 +736,7 @@ namespace ogc::fallout4
             }
 
             // Another model if this one covers what is open in the real one. True if it is the real one itself, which needs no paint.
-            bool MakeOpen(Model& model, const std::vector<ModelShape>& real, float scale, std::size_t copies)
+            bool MakeOpen(Model& model, const std::vector<ModelShape>& real, float scale, std::size_t copies, bool loose)
             {
                 auto shapes = real;
                 std::erase_if(shapes, [](const ModelShape& shape) { return shape.decal || shape.poster || shape.texture.empty(); });
@@ -535,6 +749,12 @@ namespace ogc::fallout4
                 };
                 const auto itself = [&] {
                     auto own = shapes;
+                    // Signs lie flat on it: a little higher, or the two would flicker from afar.
+                    for (const auto& shape : real) {
+                        if (!shape.poster || shape.texture.empty() || SizeOf({ shape }) * scale < kSmallestSign) continue;
+                        auto& sign = own.emplace_back(shape);
+                        for (auto& vertex : sign.vertices) for (std::size_t c = 0; c < 3; ++c) vertex.position[c] += vertex.normal[c] * kSignHigher / scale;
+                    }
                     std::size_t triangles = 0;
                     for (auto& shape : own) {
                         CutRepeats(shape);
@@ -550,8 +770,9 @@ namespace ogc::fallout4
                 if (large && itself()) return true;
                 auto solid = shapes;
                 std::erase_if(solid, [&](const ModelShape& shape) { return MostlyHoles(shape); });
+                const auto unpainted = solid;
                 PaintModel(solid, assets_, model.notes);
-                auto own = Simpler(solid, scale, copies, quality_);
+                auto own = Simpler(solid, unpainted, scale, copies, loose, quality_, skins_);
                 auto whole = own;
                 for (auto& shape : Latticed(real, scale)) whole.push_back(std::move(shape));
                 if (!own.empty() && better(whole)) {
@@ -770,6 +991,7 @@ namespace ogc::fallout4
                     const int width = std::max(own.color->width / 2, 1), height = std::max(own.color->height / 2, 1);
                     auto normals = source.painted ? std::move(source.painted->paintedBumps) : read(source.normals);
                     auto gloss = source.painted ? std::move(source.painted->paintedGloss) : read(source.gloss);
+                    if (normals && !source.painted) FillBlue(*normals);
                     own.normals = normals ? Resized(*normals, width, height) : plain(width, height, { 128, 128, 255, 255 });
                     if (normals) MakeUnit(*own.normals);
                     own.gloss = gloss ? Resized(*gloss, width, height) : plain(width, height, { 0, 0, 0, 255 });

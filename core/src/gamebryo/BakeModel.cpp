@@ -58,7 +58,7 @@ namespace ogc::gamebryo
                     auto skin = skins.Get(shape.texture);
                     if (!skin && all) skin = plain;
                     if (!skin) continue;
-                    auto bumps = shape.normals.empty() ? nullptr : skins.Get(shape.normals);
+                    auto bumps = shape.normals.empty() ? nullptr : skins.Get(shape.normals, true);
                     const bool lit = std::any_of(shape.glows.begin(), shape.glows.end(), [](float value) { return value > 0; });
                     auto glow = shape.glow.empty() || !lit ? nullptr : skins.Get(shape.glow);
                     auto gloss = shape.gloss.empty() ? nullptr : skins.Get(shape.gloss);
@@ -392,7 +392,7 @@ namespace ogc::gamebryo
         }
     }
 
-    std::shared_ptr<const Skins::Levels> Skins::Get(const std::string& path)
+    std::shared_ptr<const Skins::Levels> Skins::Get(const std::string& path, bool bumps)
     {
         std::shared_ptr<Entry> entry;
         {
@@ -407,6 +407,7 @@ namespace ogc::gamebryo
             const auto asset = ogc::ResolveTextureAsset(path, assets_);
             auto picture = asset ? DecodeDds(asset.bytes) : std::nullopt;
             if (!picture || picture->width < 1 || picture->height < 1) return;
+            if (bumps && fillsBlue_) FillBlue(*picture);
             auto out = std::make_shared<Levels>();
             out->levels.push_back(ResizedWithHoles(*picture, std::min(picture->width, kLargestSkin), std::min(picture->height, kLargestSkin)));
             std::size_t holes = 0;

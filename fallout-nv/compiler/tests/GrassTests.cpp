@@ -216,7 +216,8 @@ namespace
         return file;
     }
 
-    void TestPaintedBumps()
+    // Some mods for Fallout 4 leave blue empty: then it follows from red and green.
+    void TestPaintedBumps(std::uint8_t blueOfBumps)
     {
         const auto bytes = [](const std::string& text) {
             const auto view = std::as_bytes(std::span(text));
@@ -230,7 +231,7 @@ namespace
         // Bumps that look to where u and v grow: here to the right and down.
         const std::vector<ogc::AssetSourcePtr> assets{ ogc::CreateInMemoryAssetSource("test", {
             { "textures/wall.dds", bytes(EncodeDds(plain({ 100, 100, 100, 255 }), true, 1)) },
-            { "textures/wall_n.dds", bytes(EncodeDds(plain({ 189, 204, 208, 96 }), true, 1, true)) } }).source };
+            { "textures/wall_n.dds", bytes(EncodeDds(plain({ 189, 204, blueOfBumps, 96 }), true, 1, true)) } }).source };
         ModelShape wall;
         const std::array<std::array<float, 4>, 4> corners{ { { 0, 0, 0, 1 }, { 512, 0, 1, 1 }, { 512, 512, 1, 0 }, { 0, 512, 0, 0 } } };
         for (const auto& [x, z, u, v] : corners) {
@@ -245,7 +246,7 @@ namespace
         wall.texture = "textures\\wall.dds";
         wall.normals = "textures\\wall_n.dds";
         wall.shiny = true;
-        Skins skins(assets);
+        Skins skins(assets, blueOfBumps == 0);
         const auto baked = BakeModel({ wall }, { 0 }, { wall }, skins, 8, 512);
         Check(baked.has_value(), "a wall is painted");
         if (!baked) return;
@@ -806,7 +807,8 @@ namespace
 int main()
 {
     TestLandLod();
-    TestPaintedBumps();
+    TestPaintedBumps(208);
+    TestPaintedBumps(0);
     TestObjectLod();
     TestCityLod();
     TestTreeLod();
